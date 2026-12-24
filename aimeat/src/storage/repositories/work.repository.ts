@@ -10,6 +10,8 @@
  *   - WorkRepository: interface with createWork/getWork/updateWork plus provider/requester/all listings
  *
  * @version-history
+ *   2026-12-24 — listWorkToForget, setWorkForgetAsk and forgetWorkParty: an erased person's name in finished work
+ *     another server holds (Jouni, 2026-12-24).
  *   2026-12-23 — listUnsettledWorkNodes: the servers a round of settlements proposes to, without a cap of rows
  *     (security review portion 47). appendWorkStep brings no name or words of an erased party back.
  *   v1.4.0 — 2026-12-15 — reopenWorkSettlement: a refund after the settlement goes into the next one as a correction.
@@ -20,7 +22,7 @@
  *     escrow once under concurrent calls (secaudit2026oct22, work-status-transition-without-cas).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import type { SignedWorkStep, WorkFederation, WorkRecord } from '../interface.js';
+import type { SignedWorkStep, WorkFederation, WorkForgetAsk, WorkForgetResult, WorkRecord, WorkToForget } from '../interface.js';
 
 export interface WorkRepository {
   createWork(work: WorkRecord): Promise<WorkRecord>;
@@ -55,6 +57,21 @@ export interface WorkRepository {
    * False when it was not settled.
    */
   reopenWorkSettlement(trackingCode: string): Promise<boolean>;
+  /**
+   * Finished work with another server whose party here was erased and which that server has not
+   * confirmed yet, oldest first. With `dueAt` only what is to be asked by then, without what was given up.
+   */
+  listWorkToForget(opts?: { dueAt?: string; limit?: number }): Promise<WorkToForget[]>;
+  /** Record on these items how the asking stands, in one write that leaves the rest of `federation` as it is. */
+  setWorkForgetAsk(trackingCodes: readonly string[], ask: WorkForgetAsk): Promise<number>;
+  /**
+   * Put `pseudonym` in place of the person of server `peerNode` on finished work items this server holds
+   * with that server, on their disputes, on the ledger and usage lines and the agent task of the same
+   * item, and take out the signed steps that name the parties. An item of another server, or one this
+   * server does not hold, is left as it is and not reported; an open item is left as it is and returned in
+   * `open`. Asked again it changes nothing. In one transaction.
+   */
+  forgetWorkParty(trackingCodes: readonly string[], peerNode: string, pseudonym: string): Promise<WorkForgetResult>;
   listWorkByProvider(gaii: string): Promise<WorkRecord[]>;
   listWorkByRequester(gaii: string): Promise<WorkRecord[]>;
   listAllWork(limit?: number): Promise<WorkRecord[]>;

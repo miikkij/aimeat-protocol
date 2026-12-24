@@ -20,6 +20,7 @@
  * @structure QUOTE_TO_PAYMENT_SKILL_ENTRY
  * @usage import { QUOTE_TO_PAYMENT_SKILL_ENTRY } from './builtin-skills.quote-to-payment.js';
  * @version-history
+ *   2026-12-24 — A reminder written before a credit note is approved again with the new sum (Jouni, 2026-12-24).
  *   2026-12-23 — A quote's send names the draft that was shown (content_hash), and the customer's link works
  *     until the next mail has left (security review portion 44).
  *   2026-12-23 — The reminder's send names the text the person read (text_hash), and a reminder that did not
@@ -101,8 +102,11 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    (\`/v1/profile?tab=pnl#pnl-reminders\`); \`send_reminder\` sends it for you only when they allowed
    reminders to go out without approval, and otherwise answers \`waiting_for_owner\`. Send it with
    \`text_hash\`, the \`textHash\` of the reminder you showed: a text that changed since answers
-   \`REMINDER_CHANGED\` and nothing is mailed. A reminder with \`failed\` did not go out; tell the
-   person why (\`failed.message\`), and with \`SEND_UNKNOWN\` ask them to look in their Sent folder first.
+   \`REMINDER_CHANGED\` and nothing is mailed. When \`creditedAfterText\` is set, a part of the invoice
+   was credited after the text was written, and the text may name the old sum (\`beforeMinor\`; the
+   customer now owes \`nowMinor\`): write it again with the new sum and show it, because the old text
+   does not leave until the person has approved it with the new sum. A reminder with \`failed\` did
+   not go out; tell the person why (\`failed.message\`), and with \`SEND_UNKNOWN\` ask them to look in their Sent folder first.
 
 ## What the customer's acceptance is
 

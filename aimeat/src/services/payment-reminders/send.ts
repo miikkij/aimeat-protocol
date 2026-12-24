@@ -11,7 +11,8 @@
  *   changes the text while the mail is on its way.
  *
  *   THE APPROVAL NAMES THE TEXT. A caller may send the `textHash` it showed the person; when the text or
- *   the address changed since, the answer is REMINDER_CHANGED and nothing is mailed.
+ *   the address changed since, the answer is REMINDER_CHANGED and nothing is mailed. After a credit note of a
+ *   part of the invoice, a text somebody wrote leaves only on an approval that names it with the new sum.
  *
  *   A MAIL THAT DID NOT GO OUT leaves the reminder waiting with the reason. The node's own sends are tried
  *   again once a day, up to AUTO_TRIES, and the owner is told the first time. A mail limit is not a
@@ -21,6 +22,7 @@
  * @structure sendReminder · sendDueReminders · settleInterrupted
  * @usage const { sent } = await sendDueReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A text written before a credit note waits for a new approval (Jouni, 2026-12-24).
  *   v1.0.1 — 2026-12-24 — The buyer's contact is saved for the account that asked, or not at all (security
  *     review portion 51, change-prover).
  *   v1.0.0 — 2026-12-23 — Moved out of reminders.ts; one mail per approval, the approval names its text, a
@@ -29,20 +31,24 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { InvoiceRecord } from '../../models/finance-schemas.js';
 import { whatIsLeft } from '../finance/credit-notes.js';
 import { FinanceError } from '../finance/errors.js';
 import { readFinanceSettings } from '../finance/finance-settings.js';
 import { applyOverdue, requireOwnInvoice, todayIso } from '../finance/invoice-service.js';
 import { sellerCompanyOf } from '../finance/finvoice-operator.js';
+import { euros } from '../finance/invoice-pdf.js';
 import { sameAsShown } from '../finance/shown-content.js';
+import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
 import { requireSenderAccount } from '../outbound/sender-account.js';
 import { UNCHANGED } from '../record-cas.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { changeEntry, readReminderBook, reminderTextHash, viewOf, withTodaysText, type Reminder, type ReminderView } from './book.js';
+import {
+  changeEntry, creditedAfterText, creditedWords, readReminderBook, reminderTextHash, viewOf, withTodaysText, type OwedInvoice, type Reminder,
+  type ReminderView,
+} from './book.js';
 
 /** How many days in a row the node tries a mail of its own that does not go out. */
 export const AUTO_TRIES = 14;
@@ -65,12 +71,12 @@ export const beingSent = (): FinanceError =>
  * An invoice a reminder can be about: the owner's, numbered, unpaid and past its due date. Its total is
  * the sum the buyer still owes, after the credit notes of a part of it.
  */
-export async function requireOverdue(storage: Storage, ownerGhii: string, invoiceId: string): Promise<InvoiceRecord> {
+export async function requireOverdue(storage: Storage, ownerGhii: string, invoiceId: string): Promise<OwedInvoice> {
   const inv = await applyOverdue(storage, await requireOwnInvoice(storage, ownerGhii, invoiceId));
   if (inv.status !== 'overdue' || inv.type !== 'invoice') {
     throw new FinanceError('NOT_OVERDUE', 409, `A payment reminder is for an unpaid invoice past its due date. This invoice is ${inv.status}.`);
   }
-  return { ...inv, totalGrossMinor: (await whatIsLeft(storage, inv)).grossMinor };
+  return { ...inv, billedMinor: inv.totalGrossMinor, totalGrossMinor: (await whatIsLeft(storage, inv)).grossMinor };
 }
 
 export interface ReminderSendAnswer {
@@ -124,10 +130,11 @@ export async function sendReminder(deps: Deps, ownerGhii: string, invoiceId: str
   if (!held || held.state !== 'proposed') throw noReminder();
   const waiting = withTodaysText(held, inv);
   if (!by.inPerson && !(await readFinanceSettings(storage, ownerGhii)).reminders.autoSend) {
+    const credited = creditedAfterText(waiting, inv);
     return {
       reminder: viewOf(waiting, inv), sent: false,
       waiting_for_owner: {
-        reason: 'The reminder is not sent. Its owner approves each reminder: it waits on the Profit & loss page, Payment reminders. Tell the person it waits for them there. The owner can also let reminders go out without approval, on the same page.',
+        reason: `${credited ? `${creditedWords(credited)} Write the text again with the new sum (action "remind") when it names the old one. ` : ''}The reminder is not sent. Its owner approves each reminder: it waits on the Profit & loss page, Payment reminders. Tell the person it waits for them there. The owner can also let reminders go out without approval, on the same page.`,
         approve_at: REMINDERS_LINK,
       },
     };
@@ -138,12 +145,18 @@ export async function sendReminder(deps: Deps, ownerGhii: string, invoiceId: str
   let refused: FinanceError | null = null;
   const entry = await changeEntry(storage, ownerGhii, invoiceId, (stored) => {
     const now = stored && withTodaysText(stored, inv);
+    const credited = now ? creditedAfterText(now, inv) : null;
     refused = !now || now.state !== 'proposed' ? noReminder()
       : now.sending ? beingSent()
-        : !sameAsShown(reminderTextHash(now, inv), by.textHash)
-          ? new FinanceError('REMINDER_CHANGED', 409, 'The reminder changed after it was shown, so nothing was sent. Read the reminders again, show the person the new text, and send it with its textHash.')
-          : null;
-    return refused ? UNCHANGED : { ...(now as Reminder), sending: { id: claim, at: new Date().toISOString(), by: sentBy } };
+        // An approval that names no text may be of the text with the old sum, so after a credit note it is refused too.
+        : sameAsShown(reminderTextHash(now, inv), by.textHash) && !(credited && !by.textHash) ? null
+          : new FinanceError('REMINDER_CHANGED', 409, credited
+            ? `${creditedWords(credited)} Nothing was sent. Read the reminders again and show the person the text with both sums. Write the text again when it names the old sum, or send it as it is with its textHash.`
+            : 'The reminder changed after it was shown, so nothing was sent. Read the reminders again, show the person the new text, and send it with its textHash.');
+    return refused ? UNCHANGED : {
+      ...(now as Reminder), sending: { id: claim, at: new Date().toISOString(), by: sentBy },
+      ...(credited ? { owedMinor: credited.nowMinor } : {}),
+    };
   });
   if (refused) throw refused as FinanceError;
   const taken = entry as Reminder;
@@ -226,6 +239,28 @@ async function numbersOf(storage: Storage, ids: string[]): Promise<string> {
   return `${numbers.join(', ')}${ids.length > 5 ? ` (+${ids.length - 5})` : ''}`;
 }
 
+/** The owner's notification when the node leaves a reminder whose text was written before a credit note. */
+export const CREDITED_NOTICE: NoticeText = {
+  en: { title: 'Read the payment reminder of invoice {number} again: a part of the invoice was credited', body: 'The reminder is not sent. When its text was written, {buyer} owed {before}, and now owes {now}. Open Profit & loss, Payment reminders, check the sum in the text and approve it.' },
+  fi: { title: 'Lue laskun {number} maksumuistutus uudelleen: osa laskusta on hyvitetty', body: 'Muistutusta ei lähetetty. Kun teksti kirjoitettiin, asiakkaan {buyer} velka oli {before}. Nyt se on {now}. Tarkista tekstin summa ja hyväksy muistutus Tuloslaskelma-sivun kohdassa Maksumuistutukset.' },
+  es: { title: 'Lee otra vez el recordatorio de pago de la factura {number}: una nota crédito redujo la factura', body: 'El recordatorio no se envió. Cuando se escribió el texto, {buyer} debía {before}, y ahora debe {now}. Abre Pérdidas y ganancias, Recordatorios de pago, revisa el monto del texto y apruébalo.' },
+};
+
+/** Tell the owner, once for each new sum, that the node does not mail this text by itself. */
+async function tellCredited({ storage }: Deps, ownerGhii: string, invoiceId: string): Promise<void> {
+  const inv = await requireOverdue(storage, ownerGhii, invoiceId);
+  let credited: ReminderView['creditedAfterText'] = null;
+  await changeEntry(storage, ownerGhii, invoiceId, (now) => {
+    credited = now ? creditedAfterText(now, inv) : null;
+    if (!now || !credited || now.creditTold === inv.totalGrossMinor) { credited = null; return UNCHANGED; }
+    return { ...now, creditTold: inv.totalGrossMinor };
+  });
+  const sums = credited as ReminderView['creditedAfterText'];
+  if (!sums) return;
+  await sendLocalizedNotice(storage, ownerGhii, { type: 'finance_reminder_proposed', link: REMINDERS_LINK }, CREDITED_NOTICE,
+    { number: inv.invoiceNumber ?? '', buyer: inv.buyer.name, before: euros(sums.beforeMinor), now: euros(sums.nowMinor) });
+}
+
 /** Whether the node mails this entry itself now: its own, waiting, and not tried today. */
 function dueToSend(r: Reminder, today: string): boolean {
   return r.state === 'proposed' && r.auto === true && !r.sending && (!r.failed || r.failed.at.slice(0, 10) < today);
@@ -252,6 +287,8 @@ export async function sendDueReminders(deps: Deps, ownerGhii: string): Promise<{
         logger.info(`[reminders] ${ownerGhii}: a mail limit is reached, ${due.length - sent.length - failed.length} reminders wait for the next run`);
         break;
       }
+      // A credit note came after somebody wrote the text: the owner reads it again, and the node does not mail it.
+      if (code === 'REMINDER_CHANGED') { await tellCredited(deps, ownerGhii, r.invoiceId); continue; }
       logger.warn(`[reminders] the reminder of invoice ${r.invoiceId} was not sent on its own: ${message}`);
       if (NOT_NOW.has(code) || r.failed) continue;
       failed.push(r.invoiceId);

@@ -26,6 +26,7 @@
  * @structure ACS_STRIPE_VERSION · intakeAgentOrder · IntakeResult
  * @usage const r = await intakeAgentOrder(storage, config, ownerGhii, sessionObject, event.id);
  * @version-history
+ *   2026-12-24 — An order whose payment had gone back in full before it was taken ends its tasks (Jouni, 2026-12-24).
  *   2026-12-22 — An order books the seller's income (sale-income.ts), once with the webhook's own
  *     report of the payment (security review portion 34, coherence C5).
  *   2026-11-04 — No guard for a storage without createMemoryIfAbsent: it is required on Storage
@@ -42,6 +43,8 @@ import type { CheckoutSessionRecord, CheckoutLineItem } from './types.js';
 import { openPspSecret } from './psp-secrets.js';
 import { createFulfillmentTask } from './fulfillment.js';
 import { bookSaleIncome } from './sale-income.js';
+import { wentBackOf } from './went-back.js';
+import { endOrderTasks } from './order-refund.js';
 import { isTestSale } from './seller-money-mode.js';
 import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
 import { safeFetch } from '../utils/url-validator.js';
@@ -206,6 +209,16 @@ export async function intakeAgentOrder(
       what: `Order ${stripeSessionId}: ${order.items.map((i) => i.title).join(', ')}`, counterparty: name ?? email,
       test: await isTestSale(storage, config, { sellerGhii, handler: STRIPE_CHECKOUT_HANDLER_ID, instrument: stripeSessionId }),
     });
+  }
+  // Stripe delivers its reports in any order: a payment that had gone back in full before its order was
+  // taken ends the tasks now, as the refund's own report does for an order that is here.
+  if (typeof intent.id === 'string' && total > 0) {
+    try {
+      const back = await wentBackOf(storage, sellerGhii, intent.id);
+      if (back.all >= total) await endOrderTasks(storage, sellerGhii, intent.id, back.lost > 0 ? 'chargeback' : 'refund');
+    } catch (e) {
+      logger.error('agent-order: whether the payment had gone back already is not known; its tasks stay', { order: stripeSessionId, error: String(e) });
+    }
   }
   recordPurchase(storage, config, { sellerGhii, channel: 'ai', family, via: 'agent', amount: total, currency: order.currency });
   void recordAccountEvent(storage, {

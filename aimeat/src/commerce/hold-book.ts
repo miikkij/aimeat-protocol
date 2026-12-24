@@ -31,14 +31,16 @@
  *   (seller-money-mode.ts). A hold whose rail moves no money carries `test: true`, and its capture books
  *   nothing.
  *
- *   A CAPTURE IS A SALE. The state `captured`, the operator's fee and the seller's beneficiary shares are
- *   written in one transaction (settle-purchase.ts), once, and the income after it. The shares follow the
+ *   A CAPTURE IS A SALE. The state `captured`, the operator's fee, the seller's beneficiary shares and the
+ *   entry on the seller's list of receivables (payable-book.ts) are written in one transaction, once, and
+ *   the income after it. The shares follow the
  *   split the seller declared on `ext: "hold"`, `action: <purpose>`. A refund that the payment
  *   provider reports takes the fee and the shares that are not released back, a partial one in
  *   proportion (sale-refund-books.ts); a full one ends the hold (endHoldByCharge).
  * @structure HoldRecord · createHold · getHold · listHolds · captureHold · releaseHold · endHoldByCharge
  * @usage import { createHold, captureHold, releaseHold } from '../commerce/hold-book.js';
  * @version-history
+ *   2026-12-24 — A captured hold is on the seller's list of receivables with the other sales (Jouni, 2026-12-24).
  *   2026-12-23 — A capture books its shares by payment and sale line, and a partial refund takes a
  *     still-accrued share and the fee back in proportion (security review portion 43).
  *   2026-12-23 — The rail follows the seller's payment settings and a test hold is marked; a capture books
@@ -74,6 +76,7 @@ import { sellerMaySell } from './seller-open.js';
 import { bookSaleIncome } from './sale-income.js';
 import { isTestPayment, testRailRefusal } from './seller-money-mode.js';
 import { settlePurchase } from './settle-purchase.js';
+import { bookPayable } from './payable-book.js';
 import { PossiblePaymentError } from './possible-payment.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { appSpendRefusal } from '../services/metered/access.js';
@@ -423,6 +426,7 @@ async function settle(
     // state: a capture two requests finish is booked once.
     const done = await storage.transaction(() => write({ status: 'captured', capturedAmount: micros, ...(fee > 0 ? { fee } : {}) }, undefined, async () => {
       if (!test && isMoneyCurrency(hold.currency)) await bookCapture(storage, config, hold, { fee, net: micros - fee });
+      await listReceivable(ctx, hold, micros - fee, test);
     }));
     await bookSaleIncome(storage, {
       sellerGhii: hold.sellerGhii, payment: hold.trackingCode, amount: micros, currency: hold.currency,
@@ -488,6 +492,23 @@ async function bookCapture(storage: Storage, config: AimeatConfig, hold: HoldRec
       tolerant: { message: '[holds] the revenue split of a captured hold was not booked; the seller keeps the whole cut', context },
     }],
   });
+}
+
+/**
+ * The captured hold on the seller's list of receivables, as a checkout's payout entry is (stripe-handler.ts
+ * payout): the net, as paid, because the charge is on the seller's own account. The test money rail keeps
+ * its own ledger and has no entry here on any sale; a card in Stripe's test mode is listed as a test. A
+ * failure is logged and undone alone: the money is with the seller.
+ */
+async function listReceivable(ctx: PaymentContext, hold: HoldRecord, net: number, test: boolean): Promise<void> {
+  if (hold.handler === TEST_MONEY_HANDLER_ID || net <= 0) return;
+  try {
+    await ctx.storage.savepoint(() => bookPayable(ctx, hold.sellerGhii, hold.trackingCode, {
+      amount: net, currency: hold.currency, reference: `hold:${hold.id}`, buyerGhii: hold.buyerGhii, method: 'stripe', status: 'settled', ...(test ? { test: true as const } : {}),
+    }));
+  } catch (err) {
+    logger.error('[holds] a captured hold was not put on the seller\'s list of receivables', { hold: hold.id, seller: hold.sellerGhii, trackingCode: hold.trackingCode, amount: net, currency: hold.currency, error: String(err) });
+  }
 }
 
 /**

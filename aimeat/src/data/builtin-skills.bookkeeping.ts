@@ -29,6 +29,7 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-24 — An approval covers the way of sending that was approved; another way waits again (Jouni, 2026-12-24).
  *   2026-12-23 — A send names the draft that was shown (content_hash), a second e-invoice only with \`again\`,
  *     credit notes in parts, a sum for each currency (security review portion 44).
  *   2026-12-22 — A sale on the node books its income once, with or without a Stripe webhook; a payment of another
@@ -165,7 +166,10 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
      network when the buyer has a Peppol id. When it cannot be delivered the send is refused and
      the invoice stays a draft: \`FINVOICE_OPERATOR_NOT_CONFIGURED\` means this server has no
      e-invoice operator, which the person who runs the server sets, so offer email instead;
-     \`MISSING_EINVOICE_ADDRESS\` means the buyer's address is missing, so add it with \`update\`.
+     \`MISSING_EINVOICE_ADDRESS\` means the buyer's address is missing, so add it with \`update\`;
+     \`EINVOICE_SELLER_NOT_CONFIRMED\` and \`EINVOICE_SENDER_NOT_SIGNATORY\` mean this server sends
+     e-invoices from its own account only for a company a public register confirms and for its
+     confirmed signatories: the message says what the person can do, and email works as before.
      When the operator refuses a submission the invoice is already sent: \`deliver\` submits it
      again, and \`delivery_status\` asks the operator how the delivery went. An invoice the operator
      has, or may have (\`ALREADY_SUBMITTED\`, \`DELIVERY_UNKNOWN\`), goes a second time only with
@@ -184,6 +188,10 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
    for. Then the answer has \`waiting_for_owner\` (over REST, 202 with \`sent: false\`), nothing was
    sent and the invoice stays a draft. The person was told; say that it waits for them on the Profit &
    loss page under Invoices (\`/v1/profile?tab=pnl#pnl-invoices\`), where they send or decline it.
+   Their yes covers the way they approved. When they approved an email, \`deliver\` waits for them too,
+   and when they approved an e-invoice, a mail of the invoice does: \`aimeat_mail_send\` with that
+   \`invoice_id\` answers \`INVOICE_APPROVAL_REQUIRED\` and nothing is sent. A new try the same way does
+   not wait.
    \`GET /v1/finance/settings\` says whether a send waits (\`send_waits_for_owner\`) and holds the
    payment reminder choices (\`reminders_propose\`, \`reminders_after_days\`, \`reminders_auto_send\`);
    only the person, signed in themselves, changes them.

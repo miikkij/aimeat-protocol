@@ -23,6 +23,8 @@
  * @structure Participant · ParticipantVerdict · verifyDspRequest · verifySelfIssuedToken · forgetSeenTokens
  * @usage const v = await verifyDspRequest(config, req.headers.authorization); if (!v.ok) refuse(v);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The membership credential's revocation status, when the operator turned it on
+ *     (./status-list.ts; Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — Used token ids are kept in the storage, a token is taken for one hour at most, and
  *     a key id that is not text is refused (security review portion 48, F-74f9dbe1da, F-43ee9ec175,
  *     F-1a97ca03ae).
@@ -37,6 +39,7 @@ import { spendAssertionIdentity } from '../assertion-spend.js';
 import { authMethods, callbackOrigins, nodeParticipantId, staticParticipantFor, trustedIssuers, trustsNoReadableIssuer } from './settings.js';
 import { resolveDid, pickKey, type FetchJson } from './did-resolve.js';
 import { checkMembership } from './presentation.js';
+import type { FetchText } from './status-list.js';
 
 export interface Participant {
     id: string;
@@ -47,10 +50,10 @@ export interface Participant {
 
 export type ParticipantVerdict = { ok: true; participant: Participant } | { ok: false; reason: string };
 
-type Cfg = Parameters<typeof nodeParticipantId>[0] & Partial<Pick<AimeatConfig, 'dataspaceAuth' | 'dataspaceStaticTokens' | 'dataspaceTrustedIssuers' | 'dataspaceCallbackOrigins'>>;
+type Cfg = Parameters<typeof nodeParticipantId>[0] & Partial<Pick<AimeatConfig, 'dataspaceAuth' | 'dataspaceStaticTokens' | 'dataspaceTrustedIssuers' | 'dataspaceCheckRevocation' | 'dataspaceCallbackOrigins'>>;
 
-/** What a verification uses: the fetch of a unit test, and the storage that keeps the used token ids. */
-export interface VerifierDeps { fetchJson?: FetchJson; storage?: Storage }
+/** What a verification uses: the fetches of a unit test, and the storage that keeps the used token ids. */
+export interface VerifierDeps { fetchJson?: FetchJson; fetchText?: FetchText; storage?: Storage }
 
 const LEEWAY_S = 60;
 /**
@@ -138,7 +141,7 @@ export async function verifySelfIssuedToken(config: Cfg, token: string, deps: Ve
     if (!issuers.size) return { ok: true, participant: { id: sub, method: 'dcp' } };
     const accessToken = typeof claims.token === 'string' ? claims.token : '';
     if (!accessToken) return { ok: false, reason: 'This server asks for a membership credential: send a self-issued token whose `token` claim lets it query your credential service.' };
-    const member = await checkMembership(config, { holder: sub, holderDoc: doc, accessToken, issuers, ...(deps.fetchJson ? { fetchJson: deps.fetchJson } : {}) });
+    const member = await checkMembership(config, { holder: sub, holderDoc: doc, accessToken, issuers, ...(deps.fetchJson ? { fetchJson: deps.fetchJson } : {}), ...(deps.fetchText ? { fetchText: deps.fetchText } : {}) });
     if (!member.ok) return { ok: false, reason: member.reason };
     return { ok: true, participant: { id: sub, method: 'dcp', dataspace: member.dataspace } };
 }

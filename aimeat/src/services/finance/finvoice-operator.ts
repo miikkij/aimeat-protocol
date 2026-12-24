@@ -31,6 +31,8 @@
  *   finvoiceBlocker() · submitInvoice() / refreshDeliveryStatus() glue used by the finance routes
  * @usage const op = getFinvoiceOperator(config); if (op) await submitInvoice(...)
  * @version-history
+ *   v1.5.0 — 2026-12-24 — The server's own account can be limited to confirmed companies and their confirmed
+ *     signatories, by the operator's setting (shared-einvoice-account.ts; Jouni, 2026-12-24).
  *   2026-12-23 — sellerCompaniesOf: of companies that share a business id or a name, the one the invoice was
  *     made as, and nobody when nothing tells them apart (security review portion 44).
  *   2026-12-23 — sellerCompanyOf answers the company's VAT status too.
@@ -61,6 +63,7 @@ import { FinanceError } from './errors.js';
 import { buildFinvoiceXml } from './finvoice.js';
 import { maventaOperator, MAVENTA_PRODUCTION_URL } from './finvoice-operator-maventa.js';
 import type { FinvoiceOperator } from './finvoice-operator-types.js';
+import { sharedAccountBlocker } from './shared-einvoice-account.js';
 import { openCompanyEinvoiceAccount, ownAccountPossible } from '../company/company-einvoice-account.js';
 import { CompanyError } from '../company/company-service.js';
 
@@ -232,24 +235,39 @@ export async function sellerCompanyOf(storage: Storage, ownerGhii: string, invoi
   return surely ?? fits[0] ?? null;
 }
 
+/** The operator an invoice goes out through, and whether it is the server's own account (`shared`) or the company's. */
+interface InvoiceRoute { operator: FinvoiceOperator | null; shared: boolean }
+
 /**
  * The operator this invoice goes out through. With Maventa and a seller that is one of the owner's
  * companies with an account of its own (matched by business id, or by name when the invoice has no
  * business id), that company's account; otherwise the server's account, or null when there is none.
  */
-export async function operatorForInvoice(
-  config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate,
-): Promise<FinvoiceOperator | null> {
+async function routeOf(config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate): Promise<InvoiceRoute> {
   if (ownAccountPossible(config)) {
     const company = await sellerCompanyOf(storage, ownerGhii, invoice);
     const account = company ? await openCompanyEinvoiceAccount(config, storage, company.id) : null;
     if (account) {
-      return maventaOperator((config.finvoiceOperatorUrl || MAVENTA_PRODUCTION_URL).replace(/\/$/, ''), {
+      return { shared: false, operator: maventaOperator((config.finvoiceOperatorUrl || MAVENTA_PRODUCTION_URL).replace(/\/$/, ''), {
         companyId: account.accountId, userApiKey: account.key, vendorApiKey: config.finvoiceMaventaVendorKey as string,
-      });
+      }) };
     }
   }
-  return getFinvoiceOperator(config);
+  return { shared: true, operator: getFinvoiceOperator(config) };
+}
+
+export async function operatorForInvoice(
+  config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate,
+): Promise<FinvoiceOperator | null> {
+  return (await routeOf(config, storage, ownerGhii, invoice)).operator;
+}
+
+/** finvoiceBlocker(), and for the server's own account the operator's setting of whose invoices it carries. */
+async function blockerOn(config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate, route: InvoiceRoute): Promise<FinanceError | null> {
+  const blocker = finvoiceBlocker(config, invoice, !!route.operator);
+  if (blocker || !route.shared || !config.finvoiceSharedAccountConfirmedOnly) return blocker;
+  const { fits, surely } = await sellerCompaniesOf(storage, ownerGhii, invoice);
+  return sharedAccountBlocker(config, storage, ownerGhii, invoice, [...new Set([surely, ...fits].flatMap((c) => (c ? [c.id] : [])))]);
 }
 
 /**
@@ -258,7 +276,7 @@ export async function operatorForInvoice(
  */
 export async function finvoiceBlockerFor(config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate): Promise<FinanceError | null> {
   try {
-    return finvoiceBlocker(config, invoice, !!(await operatorForInvoice(config, storage, ownerGhii, invoice)));
+    return await blockerOn(config, storage, ownerGhii, invoice, await routeOf(config, storage, ownerGhii, invoice));
   } catch (e) {
     if (e instanceof CompanyError) return new FinanceError(e.code, e.statusCode, e.message);
     throw e;
@@ -275,7 +293,7 @@ const AGAIN = 'To send it once more anyway, ask with again: true.';
  * Why this invoice is not submitted without the caller saying that it goes again: the buyer has it from
  * the operator already, or it may be there, or it is paid or credited. Null when nothing stands against it.
  */
-function submittedBefore(inv: InvoiceRecord): FinanceError | null {
+export function submittedBefore(inv: InvoiceRecord): FinanceError | null {
   if (inv.type === 'invoice' && (inv.status === 'paid' || inv.status === 'credited')) {
     return new FinanceError('INVOICE_SETTLED', 409,
       `The invoice ${inv.invoiceNumber} is ${inv.status}, so sending it asks the buyer to pay it again. ${AGAIN}`);
@@ -303,8 +321,9 @@ export async function submitInvoice(config: AimeatConfig, storage: Storage, aske
   const invoice = await storage.getInvoice(asked.id);
   if (!invoice) throw new FinanceError('NOT_FOUND', 404, 'Invoice not found');
   if (!invoice.invoiceNumber) throw new FinanceError('NOT_SENT', 409, 'Send the invoice first (draft → sent)');
-  const operator = await operatorForInvoice(config, storage, invoice.ownerGhii, invoice);
-  const blocker = finvoiceBlocker(config, invoice, !!operator);
+  const route = await routeOf(config, storage, invoice.ownerGhii, invoice);
+  const { operator } = route;
+  const blocker = await blockerOn(config, storage, invoice.ownerGhii, invoice, route);
   if (blocker || !operator) throw blocker ?? new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503, 'This server has no e-invoice operator.');
   const before = submittedBefore(invoice);
   if (before && !opts.again) throw before;

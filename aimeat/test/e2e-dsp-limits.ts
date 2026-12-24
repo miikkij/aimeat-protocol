@@ -18,16 +18,20 @@
  *     The room. The ids of one host share one participant's places; a participant of another method and
  *       an id the owner approved still get in.
  *     The issuers setting. A value the server cannot read is not saved, and what was in force stays.
+ *     Revocation. With the operator's setting on, a member its issuer revoked is refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=dsp-limits
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The revocation test (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 48).
  */
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 
@@ -437,6 +441,71 @@ async function run(): Promise<void> {
         assert((await catalogOf(S)).status === 200, 'the static participant is not asked for a credential');
         assert((await setConfig([{ path: 'dataspace.trusted_issuers', value: '' }])).status === 200, 'empty again');
         assert((await catalogOf(Y)).status === 200, 'empty: the DID is enough');
+    });
+
+    await test('Revocation: off, a revoked membership still reads; on, it is refused, its neighbour in the list reads, and a list that does not answer refuses with the reason', async () => {
+        // A host of its own: an issuer, its revocation list, and two members with their credential services.
+        const kv = new Map<string, string>();
+        const presents = new Map<string, () => Promise<string>>();
+        const host = createServer((req, res) => {
+            const path = req.url ?? '';
+            if (req.method === 'POST' && presents.has(path)) {
+                req.resume();
+                void presents.get(path)!().then(vp => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ type: 'PresentationResponseMessage', presentation: [vp] })));
+                return;
+            }
+            const text = kv.get(path);
+            res.writeHead(text === undefined ? 503 : 200, { 'Content-Type': path.startsWith('/status') ? 'application/vc+jwt' : 'application/json' }).end(text ?? '');
+        });
+        await new Promise<void>(r => host.listen(0, '127.0.0.1', () => r()));
+        const at = host.address();
+        const base = `http://127.0.0.1:${typeof at === 'object' && at ? at.port : 0}`;
+        const signer = async (name: string, service?: string) => {
+            const id = `did:web:${encodeURIComponent(new URL(base).host)}:${name}`;
+            const { publicKey, privateKey } = await generateKeyPair('EdDSA', { extractable: true });
+            const vm = { id: `${id}#key-1`, type: 'JsonWebKey2020', controller: id, publicKeyJwk: await exportJWK(publicKey) };
+            kv.set(`/${name}/did.json`, JSON.stringify({ id, verificationMethod: [vm], capabilityInvocation: [vm.id], authentication: [vm.id], assertionMethod: [vm.id], ...(service ? { service: [{ id: `${id}#cs`, type: 'CredentialService', serviceEndpoint: `${base}${service}` }] } : {}) }));
+            const sign = (claims: Record<string, unknown>, exp = '1h') => new SignJWT(claims).setProtectedHeader({ alg: 'EdDSA', kid: vm.id }).setIssuedAt().setExpirationTime(exp).sign(privateKey);
+            return { id, sign };
+        };
+        const issuer = await signer('issuer');
+        const listOfIssuer = (revoked: number) => {
+            const bits = Buffer.alloc(16 * 1024);
+            bits[revoked >> 3]! |= 0x80 >> (revoked & 7);
+            return issuer.sign({ issuer: issuer.id, type: ['VerifiableCredential', 'BitstringStatusListCredential'], credentialSubject: { type: 'BitstringStatusList', statusPurpose: 'revocation', encodedList: `u${gzipSync(bits).toString('base64url')}` } });
+        };
+        kv.set('/status/1', await listOfIssuer(41));
+        const member = async (name: string, index: number, list: string): Promise<Who> => {
+            const who = await signer(name, `/${name}/cs`);
+            const vc = await issuer.sign({ issuer: issuer.id, type: ['VerifiableCredential', 'MembershipCredential'], credentialSubject: { id: who.id }, credentialStatus: { type: 'BitstringStatusListEntry', statusPurpose: 'revocation', statusListIndex: String(index), statusListCredential: `${base}${list}` } });
+            presents.set(`/${name}/cs/presentations/query`, () => who.sign({ iss: who.id, type: 'VerifiablePresentation', verifiableCredential: [{ type: 'EnvelopedVerifiableCredential', id: `data:application/vc+jwt,${vc}` }] }));
+            return { id: who.id, token: () => who.sign({ iss: who.id, sub: who.id, aud: nodeDid, jti: randomUUID(), token: 'access-1' }, '5m') };
+        };
+        const [revoked, good, unread] = [await member('revoked', 41, '/status/1'), await member('good', 42, '/status/1'), await member('unread', 42, '/status/gone')];
+        const saved = async (changes: Array<{ path: string; value: unknown }>, what: string) => { const r = await setConfig(changes); assert(r.status === 200, `${what}: ${show(r)}`); };
+        try {
+            await saved([{ path: 'dataspace.trusted_issuers', value: `catena-x=${issuer.id}` }, { path: 'dataspace.callback_origins', value: `${cbBase},${base}` }], 'the issuer');
+            const state = async () => (await call('/v1/admin/dataspace', { token: OP.token })).body.data.revocation_check;
+            assert(sameJson(await state(), { set: false, in_force: false }), `off by default: ${JSON.stringify(await state())}`);
+            for (const who of [revoked, good, unread]) { const r = await catalogOf(who); assert(r.status === 200, `off, a membership inside its validity reads: ${show(r)}`); }
+
+            await saved([{ path: 'dataspace.check_revocation', value: true }], 'turn the check on');
+            assert(sameJson(await state(), { set: true, in_force: true }), `the operator reads that it is on: ${JSON.stringify(await state())}`);
+            const no = await catalogOf(revoked);
+            assert(no.status === 401 && no.text.includes('revoked at its issuer'), `the revoked member: ${show(no)}`);
+            const yes = await catalogOf(good);
+            assert(yes.status === 200 && Boolean(yes.body['@type'] ?? yes.body.dataset), `its neighbour in the list reads the catalogue: ${show(yes)}`);
+            const gone = await catalogOf(unread);
+            assert(gone.status === 401 && gone.text.includes('could not be read') && gone.text.includes('503'), `a list that does not answer: ${show(gone)}`);
+            // The list was read once and is served from the copy while the issuer is away.
+            kv.delete('/status/1');
+            assert((await catalogOf(good)).status === 200, 'the issuer\'s outage does not stop a member whose list was read');
+        } finally {
+            await setConfig([{ path: 'dataspace.check_revocation', value: false }, { path: 'dataspace.trusted_issuers', value: '' }, { path: 'dataspace.callback_origins', value: cbBase }]);
+            host.closeAllConnections();
+            host.close();
+        }
+        assert((await catalogOf(Y)).status === 200, 'with the setting off and no issuer, a DID is enough again');
     });
 
     await setConfig([

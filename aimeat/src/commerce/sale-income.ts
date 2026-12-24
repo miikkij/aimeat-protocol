@@ -26,6 +26,8 @@
  * @structure bookSaleIncome · bookProviderIncome · bookProviderRefund · bookLostDispute · takenByThisNode
  * @usage await bookSaleIncome(storage, { sellerGhii, payment: trackingCode, amount: 9_000_000, currency: 'EUR', what: 'Report' });
  * @version-history
+ *   v1.3.1 — 2026-12-24 — A sale is booked on the seller's day (services/finance/business-day.ts), as an invoice
+ *     is. It was the UTC day (Jouni, 2026-12-24).
  *   v1.3.0 — 2026-12-24 — bookLostDispute: the money of a lost chargeback is booked once and counted with the
  *     refunds (went-back.ts; wish-a-lost-chargeback-ends-the-right-the-payment-bought).
  *   v1.2.0 — 2026-12-23 — bookProviderRefund books a refund the seller made on this node too (security review
@@ -37,6 +39,7 @@
  */
 import type { Storage } from '../storage/interface.js';
 import type { VoucherRecord, VoucherSource } from '../models/finance-schemas.js';
+import { businessDay } from '../services/finance/business-day.js';
 import { bookVoucher } from '../services/finance/vouchers.js';
 import { takeLock } from '../services/ephemeral-claims.js';
 import { emitChange } from '../services/event-bus.js';
@@ -49,8 +52,6 @@ const LOCK = { standMs: 30_000, waitMs: 15_000 };
 
 /** The micros of one cent: the vouchers count in cents, went-back.ts in micros. */
 const MICROS = 10_000;
-
-const today = (): string => new Date().toISOString().slice(0, 10);
 
 /** Run `act` alone among everybody who books the payment. Throws when the lock is not free in time. */
 async function onPayment<T>(sellerGhii: string, payment: string, act: () => Promise<T>): Promise<T> {
@@ -91,7 +92,7 @@ export async function bookSaleIncome(storage: Storage, s: SaleIncome): Promise<v
     const booked = await onPayment(s.sellerGhii, s.payment, async () => {
       if ((await bookedOf(storage, s.sellerGhii, s.payment)).income) return false;
       await bookVoucher(storage, s.sellerGhii, {
-        date: today(), description: s.what.trim().slice(0, 300) || 'Sale', direction: 'income', source: 'checkout',
+        date: await businessDay(storage, s.sellerGhii), description: s.what.trim().slice(0, 300) || 'Sale', direction: 'income', source: 'checkout',
         amountMinor, currency: s.currency, counterparty: s.counterparty ?? null, trackingCode: s.payment,
         externalRef: s.ref ?? `payment:${s.payment}`,
       });

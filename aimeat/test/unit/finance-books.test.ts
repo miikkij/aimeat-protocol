@@ -11,6 +11,8 @@
  *   in memory, and on PostgreSQL too when DATABASE_URL is set (owners carry a run tag).
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-books.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The UTC day with no time zone set is tested with a seller in Sweden: a seller in
+ *     Finland has Finnish time (finance-finnish-day.test.ts; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -220,9 +222,9 @@ describe.each(names)('%s: the books', provider => {
       } finally { vi.useRealTimers(); }
     });
 
-    it('USE KEPT: with no time zone chosen the day is the UTC day, as before', async () => {
+    it('USE KEPT: with no time zone chosen the day of a seller outside Finland is the UTC day, as before', async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T22:30:00Z') });
-      try { expect((await invoice()).invoiceDate).toBe('2026-12-31'); } finally { vi.useRealTimers(); }
+      try { expect((await invoice({ seller: { name: 'Alice Remontti', country: 'SE', iban: 'FI2112345600000785' } })).invoiceDate).toBe('2026-12-31'); } finally { vi.useRealTimers(); }
     });
   });
 

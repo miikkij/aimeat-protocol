@@ -30,6 +30,7 @@
  *   const done = await closeCheckout(storage, config, key, { completed, order, bookings });
  *   await sweepStoppedCheckouts(storage, config);   // hourly, services/app/member-sweep.ts
  * @version-history
+ *   2026-12-24 — A full refund's ends take the data space kind from the caller; a checkout has none (Jouni, 2026-12-24).
  *   2026-12-23 — A checkout paid with a test payment or on a test network books no income (security review
  *     portion 43, F-52cac75f0b). A refund reported while the completion ran is taken out of its bookings.
  *   2026-12-22 — The income voucher of a checkout is booked by sale-income.ts, once per payment
@@ -115,12 +116,13 @@ async function writeClosing(storage: Storage, config: AimeatConfig, key: string,
  * End what the lines of a completed checkout gave the buyer, when its payment went back in full while they
  * were delivered: the provider's report ended only what was delivered before it. An end made then is not
  * made again. The session keeps `refundEnds` until every end is made. Never throws: the sale is written.
- * No line of a checkout is a package for a place, the one kind that asks another server.
+ * No line of a checkout is a package for a place, the one kind that asks another server, and none is a data
+ * space agreement, which is paid without a checkout.
  */
 async function endRefundedLines(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<boolean> {
   const payment = done.receipt?.trackingCode;
   try {
-    const failed = payment ? (await endWhatWasPaid({ storage, config, peers: new Map() }, done.sellerGhii, payment, [payment])).failed : [];
+    const failed = payment ? (await endWhatWasPaid({ storage, config, peers: new Map(), endAgreements: async () => 0 }, done.sellerGhii, payment, [payment])).failed : [];
     if (failed.length) throw new Error(failed.join('; '));
     await updateMemoryRecord(storage, done.buyerGhii, `${SESSION_KEY_PREFIX}${done.id}`, rec => {
       const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;

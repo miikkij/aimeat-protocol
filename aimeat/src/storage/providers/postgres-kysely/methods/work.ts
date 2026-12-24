@@ -6,6 +6,8 @@
  *   inbox/sent + the owner delete/usage cascades. Translated 1:1 from the Prisma implementation; the
  *   flat cost columns fold back into the nested `cost` object. Replaces the listWorkBy* placeholders.
  * @version-history
+ *   2026-12-24 — listWorkToForget, setWorkForgetAsk and forgetWorkParty (work-forget.ts; Jouni, 2026-12-24).
+ *   2026-12-24 — Work round-trips deliveredAt, when the provider delivered (migration 0181).
  *   2026-12-23 — listUnsettledWorkNodes; appendWorkStep brings no name or words of an erased party back (security
  *     review portion 47).
  *   2026-12-15 — listUnsettledFederatedWork, markWorkSettled and reopenWorkSettlement (federation phase 5.4).
@@ -23,8 +25,9 @@
  */
 import { sql } from 'kysely';
 import type { Selectable } from 'kysely';
-import type { SignedWorkStep, WorkFederation, WorkRecord } from '../../../interface.js';
+import type { SignedWorkStep, WorkFederation, WorkForgetAsk, WorkForgetResult, WorkRecord, WorkToForget } from '../../../interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyTraceIn } from '../../../erased-party.js';
+import { forgetWorkPartyDb, listWorkToForgetDb, setWorkForgetAskDb } from './work-forget.js';
 import type { Work } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -43,6 +46,7 @@ function toWork(r: Selectable<Work>): WorkRecord {
     ...(r.aiProvenanceId ? { aiProvenanceId: r.aiProvenanceId } : {}),
     ...(r.deliveryMetadata != null ? { deliveryMetadata: r.deliveryMetadata as unknown } : {}),
     ...(r.federation != null ? { federation: r.federation as unknown as WorkFederation } : {}),
+    ...(r.deliveredAt != null ? { deliveredAt: iso(r.deliveredAt) } : {}),
   };
 }
 
@@ -55,6 +59,7 @@ export const workMethods = {
       aiProvenanceId: w.aiProvenanceId ?? null,
       deliveryMetadata: w.deliveryMetadata !== undefined ? jsonb(w.deliveryMetadata) : null,
       federation: w.federation ? jsonb(w.federation) : null,
+      deliveredAt: w.deliveredAt ? new Date(w.deliveredAt) : null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();
     return toWork(row);
@@ -72,6 +77,7 @@ export const workMethods = {
     if (updates.aiProvenanceId) data.aiProvenanceId = updates.aiProvenanceId;
     if (updates.deliveryMetadata !== undefined) data.deliveryMetadata = jsonb(updates.deliveryMetadata);
     if (updates.federation) data.federation = jsonb(updates.federation);
+    if (updates.deliveredAt) data.deliveredAt = new Date(updates.deliveredAt);
     if (Object.keys(data).length === 0) return this.getWork(trackingCode);
     const rows = await this.db.updateTable('Work').set(data as never).where('trackingCode', '=', trackingCode).returningAll().execute();
     return rows[0] ? toWork(rows[0]) : null;
@@ -126,6 +132,15 @@ export const workMethods = {
       .where('trackingCode', '=', trackingCode).where('federation', 'is not', null)
       .where(sql`"federation"->>'settlement'`, 'is not', null).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+  async listWorkToForget(this: PostgresKyselyStorage, opts: { dueAt?: string; limit?: number } = {}): Promise<WorkToForget[]> {
+    return listWorkToForgetDb(this.db, { dueAt: opts.dueAt, limit: Math.max(1, Math.min(opts.limit ?? 5000, 5000)) });
+  },
+  async setWorkForgetAsk(this: PostgresKyselyStorage, trackingCodes: readonly string[], ask: WorkForgetAsk): Promise<number> {
+    return setWorkForgetAskDb(this.db, trackingCodes, ask);
+  },
+  async forgetWorkParty(this: PostgresKyselyStorage, trackingCodes: readonly string[], peerNode: string, pseudonym: string): Promise<WorkForgetResult> {
+    return this.transaction(() => forgetWorkPartyDb(this.db, trackingCodes, peerNode, pseudonym));
   },
   async transitionWorkStatus(this: PostgresKyselyStorage, trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean> {
     if (from.length === 0) return false;

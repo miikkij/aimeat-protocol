@@ -26,6 +26,8 @@
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
  * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A delivery by an agent another way than the owner approved waits for the owner, and
+ *     a sent invoice's answers carry that request (Jouni, 2026-12-24).
  *   2026-12-24 — A seller block means the company of the organism the invoice goes under, so two companies of
  *     one name keep their own VAT status.
  *   v1.2.0 — 2026-12-23 — A draft's answers carry content_hash and a send names it: a draft that changed
@@ -59,8 +61,11 @@ import { FinanceError } from './errors.js';
 import {
   createDraft, updateDraft, send, markPaid, applyOverdue, requireOwnInvoice, type LineInput,
 } from './invoice-service.js';
-import { finvoiceBlockerFor, submitInvoice, refreshDeliveryStatus } from './finvoice-operator.js';
-import { fileSendRequest, clearSendRequest, listSendRequests, sendRequestView, type SendRequest, type SendRequestView } from './send-approval.js';
+import { finvoiceBlockerFor, submitInvoice, submittedBefore, refreshDeliveryStatus } from './finvoice-operator.js';
+import {
+  fileSendRequest, clearSendRequest, listSendRequests, sendRequestView, type SendCaller, type SendRequest, type SendRequestView, type WaitingForOwner,
+} from './send-approval.js';
+import { waitsForMethod } from './send-method.js';
 import { assertShown, invoiceContent } from './send-content.js';
 import { readFinanceSettings } from './finance-settings.js';
 import { booksForWrite, resolveInvoiceCompanyScope } from './company-scope.js';
@@ -247,7 +252,7 @@ export interface InvoiceAnswer {
   delivery: DeliveryOptions;
   /** The hash of a draft's content: a send that names it goes out only when the draft is still this one. */
   content_hash?: string;
-  /** A send of this draft that waits for the owner (send-approval.ts). */
+  /** A send that waits for the owner: of this draft (send-approval.ts), or of this sent invoice another way (send-method.ts). */
   send_request?: SendRequestView;
 }
 
@@ -259,11 +264,7 @@ export async function invoiceAnswer(deps: FinanceDeps, ownerGhii: string, invoic
   };
 }
 
-/** Who asks for a send: the owner in person sends at once, anything else may have to wait for the owner. */
-export interface SendCaller { inPerson: boolean; principal: string }
-
-/** What a send that waits for the owner answers. */
-export interface WaitingForOwner { reason: string; approve_at: string; request: SendRequestView }
+export type { SendCaller, WaitingForOwner } from './send-approval.js';
 
 // ── Draft operations ─────────────────────────────────────────────────────────
 
@@ -373,14 +374,15 @@ export interface InvoiceSummary {
   referenceNumber: string | null; creditsInvoiceId: string | null;
   /** For a draft: what a send names as `content_hash`, so what goes out is this draft and no later one. */
   contentHash?: string;
-  /** A send of this draft that waits for the owner. */
+  /** A send that waits for the owner: of this draft, or of this sent invoice another way than was approved. */
   sendRequest?: SendRequestView;
 }
 
 export function invoiceSummary(inv: InvoiceRecord, waiting?: SendRequest): InvoiceSummary {
-  const content = inv.status === 'draft' ? invoiceContent(inv) : undefined;
+  const content = inv.status === 'draft' || waiting ? invoiceContent(inv) : undefined;
   return {
-    ...(content ? { contentHash: content.hash, ...(waiting ? { sendRequest: sendRequestView(waiting, content) } : {}) } : {}),
+    ...(content && inv.status === 'draft' ? { contentHash: content.hash } : {}),
+    ...(content && waiting ? { sendRequest: sendRequestView(waiting, content) } : {}),
     id: inv.id, type: inv.type, status: inv.status, invoiceNumber: inv.invoiceNumber,
     buyerName: inv.buyer.name, totalGrossMinor: inv.totalGrossMinor, currency: inv.currency,
     invoiceDate: inv.invoiceDate, dueDate: inv.dueDate, paidAt: inv.paidAt,
@@ -425,7 +427,7 @@ export async function listInvoicePage(storage: Storage, ownerGhii: string, query
 /** One invoice of `ownerGhii` (the books being read), with the lazy overdue transition applied. */
 export async function readInvoice(deps: FinanceDeps, ownerGhii: string, id: string): Promise<InvoiceAnswer> {
   const invoice = await applyOverdue(deps.storage, await requireOwnInvoice(deps.storage, ownerGhii, id));
-  const waiting = invoice.status === 'draft' ? (await listSendRequests(deps.storage, ownerGhii, 'invoice'))[invoice.id] : undefined;
+  const waiting = (await listSendRequests(deps.storage, ownerGhii, 'invoice'))[invoice.id];
   return { ...(await invoiceAnswer(deps, ownerGhii, invoice)), ...(waiting ? { send_request: sendRequestView(waiting, invoiceContent(invoice)) } : {}) };
 }
 
@@ -505,9 +507,22 @@ export async function payInvoice(deps: FinanceDeps, ownerGhii: string, id: strin
 /**
  * Submit a sent invoice to the e-invoice operator again: the retry after a refused or failed delivery.
  * One the operator has already, or may have, goes once more only with `again` (finvoice-operator.ts).
+ * When the owner approves each send and approved another way for this invoice, it waits for them
+ * (send-method.ts).
  */
-export async function deliverInvoice(deps: FinanceDeps, ownerGhii: string, id: string, b: { again?: boolean } = {}): Promise<{ invoice: InvoiceRecord }> {
+export async function deliverInvoice(
+  deps: FinanceDeps, ownerGhii: string, id: string, b: { again?: boolean } = {}, by?: SendCaller,
+): Promise<{ invoice: InvoiceRecord; waiting_for_owner?: WaitingForOwner }> {
   const inv = await requireOwnInvoice(deps.storage, ownerGhii, id);
+  // A draft is refused by submitInvoice (NOT_SENT).
+  if (by && inv.invoiceNumber) {
+    const possible = async (): Promise<void> => {
+      const refusal = await finvoiceBlockerFor(deps.config, deps.storage, ownerGhii, inv) ?? (b.again ? null : submittedBefore(inv));
+      if (refusal) throw refusal;
+    };
+    const waiting = await waitsForMethod(deps, ownerGhii, inv, { method: 'finvoice', again: b.again, possible }, by);
+    if (waiting) return { invoice: inv, waiting_for_owner: waiting };
+  }
   return { invoice: await submitInvoice(deps.config, deps.storage, inv, { again: b.again }) };
 }
 

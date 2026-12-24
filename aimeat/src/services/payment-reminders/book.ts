@@ -10,9 +10,11 @@
  *   same moment mails nothing. A mail that did not go out clears it and leaves `failed`, which is what the
  *   owner and the daily retry read.
  * @structure Reminder · ReminderView · Book · readReminderBook · changeBook · changeEntry · templateText · withTodaysText ·
- *   reminderTextHash · viewOf
+ *   creditedAfterText · creditedWords · reminderTextHash · viewOf
  * @usage await changeEntry(storage, ownerGhii, invoiceId, now => now ? { ...now, state: 'sent' } : UNCHANGED);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — An entry keeps the sum its text was written for, and the view says when a part of
+ *     the invoice was credited after it (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Moved out of reminders.ts, with `sending`, `failed`, `auto`, `told` and the text's
  *     hash (security review portion 43).
  */
@@ -49,11 +51,27 @@ export interface Reminder {
   failed?: { at: string; tries: number; code: string; message: string } | null;
   /** Whether the owner was told that it waits. Absent on an entry made before 2026-12-23. */
   told?: boolean;
+  /**
+   * What the buyer owed when this text was written, or when it was last approved: a text somebody wrote can
+   * name that sum. Absent on the node's own template, which follows the sum, and on a text written before
+   * 2026-12-24, which counts as written for the whole invoice.
+   */
+  owedMinor?: number;
+  /** The sum left of the invoice when the owner was told that the node does not mail this text by itself. */
+  creditTold?: number;
 }
 
-/** A reminder as REST and MCP answer it. `textHash` names the subject, the message and the address. */
-export interface ReminderView extends Omit<Reminder, 'auto' | 'sending' | 'failed' | 'told'> {
+/** An unpaid invoice whose total is the sum the buyer still owes; `billedMinor` is the total it was sent with. */
+export type OwedInvoice = InvoiceRecord & { billedMinor: number };
+
+/** A reminder as REST and MCP answer it. `textHash` names the subject, the message and the address, and after a credit note the sum left. */
+export interface ReminderView extends Omit<Reminder, 'auto' | 'sending' | 'failed' | 'told' | 'owedMinor' | 'creditTold'> {
   textHash: string;
+  /**
+   * A part of the invoice was credited after this text was written, so the text can name the old sum: what
+   * the buyer owed then, and owes now. The reminder leaves when this text is approved again, or rewritten.
+   */
+  creditedAfterText: { beforeMinor: number; nowMinor: number } | null;
   /** Its mail is on its way now. */
   sending: boolean;
   /** The last send that did not go out: when, and why in words. */
@@ -127,13 +145,35 @@ export function withTodaysText(r: Reminder, inv: InvoiceRecord): Reminder {
   return text.subject === r.subject && text.message === r.message ? r : { ...r, ...text };
 }
 
-/** What the owner approves: the subject, the message and the address it goes to. */
-export function reminderTextHash(r: Pick<Reminder, 'subject' | 'message'>, inv: Pick<InvoiceRecord, 'buyer'>): string {
-  return shownContentHash('payment-reminder', { subject: r.subject, message: r.message, to: inv.buyer.email ?? null });
+/**
+ * The two sums when a part of the invoice was credited after a waiting text was written, else null. Only a
+ * text somebody wrote: the node's own template has today's sum (withTodaysText).
+ */
+export function creditedAfterText(r: Reminder, inv: OwedInvoice): ReminderView['creditedAfterText'] {
+  if (r.state !== 'proposed' || r.sending || r.writtenBy === 'template') return null;
+  const beforeMinor = r.owedMinor ?? inv.billedMinor;
+  return beforeMinor === inv.totalGrossMinor ? null : { beforeMinor, nowMinor: inv.totalGrossMinor };
 }
 
-export function viewOf(r: Reminder, inv: Pick<InvoiceRecord, 'buyer'>): ReminderView {
+/** Both sums in one sentence, for the person or the AI that approves the text. */
+export const creditedWords = (c: NonNullable<ReminderView['creditedAfterText']>): string =>
+  `A part of the invoice was credited after this text was written: the buyer owed ${euros(c.beforeMinor)} then and owes ${euros(c.nowMinor)} now.`;
+
+/**
+ * What the owner approves: the subject, the message and the address it goes to. When a part of the invoice
+ * is credited, a text somebody wrote is approved with the sum that is left too, so an approval given before
+ * a credit note does not count after it.
+ */
+export function reminderTextHash(r: Pick<Reminder, 'subject' | 'message' | 'writtenBy'>, inv: OwedInvoice): string {
+  const credited = r.writtenBy !== 'template' && inv.totalGrossMinor !== inv.billedMinor;
+  return shownContentHash('payment-reminder', {
+    subject: r.subject, message: r.message, to: inv.buyer.email ?? null, ...(credited ? { owed: inv.totalGrossMinor } : {}),
+  });
+}
+
+export function viewOf(r: Reminder, inv: OwedInvoice): ReminderView {
   return {
+    creditedAfterText: creditedAfterText(r, inv),
     invoiceId: r.invoiceId, state: r.state, round: r.round, subject: r.subject, message: r.message,
     writtenBy: r.writtenBy, proposedAt: r.proposedAt, closedAt: r.closedAt, sentBy: r.sentBy,
     textHash: reminderTextHash(r, inv),

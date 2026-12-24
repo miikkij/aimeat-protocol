@@ -30,6 +30,8 @@
  *   verifyAgreement · terminateNegotiation · providerAgree · ownerAgree · providerOffer · locateNegotiation
  * @usage const out = await requestNegotiation(deps, participant, req.body); res.status(out.status).json(out.body);
  * @version-history
+ *   2026-12-24 — A consumer who ends a priced agreement before it is final and has read nothing owes nothing:
+ *     the sale and the operator's fee are cancelled (./sale-cancel.ts; Jouni, 2026-12-24).
  *   2026-12-23 — An approval first ends what a stopped call left of the same agreement; one that crosses a stop of
  *     the participant leaves the request waiting; a termination is ./end-final.ts, one transaction; a request is
  *     counted and written under one lock (security review portion 48, change-prover round 1).
@@ -69,6 +71,7 @@ import { changeNegotiation, createNegotiation, readNegotiation, sweepArchive } f
 import { autoAgreeFor, nodeParticipantId, tckModeOn } from './settings.js';
 import { agreeingNow, bookSaleOnce, cbUrl, move, moveBack, providerFinalize, to } from './steps.js';
 import { endInOneAct, providerTerminate } from './end-final.js';
+import { finishSaleCancel, markSaleCancel } from './sale-cancel.js';
 import { isVouched, openInRoom } from './room.js';
 import { tellOwner } from './owner-events.js';
 import { findParticipantParty } from './participant.js';
@@ -395,9 +398,11 @@ export async function terminateNegotiation(deps: Deps, participant: Participant,
     const reason = Array.isArray(msg.reason) ? msg.reason.map(r => (typeof r === 'string' ? r : JSON.stringify(r))).join('; ').slice(0, 500) : '';
     let refusal: DspAnswer | null = null;
     const ended = await endInOneAct(deps, async () => {
-        const moved = await consumerWrite(deps, o.n, o.hex, 'termination', () => ({ waitingForOwner: false, endedReason: reason || 'Terminated by the consumer.' }));
+        const moved = await consumerWrite(deps, o.n, o.hex, 'termination', cur => ({ waitingForOwner: false, endedReason: reason || 'Terminated by the consumer.', ...markSaleCancel(cur) }));
         refusal = moved.ok ? null : moved.answer;
         return moved.ok ? moved.n : null;
     }, null);
+    // Ended before it was final: a sale of which nothing was read leaves the books (Jouni, 2026-12-24).
+    if (ended) await finishSaleCancel(deps, ended);
     return ended ? { status: 200, body: negotiationAck(ended) } : refusal!;
 }

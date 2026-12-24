@@ -19,6 +19,8 @@
  * @structure vouchersCsv · invoicesCsv · finvoiceEntries · zipStream (store-only ZIP writer) · MAX_ZIP_ENTRIES
  * @usage await pipeline(Readable.from(vouchersCsv(eachVoucher(storage, query))), res);
  * @version-history
+ *   v2.0.1 — 2026-12-24 — The paid column of the invoice CSV has the day the payment's voucher has
+ *     (business-day.ts dayReader). It had the UTC day.
  *   v2.0.0 — 2026-12-23 — Streams of every row in place of one buffer of at most 10,000; text a spreadsheet
  *     would run as a formula is text; euro columns hold euros; the ZIP names what it lacks and gives each
  *     invoice its own file (security review portion 44: F-cbf6ddec86, F-b3ef4f2140, F-2e6f36025c).
@@ -67,8 +69,10 @@ export async function* vouchersCsv(vouchers: AsyncIterable<VoucherRecord>): Asyn
   }
 }
 
-/** Invoice ledger CSV: one row per invoice. */
-export async function* invoicesCsv(invoices: AsyncIterable<InvoiceRecord>): AsyncGenerator<string> {
+/** Invoice ledger CSV: one row per invoice. `dayOf` is the owner's dayReader() (business-day.ts). */
+export async function* invoicesCsv(
+  invoices: AsyncIterable<InvoiceRecord>, dayOf: (seller: InvoiceRecord['seller'], instant: string) => string,
+): AsyncGenerator<string> {
   yield BOM + row([
     'laskunumero', 'tyyppi', 'tila', 'laskun_paivays', 'erapaiva', 'viitenumero',
     'ostaja', 'ostajan_ytunnus', 'netto_eur', 'alv_eur', 'brutto_eur', 'valuutta',
@@ -82,7 +86,7 @@ export async function* invoicesCsv(invoices: AsyncIterable<InvoiceRecord>): Asyn
       i.status, i.invoiceDate, i.dueDate, i.referenceNumber,
       i.buyer.name, i.buyer.businessId,
       onlyEuros(i.totalNetMinor, i.currency), onlyEuros(i.totalVatMinor, i.currency), onlyEuros(i.totalGrossMinor, i.currency), i.currency,
-      i.paidAt ? i.paidAt.slice(0, 10) : '', i.deliveryMethod, i.creditsInvoiceId,
+      i.paidAt ? dayOf(i.seller, i.paidAt) : '', i.deliveryMethod, i.creditsInvoiceId,
       euros(i.totalNetMinor), euros(i.totalVatMinor), euros(i.totalGrossMinor),
     ]);
   }

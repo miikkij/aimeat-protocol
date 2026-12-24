@@ -13,6 +13,7 @@
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
  *   2026-12-24 — CheckoutSessionRecord.cardPageOpeners, who opened each card page.
+ *   2026-12-24 — fulfillment.ended: the tasks a full refund ended.
  *   2026-12-23 — CheckoutReceipt.test, CheckoutSessionRecord.returned and refundReported, and the payout's
  *     `test` (security review portion 43).
  *   2026-12-22 — ucpOrder.taskLines (security review portion 34, F-a16734915b).
@@ -373,7 +374,11 @@ export interface CheckoutSessionRecord {
   returned?: { amount: number; at: string };
   /** Fulfillment: agent tasks created on completion (offer-ask → TASK path) and/or inline
    *  results from custom fulfillments (app-tool capability invokes). */
-  fulfillment?: { taskIds: string[]; results?: Array<{ sku: string; result: unknown }> };
+  fulfillment?: {
+    taskIds: string[]; results?: Array<{ sku: string; result: unknown }>;
+    /** The tasks that were not delivered when the payment went back in full, and ended with it (commerce/order-refund.ts). */
+    ended?: { taskIds: string[]; at: string; why: 'refund' | 'chargeback' };
+  };
   /** Where the checkout came from (AI visibility). Absent on sessions opened before 2026-10-08. */
   attribution?: CheckoutAttribution;
   /**

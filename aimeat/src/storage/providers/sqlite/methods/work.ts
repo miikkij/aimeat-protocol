@@ -6,6 +6,8 @@
  *   to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype merge. The board
  *   history below now belongs to methods/boards.ts.
  * @version-history
+ *   2026-12-24 — listWorkToForget, setWorkForgetAsk and forgetWorkParty (../repos/work-forget.ts; Jouni, 2026-12-24).
+ *   2026-12-24 — Work round-trips deliveredAt, when the provider delivered (migration 0181).
  *   2026-12-23 — listUnsettledWorkNodes; appendWorkStep brings no name or words of an erased party back (security
  *     review portion 47).
  *   2026-12-15 — listUnsettledFederatedWork, markWorkSettled and reopenWorkSettlement (federation phase 5.4).
@@ -49,8 +51,9 @@
  *     moved the owner balance and left a row no wallet surface could see.
  *   v1.0.0 — 2026-07-13 — Extracted from providers/sqlite/index.ts (max-file-lines)
  */
-import type { SignedWorkStep, WorkFederation, WorkRecord } from '../../../interface.js';
+import type { SignedWorkStep, WorkFederation, WorkForgetAsk, WorkForgetResult, WorkRecord, WorkToForget } from '../../../interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyTraceIn } from '../../../erased-party.js';
+import { forgetWorkParty, listWorkToForget, setWorkForgetAsk } from '../repos/work-forget.js';
 import type { SqliteStorage } from '../index.js';
 
 /**
@@ -71,8 +74,8 @@ export const workMethods = {
 
   async createWork(this: SqliteStorage, work: WorkRecord): Promise<WorkRecord> {
     this.db.prepare(
-      `INSERT INTO work (trackingCode, status, actionId, providerGaii, requesterGaii, input, output, cost, ttlExpiresAt, callbackUrl, rating, createdAt, updatedAt, aiProvenanceId, deliveryMetadata, federation)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO work (trackingCode, status, actionId, providerGaii, requesterGaii, input, output, cost, ttlExpiresAt, callbackUrl, rating, createdAt, updatedAt, aiProvenanceId, deliveryMetadata, federation, deliveredAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       work.trackingCode, work.status, work.actionId,
       work.providerGaii, work.requesterGaii,
@@ -84,6 +87,7 @@ export const workMethods = {
       work.aiProvenanceId ?? null,
       work.deliveryMetadata !== undefined ? JSON.stringify(work.deliveryMetadata) : null,
       work.federation ? JSON.stringify(work.federation) : null,
+      work.deliveredAt ?? null,
     );
     return work;
   },
@@ -100,7 +104,7 @@ export const workMethods = {
     this.db.prepare(
       `UPDATE work SET status = ?, actionId = ?, providerGaii = ?, requesterGaii = ?,
        input = ?, output = ?, cost = ?, ttlExpiresAt = ?, callbackUrl = ?, rating = ?,
-       createdAt = ?, updatedAt = ?, aiProvenanceId = ?, deliveryMetadata = ?, federation = COALESCE(?, federation) WHERE trackingCode = ?`
+       createdAt = ?, updatedAt = ?, aiProvenanceId = ?, deliveryMetadata = ?, federation = COALESCE(?, federation), deliveredAt = ? WHERE trackingCode = ?`
     ).run(
       updated.status, updated.actionId, updated.providerGaii, updated.requesterGaii,
       JSON.stringify(updated.input), updated.output ? JSON.stringify(updated.output) : null,
@@ -112,6 +116,7 @@ export const workMethods = {
       updated.deliveryMetadata !== undefined ? JSON.stringify(updated.deliveryMetadata) : null,
       // Only a federation the caller gives is written: the stored one keeps the steps appendWorkStep added meanwhile.
       updates.federation ? JSON.stringify(updates.federation) : null,
+      updated.deliveredAt ?? null,
       trackingCode,
     );
     return updated;
@@ -171,6 +176,18 @@ export const workMethods = {
        WHERE trackingCode = ? AND federation IS NOT NULL AND json_extract(federation, '$.settlement') IS NOT NULL`,
     ).run(trackingCode);
     return r.changes > 0;
+  },
+
+  async listWorkToForget(this: SqliteStorage, opts: { dueAt?: string; limit?: number } = {}): Promise<WorkToForget[]> {
+    return listWorkToForget(this.db, { dueAt: opts.dueAt, limit: Math.max(1, Math.min(opts.limit ?? 5000, 5000)) });
+  },
+
+  async setWorkForgetAsk(this: SqliteStorage, trackingCodes: readonly string[], ask: WorkForgetAsk): Promise<number> {
+    return setWorkForgetAsk(this.db, trackingCodes, ask);
+  },
+
+  async forgetWorkParty(this: SqliteStorage, trackingCodes: readonly string[], peerNode: string, pseudonym: string): Promise<WorkForgetResult> {
+    return this.db.transaction(() => forgetWorkParty(this.db, trackingCodes, peerNode, pseudonym))();
   },
 
   async transitionWorkStatus(this: SqliteStorage, trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean> {
@@ -238,6 +255,7 @@ export const workMethods = {
     if (row.aiProvenanceId) record.aiProvenanceId = row.aiProvenanceId as string;
     if (row.deliveryMetadata != null) record.deliveryMetadata = JSON.parse(row.deliveryMetadata as string);
     if (row.federation != null) record.federation = JSON.parse(row.federation as string) as WorkFederation;
+    if (row.deliveredAt) record.deliveredAt = row.deliveredAt as string;
     return record;
   },
 };

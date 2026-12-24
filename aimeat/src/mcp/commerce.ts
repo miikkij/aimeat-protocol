@@ -21,6 +21,8 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside: a share paid outside this node, marked by the
+ *     provider or contested by the beneficiary (commerce/beneficiary-outside.ts; Jouni, 2026-12-24).
  *   2026-12-23 — aimeat_commerce_beneficiary_earnings answers `test_totals` when a share came from a test
  *     payment, and aimeat_admin_possible_payouts the beneficiary's own address (security review portion 43).
  *   2026-12-22 — aimeat_commerce_psp_status answers webhook_configured, as GET /v1/commerce/payout.
@@ -133,6 +135,7 @@
  */
 import { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
+import { toolError } from './tool-error.js';
 import type { AimeatConfig } from '../config.js';
 import { readPspStatus, setInvoiceAcceptImmediate } from '../commerce/psp-record.js';
 import type { Storage } from '../storage/interface.js';
@@ -153,6 +156,7 @@ import { listBeneficiaryEntries, listBeneficiaryObligations, moneyTotals, entryV
 import { beneficiaryEligibility, releaseBeneficiaryShare } from '../commerce/beneficiary-release.js';
 import { readApprovalState, recordApprovalAs } from '../commerce/beneficiary-approval-access.js';
 import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/beneficiary-payout.js';
+import { contestSharePaidOutside, markSharePaidOutside, outsideAnswer } from '../commerce/beneficiary-outside.js';
 import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView, possiblePayoutViews } from '../commerce/beneficiary-payout-hold.js';
 import type { X402PaymentPayload } from '../commerce/x402-facilitator.js';
 import { issueJWT } from '../auth/jwt.js';
@@ -599,6 +603,27 @@ export function registerCommerceTools(
                 note: 'Booked onto their payable book. The money itself moves when you sign for it '
                     + 'with aimeat_commerce_beneficiary_payout.',
             });
+        },
+    );
+
+    mcp.registerTool(
+        'aimeat_commerce_beneficiary_paid_outside',
+        {
+            description: descriptionFor('aimeat_commerce_beneficiary_paid_outside'),
+            inputSchema: zodShapeFor('aimeat_commerce_beneficiary_paid_outside'),
+            annotations: annotationsFor('aimeat_commerce_beneficiary_paid_outside'),
+        },
+        async ({ tracking_code, beneficiary, reference, contest, provider, reason }) => {
+            // The functions POST /v1/commerce/beneficiary/paid-outside and .../contest call.
+            const share = contest
+                ? { provider: (provider ?? '').trim(), beneficiary: ownerGhii, trackingCode: tracking_code.trim() }
+                : { provider: ownerGhii, beneficiary: (beneficiary ?? '').trim(), trackingCode: tracking_code.trim() };
+            const who = { providerGhii: share.provider, beneficiaryGhii: share.beneficiary, trackingCode: share.trackingCode, by: agentGaii };
+            const r = contest
+                ? await contestSharePaidOutside(storage, { ...who, reason })
+                : await markSharePaidOutside(storage, config, { ...who, reference: reference ?? '' });
+            if (!r.ok) return toolError(r.code, r.message);
+            return ok({ ...(contest ? { contested: true } : { paid_outside: true }), ...outsideAnswer(r, share) });
         },
     );
 

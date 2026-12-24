@@ -15,6 +15,8 @@
  * @structure setup · books · holds · feed · app checkouts · credentials
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-commerce-books-holds
  * @version-history
+ *   2026-12-24 — 2b: a full refund ends an order's undelivered task. 11: the Stripe address answers a seller
+ *     without Stripe as a wrong signature, 401; it asserted 404 (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (F-6169e0f1d7, F-656d7eb6b7, F-1d38fe6068, F-a44ea9e59e, F-3ff974ab6d, C9;
  *     portion 43: F-11da83ce7d).
  */
@@ -105,6 +107,36 @@ await test('2. two partial refunds of 10 are 20 in the books, where Stripe names
         assert(r.status === 200 && r.body.data.action === 'refund_booked', `refund ${returned}: ${r.status} ${JSON.stringify(r.body)}`);
     }
     assert(JSON.stringify((await booked(paid)).expense) === '[1000,1000]', `expenses: ${JSON.stringify(await booked(paid))}`);
+});
+
+await test('2b. a full refund ends the order\'s task the agent has not delivered, and both sides read it; delivered work and a partial refund end nothing', async () => {
+    const taskOf = async (payment: string): Promise<Body> => {
+        const all = (await json(`/v1/agents/${vendor.name}/tasks?limit=200`, { headers: auth(vendor.token) })).body.data.tasks as Body[];
+        const session = (await sessionOf(payment)).id;
+        return all.find(t => (t.scope as Body[]).some(s => s.name === 'commerce_session' && s.value === session))!;
+    };
+    const sessionOf = async (payment: string): Promise<Body> => ((await json('/v1/commerce/checkout-sessions?limit=200', { headers: auth(bob.token) })).body.data.sessions as Body[]).find(s => s.receipt?.trackingCode === payment)!;
+    const back = async (payment: string, whole: boolean) => {
+        const r = await stripe('charge.refunded', { id: `ch_${payment}`, payment_intent: payment, amount: 3000, amount_captured: 3000, amount_refunded: whole ? 3000 : 1000, refunded: whole, currency: 'eur' });
+        assert(r.status === 200, `refund: ${r.status} ${JSON.stringify(r.body)}`);
+    };
+    const open = await buyLarge({ handler: 'io.aimeat.invoice' });
+    const delivered = await buyLarge({ handler: 'io.aimeat.invoice' });
+    const part = await buyLarge({ handler: 'io.aimeat.invoice' });
+    const doneTask = await taskOf(delivered);
+    const start = await send('POST', `/v1/agents/${vendor.name}/tasks/${doneTask.id}/start`, alice.token);
+    assert(start.status === 200, `start ${start.status}: ${JSON.stringify(start.body.error)}`);
+    const complete = await send('POST', `/v1/agents/${vendor.name}/tasks/${doneTask.id}/complete`, vendor.token, { message: 'The document is ready.' });
+    assert(complete.status === 200, `complete ${complete.status}: ${JSON.stringify(complete.body.error)}`);
+    await back(open, true);
+    await back(delivered, true);
+    await back(part, false);
+    const ended = await taskOf(open);
+    assert(ended.status === 'declined', `the undelivered task: ${ended.status}`);
+    const seen = await sessionOf(open);
+    assert(seen.fulfillment?.ended?.why === 'refund' && sameJson(seen.fulfillment.ended.taskIds, [ended.id]), `the buyer reads it: ${JSON.stringify(seen.fulfillment)}`);
+    assert((await taskOf(delivered)).status === 'done' && (await sessionOf(delivered)).fulfillment?.ended === undefined, 'delivered work stays');
+    assert((await taskOf(part)).status === 'queued', 'a partial refund ends nothing');
 });
 
 await test('3. a payment of another sum leaves the invoice open and tells the seller; its own sum pays it', async () => {
@@ -259,7 +291,7 @@ await test('11. removing the credentials removes the webhook secret: a signed re
     const after = await setup();
     assert(after.configured === false && after.webhook_configured === false, `after: ${JSON.stringify(after)}`);
     const late = await stripe('payment_intent.succeeded', { id: `pi_bh_late_${TAG}`, amount_received: 500, currency: 'eur' });
-    assert(late.status === 404, `a report after the removal: ${late.status} ${JSON.stringify(late.body)}`);
+    assert(late.status === 401 && late.body.error?.code === 'INVALID_SIGNATURE', `a report after the removal: ${late.status} ${JSON.stringify(late.body)}`);
     assert((await booked(`pi_bh_late_${TAG}`)).income.length === 0, 'it booked nothing');
 });
 

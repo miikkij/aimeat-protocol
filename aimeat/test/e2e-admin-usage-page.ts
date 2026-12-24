@@ -21,6 +21,7 @@
  *   `spend` is null by construction.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-admin-usage-page
  * @version-history
+ *   v1.2.1 — 2026-12-24 — The month's summary counts a reported call as the owner's own use.
  *   v1.2.0 — 2026-12-22 — A call an agent reports does not move the node's key figure, and its owner
  *     still reads it as reported (security review portion 31).
  *   v1.1.0 — 2026-10-02 — keys.chat.metered_here is true on a node without the shared chat key (the
@@ -161,9 +162,10 @@ await test('A call an agent reports is on nobody\'s bill but its owner\'s: the n
         'the account is not named among those who spent the node\'s key');
     assert(Math.abs(pageAfter.own.cost_usd - pageBefore.own.cost_usd - 0.5) < 1e-6, `it is on the page beside it: ${pageAfter.own.cost_usd}`);
 
-    // The owner reads the report as the agent gave it: the summary, the split by key, and the run.
+    // The owner reads the report as it was given in the split by key and in the run; the month's summary
+    // counts it as their own use, because the node bills only the calls it made (Jouni, 2026-12-24).
     const bill = (await json('/v1/ledger/billing', { headers: auth })).body.data;
-    assert(Math.abs(bill.billable.cost_usd - 0.5) < 1e-6 && bill.by_model[0]?.api_key_scope === 'node', `billing: ${JSON.stringify(bill.by_model)}`);
+    assert(bill.billable.cost_usd === 0 && Math.abs(bill.self_host.cost_usd - 0.5) < 1e-6 && bill.by_model[0]?.api_key_scope === 'own', `billing: ${JSON.stringify(bill.by_model)}`);
     const split = (await json('/v1/ledger/usage?group_by=scope', { headers: auth })).body.data.groups;
     assert(split.length === 1 && split[0].key === 'node', `the split by key: ${JSON.stringify(split)}`);
     const runs = (await json('/v1/ledger/usage/runs?run_id=run-reported', { headers: auth })).body.data.runs;

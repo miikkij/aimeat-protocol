@@ -37,6 +37,8 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-24 — An accept beside the erasure of the requester leaves no name in the task it makes (keepTaskWithItsWork; Jouni, 2026-12-24).
+ *   2026-12-24 — A delivery writes its own time (WorkRecord.deliveredAt); the days in which it can be disputed count from it.
  *   2026-12-23 — The requester's home is asked outside the one-at-a-time section of the ceiling, with the room kept
  *     (settlement-ceiling.ts keepRoom), so one slow server holds up its own delivery only (security review portion 47).
  *   2026-12-15 — A refusal may carry `details` (AGREEMENT_CAP, federation phase 5.4).
@@ -70,7 +72,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord } from '../../storage/interface.js';
 import { settlePayment } from '../morsel.js';
-import { createTaskFromWork } from './task-bridge.js';
+import { createTaskFromWork, keepTaskWithItsWork } from './task-bridge.js';
 import { isWorkPayload, WORK_METADATA_MAX_BYTES, WORK_OUTPUT_NOT_OBJECT } from './work-payload.js';
 import { emitChange } from '../event-bus.js';
 import { fireHook } from '../../utils/fire-hook.js';
@@ -222,7 +224,7 @@ export async function acceptWork(
     const updated = await storage.getWork(trackingCode);
 
     // Auto-create task if agent has task system enabled
-    await createTaskFromWork(storage, work, work.providerGaii).catch(err =>
+    await createTaskFromWork(storage, work, work.providerGaii).then(task => task ? keepTaskWithItsWork(storage, task, trackingCode) : undefined).catch(err =>
         logger.warn('work-task-bridge: failed to create task', { tc: work.trackingCode, err: (err as Error).message })
     );
 
@@ -324,10 +326,12 @@ async function settleDelivery(
         if (!await storage.transitionWorkStatus(trackingCode, ['accepted', 'in_progress'], 'delivered', new Date().toISOString())) return null;
         if (across) await creditDelivery(storage, work);
         else await settlePayment(storage, config, work);
+        const now = new Date().toISOString();
         return storage.updateWork(trackingCode, {
             status: 'delivered',
             output,
-            updatedAt: new Date().toISOString(),
+            updatedAt: now,
+            deliveredAt: now,
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
             ...(metadata !== undefined ? { deliveryMetadata: metadata } : {}),
         });

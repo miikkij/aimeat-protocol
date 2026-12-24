@@ -17,15 +17,20 @@
  *   relationship. Each credential is a JWT signed by its issuer's key with the `assertionMethod`
  *   relationship, issued by a DID the operator trusts for some data space, of type MembershipCredential,
  *   about the holder, and inside its validity. The first credential that passes names the data space.
- *   NOT CHECKED: the credential's revocation status (BitStringStatusList / StatusList2021). A revoked
- *   membership passes until its validity ends; the operator removes an issuer to end every one of it.
+ *   ITS REVOCATION STATUS is read from the issuer's list when the operator turned that on
+ *   (AIMEAT_DATASPACE_CHECK_REVOCATION, ./status-list.ts). Off, the default: a revoked membership passes
+ *   until its validity ends; the operator removes an issuer to end every one of it.
  * @structure checkMembership · MembershipVerdict · credentialJwtsOf
  * @usage const m = await checkMembership(config, { holder, holderDoc, accessToken, issuers });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The revocation status, when the operator turned it on (Jouni, 2026-12-24); the
+ *     reading of a credential JWT moved to ./credential-jwt.ts.
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.5).
  */
-import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
-import { resolveDid, pickKey, serviceEndpoint, defaultFetchJson, type DidDocumentLike, type FetchJson } from './did-resolve.js';
+import { decodeProtectedHeader, jwtVerify } from 'jose';
+import { pickKey, serviceEndpoint, defaultFetchJson, type DidDocumentLike, type FetchJson } from './did-resolve.js';
+import { CREDENTIAL_ALGS, insideValidity, readCredentialJwt, signedByIssuer, typesOf } from './credential-jwt.js';
+import { checkStatus, type FetchText } from './status-list.js';
 import { signSelfIssuedToken } from './identity.js';
 import { callbackOrigins, nodeParticipantId } from './settings.js';
 import { logger } from '../../utils/logger.js';
@@ -33,7 +38,6 @@ import { logger } from '../../utils/logger.js';
 export type MembershipVerdict = { ok: true; dataspace: string } | { ok: false; reason: string };
 
 const DCP_CONTEXT = 'https://w3id.org/dspace-dcp/v1.0/dcp.jsonld';
-const ALGS = ['EdDSA', 'ES256', 'ES384', 'ES512', 'PS256', 'RS256'];
 
 /** The credential JWTs inside one verified presentation payload, in either VC data model. */
 export function credentialJwtsOf(vp: Record<string, unknown>): string[] {
@@ -52,46 +56,36 @@ export function credentialJwtsOf(vp: Record<string, unknown>): string[] {
     return out;
 }
 
-const typesOf = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' ? [v] : []);
-
-/** One credential JWT: its issuer DID and data space if it is a valid membership of `holder`, else null. */
+/**
+ * One credential JWT: the data space if it is a valid membership of `holder`, null when it is none, and
+ * the reason when it is one that its issuer revoked or whose status cannot be read.
+ */
 async function membershipOf(
-    jwt: string, holder: string, issuers: Map<string, string[]>, opts: { fetchJson?: FetchJson; allowOrigins: string[] },
-): Promise<string | null> {
-    let claims: Record<string, unknown>, header: { kid?: string };
-    try { claims = decodeJwt(jwt) as Record<string, unknown>; header = decodeProtectedHeader(jwt) as { kid?: string }; } catch (err) {
-        logger.debug('dataspace: a credential is not a JWT', { holder, error: String(err) });
-        return null;
-    }
-    const vc = (claims.vc as Record<string, unknown> | undefined) ?? claims;
-    const issuerField = vc.issuer ?? claims.iss;
-    const issuer = typeof issuerField === 'string' ? issuerField : (issuerField as { id?: string } | undefined)?.id;
-    if (!issuer) return null;
-    const dataspace = [...issuers].find(([, list]) => list.includes(issuer))?.[0];
-    if (!dataspace) return null;
+    jwt: string, holder: string, issuers: Map<string, string[]>,
+    opts: { fetchJson?: FetchJson; fetchText?: FetchText; allowOrigins: string[]; checkRevocation: boolean },
+): Promise<{ dataspace: string } | { refused: string } | null> {
+    const c = readCredentialJwt(jwt);
+    if (!c) return null;
+    const { vc, claims, issuer } = c;
+    const space = [...issuers].find(([, list]) => list.includes(issuer));
+    if (!space) return null;
     if (!typesOf(vc.type).includes('MembershipCredential')) return null;
     const subjects = Array.isArray(vc.credentialSubject) ? vc.credentialSubject : [vc.credentialSubject];
     if (!subjects.some(s => (s as { id?: string } | undefined)?.id === holder) && claims.sub !== holder) return null;
-    const now = Date.now();
-    const validFrom = typeof vc.validFrom === 'string' ? Date.parse(vc.validFrom) : NaN;
-    const validUntil = typeof vc.validUntil === 'string' ? Date.parse(vc.validUntil) : NaN;
-    if (Number.isFinite(validFrom) && validFrom > now + 60_000) return null;
-    if (Number.isFinite(validUntil) && validUntil < now - 60_000) return null;
-    const doc = await resolveDid(issuer, { ...(opts.fetchJson ? { fetchJson: opts.fetchJson } : {}), allowOrigins: opts.allowOrigins });
-    if (!doc) return null;
-    const key = await pickKey(doc, header.kid, 'assertionMethod');
-    if (!key) return null;
-    try { await jwtVerify(jwt, key.key, { algorithms: ALGS, clockTolerance: 60 }); } catch (err) {
-        logger.debug('dataspace: a credential signature does not verify', { holder, issuer, error: String(err) });
-        return null;
+    if (!insideValidity(vc)) return null;
+    if (!await signedByIssuer(jwt, c, opts)) return null;
+    // Last: only a credential a trusted issuer signed makes this node read an address the credential names.
+    if (opts.checkRevocation) {
+        const status = await checkStatus(vc, { issuer, trusted: space[1], ...opts });
+        if (!status.ok) return { refused: status.reason };
     }
-    return dataspace;
+    return { dataspace: space[0] };
 }
 
 /** Query the holder's Credential Service and check its membership credentials. */
 export async function checkMembership(
-    config: Parameters<typeof nodeParticipantId>[0] & { dataspaceCallbackOrigins?: string },
-    input: { holder: string; holderDoc: DidDocumentLike; accessToken: string; issuers: Map<string, string[]>; fetchJson?: FetchJson },
+    config: Parameters<typeof nodeParticipantId>[0] & { dataspaceCallbackOrigins?: string; dataspaceCheckRevocation?: boolean },
+    input: { holder: string; holderDoc: DidDocumentLike; accessToken: string; issuers: Map<string, string[]>; fetchJson?: FetchJson; fetchText?: FetchText },
 ): Promise<MembershipVerdict> {
     const allowOrigins = callbackOrigins(config);
     const endpoint = serviceEndpoint(input.holderDoc, 'CredentialService');
@@ -109,6 +103,7 @@ export async function checkMembership(
     }
     const presentations = (res.json as { presentation?: unknown } | null)?.presentation;
     if (res.status !== 200 || !Array.isArray(presentations)) return { ok: false, reason: `Your credential service answered ${res.status} without presentations.` };
+    let refused: string | undefined;
     for (const p of presentations) {
         if (typeof p !== 'string') continue;
         let header: { kid?: string };
@@ -119,14 +114,19 @@ export async function checkMembership(
         const key = await pickKey(input.holderDoc, header.kid, 'authentication');
         if (!key) continue;
         let payload: Record<string, unknown>;
-        try { payload = (await jwtVerify(p, key.key, { algorithms: ALGS, clockTolerance: 60 })).payload as Record<string, unknown>; } catch (err) {
+        try { payload = (await jwtVerify(p, key.key, { algorithms: CREDENTIAL_ALGS, clockTolerance: 60 })).payload as Record<string, unknown>; } catch (err) {
             logger.debug('dataspace: a presentation does not verify; the next one is read', { holder: input.holder, error: String(err) });
             continue;
         }
         for (const vc of credentialJwtsOf(payload)) {
-            const ds = await membershipOf(vc, input.holder, input.issuers, { ...(input.fetchJson ? { fetchJson: input.fetchJson } : {}), allowOrigins });
-            if (ds) return { ok: true, dataspace: ds };
+            const got = await membershipOf(vc, input.holder, input.issuers, {
+                ...(input.fetchJson ? { fetchJson: input.fetchJson } : {}), ...(input.fetchText ? { fetchText: input.fetchText } : {}),
+                allowOrigins, checkRevocation: config.dataspaceCheckRevocation === true,
+            });
+            if (got && 'dataspace' in got) return { ok: true, dataspace: got.dataspace };
+            // Another credential may still be good; the reason is told when none is.
+            if (got) refused ??= got.refused;
         }
     }
-    return { ok: false, reason: 'None of your credentials is a valid membership credential from an issuer this server trusts.' };
+    return { ok: false, reason: refused ?? 'None of your credentials is a valid membership credential from an issuer this server trusts.' };
 }

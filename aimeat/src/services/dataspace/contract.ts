@@ -30,9 +30,11 @@
  *   NEGOTIATIONS_PREFIX · TRANSFERS_PREFIX · ARCHIVE_PREFIX · SETTINGS_KEY · dspBody · negotiationAck ·
  *   negotiationError · transferAck · transferError · catalogError · takesDataspaceCredential · callbackUrl ·
  *   withHistory · MAX_HISTORY · ARCHIVE_AFTER_DAYS · MAX_LIVE_PROCESSES · MAX_NEWCOMER_PROCESSES ·
- *   UNANSWERED_AFTER_DAYS · didWebHost · AgreementSale · waitsForOwner · agreementStands · negotiationNext · transferNext
+ *   UNANSWERED_AFTER_DAYS · BOOKING_HOLD_MS · didWebHost · AgreementSale · waitsForOwner · agreementStands · negotiationNext · transferNext
  * @usage const pid = negotiationPid('alice', newProcessHex()); const at = locatePid(pid);
  * @version-history
+ *   2026-12-24 — The record says that its sale was cancelled, which payment paid it, and that the payment went
+ *     back (saleCancel, salePayment, refundedAt; Jouni, 2026-12-24).
  *   2026-12-23 — The record names its sale and when it was booked; waitsForOwner and agreementStands are the
  *     one answer each; the shares of the process room (security review portion 48).
  *   2026-11-08 — NegotiationRecord.agreeing: the call that makes the agreement claims the record first
@@ -66,6 +68,9 @@ export type OfferKind = 'open' | 'share' | 'exchange' | 'tck';
 export interface HistoryEntry { at: string; event: string; from: string; to: string; by: 'consumer' | 'provider' | 'owner' }
 /** The most history entries a record keeps; the oldest drop first. */
 export const MAX_HISTORY = 40;
+
+/** How long one call's claim to book a sale holds: a booking is a few storage writes. */
+export const BOOKING_HOLD_MS = 2 * 60_000;
 
 /** The sale a priced agreement books on the invoice rail once it is made. `trackingCode` names it in every book. */
 export interface AgreementSale {
@@ -122,6 +127,16 @@ export interface NegotiationRecord {
     sale?: AgreementSale;
     saleBooking?: { claim: string; at: string };
     saleBookedAt?: string;
+    /**
+     * The consumer ended the agreement before it was final (./sale-cancel.ts): `due` until the books are
+     * looked at, then `done` when the sale and the operator's fee are out of them, or `kept` because the
+     * participant had read rows of it.
+     */
+    saleCancel?: { state: 'due' | 'done' | 'kept'; at: string };
+    /** The payment the provider's payment account reported for this agreement (./sale-refund.ts). */
+    salePayment?: string;
+    /** When the payment had gone back in full, and the sale was taken out of the books with it. */
+    refundedAt?: string;
     /** When the agreement ended after it was finalised (the owner ended it, or a termination). */
     agreementEndedAt?: string;
     endedReason?: string;

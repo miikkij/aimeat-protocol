@@ -27,6 +27,7 @@
  *   // provider signs q.accepts[0] → X-PAYMENT
  *   const r = await settleBeneficiaryPayout(storage, config, { ...same, payload });
  * @version-history
+ *   2026-12-24 — A refusal that sends the provider to pay outside this node names the record of such a payment.
  *   2026-12-23 — The entries are claimed before the payment service is asked, so of two payouts at once one
  *     settles; the beneficiary's verification is asked again; a test network settles the shares of test
  *     payments only, and the operator's stablecoin setting must be on (security review portion 43,
@@ -70,6 +71,9 @@ export interface BeneficiaryPayoutQuote {
   /** Earlier payouts whose settlement did not answer; their entries are left out (beneficiary-payout-hold.ts). */
   possiblePayments?: Array<{ nonce: string; amount: number; createdAt: string }>;
 }
+
+/** What a refusal adds when it sends the provider to pay another way: where that payment is recorded. */
+const MARK_OUTSIDE = 'Then mark each share as paid with its reference: POST /v1/commerce/beneficiary/paid-outside, aimeat_commerce_beneficiary_paid_outside, or the Wallet page.';
 
 const facilitatorFor = (config: AimeatConfig) =>
   config.x402TestFacilitator ? testFacilitator() : httpFacilitator(config.x402FacilitatorUrl);
@@ -117,7 +121,7 @@ export async function quoteBeneficiaryPayout(
   if (!entries.length && free.length && network?.testnet) {
     return { ok: false, reason: 'X402_TEST_NETWORK', entries: free, amount: free.reduce((sum, e) => sum + e.amount, 0), currency,
       message: `This node settles stablecoin payments on ${network.id}, a test network whose coins have no value, so it cannot pay this debt. `
-        + 'Nothing was sent. The shares stay released and unpaid. Pay the beneficiary outside this node, or ask its operator to choose a live network.' };
+        + 'Nothing was sent. The shares stay released and unpaid. Pay the beneficiary outside this node, or ask its operator to choose a live network. ' + MARK_OUTSIDE };
   }
   if (!entries.length || amount <= 0) {
     return { ok: false, reason: 'NOTHING_OWED', entries: [], amount: 0, currency,
@@ -137,7 +141,7 @@ export async function quoteBeneficiaryPayout(
   if (!config.x402Enabled && !config.x402TestFacilitator) {
     return { ok: false, reason: 'X402_OFF', entries, amount, currency,
       message: 'Stablecoin payments are off on this node, so it cannot settle a payout. Nothing was sent. The shares stay released and unpaid. '
-        + 'Pay the beneficiary outside this node, or ask its operator to turn stablecoin payments on.' };
+        + 'Pay the beneficiary outside this node, or ask its operator to turn stablecoin payments on. ' + MARK_OUTSIDE };
   }
 
   if (!network) {
@@ -155,7 +159,7 @@ export async function quoteBeneficiaryPayout(
     return { ok: false, reason: 'BENEFICIARY_NO_ADDRESS', entries, amount, currency,
       message: 'This beneficiary has no stablecoin payout address configured, so they cannot be paid '
         + 'onchain. The obligation stays released and unpaid until they set one, or you settle it '
-        + 'off-node and record it.' };
+        + 'off-node and record it. ' + MARK_OUTSIDE };
   }
 
   return {

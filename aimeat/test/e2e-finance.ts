@@ -9,6 +9,8 @@
  *   per-seller Stripe webhook (signature check, idempotent redelivery, invoice
  *   matching via metadata.aimeat_reference, payout as a transfer voucher).
  * @version-history
+ *   2026-12-24 — Case 21: the Stripe address answers an account without Stripe as it answers a wrong signature,
+ *     401. It asserted 404, which told a stranger who uses Stripe (Jouni, 2026-12-24).
  *   2026-12-23 — Case 35: a draft's PDF is a preview (it was refused with 409).
  *   2026-12-15 — Rule 2b: the stored invoice is read back after an edit, each send, a delivery and a reversal, and
  *     the invoice count and the draft are read after the refused writes (3, 18, 29).
@@ -384,9 +386,17 @@ await test('20. webhook secret installs beside the Stripe key (merged PSP record
   assert(r.status === 200, `expected 200, got ${r.status} ${JSON.stringify(r.body)}`);
 });
 
-await test('21. an unconfigured owner answers 404 (no endpoint enumeration)', async () => {
-  const r = await postWebhook(B.owner, { id: 'evt_x', type: 'payment_intent.succeeded' });
-  assert(r.status === 404, `expected 404, got ${r.status}`);
+await test('21. an account without Stripe answers as a wrong signature does (no endpoint enumeration)', async () => {
+  const event = { id: 'evt_x', type: 'payment_intent.succeeded' };
+  const r = await postWebhook(B.owner, event);
+  assert(r.status === 401, `expected 401, got ${r.status}`);
+  // The status and the error of the four cases a stranger can try: they say nothing about the account.
+  const said = (x: { status: number; body: any }) => JSON.stringify([x.status, x.body.ok, x.body.error]);
+  const wrong = said(await postWebhook(A.owner, event, 't=1,v1=deadbeef'));
+  for (const [who, answer] of [
+    ['no Stripe', r], ['no Stripe, no signature', await postWebhook(B.owner, event, '')],
+    ['no such account', await postWebhook(`nobody${Date.now()}`, event)], ['no account name', await postWebhook('not%20a%20name', event)],
+  ] as const) assert(said(answer) === wrong, `${who}: ${said(answer)} is not ${wrong}`);
 });
 
 await test('22. a bad signature is rejected 401', async () => {

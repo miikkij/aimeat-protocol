@@ -24,6 +24,7 @@
  * @usage const out = await counterDispute({ storage, config, me, isParty }, tc, reason);
  *        if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — openDispute refuses a delivery older than the operator's days (window.ts; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Moved from routes/disputes.ts, where each route held its own copy; the parties' own person and
  *     their other agents act too, accepting names the offer, the provider is told (security review portion 43).
  */
@@ -40,6 +41,7 @@ import { outcomeRefusal } from '../federation/work/dispute-refund.js';
 import { appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from './audit.js';
 import { askedRefund } from './across-records.js';
 import { tellProvider } from './notices.js';
+import { deliveredAtOf, disputeUntil } from './window.js';
 import {
   escalateDispute, openOffer, overEntryLimit, refusalOf, standingOffers, writeCounter, writeOffer, writeRedelivery, writeRejection,
   type OpenOffer, type StatementRefusal, type StatementResult,
@@ -85,6 +87,14 @@ export async function openDispute(ctx: MoveContext, tc: string, reason: string):
   if (work.status !== 'delivered' && work.status !== 'rated') return no(409, 'CONFLICT', `Cannot dispute work in status "${work.status}"`);
   const existing = await storage.getDisputeByTrackingCode(tc);
   if (existing && existing.status !== 'resolved') return no(409, 'CONFLICT', 'A dispute is already open for this work item');
+  // The operator's days from the delivery (window.ts); a dispute that is open above is not asked.
+  const until = disputeUntil(ctx.config, work);
+  if (until !== null && Date.now() > Date.parse(until)) {
+    const days = ctx.config.disputeOpenDays;
+    return no(409, 'DISPUTE_WINDOW_CLOSED',
+      `This work was delivered on ${deliveredAtOf(work).slice(0, 10)}, and on this server a dispute is opened within ${days} ${days === 1 ? 'day' : 'days'} of the delivery. Nothing was changed. You can still write to the provider about it.`,
+      { open_days: days, delivered_at: deliveredAtOf(work), dispute_until: until });
+  }
 
   const id = `dispute-${randomBytes(8).toString('hex')}`;
   // The work moves to disputed on its status (delivered or rated → disputed) before the dispute

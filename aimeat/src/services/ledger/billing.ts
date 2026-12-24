@@ -5,8 +5,8 @@
  * @description Owner monthly billing rollup for the usage ledger (LEDGER / TARGET-019): the
  *   technical basis for the "running the house is a subscription" hosted-billing model. Rolls
  *   an owner's daily aggregates up to a month, split by api_key_scope — `own` (the owner's own
- *   API key, NOT billed) vs `node` (the node's key, the billable hosted usage). Exports as JSON
- *   or CSV to attach to an invoice.
+ *   API key and every reported call, NOT billed) vs `node` (calls the node made on its own key, the
+ *   billable hosted usage). Exports as JSON or CSV to attach to an invoice.
  *
  *   This module meters only; it makes NO pricing decision (margin/subscription price are the
  *   operator's, not this target's). The per-event `price_ref` audit trail lives on the raw
@@ -18,6 +18,8 @@
  * @usage
  *   import { getOwnerMonthlyBilling, billingToCsv } from './billing.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-24 -- A call the account holder reports in person is on `self_host` too: only a call
+ *     the node made itself is billable (usage/key-scope.ts, billedKeyScope; Jouni, 2026-12-24).
  *   v1.1.1 -- 2026-12-23 -- The CSV cells go through utils/csv-cell.ts: a model name a spreadsheet would
  *     run as a formula is text (security review portion 44, F-c4cd985830).
  *   v1.1.0 -- 2026-12-23 -- The margin is not read from the payer's own settings; without an operator
@@ -29,7 +31,7 @@
 
 import type { Storage, AgentUsageDailyRecord } from '../../storage/interface.js';
 import { csvCell } from '../../utils/csv-cell.js';
-import { statedKeyScope } from '../usage/key-scope.js';
+import { billedKeyScope } from '../usage/key-scope.js';
 
 interface Bucket {
   cost_usd: number;
@@ -51,9 +53,9 @@ export interface MonthlyBilling {
   month: string;
   owner_ghii: string;
   totals: Bucket;
-  /** api_key_scope = 'node' — the node's key, the billable hosted usage. */
+  /** api_key_scope = 'node' — calls the node made on its own key, the billable hosted usage. */
   billable: Bucket;
-  /** api_key_scope = 'own' — the owner's own key, NOT billed. */
+  /** api_key_scope = 'own' — the owner's own key and every reported call, NOT billed. */
   self_host: Bucket;
   by_model: ModelLine[];
   /** The operator's margin on the hosted usage: 0, the cost as it is (HOSTED_MARGIN_RATIO). */
@@ -107,8 +109,8 @@ export async function getOwnerMonthlyBilling(
 
   for (const r of rows) {
     add(totals, r);
-    // The owner's own summary goes by the key as it was stated, their agents' reports included.
-    const scope = statedKeyScope(r.apiKeyScope);
+    // Billable is what the node called itself on its own key; a reported call is the owner's own use.
+    const scope = billedKeyScope(r);
     add(scope === 'node' ? billable : selfHost, r);
 
     const key = `${scope}\0${r.provider}\0${r.model}`;

@@ -10,6 +10,7 @@
  *   vat-report · exports)
  * @usage app.use(financeLedgerRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — The invoice CSV gets the owner's dayReader() for its paid column (Jouni, 2026-12-24).
  *   2026-12-23 — ?company= names a company's own books also when it has no organism, and "own" the person's
  *     own; a fiscal year takes company_id; the invoice exports find such a company's invoices, which
  *     came out empty (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
@@ -45,6 +46,7 @@ import { ensureVatCodesSeeded } from '../services/finance/vat-codes.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';
 import { pnlReport } from '../services/finance/pnl.js';
 import { eachInvoice, eachVoucher } from '../services/finance/book-rows.js';
+import { dayReader } from '../services/finance/business-day.js';
 import { vouchersCsv, invoicesCsv, finvoiceEntries, zipStream, MAX_ZIP_ENTRIES } from '../services/finance/export.js';
 import { createFiscalYear, setFiscalYearLock } from '../services/finance/fiscal-years.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
@@ -284,7 +286,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
       const rows = eachInvoice(storage, { ownerGhii: owner, ...(await resolveInvoiceCompanyScope(storage, owner, req.query.company)), ...period(req) });
-      await sendFile(res, 'text/csv; charset=utf-8', 'laskut.csv', invoicesCsv(rows));
+      await sendFile(res, 'text/csv; charset=utf-8', 'laskut.csv', invoicesCsv(rows, await dayReader(storage, owner)));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

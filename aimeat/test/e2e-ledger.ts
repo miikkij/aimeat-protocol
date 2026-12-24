@@ -6,6 +6,8 @@
  *   Covers: priced call (table), provider-reported cost, unpriced model (cost stays null,
  *   not 0), per-run drill-down, group_by, owner isolation, and auth gating.
  * @version-history
+ *   v1.3.0 -- 2026-12-24 -- 23 and 24: a call the owner reports in person is not on the hosted bill
+ *     either (Jouni, 2026-12-24).
  *   v1.2.0 -- 2026-12-23 -- 24c-24d: an agent's report of a call on the node's key stays off the hosted
  *     bill, and a plain date is the whole day (security review portion 43).
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -393,12 +395,13 @@ await test('22. Ingest hosted (node key) + self-host (own key) calls', async () 
     }
 });
 
-await test('23. Monthly billing splits billable (node=$0.10) vs self_host (own=$0.01)', async () => {
+// A call is billable only when the node made it itself (Jouni, 2026-12-24): test 22's three are reports.
+await test('23. Monthly billing: a reported call is self_host ($0.11), whatever key it names, and never billable', async () => {
     const { status, body } = await json(`/v1/ledger/billing`, { headers: { Authorization: `Bearer ${e.ownerToken}` } });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(Math.abs(body.data.totals.cost_usd - 0.11) < 1e-6, `totals: ${body.data.totals.cost_usd}`);
-    assert(Math.abs(body.data.billable.cost_usd - 0.10) < 1e-6, `billable (node): ${body.data.billable.cost_usd}`);
-    assert(Math.abs(body.data.self_host.cost_usd - 0.01) < 1e-6, `self_host (own): ${body.data.self_host.cost_usd}`);
+    assert(body.data.billable.cost_usd === 0 && body.data.billable.calls === 0, `billable (node): ${JSON.stringify(body.data.billable)}`);
+    assert(Math.abs(body.data.self_host.cost_usd - 0.11) < 1e-6, `self_host (own): ${body.data.self_host.cost_usd}`);
     assert(body.data.by_model.length === 3, `by_model rows: ${body.data.by_model.length}`);
     assert(typeof body.data.audit === 'string' && body.data.audit.includes('price_ref'), 'audit note present');
 });
@@ -408,7 +411,8 @@ await test('24. CSV export -> text/csv attachment with model rows', async () => 
     assert(status === 200, `status ${status}`);
     assert(ct.includes('text/csv'), `content-type: ${ct}`);
     assert(text.startsWith('month,owner_ghii,api_key_scope'), `header: ${text.slice(0, 40)}`);
-    assert(text.includes('claude-opus-4') && text.includes('node'), `rows: ${text}`);
+    const rows = text.trim().split('\n').slice(1).map(l => l.split(','));
+    assert(rows.length === 3 && rows.some(r => r[4] === 'claude-opus-4') && rows.every(r => r[2] === 'own'), `rows: ${text}`);
 });
 
 // The fleet reads take an agent token; the billing export is owner-only (requireRole('owner')).

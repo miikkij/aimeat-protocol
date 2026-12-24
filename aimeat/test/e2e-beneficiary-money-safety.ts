@@ -12,9 +12,12 @@
  *   - a right that two apps gave ends when the last of them takes it back;
  *   - a test payment is not in the operator's sales sum;
  *   - an erased beneficiary leaves the seller's split, the seller is told, the books keep the share
- *     without the name, and a later account of the same name is owed nothing.
+ *     without the name, and a later account of the same name is owed nothing;
+ *   - a share paid outside the server is marked with a reference by the one who owes it, and the
+ *     receiver's report that the money did not arrive makes it owed again.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-beneficiary-money-safety
  * @version-history
+ *   2026-12-24 — t13, t14: a share paid outside the server, on REST, MCP and the CLI (Jouni, 2026-12-24).
  *   2026-12-23 — Initial (security review portion 43).
  */
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
@@ -228,6 +231,90 @@ await test('t09 a test payment is in the operator\'s test sum and in neither the
     assert(Number(after.money_volume.EUR ?? 0) === Number(before.money_volume.EUR ?? 0), `sales sum: ${JSON.stringify(after)}`);
     assert(Number(after.operator_money_fees.EUR ?? 0) === Number(before.operator_money_fees.EUR ?? 0), `fees: ${JSON.stringify(after)}`);
     expectRefusal(await call('/v1/admin/dashboard', bob.token), 403);
+});
+
+// ── A share paid outside the server ──────────────────────────────────────────
+
+let shareCode = '';
+const aliceShare = async (): Promise<Body> => ((await earnings(alice.token)).entries as Body[]).find(e => e.tracking_code === shareCode)!;
+const owedShare = async (): Promise<Body> => (await obligations()).find(e => e.tracking_code === shareCode && e.beneficiary === alice.ghii)!;
+
+await test('t13 bob marks alice\'s share paid by bank transfer: both read it paid with the reference, alice is told, and no payout asks for it again', async () => {
+    const known = new Set((await obligations()).map(e => e.tracking_code));
+    await sell();
+    shareCode = (await obligations()).find(e => !known.has(e.tracking_code) && e.beneficiary === alice.ghii)!.tracking_code;
+    const mark = (body: Body, token = bob.token) => call('/v1/commerce/beneficiary/paid-outside', token, { tracking_code: shareCode, beneficiary: alice.ghii, reference: 'RF18 5390', ...body });
+
+    expectRefusal(await mark({ reference: '' }), 400, 'VALIDATION_ERROR');
+    expectRefusal(await mark({}, dave.token), 404, 'NOT_FOUND');
+    expectRefusal(await mark({ beneficiary: carol.ghii }), 409, 'BENEFICIARY_UNVERIFIED');
+    const narrow = await makeAgent(BASE, bob, ['wallet:read']);
+    const noWord = await call('/v1/commerce/beneficiary/paid-outside', narrow.token, { tracking_code: shareCode, beneficiary: alice.ghii, reference: 'RF18 5390' }, 'POST');
+    expectRefusal(noWord, 403, 'SCOPE_DENIED');
+    assert((await owedShare()).status === 'accrued' && (await owedShare()).outside_payment === null, 'the refused marks changed nothing');
+
+    const ok = await mark({});
+    assert(ok.status === 200 && ok.body.data.paid_outside === true && ok.body.data.already === false, `marked: ${show(ok)}`);
+    for (const [who, e] of [['alice', await aliceShare()], ['bob', await owedShare()]] as const) {
+        assert(e.status === 'paid' && e.payout_rail === 'outside' && e.outside_payment?.reference === 'RF18 5390' && e.outside_payment.contested === false, `${who} reads it paid: ${JSON.stringify(e)}`);
+    }
+    const told = (await notices(alice.token)).filter(n => n.type === 'share_paid_outside');
+    assert(told.length === 1 && JSON.stringify(told).includes('RF18 5390'), `alice is told: ${JSON.stringify(told)}`);
+    const again = await mark({});
+    assert(again.status === 200 && again.body.data.already === true, `the same mark again: ${show(again)}`);
+    assert((await notices(alice.token)).filter(n => n.type === 'share_paid_outside').length === 1, 'and she is not told twice');
+    expectRefusal(await mark({ reference: 'another' }), 409, 'ALREADY_PAID');
+    const q = await quote(alice.ghii);
+    assert(q.payable === false && q.reason === 'NOTHING_OWED', `no payout asks for it: ${JSON.stringify(q)}`);
+});
+
+await test('t14 alice reports over REST, MCP and the CLI that the money did not arrive; it is owed again and bob is told; bob marks it over MCP and the CLI', async () => {
+    const aliceAgent = await makeAgent(BASE, alice, ['exchange:beneficiary', 'wallet:read']);
+    const aliceMcp = await openSession(BASE, aliceAgent.token, 'money-safety-alice');
+    const contest = (token: string, body: Body = {}) => call('/v1/commerce/beneficiary/paid-outside/contest', token, { tracking_code: shareCode, provider: bob.ghii, ...body });
+    const isOwed = async (reference: string) => {
+        const e = await owedShare();
+        assert(e.status === 'released' && e.outside_payment.contested === true && e.outside_payment.reference === reference, `owed again: ${JSON.stringify(e)}`);
+        assert((await aliceShare()).status === 'released', 'alice reads the same');
+    };
+    const isPaid = async (reference: string) => {
+        const e = await aliceShare();
+        assert(e.status === 'paid' && e.outside_payment.contested === false && e.outside_payment.reference === reference, `paid: ${JSON.stringify(e)}`);
+    };
+
+    const readsOnly = await makeAgent(BASE, alice, ['wallet:read']);
+    const noWord = await call('/v1/commerce/beneficiary/paid-outside/contest', readsOnly.token, { tracking_code: shareCode, provider: bob.ghii }, 'POST');
+    expectRefusal(noWord, 403, 'SCOPE_DENIED');
+    expectRefusal(await contest(dave.token), 404, 'NOT_FOUND');
+    expectRefusal(await contest(bob.token), 404, 'NOT_FOUND');
+    expectRefusal(await contest(carol.token), 409, 'NOT_PAID_OUTSIDE');
+    await isPaid('RF18 5390');
+
+    const rest = await contest(alice.token, { reason: 'nothing on my account' });
+    assert(rest.status === 200 && rest.body.data.contested === true, `REST: ${show(rest)}`);
+    await isOwed('RF18 5390');
+    const told = (await notices(bob.token)).filter(n => n.type === 'share_payment_contested');
+    assert(told.length === 1 && JSON.stringify(told).includes('nothing on my account'), `bob is told why: ${JSON.stringify(told)}`);
+    assert((await quote(alice.ghii)).payable === true, 'a stablecoin payout can pay it now');
+
+    const mcpMark = await callTool(bobMcp, 'aimeat_commerce_beneficiary_paid_outside', { tracking_code: shareCode, beneficiary: alice.ghii, reference: 'RF18 0002' });
+    assert(!mcpMark.isError, `MCP mark: ${mcpMark.text.slice(0, 300)}`);
+    const readByAlice = await call('/v1/commerce/beneficiary/earnings?status=paid', alice.token);
+    assert((readByAlice.body.data.entries as Body[]).find(e => e.tracking_code === shareCode)?.outside_payment.reference === 'RF18 0002', `alice reads the mark: ${show(readByAlice)}`);
+    const mcpContest = await callTool(aliceMcp, 'aimeat_commerce_beneficiary_paid_outside', { tracking_code: shareCode, contest: true, provider: bob.ghii });
+    assert(!mcpContest.isError, `MCP contest: ${mcpContest.text.slice(0, 300)}`);
+    await isOwed('RF18 0002');
+
+    const cliMark = await callToolOnCli(bobMcp, 'aimeat_commerce_beneficiary_paid_outside', { tracking_code: shareCode, beneficiary: alice.ghii, reference: 'RF18 0003' });
+    assert(cliMark?.isError === false, `CLI mark: ${cliMark?.text.slice(0, 300)}`);
+    await isPaid('RF18 0003');
+    const cliContest = await callToolOnCli(aliceMcp, 'aimeat_commerce_beneficiary_paid_outside', { tracking_code: shareCode, contest: true, provider: bob.ghii, reason: 'still nothing' });
+    assert(cliContest?.isError === false, `CLI contest: ${cliContest?.text.slice(0, 300)}`);
+    await isOwed('RF18 0003');
+
+    const last = await call('/v1/commerce/beneficiary/paid-outside', bob.token, { tracking_code: shareCode, beneficiary: alice.ghii, reference: 'RF18 0004' });
+    assert(last.status === 200, `the last mark: ${show(last)}`);
+    await isPaid('RF18 0004');
 });
 
 // ── Erasure of a beneficiary ─────────────────────────────────────────────────

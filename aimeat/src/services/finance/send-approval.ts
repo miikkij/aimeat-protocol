@@ -9,7 +9,8 @@
  *   THE REQUESTS. `finance.send-requests` under the owner is one record: `<kind>:<id>` to what was
  *   asked (the kind and the id, who asked and when, and for an invoice the delivery method and the
  *   reference style). A draft has at most one waiting request; a new one replaces it. It is removed
- *   when the draft is sent, when the owner declines it, and when the draft is deleted. The key is
+ *   when the draft is sent, when the owner declines it, and when the draft is deleted. A sent invoice has
+ *   one while an agent waits to send it a way the owner has not approved (send-method.ts). The key is
  *   under the reserved `finance.` prefix (utils/reserved-keys.ts), so no memory write of an agent or
  *   an app reaches it.
  *
@@ -20,9 +21,11 @@
  *
  *   An invoice request written before the kind was in the key is keyed by the bare invoice id; it is
  *   read as `invoice:<id>`.
- * @structure SendKind · SendRequest · sendRequestView · listSendRequests · fileSendRequest · clearSendRequest
+ * @structure SendKind · SendRequest · SendCaller · WaitingForOwner · sendRequestView · listSendRequests · fileSendRequest · clearSendRequest
  * @usage if (!by.inPerson && (await readFinanceSettings(storage, owner)).sendWaitsForOwner) await fileSendRequest(...)
  * @version-history
+ *   v2.2.0 — 2026-12-24 — A sent invoice's request to go another way too, with its own words to the owner;
+ *     SendCaller and WaitingForOwner moved here from invoice-requests.ts (Jouni, 2026-12-24).
  *   v2.0.1 — 2026-12-23 — The owner's notification is written in their language.
  *   v2.1.0 — 2026-12-23 — A request keeps the content the agent asked to send, and a read says which parts
  *     of the draft changed since (security review portion 44: F-4a7cf9aab4).
@@ -54,6 +57,8 @@ export interface SendRequest {
   /** How an invoice is to go out; a quote always goes by email. */
   deliveryMethod?: InvoiceDeliveryMethod;
   referenceStyle?: 'fi' | 'rf';
+  /** A sent invoice that the operator has, or may have, is to go to it once more. */
+  again?: boolean;
   /** The principal that asked (an agent's or an app's identity). */
   requestedBy: string;
   requestedAt: string;
@@ -69,6 +74,12 @@ export function sendRequestView(request: SendRequest, now: DraftContent): SendRe
   const { content, ...rest } = request;
   return { ...rest, changed: content ? changedParts(content, now) : [] };
 }
+
+/** Who asks for a send: the owner in person sends at once, anything else may have to wait for the owner. */
+export interface SendCaller { inPerson: boolean; principal: string }
+
+/** What a send that waits for the owner answers. */
+export interface WaitingForOwner { reason: string; approve_at: string; request: SendRequestView }
 
 type Requests = Record<string, SendRequest>;
 const keyOf = (kind: SendKind, id: string): string => `${kind}:${id}`;
@@ -97,8 +108,8 @@ function euros(minor: number): string {
   return `${Math.floor(minor / 100)},${String(minor % 100).padStart(2, '0')} €`;
 }
 
-/** What a request names of its draft: enough for the owner's notification. */
-export interface SendSubject { kind: SendKind; id: string; buyerName: string; totalGrossMinor: number; title?: string; content: DraftContent }
+/** What a request names of its draft: enough for the owner's notification. `number` is set on a sent invoice that is to go another way too. */
+export interface SendSubject { kind: SendKind; id: string; buyerName: string; totalGrossMinor: number; title?: string; content: DraftContent; number?: string }
 
 /** How an invoice is to go out, as the notification says it. */
 const SEND_WAYS: Record<'finvoice' | 'email' | 'manual', Record<Locale, string>> = {
@@ -121,24 +132,33 @@ export const SEND_NOTICES: Record<SendKind, NoticeText> = {
   },
 };
 
-/** File (or replace) the request to send this draft, and tell the owner. */
+/** The same for a sent invoice an agent wants to send a way the owner has not approved (send-method.ts). */
+export const OTHER_WAY_NOTICE: NoticeText = {
+  en: { title: 'An invoice waits for your approval: {buyer}, {sum}', body: '{who} asks to send the invoice {number} {how} too. You have not approved this way of sending yet. Open Profit & loss, Invoices, to send it or to decline.' },
+  fi: { title: 'Lasku odottaa hyväksyntääsi: {buyer}, {sum}', body: '{who} pyytää lupaa lähettää laskun {number} myös {how}. Et ole vielä hyväksynyt tätä lähetystapaa. Avaa Tuloslaskelma-sivun kohta Laskut, ja lähetä lasku tai hylkää pyyntö.' },
+  es: { title: 'Una factura espera tu aprobación: {buyer}, {sum}', body: '{who} pide permiso para enviar la factura {number} también {how}. Todavía no aprobaste esta forma de envío. Abre Pérdidas y ganancias, Facturas, para enviarla o rechazar la solicitud.' },
+};
+
+/** File (or replace) the request to send this draft, or this invoice another way, and tell the owner. */
 export async function fileSendRequest(
   deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, subject: SendSubject,
-  asked: { deliveryMethod?: InvoiceDeliveryMethod; referenceStyle?: 'fi' | 'rf' }, requestedBy: string,
+  asked: { deliveryMethod?: InvoiceDeliveryMethod; referenceStyle?: 'fi' | 'rf'; again?: boolean }, requestedBy: string,
 ): Promise<SendRequest> {
   const request: SendRequest = {
     kind: subject.kind, id: subject.id,
     ...(subject.kind === 'invoice' ? { invoiceId: subject.id } : {}),
     ...(asked.deliveryMethod ? { deliveryMethod: asked.deliveryMethod } : {}),
     ...(asked.referenceStyle ? { referenceStyle: asked.referenceStyle } : {}),
+    ...(asked.again ? { again: true } : {}),
     requestedBy, requestedAt: new Date().toISOString(), content: subject.content,
   };
   await updateRecord(deps.storage, ownerGhii, REQUESTS_KEY, parseRequests, (cur) => ({ ...cur, [keyOf(subject.kind, subject.id)]: request }), { tag: 'finance' });
   await sendLocalizedNotice(
     deps.storage, ownerGhii,
     { type: 'finance_send_request', link: `/v1/profile?tab=pnl#pnl-${subject.kind === 'invoice' ? 'invoices' : 'quotes'}` },
-    SEND_NOTICES[subject.kind],
+    subject.number ? OTHER_WAY_NOTICE : SEND_NOTICES[subject.kind],
     {
+      number: subject.number ?? '',
       buyer: subject.buyerName, sum: euros(subject.totalGrossMinor), who: requestedBy, title: subject.title ?? '',
       how: SEND_WAYS[asked.deliveryMethod === 'finvoice' || asked.deliveryMethod === 'email' ? asked.deliveryMethod : 'manual'],
     },

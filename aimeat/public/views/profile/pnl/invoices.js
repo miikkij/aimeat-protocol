@@ -16,6 +16,8 @@
  * @structure euros · day · stateOf · sentenceOf · why · nameOf · InvoiceActions · NewInvoice · InvoicesSection
  * @usage html`<${InvoicesSection} num="04" showToast=${showToast} />`
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A sent invoice that an agent asks to send another way waits here: approve and send,
+ *     or do not send (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — A send names the draft the person was shown (content_hash), a draft that changed
  *     after an agent asked says which parts changed, and a draft opens as a PDF. An e-invoice whose answer
  *     never came can be sent again after a question. A credit note has no due date and is marked paid only
@@ -79,7 +81,8 @@ const closed = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 /** The state mark of one invoice: its word and its tone. */
 function stateOf(inv) {
-  if (inv.status === 'draft') return inv.sendRequest ? ['waits', 'attention'] : ['draft', 'off'];
+  if (inv.sendRequest) return ['waits', 'attention'];
+  if (inv.status === 'draft') return ['draft', 'off'];
   if (inv.status === 'paid') return ['paid', 'fine'];
   if (inv.status === 'overdue') return ['overdue', 'danger'];
   if (inv.status === 'credited') return ['credited', 'off'];
@@ -105,6 +108,8 @@ function sentenceOf(inv) {
   if (how === 'finvoice' && inv.deliveryStatus === 'rejected') parts.push(tt('s.operatorRejected'));
   if (how === 'finvoice' && inv.deliveryStatus === 'pending') parts.push(tt('s.operatorPending'));
   if (how === 'email' && inv.deliveryStatus !== 'delivered') parts.push(tt('s.mailNotGone'));
+  // An agent asks to send it another way than the one the owner approved.
+  if (inv.sendRequest) parts.push(tt(`s.asksToo.${inv.sendRequest.deliveryMethod}`, { who: inv.sendRequest.requestedBy.split('#')[0] }));
   const credit = inv.type === 'credit_note';
   if (inv.status === 'paid') parts.push(tt('s.paid', { day: day(inv.paidAt) }));
   else if (credit) return parts.map(closed).join(' '); // it gives money back, so nothing falls due
@@ -205,10 +210,20 @@ function InvoiceActions({ inv, onDone, showToast }) {
     if (refused || confirm(tt('confirmDeliverAgain'))) run(() => apiPost(`${at}/deliver-finvoice`, refused ? {} : { again: true }), 'done.finvoice');
   };
   const mailLeft = inv.deliveryMethod === 'email' && inv.deliveryStatus !== 'delivered' && inv.status !== 'credited';
+  // A way of sending the owner has not approved yet: their press sends it that way, and that is the approval.
+  const asked = inv.sendRequest;
+  const askedReady = !asked || !delivery || delivery[asked.deliveryMethod].ready;
+  const approveOtherWay = () => run(() => (asked.deliveryMethod === 'email' ? apiPost(`${at}/mail`, {}) : apiPost(`${at}/deliver-finvoice`, asked.again ? { again: true } : {})), `done.${asked.deliveryMethod}`);
   return html`
     ${total}
+    ${asked && html`<${Note} kind="lead">${tt(`asksToo.${asked.deliveryMethod}`, { who: asked.requestedBy.split('#')[0] })}<//>`}
+    ${asked && html`<${Actions} under>
+      <${Loud} control disabled=${busy || !askedReady} onClick=${approveOtherWay}>${tt('approveSend')}<//>
+      <${Action} disabled=${busy} onClick=${() => run(() => apiDelete(`${at}/send-request`), 'done.declinedToo')}>${tt('decline')}<//>
+    <//>`}
+    ${!askedReady && html`<${Hint}>${tt(`why.${asked.deliveryMethod}`)} ${why(delivery[asked.deliveryMethod])}<//>`}
     <${Actions} under>
-      ${open && moneyCameIn && html`<${Loud} control disabled=${busy} onClick=${() => run(() => apiPost(`${at}/mark-paid`, {}), 'done.paid')}>${tt('markPaid')}<//>`}
+      ${open && moneyCameIn && html`<${Loud} control quiet=${!!asked} disabled=${busy} onClick=${() => run(() => apiPost(`${at}/mark-paid`, {}), 'done.paid')}>${tt('markPaid')}<//>`}
       ${mailLeft && html`<${Action} disabled=${busy || (delivery && !delivery.email.ready)} onClick=${() => sendAs('email')}>${tt('mailAgain')}<//>`}
       ${byOperator && open && inv.deliveryStatus !== 'delivered' && html`<${Action} disabled=${busy} onClick=${() => run(() => apiPost(`${at}/refresh-delivery`, {}), null)}>${tt('askStatus')}<//>`}
       ${byOperator && open && inv.deliveryStatus !== 'delivered' && html`<${Action} disabled=${busy} onClick=${deliverAgain}>${tt('deliverAgain')}<//>`}

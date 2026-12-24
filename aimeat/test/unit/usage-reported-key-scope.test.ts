@@ -9,6 +9,8 @@
  * @structure the operator's figure · the owner's own view
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-reported-key-scope.test.ts
  * @version-history
+ *   2026-12-24 — A call the owner reports in person is not on the node's bill either: the monthly summary
+ *     bills only what the node made itself (Jouni, 2026-12-24).
  *   2026-12-24 — An agent's report no longer names the node's key on the owner's bill (reported-use.ts,
  *     portion 43), so the owner reports in person where the named key is kept.
  *   v1.0.0 — 2026-12-22 — Initial, with the fix.
@@ -75,15 +77,18 @@ describe('what the owner sees of reported calls', () => {
         expect(event).toMatchObject({ apiKeyScope: 'node', source: 'telemetry', costUsd: 0.4, agentGaii: `scout#${alice}` });
     });
 
-    it('KEPT: the monthly summary counts it under the key the owner named, in one line with the node\'s own calls', async () => {
+    it('the monthly summary bills only the call the node made; what the owner or an agent reported is the owner\'s own use', async () => {
         await reported('node', 0.4, true);
         await reported('own', 0.05);
         await made(alice, 0.2);
         const bill = await getOwnerMonthlyBilling(storage, alice);
-        expect(bill.billable).toMatchObject({ calls: 2 });
-        expect(bill.billable.cost_usd).toBeCloseTo(0.6, 6);
-        expect(bill.self_host).toMatchObject({ calls: 1, cost_usd: 0.05 });
-        expect(bill.by_model.map(l => [l.api_key_scope, l.calls])).toEqual([['node', 2], ['own', 1]]);
+        expect(bill.billable).toMatchObject({ calls: 1 });
+        expect(bill.billable.cost_usd).toBeCloseTo(0.2, 6);
+        expect(bill.self_host).toMatchObject({ calls: 2 });
+        expect(bill.self_host.cost_usd).toBeCloseTo(0.45, 6);
+        expect(bill.totals).toMatchObject({ calls: 3 });
+        const calls = Object.fromEntries(bill.by_model.map(l => [l.api_key_scope, l.calls]));
+        expect(calls).toEqual({ node: 1, own: 2 });
         expect(billingToCsv(bill)).not.toContain('reported');
     });
 });

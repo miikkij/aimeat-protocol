@@ -43,6 +43,7 @@
  *   deliverOrderWebhook · runUcpUpkeep
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-24 — A full refund reported while the checkout completed ends its undelivered tasks (Jouni, 2026-12-24).
  *   2026-12-22 — Security review portion 34: the completion charges the checkout it claimed, refuses a
  *     changed price, keeps its payment before the order (`closing`) and is finished by the upkeep when it
  *     stopped (F-2312a46215, F-8cb5cbeb36, F-a16734915b); an order's id is its own; each task names its
@@ -89,6 +90,7 @@ import { readPsp } from './psp-record.js';
 import { bookSessionlessSale, finishSessionlessSale, type SessionlessSale } from './session-service.js';
 import { takeLock } from '../services/ephemeral-claims.js';
 import { takeBackBooked } from './sale-refund-books.js';
+import { endOrderTasks } from './order-refund.js';
 import { percentFee } from './money.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { createFulfillmentTask } from './fulfillment.js';
@@ -458,6 +460,8 @@ async function endBooking(storage: Storage, config: AimeatConfig, s: UcpGuestSes
       if (now?.toBook !== 'booking') return now;
       const refund = now.refundReported;
       if (refund) await takeBackBooked(storage, config, { ...refund, sellerGhii: s.sellerGhii });
+      // The report came before the order had its tasks, so nothing ended them then.
+      if (refund?.whole) await endOrderTasks(storage, s.sellerGhii, refund.payment);
       let same = false;
       const out = await updateRecord(storage, s.sellerGhii, sessionKey(s.id), parseCheckout, (cur) => {
         // A refund reported meanwhile is taken back before `toBook` goes.

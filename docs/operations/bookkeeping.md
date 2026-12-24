@@ -15,6 +15,7 @@ An invoice sent with `delivery_method: "finvoice"` goes to an e-invoice operator
 | `AIMEAT_FINVOICE_OPERATOR_KEY` | `rest`: the gateway's key. `maventa`: the user API key of your Maventa account |
 | `AIMEAT_FINVOICE_MAVENTA_COMPANY_ID` | `maventa`: the company id (UUID) of your Maventa account |
 | `AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY` | `maventa`: the vendor API key Maventa issues to a software partner |
+| `AIMEAT_FINVOICE_SHARED_ACCOUNT_CONFIRMED_ONLY` | whose invoices the node's own account carries: `false` (default) every seller's, `true` only confirmed companies', see below |
 
 They are also on the admin Config page (`commerce.finvoice_*`). There the operator, the key, the
 Maventa company id and the vendor key can be changed; a new operator takes effect after a restart.
@@ -38,6 +39,21 @@ Maventa account**: try it against the test environment before production use, an
 invoices in Maventa's own view. The account's keys stay in the node's configuration; Maventa's
 answers go to the node log with key-shaped text removed, and the person who sends an invoice gets a
 fixed sentence.
+
+**Whose invoices the node's own account carries.** By default it carries the invoice of every seller on
+the node who has no account of its own, and the name on the invoice is the one the seller gave. Set
+`AIMEAT_FINVOICE_SHARED_ACCOUNT_CONFIRMED_ONLY=true`, or switch it on on the admin Config page
+(`commerce.finvoice_shared_account_confirmed_only`, takes effect at once), and the account carries an
+invoice only when both of these hold: a public register (YTJ or VIES) has confirmed the seller with the
+name and the ids that are on the invoice, and the account it is sent for is on that company's confirmed
+list of signatories. An agent sends in the name of its owner, so the owner is the one who must be on the
+list. A refusal is 403 `EINVOICE_SELLER_NOT_CONFIRMED` or `EINVOICE_SENDER_NOT_SIGNATORY`, comes before the
+invoice gets its number, and says what the person can do: check the company or confirm the signatories on
+the Companies page, send by email, or set the company's own e-invoice account, which this setting never
+limits. The check needs `AIMEAT_COMPANY_REGISTRY_LOOKUP`. Two limits: the signatories are confirmed by the
+company's own account from the extract it added, and the node does not verify that extract with the
+register; and the bank account number on the invoice is not checked
+(`aimeat/src/services/finance/shared-einvoice-account.ts`).
 
 An e-invoice that cannot be delivered (no operator, no e-invoice address or Peppol id for the buyer,
 no bank account for the seller) is refused before the invoice gets its number, so it stays a draft

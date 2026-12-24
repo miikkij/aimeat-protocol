@@ -2861,6 +2861,8 @@ export interface Work {
   deliveryMetadata: Json | null;
   /** Work between two servers (WorkRecord.federation), migration 0167. */
   federation: Json | null;
+  /** When the provider delivered (WorkRecord.deliveredAt), migration 0181. */
+  deliveredAt: Timestamp | null;
 }
 
 export interface DB {

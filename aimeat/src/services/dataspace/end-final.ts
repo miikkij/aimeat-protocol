@@ -21,6 +21,8 @@
  * @structure endInOneAct · endNegotiation · providerTerminate
  * @usage const ended = await endNegotiation(deps, n, { why, code: 'DECLINED', by: 'owner', finalShareReason: 'dsp-ended-by-owner' });
  * @version-history
+ *   2026-12-24 — The provider's end of a sold agreement records the unused part and tells the buyer, as a
+ *     withdrawn data package does (Jouni, 2026-12-24).
  *   2026-12-23 — Every end is here and is one transaction; an end claimed first and undone on a failure left an
  *     agreement that said "ended" and was read (security review portion 48, change-prover round 1).
  *   2026-12-23 — Initial: from ./source-share.ts endOne, for the owner's decline too (security review
@@ -30,6 +32,11 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
+import { logger } from '../../utils/logger.js';
+import { trustedPackageOf } from '../datapackage/audience-record.js';
+import { paidLeftWords, tellPaidProductEnded, type PaidLeftRow } from '../exchange/product-ended.js';
+import type { MeteredEntitlement } from '../metered/entitlements.js';
+import { hasSale } from './sale-cancel.js';
 import { endGrants, endUnfinished, noteGrantsEnded } from './agreement.js';
 import { later } from './callbacks.js';
 import { locatePid, withHistory, type NegotiationRecord } from './contract.js';
@@ -42,11 +49,13 @@ type Deps = { storage: Storage; config: AimeatConfig };
 /**
  * Write the end of a negotiation with `write`, and end what its agreement made with it. `write` changes the
  * record and answers it as written, or null when it ended nothing; it only writes to the storage. `final` is
- * what a FINALIZED record's share and transfers say; any other says that the agreement was terminated.
+ * what a FINALIZED record's share and transfers say; any other says that the agreement was terminated. `owe`
+ * is asked after the commit when a paid part was left, and its answer is added to what the transfers say.
  * Answers the record after.
  */
 export async function endInOneAct(
     deps: Deps, write: () => Promise<NegotiationRecord | null>, final: { shareReason: string; why: string } | null, opts: EndOptions = {},
+    owe?: (after: NegotiationRecord, unused: MeteredEntitlement) => Promise<string>,
 ): Promise<NegotiationRecord | null> {
     const saidOf = (n: NegotiationRecord) => (n.state === 'FINALIZED' && final ? final : { shareReason: 'dsp-terminated', why: 'The agreement was terminated.' });
     const done = await deps.storage.transaction(async () => {
@@ -62,16 +71,46 @@ export async function endInOneAct(
     const { after, grants, transfers } = done;
     if (grants) await noteGrantsEnded(deps, after.ownerGhii, grants);
     emitChange('dataspace', after.ownerGhii);
-    await sendTransferEnds(deps, transfers, saidOf(after).why, opts);
+    const owed = owe && grants?.unused ? await owe(after, grants.unused) : '';
+    await sendTransferEnds(deps, transfers, saidOf(after).why + owed, opts);
     return after;
 }
 
-/** Who ends a negotiation, and what the record and the consumer read. */
-interface End { why: string; code: string; by: 'owner' | 'provider'; decidedBy?: string }
+/**
+ * Who ends a negotiation, and what the record and the consumer read. `paymentReturned`: the payment has gone
+ * back in full, so nothing of it is owed. `onOwed` is handed the unused part the end left.
+ */
+interface End {
+    why: string; code: string; by: 'owner' | 'provider'; decidedBy?: string;
+    paymentReturned?: boolean; onOwed?: (rows: PaidLeftRow[]) => void;
+}
+
+/**
+ * The provider ended an agreement that was sold, and the buyer had not used all of it: the same record and
+ * notice as when a data package is withdrawn (services/exchange/product-ended.ts). A participant often has no
+ * address here, so what is owed is also a sentence of the messages to its connector; that sentence is the
+ * answer. A package that is withdrawn now has its record from the withdrawal.
+ */
+async function recordOwed(deps: Deps, n: NegotiationRecord, unused: MeteredEntitlement, onOwed?: (rows: PaidLeftRow[]) => void): Promise<string> {
+    if (!hasSale(n) || !n.agreementId || !n.packageName) return '';
+    try {
+        if ((await trustedPackageOf(deps.storage, deps.config.nodeId, n.ownerGhii, n.packageName))?.trusted.withdrawnAt) return '';
+        const rows = await tellPaidProductEnded(deps.storage, {
+            sellerGhii: n.ownerGhii, why: 'agreement_ended', at: n.agreementEndedAt ?? n.updatedAt, contracts: [unused], agreement: n.agreementId,
+        });
+        onOwed?.(rows);
+        return rows[0] ? ` The buyer had not used all of what was paid: ${paidLeftWords(rows[0])}. The provider has a record that this part is owed to the buyer.` : '';
+    } catch (err) {
+        // The end stands: the messages still go, and the log says that the record is missing.
+        logger.error('dataspace: the unused part of an ended agreement could not be recorded', { owner: n.ownerGhii, agreement: n.agreementId, error: String(err) });
+        return '';
+    }
+}
 
 /** `finalShareReason` null: a FINALIZED negotiation is left as it is. */
 async function end(deps: Deps, n: NegotiationRecord, e: End, finalShareReason: string | null, opts: EndOptions): Promise<NegotiationRecord | null> {
     const hex = locatePid(n.providerPid, 'cn')!.hex;
+    let owed = '';
     const after = await endInOneAct(deps, async () => {
         let ended = false;
         const rec = await changeNegotiation(deps.storage, n.ownerGhii, hex, cur => {
@@ -85,10 +124,11 @@ async function end(deps: Deps, n: NegotiationRecord, e: End, finalShareReason: s
                 : withHistory<NegotiationRecord>({ ...said, waitingForOwner: false, state: 'TERMINATED' }, { event: 'termination', from: cur.state, to: 'TERMINATED', by: e.by });
         });
         return ended ? rec : null;
-    }, finalShareReason !== null ? { shareReason: finalShareReason, why: e.why } : null, opts);
+    }, finalShareReason !== null ? { shareReason: finalShareReason, why: e.why } : null, opts,
+    e.paymentReturned ? undefined : async (rec, unused) => (owed = await recordOwed(deps, rec, unused, e.onOwed)));
     if (after?.state === 'TERMINATED') {
-        if (opts.sendLater) later(() => sendTermination(deps, after, e.code, e.why));
-        else await sendTermination(deps, after, e.code, e.why);
+        if (opts.sendLater) later(() => sendTermination(deps, after, e.code, e.why + owed));
+        else await sendTermination(deps, after, e.code, e.why + owed);
     }
     return after;
 }

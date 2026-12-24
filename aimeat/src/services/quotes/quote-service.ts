@@ -26,6 +26,8 @@
  *   invoiceDraftFromQuote · quoteNumberOf
  * @usage const q = await createQuoteDraft(storage, ownerGhii, { title, seller, buyer, lines });
  * @version-history
+ *   2026-12-24 — A quote of a seller in Finland is dated, and expires, on Finnish time when the owner has set no
+ *     time zone (finance/business-day.ts; Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — An acceptance is not lost to another write, a draft is deleted on the version that
  *     was read, the number series follows the company, and the days are the seller's (security review
  *     portion 44: F-7ad71dea87, F-f7c595603f, F-d3ad97413a, F-0d5144f239).
@@ -125,7 +127,7 @@ export async function stampQuote(storage: Storage, id: string, change: (now: Quo
 export async function applyExpiry(storage: Storage, q: QuoteRecord): Promise<QuoteRecord> {
   // The UTC day is at most a day from the owner's; their own day is read only when it can decide.
   if (q.status !== 'sent' || !q.validUntil || q.validUntil > todayIso()) return q;
-  if (q.validUntil >= await businessDay(storage, q.ownerGhii)) return q;
+  if (q.validUntil >= await businessDay(storage, q.ownerGhii, { seller: q.seller })) return q;
   const next: QuoteRecord = { ...q, status: 'expired', updatedAt: new Date().toISOString() };
   // An acceptance that lands at the same moment wins the version; then the stored row is the truth.
   if (await storage.updateQuote(next, q.version)) return { ...next, version: q.version + 1 };
@@ -141,7 +143,7 @@ export async function createQuoteDraft(storage: Storage, ownerGhii: string, inpu
   const validDays = input.validDays ?? DEFAULT_VALID_DAYS;
   const paymentTermsDays = input.paymentTermsDays ?? 14;
   assertTerms(validDays, paymentTermsDays);
-  const computed = await computeLines(storage, input.lines, await businessDay(storage, ownerGhii), input.seller);
+  const computed = await computeLines(storage, input.lines, await businessDay(storage, ownerGhii, { seller: input.seller }), input.seller);
   const now = new Date().toISOString();
   const record: QuoteRecord = {
     id: randomUUID(), ownerGhii, organismId: input.organismId ?? null, status: 'draft',
@@ -170,7 +172,7 @@ export async function updateQuoteDraft(storage: Storage, ownerGhii: string, id: 
   const validDays = patch.validDays ?? q.validDays;
   const paymentTermsDays = patch.paymentTermsDays ?? q.paymentTermsDays;
   assertTerms(validDays, paymentTermsDays);
-  const computed = await computeLines(storage, lines, await businessDay(storage, ownerGhii), seller);
+  const computed = await computeLines(storage, lines, await businessDay(storage, ownerGhii, { seller }), seller);
   return saveQuote(storage, q, {
     ...(patch.organismId !== undefined ? { organismId: patch.organismId } : {}),
     title: patch.title !== undefined ? assertTitle(patch.title) : q.title,
@@ -206,7 +208,7 @@ export const quoteNumberOf = (seq: number): string => `T-${String(seq).padStart(
  */
 export async function markQuoteSent(storage: Storage, q: QuoteRecord): Promise<QuoteRecord> {
   if (q.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, `The quote is already ${q.status}`);
-  const quoteDate = await businessDay(storage, q.ownerGhii);
+  const quoteDate = await businessDay(storage, q.ownerGhii, { seller: q.seller });
   await ensureVatCodesSeeded(storage);
   const sent = await storage.transaction(async () => {
     const series = await numberSeriesOf(storage, q.ownerGhii, q);
@@ -229,7 +231,7 @@ export async function markQuoteSent(storage: Storage, q: QuoteRecord): Promise<Q
 
 /** Whether a quote can be accepted now: sent, and its valid-until date has not passed where its seller is. */
 export async function quoteAcceptable(storage: Storage, q: QuoteRecord | undefined): Promise<boolean> {
-  return !!q && q.status === 'sent' && !!q.validUntil && q.validUntil >= await businessDay(storage, q.ownerGhii);
+  return !!q && q.status === 'sent' && !!q.validUntil && q.validUntil >= await businessDay(storage, q.ownerGhii, { seller: q.seller });
 }
 
 /**

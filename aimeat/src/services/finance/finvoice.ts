@@ -15,8 +15,20 @@
  *   - the payment reference goes to EpiRemittanceInfoIdentifier with
  *     IdentificationSchemeName SPY (Finnish viite) or ISO (RF reference)
  *
+ *   The signs of a credit note come from the Finvoice 3.0 Implementation Guidelines, version 2.6 of
+ *   16 September 2025 (https://file.finanssiala.fi/finvoice/Finvoice_3_0_implementation_guidelines.pdf):
+ *   - section 10.5: the total of an INV02 is "Always a zero or a negative total sum"
+ *   - section 14: the total is the sum of the rows, VatBaseAmount and VatRateAmount are the sums of
+ *     RowVatExcludedAmount and RowVatAmount, and EpiInstructedAmount is what is to be paid; so the row
+ *     sums, the VAT sums, the totals and EpiInstructedAmount of a credit note are negative
+ *   - a row sum is the quantity times the unit price (data list 3.0), and the item net price is never
+ *     negative (EN 16931, BR-27), so the quantity carries the minus of a row
+ *   The stored record of a credit note has positive amounts; only the document has the signs.
+ *
  * @usage const xml = buildFinvoiceXml(invoice); // invoice must be sent (number + dates assigned)
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A credit note is written with negative sums and quantities, as the guidelines
+ *     version 2.6 say (sections 10.5 and 14). It had positive ones (Jouni, 2026-12-24).
  *   v1.0.1 — 2026-12-23 — A control character in a name or a line is left out (utils/xml-text.ts): the
  *     document was unreadable to every operator (security review portion 44: F-8af503587c).
  *   2026-12-23 — A seller outside the VAT register: no rate, no VAT amount and no VAT number, and the code O
@@ -45,12 +57,14 @@ function percent(rateBp: number): string {
   return `${whole},${fracStr}`;
 }
 
-/** Thousandths → "1,5" (comma decimal, trailing zeros trimmed). */
+/** Thousandths → "1,5" or "-1,5" (comma decimal, trailing zeros trimmed). */
 function quantity(quantityMilli: number): string {
-  const whole = Math.floor(quantityMilli / 1000);
-  const frac = quantityMilli % 1000;
-  if (frac === 0) return String(whole);
-  return `${whole},${String(frac).padStart(3, '0').replace(/0+$/, '')}`;
+  const sign = quantityMilli < 0 ? '-' : '';
+  const abs = Math.abs(quantityMilli);
+  const whole = Math.floor(abs / 1000);
+  const frac = abs % 1000;
+  if (frac === 0) return `${sign}${whole}`;
+  return `${sign}${whole},${String(frac).padStart(3, '0').replace(/0+$/, '')}`;
 }
 
 /** "2026-08-06" → "20260806". */
@@ -74,6 +88,8 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
   }
   const cur = inv.currency;
   const isCredit = inv.type === 'credit_note';
+  // A sum as the document has it: a credit note's are the opposite of the record's.
+  const sum = (minor: number): string => money(isCredit ? -minor : minor);
   const noVat = outsideVatRegister(inv.seller);
   const seller = inv.seller;
   const buyer = inv.buyer;
@@ -126,21 +142,21 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
   if (isCredit && opts?.originalInvoiceNumber) {
     push(`    <OriginalInvoiceNumber>${esc(clip(opts.originalInvoiceNumber, 20))}</OriginalInvoiceNumber>`);
   }
-  push(`    <InvoiceTotalVatExcludedAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalNetMinor)}</InvoiceTotalVatExcludedAmount>`);
-  if (!noVat) push(`    <InvoiceTotalVatAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalVatMinor)}</InvoiceTotalVatAmount>`);
-  push(`    <InvoiceTotalVatIncludedAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalGrossMinor)}</InvoiceTotalVatIncludedAmount>`);
+  push(`    <InvoiceTotalVatExcludedAmount AmountCurrencyIdentifier="${cur}">${sum(inv.totalNetMinor)}</InvoiceTotalVatExcludedAmount>`);
+  if (!noVat) push(`    <InvoiceTotalVatAmount AmountCurrencyIdentifier="${cur}">${sum(inv.totalVatMinor)}</InvoiceTotalVatAmount>`);
+  push(`    <InvoiceTotalVatIncludedAmount AmountCurrencyIdentifier="${cur}">${sum(inv.totalGrossMinor)}</InvoiceTotalVatIncludedAmount>`);
   if (noVat) {
     push('    <VatSpecificationDetails>');
-    push(`      <VatBaseAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalNetMinor)}</VatBaseAmount>`);
+    push(`      <VatBaseAmount AmountCurrencyIdentifier="${cur}">${sum(inv.totalNetMinor)}</VatBaseAmount>`);
     push('      <VatCode>O</VatCode>');
     push(`      <VatFreeText>${esc(NO_VAT_NOTE[sellerLang(seller)])}</VatFreeText>`);
     push('    </VatSpecificationDetails>');
   }
   for (const entry of noVat ? [] : inv.vatBreakdown) {
     push('    <VatSpecificationDetails>');
-    push(`      <VatBaseAmount AmountCurrencyIdentifier="${cur}">${money(entry.netMinor)}</VatBaseAmount>`);
+    push(`      <VatBaseAmount AmountCurrencyIdentifier="${cur}">${sum(entry.netMinor)}</VatBaseAmount>`);
     push(`      <VatRatePercent>${percent(entry.vatRateBp)}</VatRatePercent>`);
-    push(`      <VatRateAmount AmountCurrencyIdentifier="${cur}">${money(entry.vatMinor)}</VatRateAmount>`);
+    push(`      <VatRateAmount AmountCurrencyIdentifier="${cur}">${sum(entry.vatMinor)}</VatRateAmount>`);
     push('    </VatSpecificationDetails>');
   }
   push('    <PaymentTermsDetails>');
@@ -153,15 +169,15 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
   for (const line of inv.lines) {
     push('  <InvoiceRow>');
     push(`    <ArticleName>${esc(clip(line.description, 100))}</ArticleName>`);
-    push(`    <DeliveredQuantity QuantityUnitCode="${esc(line.unit)}">${quantity(line.quantityMilli)}</DeliveredQuantity>`);
+    push(`    <DeliveredQuantity QuantityUnitCode="${esc(line.unit)}">${quantity(isCredit ? -line.quantityMilli : line.quantityMilli)}</DeliveredQuantity>`);
     push(`    <UnitPriceAmount AmountCurrencyIdentifier="${cur}">${money(line.unitPriceMinor)}</UnitPriceAmount>`);
     if (noVat) push('    <RowVatCode>O</RowVatCode>');
     else {
       push(`    <RowVatRatePercent>${percent(line.vatRateBp)}</RowVatRatePercent>`);
-      push(`    <RowVatAmount AmountCurrencyIdentifier="${cur}">${money(line.vatMinor)}</RowVatAmount>`);
+      push(`    <RowVatAmount AmountCurrencyIdentifier="${cur}">${sum(line.vatMinor)}</RowVatAmount>`);
     }
-    push(`    <RowVatExcludedAmount AmountCurrencyIdentifier="${cur}">${money(line.netMinor)}</RowVatExcludedAmount>`);
-    push(`    <RowAmount AmountCurrencyIdentifier="${cur}">${money(line.grossMinor)}</RowAmount>`);
+    push(`    <RowVatExcludedAmount AmountCurrencyIdentifier="${cur}">${sum(line.netMinor)}</RowVatExcludedAmount>`);
+    push(`    <RowAmount AmountCurrencyIdentifier="${cur}">${sum(line.grossMinor)}</RowAmount>`);
     push('  </InvoiceRow>');
   }
 
@@ -182,7 +198,7 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
   push('    </EpiPartyDetails>');
   push('    <EpiPaymentInstructionDetails>');
   push(`      <EpiRemittanceInfoIdentifier IdentificationSchemeName="${isRf ? 'ISO' : 'SPY'}">${esc(inv.referenceNumber)}</EpiRemittanceInfoIdentifier>`);
-  push(`      <EpiInstructedAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalGrossMinor)}</EpiInstructedAmount>`);
+  push(`      <EpiInstructedAmount AmountCurrencyIdentifier="${cur}">${sum(inv.totalGrossMinor)}</EpiInstructedAmount>`);
   push('      <EpiCharge ChargeOption="SHA">SHA</EpiCharge>');
   push(`      <EpiDateOptionDate Format="CCYYMMDD">${ccyymmdd(inv.dueDate)}</EpiDateOptionDate>`);
   push('    </EpiPaymentInstructionDetails>');

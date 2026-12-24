@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description What happens to a paid month or a paid block of calls when the product ends before the buyer has
  *   used it: a withdrawn data package, an app given to another account, a removed AI function, a deleted outside
- *   party, a deleted seller. Each of those ended the buyer's use without a word about the money. Now the buyer
- *   is told what was left, and the seller gets a record that it is owed, as for a payment whose goods did not
- *   arrive. The server moves no money (Jouni, 2026-12-22). An account that closes without being deleted keeps
- *   its rule: its paid contracts run to their end.
+ *   party, a priced data space agreement the provider ended, a deleted seller. Each of those ended the buyer's
+ *   use without a word about the money. Now the buyer is told what was left, and the seller gets a record that
+ *   it is owed, as for a payment whose goods did not arrive. The server moves no money (Jouni, 2026-12-22). An
+ *   account that closes without being deleted keeps its rule: its paid contracts run to their end.
  *
  *   THE RECORD is `commerce.undelivered.<contract id>` under the seller, `status: 'open'`, with what was left
  *   and its value at the contract's price. The same end recorded again changes nothing and tells nobody a
@@ -23,11 +23,13 @@
  *   the deleted name.
  *
  *   Only money counts (paidLeft): a free contract, or one that is only paced, owes nobody anything.
- * @structure ProductEnd · unusedValue · tellPaidProductEnded(storage, end) · owedByErasedSeller ·
+ * @structure ProductEnd · unusedValue · tellPaidProductEnded(storage, end) · paidLeftWords · settleOwedPart · owedByErasedSeller ·
  *   tellErasedSellersBuyers
  * @usage
  *   const owed = await tellPaidProductEnded(storage, { sellerGhii, why: 'withdrawn', at: withdrawnAt, contracts });
  * @version-history
+ *   2026-12-24 — A priced data space agreement the provider ends (`agreement_ended`, recorded once per
+ *     agreement), paidLeftWords, and settleOwedPart for a payment that went back in full (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36, the product that ends in a paid term).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -47,7 +49,7 @@ import { findParty } from '../parties/store.js';
 import { givenUpWords } from './accept.js';
 
 /** What ended the product. */
-type EndedBy = 'withdrawn' | 'app_transferred' | 'removed' | 'party_deleted';
+type EndedBy = 'withdrawn' | 'app_transferred' | 'removed' | 'party_deleted' | 'agreement_ended';
 
 export interface ProductEnd {
   sellerGhii: string;
@@ -58,6 +60,8 @@ export interface ProductEnd {
   contracts: MeteredEntitlement[];
   /** The outside party whose deletion this is: it is out of the seller's list already. */
   party?: PartyRecord;
+  /** The data space agreement whose end this is: it ends once, and one contract may hold several of them. */
+  agreement?: string;
 }
 
 /** What one contract had left, as an answer or a record states it. */
@@ -69,6 +73,7 @@ const WHY: Record<EndedBy, string> = {
   app_transferred: 'The app went to another account while this buyer had a paid part of your contract left, and the contract ended with it. Return the unused part to the buyer, or agree on it with them.',
   removed: 'You removed the product while this buyer had a paid part left, and the contract ended with it. Return the unused part to the buyer, or agree on it with them.',
   party_deleted: 'You deleted this outside party while it had a paid part left, and the contract ended with it. Return the unused part to the buyer, or agree on it with them.',
+  agreement_ended: 'You ended this data space agreement while the buyer had a paid part of it left. Return the unused part to the buyer, or agree on it with them.',
 };
 
 /** What the unused part is worth at the contract's own price, in micro-units: its calls, or its share of the period. */
@@ -140,7 +145,7 @@ export async function tellPaidProductEnded(storage: Storage, end: ProductEnd): P
     // A seller who bought their own product owes nobody.
     if (!row || localAccountName(row.buyer) === seller) continue;
     owed.push(row);
-    const endId = `${e.entitlementId}@${end.at}`;
+    const endId = `${e.entitlementId}@${end.agreement ?? end.at}`;
     try {
       if (await readPaymentRecord(storage, end.sellerGhii, UNDELIVERED_PREFIX, e.entitlementId, endId, endOf)) continue;
       const party = end.party ?? await partyOf(storage, end.sellerGhii, e);
@@ -148,7 +153,7 @@ export async function tellPaidProductEnded(storage: Storage, end: ProductEnd): P
       const { key, first } = await keepPaymentRecord(storage, end.sellerGhii, UNDELIVERED_PREFIX, e.entitlementId, endId, endOf, {
         type: 'aimeat:UnusedPaidContract',
         about: `${WHY[end.why]} The server moves no money. When it is settled, set status of this record to "returned", signed in as yourself (the Memory page, or POST /v1/memory with this key).`,
-        endId, endedBy: end.why, endedAt: end.at,
+        endId, endedBy: end.why, endedAt: end.at, ...(end.agreement ? { agreementId: end.agreement } : {}),
         entitlementId: e.entitlementId, ext: e.ext, action: e.action, product: row.product,
         buyer: row.buyer, ...(party ? { buyerName: plainText(party.displayName || party.name, 200) } : {}), buyerTold: false,
         seller: end.sellerGhii, left: row.left, amount: row.amount, currency: row.currency,
@@ -175,6 +180,15 @@ export async function tellPaidProductEnded(storage: Storage, end: ProductEnd): P
     }
   }
   return owed;
+}
+
+/** What was left and what it is worth, for a sentence: `the 12 calls left in the block that is paid, 1.20 EUR`. */
+export const paidLeftWords = (row: PaidLeftRow): string => `${givenUpWords(row.left)}, ${inWords(row.amount, row.currency)}`;
+
+/** The payment of an agreement went back in full, so the unused part its end left is not owed any more. */
+export async function settleOwedPart(storage: Storage, sellerGhii: string, entitlementId: string, agreement: string): Promise<boolean> {
+  return changePaymentRecord(storage, sellerGhii, UNDELIVERED_PREFIX, entitlementId, `${entitlementId}@${agreement}`, endOf,
+    cur => (cur.status === 'open' ? { ...cur, status: 'returned', settledAt: new Date().toISOString() } : null));
 }
 
 /** A paid part an account that is being deleted owes, read while its records still exist. */

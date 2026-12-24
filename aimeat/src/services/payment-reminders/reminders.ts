@@ -24,6 +24,10 @@
  *   own setting (`autoSend`), off by default, and only the owner in person changes it. With it off,
  *   a send by an agent answers `waiting_for_owner` and nothing leaves.
  *
+ *   A CREDIT NOTE AFTER THE TEXT. The node's own template follows the sum that is left. A text the owner or
+ *   their AI wrote can name the old sum, so it is shown again with both sums and does not leave before that
+ *   text is approved with the new one, or rewritten; the node's own send leaves it and tells the owner once.
+ *
  *   STORAGE AND HOW IT GOES STALE. One record under the owner, `finance.reminders` (the reserved
  *   `finance.` prefix: no memory write of an agent or an app reaches it): one entry per unpaid
  *   overdue invoice. The settings are the owner's finance settings (finance-settings.ts). An entry is
@@ -34,6 +38,8 @@
  *   writeReminderText · dismissReminder · (./send.ts) sendReminder
  * @usage const { reminders, settings } = await listReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A text somebody wrote keeps the sum it was written for, and asks for the approval
+ *     again after a credit note (Jouni, 2026-12-24).
  *   v1.2.1 — 2026-12-23 — A reminder asks for what is left after a credit note of a part of the invoice
  *     (security review portion 44).
  *   v1.2.0 — 2026-12-23 — Every past-due invoice of the owner is read, in pages; the third reminder is the
@@ -60,7 +66,7 @@ import { euros } from '../finance/invoice-pdf.js';
 import { UNCHANGED } from '../record-cas.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { emitChange } from '../event-bus.js';
-import { changeBook, changeEntry, readReminderBook, templateText, viewOf, withTodaysText, type Reminder, type ReminderView } from './book.js';
+import { changeBook, changeEntry, readReminderBook, templateText, viewOf, withTodaysText, type OwedInvoice, type Reminder, type ReminderView } from './book.js';
 import { beingSent, REMINDERS_LINK, requireOverdue, sendDueReminders, settleInterrupted } from './send.js';
 
 /** Days between two reminders of one invoice. */
@@ -96,13 +102,13 @@ const daysBetween = (fromIso: string, toIso: string): number =>
  * Every unpaid invoice of the owner past its due date, most overdue first, with the sum the buyer still
  * owes as its total: a reminder asks for no money a credit note took off. Nothing is written here.
  */
-async function unpaidPastDue(storage: Storage, ownerGhii: string): Promise<InvoiceRecord[]> {
+async function unpaidPastDue(storage: Storage, ownerGhii: string): Promise<OwedInvoice[]> {
   const today = todayIso();
   const credited = await creditedByInvoice(storage, ownerGhii);
-  const out: InvoiceRecord[] = [];
+  const out: OwedInvoice[] = [];
   for (let after: { dueDate: string; id: string } | undefined; ;) {
     const page = await storage.listInvoicesPastDue(ownerGhii, today, { limit: PAGE, ...(after ? { after } : {}) });
-    out.push(...page.map((inv) => ({ ...inv, totalGrossMinor: inv.totalGrossMinor - (credited.get(inv.id) ?? 0) })));
+    out.push(...page.map((inv) => ({ ...inv, billedMinor: inv.totalGrossMinor, totalGrossMinor: inv.totalGrossMinor - (credited.get(inv.id) ?? 0) })));
     const last = page.at(-1);
     if (page.length < PAGE || !last?.dueDate) return out;
     after = { dueDate: last.dueDate, id: last.id };
@@ -172,7 +178,7 @@ async function tellWaiting(storage: Storage, ownerGhii: string, autoSend: boolea
  * mail did not go out is tried again on another day. Returns the invoices that got a new proposal and
  * wait, and those that were mailed, and tells the owner about those that wait for approval.
  */
-export async function ensureReminders(deps: Deps, ownerGhii: string): Promise<{ proposed: string[]; sent: string[]; unpaid: InvoiceRecord[] }> {
+export async function ensureReminders(deps: Deps, ownerGhii: string): Promise<{ proposed: string[]; sent: string[]; unpaid: OwedInvoice[] }> {
   const { storage } = deps;
   await settleInterrupted(deps, ownerGhii);
   const unpaid = await unpaidPastDue(storage, ownerGhii);
@@ -260,7 +266,7 @@ export async function writeReminderText(
     refused = null;
     if (entry?.state === 'proposed') {
       if (entry.sending) { refused = beingSent(); return UNCHANGED; }
-      return { ...entry, subject: subject || entry.subject, message, writtenBy, failed: null };
+      return { ...entry, subject: subject || entry.subject, message, writtenBy, failed: null, owedMinor: inv.totalGrossMinor };
     }
     if (entry && entry.round >= MAX_ROUNDS) {
       refused = new FinanceError('REMINDERS_USED', 409, `This invoice has had ${MAX_ROUNDS} reminders. Decide with the customer what happens next.`);
@@ -274,6 +280,7 @@ export async function writeReminderText(
     return {
       invoiceId, state: 'proposed', round, subject: subject || templateText(inv, round).subject, message, writtenBy,
       proposedAt: new Date().toISOString(), closedAt: null, sentBy: null, told: true,
+      owedMinor: inv.totalGrossMinor,
     };
   });
   if (refused) throw refused as FinanceError;

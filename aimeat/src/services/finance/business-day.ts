@@ -2,15 +2,22 @@
  * @file src/services/finance/business-day.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The calendar day of an invoice, a voucher or a quote: the day it is where the owner is,
- *   by the time zone of their profile, and the UTC day when the profile names none. An invoice sent at
- *   01:00 on 1 January in Finland is an invoice of 1 January, in the new fiscal year and VAT period; the
- *   UTC day would put it in the year before.
+ * @description The calendar day of an invoice, a voucher or a quote: the day it is where the business is.
+ *   An invoice sent at 01:00 on 1 January in Finland is an invoice of 1 January, in the new fiscal year
+ *   and VAT period; the UTC day would put it in the year before.
  *
- *   A company has no time zone of its own on this node, so the person's is the one there is.
- * @structure isRealDay · addDays · utcToday · businessDay
- * @usage const day = await businessDay(storage, ownerGhii); // or businessDay(storage, ownerGhii, inv.paidAt)
+ *   THE CLOCK, in this order: the time zone the owner has set in their profile, whatever it is, UTC
+ *   included; Finnish time when none is set and the seller's country is Finland; UTC. A company has no
+ *   time zone of its own on this node. An entry that names no seller (a sale through the checkout, a
+ *   payout) is dated on Finnish time when the owner has companies and every one of them is in Finland.
+ *   A seller with no country is dated in UTC.
+ *
+ *   Every date of a document, a voucher or a fiscal year is asked here. A date that is stored stays.
+ * @structure isRealDay · addDays · utcToday · DayOf · businessDay · dayReader
+ * @usage const day = await businessDay(storage, ownerGhii, { seller: inv.seller, instant: inv.paidAt });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A seller in Finland whose owner has set no time zone is dated on Finnish time
+ *     (Jouni, 2026-12-24); dayReader for an export of many rows.
  *   v1.0.0 — 2026-12-23 — Initial; addDays moved here from invoice-service.ts (security review portion 44,
  *     F-0d5144f239, F-b460e58002).
  */
@@ -37,9 +44,30 @@ export function utcToday(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** The day an instant (default now) falls on where the owner is. */
-export async function businessDay(storage: Storage, ownerGhii: string, instant?: string): Promise<string> {
+/** The country of the document's seller block, or of the company whose entry it is. */
+interface InCountry { country?: string | null }
+
+/** What is dated: an instant (default now), and the seller when the entry has one. */
+export interface DayOf { instant?: string; seller?: InCountry | null }
+
+const inFinland = (s: InCountry): boolean => s.country?.trim().toUpperCase() === 'FI';
+const dayAt = (instant: string | undefined, zone: string | null): string => {
   const at = instant ? new Date(instant) : new Date();
-  const zone = (await displayPrefsFor(storage, ownerGhii)).timezone;
   return zone ? dayInZone(at, zone) : at.toISOString().slice(0, 10);
+};
+const zoneIn = (finland: boolean): string | null => (finland ? 'Europe/Helsinki' : null);
+
+/** The day an instant falls on where the business is: the owner's own time zone, else the seller's country. */
+export async function businessDay(storage: Storage, ownerGhii: string, of: DayOf = {}): Promise<string> {
+  const own = (await displayPrefsFor(storage, ownerGhii)).timezone;
+  if (own) return dayAt(of.instant, own);
+  if (of.seller) return dayAt(of.instant, zoneIn(inFinland(of.seller)));
+  const companies = await storage.listCompanies({ ownerGhii, limit: 200 });
+  return dayAt(of.instant, zoneIn(companies.length > 0 && companies.every(inFinland)));
+}
+
+/** businessDay() for many documents of one owner: the owner's time zone is read once. */
+export async function dayReader(storage: Storage, ownerGhii: string): Promise<(seller: InCountry, instant: string) => string> {
+  const own = (await displayPrefsFor(storage, ownerGhii)).timezone;
+  return (seller, instant) => dayAt(instant, own ?? zoneIn(inFinland(seller)));
 }

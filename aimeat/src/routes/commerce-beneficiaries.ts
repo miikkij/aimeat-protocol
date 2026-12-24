@@ -19,9 +19,12 @@
  * @structure commerceBeneficiariesRouter — POST/GET/DELETE /v1/commerce/beneficiary-splits ·
  *   GET /v1/commerce/beneficiary/earnings · GET /v1/commerce/beneficiary/obligations ·
  *   POST /v1/commerce/beneficiary/release · GET+POST /v1/commerce/beneficiary/approvals ·
+ *   POST /v1/commerce/beneficiary/paid-outside · POST /v1/commerce/beneficiary/paid-outside/contest ·
  *   GET /v1/commerce/beneficiary/possible-payouts · POST /v1/commerce/beneficiary/possible-payouts/arrived
  * @usage app.use(commerceBeneficiariesRouter(config, storage));
  * @version-history
+ *   2026-12-24 — POST /v1/commerce/beneficiary/paid-outside and .../contest: a share paid outside this
+ *     node, marked by the provider and answered by the beneficiary (Jouni, 2026-12-24).
  *   2026-12-23 — The earnings and the obligations answer `test_totals` beside `totals` when a share came from
  *     a test payment; the possible payouts name the beneficiary's own address; POST
  *     /v1/commerce/beneficiary/payout answers 409 PAYOUT_IN_PROGRESS, 409 for a beneficiary who is not
@@ -67,6 +70,7 @@ import {
 import { readApprovalState, recordApprovalAs } from '../commerce/beneficiary-approval-access.js';
 import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/beneficiary-payout.js';
 import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView, possiblePayoutViews } from '../commerce/beneficiary-payout-hold.js';
+import { contestSharePaidOutside, markSharePaidOutside, outsideAnswer, OUTSIDE_REASON_MAX, OUTSIDE_REFERENCE_MAX } from '../commerce/beneficiary-outside.js';
 import { z } from 'zod';
 import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
@@ -76,6 +80,18 @@ const PossiblePayoutArrivedSchema = z.object({
   provider: z.string().trim().min(3).max(INPUT_LIMITS.id),
   nonce: z.string().trim().min(1).max(INPUT_LIMITS.id),
   reference: z.string().trim().min(1).max(300),
+});
+/** POST /v1/commerce/beneficiary/paid-outside: the share, and what shows the payment. */
+const PaidOutsideSchema = z.object({
+  tracking_code: z.string().trim().min(1).max(200),
+  beneficiary: z.string().trim().min(3).max(200),
+  reference: z.string().trim().min(1).max(OUTSIDE_REFERENCE_MAX),
+});
+/** POST /v1/commerce/beneficiary/paid-outside/contest: the caller's share, who owes it, and why. */
+const ContestOutsideSchema = z.object({
+  tracking_code: z.string().trim().min(1).max(200),
+  provider: z.string().trim().min(3).max(200),
+  reason: z.string().trim().max(OUTSIDE_REASON_MAX).optional(),
 });
 import type { X402PaymentPayload } from '../commerce/x402-facilitator.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
@@ -335,6 +351,37 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
       note: 'Settled onchain from your address into theirs. The node held nothing at any point; the '
         + 'transaction hash is the proof, and those entries now read `paid`.',
     }));
+  });
+
+  /**
+   * POST /v1/commerce/beneficiary/paid-outside — the provider paid one share outside this node.
+   * Body { tracking_code, beneficiary, reference }. The share reads `paid` with the reference, and the
+   * beneficiary is told and may contest it (commerce/beneficiary-outside.ts).
+   */
+  router.post('/v1/commerce/beneficiary/paid-outside', requireAuth(), requireScope('exchange:beneficiary'), validateBody(PaidOutsideSchema, config.nodeId), async (req: Request, res: Response) => {
+    const by = resolveIdentity(req.auth!, config.nodeId);
+    const body = req.body as z.infer<typeof PaidOutsideSchema>;
+    const share = { provider: ownerGhiiOf(by), beneficiary: body.beneficiary, trackingCode: body.tracking_code };
+    const r = await markSharePaidOutside(storage, config, {
+      providerGhii: share.provider, beneficiaryGhii: share.beneficiary, trackingCode: share.trackingCode, reference: body.reference, by,
+    });
+    if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
+    return res.json(success(config.nodeId, { paid_outside: true, ...outsideAnswer(r, share) }));
+  });
+
+  /**
+   * POST /v1/commerce/beneficiary/paid-outside/contest — the beneficiary did not get that money.
+   * Body { tracking_code, provider, reason? }. The caller's own share only: it is owed again.
+   */
+  router.post('/v1/commerce/beneficiary/paid-outside/contest', requireAuth(), requireScope('exchange:beneficiary'), validateBody(ContestOutsideSchema, config.nodeId), async (req: Request, res: Response) => {
+    const by = resolveIdentity(req.auth!, config.nodeId);
+    const body = req.body as z.infer<typeof ContestOutsideSchema>;
+    const share = { provider: body.provider, beneficiary: ownerGhiiOf(by), trackingCode: body.tracking_code };
+    const r = await contestSharePaidOutside(storage, {
+      beneficiaryGhii: share.beneficiary, providerGhii: share.provider, trackingCode: share.trackingCode, reason: body.reason, by,
+    });
+    if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
+    return res.json(success(config.nodeId, { contested: true, ...outsideAnswer(r, share) }));
   });
 
   // ── The operator's side: payouts whose settlement did not answer ─────────────

@@ -9,6 +9,8 @@
  * @structure bookVoucher · reversalOf · reverseVoucher · attachEvidence · reportSide
  * @usage await bookVoucher(storage, ownerGhii, { date, description, direction, ... });
  * @version-history
+ *   2026-12-24 — A reversal is dated as the entry it reverses would be today: by the seller of its invoice or by
+ *     its company (business-day.ts; Jouni, 2026-12-24).
  *   2026-12-23 — VoucherInput.companyId: the entry goes into the books of that company, and a
  *     reversal into the books of what it reverses (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-23 — A voucher is reversed once: the second reversal answers ALREADY_REVERSED. It booked a
@@ -209,7 +211,9 @@ export async function reverseVoucher(storage: Storage, ownerGhii: string, vouche
   const original = await storage.getVoucher(voucherId);
   if (!original || original.ownerGhii !== ownerGhii) throw new FinanceError('NOT_FOUND', 404, 'Voucher not found');
   if (original.reversesVoucherId) throw new FinanceError('INVALID_REVERSAL', 422, 'A reversal voucher cannot itself be reversed');
-  const date = await businessDay(storage, ownerGhii);
+  const seller = (original.invoiceId ? (await storage.getInvoice(original.invoiceId))?.seller : undefined)
+    ?? (original.companyId ? await storage.getCompany(original.companyId) : undefined);
+  const date = await businessDay(storage, ownerGhii, { seller });
   return withBooksHeld(storage, ownerGhii, async () => {
     const earlier = await reversalOf(storage, ownerGhii, original);
     if (earlier) {

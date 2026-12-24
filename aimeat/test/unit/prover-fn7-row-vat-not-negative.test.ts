@@ -3,11 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Seventh proof run on the finance change of security review portion 44: a credit note that is
- *   evened to the VAT its invoice has left has no row with negative VAT, in the record and in the e-invoice.
+ *   evened to the VAT its invoice has left has no row whose VAT has the opposite sign to the note. In the
+ *   record no row's VAT is negative, and in the e-invoice, where a credit note is negative, none is positive.
  *
  *   The services on a SQLite storage in memory.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fn7-row-vat-not-negative.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The e-invoice half reads the sign of a credit note as the Finvoice 3.0 Implementation
+ *     Guidelines 2.6 have it (sections 10.5 and 14): ten rows, each negative or zero.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -35,6 +38,7 @@ it('ten washers invoiced on one row and credited size by size: no row has negati
   const sent = await send(storage, owner, note.id, 'manual');
   const rows = [...buildFinvoiceXml(sent, { originalInvoiceNumber: inv.invoiceNumber }).matchAll(/<RowVatAmount[^>]*>([^<]*)</g)].map((m) => m[1]);
   expect(sent.totalVatMinor).toBe(inv.totalVatMinor);
-  expect(rows.filter((r) => r?.includes('-'))).toEqual([]);
+  expect(rows).toHaveLength(10);
+  expect(rows.filter((r) => !/^(-\d+,\d\d|0,00)$/.test(r ?? ''))).toEqual([]);
   expect(sent.lines.filter((l) => l.vatMinor < 0).map((l) => l.vatMinor)).toEqual([]);
 });

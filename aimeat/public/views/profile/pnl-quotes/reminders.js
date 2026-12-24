@@ -15,6 +15,8 @@
  * @structure stateOf · sentenceOf · ReminderPanel · RemindersSection
  * @usage html`<${RemindersSection} num="06" showToast=${showToast} />`
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A text written before a part of the invoice was credited says so with both sums,
+ *     and is approved again (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The approval names the text it approves (text_hash), and a reminder that did not
  *     go out, or is on its way, says so, with the reason in the reader's language (security review portion 43).
  *   v1.0.1 — 2026-12-06 — The settings are saved with PUT /v1/finance/settings, the one record of the
@@ -67,6 +69,7 @@ function sentenceOf(line, settings) {
   if (!r) parts.push(settings.propose ? tt('s.notYet', { n: String(settings.after_days) }) : tt('s.off'));
   else if (r.sending) parts.push(tt('s.sending'));
   else if (r.failed) parts.push(tt(r.failed.code === 'SEND_UNKNOWN' ? 's.unknown' : 's.failed', { day: day(r.failed.at), reason: whyFailed(r.failed) }));
+  else if (r.creditedAfterText) parts.push(tt('s.credited'));
   else if (r.state === 'proposed') parts.push(writer(r));
   else if (r.state === 'sent') parts.push(tt(r.sentBy === 'auto' ? 's.sentAuto' : 's.sent', { day: day(r.closedAt) }));
   else parts.push(tt('s.dismissed', { day: day(r.closedAt) }));
@@ -112,6 +115,9 @@ function ReminderPanel({ line, onDone, showToast }) {
   }
   return html`
     <${Stack} gap="medium">
+      ${r.creditedAfterText && html`<${Note} kind="aside">${tt('credited', {
+        before: euros(r.creditedAfterText.beforeMinor), now: euros(r.creditedAfterText.nowMinor),
+      })}<//>`}
       <${TextField} label=${tt('subject')} value=${subject} onInput=${setSubject} />
       <${TextArea} label=${tt('message')} rows=${10} value=${message} onInput=${setMessage} />
       <${Actions} under>

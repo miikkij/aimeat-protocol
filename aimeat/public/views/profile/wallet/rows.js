@@ -5,11 +5,12 @@
  * @description The rows of the wallet page: one ledger row in words (what happened, when, how
  *   many morsels) and what opens under it (who made the call, the counterparty, the tracking code,
  *   the id, a copy door); one payout rail (card, stablecoin, invoice) and what opens under it (the
- *   field for the key or the address, the steps for getting one, the remove door); one share
- *   entry; one money purchase or sale.
- * @structure txRow · txOpen · railRow · railOpen · shareRow · moneyRow
- * @usage import { txRow, railRow, shareRow, moneyRow } from './rows.js';
+ *   field for the key or the address, the steps for getting one, the remove door); one money
+ *   purchase or sale. A share entry is shares.js.
+ * @structure txRow · txOpen · railRow · railOpen · moneyRow
+ * @usage import { txRow, railRow, moneyRow } from './rows.js';
  * @version-history
+ *   v1.20.0 — 2026-12-24 — shareRow moved to shares.js, where the receiver's answer to a payment is.
  *   v1.19.0 — 2026-11-28 — An unfinished purchase has a Remove link beside its state (DELETE
  *     /v1/commerce/checkout-sessions/:id through ctx.removeSession); a finished one stays as the record.
  *   v1.18.0 — 2026-09-26 — On the component kit (page group G7): the rows are the List (Row, Name,
@@ -55,8 +56,6 @@ import { Mark, Label, Code } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { TextField } from '/components/TextField.js';
 import { x, money, morsels, signed, dateWord, timeWord, shortName, rowWords, rowKind } from './frame.js';
-
-const shareWord = (status) => (x('share.' + status) !== 'walpage.share.' + status ? x('share.' + status) : status);
 
 /* ── One ledger row ───────────────────────────────────────────────────────────────────────────── */
 
@@ -163,21 +162,7 @@ function railOpen(ctx, id) {
     <//>`;
 }
 
-/* ── One share entry, one money purchase or sale ──────────────────────────────────────────────── */
-
-export function shareRow(entry, i) {
-  const code = String(entry.tracking_code || entry.reference || '');
-  const m = code.match(/apptool:[^/]+\/([^:]+):([^:]+)/);
-  const what = m ? `${m[1]} · ${m[2]}` : (entry.reference || code || x('share.entry'));
-  const status = entry.status || 'accrued';
-  return html`
-    <${Row} key=${entry.tracking_code || i}>
-      <${Name} meta=${`${entry.released_at ? `${dateWord(entry.released_at)} ${timeWord(entry.released_at)} · ` : ''}${shareWord(status)}`}>${what}<//>
-      <${Desc}>${entry.buyer ? x('share.buyer', { name: shortName(entry.buyer) }) : ''}${entry.note ? ` · ${entry.note}` : ''}<//>
-      <${Num}><${Figure} small end tone=${status === 'released' || status === 'paid' ? 'fine' : undefined} n=${money(entry.amount, entry.currency)} /><//>
-      <${Doors}><${Mark} kind="status" tone=${status === 'accrued' ? 'off' : 'fine'}>${shareWord(status)}<//><//>
-    <//>`;
-}
+/* ── One money purchase or sale ───────────────────────────────────────────────────────────────── */
 
 export function moneyRow(item, sale, ctx) {
   const title = item.items?.[0]?.title || (sale ? x('money.sale') : x('money.purchase'));

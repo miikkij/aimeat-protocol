@@ -13,6 +13,8 @@
  *   secRoads
  * @usage import { renderPage } from './wallet/page.js';
  * @version-history
+ *   v1.27.0 — 2026-12-24 — The shares the person owes to others (wallet/shares.js), when there is one,
+ *     with the mark that a share was paid outside the server; a share entry shows that mark to its receiver.
  *   v1.26.1 — 2026-12-23 — The two columns leave out the rows that divide an earlier hold, as their totals
  *     do (security review portion 43, F-b28ee41945).
  *   v1.26.0 — 2026-12-22 — The contracts buyers hold with the person (wallet/buyers.js), when there is one,
@@ -93,7 +95,8 @@ import { Card, CardGrid } from '/components/Card.js';
 import { Roads, Road } from '/components/Roads.js';
 import { Space } from '/components/Layout.js';
 import { x, money, morsels, signed, dateWord, sourcesOf, crumb, pageLinks, openTab, GRANTED } from './frame.js';
-import { txRow, railRow, shareRow, moneyRow } from './rows.js';
+import { txRow, railRow, moneyRow } from './rows.js';
+import { shareRow, secOwed } from './shares.js';
 import { secSubscriptions } from './subscriptions.js';
 import { secBuyers } from './buyers.js';
 
@@ -117,6 +120,7 @@ export function renderPage(ctx) {
     { id: 'wal-sources', label: x('secSources'), count: rows ? `${signed(l.earned)} / ${signed(-l.spent)}` : '' },
     rows ? { id: 'wal-ledger', label: x('secLedger'), count: String(ctx.rowsTotal) } : null,
     trades ? { id: 'wal-money', label: x('secMoney'), count: sh ? money(sh.total, sh.currency) : '' } : null,
+    ctx.owed.all ? { id: 'wal-owed', label: x('secOwed'), count: String(ctx.owed.all) } : null,
     (ctx.subscriptions || []).length ? { id: 'wal-subs', label: x('secSubs'), count: String(ctx.subscriptions.filter((s) => s.active && s.auto_renew).length) } : null,
     ctx.buyers.total ? { id: 'wal-buyers', label: x('secBuyers'), count: String(ctx.buyers.total) } : null,
     { id: 'wal-rails', label: x('secRails'), count: ctx.payout ? `${railsOn} / 3` : '' },
@@ -132,6 +136,7 @@ export function renderPage(ctx) {
         ${secSources(ctx, numOf['wal-sources'])}
         ${numOf['wal-ledger'] ? secLedger(ctx, numOf['wal-ledger']) : null}
         ${numOf['wal-money'] ? secMoney(ctx, numOf['wal-money']) : null}
+        ${numOf['wal-owed'] ? secOwed(ctx, numOf['wal-owed']) : null}
         ${numOf['wal-subs'] ? secSubscriptions(ctx, numOf['wal-subs']) : null}
         ${numOf['wal-buyers'] ? secBuyers(ctx, numOf['wal-buyers']) : null}
         ${secRails(ctx, numOf['wal-rails'])}
@@ -294,7 +299,7 @@ function secMoney(ctx, n) {
         ]} />
         ${ctx.openShares ? html`
           <${List} cols="name-when-amount-doors" keepCols apart head=${[x('share.colEntry'), x('share.colBuyer'), { label: x('share.colShare'), num: true }, '']}>
-            ${entries.map((e, i) => shareRow(e, i))}
+            ${entries.map((e, i) => shareRow(e, i, ctx))}
           <//>` : null}` : html`<${Note} kind="quiet">${x('share.none')}<//>`}
       ${purchases.length || sales.length ? html`
         <${List} cols="name-when-amount-doors" keepCols apart head=${[x('money.colTrade'), x('colWhen'), { label: x('money.colSum'), num: true }, '']}>

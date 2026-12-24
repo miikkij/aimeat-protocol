@@ -4,11 +4,14 @@
  * SPDX-License-Identifier: MIT
  * @description Fourth proof run on the finance change of security review portion 44: a credit note evened to
  *   what its invoice has left. A small item the buyer keeps is not credited with the rest, and an invoice
- *   credited in equal parts is closed however many parts there are.
+ *   credited in equal parts is closed however many parts there are. The record has the note's amounts
+ *   positive, and the Finvoice document has them negative.
  *
  *   The services on a SQLite storage in memory.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fn4-evened-note.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The row sum in the Finvoice document has the minus of a credit note (Finvoice 3.0
+ *     Implementation Guidelines 2.6, sections 10.5 and 14). The amount is the same.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -44,7 +47,7 @@ it('five boards come back and the bag of 0,10 stays with the buyer: the note is 
   const { shown, sent } = await credit(inv.id, boards);
   const rows = buildFinvoiceXml(sent, { originalInvoiceNumber: inv.invoiceNumber }).split('<InvoiceRow>').slice(1).map((r) => /<RowVatExcludedAmount[^>]*>([^<]*)</.exec(r)?.[1]);
   expect({ net: sent.totalNetMinor, lastRow: rows.at(-1), invoice: (await storage.getInvoice(inv.id))?.status })
-    .toEqual({ net: shown.totalNetMinor, lastRow: '34,49', invoice: 'sent' });
+    .toEqual({ net: shown.totalNetMinor, lastRow: '-34,49', invoice: 'sent' });
 });
 
 it('two metres of tape at 1,01 credited half a metre at a time are credited in full', async () => {

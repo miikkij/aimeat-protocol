@@ -15,6 +15,8 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.5.0 — 2026-12-24 — An agent's mail or e-invoice of an invoice the owner approved another way answers
+ *     202 with waiting_for_owner (Jouni, 2026-12-24).
  *   v1.4.0 — 2026-12-23 — A send takes `content_hash` (the draft the person was shown) and an e-invoice that
  *     has gone goes again only with `again: true`; a credit note's PDF names the invoice it credits
  *     (security review portion 44).
@@ -128,10 +130,16 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
 
   // Mail a numbered invoice to its buyer, with the PDF and the e-invoice file (services/finance/invoice-mail.ts).
   // Two words: the books are written (the delivery state) and a mail leaves in the owner's name.
+  // An agent's mail of an invoice the owner approved another way waits for the owner: 202, nothing sent.
   router.post('/v1/finance/invoices/:id/mail', requireAuth(), requireScope('finance:write'), requireScope('outbound:send'), async (req, res) => {
     try {
-      const answer = await mailInvoice(deps, resolve(req), req.params.id as string, callerOf(req, config.nodeId, storage).principal);
+      const by = sender(req);
+      const answer = await mailInvoice(deps, resolve(req), req.params.id as string, by.principal, by);
       emitChange('finance', resolve(req));
+      if (answer.waiting_for_owner) {
+        res.status(202).json(success(config.nodeId, { ...answer, sent: false }));
+        return;
+      }
       res.json(success(config.nodeId, answer));
     } catch (e) {
       if (e instanceof OutboundError) {
@@ -328,8 +336,13 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(400).json(error(config.nodeId, 'INVALID_DELIVERY', 'again is true or false: true sends an invoice to the e-invoice operator again although it has gone there already.'));
         return;
       }
-      const { invoice } = await deliverInvoice(deps, resolve(req), req.params.id as string, parsed.data);
+      const { invoice, waiting_for_owner } = await deliverInvoice(deps, resolve(req), req.params.id as string, parsed.data, sender(req));
       emitChange('finance', resolve(req));
+      // An agent's e-invoice of an invoice the owner approved another way waits for the owner.
+      if (waiting_for_owner) {
+        res.status(202).json(success(config.nodeId, { invoice, sent: false, waiting_for_owner }));
+        return;
+      }
       res.json(success(config.nodeId, { invoice }, [
         { description: 'Poll the delivery status', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/refresh-delivery` },
       ]));

@@ -24,6 +24,8 @@
  *   about the real service. An overdue invoice is made by moving its due date in storage, because no
  *   route moves a date into the past.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — 13 and 14: an approval covers the way of sending that was approved, on the invoice
+ *     routes, the message route and both tools (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — 10c and 12: the approval names the text it approves; a reminder that did not go
  *     out is told and shown, and two sends at once mail one (security review portion 43).
  *   v1.1.0 — 2026-12-06 — 10b: the reminder settings are part of the finance settings (one record, PUT
@@ -384,6 +386,80 @@ await test('12. a reminder of the node\'s own that did not go out is told, shown
   assert(off.status === 200, show(off));
   const settings = await rest('/v1/finance/settings', alice.token);
   assert(settings.body.data.settings.reminders_auto_send === false, `the setting is off again ${show(settings)}`);
+});
+
+console.log('\nAn approval covers the way that was approved');
+
+/** An invoice the owner sent the given way, with the setting on. */
+const sentBy = async (way: 'finvoice' | 'email', buyerEmail: string): Promise<string> => {
+  const d = await rest('/v1/finance/invoices', alice.token, { body: { company_id: companyId, buyer: { ...PEPPOL_BUYER, email: buyerEmail }, lines: LINES } });
+  const id = d.body.data.invoice.id as string;
+  const s = await rest(`/v1/finance/invoices/${id}/send`, alice.token, { body: { delivery_method: way } });
+  assert(s.status === 200, `the owner's send ${show(s)}`);
+  return id;
+};
+const rowOf = async (id: string): Promise<Body> =>
+  ((await rest('/v1/finance/invoices?view=summary&per_page=100', alice.token)).body.data.invoices as Body[]).find((i) => i.id === id)!;
+
+await test('13. approved by email: the agent mails it again without waiting, and its e-invoice waits for the owner', async () => {
+  assert((await setWait(true)).status === 200, 'the setting must go on');
+  const buyer = `ways${stamp}@example.test`;
+  const id = await sentBy('email', buyer);
+  assert((await rest(`/v1/finance/invoices/${id}/mail`, alice.token, { body: {} })).status === 200, 'the owner mails it');
+  const again = await rest(`/v1/finance/invoices/${id}/mail`, fullToken, { body: {} });
+  assert(again.status === 200 && !again.body.data.waiting_for_owner, `the same way must not wait: ${show(again)}`);
+  await smtp.waitForMail(buyer, /./, 15_000);
+
+  const before = seen.invoices.length;
+  const told = (await notifications()).filter((n) => n.type === 'finance_send_request').length;
+  const overRest = await rest(`/v1/finance/invoices/${id}/deliver-finvoice`, fullToken, { body: {} });
+  assert(overRest.status === 202 && overRest.body.data.sent === false && overRest.body.data.waiting_for_owner.request.deliveryMethod === 'finvoice', `the other way ${show(overRest)}`);
+  const viaTool = await callTool(full, 'aimeat_finance_invoice', { action: 'deliver', id });
+  assert(!viaTool.isError && viaTool.data.sent === false && viaTool.data.waiting_for_owner, `the tool ${viaTool.text.slice(0, 300)}`);
+  assert(seen.invoices.length === before, 'an e-invoice nobody approved reached the operator');
+  assert((await rowOf(id)).sendRequest?.deliveryMethod === 'finvoice', 'the page must see what waits');
+  assert((await notifications()).filter((n) => n.type === 'finance_send_request').length > told, 'the owner was not told');
+
+  assert((await rest(`/v1/finance/invoices/${id}/deliver-finvoice`, bob.token, { body: {} })).status === 404, 'bob sent alice\'s invoice');
+  assert((await rest(`/v1/finance/invoices/${id}/send-request`, fullToken, { method: 'DELETE' })).status === 403, 'an agent declined');
+  const yes = await rest(`/v1/finance/invoices/${id}/deliver-finvoice`, alice.token, { body: {} });
+  assert(yes.status === 200 && seen.invoices.length === before + 1, `the owner approves by sending ${show(yes)}`);
+  assert(!(await rowOf(id)).sendRequest, 'the request stayed');
+  const retry = await rest(`/v1/finance/invoices/${id}/deliver-finvoice`, fullToken, { body: { again: true } });
+  assert(retry.status === 200 && seen.invoices.length === before + 2, `an approved way must not wait again: ${show(retry)}`);
+});
+
+await test('14. approved as an e-invoice: every mail of it by an agent waits, and the owner\'s yes or no settles it', async () => {
+  const buyer = `mailway${stamp}@example.test`;
+  const id = await sentBy('finvoice', buyer);
+  const mail = await rest(`/v1/finance/invoices/${id}/mail`, fullToken, { body: {} });
+  assert(mail.status === 202 && mail.body.data.sent === false && mail.body.data.waiting_for_owner.request.deliveryMethod === 'email', `mail ${show(mail)}`);
+  const no = await rest(`/v1/finance/invoices/${id}/send-request`, alice.token, { method: 'DELETE' });
+  assert(no.status === 200 && no.body.data.declined === true && (await rowOf(id)).status === 'sent', `the owner says no ${show(no)}`);
+
+  // The general message route and tool attach the same invoice, so the same approval counts there.
+  const contact = await rest('/v1/contacts', alice.token, { body: { name: 'Carol Peppol Oy', email: buyer } });
+  assert(contact.status === 201, `contact ${show(contact)}`);
+  const contactId = contact.body.data.contact_id as string;
+  const message = { contact_id: contactId, kind: 'transactional', invoice_id: id };
+  const direct = await rest('/v1/outbound/send', fullToken, { body: message });
+  assert(direct.status === 403 && direct.body.error.code === 'INVOICE_APPROVAL_REQUIRED', `a message with the invoice ${show(direct)}`);
+  const mailer = await openSession(N, (await makeAgent(N, alice, ['finance:read', 'outbound:send', 'connections:use'])).token, 'send-way-agent');
+  const viaTool = await callTool(mailer, 'aimeat_mail_send', message);
+  assert(viaTool.isError && /INVOICE_APPROVAL_REQUIRED/.test(viaTool.text), `the mail tool ${viaTool.text.slice(0, 300)}`);
+  assert(smtp.mailTo(buyer).length === 0, 'a mail nobody approved left');
+  assert((await rowOf(id)).sendRequest?.deliveryMethod === 'email', 'the mail must wait for the owner');
+
+  const yes = await rest(`/v1/finance/invoices/${id}/mail`, alice.token, { body: {} });
+  assert(yes.status === 200, `the owner mails it ${show(yes)}`);
+  await smtp.waitForMail(buyer, /./, 15_000);
+  const after = await rest(`/v1/finance/invoices/${id}/mail`, fullToken, { body: {} });
+  assert(after.status === 200 && !after.body.data.waiting_for_owner, `the approved mail must not wait again: ${show(after)}`);
+  const mails = smtp.mailTo(buyer).length;
+  const asMessage = await rest('/v1/outbound/send', fullToken, { body: { ...message, company_id: companyId } });
+  assert(asMessage.status === 200 && asMessage.body.data.status === 'sent', `the approval counts for a message too: ${show(asMessage)}`);
+  assert(smtp.mailTo(buyer).length === mails + 1, 'the approved message did not reach the buyer');
+  assert((await setWait(false)).status === 200, 'the setting must go off again');
 });
 
 await new Promise<void>((r) => node.server.close(() => r()));

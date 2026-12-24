@@ -14,6 +14,7 @@
  * @usage
  *   import { recordUsageEvent } from './metering.js';
  * @version-history
+ *   v1.5.1 -- 2026-12-24 -- Comment only: a call the account holder reports is not on the month's bill.
  *   v1.5.0 -- 2026-12-23 -- An agent's report cannot say that the node's key paid (it put its own numbers
  *     on the owner's bill), and its names and numbers have limits (reported-use.ts; security review
  *     portion 43, F-9a47317052).
@@ -253,11 +254,10 @@ export function extractUsageFields(data: Record<string, unknown>): {
  * REST and MCP did this, written out twice. The ledger is what an owner is billed from, so two copies
  * of "does this count" is two answers to what something cost.
  *
- * WHOSE KEY. `api_key_scope: node` says the node's own key paid for the call, which puts it on the
- * month's bill (services/ledger/billing.ts). The node writes that itself for every call it makes
- * (services/ai/usage-record.ts), so an agent's report of it is a claim about somebody else's money: the
- * use is recorded as the owner's own key, visible in the totals and apart from the bill. An account
- * holder who reports in person decides about their own bill, and their `node` stays.
+ * WHOSE KEY. The node writes `api_key_scope: node` itself for every call it makes on its own key
+ * (services/ai/usage-record.ts), and only those calls are on the month's bill. An agent's report is
+ * recorded as the owner's own key. What the account holder reports in person keeps the key they named, in
+ * the event and in their usage split, and is not on the bill either (key-scope.ts, billedKeyScope).
  */
 export async function recordTelemetryUsage(
     storage: Storage,

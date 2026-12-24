@@ -13,7 +13,9 @@
  *     the same payment already (commerce/sale-income.ts); when the intent's
  *     metadata.aimeat_reference matches one of the seller's sent invoices, and the payment is that
  *     invoice's amount in its currency, the invoice is marked paid instead (which books the voucher
- *     WITH its VAT breakdown). Another amount is an ordinary charge, and the seller is told.
+ *     WITH its VAT breakdown). Another amount is an ordinary charge, and the seller is told. When the
+ *     reference is a priced data space agreement of the seller, and the amount is its price, the payment is
+ *     linked to that sale, which is income already.
  *   - checkout.session.completed → an AI shopping agent's order through Stripe's Agentic
  *     Commerce Suite becomes an order and its fulfilment (commerce/agent-order-intake.ts) when
  *     a line names a product of this seller's feed and Stripe reads the session as paid; any other
@@ -38,6 +40,11 @@
  * @structure verifyStripeSignature · event mapping · commerceWebhooksRouter
  * @usage app.use(commerceWebhooksRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — A payment whose aimeat_reference is a priced data space agreement is linked to its sale
+ *     (services/dataspace/sale-refund.ts), so a full refund ends the agreement; an account without Stripe answers
+ *     as a wrong signature does, 401 (Jouni, 2026-12-24).
+ *   2026-12-24 — What Stripe reports is booked on the seller's day (services/finance/business-day.ts), as an
+ *     invoice is. It was the UTC day (Jouni, 2026-12-24).
  *   2026-12-23 — A lost chargeback (charge.dispute.closed, status lost) books the money that left and ends
  *     what the payment bought, on the refund's path (commerce/refund-ends.ts;
  *     wish-a-lost-chargeback-ends-the-right-the-payment-bought); the operator's fee and the shares go back
@@ -75,7 +82,7 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import { Router } from 'express';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AimeatConfig } from '../config-types.js';
 import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
@@ -84,6 +91,7 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { emitChange } from '../services/event-bus.js';
 import { logger as log } from '../utils/logger.js';
 import { openPspSecret } from '../commerce/psp-secrets.js';
+import { businessDay } from '../services/finance/business-day.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { bookVoucher } from '../services/finance/vouchers.js';
 import { settleReportedPayment } from '../services/finance/invoice-service.js';
@@ -91,7 +99,8 @@ import { intakeAgentOrder } from '../commerce/agent-order-intake.js';
 import { completeFromStripeCheckout } from '../commerce/stripe-checkout-complete.js';
 import { placePurchasePeers } from '../services/packages/sale/package-place-purchase.js';
 import { handleMembershipStripeEvent } from '../commerce/membership-stripe.js';
-import { endWhatWasPaid } from '../commerce/refund-ends.js';
+import { endWhatWasPaid, type RefundDeps } from '../commerce/refund-ends.js';
+import { endAgreementsByCharge, linkAgreementPayment } from '../services/dataspace/sale-refund.js';
 import { takeBackSaleBooks } from '../commerce/sale-refund-books.js';
 import { bookLostDispute, bookProviderIncome, bookProviderRefund, takenByThisNode } from '../commerce/sale-income.js';
 import { countWentBack } from '../commerce/went-back.js';
@@ -99,6 +108,10 @@ import { notify } from '../services/notify.js';
 import { formatMoneyMajor } from '../commerce/money.js';
 
 const TOLERANCE_SECONDS = 300;
+
+/** What a delivery to an account without a webhook secret is checked against: random, and never told to anyone. */
+// process-local: nothing breaks; no signature is ever made with it, so every process may hold its own.
+const NO_SECRET = randomBytes(32).toString('hex');
 
 /** Verifies a Stripe `t=...,v1=...` signature header against the raw payload. */
 export function verifyStripeSignature(rawBody: Buffer, header: string, secret: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
@@ -135,11 +148,10 @@ function instantOf(created: number | undefined): string {
   return (created && Number.isFinite(created) ? new Date(created * 1000) : new Date()).toISOString();
 }
 
-const isoDateOf = (created: number | undefined): string => instantOf(created).slice(0, 10);
-
 /** `peers`: this node's live federation peers, which a refunded place purchase is revoked through. */
 export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> = placePurchasePeers()): Router {
   const router = Router();
+  const refundDeps: RefundDeps = { storage, config, peers, endAgreements: (seller, refs) => endAgreementsByCharge({ storage, config }, seller, refs) };
   // keyBy ip: the caller is Stripe, unauthenticated; a flood must not starve other paths.
   const webhookLimit = rateLimit({ windowMs: 60_000, max: 120, keyBy: 'ip' });
 
@@ -195,26 +207,21 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
 
   router.post('/v1/commerce/webhooks/stripe/:owner', webhookLimit, async (req, res) => {
     const ownerName = String(req.params.owner ?? '');
-    if (!/^[a-z0-9_-]{1,60}$/i.test(ownerName)) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Unknown endpoint'));
-      return;
-    }
+    const named = /^[a-z0-9_-]{1,60}$/i.test(ownerName);
     const ownerGhii = `${ownerName}@${config.nodeId}`;
-    const psp = (await storage.getMemory(ownerGhii, 'commerce.psp'))?.value as { webhookSecret?: unknown } | undefined;
+    const psp = (named ? await storage.getMemory(ownerGhii, 'commerce.psp') : null)?.value as { webhookSecret?: unknown } | undefined;
     // Stored sealed (commerce/psp-secrets.ts); a record from before that still holds a plain string.
     const secret = openPspSecret(config, psp?.webhookSecret);
-    // Missing seller and missing webhook config answer identically: endpoint paths must not
-    // reveal which owners exist or which have Stripe configured.
-    if (!secret) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Unknown endpoint'));
-      return;
-    }
     const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}), 'utf-8');
     const signature = req.headers['stripe-signature'];
-    if (typeof signature !== 'string' || !verifyStripeSignature(rawBody, signature, secret)) {
+    // One answer to every delivery Stripe did not sign for this seller: no such account, an account without
+    // Stripe, and a wrong signature are the same to the sender, so the address does not say who uses Stripe
+    // (Jouni, 2026-12-24). Without a secret the signature is compared with one nobody knows, which is the same work.
+    const signed = verifyStripeSignature(rawBody, typeof signature === 'string' ? signature : '', secret || NO_SECRET);
+    if (!secret || !signed) {
       // A seller whose saved webhook secret is wrong, or was rotated in Stripe, books no payment; this
       // line is how the operator finds out. The signature itself is never written.
-      log.warn('commerce-webhooks: a Stripe delivery was refused, its signature does not match the webhook secret the seller saved', {
+      if (secret) log.warn('commerce-webhooks: a Stripe delivery was refused, its signature does not match the webhook secret the seller saved', {
         seller: ownerGhii, signature_present: typeof signature === 'string', ip: req.ip ?? '',
       });
       res.status(401).json(error(config.nodeId, 'INVALID_SIGNATURE', 'Stripe signature verification failed'));
@@ -235,7 +242,7 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
 
     const object = event.data?.object ?? {};
     const currency = typeof object.currency === 'string' ? object.currency.toUpperCase() : 'EUR';
-    const date = isoDateOf(event.created);
+    const date = await businessDay(storage, ownerGhii, { instant: instantOf(event.created) });
     // A test payment is no income, pays no invoice and gives nothing back (commerce/sale-income.ts); what
     // it bought is delivered and ended as always, so a seller can try the whole path.
     const noMoney = event.livemode === false;
@@ -266,6 +273,10 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
             const action = settled.kind === 'linked' ? 'invoice_payment_linked' : settled.kind === 'seen' ? 'charge_booked_before' : 'invoice_paid';
             booked = { action, invoiceId: settled.invoice.id };
             if (settled.kind === 'linked') await tellPaymentOfPaidInvoice(ownerGhii, settled.invoice, Math.round(amount), currency, false);
+          } else if (settled.kind === 'none' && reference && intentId
+            && await linkAgreementPayment(storage, ownerGhii, { reference, payment: intentId, amountMinor: Math.round(amount), currency })) {
+            // The payment of a priced data space agreement, whose sale was booked when the agreement was made.
+            booked = { action: 'agreement_payment_linked', detail: reference };
           } else {
             const { voucher, fresh } = await bookProviderIncome(storage, ownerGhii, {
               eventId: event.id, date, payment: intentId, currency, source: 'stripe', amountMinor: Math.round(amount),
@@ -317,11 +328,17 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
             failed.push(`the fee and the shares of the sale: ${err instanceof Error ? err.message : String(err)}`);
           }
         }
+        // Stripe copies the payment's metadata to its charge, so a refund whose payment was never reported here
+        // still names the data space agreement it paid for.
+        const paidFor = (object.metadata as Record<string, unknown> | undefined)?.aimeat_reference;
+        if (object.refunded === true && !noMoney && intentId && charged !== null && typeof paidFor === 'string') {
+          await linkAgreementPayment(storage, ownerGhii, { reference: paidFor, payment: intentId, amountMinor: charged, currency });
+        }
         // A FULL refund ends what the payment bought, before the refund's voucher is booked: a locked fiscal
         // year refuses the voucher, and the buyer has the money back all the same. A part leaves the purchase.
         const refs = [intentId, typeof object.id === 'string' ? object.id : null, typeof object.invoice === 'string' ? object.invoice : null]
           .filter((r): r is string => !!r);
-        const ends = object.refunded === true ? await endWhatWasPaid({ storage, config, peers }, ownerGhii, intentId, refs) : null;
+        const ends = object.refunded === true ? await endWhatWasPaid(refundDeps, ownerGhii, intentId, refs) : null;
         if (ends && ends.action !== 'ignored') booked = { action: ends.action, ...(ends.detail ? { detail: ends.detail } : {}) };
         failed.push(...ends?.failed ?? []);
         try {
@@ -359,7 +376,7 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
           }
         }
         const refs = [intentId, typeof object.charge === 'string' ? object.charge : null].filter((r): r is string => !!r);
-        const ends = await endWhatWasPaid({ storage, config, peers }, ownerGhii, intentId, refs, 'chargeback');
+        const ends = await endWhatWasPaid(refundDeps, ownerGhii, intentId, refs, 'chargeback');
         booked = { action: 'dispute_lost', ...(ends.detail ? { detail: ends.detail } : {}) };
         failed.push(...ends.failed);
         if (amount > 0 && !noMoney) {

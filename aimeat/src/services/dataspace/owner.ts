@@ -19,6 +19,8 @@
  *   getOwnerNegotiation · approveNegotiation · declineNegotiation · dataspaceSettings
  * @usage const out = await approveNegotiation(ctx, providerPid); if (!out.ok) render(out);
  * @version-history
+ *   2026-12-24 — A priced agreement shows its sale (`sale`): booked, cancelled, paid, returned; a decline answers
+ *     the unused paid part it left (`paid_contracts`; Jouni, 2026-12-24).
  *   2026-12-23 — A decline ends the negotiation as it is when the end is written, so one that crosses the
  *     FINALIZED message ends it too; an approval that crosses a stop answers 409 PARTY_STOPPED and the request
  *     still waits (security review portion 48, change-prover round 1).
@@ -54,7 +56,9 @@ import { findParticipantParty, partyOfParticipant } from './participant.js';
 import { agreementStands, locatePid, waitsForOwner, type NegotiationRecord, type TransferRecord } from './contract.js';
 import { listNegotiations, listTransfers, readNegotiation } from './store.js';
 import { ownerAgree } from './negotiation.js';
+import type { PaidLeftRow } from '../exchange/product-ended.js';
 import { endNegotiation } from './end-final.js';
+import { finishSaleCancels, hasSale } from './sale-cancel.js';
 import { readOwnerSettings, writeOwnerSettings } from './settings.js';
 import { endAgreementsOnEndedSources } from './source-share.js';
 
@@ -107,6 +111,24 @@ async function decisionFacts(ctx: DataspaceOwnerCtx, n: NegotiationRecord, parti
     };
 }
 
+/**
+ * The sale of a priced agreement as the owner reads it. `payment_reference` is what the owner writes into the
+ * payment's metadata (`aimeat_reference`), so its report finds the agreement (./sale-refund.ts). `status`:
+ * `cancelled`, the buyer ended before it was final and had read nothing; `returned`, the payment went back in full.
+ */
+function saleView(n: NegotiationRecord): Record<string, unknown> {
+    if (!n.sale || !n.agreementId || !hasSale(n)) return {};
+    const cancelled = n.saleCancel?.state === 'done' ? n.saleCancel.at : null;
+    return {
+        sale: {
+            amount: n.sale.gross, currency: n.sale.currency, booked_at: n.saleBookedAt ?? null,
+            status: n.refundedAt ? 'returned' : cancelled ? 'cancelled' : 'booked',
+            payment_reference: n.agreementId, payment: n.salePayment ?? null,
+            ...(cancelled ? { cancelled_at: cancelled } : {}), ...(n.refundedAt ? { returned_at: n.refundedAt } : {}),
+        },
+    };
+}
+
 /** A negotiation as the owner reads it. `facts` is what decisionFacts answers for one still open. */
 export function negotiationView(n: NegotiationRecord, transfers: TransferRecord[] = [], facts: Record<string, unknown> = {}): Record<string, unknown> {
     return {
@@ -116,6 +138,7 @@ export function negotiationView(n: NegotiationRecord, transfers: TransferRecord[
         dataset: n.datasetId, package: n.packageName ?? null, offer_id: n.offerId, offer_kind: n.offerKind,
         ...(n.priced ? { price: { amount: n.priced.amount, currency: n.priced.currency, model: n.priced.model, offering_id: n.priced.offeringId, paid_by: 'invoice, outside this server' } } : {}),
         ...facts,
+        ...saleView(n),
         policy: n.offer,
         ...(n.agreementId ? { agreement_id: n.agreementId } : {}),
         ...(n.materialised ? { party: n.materialised.partyName, share_id: n.materialised.shareId, ...(n.materialised.entitlementId ? { entitlement_id: n.materialised.entitlementId } : {}) } : {}),
@@ -144,6 +167,7 @@ export async function listOwnerNegotiations(ctx: DataspaceOwnerCtx, filter: { st
     if (denied) return denied;
     // A share an agreement stood on may have reached its end date since: that agreement ends first.
     await endAgreementsOnEndedSources(ctx.deps, ctx.caller.ownerGhii);
+    await finishSaleCancels(ctx.deps, ctx.caller.ownerGhii);
     let list = await listNegotiations(ctx.deps.storage, ctx.caller.ownerGhii);
     if (filter.state) list = list.filter(n => n.state === filter.state);
     if (filter.waiting) list = list.filter(waitsForOwner);
@@ -157,6 +181,7 @@ export async function getOwnerNegotiation(ctx: DataspaceOwnerCtx, pid: string): 
     const denied = managerRefusal(ctx.caller);
     if (denied) return denied;
     await endAgreementsOnEndedSources(ctx.deps, ctx.caller.ownerGhii);
+    await finishSaleCancels(ctx.deps, ctx.caller.ownerGhii);
     const n = await ownNegotiation(ctx, pid);
     if (isRefusal(n)) return n;
     const transfers = (await listTransfers(ctx.deps.storage, ctx.caller.ownerGhii)).filter(t => t.negotiationPid === n.providerPid);
@@ -206,10 +231,18 @@ export async function declineNegotiation(ctx: DataspaceOwnerCtx, pid: string, re
     const why = (reason ?? '').trim().slice(0, 300) || 'The owner declined.';
     // The state it is in when the end is written decides how it ends (./end-final.ts), not the one read above. Another
     // decline, or the end of the share it stood on, may end it at the same moment: one of them does.
-    const ended = await endNegotiation(ctx.deps, n, { why, code: 'DECLINED', by: 'owner', decidedBy: ctx.caller.principal, finalShareReason: 'dsp-ended-by-owner' });
+    let owed: PaidLeftRow[] = [];
+    const ended = await endNegotiation(ctx.deps, n, {
+        why, code: 'DECLINED', by: 'owner', decidedBy: ctx.caller.principal, finalShareReason: 'dsp-ended-by-owner', onOwed: rows => { owed = rows; },
+    });
     if (!ended) return refuse(409, 'ALREADY_ENDED', 'This negotiation has ended already.');
     const after = await readNegotiation(ctx.deps.storage, n.ownerGhii, locatePid(n.providerPid, 'cn')!.hex);
-    return { ok: true, data: { negotiation: negotiationView(after ?? ended) } };
+    return {
+        ok: true, data: {
+            negotiation: negotiationView(after ?? ended), paid_contracts: owed,
+            ...(owed.length ? { say: 'The buyer had paid for more of this agreement than they used, and paid_contracts says how much. The server moves no money: return the unused part, or agree on it with the buyer. The record of it is in your memory under commerce.undelivered.' } : {}),
+        },
+    };
 }
 
 /** Read the per-package choices, or set one: { package, auto_agree: true | false | null }. */

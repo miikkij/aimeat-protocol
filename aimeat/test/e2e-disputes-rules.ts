@@ -12,6 +12,7 @@
  * @structure setup (operator, requester, provider and a third person, each with an agent) · dispute() · tests · finish()
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=disputes-rules
  * @version-history
+ *   2026-12-24 — The delivered work says until when it can be disputed (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43).
  */
 import { assert, expectRefusal, finish, json, test, BASE } from './helpers/harness.js';
@@ -64,6 +65,11 @@ async function dispute(reason = 'The output is wrong'): Promise<{ tc: string; id
     for (const [step, body] of [['accept', undefined], ['deliver', { output: { result: 'first' } }]] as const) {
         const r = await post(`/v1/work/${tc}/${step}`, worker.token, body);
         assert(r.status === 200, `${step}: ${r.status} ${show(r.body)}`);
+    }
+    // Both parties read until when it can be disputed; the refusal after that day is test/unit/dispute-window.test.ts.
+    for (const token of [asker.token, worker.token]) {
+        const { delivered_at: from, dispute_until: until } = (await get(`/v1/work/${tc}`, token)).body.data;
+        assert(Date.parse(until) - Date.parse(from) === 30 * 86_400_000, `delivered ${from}, disputable until ${until}`);
     }
     const open = await post(`/v1/work/${tc}/dispute`, asker.token, { reason });
     assert(open.status === 201, `dispute: ${open.status} ${show(open.body)}`);

@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — WorkFederation.forget, WorkToForget and WorkForgetResult: an erased person's name in finished work
+ *     another server holds (Jouni, 2026-12-24).
+ *   2026-12-24 — WorkRecord.deliveredAt, when the provider delivered (migration 0181).
  *   2026-12-22 — BoardSubscriptionRecord.appGrantId and failureCount (migration 0173; security review portion 32, F-ee6ca28349, F-1075ab1f88).
  *   2026-12-15 — WorkRecord.federation, SignedWorkStep and WorkFederation: work between two servers (federation phase 5.3, migration 0167).
  *   2026-12-14 — WorkRecord.deliveryMetadata, what the provider adds about the delivery (migration 0165).
@@ -176,6 +179,11 @@ export interface WorkRecord {
    */
   deliveryMetadata?: unknown;
   /**
+   * When the provider delivered (migration 0181). The days in which a dispute may be opened count from it
+   * (services/disputes/window.ts). Absent on work delivered before the column existed.
+   */
+  deliveredAt?: string;
+  /**
    * What the requester's escrow holds: the action's pacing amount (`toll`, doubled for high priority)
    * plus the network fee. Pacing, not a price. `toll` was `basePrice` until 3.26.x; both providers read
    * the old key (postgres column `costBasePrice`).
@@ -227,7 +235,34 @@ export interface WorkFederation {
    * settlement carries the refund as a correction of that one (federation phase 5.4).
    */
   settledBefore?: string;
+  /**
+   * How the asking stands when this server's party of finished work was erased: the other server is asked
+   * to put the erasure's pseudonym in place of the name on its own row (work/forget-party.ts; Jouni, 2026-12-24).
+   */
+  forget?: WorkForgetAsk;
 }
+
+/** How far one work item's request to the other server has come. It names nobody. */
+export interface WorkForgetAsk {
+  /** The first try; the asking ends seven days after it. */
+  asked_at: string;
+  tries: number;
+  next_at: string;
+  last_at: string;
+  /**
+   * What the last try met: the other server did not answer; no link or network leads to it; it answered
+   * without the signed confirmation (an earlier version does); or it still holds the item open.
+   */
+  last?: 'no_answer' | 'no_route' | 'not_confirmed' | 'open_there';
+  /** The other server confirmed it, or the seven days ended without that. */
+  end?: 'answered' | 'given_up';
+}
+
+/** Finished work whose party here was erased, as the asking reads it. */
+export interface WorkToForget { trackingCode: string; peerNode: string; pseudonym: string; forget?: WorkForgetAsk }
+
+/** What a request to forget did here: the rows renamed, and the items that are still open, which stay as they are. */
+export interface WorkForgetResult { renamed: number; open: string[] }
 
 export interface WalletTransaction {
   id: string;

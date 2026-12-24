@@ -17,6 +17,8 @@
  *       participant still gets in, and a negotiation that ended stops counting.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=dsp-agreements
  * @version-history
+ *   2026-12-24 — A sold agreement that ends early: by the buyer before it is final, with nothing read (the sale is
+ *     cancelled), and by the provider in the paid time (the undelivered part is recorded) (Jouni, 2026-12-24).
  *   2026-11-08 — Revoking the share a share-offer agreement stood on ends the agreement: a finalised one
  *     records its end and terminates its transfer, one not yet verified is terminated, both to the
  *     consumer; Data you share drops it; an agreement on a live share is untouched by another revoke; a
@@ -259,6 +261,49 @@ async function run(): Promise<void> {
         await waitFor(m => m.path === `/cb/negotiations/${consumer}/agreement`, 'the agreement');
         const booked = await feeRecordsOf(agreementOfPid(pid));
         assert(booked === 1, `one sale for the agreement that was made: ${booked}`);
+    });
+
+    // ── A sold agreement that ends early (Jouni, 2026-12-24) ──
+    /** Y asks for the paid package and the owner approves: the agreement is sold and not final yet. */
+    const sold = async (consumer: string): Promise<string> => {
+        const r = await request(Y, paidOffer, datasetId(A.name, PAID), consumer);
+        assert(r.status === 201, show(r));
+        await sleep(800);
+        const ap = await call(`/v1/dataspace/negotiations/${encodeURIComponent(r.body.providerPid)}/approve`, { token: A.token, body: {} });
+        assert(ap.status === 200, `approve: ${show(ap)}`);
+        await waitFor(m => m.path === `/cb/negotiations/${consumer}/agreement`, 'the agreement');
+        return r.body.providerPid;
+    };
+    const saleOf = async (pid: string): Promise<Body> => {
+        const r = await call(`/v1/dataspace/negotiations/${encodeURIComponent(pid)}`, { token: A.token });
+        assert(r.status === 200, show(r));
+        return r.body.data.negotiation.sale;
+    };
+    const income = async (pid: string): Promise<number> => {
+        const r = await call('/v1/finance/vouchers?limit=200', { token: A.token });
+        assert(r.status === 200, show(r));
+        return (r.body.data.vouchers as Body[]).filter(v => String(v.trackingCode ?? '').startsWith(`inv_${agreementOfPid(pid)}_`))
+            .reduce((sum, v) => sum + (v.direction === 'income' ? 1 : -1) * Number(v.amountMinor), 0);
+    };
+    await test('The buyer ends a sold agreement before it is final, with nothing read: the sale is cancelled and the seller\'s books come to zero', async () => {
+        const consumer = `urn:uuid:pearly-${stamp}`;
+        const pid = await sold(consumer);
+        assert(await income(pid) > 0, `the sale is income first: ${await income(pid)}`);
+        const t = await dsp(`/negotiations/${encodeURIComponent(pid)}/termination`, Y, { '@context': CTX, '@type': 'ContractNegotiationTerminationMessage', providerPid: pid, consumerPid: consumer, code: '1', reason: ['We changed our mind'] });
+        assert(t.status === 200, `termination: ${show(t)}`);
+        assert((await saleOf(pid))?.status === 'cancelled', `the owner reads the sale cancelled: ${JSON.stringify(await saleOf(pid))}`);
+        assert(await income(pid) === 0, `the books: ${await income(pid)}`);
+    });
+    await test('The provider ends a sold agreement in the paid time: the answer and the seller\'s record say what was not delivered, and the sale stays', async () => {
+        const consumer = `urn:uuid:plate-${stamp}`;
+        const pid = await sold(consumer);
+        await finalise(Y, pid, consumer);
+        const end = await call(`/v1/dataspace/negotiations/${encodeURIComponent(pid)}/decline`, { token: A.token, body: { reason: 'We stop this feed.' } });
+        assert(end.status === 200 && end.body.data.paid_contracts?.length === 1 && end.body.data.paid_contracts[0].amount > 0, `the answer: ${show(end)}`);
+        const m = await call('/v1/memory?prefix=commerce.undelivered.&limit=200', { token: A.token });
+        const records = ((m.body.data?.memories ?? m.body.data?.items ?? []) as Body[]).filter(x => x.value?.agreementId === agreementOfPid(pid));
+        assert(records.length === 1 && records[0]!.value.status === 'open' && records[0]!.value.endedBy === 'agreement_ended', `the record: ${JSON.stringify(records).slice(0, 400)}`);
+        assert((await saleOf(pid))?.status === 'booked' && await income(pid) > 0, 'the sale stays in the books');
     });
 
     // ── Stacked priced agreements ──

@@ -24,6 +24,7 @@
  *   takeBackEarlierRefund · recordAuthorRefund
  * @usage await takeBackSaleBooks(storage, config, { sellerGhii, payment: 'pi_…', returned, charged, whole });
  * @version-history
+ *   2026-12-24 — A refund the seller makes is booked on the seller's day (services/finance/business-day.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43, coherence C1 and C5).
  */
 import type { AimeatConfig } from '../config.js';
@@ -36,6 +37,7 @@ import { payableHolders, reversePayable } from './payable-book.js';
 import { bookProviderRefund } from './sale-income.js';
 import { countWentBack, orderOf } from './went-back.js';
 import { formatMoneyMajor } from './money.js';
+import { businessDay } from '../services/finance/business-day.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
 import { notify } from '../services/notify.js';
 import { emitChange } from '../services/event-bus.js';
@@ -315,7 +317,7 @@ export async function recordAuthorRefund(
     const returnedMinor = Math.round(back.refunds / 10_000);
     const voucher = await bookProviderRefund(storage, a.seller.ghii, {
       // One name for each refund made here: the sum of them grows with each, and the provider's total can hold two at once.
-      eventId: `refund:${a.payment}:${Math.round(back.ofSale / 10_000)}`, date: new Date().toISOString().slice(0, 10), payment: a.payment, currency: a.currency,
+      eventId: `refund:${a.payment}:${Math.round(back.ofSale / 10_000)}`, date: await businessDay(storage, a.seller.ghii), payment: a.payment, currency: a.currency,
       source: 'checkout', returnedMinor, chargedMinor: Math.round(charged / 10_000), ours: true, what: a.what,
     });
     if (voucher) emitChange('finance', a.seller.ghii);

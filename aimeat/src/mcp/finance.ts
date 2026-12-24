@@ -16,6 +16,8 @@
  * @structure registerFinanceTools(mcp, storage, config, caller)
  * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   2026-12-24 — deliver answers waiting_for_owner and sent: false when the owner approved another way of
+ *     sending the invoice (Jouni, 2026-12-24).
  *   2026-12-23 — A report of one company reads that company's own books, also with no organism.
  *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: book, attach and reverse (services/finance/voucher-requests.ts, vouchers.ts).
  *   v1.2.0 — 2026-12-23 — send takes content_hash (invoices and quotes) and deliver takes again (security
@@ -229,9 +231,9 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
           }
         }
         case 'deliver': {
-          const answer = await deliverInvoice(deps, owner, id, parseBody(DeliverSchema, a.again !== undefined ? { again: a.again } : {}, 'INVALID_DELIVERY'));
+          const answer = await deliverInvoice(deps, owner, id, parseBody(DeliverSchema, a.again !== undefined ? { again: a.again } : {}, 'INVALID_DELIVERY'), by);
           emitChange('finance', owner);
-          return ok(answer);
+          return ok(answer.waiting_for_owner ? { ...answer, sent: false } : answer);
         }
         case 'delivery_status': {
           const answer = await refreshInvoiceDelivery(deps, owner, id);

@@ -16,11 +16,14 @@
  *   mirrored copy. Two copies of one obligation is two things that can disagree about money.
  * @structure BeneficiaryEntry · entryView · bookBeneficiaryShares · listBeneficiaryEntries ·
  *   listBeneficiaryObligations · settleEntryStatus · reverseAccrual · SaleReturn · partReturned ·
- *   takeBackShare · claimForPayout · dropPayoutClaims · markEntriesPaid · totalsOf · moneyTotals
+ *   takeBackShare · claimForPayout · dropPayoutClaims · markEntriesPaid · OutsideMark · OUTSIDE_RAIL ·
+ *   readShare · markEntryPaidOutside · contestEntryPaidOutside · totalsOf · moneyTotals
  * @usage
  *   await bookBeneficiaryShares(storage, { lines, trackingCode, fromGhii, unit, currency, ... });
  *   const owed = await listBeneficiaryEntries(storage, beneficiaryGhii);
  * @version-history
+ *   2026-12-24 — A share paid outside this node: the provider's mark with a reference, and the
+ *     beneficiary's answer that the money did not arrive (Jouni, 2026-12-24; beneficiary-outside.ts).
  *   2026-12-23 — One account's lines of one sale are one share, so its second role is booked; an entry
  *     carries the payment, the sale's total and the test mark; takeBackShare takes a refund's part back;
  *     claimForPayout and dropPayoutClaims hold entries while a payout is settled; moneyTotals leaves test
@@ -98,8 +101,26 @@ export interface BeneficiaryEntry {
   saleReturned?: number;
   /** A payout that is being settled, or whose answer never came, holds this entry (beneficiary-payout.ts). */
   payoutClaim?: { nonce: string; at: string };
+  /** What the provider said of payments made outside this node, the newest last (beneficiary-outside.ts). */
+  outsideMarks?: OutsideMark[];
   at: string;
 }
+
+/** The provider's word that a share was paid outside this node, for example by bank transfer, and the beneficiary's answer to it. */
+export interface OutsideMark {
+  /** What shows the payment: a bank reference or an invoice number. */
+  reference: string;
+  at: string;
+  /** The principal that wrote it: the provider, or an agent of theirs. */
+  by: string;
+  /** The beneficiary says the money did not arrive. The share is owed again. */
+  contested?: { at: string; by: string; reason?: string };
+}
+
+/** The rail of a share paid outside this node. */
+export const OUTSIDE_RAIL = 'outside';
+/** How many marks a share keeps: the oldest goes when another is written. */
+const OUTSIDE_MARKS_KEPT = 10;
 
 /**
  * One entry on the wire, snake-case like every other commerce answer: the view GET
@@ -126,8 +147,17 @@ export function entryView(e: BeneficiaryEntry & { trackingCode: string }): Recor
     roles: e.roles ?? null,
     test: e.test === true,
     taken_back: e.takenBack ?? 0,
+    outside_payment: outsideView(e.outsideMarks?.at(-1)),
     at: e.at,
   };
+}
+
+/** The newest word on a payment made outside this node, or null when the provider never gave one. */
+function outsideView(m: OutsideMark | undefined): Record<string, unknown> | null {
+  return m ? {
+    reference: m.reference, marked_at: m.at,
+    contested: !!m.contested, contested_at: m.contested?.at ?? null, contest_reason: m.contested?.reason ?? null,
+  } : null;
 }
 
 const benefitKey = (trackingCode: string): string => `commerce.benefit.${trackingCode}`;
@@ -267,9 +297,12 @@ export async function listBeneficiaryObligations(
 export async function readAccruedEntry(
   storage: Storage, beneficiaryGhii: string, trackingCode: string, fromGhii: string,
 ): Promise<BeneficiaryEntry | null> {
-  const rec = await storage.getMemory(beneficiaryGhii, benefitKey(trackingCode));
-  if (!rec) return null;
-  return entriesOf(rec.value).find(i => i.fromGhii === fromGhii && i.status === 'accrued') ?? null;
+  return (await sharesUnder(storage, beneficiaryGhii, trackingCode)).find(i => i.fromGhii === fromGhii && i.status === 'accrued') ?? null;
+}
+
+/** Every share one beneficiary has under one tracking code. */
+async function sharesUnder(storage: Storage, beneficiaryGhii: string, trackingCode: string): Promise<BeneficiaryEntry[]> {
+  return entriesOf((await storage.getMemory(beneficiaryGhii, benefitKey(trackingCode)))?.value);
 }
 
 /**
@@ -451,6 +484,65 @@ export async function markEntriesPaid(
     });
     if (found) changed += 1;
   }
+  return changed;
+}
+
+/** One share as its own record has it, whatever its status. Null when this provider has none under the code. */
+export async function readShare(
+  storage: Storage, beneficiaryGhii: string, trackingCode: string, fromGhii: string,
+): Promise<BeneficiaryEntry | null> {
+  return (await sharesUnder(storage, beneficiaryGhii, trackingCode)).find(i => i.fromGhii === fromGhii) ?? null;
+}
+
+/**
+ * The provider says a released share was paid outside this node: it becomes `paid` on the rail `outside`.
+ * Only a released share that no payout holds, so an x402 payout and a mark never settle one share twice.
+ * Null when the stored share is in another state.
+ */
+export async function markEntryPaidOutside(
+  storage: Storage,
+  args: { beneficiaryGhii: string; fromGhii: string; trackingCode: string; reference: string; by: string },
+): Promise<BeneficiaryEntry | null> {
+  let changed: BeneficiaryEntry | null = null;
+  await updateBook(storage, args.beneficiaryGhii, args.trackingCode, (value, items) => {
+    const entry = items.find(i => i.fromGhii === args.fromGhii && i.status === 'released' && !i.payoutClaim);
+    changed = entry ?? null;
+    if (!entry) return UNCHANGED;
+    const at = new Date().toISOString();
+    entry.status = 'paid';
+    entry.paidAt = at;
+    entry.payoutRail = OUTSIDE_RAIL;
+    entry.payoutReference = args.reference;
+    entry.outsideMarks = [...(entry.outsideMarks ?? []), { reference: args.reference, at, by: args.by }].slice(-OUTSIDE_MARKS_KEPT);
+    return { ...value, items };
+  });
+  return changed;
+}
+
+/**
+ * The beneficiary says the money of an outside payment did not arrive: the share is released and owed
+ * again, and the mark keeps the answer. A share an x402 transfer paid is not touched: the chain shows it.
+ * Null when the stored share is not paid outside.
+ */
+export async function contestEntryPaidOutside(
+  storage: Storage,
+  args: { beneficiaryGhii: string; fromGhii: string; trackingCode: string; reason?: string; by: string },
+): Promise<BeneficiaryEntry | null> {
+  let changed: BeneficiaryEntry | null = null;
+  await updateBook(storage, args.beneficiaryGhii, args.trackingCode, (value, items) => {
+    const entry = items.find(i => i.fromGhii === args.fromGhii && i.status === 'paid' && i.payoutRail === OUTSIDE_RAIL);
+    const marks = entry?.outsideMarks ?? [];
+    const last = marks.at(-1);
+    changed = entry && last ? entry : null;
+    if (!entry || !last) return UNCHANGED;
+    entry.status = 'released';
+    delete entry.paidAt;
+    delete entry.payoutRail;
+    delete entry.payoutReference;
+    const contested = { at: new Date().toISOString(), by: args.by, ...(args.reason ? { reason: args.reason } : {}) };
+    entry.outsideMarks = [...marks.slice(0, -1), { ...last, contested }];
+    return { ...value, items };
+  });
   return changed;
 }
 

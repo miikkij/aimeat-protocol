@@ -26,6 +26,8 @@
  *   company-scope.ts, what is left of a credited invoice in credit-notes.ts)
  * @usage const svc = financeInvoiceService(storage); await svc.send(ownerGhii, id, ...);
  * @version-history
+ *   2026-12-24 — A document of a seller in Finland is dated on Finnish time when the owner has set no time
+ *     zone: businessDay() gets the seller (business-day.ts; Jouni, 2026-12-24).
  *   2026-12-23 — computeLines takes the seller: one outside the VAT register gets no line with a VAT rate, and a
  *     send reads the company's VAT status again (seller-vat-status.ts).
  *   2026-12-23 — The fiscal year and the payment's voucher go into the books of the company the
@@ -173,7 +175,7 @@ export async function createDraft(storage: Storage, ownerGhii: string, input: Dr
   if (!Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 120) {
     throw new FinanceError('INVALID_PAYMENT_TERMS', 400, 'paymentTermsDays must be an integer 0-120');
   }
-  const computed = await computeLines(storage, input.lines, await businessDay(storage, ownerGhii), input.seller);
+  const computed = await computeLines(storage, input.lines, await businessDay(storage, ownerGhii, { seller: input.seller }), input.seller);
   const now = new Date().toISOString();
   const record: InvoiceRecord = {
     id: randomUUID(), ownerGhii, organismId: input.organismId ?? null,
@@ -205,7 +207,7 @@ export async function updateDraft(storage: Storage, ownerGhii: string, id: strin
   const seller = inv.type === 'credit_note'
     ? { ...input.seller, vatStatus: inv.seller.vatStatus }
     : await sellerAtEdit(storage, ownerGhii, inv.seller, input.seller, input.linesKept === true, input.organismId !== undefined ? input.organismId : inv.organismId);
-  const computed = await computeLines(storage, input.lines, await rateDayOf(storage, inv, await businessDay(storage, ownerGhii)), seller);
+  const computed = await computeLines(storage, input.lines, await rateDayOf(storage, inv, await businessDay(storage, ownerGhii, { seller })), seller);
   const updated: InvoiceRecord = {
     ...inv,
     // Absent keeps the books the draft is in; a value, null included, moves it (null: the owner's own books).
@@ -246,7 +248,7 @@ export async function send(
   check?: (draft: InvoiceRecord) => void,
 ): Promise<InvoiceRecord> {
   const asked = await requireOwnInvoice(storage, ownerGhii, id);
-  const invoiceDate = await businessDay(storage, ownerGhii);
+  const invoiceDate = await businessDay(storage, ownerGhii, { seller: asked.seller });
   // Seeded before the transaction: its result is kept for the process, and a refused send is undone.
   await ensureVatCodesSeeded(storage);
   return storage.transaction(async () => {
@@ -349,9 +351,9 @@ export interface PaidOptions { paidAt?: string; trackingCode?: string; externalR
  * came in: the credit note of an invoice nobody paid has nothing to return, and books nothing.
  */
 export async function markPaid(storage: Storage, ownerGhii: string, id: string, opts?: PaidOptions): Promise<InvoiceRecord> {
-  await requireOwnInvoice(storage, ownerGhii, id);
+  const { seller } = await requireOwnInvoice(storage, ownerGhii, id);
   const paidAt = opts?.paidAt ?? new Date().toISOString();
-  const date = await businessDay(storage, ownerGhii, paidAt);
+  const date = await businessDay(storage, ownerGhii, { seller, instant: paidAt });
   return storage.transaction(async () => {
     const inv = await storage.lockInvoice(id);
     if (!inv) throw new FinanceError('NOT_FOUND', 404, 'Invoice not found');
@@ -488,5 +490,5 @@ export async function applyOverdue(storage: Storage, inv: InvoiceRecord): Promis
   if (!moneyExpected(inv)) return inv.status === 'overdue' ? move('overdue', 'sent') : inv;
   // The UTC day is at most a day from the owner's; their own day is read only when it can decide.
   if (inv.status !== 'sent' || !inv.dueDate || inv.dueDate > todayIso()) return inv;
-  return inv.dueDate < await businessDay(storage, inv.ownerGhii) ? move('sent', 'overdue') : inv;
+  return inv.dueDate < await businessDay(storage, inv.ownerGhii, { seller: inv.seller }) ? move('sent', 'overdue') : inv;
 }

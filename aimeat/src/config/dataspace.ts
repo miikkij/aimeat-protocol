@@ -14,6 +14,8 @@
  *   dataspaceDefaults · parseTrustedIssuers · trustedIssuersProblem · parseDataspaceAuth
  * @usage import { dataspaceDefaults } from './dataspace.js';   // spread by dataAccessDefaults()
  * @version-history
+ *   v1.3.0 — 2026-12-24 — dataspaceCheckRevocation (AIMEAT_DATASPACE_CHECK_REVOCATION), off by default
+ *     (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — parseTrustedIssuers (from services/dataspace/settings.ts) also answers the
  *     entries it cannot read, and trustedIssuersProblem says it (security review portion 49, F-2c8241e70d).
  *   v1.1.0 — 2026-11-02 — dataspaceMaxProcessesPerParticipant (AIMEAT_DATASPACE_MAX_PROCESSES_PER_PARTICIPANT,
@@ -39,6 +41,13 @@ export interface DataspaceConfig {
      * with no issuer that can be read: nobody is admitted (trustedIssuersProblem).
      */
     dataspaceTrustedIssuers: string;
+    /**
+     * AIMEAT_DATASPACE_CHECK_REVOCATION: ask the issuer's revocation list whether a membership credential is
+     * revoked or suspended (services/dataspace/status-list.ts). Off by default. It has an effect only with
+     * trusted issuers set. While a list cannot be read, the last good copy is used for 24 hours; after
+     * that, or with no copy, the participant is refused.
+     */
+    dataspaceCheckRevocation: boolean;
     /** AIMEAT_DATASPACE_STATIC_TOKENS (secret): `<participant id>=<token>;…`, for a test lab and the TCK. */
     dataspaceStaticTokens: string;
     /** AIMEAT_DATASPACE_CALLBACK_ORIGINS: private origins a callback may reach (a lab on 10.x or loopback). */
@@ -70,6 +79,7 @@ export function dataspaceDefaults(): DataspaceConfig {
         dataspaceEnabled: process.env.AIMEAT_DATASPACE_ENABLED === 'true',
         dataspaceAuth: (process.env.AIMEAT_DATASPACE_AUTH ?? 'dcp').trim() || 'dcp',
         dataspaceTrustedIssuers: (process.env.AIMEAT_DATASPACE_TRUSTED_ISSUERS ?? '').trim(),
+        dataspaceCheckRevocation: process.env.AIMEAT_DATASPACE_CHECK_REVOCATION === 'true',
         dataspaceStaticTokens: (process.env.AIMEAT_DATASPACE_STATIC_TOKENS ?? '').trim(),
         dataspaceCallbackOrigins: (process.env.AIMEAT_DATASPACE_CALLBACK_ORIGINS ?? '').trim(),
         dataspaceParticipantId: (process.env.AIMEAT_DATASPACE_PARTICIPANT_ID ?? '').trim(),

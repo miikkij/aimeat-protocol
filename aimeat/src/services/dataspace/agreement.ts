@@ -40,6 +40,7 @@
  *   noteGrantsEnded · endUnfinished · clearUnfinished · endOwnShare
  * @usage const m = await materialiseAgreement(deps, negotiation); if (!m.ok) terminate(m.message);
  * @version-history
+ *   2026-12-24 — endGrants answers what the agreement had left of its paid month or block (Jouni, 2026-12-24).
  *   2026-12-23 — endAgreement is endGrants, the writes for the caller's transaction, and noteGrantsEnded after
  *     the commit; clearUnfinished ends what a stopped call left, by the marks (security review portion 48,
  *     change-prover round 1).
@@ -120,23 +121,48 @@ async function anotherLiveAgreement(storage: Storage, n: NegotiationRecord): Pro
  * its month or its block of reads, and its name among the contract's sales. The other agreements stacked on
  * the slot keep the rest; when none is left, the contract is revoked and answered. `markedOnly` takes back only
  * what the contract still names, for a caller that does not know whether it was added (clearUnfinished).
- * Storage writes only, in the caller's transaction.
+ * `unused` is what was taken back of this agreement's own month or block. Storage writes only, in the caller's
+ * transaction.
  */
-async function leaveContract(storage: Storage, n: NegotiationRecord, ref: string, opts: { markedOnly?: boolean } = {}): Promise<MeteredEntitlement | null> {
+async function leaveContract(storage: Storage, n: NegotiationRecord, ref: string, opts: { markedOnly?: boolean } = {}): Promise<Pick<EndedGrants, 'contract' | 'unused'>> {
     const id = agreementIdFor(n);
+    let unused: MeteredEntitlement | null = null;
     const slot = { consumerGaii: ref, ext: `datapkg:${localAccountName(n.ownerGhii)}/${n.packageName}`, action: 'read' };
     const added = n.priced?.model === 'per_read' ? { calls: PER_READ_BLOCK } : { ms: PER_MONTH_SECONDS * 1000 };
     // The write comes before the question whether another agreement stands: it holds the contract until the
     // commit, so of two agreements that end at the same moment the second sees that the first has ended.
     const rest = await changeEntitlement(storage, slot, live => {
+        unused = null;
         if (!live || live.state === 'revoked' || (opts.markedOnly && !live.prepaidSales?.includes(id))) return null;
+        const nowMs = Date.now();
+        const pricing = n.priced && live.pricing ? withoutPrepaid(live.pricing, added, nowMs) : undefined;
+        if (n.priced && pricing) unused = takenBack(live, pricing, n.priced, nowMs);
         return {
-            ...live, ...(n.priced && live.pricing ? { pricing: withoutPrepaid(live.pricing, added, Date.now()) } : {}),
+            ...live, ...(pricing ? { pricing } : {}),
             ...(live.prepaidSales ? { prepaidSales: live.prepaidSales.filter(s => s !== id) } : {}), updatedAt: new Date().toISOString(),
         };
     });
-    if (!rest || (n.priced && (rest.prepaidSales?.length || await anotherLiveAgreement(storage, n)))) return null;
-    return changeEntitlement(storage, slot, live => (live && live.state !== 'revoked' ? { ...live, state: 'revoked', updatedAt: new Date().toISOString() } : null));
+    if (!rest || (n.priced && (rest.prepaidSales?.length || await anotherLiveAgreement(storage, n)))) return { contract: null, unused };
+    const contract = await changeEntitlement(storage, slot, live => (live && live.state !== 'revoked' ? { ...live, state: 'revoked', updatedAt: new Date().toISOString() } : null));
+    return { contract, unused };
+}
+
+/**
+ * The part of one agreement's month or block that its end took back, as a contract of its own at the price of
+ * the agreement: what services/exchange/product-ended.ts reads to say what is owed. Null when all of it was used.
+ */
+function takenBack(live: MeteredEntitlement, after: NonNullable<MeteredEntitlement['pricing']>, priced: PricedTerms, nowMs: number): MeteredEntitlement | null {
+    const before = live.pricing;
+    const own = { ...live, unit: 'money' as const, currency: priced.currency, term: null };
+    if (before?.model === 'bundle' && after.model === 'bundle') {
+        const calls = before.callsRemaining - after.callsRemaining;
+        return calls > 0 ? { ...own, pricing: { ...before, blockSize: PER_READ_BLOCK, blockPrice: priced.amount * PER_READ_BLOCK, callsRemaining: calls } } : null;
+    }
+    if (before?.model === 'subscription' && after.model === 'subscription') {
+        const ms = Date.parse(before.validUntil) - Date.parse(after.validUntil);
+        return ms > 0 ? { ...own, pricing: { ...before, periodSeconds: PER_MONTH_SECONDS, periodPrice: priced.amount, validUntil: new Date(nowMs + ms).toISOString() } } : null;
+    }
+    return null;
 }
 
 /** The version a share offer's share pins: recorded at the request, or read from the share itself. */
@@ -242,8 +268,11 @@ export async function bookAgreementSale(deps: Deps, n: NegotiationRecord, sale: 
     });
 }
 
-/** What an end took back: the shares as they were, and the contract when it was revoked. For noteGrantsEnded. */
-export interface EndedGrants { shares: ConsentRecord[]; contract: MeteredEntitlement | null }
+/**
+ * What an end took back: the shares as they were, and the contract when it was revoked, for noteGrantsEnded.
+ * `unused`: what the agreement had left of its month or block, for the provider's end (./end-final.ts).
+ */
+export interface EndedGrants { shares: ConsentRecord[]; contract: MeteredEntitlement | null; unused: MeteredEntitlement | null }
 
 /**
  * End what an agreement made: its share, its part of the contract, and every transfer key of the share.
@@ -256,15 +285,15 @@ export interface EndedGrants { shares: ConsentRecord[]; contract: MeteredEntitle
 export async function endGrants(deps: Deps, n: NegotiationRecord, reason: string, opts: { keepKeys?: boolean } = {}): Promise<EndedGrants> {
     const { storage, config } = deps;
     const m = n.materialised;
-    if (!m) return { shares: [], contract: null };
+    if (!m) return { shares: [], contract: null, unused: null };
     const shares = await revokeShares(storage, n.ownerGhii, c => c.id === m.shareId, reason);
     const ref = partyRefOf(localAccountName(n.ownerGhii), m.partyName, config.nodeId);
-    const contract = m.entitlementId && n.packageName ? await leaveContract(storage, n, ref) : null;
+    const left = m.entitlementId && n.packageName ? await leaveContract(storage, n, ref) : { contract: null, unused: null };
     if (!opts.keepKeys) await changeParty(storage, n.ownerGhii, m.partyName, p => {
         const keys = p.keys.filter(k => k.share !== m.shareId);
         return keys.length === p.keys.length ? UNCHANGED : { ...p, keys };
     });
-    return { shares, contract };
+    return { shares, ...left };
 }
 
 /** What follows endGrants, after its transaction is committed: the audit rows, the steps after a share, the events. */
@@ -286,7 +315,7 @@ const UNMARKED_AFTER_MS = 2 * 60_000;
  */
 export async function endUnfinished(deps: Deps, n: NegotiationRecord, reason: string): Promise<EndedGrants> {
     const { storage, config } = deps;
-    if (n.offerKind === 'tck' || !n.packageName) return { shares: [], contract: null };
+    if (n.offerKind === 'tck' || !n.packageName) return { shares: [], contract: null, unused: null };
     const id = agreementIdFor(n);
     const party = await findParticipantParty(storage, n.ownerGhii, n.participantId);
     const ref = party ? partyRefOf(localAccountName(n.ownerGhii), party.name, config.nodeId) : null;
@@ -296,7 +325,9 @@ export async function endUnfinished(deps: Deps, n: NegotiationRecord, reason: st
         && c.recipient === ref && c.dataPattern === sharePatternOf(n.packageName!) && Date.now() - Date.parse(c.grantedAt) > UNMARKED_AFTER_MS;
     return {
         shares: await revokeShares(storage, n.ownerGhii, c => c.id === n.materialised?.shareId || shareMetaOf(c).dspAgreement === id || unmarked(c), reason),
-        contract: ref && n.offerKind === 'exchange' ? await leaveContract(storage, n, ref, { markedOnly: true }) : null,
+        contract: ref && n.offerKind === 'exchange' ? (await leaveContract(storage, n, ref, { markedOnly: true })).contract : null,
+        // An agreement that was not finished was not sold, so nothing of it is owed.
+        unused: null,
     };
 }
 
