@@ -39,6 +39,11 @@ import { readList } from '../../../src/services/open-items.js';
 import { NOTIF_PREFIX } from '../../../src/services/notify.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';
 import type { AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
+import { registerExtensionBodyRunner } from '../../../src/services/ai-functions/body-extension-hook.js';
+import { runExtensionBody } from '../../../src/services/ai-functions/body-extension.js';
+
+// As server-bootstrap/ai-functions.ts does at start.
+registerExtensionBodyRunner(runExtensionBody);
 
 const ALICE = `alice@${NODE}`;
 const BOB = `bob@${NODE}`;

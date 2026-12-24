@@ -16,9 +16,10 @@
  *      pays for the key. Recorded at $0, a paid picture or recording passed every limit there is.
  *   Anthropic, OpenAI, xAI and Mistral report no cost in their answers, so step 3 is the only exact
  *   price a direct provider's call has.
- * @structure CallUse · CallPrice · callCost · settledCost · cataloguedTextPrice · uncataloguedTextCost ·
- *   filledTokens · fallbackTextCostUsd · servesCapability · textPricePerMtok
+ * @structure CallUse · CallPrice · callCost · settledCost · cataloguedTextPrice · ledgerTextPrice ·
+ *   uncataloguedTextCost · filledTokens · fallbackTextCostUsd · servesCapability · textPricePerMtok
  * @version-history
+ *   2026-12-24 -- ledgerTextPrice: one price rule for a ledger row, also for a call counted under `other`.
  *   2026-12-23 -- cataloguedTextPrice: the catalogue step alone, for a call an agent reports (security
  *     review portion 38, coherence C4).
  *   2026-12-23 -- settledCost, the last step of an answered call; a picture is priced by the image tokens
@@ -155,6 +156,18 @@ export function cataloguedTextPrice(
   if (!m || !servesCapability(m, 'text')) return null;
   const cost = fromCatalog(m, { type, model: m.id, promptTokens, completionTokens });
   return cost === undefined ? null : { costUsd: roundToMoneyScale(cost), priceRef: snapshot };
+}
+
+/**
+ * The price of one text call in the usage ledger: the reported cost, then the catalogue's price as for
+ * a call the node makes itself, then the old table. With no price anywhere the cost is null, never a
+ * guess. services/usage/metering.ts records with it, and services/usage/reported-use.ts prices a call
+ * under its own model's name before it counts the call under the common one.
+ */
+export function ledgerTextPrice(input: Parameters<typeof priceUsd>[0]): ReturnType<typeof priceUsd> {
+  const catalogued = fin(input.providerCostUsd) || input.provider === 'local'
+    ? null : cataloguedTextPrice(input.provider, input.model, input.promptTokens, input.completionTokens);
+  return catalogued ?? priceUsd(input);
 }
 
 /**

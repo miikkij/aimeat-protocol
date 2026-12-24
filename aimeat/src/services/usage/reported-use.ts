@@ -25,7 +25,7 @@
  */
 import type { Storage, AgentUsageDailyRecord } from '../../storage/interface.js';
 import { takeLock } from '../ephemeral-claims.js';
-import { priceUsd } from '../llm-pricing.js';
+import { ledgerTextPrice } from '../ai/catalog/price.js';
 
 /** The longest model name, provider name and id a report puts in the ledger. */
 export const MAX_REPORTED_TEXT = 200;
@@ -66,10 +66,10 @@ interface NamedUse {
   promptTokens?: number; completionTokens?: number; providerCostUsd?: number | null; priceRef?: string;
 }
 
-/** The use under the common name, with the cost its own model has: the price table does not know `other`. */
+/** The use under the common name, with the cost its own model has: no price list knows `other`. */
 function asOther<T extends NamedUse>(use: T): T {
   if (use.model === OTHER) return use;
-  const { costUsd, priceRef } = priceUsd({
+  const { costUsd, priceRef } = ledgerTextPrice({
     model: use.model, provider: use.provider ?? 'unknown', providerCostUsd: use.providerCostUsd,
     promptTokens: use.promptTokens ?? 0, completionTokens: use.completionTokens ?? 0,
   });

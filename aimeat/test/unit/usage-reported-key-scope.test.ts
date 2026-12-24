@@ -9,6 +9,8 @@
  * @structure the operator's figure · the owner's own view
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-reported-key-scope.test.ts
  * @version-history
+ *   2026-12-24 — An agent's report no longer names the node's key on the owner's bill (reported-use.ts,
+ *     portion 43), so the owner reports in person where the named key is kept.
  *   v1.0.0 — 2026-12-22 — Initial, with the fix.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -29,8 +31,8 @@ const bob = 'bob@node-test';
 let storage: Storage;
 beforeEach(() => { storage = new SqliteStorage(':memory:') as unknown as Storage; });
 
-/** An agent of alice reports a call it says ran on the node's key. */
-const reported = (scope: 'node' | 'own' = 'node', cost = 0.4) => recordTelemetryUsage(storage, { agentGaii: `scout#${alice}`, ownerGhii: alice }, 'llm_call',
+/** An agent of alice reports a call it says ran on the node's key. With `inPerson`, alice reports it herself. */
+const reported = (scope: 'node' | 'own' = 'node', cost = 0.4, inPerson = false) => recordTelemetryUsage(storage, { agentGaii: `scout#${alice}`, ownerGhii: alice, ownerInPerson: inPerson }, 'llm_call',
     { model: 'stub/model', provider: 'openrouter', prompt_tokens: 10, completion_tokens: 5, cost_usd: cost, api_key_scope: scope });
 /** The node made a call for `gaii` on its own key. */
 const made = async (gaii: string, cost: number) => recordAiUsage(storage, gaii, await getTodayUsage(storage, gaii),
@@ -59,15 +61,22 @@ describe('what the operator sees as spent on the node\'s key', () => {
     });
 });
 
-describe('what the owner sees of the calls their agents report', () => {
-    it('KEPT: the ledger row keeps the key the agent named, and says the call was reported', async () => {
+describe('what the owner sees of reported calls', () => {
+    it('DENIAL: an agent\'s word that the node\'s key paid puts nothing on the owner\'s bill', async () => {
         await reported();
+        const bill = await getOwnerMonthlyBilling(storage, alice);
+        expect(bill.billable).toMatchObject({ calls: 0, cost_usd: 0 });
+        expect(bill.self_host).toMatchObject({ calls: 1, cost_usd: 0.4 });
+    });
+
+    it('KEPT: the ledger row keeps the key the owner named, and says the call was reported', async () => {
+        await reported('node', 0.4, true);
         const [event] = await storage.listUsageEvents({ ownerGhii: alice, limit: 5 });
         expect(event).toMatchObject({ apiKeyScope: 'node', source: 'telemetry', costUsd: 0.4, agentGaii: `scout#${alice}` });
     });
 
-    it('KEPT: the monthly summary counts it under the key the agent named, in one line with the node\'s own calls', async () => {
-        await reported();
+    it('KEPT: the monthly summary counts it under the key the owner named, in one line with the node\'s own calls', async () => {
+        await reported('node', 0.4, true);
         await reported('own', 0.05);
         await made(alice, 0.2);
         const bill = await getOwnerMonthlyBilling(storage, alice);

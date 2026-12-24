@@ -36,8 +36,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Storage, AgentUsageEvent } from '../../storage/interface.js';
-import { priceUsd } from '../llm-pricing.js';
-import { cataloguedTextPrice } from '../ai/catalog/price.js';
+import { ledgerTextPrice } from '../ai/catalog/price.js';
 import { emitChange } from '../event-bus.js';
 import { evaluateBudgetAlerts } from '../ledger/budget-alerts.js';
 import { dailyKeyScope, TELEMETRY_SOURCE } from './key-scope.js';
@@ -112,11 +111,7 @@ export async function recordUsageEvent(storage: Storage, input: UsageEventInput)
   const promptTokens = nonNegInt(input.promptTokens);
   const completionTokens = nonNegInt(input.completionTokens);
 
-  // Without a reported cost, the catalogue's price comes first, as for a call the node makes itself
-  // (ai/catalog/price.ts callCost). With no price anywhere the cost stays null, never a guess.
-  const reported = typeof input.providerCostUsd === 'number' && isFinite(input.providerCostUsd) && input.providerCostUsd >= 0;
-  const catalogued = reported || provider === 'local' ? null : cataloguedTextPrice(provider, input.model, promptTokens, completionTokens);
-  const { costUsd, priceRef } = catalogued ?? priceUsd({
+  const { costUsd, priceRef } = ledgerTextPrice({
     model: input.model,
     provider,
     promptTokens,
