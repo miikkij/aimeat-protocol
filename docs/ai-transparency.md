@@ -65,6 +65,11 @@ re-serialises on the way out (a knowledge-package manifest, for instance), you c
 the hashed bytes from the response, so `by-hash` will not find it and you must use the record id from
 the `Link` header instead. This is a real limit, not a bug you should keep retrying.
 
+**Several records about the same bytes are an ordinary answer.** Anyone who holds a file can state
+something about it. The records of generations this node ran and observed come first, then the
+account that stated first before the others, with a few records of each account. `records` shows at
+most 20, and `total` says how many there are.
+
 ### Files: a clip, a picture, a document you store
 
 A stored file has the record of its bytes. When the node made the bytes (`POST /v1/ai/speak`,

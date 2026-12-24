@@ -937,6 +937,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/classify-on-write.ts :: let :: passedOver": {
+      "count": 1,
+      "reason": "Each process counts the containers its own full list passed over, for its own log line; the containers are classified later by the backfill, in whichever process runs it."
+    },
     "src/services/classify-on-write.ts :: let :: saidUnset": {
       "count": 1,
       "reason": "DEBT"
@@ -1222,10 +1226,6 @@
       "reason": "DEBT"
     },
     "src/services/docsign/eudi.ts :: map :: sessions": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/services/docsign/records.ts :: map :: locks": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1634,10 +1634,6 @@
       "reason": "DEBT"
     },
     "src/services/prompts/ownership.ts :: map :: SEED_BY_ID": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/services/provenance-embed/archive.ts :: let :: running": {
       "count": 1,
       "reason": "DEBT"
     },

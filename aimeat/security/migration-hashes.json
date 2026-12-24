@@ -178,6 +178,7 @@
     "0174_outbound_contact_marks.sql": "75b8aeba51526cd4ba7dec9473cac47685ab9e837c1652bafedc307bbe4a1ac0",
     "0175_outbound_contact_mailed.sql": "c5c1ad7cf4a862f2f0b57a229b40eb77001a63df503f9bb4b444dbae5bae4e27",
     "0176_finance_company_books.sql": "ac0254e5faf96b19da3d5a9bbdac8e1e2e2f7e4382a23d2229bc7b84f86775c1",
-    "0177_company_vat_status.sql": "d83c841946a1bce4758e50e49745eb4b5c85a2a8a7c1042468ac41b6f062c1e9"
+    "0177_company_vat_status.sql": "d83c841946a1bce4758e50e49745eb4b5c85a2a8a7c1042468ac41b6f062c1e9",
+    "0178_trusted_issuer_credential_types.sql": "8ed5034f046a6419d37468c0a309c7e2f6802393abd8ab33379047271a461c23"
   }
 }

@@ -107,6 +107,9 @@ e2e-discover
 e2e-disputes-operator
 e2e-docsign-caller-refusals
 e2e-docsign-validation
+e2e-docsign-changes
+e2e-docsign-requests
+e2e-classified-copies
 e2e-dsp
 e2e-ecosystem-capabilities
 e2e-einvoice-operator

@@ -49,8 +49,19 @@ accept a wallet presentation only when all of these hold:
   are each accepted once;
 - its `aud` equals `AIMEAT_EUDIW_CLIENT_ID`.
 
+Before the account reaches verification level 3, the credential must also prove who the person is:
+
+- it holds both `given_name` and `family_name` (400 `EUDIW_NAME_MISSING` otherwise);
+- when the operator listed `credentialTypes` for its issuer, its `vct`, or a type of its `vc`, is on
+  the list (400 `EUDIW_CREDENTIAL_TYPE` otherwise). An issuer may sign other credentials with the
+  key it signs identity data with, so list the type of the person identification data when you
+  register the issuer: `POST /v1/trusted-issuers` with `"credentialTypes": ["urn:eudi:pid:1"]`.
+  Without a list the node accepts every type of that issuer. The newest record of an issuer that has
+  a list counts, so add the issuer again to set or change it.
+
 A refused presentation answers 400 with `EUDIW_HOLDER_BINDING`, `EUDIW_NONCE_MISMATCH`,
-`EUDIW_AUDIENCE_MISMATCH` or `EUDIW_REPLAY`. `GET /v1/ghii/verify/eudiw/request` answers 503
+`EUDIW_AUDIENCE_MISMATCH`, `EUDIW_REPLAY` or one of the two codes above, and the account is
+unchanged. `GET /v1/ghii/verify/eudiw/request` answers 503
 `EUDIW_NO_TRUSTED_ISSUER` when no trusted `eudiw` issuer is registered, so nobody is sent to a
 wallet whose answer the node would refuse. The tests in `aimeat/test/unit/eudiw-presentation.test.ts`
 and `aimeat/test/unit/eudiw-verifier.test.ts` cover accepted, rejected and replayed presentations

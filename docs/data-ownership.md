@@ -159,6 +159,14 @@ What stays, under a pseudonym (`erased:<hash>`), because it is someone else's re
 and disputes (the other party's evidence), other people's ledger lines and receipts, AI provenance
 records, and write counts inside other people's records. The username becomes free.
 
+A document signing request that the person or their agents made is erased when nobody signed it,
+also when that agent was removed earlier, and an EU wallet signature the person had started is closed. One that
+somebody signed stays unchanged, with the names in it, because it is the evidence of the people who signed
+(`aimeat/src/services/docsign/erasure.ts`). A signature or a request that arrives after the erasure is
+refused, and nothing of it stays. The account export lists these requests under `signing_requests`. A
+request the person has deleted waits in the bin until its window ends: the export leaves it out, and the
+erasure removes it from the bin.
+
 The MCP tool `aimeat_organism_leave` does the same as the route (`leaveOrganism()` in
 `aimeat/src/services/organism/lifecycle.ts`).
 

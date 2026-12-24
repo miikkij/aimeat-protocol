@@ -2472,9 +2472,28 @@
       },
       "why": "Reviewed 2026-10-09: the caller's own stored file, read to check its signatures or hash it for a signing request. The metadata goes through readerFor(...).show() first, exactly as GET /v1/storage/{key} does, and the bytes are read only when the reader let the caller see the file; nothing of it is shown except the signature report. 2026-11-08 (secaudit2026nov08b round 15b): the reader is asked through storedFileShownTo, which adds the labels a data package version keeps for a package file."
     },
+    "src/services/docsign/eudi.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 51), the node's own read: which workspace the document of a signing request is in, so that the signed copy gets the document's classification label. No byte of the file is read and nothing of it is shown."
+    },
+    "src/services/docsign/public-lookup.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 51), the node's own read: the lists that find signed requests by document hash, under the reserved owner sys:docsign, which no principal writes. The public answer holds only the signatures given, and a certificate without its personal number."
+    },
+    "src/services/docsign/request-store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listAllMemoryByKeyShape": 1,
+        "listAllDeletedMemory": 1
+      },
+      "why": "Reviewed 2026-12-23, the node's own read, moved from records.ts: signing requests and their index records under the reserved owner sys:docsign, which no principal writes. Who may read a request is decided in records.ts (its parties, its creator, a person whose agent is a party). The two list reads find the requests of one account for its erasure and for its own export: rows of sys:docsign only, chosen by the exact owner part of the identities in them."
+    },
     "src/services/docsign/records.ts": {
       "reads": {
-        "getMemory": 2,
         "getStorageFileMeta": 1,
         "getStorageFile": 1
       },
@@ -3948,12 +3967,6 @@
         "listMemory": 1
       },
       "why": "Reviewed 2026-11-04 (codebase analysis wave 3, HA stage 2), the node's own read: the process leases and the held and sweep leases under lease.*, owned by the node's system identity; no person's content is read and nothing read here reaches a caller."
-    },
-    "src/services/provenance-embed/index.ts": {
-      "reads": {
-        "getStorageFile": 1
-      },
-      "why": "Reviewed 2026-10-18 (Comicland v3 A-8), the node's own read: the caller's own file in the caller's own storage namespace, read to write a marked copy of it back into the same namespace with the same visibility. Its bytes go to no model and to nobody else."
     },
     "src/services/public-activity.ts": {
       "reads": {

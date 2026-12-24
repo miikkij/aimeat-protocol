@@ -11,6 +11,8 @@
  *   CLASSIFICATION_ACTIONS · checkClassificationInput()
  * @usage imported by catalog/definitions.ts and src/tool-dispatch/classification-call.ts
  * @version-history
+ *   2026-12-23 — The field list of exception_set takes board_id and app, which the schema has offered
+ *     since 2026-11-15 (security review portion 51, coherence C5).
  *   2026-12-22 — kind row takes no `row_id` (the row space itself) and an explorer item's `key`.
  *   2026-12-03 — pack_set takes `eu`: the EU classes (RESTREINT UE to TRÈS SECRET UE).
  *   2026-11-21 — AUDIT_ACTIONS takes `regulated`: regulated data domain content sent to an outside model.
@@ -59,10 +61,12 @@ import { agentEverywhere, type AimeatToolDefinition } from './types.js';
  */
 export const POLICY_PENDING_NEXT = 'This gives something away, so it waits. Ask the person to accept or reject it signed in themselves: their own policy in the Data Wallet, the node\'s policy on the admin Security page, an organism\'s policy over REST (POST /v1/classification/policy/review from their own session or an app). An AI cannot accept it.';
 
-/** What names one item of content. An exception is made for one item, never for a container. */
-const CONTENT_TARGET_FIELDS = ['kind', 'key', 'organism_id', 'ws', 'space', 'row_id', 'owner'];
-/** What names content or a container (organism, workspace, board, app): get, set and review. */
-const TARGET_FIELDS = [...CONTENT_TARGET_FIELDS, 'board_id', 'app'];
+/**
+ * What names content or a container (organism, workspace, board, app): get, set, review and
+ * exception_set. An exception names a container only with exception_action audience, which the
+ * service checks (exception-admin.ts makeException).
+ */
+const TARGET_FIELDS = ['kind', 'key', 'organism_id', 'ws', 'space', 'row_id', 'owner', 'board_id', 'app'];
 
 /** Every kind a classification is read and set on: content first, then the containers. */
 export const CLASSIFICATION_KINDS = ['memory', 'file', 'row', 'organism', 'workspace', 'board', 'app'] as const;
@@ -79,7 +83,7 @@ export const CLASSIFICATION_ACTION_FIELDS: Record<string, string[]> = {
     explorer: ['level', 'organism_id', 'label', 'pending', 'kind', 'limit', 'cursor'],
     switch_set: ['level', 'mode'],
     exception_list: ['level', 'organism_id', 'since', 'exception_action', 'limit'],
-    exception_set: [...CONTENT_TARGET_FIELDS, 'exception_action', 'reason', 'until'],
+    exception_set: [...TARGET_FIELDS, 'exception_action', 'reason', 'until'],
     pack_list: [],
     pack_set: ['pack', 'on', 'up_to', 'acknowledge_not_accredited', 'human_said'],
 };

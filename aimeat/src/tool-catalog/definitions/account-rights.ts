@@ -11,6 +11,8 @@
  * @structure accountRightsTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-23 — aimeat_provenance_embed says that the copy gets the file's classification label (security
+ *     review portion 51, F-15a2b6b136).
  *   v1.0.2 — 2026-11-27 — aimeat_subscription_list names an app membership and how to buy one.
  *   v1.0.1 — 2026-10-30 — aimeat_adult_status says that a card payment to a seller who does not run the
  *     node is confirmed by the owner in person (secaudit2026oct26 round 8c, commerce-07).
@@ -56,7 +58,7 @@ export const accountRightsTools = [
     },
     {
         name: 'aimeat_provenance_embed',
-        description: 'Write the AI provenance INTO an exported file, so it stays with the file: a PNG, a JPEG, a PDF or a CBZ (a ZIP of pages) in storage, marked with the records its content was made from (the provenance_id each picture of aimeat_image_generate came with). The marked copy is stored beside the original as <key>.marked.<ext>, or at output_key; the original stays as it was. It contains the IPTC digital source type that image tools and platforms read, and each record\'s address. Several records, or composite: true, mark it as combined from AI and human work.',
+        description: 'Write the AI provenance INTO an exported file, so it stays with the file: a PNG, a JPEG, a PDF or a CBZ (a ZIP of pages) in storage, marked with the records its content was made from (the provenance_id each picture of aimeat_image_generate came with). The marked copy is stored beside the original as <key>.marked.<ext>, or at output_key; the original stays as it was. The copy gets the classification label of the original; CLASSIFIED means its place has a lower label that a person set. It contains the IPTC digital source type that image tools and platforms read, and each record\'s address. Several records, or composite: true, mark it as combined from AI and human work.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Mark an Export', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

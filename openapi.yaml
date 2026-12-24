@@ -5388,6 +5388,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        credentialTypes:
+          type: array
+          items: { type: string }
+          description: Which of the issuer's credentials prove who a person is. Absent when every type does.
 
     # === Networks of nodes (federation phase 1) ===
     FederationRelayBody:
@@ -11123,7 +11127,10 @@ components:
         is not typed `kb+jwt`, has an `iat` outside the window or an `sd_hash` that does not cover
         the presented SD-JWT. EUDIW_NONCE_MISMATCH: its `nonce` is not the round's nonce.
         EUDIW_AUDIENCE_MISMATCH: its `aud` is not this node's verifier client id. EUDIW_REPLAY: the
-        round or the nonce has already been used. VALIDATION_ERROR, INVALID_STATE, STATE_EXPIRED and
+        round or the nonce has already been used. EUDIW_NAME_MISSING: the credential does not hold both
+        given_name and family_name, and the message names the missing one. EUDIW_CREDENTIAL_TYPE: the
+        operator listed `credentialTypes` for the issuer and this credential is none of them.
+        VALIDATION_ERROR, INVALID_STATE, STATE_EXPIRED and
         VERIFICATION_FAILED (the issuer JWT or a disclosure) as before.
       content:
         application/json:
@@ -11137,7 +11144,7 @@ components:
                     properties:
                       code:
                         type: string
-                        enum: [EUDIW_HOLDER_BINDING, EUDIW_NONCE_MISMATCH, EUDIW_AUDIENCE_MISMATCH, EUDIW_REPLAY, VALIDATION_ERROR, INVALID_STATE, STATE_EXPIRED, VERIFICATION_FAILED]
+                        enum: [EUDIW_HOLDER_BINDING, EUDIW_NONCE_MISMATCH, EUDIW_AUDIENCE_MISMATCH, EUDIW_REPLAY, EUDIW_NAME_MISSING, EUDIW_CREDENTIAL_TYPE, VALIDATION_ERROR, INVALID_STATE, STATE_EXPIRED, VERIFICATION_FAILED]
 
     NotFound:
       description: Resource not found
@@ -29952,7 +29959,9 @@ paths:
         id and address; a PDF also contains them in its document information, as an incremental update;
         a CBZ has every page marked and `AIMEAT-provenance.xmp` beside them. A signed C2PA manifest is
         not written: it needs a signing certificate. A record must be the caller's account's own or
-        resolvable by anyone; any other id is 404 and nothing is written.
+        resolvable by anyone; any other id is 404 and nothing is written. The file is read the way
+        GET /v1/storage/{key} reads it: one its classification hides from the caller is 404. The marked
+        copy carries the file's classification label, set before the copy is stored.
 
         The marked copy is stored as an upload of it would be: `output_key` meets the storage route's
         own checks, and with the node's publish gate on, an app's or an agent's copy of a public file is
@@ -30005,9 +30014,9 @@ paths:
         '400':
           description: INVALID_BODY
         '403':
-          description: SCOPE_DENIED - storage:write is needed
+          description: SCOPE_DENIED - storage:write is needed; CLASSIFIED - the copy's place has a lower label that a person set, or does not have the file's label, so nothing is stored
         '404':
-          description: NOT_FOUND - the file, or a record that is neither the caller's nor public
+          description: NOT_FOUND - the file (absent, or hidden from the caller by its classification), or a record that is neither the caller's nor public
         '413':
           description: QUOTA_EXCEEDED - the marked copy does not fit the storage limits
         '415':
@@ -30015,7 +30024,7 @@ paths:
         '422':
           description: UNREADABLE_FILE - the file's structure could not be read to mark it, or a ZIP unpacks to more than 50 times its stored size or 512 MB
         '503':
-          description: BUSY - two archives are being marked already; try again after the Retry-After seconds
+          description: BUSY - two archives are being marked already, or the caller's account has one being marked; try again after the Retry-After seconds
   /v1/provenance:
     post:
       operationId: aiProvenanceDeclare
@@ -30250,11 +30259,12 @@ paths:
         SQL, so a third party's non-public row never enters the process.
 
         ORDER AND SIZE. Response `data`: `{ content_hash, count, total, truncated, records }`. At most 20
-        records are listed. Each account's first five come before anybody's further ones; inside that a
-        record the node observed comes before a declared one, and then the newest by the node's own
-        clock. `generated_at` is the declarer's word and orders nothing. `total` is how many the lookup
-        found and `truncated` says that some are not in this page, so a page that one party filled does
-        not read as the whole answer.
+        records are listed. Anyone can state something about bytes they hold, so the list starts with the
+        records of generations this node ran and observed, then the caller's own, then the statements of
+        accounts, the account that stated first before the others, with at most three of each account and
+        its newest first. `generated_at` is the declarer's word and orders nothing. `total` is how many the
+        lookup found and `truncated` says that some are not in this page, so a page that one party filled
+        does not read as the whole answer.
 
         WHICH BYTES TO HASH. A memory value that is a string: its UTF-8 bytes. Any other memory value:
         its canonical JSON, object keys sorted at every level (RFC 8785 order) and no whitespace,
@@ -36160,7 +36170,10 @@ paths:
         Owner-scoped. Given the chosen organism/workspace/record-type and the source message, the
         caller's AI produces a record value that conforms to that record type's ACTUAL (AI-authored,
         any-shape) JSON Schema, plus the schema-correct completion condition and the field to quote back.
-        Validated against the schema server-side (one repair retry). Returns `{ value, condition, inject }`.
+        Validated against the schema server-side (one repair retry). Returns
+        `{ value, condition, inject, fields, model }`: `inject` is null unless the model named a field the
+        record type declares, `condition` is `status` equals `done` when the model named a field or a
+        value the record type cannot hold, and `fields` are the field names a person may choose instead.
         A held key is refused as on `/v1/librarian/classify`.
       tags: [Tracked Responses]
       security:
@@ -36350,7 +36363,9 @@ paths:
         classification hides from them answers 404 like an absent one (TARGET-082). Where
         classification is on, the copy keeps the source's label, never lower: the answer's
         `classification` names the label set on the copy, and a source label the copy's policy does
-        not have refuses the copy with 403 CLASSIFIED.
+        not have refuses the copy with 403 CLASSIFIED. So does a place of the copy that has a lower
+        label a person set, or one that protects more on some setting: a rule never changes that
+        label, so nothing is copied and the message says which label to set first.
 
         The copy is validated against the schema lock of its key, like every memory write: a value
         that does not match answers 422 SCHEMA_VALIDATION_FAILED and nothing is stored.
@@ -43035,9 +43050,12 @@ paths:
         and for a request about a quote, the offer itself. Never another party's identity. A wrong
         token, a used or expired link, an unknown or closed request, a body with anything besides
         `token`, and a quote that can no longer be accepted all answer the same 404 LINK_NOT_VALID.
-        429 TOO_MANY_TRIES after ten wrong tokens per request or per client address in fifteen
-        minutes, and 429 after 30 calls a minute per client address. No MCP tool: the party has no
-        account here.
+        A valid link of a request that is not about a quote answers 404 FEATURE_DISABLED while document
+        signing is switched off (docsign.enabled), and works again when it is on.
+        After ten wrong tokens in fifteen minutes a client address gets 429 TOO_MANY_TRIES, the right
+        token included, until the fifteen minutes end. A request that got ten wrong tokens answers a
+        further wrong one 429, and the right token from another address still opens it; 429 after 30
+        calls a minute per client address. No MCP tool: the party has no account here.
       security: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^ds-[0-9a-f-]{36}$' } }
@@ -43140,8 +43158,8 @@ paths:
         as an attachment, the bytes the acceptance is recorded against. Only a request about a quote
         has a document here; any other request, a wrong token, a used or expired link and an unknown
         or closed request answer the same 404 LINK_NOT_VALID. The token is in the body so it reaches
-        no access log. 429 TOO_MANY_TRIES after ten wrong tokens per request or per client address in
-        fifteen minutes, and 429 after 30 calls a minute per client address. No MCP tool.
+        no access log. Wrong tokens are limited as on the card (429 TOO_MANY_TRIES); 429 after 30
+        calls a minute per client address. No MCP tool.
       security: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^ds-[0-9a-f-]{36}$' } }
@@ -43175,10 +43193,11 @@ paths:
         mailbox, not an advanced or a qualified electronic signature. For a request about a quote it
         then moves the quote to accepted and makes the invoice draft, and answers the quote; a quote
         that can no longer be accepted is refused before anything is sealed, with the same 404
-        LINK_NOT_VALID as a wrong, used or expired link or an unknown or closed request. 429
-        TOO_MANY_TRIES after ten wrong tokens per request or per client address in fifteen minutes,
-        and 429 after 30 calls a minute per client address. No MCP tool; a party with an account
-        signs with aimeat_docsign_sign.
+        LINK_NOT_VALID as a wrong, used or expired link or an unknown or closed request. A request that
+        is not about a quote answers 404 FEATURE_DISABLED while document signing is switched off, and
+        nothing is signed. Wrong tokens are limited as on the card (429 TOO_MANY_TRIES); 429 after 30
+        calls a minute per client address. No MCP tool; a party with an account signs with
+        aimeat_docsign_sign.
       security: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^ds-[0-9a-f-]{36}$' } }
@@ -43227,7 +43246,10 @@ paths:
       description: >-
         Names a document by its SHA-256 (or by a file in the caller's storage) and 1 to 10 parties,
         people (name@node) or agents (agent#name@node). The caller, or the person it acts for, must
-        be a party. People are notified. Only the hash is kept, never the document.
+        be a party. People are notified. Only the hash is kept, never the document. One person, with
+        their agents, has at most docsign.max_open_requests requests that wait for signatures (500 by
+        default, 0 no limit): past that, 429 TOO_MANY_OPEN_REQUESTS until one is signed, cancelled or
+        deleted. 410 ACCOUNT_GONE when the caller's account was erased meanwhile; nothing is stored.
       tags: [Document signing]
       security:
         - BearerAuth: []
@@ -43259,6 +43281,10 @@ paths:
         '403':
           $ref: '#/components/responses/AimeatError'
         '404':
+          $ref: '#/components/responses/AimeatError'
+        '410':
+          $ref: '#/components/responses/AimeatError'
+        '429':
           $ref: '#/components/responses/AimeatError'
     get:
       operationId: listDocsignRequests
@@ -43314,6 +43340,8 @@ paths:
           $ref: '#/components/responses/AimeatError'
         '409':
           $ref: '#/components/responses/AimeatError'
+        '410':
+          $ref: '#/components/responses/AimeatError'
 
   /v1/docsign/requests/{id}/passkey-options:
     post:
@@ -43344,7 +43372,8 @@ paths:
         passkey: the ceremony id and the browser's assertion. key: a base64 Ed25519 signature over
         aimeat-docsign:v1:{id}:{sha256}:{signer} with your registered key. session: the node seals that
         you confirmed; refused from an app and from an owner-level personal access token (used directly
-        or exchanged), where a person signs with a passkey (400 METHOD_NOT_ALLOWED).
+        or exchanged), where a person signs with a passkey (400 METHOD_NOT_ALLOWED). 410 ACCOUNT_GONE when the signer's
+        account, or the agent that signs, was removed while the signature was being made.
       tags: [Document signing]
       security:
         - BearerAuth: []
@@ -43374,6 +43403,8 @@ paths:
           $ref: '#/components/responses/AimeatError'
         '409':
           $ref: '#/components/responses/AimeatError'
+        '410':
+          $ref: '#/components/responses/AimeatError'
         '422':
           $ref: '#/components/responses/AimeatError'
 
@@ -43395,6 +43426,8 @@ paths:
         '403':
           $ref: '#/components/responses/AimeatError'
         '409':
+          $ref: '#/components/responses/AimeatError'
+        '410':
           $ref: '#/components/responses/AimeatError'
 
   /v1/docsign/wallet:
@@ -43418,7 +43451,9 @@ paths:
         PDF. An empty JSON body ({}) uses the PDF this node holds for the request (it was made from a
         stored file, or a wallet has signed it); 409 DOCUMENT_NEEDED when it holds none. Returns wallet_link (eudi-rqes://…) for the person to open on the phone with the wallet,
         or to show as a QR code. A person signs for themselves; an agent or app acting for a person
-        starts it for that person. Valid for 15 minutes.
+        starts it for that person. Valid for 15 minutes. A person has at most five open at once, on any
+        request: starting another closes the oldest (state failed, code REPLACED). 410 ACCOUNT_GONE when
+        the signer's account was erased meanwhile; no session is open and no file is stored.
       tags: [Document signing]
       security:
         - BearerAuth: []
@@ -43442,6 +43477,8 @@ paths:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
         '409':
+          $ref: '#/components/responses/AimeatError'
+        '410':
           $ref: '#/components/responses/AimeatError'
         '415':
           $ref: '#/components/responses/AimeatError'
@@ -43543,7 +43580,7 @@ paths:
     post:
       operationId: postDocsignWalletResponse
       summary: Where a wallet posts the signed PDF or an error (public, by session and state)
-      description: A form with state and documentWithSignature (a JSON array of base64 PDFs), or state and error. The PDF must begin with the bytes that were sent, and its new signature must check out, with a certificate that is not revoked now (422 CERTIFICATE_REVOKED); it is then stored in the signer's files and sealed into the request. Answers redirect_uri.
+      description: A form with state and documentWithSignature (a JSON array of base64 PDFs), or state and error. The PDF must begin with the bytes that were sent and add one signature and nothing else (422 DOCUMENT_CHANGED), and that signature must check out, with a certificate that is not revoked now and an issuing authority that is not revoked (422 CERTIFICATE_REVOKED); it is then stored in the signer's files with the document's classification label and sealed into the request. The same answer sent twice is processed once, and both get the same reply. When the signer's account was erased after the session started, nothing is stored or signed, also when somebody else has the name now. The session is closed (404), or the answer is refused (410 ACCOUNT_GONE). Answers redirect_uri.
       tags: [Document signing]
       security: []
       parameters:
@@ -43570,6 +43607,12 @@ paths:
                 properties:
                   redirect_uri: { type: string }
         '400':
+          $ref: '#/components/responses/AimeatError'
+        '404':
+          $ref: '#/components/responses/AimeatError'
+        '409':
+          $ref: '#/components/responses/AimeatError'
+        '410':
           $ref: '#/components/responses/AimeatError'
         '422':
           $ref: '#/components/responses/AimeatError'
@@ -43601,6 +43644,8 @@ paths:
                   redirect_uri: { type: string }
         '404':
           $ref: '#/components/responses/AimeatError'
+        '410':
+          $ref: '#/components/responses/AimeatError'
         '422':
           $ref: '#/components/responses/AimeatError'
 
@@ -43608,7 +43653,7 @@ paths:
     get:
       operationId: lookupDocsignByHash
       summary: Who signed this document on this node (public)
-      description: The signing requests for a document hash with the signatures given, each re-verified. Unsigned and cancelled requests and pending parties are not shown. Includes the node public key the seals verify with. Each signature has `test`, true for a wallet signature whose certificate comes from an EU reference-wallet test CA (a test with no legal effect), and `caveats`, what the node could not establish when it sealed the signature, as sealed in its statement (`code` and `text`; empty when nothing). REVOCATION_UNKNOWN says that whether the wallet's signing certificate had been revoked could not be established; the signature was sealed anyway, because the person signed in their own wallet a moment before. NAME_NOT_VERIFIED says that the certificate's holder name was compared with the account's display name, because no identity verification has recorded a name for the account; with a verified name the node compares with that name and refuses a certificate that names someone else (422 NAME_MISMATCH). A wallet signature also has `certificate` (`subject`, `issuer`), the certificate the node matched with the signer, as sealed; null for other methods and for seals made before 2026-10-25.
+      description: The signed requests for a document hash with the signatures given, each re-verified. `requests` shows at most 50, a few of each account that made one before more of any, and `total` says how many there are. Unsigned and cancelled requests and pending parties are not shown. Includes the node public key the seals verify with. Each signature has `test`, true for a wallet signature whose certificate comes from an EU reference-wallet test CA (a test with no legal effect), and `caveats`, what the node could not establish when it sealed the signature, as sealed in its statement (`code` and `text`; empty when nothing). REVOCATION_UNKNOWN says that whether the wallet's signing certificate had been revoked could not be established; the signature was sealed anyway, because the person signed in their own wallet a moment before. ISSUER_REVOCATION_UNKNOWN says the same about the authority that issued the certificate. NAME_NOT_VERIFIED says that the certificate's holder name was compared with the account's display name, because no identity verification has recorded a name for the account; with a verified name the node compares with that name and refuses a certificate that names someone else (422 NAME_MISMATCH). A wallet signature also has `certificate` (`subject`, `issuer`), the certificate the node matched with the signer, without the personal number a certificate may name (the parties read the whole subject in the request); null for other methods and for seals made before 2026-10-25.
       tags: [Document signing]
       security: []
       parameters:
@@ -43631,9 +43676,29 @@ paths:
         JSON with content_base64, a detached signature_base64 with document_base64, or storage_key
         (signed in). Each signature gets a verdict (valid, invalid, indeterminate), reason codes, the
         signer, the signing time and its proof, the chain and its EU trusted list entry, revocation,
-        and the eIDAS level. `aimeat` lists this node's AIMEAT signatures for the same document.
+        and the eIDAS level. A CMS that several people signed gives one entry for each of them.
+        `test: true` on an entry says the certificate comes from a test authority of the EU reference
+        wallet: a test with no legal effect, whatever `verdict` and `trust` say. A revoked answer has
+        `revocation.reason` when the authority states one. A revocation answer that is out of date or is
+        about another certificate leaves revocation open, and so does one that cannot be read. When the
+        certificate of a signer or of a timestamp authority cannot be read, or the key in it cannot (a
+        curve this node does not know), what it signed is indeterminate (SIGNER_CERT_UNREADABLE,
+        TIMESTAMP_CERT_UNREADABLE). `unsigned` means that the file carries no signature; one whose
+        signature data is damaged or cut short is invalid with CMS_UNPARSABLE, and the other signatures
+        of the file are still checked. A signature without signed attributes over content that is itself
+        a set of signed attributes is invalid with NO_MESSAGE_DIGEST. A timestamp whose authority's
+        certificate cannot be read gives TIMESTAMP_CERT_UNREADABLE and TIMESTAMP_UNTRUSTED.
+        `aimeat` lists this node's AIMEAT signatures for the same document,
+        as GET /v1/docsign/lookup/{sha256} does, and `aimeat_total` says how many signed requests there are.
         A PDF with more signatures than docsign.max_signatures (50 by default, 0 no limit) is 400
-        TOO_MANY_SIGNATURES. One check sends at most docsign.max_fetches requests (200 by default, 0
+        TOO_MANY_SIGNATURES. A file whose structure, certificates, signers (100 in one CMS) or
+        revocation answers would cost more work than one check may do, or whose CMS has more elements
+        than 20 000 and one for each 500 bytes (what is inside a certificate, a revocation list or an
+        attribute's value is not counted), or one value far larger than real ones (256 bytes in an
+        object identifier, 1024 in an integer, 32 768 in a text; content has no such limit), is 400
+        TOO_COMPLEX, and none of its signatures is checked; what one check may do grows with the number of
+        signatures. The fields of signatures added later may together cover at most a third of a page the
+        earlier signature covers; beyond that the earlier one is reported with CONTENT_ADDED_AFTER_SIGNING. One check sends at most docsign.max_fetches requests (200 by default, 0
         no limit) to the addresses in the file's certificates; past that, a signature's revocation
         notes say so and its revocation stays open.
       tags: [Document signing]
@@ -69829,7 +69894,9 @@ paths:
         credential's `cnf.jwk` (typ `kb+jwt`, `iat` at most 5 minutes old, `sd_hash`
         over the presented SD-JWT), that its `nonce` is the round's nonce and its
         `aud` is this node's verifier client id. The round and the nonce are spent
-        once. A refusal writes nothing to the account.
+        once. The credential must hold given_name and family_name, and be one of the
+        `credentialTypes` the operator listed for its issuer, when there is a list.
+        A refusal writes nothing to the account.
       tags: [Verification]
       security:
         - BearerAuth: []
@@ -70137,6 +70204,18 @@ paths:
                   type: string
                   enum: [eudiw, ftn, w3c_vc, custom]
                   description: Type of credentials this issuer provides
+                credentialTypes:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, minLength: 1, maxLength: 300 }
+                  example: ['urn:eudi:pid:1']
+                  description: |
+                    Which of the issuer's credentials prove who a person is (the SD-JWT VC `vct`, or a
+                    type of the credential's `vc`). A wallet credential of another type then does not raise
+                    an account's verification level (400 EUDIW_CREDENTIAL_TYPE). Left out, every type of this
+                    issuer does. The newest record of an issuer that has a list counts, so add the issuer
+                    again to set or change it.
       responses:
         '201':
           description: Trusted issuer added
@@ -90951,6 +91030,8 @@ paths:
         an address lookup: one account has 20 in 10 minutes, shared with POST /v1/contacts/resolve
         and by the owner and all their agents. Past that the answer is 429 RATE_LIMITED with
         Retry-After, and nothing is written. A save by `contact_id` is not counted.
+
+        410 ACCOUNT_GONE when the account was erased while a person was saved; the person is not kept.
       tags: [Contacts]
       security:
         - BearerAuth: []
@@ -91002,6 +91083,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/contacts/{contactId}:
@@ -91152,6 +91234,7 @@ paths:
         Both bindings on the handle are proven, not just its existence: it must have been minted for
         THIS owner and for THIS app. A handle that fails either answers 403 the same way an unknown
         one does. Requires `outbound:send` — sending on someone's behalf is exactly that favour.
+        410 ACCOUNT_GONE when the owner's account was erased before the message went out.
       tags: [Contacts]
       security:
         - BearerAuth: []
@@ -91192,6 +91275,7 @@ paths:
                           message_id: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AimeatError' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '502':
           description: >-
@@ -109597,7 +109681,8 @@ paths:
         send. Errors: 404 NOT_FOUND (absent or another owner's invoice), 409 NOT_SENT (a draft has no
         number yet), 422 MISSING_EMAIL (no buyer email), and the outbound refusals passed through
         with their own code: 403 TEAM_APPROVAL_REQUIRED or AGENT_APPROVAL_REQUIRED (the agent's team
-        or shared place holds the send for a person), 422 SUPPRESSED or OPTED_OUT, 429 DAILY_LIMIT,
+        or shared place holds the send for a person), 410 ACCOUNT_GONE (the account was erased before
+        the mail left), 422 SUPPRESSED or OPTED_OUT, 429 DAILY_LIMIT,
         502 or 503 SEND_FAILED, 503 NO_ENCRYPTION_KEY. No MCP tool calls this endpoint;
         aimeat_finance_invoice with action "deliver" delivers an e-invoice, which is a different
         path.
@@ -109634,6 +109719,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '429': { $ref: '#/components/responses/AimeatError' }
         '502': { $ref: '#/components/responses/AimeatError' }
@@ -110186,6 +110272,7 @@ paths:
         the owner is told. A mail that does not leave does not undo the send: the quote has its
         number, `mail.sent` is false with the outbound code, and POST .../mail sends it again. Needs
         `finance:write` and `outbound:send`. 404 NOT_FOUND for an absent or another owner's quote.
+        410 ACCOUNT_GONE when the account was erased before the acceptance request was made.
         MCP: aimeat_finance_invoice with kind "quote" and action "send".
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
@@ -110245,6 +110332,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
   /v1/finance/quotes/{id}/mail:
     post:
@@ -110258,8 +110346,8 @@ paths:
         already accepted 409 ALREADY_SIGNED. This call does not wait for the owner. Needs
         `finance:write` and `outbound:send`. Data is `{ quote, invoice: null, mail }`; a mail that
         did not leave is `mail.sent` false with the outbound code, not an error. 404 NOT_FOUND for an
-        absent or another owner's quote. MCP: aimeat_finance_invoice with kind "quote" and action
-        "deliver".
+        absent or another owner's quote, 410 ACCOUNT_GONE when the account is erased. MCP:
+        aimeat_finance_invoice with kind "quote" and action "deliver".
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -110290,6 +110378,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
   /v1/finance/quotes/{id}/send-request:
     delete:
       operationId: declineFinanceQuoteSend
@@ -110539,7 +110628,8 @@ paths:
         `sent` false, and nothing leaves. Needs `finance:write` and `outbound:send`. Errors: 404
         NOT_FOUND (absent or another owner's invoice), 409 NOT_OVERDUE, 409 NO_REMINDER (no reminder
         waits; write one first), 422 MISSING_EMAIL, and the outbound refusals with their own code:
-        403 TEAM_APPROVAL_REQUIRED or AGENT_APPROVAL_REQUIRED, 422 SUPPRESSED or OPTED_OUT, 429
+        403 TEAM_APPROVAL_REQUIRED or AGENT_APPROVAL_REQUIRED, 410 ACCOUNT_GONE (the account was
+        erased before the mail left), 422 SUPPRESSED or OPTED_OUT, 429
         DAILY_LIMIT, 502 or 503 SEND_FAILED, 503 NO_ENCRYPTION_KEY. MCP: aimeat_finance_invoice with
         action "send_reminder".
       security: [{ BearerAuth: [] }]
@@ -110607,6 +110697,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '429': { $ref: '#/components/responses/AimeatError' }
         '502': { $ref: '#/components/responses/AimeatError' }
@@ -110933,7 +111024,7 @@ paths:
       operationId: createOutboundContact
       tags: [Outbound]
       summary: Save an outbound recipient
-      description: 'Creates (or returns, deduped by lower-cased address) a saved recipient. If the email belongs to a registered user on this node, the contact is linked to their GHII and sends prefer the AIMEAT inbox channel; the answer includes that `ghii` for the owner in person only, as GET does. Saving is not counted against the email lookup limit, so bulk imports work. Requires scope outbound:send.'
+      description: 'Creates (or returns, deduped by lower-cased address) a saved recipient. If the email belongs to a registered user on this node, the contact is linked to their GHII and sends prefer the AIMEAT inbox channel; the answer includes that `ghii` for the owner in person only, as GET does. Saving is not counted against the email lookup limit, so bulk imports work. 410 ACCOUNT_GONE when the account was erased meanwhile; the recipient is not kept. Requires scope outbound:send.'
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -110952,6 +111043,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AimeatError' }
   /v1/outbound/contacts/{id}:
     delete:
       operationId: deleteOutboundContact
@@ -111010,7 +111102,7 @@ paths:
       operationId: sendOutboundMessage
       tags: [Outbound]
       summary: Send a message through the policied endpoint
-      description: 'The one send path. Recipient is a SAVED contact id, never a free address. Policy chain: suppression (422 SUPPRESSED) → marketing opt-out (422 OPTED_OUT) → rolling 24 h daily limit (429 DAILY_LIMIT; per company when company_id is given, otherwise per account, and sends that run at the same time are counted while they run) → channel selection (AIMEAT inbox first when the recipient has an identity here, email fallback; marketing email includes the unsubscribe link and the headers List-Unsubscribe: <https://…/v1/outbound/unsubscribe?token=…> and List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 2369, RFC 8058), except through an Outlook mailbox, where Microsoft Graph accepts only x- headers). When the sender keeps a sender record (memory key outbound.sender, or outbound.sender.{company_id} in the company owner''s memory for a company send; see GET /v1/outbound/sender), a marketing email includes a footer under the card with the legal name, business id, address, why the reader gets the message, the privacy notice and the unsubscribe link. Without the record the email is unchanged. Compose directly (subject+body), from a template (memory record outbound.template.{template_id} with {{var}} substitution), or from an invoice (invoice_id attaches the PDF + Finvoice XML and updates the invoice''s deliveryStatus; the caller then needs finance:read or finance:write as well as outbound:send). Mail through the node''s shared address has a second limit, ten daily limits per account over all its companies (429 DAILY_LIMIT, and the message says what to do); a connected mailbox and a company''s own mail server are not counted on it. Every outcome is written to the send log. Only a send that went out answers 200; one that did not answers 502 or 503 SEND_FAILED, and is still in the send log.'
+      description: 'The one send path. Recipient is a SAVED contact id, never a free address. Policy chain: suppression (422 SUPPRESSED) → marketing opt-out (422 OPTED_OUT) → rolling 24 h daily limit (429 DAILY_LIMIT; per company when company_id is given, otherwise per account, and sends that run at the same time are counted while they run) → channel selection (AIMEAT inbox first when the recipient has an identity here, email fallback; marketing email includes the unsubscribe link and the headers List-Unsubscribe: <https://…/v1/outbound/unsubscribe?token=…> and List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 2369, RFC 8058), except through an Outlook mailbox, where Microsoft Graph accepts only x- headers). When the sender keeps a sender record (memory key outbound.sender, or outbound.sender.{company_id} in the company owner''s memory for a company send; see GET /v1/outbound/sender), a marketing email includes a footer under the card with the legal name, business id, address, why the reader gets the message, the privacy notice and the unsubscribe link. Without the record the email is unchanged. Compose directly (subject+body), from a template (memory record outbound.template.{template_id} with {{var}} substitution), or from an invoice (invoice_id attaches the PDF + Finvoice XML and updates the invoice''s deliveryStatus; the caller then needs finance:read or finance:write as well as outbound:send). Mail through the node''s shared address has a second limit, ten daily limits per account over all its companies (429 DAILY_LIMIT, and the message says what to do); a connected mailbox and a company''s own mail server are not counted on it. Every outcome is written to the send log. Only a send that went out answers 200; one that did not answers 502 or 503 SEND_FAILED, and is still in the send log. When the account of the sender or of the company owner was erased before the message left, the answer is 410 ACCOUNT_GONE; an erased account keeps no row in the send log, also when the message was already on its way.'
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -111155,6 +111247,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
         '422':
           description: >-
             SUPPRESSED or OPTED_OUT. The refused attempt is in the send log, and error.details names

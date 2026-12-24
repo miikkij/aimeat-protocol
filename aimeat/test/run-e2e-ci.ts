@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-23 -- Add e2e-docsign-requests.ts (signing requests of several accounts, their limit and account deletion) and e2e-classified-copies.ts (a copy keeps its label; the hash lookup), on REST and MCP (security review portion 51).
+ *   2026-12-23 -- Add e2e-docsign-trust-path.ts: what a signature must rest on before it is called valid, on REST and MCP (security review portion 51).
+ *   2026-12-23 -- Add e2e-docsign-changes.ts: what a PDF shows differently after a signature, on REST and MCP (security review portion 51).
  *   2026-12-23 -- Add e2e-schedule-edit-checks.ts: an edit of a schedule is checked as a new one is.
  *   2026-12-23 -- Add e2e-workflow-authority.ts: whose permission `fresh` takes, and what a review answer marks.
  *   2026-12-23 -- Add e2e-provenance-statement-rights.ts: who may state how content was made, and who reads it.
@@ -3158,6 +3161,10 @@ const ALL_SUITES = [
     'test/e2e-refusals-apps-2.ts',
     'test/e2e-refusals-apps-3.ts',
     'test/e2e-docsign-validation.ts',
+    'test/e2e-docsign-changes.ts',
+    'test/e2e-docsign-trust-path.ts',
+    'test/e2e-docsign-requests.ts',
+    'test/e2e-classified-copies.ts',
     // The purpose suites (PURPOSE_SUITES below): a designed use of AIMEAT, end to end, named in each title.
     'test/e2e-purpose-shared-extensions.ts',
     'test/e2e-purpose-owner-reach.ts',
