@@ -15,6 +15,7 @@ const answer = (body: string, status: number, type: string): Response => new Res
 
 async function updatesOf(response: Response): Promise<Array<Record<string, unknown>>> {
     vi.stubGlobal('fetch', vi.fn(async () => response));
+    // @ts-expect-error a browser module under public/ with no declaration file
     const chat = await import('../../public/js/services/chat.js');
     const seen: Array<Record<string, unknown>> = [];
     for await (const u of chat.streamTurn('t1', 'a long message')) seen.push(u as Record<string, unknown>);

@@ -81,7 +81,7 @@ const IN_PERSON: Writer = { principal: OWNER, roles: ['owner'], scopes: [] };
 
 /** One write of the whole definition: what is stored after it, and the question it raised. */
 async function write(by: Writer, value: Json): Promise<{ stored: Json; request: PublishRequest | null }> {
-  const r = await writeMemoryRecord({ storage, config }, { targetGaii: OWNER, ...by }, { key: KEY, value, visibility: 'private', gatePublic: true });
+  const r = await writeMemoryRecord({ storage, config }, { targetGaii: OWNER, ...by }, { key: KEY, value, visibility: 'private', gatePublic: true, pipeline: 'rest.memory' });
   if (!r.ok) throw new Error(`the write was refused: ${r.code} ${r.message}`);
   const id = r.publishRequest?.request_id;
   return {

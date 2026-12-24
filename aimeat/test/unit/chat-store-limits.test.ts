@@ -36,7 +36,7 @@ beforeEach(async () => {
         verificationLevel: 0, ownerName: 'alice', createdAt: now, updatedAt: now, totpEnabled: false,
     });
 });
-afterEach(() => { vi.restoreAllMocks(); storage.close?.(); });
+afterEach(() => { vi.restoreAllMocks(); (storage as unknown as SqliteStorage).close(); });
 
 describe('two writes of one conversation (F-6a77494eb4)', () => {
     it('keep both turns', async () => {

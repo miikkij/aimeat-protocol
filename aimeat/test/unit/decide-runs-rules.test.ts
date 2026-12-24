@@ -95,7 +95,7 @@ describe('how large a run may be', () => {
 
     it('DENIAL: a run that does not fit the memory quota of the account is refused as a memory write is', async () => {
         (node.config as { memoryQuotaMb: number }).memoryQuotaMb = 1;
-        (node.config as { memoryOverageMorselsPerMbMonth: number }).memoryOverageMorselsPerMbMonth = 10;
+        (node.config as unknown as { memoryOverageMorselsPerMbMonth: number }).memoryOverageMorselsPerMbMonth = 10;
         await node.record('notes.big', 'y'.repeat(900 * 1024));
         const out = await start(inPerson(), { items: [{ subject: 'a', state: 'x'.repeat(200 * 1024) }] }).catch(refusal);
         expect(out).toMatchObject({ code: 'QUOTA_EXCEEDED', status: 413 });

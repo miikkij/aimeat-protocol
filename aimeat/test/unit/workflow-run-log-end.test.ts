@@ -33,7 +33,7 @@ async function endedRun(status: WorkflowRun['status'] = 'done') {
   const run = await w.seed({ steps: [aiStep('draft'), ask], run: { status: 'running' } });
   const log = async (fn: () => void) => { fn(); await appendRunLog(w, w.owner, run); await saveRun(w.storage, w.owner, run); };
   await log(() => { run.steps.draft = { ...run.steps.draft!, state: 'green', endedAt: at }; });
-  await log(() => { run.steps.ask = { ...run.steps.ask!, state: 'waiting-human', human: { question: (ask.action as { question: never }).question, askedAt: at } }; });
+  await log(() => { run.steps.ask = { ...run.steps.ask!, state: 'waiting-human', human: { question: (ask.action as unknown as { question: never }).question, askedAt: at } }; });
   await log(() => { run.steps.ask = { ...run.steps.ask!, state: 'green', endedAt: at, human: { ...run.steps.ask!.human!, answeredAt: at, answer: { picks: ['carol'], pick: 'carol', by: w.owner } } }; });
   await log(() => { run.status = status; run.endedAt = at; });
   const read = (asOwner = true, over: object = {}) => readRunLog(w.storage, w.owner, 'wf', 'r1', { asOwner, now: at, ...over });

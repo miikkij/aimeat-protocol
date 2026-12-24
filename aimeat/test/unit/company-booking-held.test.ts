@@ -60,7 +60,7 @@ describe('a row that a member wrote into the booking space', () => {
     await m.settled();
     // Bob's own AI reads the row: held, with no body.
     const agent = { principal: `claude#${BOB}`, identity: `claude#${BOB}`, owner: 'bob', roles: ['agent'], scopes: ['organism:read', 'memory:read'] } as unknown as RowCaller;
-    const direct = await readRows(m.w.deps, agent, { ...at, reader: readerForCaller(m.w.deps, { gaii: agent.principal, owner: 'bob', roles: ['agent'], scopes: agent.scopes }) });
+    const direct = await readRows(m.w.deps, agent, { ...at, reader: readerForCaller(m.w.deps, { gaii: agent.principal, owner: 'bob', roles: ['agent'], scopes: [...agent.scopes ?? []] }) });
     expect(direct.rows[0]).toMatchObject({ body: null });
     const { bookings } = await listBookings(m.w.deps, company, {}, { inPerson: false });
     expect(bookings).toHaveLength(1);

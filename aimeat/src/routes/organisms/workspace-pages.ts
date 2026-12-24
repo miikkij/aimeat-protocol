@@ -85,7 +85,8 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
             // caller gets no address to a page whose words are held from it.
             if ((await heldRecords({ storage, config }, callerOf(req, config.nodeId, storage), [page.rec])).size) {
                 res.status(409).json(error(config.nodeId, 'CONTENT_HELD',
-                    'This page is held for its content risk marks, so an AI gets no address to it. Its owner or the workspace admin releases it (aimeat_content_risk { action: "release" }).'));
+                    'This page has text that looks like instructions to an AI, so an AI cannot open it yet. Ask its owner or the workspace admin to check the page and release it.',
+                    undefined, { release_with: 'aimeat_content_risk { action: "release" }' }));
                 return;
             }
             const orgId = req.params.id as string, space = req.params.space as string, docId = req.params.docId as string;

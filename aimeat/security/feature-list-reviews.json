@@ -90,7 +90,7 @@
       "digest": "sha256:0f05b72a5632beeecacfbcbd"
     },
     "5. Memory, files and search": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/routes/memory.ts",
         "aimeat/src/routes/memory/history.ts",
@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:d6ee88e3b2b23608a4e12dd6"
+      "digest": "sha256:fb8ab83f99745f43ca6dfec6"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-23",
@@ -225,7 +225,7 @@
       "digest": "sha256:9aeb491e670f1c7bdc9c1bf7"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:2a3f36f726c52ad7d11921fc"
+      "digest": "sha256:c81b3d577b44fb77ead9f2a9"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-23",
@@ -256,7 +256,7 @@
       "digest": "sha256:bb96b1565fe0813cb7db5b2d"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:bbe78590de84283b985c68fa"
+      "digest": "sha256:ce2c19a7b8c21ecd8a0dd704"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-23",
@@ -989,7 +989,7 @@
       "aimeat/src/services/librarian.ts": "b5bc3a004f22f175",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",
       "aimeat/src/routes/content.ts": "2d8b36d6a58508a7",
-      "aimeat/src/services/open-items.ts": "622386133f0ffe60"
+      "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
     },
     "6. Organisms, workspaces and knowledge": {
       "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "406c9e9b6b2968b7",

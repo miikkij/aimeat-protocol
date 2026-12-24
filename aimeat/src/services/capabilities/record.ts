@@ -37,8 +37,7 @@
  * @version-history
  *   v1.8.0 — 2026-12-22 — Security review portion 33: redaction rules are checked and walked in
  *     redaction.ts; an id the scan writes itself is refused at create, and the source of an entry the scan
- *     made cannot be changed; the owner and the owner's agents manage each other's entries
- *     (isCapabilityOwnersSide).
+ *     made cannot be changed.
  *   2026-12-23 — A person may change and delete a capability their own agent registered (mayManageCapability).
  *   2026-12-16 — The publishing policy holds a capability for a network or a tag as it holds a public one: moderated waits for review, self_only refuses (federation phase C.2).
  *   v1.0.0 — 2026-08-11 — Extracted after the copied-logic check found the pair.
@@ -87,7 +86,7 @@ import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeCapabilityCost } from '../toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
-import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from './reach.js';
+import { capabilityVisibilityRefusal } from './reach.js';
 import { redactInput, redactedFieldsRefusal } from './redaction.js';
 import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
 import { isNetworkVisibility } from '../federation/network/visibility-reach.js';

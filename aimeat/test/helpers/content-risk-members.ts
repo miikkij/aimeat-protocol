@@ -61,7 +61,7 @@ export async function makeMembers(): Promise<Members> {
     w, settled,
     async write(who, value, checked = true) {
       const roles = [who.includes('#') ? 'agent' : 'owner'];
-      const r = await writeMemoryRecord(w.deps, { principal: who, targetGaii: who, scopes: ['memory:read', 'memory:write'], roles }, { key: KEY, value, visibility: 'private' });
+      const r = await writeMemoryRecord(w.deps, { principal: who, targetGaii: who, scopes: ['memory:read', 'memory:write'], roles }, { key: KEY, value, visibility: 'private', pipeline: 'rest.memory' });
       expect(r.ok).toBe(true);
       if (checked) contentRiskAfterWrite(w.deps, { kind: 'memory', owner: who, key: KEY }, { point: 'shared-write', writer: who, text: riskTextOf(value) });
       await settled();

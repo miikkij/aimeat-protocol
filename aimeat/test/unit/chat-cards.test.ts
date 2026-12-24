@@ -11,6 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { cardFromToolResult } from '../../src/services/chat/cards.js';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { outsideHost } from '../../public/components/ResultCard.js';
 
 /** A tool result as ACP delivers it: content blocks whose text happens to be JSON. */
@@ -119,7 +120,7 @@ describe('a card comes from the tool\'s own answer alone (F-c561fdeedb)', () => 
 });
 
 describe('a card says which host it opens when that is not the page\'s own (F-c561fdeedb)', () => {
-    const page = { href: 'https://node.example/chat', hostname: 'node.example' } as Location;
+    const page = { href: 'https://node.example/chat', hostname: 'node.example' };
 
     it('an address on another host is named, also one that looks like a path', () => {
         expect(outsideHost('https://elsewhere.example/login', page)).toBe('elsewhere.example');

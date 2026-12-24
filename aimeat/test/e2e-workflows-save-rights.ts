@@ -59,6 +59,19 @@ await test('setup: two people, and two agents of the first: one reads the owner\
     readerMcp = await openSession(BASE, reader.token, 'wsr-reader');
 });
 
+await test('another person and an agent without the permission change no workflow of this one', async () => {
+    const wf = `wsr-fence-${STAMP}`;
+    const saved = await call(A, `/v1/workflows/${wf}`, 'PUT', def([question('ask')], { title: 'Mine' }));
+    assert(saved.status === 200, `save ${saved.status}: ${short(saved.body)}`);
+    const looks = await makeAgent(BASE, A, ['workflow:read']);
+    const byReader = await call(looks, `/v1/workflows/${wf}`, 'PUT', def([question('ask')], { title: 'Not mine' }));
+    assert(byReader.status === 403, `an agent that may only read saves nothing: ${byReader.status} ${short(byReader.body)}`);
+    const theirs = await call(B, `/v1/workflows/${wf}`);
+    assert(theirs.status === 404, `the other person finds none: ${theirs.status} ${short(theirs.body)}`);
+    const now = await call(looks, `/v1/workflows/${wf}`);
+    assert(now.status === 200 && short(now.body).includes('"Mine"'), `and it is as it was saved: ${now.status} ${short(now.body)}`);
+});
+
 await test('the record a question is about: its value for who may read it, the key alone for an agent that may not', async () => {
     const key = `muistio.${STAMP}`;
     const wrote = await call(A, '/v1/memory', 'POST', { key, value: { palkka: 'salainen-4321' }, visibility: 'private' });

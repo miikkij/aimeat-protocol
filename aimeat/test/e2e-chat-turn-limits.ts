@@ -22,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
 import { assert, expectRefusal, finish, json, test, type JsonResponse } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_CHAT_TURN_LIMITS_PORT ?? 28505);
@@ -282,6 +283,28 @@ async function run(): Promise<void> {
         });
         assert(/\bchat\b/.test(mine), `the account hears its own change: ${mine.slice(0, 300)}`);
         assert(!/\bchat\b/.test(theirs), `the other account hears nothing of it: ${theirs.slice(0, 300)}`);
+    });
+
+    await test('a conversation is its own person\'s: an agent of the account and another account send and stop nothing', async () => {
+        const alice = await person();
+        const bob = await person();
+        const agent = await makeAgent(BASE, alice, ['memory:read', 'memory:write']);
+        const id = await newThread(alice.token);
+        assert((await say(alice.token, id, { text: 'hello' })).status === 200, 'the person is answered');
+        const before = JSON.stringify(await readThread(alice.token, id));
+        for (const path of [`/v1/chat/threads/${id}/turn`, `/v1/chat/threads/${id}/stop`]) {
+            const byAgent = await call(agent.token, 'POST', path, path.endsWith('/turn') ? { text: 'from the agent' } : {});
+            assert(byAgent.status === 403, `an agent on ${path}: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
+        }
+        expectRefusal(await call(bob.token, 'POST', `/v1/chat/threads/${id}/turn`, { text: 'from bob' }), 404);
+        assert(JSON.stringify(await readThread(alice.token, id)) === before, 'the conversation is as it was');
+    });
+
+    await test('a caller without a session registers no chat session and lists none', async () => {
+        const made = await json(`${BASE}/v1/chat-instances`, { method: 'POST', retry429: false, body: JSON.stringify({ platform: 'claude', app_name: 'notes' }) });
+        assert(made.status === 401, `register without a session: ${made.status}`);
+        const list = await json(`${BASE}/v1/chat-instances`, { retry429: false });
+        assert(list.status === 401, `list without a session: ${list.status}`);
     });
 
     await test('a chat session with a name past 200 characters is refused, and the same name in time is kept', async () => {

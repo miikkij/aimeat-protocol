@@ -68,6 +68,7 @@ import {
 import { acceptedAlready } from '../contact/acceptance.js';
 import { blockedSenderAccount } from '../contact/same-account.js';
 import { normalizeContactId } from '../contacts.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '../local-identity.js';
 import { notify } from '../notify.js';
 import { isSameOwner, localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
@@ -491,7 +492,7 @@ export async function takeRemovedAgentOutOfGroups(ctx: Pick<DeliveryCtx, 'storag
   const keeps = !!owner && !isErasureReservation(owner);
   // The agent manages a group it is not in only while somebody of its owner's account is in it.
   const [agents, outsideApps] = await Promise.all([
-    ctx.storage.getAgentsByOwner(localAccountName(ownerGhii)), ctx.storage.getEcosystemAppsByOwner(localAccountName(ownerGhii)),
+    loadOwnerAgents(ctx.storage, localAccountName(ownerGhii)), ctx.storage.getEcosystemAppsByOwner(localAccountName(ownerGhii)),
   ]);
   const ofAccount = [gaii, ownerGhii, ...agents.map(a => a.gaii), ...outsideApps.map(a => a.geai)];
   const groups = [

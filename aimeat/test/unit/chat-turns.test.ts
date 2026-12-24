@@ -111,7 +111,7 @@ describe('the limits asked before a turn', () => {
         } as unknown as Parameters<Storage['setMemory']>[0]);
         expect(await newConversationRefusal({ storage, config: cfg(1) }, ALICE, 'en')).toMatchObject({ status: 413, code: 'QUOTA_EXCEEDED' });
         expect(await newConversationRefusal({ storage, config: cfg(0) }, ALICE, 'en')).toBeNull();
-        storage.close?.();
+        (storage as unknown as SqliteStorage).close();
     });
 
     it('a turn counts as an AI call on the shared chat key alone', async () => {

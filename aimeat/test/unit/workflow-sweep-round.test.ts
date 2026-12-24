@@ -125,7 +125,7 @@ describe('an entry of workflows.active whose run is over or gone', () => {
 
   it('DENIAL: the watchdog removes both, and only those: a run in flight keeps its entry and is swept as before', async () => {
     const w = workflowUnit();
-    await w.seed({ runId: 'over', steps: [agentStep('s')], states: { s: { state: 'done' } }, run: { status: 'done' } });
+    await w.seed({ runId: 'over', steps: [agentStep('s')], states: { s: { state: 'green' } }, run: { status: 'done' } });
     await w.seed({ runId: 'waits', steps: [agentStep('s', { success_signal: has('not.there') })], states: { s: sent() } });
     await w.seed({ owner: BOB, runId: 'bobs', steps: [agentStep('s', { success_signal: has('not.there') })], states: { s: sent() } });
     await w.put('workflows.active', [
@@ -159,7 +159,7 @@ describe('an entry of workflows.active whose run is over or gone', () => {
   it('DENIAL: an event that waited for the ended run is started once its entry is gone', async () => {
     const w = workflowUnit();
     await w.save('wf', [aiStep('a')], { trigger: { kind: 'event', on: 'memory.write', match: { key: 'in.x' }, coalesce: true } });
-    await w.seed({ runId: 'over', steps: [aiStep('a')], states: { a: { state: 'done' } }, run: { status: 'done' } });
+    await w.seed({ runId: 'over', steps: [aiStep('a')], states: { a: { state: 'green' } }, run: { status: 'done' } });
     await w.put('workflows.active', [{ ownerGhii: w.owner, workflowId: 'wf', runId: 'over' }], SYSTEM);
     await holdEvent(w.storage, NODE, w.owner, 'wf', workflowEvent('memory.write', { key: 'in.x' }));
     await w.engine.sweep();
@@ -184,7 +184,7 @@ describe('an event that waits for a run', () => {
     const w = workflowUnit();
     await w.save('wf', [aiStep('a')], { trigger: { kind: 'event', on: 'memory.write', match: { key: 'in.x' }, coalesce: true } });
     await w.put('done.out', 'text');
-    await w.seed({ runId: 'trial', steps: [agentStep('s', { success_signal: has('done.out') })], states: { s: sent() }, run: { mode: 'sandbox' } });
+    await w.seed({ runId: 'trial', steps: [agentStep('s', { success_signal: has('done.out') })], states: { s: sent() }, run: { mode: 'full-sandbox' } });
     await holdEvent(w.storage, NODE, w.owner, 'wf', event());
     await w.engine.sweep();
     expect((await w.read('trial')).status).toBe('done');

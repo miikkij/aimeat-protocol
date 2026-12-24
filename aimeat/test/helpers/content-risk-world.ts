@@ -74,7 +74,7 @@ export async function makeRiskWorld(over: Partial<AimeatConfig> = {}): Promise<R
     members: ['dave', 'alice', 'bob', 'carol'], agentGaiis: [], boardId: 'b1', joinPolicy: 'invite_only', maxMembers: 10, visibility: 'private',
     moderationConfig: { flagsEnabled: false, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${ORG}`, createdAt: at, updatedAt: at,
-  } as OrganismRecord);
+  } as unknown as OrganismRecord);
   for (const [name, role] of [['dave', 'creator'], ['alice', 'member'], ['bob', 'member'], ['carol', 'member']]) {
     await storage.createMembership({ id: `m-${name}`, organismId: ORG, ghii: name, role, status: 'active', joinedAt: at } as OrganismMembershipRecord);
   }
@@ -84,7 +84,7 @@ export async function makeRiskWorld(over: Partial<AimeatConfig> = {}): Promise<R
     { name: 'inbound', namespace: 'shared.inbound', backing: 'rows', writeRole: 'member' },
   ] });
   for (const name of ['bob', 'carol']) {
-    await grantWorkspaceRole(storage, config, { creatorGhii: ghii('alice'), orgId: ORG, ws: WS, grantee: ghii(name), role: 'contributor', source: 'direct', grantedBy: ghii('alice') });
+    await grantWorkspaceRole(storage, config, { creatorGhii: ghii('alice'), orgId: ORG, ws: WS, grantee: ghii(name), role: 'contributor', source: 'grant', grantedBy: ghii('alice') });
   }
 
   return {

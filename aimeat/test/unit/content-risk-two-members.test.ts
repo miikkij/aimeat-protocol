@@ -247,7 +247,7 @@ describe('what a model found, at a key with two records', () => {
     const agent = `claude#${BOB}`;
     await m.w.put(BOB, KEY, D1); await putRiskMarks(m.w.deps, bobs, entry(D1, BOB, HOLD));
     await deleteMemoryRecord(m.w.deps, req);
-    await writeMemoryRecord(m.w.deps, { principal: agent, targetGaii: agent, scopes: ['memory:read', 'memory:write'], roles: ['agent'] }, { key: KEY, value: doc('Clean.'), visibility: 'private' });
+    await writeMemoryRecord(m.w.deps, { principal: agent, targetGaii: agent, scopes: ['memory:read', 'memory:write'], roles: ['agent'] }, { key: KEY, value: doc('Clean.'), visibility: 'private', pipeline: 'rest.memory' });
     contentRiskAfterWrite(m.w.deps, { ...bobs, owner: agent }, { point: 'shared-write', writer: agent, text: riskTextOf(doc('Clean.')) });
     await restoreMemoryRecord(m.w.deps, req);
     await m.settled();

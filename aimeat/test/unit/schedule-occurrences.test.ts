@@ -96,7 +96,7 @@ describe('what one calendar costs the node', () => {
     it('a window of one day computes the runs of that day, not a year of them for each schedule', async () => {
         await schedules(Array.from({ length: 20 }, (_, i) => ({ cron: `${i} 7 * * *` })));
         let computed = 0;
-        const one = vi.spyOn(Cron.prototype, 'nextRun').mockImplementation(function (this: Cron, prev?: Date | string | null) {
+        const one = vi.spyOn(Cron.prototype, 'nextRun').mockImplementation(function (this: Cron, prev?: unknown) {
             computed++;
             return this.nextRuns(1, prev as Date)[0] ?? null;
         });

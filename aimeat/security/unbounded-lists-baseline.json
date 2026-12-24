@@ -22,6 +22,8 @@
     "listBoardSubscriptions": "DEBT: BoardRepository.listBoardSubscriptions(boardId) returns every match for its scope, with no limit or cursor",
     "listCapabilitiesByOwner": "DEBT: CapabilityRepository.listCapabilitiesByOwner(ownerGhii) returns every match for its scope, with no limit or cursor",
     "listCapabilitiesBySourceType": "DEBT: CapabilityRepository.listCapabilitiesBySourceType(sourceType) returns every match for its scope, with no limit or cursor",
+    "listCapabilitiesOfAccount": "Read only by the export and the erasure of one account (CapabilityRepository.listCapabilitiesOfAccount(ghii)), and both need every row of that account: a cut list would leave rows out of the person's copy or behind after the erasure.",
+    "listCapabilityVouchesOfAccount": "Read only by the export of one account (CapabilityRepository.listCapabilityVouchesOfAccount(ghii)), which needs every vouch the account gave. At most one vouch for each capability.",
     "listChatInstances": "DEBT: IdentityRepository.listChatInstances(opts) returns every match for its scope, with no limit or cursor",
     "listComponentVersions": "DEBT: ComponentVersionRepository.listComponentVersions(kind, name) returns every match for its scope, with no limit or cursor",
     "listConnections": "DEBT: ConnectionRepository.listConnections(query) returns every match for its scope, with no limit or cursor",

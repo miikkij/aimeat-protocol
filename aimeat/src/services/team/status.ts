@@ -206,7 +206,9 @@ export async function teamStatusFor(storage: Storage, config: AimeatConfig, read
         const status = await statusOf(storage, config, reader, organism, team, owner, locale, records);
         // The members are account names; a shared matter names its people by their full identity.
         const people = status.members.map(m => localAccountOf(m.account)).filter(a => a !== null).map(a => `${a}@${config.nodeId}`);
-        return withoutHeldContexts(storage, config, reader, [{ ...status, work: await teamWorkDigest(storage, people) }], records);
+        // The same object: its context record is found by it (withoutHeldContexts).
+        status.work = await teamWorkDigest(storage, people);
+        return withoutHeldContexts(storage, config, reader, [status], records);
     }
     const teams = await listTeamsOf(storage, owner);
     const out: TeamStatus[] = [];

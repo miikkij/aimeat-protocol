@@ -162,7 +162,7 @@ describe('what the node keeps for itself', () => {
 });
 
 describe('an entry an agent made', () => {
-  it('is managed by its owner and the owner by its agent, and by nobody else', async () => {
+  it('is managed by its owner, and by nobody else; the agent does not manage the owner\'s', async () => {
     const made = await create('bot', { id: 'by-bot', visibility: 'private' });
     expect(made.ownerGhii).toBe(`bot#${ALICE}`);
     expect((await ask('bob', 'PUT', '/v1/capabilities/by-bot', { summary: 'mine now' })).status).toBe(403);
@@ -171,7 +171,7 @@ describe('an entry an agent made', () => {
     expect((await ask('alice', 'DELETE', '/v1/capabilities/by-bot')).status).toBe(200);
     expect((await ask('alice', 'GET', '/v1/capabilities/by-bot')).status).toBe(404);
     await create('alice', { id: 'by-alice', visibility: 'private' });
-    expect((await ask('bot', 'PUT', '/v1/capabilities/by-alice', { summary: 'the agent says' })).status).toBe(200);
-    expect((await ask('alice', 'GET', '/v1/capabilities/by-alice')).data).toMatchObject({ summary: 'the agent says' });
+    expect((await ask('bot', 'PUT', '/v1/capabilities/by-alice', { summary: 'the agent says' })).status).toBe(403);
+    expect((await ask('alice', 'GET', '/v1/capabilities/by-alice')).data).not.toMatchObject({ summary: 'the agent says' });
   });
 });

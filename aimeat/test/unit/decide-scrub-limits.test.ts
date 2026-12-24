@@ -18,9 +18,11 @@ import { checkDecideRequest, DEFAULT_DECIDE_LIMITS } from '../../src/services/de
 /** Generous: the old code takes from three seconds to half a minute here, the new one milliseconds. */
 const BOUND_MS = 1500;
 function timed<T>(work: () => T): { out: T; ms: number } {
-  const at = performance.now();
+  // Processor time of this thread: other runs on the machine do not add to it.
+  const before = process.threadCpuUsage();
   const out = work();
-  return { out, ms: performance.now() - at };
+  const used = process.threadCpuUsage(before);
+  return { out, ms: (used.user + used.system) / 1000 };
 }
 const scrub = (s: string, names: string[] = []): string => createScrubber({ knownNames: names }).text(s);
 

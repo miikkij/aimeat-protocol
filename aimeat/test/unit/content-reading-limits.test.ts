@@ -60,7 +60,7 @@ describe('what a picture says about itself', () => {
 
   it('F-f520882a6c: long metadata is cut, the facts say so, and an ordinary title is kept whole', async () => {
     const config = {} as never;
-    const read = (title: string) => readTechnicalFacts({ config, storage: { getAiProvenance: async () => null } },
+    const read = (title: string) => readTechnicalFacts({ config, storage: { getAiProvenance: async () => undefined } },
       { bytes: pngWithXmp(packet(title)), mimeType: 'image/png', filename: 'a.png', ffprobePath: 'ffprobe' });
     const long = (await read('A'.repeat(300_000))).technical;
     expect(Buffer.byteLength(JSON.stringify(long))).toBeLessThan(64 * 1024);

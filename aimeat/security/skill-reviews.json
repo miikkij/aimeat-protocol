@@ -32,7 +32,7 @@
         "aimeat/src/tool-catalog/definitions/teams.ts",
         "aimeat/src/routes/organisms/teams.ts"
       ],
-      "digest": "sha256:25fa1d67f8d9f22b3ef0a4f4"
+      "digest": "sha256:941d6fa97951a557aaace5a6"
     },
     "node:aimeat-quote-to-payment": {
       "reviewedOn": "2026-12-23",
@@ -145,11 +145,11 @@
       "digest": "sha256:68954076f49a700eb0bffd77"
     },
     "node:aimeat-open-items": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:0ab10dc646b788e37ad6b6f2"
+      "digest": "sha256:b865c18263b4d24bd344dca2"
     },
     "node:aimeat-recurring-work": {
       "reviewedOn": "2026-12-24",
@@ -193,12 +193,12 @@
       "note": "What a proposal needs, who approves, the limits, when a rule asks to be looked at again and where an AI reads the rules are decided in these four files."
     },
     "node:aimeat-past-conversations": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/public/views/profile/past-chats/material.js",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:8be810f61b981b8dca453c25",
+      "digest": "sha256:525e701350869a23850de5f1",
       "note": "Where the chosen conversations are kept and for how long, the shape of an answer pasted back, and the fields and limits of the open item a finding becomes are decided in these two files."
     },
     "node:aimeat-ask-someone-who-knows": {
@@ -601,7 +601,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:26b467624be7b0cc45b605e4",
+      "digest": "sha256:41af0f6cd98e382c001db27f",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -883,7 +883,7 @@
   },
   "fileDigests": {
     "node:aimeat-open-items": {
-      "aimeat/src/services/open-items.ts": "622386133f0ffe60"
+      "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
     },
     "node:aimeat-first-conversation": {
       "aimeat/src/services/model-recommendation.ts": "6fcabd4bfc91255b"
@@ -1145,7 +1145,7 @@
       "aimeat/src/services/memory/bin.ts": "1c38f43382ef61ca",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "f22e1323c9dfc6d7",
+      "aimeat/src/services/owner/erasure.ts": "366d1f5a02bbb1a2",
       "aimeat/src/services/owner/erasure-organisms.ts": "2d9214a4d94807c6",
       "aimeat/src/services/owner/erasure-sweeps.ts": "ce5ab00798f89d5d",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
@@ -1326,7 +1326,7 @@
     "node:aimeat-ai-onboarding": {
       "aimeat/src/services/ai-literacy/personal.ts": "0722c57cc4b07559",
       "aimeat/src/services/team/onboarding.ts": "6da146ff39860b19",
-      "aimeat/src/services/team/status.ts": "5dfb60d4ddd5e2da",
+      "aimeat/src/services/team/status.ts": "f862b684cc73fbb4",
       "aimeat/src/tool-catalog/definitions/teams.ts": "0e9442ec85c5c7d1",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
@@ -1388,7 +1388,7 @@
     },
     "node:aimeat-past-conversations": {
       "aimeat/public/views/profile/past-chats/material.js": "acda851f442f289c",
-      "aimeat/src/services/open-items.ts": "9f8036c9748e2f72"
+      "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
     }
   }
 }

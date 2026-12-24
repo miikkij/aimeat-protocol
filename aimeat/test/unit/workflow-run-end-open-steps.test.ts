@@ -34,7 +34,7 @@ const inFlight = (w: Unit, run: Partial<WorkflowRun> = {}, ask: Partial<Workflow
   steps: STEPS, run,
   states: {
     made: { state: 'green', endedAt: AT },
-    waits: { state: 'waiting-doer', waitingDoer: { reason: 'not-allowed', owner: 'bob' }, notBefore: '2099-01-01T00:00:00.000Z' },
+    waits: { state: 'waiting-doer', waitingDoer: { reason: 'not-allowed', owner: 'bob', since: AT }, notBefore: '2099-01-01T00:00:00.000Z' },
     fan: { state: 'dispatched', startedAt: AT, branches: [
       { index: 0, value: 'a', state: 'green', endedAt: AT }, { index: 1, value: 'b', state: 'dispatched', startedAt: AT },
       { index: 2, value: 'c', state: 'pending' }, { index: 3, value: 'd', state: 'failed', endedAt: AT },

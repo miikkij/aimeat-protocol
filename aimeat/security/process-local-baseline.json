@@ -853,6 +853,10 @@
       "count": 1,
       "reason": "The chat agent process that answers a turn is a child of this process, so only this process can stop the turn. With a second process, a Stop or a second message that reaches the other one does not find the turn: the stop has no effect there, and two turns of one conversation may run, each kept in the record (threads.ts writes on the version it read)."
     },
+    "src/services/chat/turns.ts :: map :: waiting": {
+      "count": 1,
+      "reason": "The messages that wait for a stopped turn of this process to end. The turn's agent process is a child of this process, so only this process knows when it has ended. A second process keeps no such wait and starts its turn at once, as the entry above says."
+    },
     "src/services/classification/audit.ts :: interval :: initClassificationAudit": {
       "count": 1,
       "reason": "DEBT"

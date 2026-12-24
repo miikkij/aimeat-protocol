@@ -18,11 +18,6 @@
  * @structure AI_CAPABILITIES_SKILL_ENTRY
  * @usage import { AI_CAPABILITIES_SKILL_ENTRY } from './builtin-skills.ai-capabilities.js';
  * @version-history
- *   v1.7.2 — 2026-12-23 — APP_NOT_ALLOWED: the tool and the page that change the owner's app list (security
- *     review portion 31, decision D3). One table row; not measured with the eval suite.
- *   v1.7.1 — 2026-12-22 — Section 0: what ai:use alone covers, and the scope an app declares beside it to
- *     read a stored file or to store over existing content (services/ai/use-reach.ts; security review
- *     portion 33). Not measured with the eval suite.
  *   v1.7.0 — 2026-12-13 — Section 2c: `fn(id, input)` runs an AI function from an app; section 3: `ctx.ai.fn` in an extension. Measured with the eval suite.
  *   v1.6.2 — 2026-11-25 — The page where the owner sets a key and connects a role is named the AI
  *     models page, its name since 2026-11-25, in four places. Measured with the eval suite.
@@ -98,13 +93,6 @@ and every \`AIMEAT.ai\` call goes out under it. Never call \`/v1/auth/refresh\` 
 app. \`GET /v1/app-grants/scopes\` lists every scope an app can ask for; ask for the fewest you need.
 No provider key ever reaches the app: it gets the answer, the usage and the cost.
 
-\`ai:use\` alone covers the call, a prompt or a \`data:\` URL you send, a new \`storage_key\` or
-\`result_key\`, and the pictures and answers the app made itself. Content the person already has asks
-its own scope as well: \`storage:read\` to give a stored file to a model (\`files\`, \`reference_images\`,
-\`transcribe\`, a job's \`audio_key\`), \`storage:write\` to store a picture over another file, and
-\`memory:write\` to store a job's answer over another record. Without it the call is refused with
-SCOPE_DENIED, which names the scope in \`details.required_scopes\`.
-
 ## 1. Check first
 
 Before you plan, call \`aimeat_ai_capabilities\` (an app: \`AIMEAT.ai.capabilities({ app_id })\`). For
@@ -125,7 +113,7 @@ each capability it answers \`on\`, the \`model\` and \`provider\` a call would u
 | BUDGET_EXHAUSTED | The owner raises the daily budget, or it resets at midnight UTC. |
 | RETIRED_MODEL | Find another with aimeat_ai_models and propose it. |
 | UNTESTED | The owner's rules use only tested providers. Offer to test it; with their yes, aimeat_ai_provider_test { provider: testProvider.id, capability }. Or give them \`settingsUrl\`, where Test now is one press. |
-| APP_NOT_ALLOWED | The owner keeps a list of the apps that may use their AI. Read it with aimeat_operator_ai_config and, with their yes, propose app_allowlist with the app added; or the owner adds it on the AI models page. |
+| APP_NOT_ALLOWED | The owner adds the app to their AI app list. |
 
 Tell the person \`fix\` and give them \`settingsUrl\`. Do not build around a capability that is off,
 and do not promise a feature the node cannot run for them.
@@ -247,7 +235,7 @@ another provider (\`route.attempts\`). When it is spent, calls answer QUOTA_EXHA
 UTC. The owner can also give one app a smaller daily quota (APP_QUOTA_EXHAUSTED), or allow AI only for
 apps on their list (APP_NOT_ALLOWED, and APP_ID_REQUIRED for a call without \`app_id\`). The cost in
 \`usage.cost_usd\` is what the provider reported when \`cost_exact\` is true, and the catalogue price
-or an estimate otherwise; the provider's own bill is the real one.
+otherwise; the provider's own bill is the real one.
 
 Other codes a call can answer: AI_MODEL_POLICY_EMPTY (the owner's policy and the app's \`models=\` share
 no model), AI_PROVIDER_NOT_CONFIGURED (the named model's provider type is not set up), NO_API_KEY and

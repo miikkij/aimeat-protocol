@@ -38,6 +38,8 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-24 -- ROUTE_CEILING 4: GET and POST /v1/chat-instances are refused to a caller without a
+ *     session by test/e2e-chat-turn-limits.ts, so their two lines left the list.
  *   2026-12-15 -- ROUTE_CEILING 6: the test/e2e-refusals-*.ts suites refuse a second principal on 372
  *     of the 378 listed routes (an owner who is not the operator, another owner, an agent without the
  *     scope, a plain member), each with a positive control and, for a write, a read showing nothing
@@ -177,7 +179,7 @@ const OPENAPI = join(ROOT, '..', 'openapi.yaml');
  * How many entries security/route-refusal-exemptions.json may hold. Lower it in the change that
  * deletes entries; raising it is the developer's decision.
  */
-export const ROUTE_CEILING = 6;
+export const ROUTE_CEILING = 4;
 
 interface Exemption {
     /** Why this suite has no denial case. Seeded entries say they are unreviewed, and mean it. */

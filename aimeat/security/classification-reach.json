@@ -1625,9 +1625,10 @@
     },
     "src/services/company-public/booking.ts": {
       "reads": {
+        "getWorkspaceRow": 1,
         "listWorkspaceRows": 1
       },
-      "why": "Written 2026-12-05 (NextGen 2026-12 #7), the node's own read: the start and end of the rows in a company's booking space, to compute which times are free and to refuse an overlap. The row gate runs first for the company's owner (readRows), and nothing of a row leaves the function but those two instants. A row's label or risk mark must not hide a booked time from the overlap check, which is why the reader's page is not used."
+      "why": "Written 2026-12-05 (NextGen 2026-12 #7), the node's own read: the start and end of the rows in a company's booking space, to compute which times are free and to refuse an overlap. The row gate runs first for the company's owner (readRows), and nothing of a row leaves the function but those two instants. A row's label or risk mark must not hide a booked time from the overlap check, which is why the reader's page is not used. getWorkspaceRow (2026-12-24, wholeBody) reads one row the row service has already answered to this caller with a content risk hold, for its status and times: an AI caller gets only the fields the node itself writes (knownFields), and the company's owner in person reads the booking whole."
     },
     "src/services/company-public/facts.ts": {
       "reads": {
@@ -1898,6 +1899,12 @@
         "getStorageFileMeta": 1
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: whether the file that was just stored at the intake or shared-write point still exists, its record without bytes, before the content pipeline reads its words. The words of any other item are read by risk-excerpts.ts wordsOf. Nothing is shown to anyone here: the marks keep no words of the item (risk-store.ts), the model part asks the classification's useForAi first (risk-core.ts modelMayRead), and a reader later gets the marks beside content its own read path passed through its classification reader."
+    },
+    "src/services/content/risk-publish.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Written 2026-12-24 (content risk marks), the node's own read: the published record of a workspace document, to compare the hash of its words with the hold recorded for them. Nothing is answered to anyone here; a reader gets the document through its own read path and that path's classification reader."
     },
     "src/services/content/risk-keys.ts": {
       "reads": {

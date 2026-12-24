@@ -100,9 +100,11 @@ describe('an edit checks the cron and the time zone it results in', () => {
 describe('a cron expression is bounded', () => {
     const year = new Date().getUTCFullYear();
     const refused = async (cron: string) => {
-        const began = performance.now();
+        // Processor time of this thread: other runs on the machine do not add to it.
+        const before = process.threadCpuUsage();
         const out = await createScheduleRecord(deps(), person('alice'), task({ cron }));
-        return { out, ms: performance.now() - began };
+        const used = process.threadCpuUsage(before);
+        return { out, ms: (used.user + used.system) / 1000 };
     };
 
     it('one with no run in the next 50 years is refused with the reason, after a short search', async () => {

@@ -72,7 +72,7 @@ const HELD: Partial<RiskMarks> = { hold: { status: 'held', since: AT } };
 async function writes(who: string, value: Record<string, unknown>): Promise<void> {
   const agent = who.includes('#');
   expect((await writeMemoryRecord(w.deps, { principal: who, targetGaii: who, scopes: ['memory:read', 'memory:write'], roles: [agent ? 'agent' : 'owner'] },
-    { key: KEY, value, visibility: 'private' })).ok).toBe(true);
+    { key: KEY, value, visibility: 'private', pipeline: 'rest.memory' })).ok).toBe(true);
   contentRiskAfterWrite(w.deps, { kind: 'memory', owner: who, key: KEY }, { point: 'shared-write', writer: who, text: riskTextOf(value) });
   await settled();
 }

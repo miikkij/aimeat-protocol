@@ -337,6 +337,7 @@ import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
+import { eraseCapabilitiesOf, eraseCapabilityUseOf } from './erasure-capabilities.js';
 import { eraseSchedulesOf } from './erasure-schedules.js';
 import { accountChatToolCopy } from '../chat/threads.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
@@ -605,18 +606,8 @@ export async function eraseOwner(
 
     await step('sessions', async () => { await storage.revokeAllSessions(name); return 'sessions'; }, deletionLog, storage, failed);
 
-    await step('capabilities', async () => {
-      // The account's own rows and its agents': a capability made over MCP is stored under the agent.
-      const caps = await storage.listCapabilitiesOfAccount(ghii);
-      for (const c of caps) await storage.deleteCapability(c.id);
-      return caps.length ? `capabilities:${caps.length}` : null;
-    }, deletionLog, storage, failed);
-    // The person's traces in other people's capabilities: the call log lines with their input, and
-    // the vouches with their words. The capability keeps its call count, and its vouch count follows.
-    await step('capability_use', async () => {
-      const gone = await storage.deleteCapabilityUseOfAccount(ghii);
-      return gone.logs || gone.vouches ? `capability_calls:${gone.logs},capability_vouches:${gone.vouches}` : null;
-    }, deletionLog, storage, failed);
+    await step('capabilities', () => eraseCapabilitiesOf(storage, ghii), deletionLog, storage, failed);
+    await step('capability_use', () => eraseCapabilityUseOf(storage, ghii), deletionLog, storage, failed);
 
     await step('scheduled_jobs', () => eraseSchedulesOf(storage, nodeId, name, ghii), deletionLog, storage, failed);
 

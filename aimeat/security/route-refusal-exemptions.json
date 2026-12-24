@@ -2,10 +2,8 @@
   "note": "Authenticated routes of openapi.yaml (a non-empty `security` list without the empty alternative) that no registered E2E suite asserts a refusal from: no `test(` block both names the route and asserts a 401 or 403 that is not negated (scripts/lib/route-refusals.ts; pnpm check:denial-coverage). Seeded 2026-10-16 from the QA audit (W29). An entry that starts with NO REFUSAL TEST is a QUESTION: nobody has written the refusal yet. An ANSWER says why the route has no refusal to test. The list only shrinks: an entry whose route a suite now refuses fails the gate until it is deleted, and ROUTE_CEILING in scripts/check-denial-coverage.ts is lowered in the same change. A new entry or a higher ceiling is the developer's decision.",
   "exempt": {
     "GET /v1/agents/me/handbook": "Answers each caller with its own handbook and an anonymous caller with the general one; there is no other principal's data to refuse.",
-    "GET /v1/chat-instances": "Lists only the signed-in account's own chat instances, read with the caller's owner name, so a second principal reads its own list.",
     "GET /v1/portfolio/me": "Only redirects the caller to its own public portfolio page; it holds no record of anyone else.",
     "POST /v1/admin/site/sync": "Mounted only when AIMEAT_SITE_LB_ENABLED is true and a site origin is set (src/server-bootstrap/routes-loader.ts), so the test node answers 404 to every caller; where it is mounted, requireAuth and requireOperator guard it, the check test/e2e-refusals-admin*.ts holds on the other operator routes.",
-    "POST /v1/chat-instances": "Registers a chat instance under the caller's own account, so a second principal makes its own record.",
     "POST /v1/checkin": "Marks only the calling agent's own record as seen; there is no second principal's record it could touch."
   }
 }

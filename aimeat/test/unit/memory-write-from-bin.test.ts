@@ -26,7 +26,7 @@ afterEach(async () => { await flushContentRisk(); w.close(); });
 
 const write = (core: string, visibility: 'private' | 'public', more: Partial<MemoryWriteInput> = {}) => writeMemoryRecord(w.deps,
   { principal: `robot#${BOB}`, targetGaii: BOB, scopes: ['memory:read', 'memory:write', 'memory:write-as-owner'], roles: ['agent'] },
-  { key: KEY, value: context(core), visibility, gatePublic: true, ...more });
+  { key: KEY, value: context(core), visibility, gatePublic: true, pipeline: 'rest.memory', ...more });
 const history = async (): Promise<Array<[number, string]>> =>
   (await w.storage.listMemoryHistory(BOB, KEY)).map((h): [number, string] => [h.version, (h.value as { core: string }).core]).sort((a, b) => a[0] - b[0]);
 const now = async (): Promise<[number, string, string]> => {

@@ -42,6 +42,7 @@ import { logger } from '../../utils/logger.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { saverAuthority } from '../workflow/trigger-authority.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { inspectSource, ContentError } from './pipeline.js';
 import { contentKindOf } from './kind.js';
 import { getFacts, pruneFacts, sourceIdOf } from './facts-store.js';
@@ -147,7 +148,7 @@ async function chooseItems(deps: Deps, caller: CallerContext, opts: ScanOptions)
   } else if (!opts.memoryPrefix) {
     // The owner's own files and, for the account holder, their agents' too.
     const identities = [caller.principal];
-    if (caller.inPerson) for (const a of await deps.storage.getAgentsByOwner(localAccountName(caller.ownerGhii))) identities.push(a.gaii);
+    if (caller.inPerson) for (const a of await loadOwnerAgents(deps.storage, localAccountName(caller.ownerGhii))) identities.push(a.gaii);
     const byOwner = await deps.storage.listStorageFilesForOwners(identities);
     const files = Object.entries(byOwner).flatMap(([owner, fs]) => fs.map((f) => ({ owner, f })))
       .filter(({ f }) => !NOT_READ_PREFIXES.some((p) => f.key.startsWith(p)))

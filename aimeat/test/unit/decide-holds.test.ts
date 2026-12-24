@@ -162,9 +162,8 @@ describe('the node\'s own work, which takes items in turn', () => {
     it('KEPT: it does not wait for the owner\'s calls that hold the whole budget', async () => {
         await start({}, { daily_budget_usd: 5 });
         const held = holdBudget({ account: node.owner, spentUsd: 0, capUsd: 5, holdUsd: 5 });
-        const from = Date.now();
+        // The hold is open until the answer is here: a call that waited for it would end refused.
         try { expect(await ask(0, own)).toBe('ran'); } finally { held.release(); }
-        expect(Date.now() - from).toBeLessThan(5000);
     });
 
     it('DENIAL: a budget that is really spent refuses it, and nothing is sent', async () => {

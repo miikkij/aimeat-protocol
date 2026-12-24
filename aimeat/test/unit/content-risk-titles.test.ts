@@ -324,7 +324,7 @@ describe('a team', () => {
     }, null, 'dave');
     for (const [ws, name] of [['ws-s', 'items'], ['ws-d', 'decisions'], ['ws-w', 'waiting']] as const) {
       await w.put(ghii('dave'), `organism.${ORG}.w.${ws}.meta.manifest`, space(ws, name));
-      for (const who of ['bob', 'carol']) await grantWorkspaceRole(w.storage, w.config, { creatorGhii: ghii('dave'), orgId: ORG, ws, grantee: ghii(who), role: 'contributor', source: 'direct', grantedBy: ghii('dave') });
+      for (const who of ['bob', 'carol']) await grantWorkspaceRole(w.storage, w.config, { creatorGhii: ghii('dave'), orgId: ORG, ws, grantee: ghii(who), role: 'contributor', source: 'grant', grantedBy: ghii('dave') });
     }
     await w.put(ghii('bob'), of('ws-d', 'decisions.d1.latest'), { id: 'd1', title: TITLE, decision: TITLE, why: INJECTION, date: '2026-12-23' });
     await w.put(ghii('bob'), of('ws-s', 'items.i1.latest'), { id: 'i1', title: `${WORD} matter. ${INJECTION}`, status: 'open' });

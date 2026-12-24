@@ -19,9 +19,11 @@ import { parseWelcomeMat, takeProfileBlock } from '../../src/services/welcome/ma
 /** Generous: the old code takes many seconds on these texts, the new one some milliseconds. */
 const BOUND_MS = 1500;
 function timed<T>(work: () => T): { out: T; ms: number } {
-  const at = performance.now();
+  // Processor time of this thread: other runs on the machine do not add to it.
+  const before = process.threadCpuUsage();
   const out = work();
-  return { out, ms: performance.now() - at };
+  const used = process.threadCpuUsage(before);
+  return { out, ms: (used.user + used.system) / 1000 };
 }
 
 const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };

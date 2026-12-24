@@ -33,7 +33,7 @@ const definition = (over: Record<string, unknown> = {}) => ({
 const OWNER_IN_PERSON: MemoryWriteCaller = { principal: OWNER, targetGaii: OWNER, roles: ['owner'], scopes: [] };
 const ROBOT: MemoryWriteCaller = { principal: `robot#${OWNER}`, targetGaii: OWNER, roles: ['agent'], scopes: ['memory:write', 'memory:write-as-owner'] };
 const write = (caller: MemoryWriteCaller, key: string, value: unknown, more: Partial<MemoryWriteInput> = {}) =>
-  writeMemoryRecord({ storage, config }, caller, { key, value, visibility: 'private', gatePublic: true, ...more });
+  writeMemoryRecord({ storage, config }, caller, { key, value, visibility: 'private', gatePublic: true, pipeline: 'rest.memory', ...more });
 const stored = async (key: string) => (await storage.getMemory(OWNER, key))!;
 
 /** Run `between` just before the next `times` writes of `key` land, after their checks. Answers how many ran. */

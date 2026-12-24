@@ -105,7 +105,7 @@ beforeEach(async () => {
 afterEach(() => {
     shutdownChat();
     vi.restoreAllMocks();
-    storage.close?.();
+    (storage as unknown as SqliteStorage).close();
 });
 
 describe('what a turn that gets no agent process says, and to whom (F-d8f3ff89d5)', () => {

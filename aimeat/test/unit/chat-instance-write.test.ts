@@ -42,7 +42,7 @@ beforeEach(async () => {
     events = [];
     onChangeEvent(listen);
 });
-afterEach(() => { offChangeEvent(listen); storage.close?.(); });
+afterEach(() => { offChangeEvent(listen); (storage as unknown as SqliteStorage).close(); });
 
 describe('registering a chat session', () => {
     it('names the account in the change event, on a register and on a heartbeat', async () => {

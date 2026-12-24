@@ -103,7 +103,7 @@ describe('an app\'s own ai-disclosure value', () => {
             traceAuthorDisclosure(url, 'autonomous', { meta: 'x'.repeat(200_000), documentElement: null });
             traceAuthorDisclosure(url, 'autonomous', { meta: `${'x'.repeat(100)}another tail`, documentElement: null });
             expect(info).toHaveBeenCalledTimes(1);
-            expect((info.mock.calls[0]![1] as unknown as { author: string }).author).toBe('x'.repeat(100));
+            expect((info.mock.calls[0] as unknown as [string, { author: string }])[1].author).toBe('x'.repeat(100));
         } finally { info.mockRestore(); }
     });
 });
