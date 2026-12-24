@@ -31,6 +31,28 @@
     {
       "date": "2026-12-24",
       "kind": "feature",
+      "id": "2026-12-24-find-data-and-content-you-are-allowed-to-use",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Find data and content you are allowed to use",
+        "fi": "Etsi dataa ja sisältöä, joita saat käyttää"
+      },
+      "body": {
+        "en": "One search finds the data, images, texts and sounds that others offer, open data catalogues included. You see at once what you may do with each one and what it costs. What you use is recorded as your list of sources.",
+        "fi": "Yksi haku löytää tiedot, kuvat, tekstit ja äänet, joita muut tarjoavat, myös avoimen datan luetteloista. Näet heti, mitä aineistolla saa tehdä ja mitä se maksaa. Käyttämäsi aineisto kirjataan lähdeluetteloksi."
+      },
+      "summary": {
+        "en": "One search finds data and content from others and shows what you may do with it.",
+        "fi": "Yksi haku löytää muiden datan ja sisällön ja näyttää, mitä niillä saa tehdä."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
       "id": "2026-12-24-use-your-online-account-from-your-home-computer",
       "highlight": false,
       "audience": [
