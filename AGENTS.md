@@ -59,7 +59,8 @@ approver, and uses industry terms (endpoint, route, MCP tool).
 **Finished work reaches `main` through `pnpm ready`, and nobody is asked.** The whole plan first,
 then one push: no step of a plan is pushed alone or waits for a run or for CI. Three steps:
 
-1. While developing, run only the suites of the area the change reaches.
+1. While developing: after a fix, its own test and the changed files' tests; after a portion, its
+   area's suites once. A green set never runs again after a small fix (`CLAUDE.md`, Git, the table).
 2. When it looks done: `git add` every new file, commit, then `pnpm check:fast` once with
    `pnpm test:changed` beside it, and search the tests for every string
    you rewrote. Red: read every red line, fix them all, run once more.

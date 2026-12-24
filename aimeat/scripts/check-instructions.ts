@@ -48,6 +48,7 @@
  *     free of them in the documentation audit of 2026-12-11 (fourteen had drifted in unchecked).
  *   v1.5.0 -- 2026-12-14 -- AGENTS.md has a size ceiling of its own (agentsSizeProblems), after it
  *     was cut to a standalone file.
+ *   v1.5.1 -- 2026-12-24 -- Ceiling 36,200 -> 37,500 for the table of when each test runs and why.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -90,8 +91,10 @@ const SKILLS_DIR = join(REPO, '.claude', 'skills');
  * Raised to 36,200 on 2026-12-14, at Jouni's request, for one line that holds in every session: a
  * request for a new capability starts on the node over MCP, never with a script in the repo (a
  * session began an icon maker from a local image script and had to be stopped).
+ * Raised to 37,500 on 2026-12-24, on Jouni's yes, for the table that gives every test run one moment and
+ * one reason, which holds in every session (finished work had waited a day behind repeated runs).
  */
-const CEILING_BYTES = 36_200;
+const CEILING_BYTES = 37_500;
 
 function trackedFiles(): string[] {
     return execFileSync('git', ['-C', REPO, 'ls-files'], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 })
