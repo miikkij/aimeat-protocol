@@ -121,7 +121,7 @@
         "aimeat/src/services/context/check.ts",
         "aimeat/src/services/memory-versions/history.ts"
       ],
-      "digest": "sha256:c4d0c964cbfd7a26bed4e0d9"
+      "digest": "sha256:085e994eb14ad983b309697d"
     },
     "node:aimeat-goal-recipes": {
       "reviewedOn": "2026-12-25",

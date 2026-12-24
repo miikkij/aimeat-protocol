@@ -208,7 +208,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:02d4c8bada14561cc607a670"
+      "digest": "sha256:5430fc6a728fa728379cc05c"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-25",

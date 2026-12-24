@@ -5120,9 +5120,15 @@
     },
     "src/services/team/handovers.ts": {
       "reads": {
-        "listAllMemory": 2
+        "listAllMemory": 1
       },
-      "why": "Reviewed 2026-12-24: readItem hands the item it finds to the caller through reader.show. The other read is the node's own, when a receiving team is deleted: the sender's item that names the ended handover is written back as an open matter of its own team, and nothing of it is shown to anyone."
+      "why": "Reviewed 2026-12-24, the node's own read, when a receiving team is deleted: the sender's item that names the ended handover is written back as an open matter of its own team, and nothing of it is shown to anyone. The item a caller asks for is read in matters-read.ts."
+    },
+    "src/services/team/matters-read.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24: matterById hands a matter to the caller only as `shown`, which passed the caller's reader.show. The other field, `stored`, tells an act that the record is there although it is withheld, so that the act is refused and does not write over it; it goes into no answer."
     },
     "src/services/team/proposals-store.ts": {
       "reads": {
