@@ -8,6 +8,8 @@
  * @usage Linked from public/spa.html in the component block, whose order keeps the order these
  *   rules had when they were one sheet.
  * @version-history
+ *   v1.4.1 — 2026-12-24 — In a narrow card the copy's words break onto two lines, so the chevron
+ *     and the copy are never cut off at the card's edge.
  *   v1.4.0 — 2026-09-24 — The head's and the menu's rules read the theme's shape values (a move).
  *   v1.3.0 — 2026-09-24 — The menu's rows moved to poster.css as the shared menu row.
  *   v1.2.0 — 2026-09-24 — More is the small icon button; only its place stays here.
@@ -26,10 +28,14 @@
   border-bottom: var(--shape-frame) solid var(--shape-rule-colour);
 }
 /* Copy stays the button; the chevron is a small sibling, never a chooser in front of it. */
-.poster-prompt-actions { display: flex; align-items: center; gap: 0.4rem; }
-.poster-prompt-actions > :first-child { flex: 1 1 auto; }
+.poster-prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+/* The copy takes the room the chevron leaves, and in a narrow card its words break onto two lines.
+   The basis is 0, so the chevron moves to the next line only when the copy's longest word needs the
+   whole line. Three classes, because a theme keeps every button on one line and unshrunk
+   (:root .poster-action in services/themes/selkea.ts), which cut the chevron off. */
+.poster-prompt .poster-prompt-actions > :first-child { flex: 1 1 0; white-space: normal; }
 /* More is the small icon button (poster.css .poster-icon--small, Jouni's decision "Icon button"). */
-.poster-prompt-more { flex: none; }
+.poster-prompt-more { flex: none; margin-left: auto; }
 .poster-prompt-menu {
   display: flex; flex-direction: column; align-items: stretch;
   border-bottom: var(--shape-frame) solid var(--shape-rule-colour);
