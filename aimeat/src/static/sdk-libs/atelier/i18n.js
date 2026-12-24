@@ -32,7 +32,7 @@
  *     longer replaces it. A plain use() that rewords a kit word warns once per word, and
  *     use(dict, { kit: true }) rewords on purpose without the warning. The kit's own lookup is `t`.
  *   v0.14.0 — 2026-10-11 — pacingAmount (en/fi/es): an amount in morsels where a price would stand,
- *     "pacing {amount}" / "tahdistus {amount}" / "{amount} de ritmo". A morsel paces use; it is not a price.
+ *     "pacing {amount}" / "kulutus {amount}" / "{amount} de ritmo". A morsel paces use; it is not a price.
  *   v0.13.1 — 2026-10-05 — The language comes from _core/lang.js, the one resolver (secaudit 2026-10, M7).
  *   v0.13.0 — 2026-10-05 — fillFirst and formIncomplete (en/fi/es): the line under a held button
  *     that names the fields still missing (form gate).
@@ -312,7 +312,7 @@ const BASE = {
     promptNoJson: 'Vastauksessa ei ole JSON-tietoa. Liitä koko vastaus.',
     working: 'Käsitellään…',
     done: 'Valmis',
-    morsels: '{n} murusta', morsel1: '1 murunen', pacingAmount: 'tahdistus {amount}',
+    morsels: '{n} murusta', morsel1: '1 murunen', pacingAmount: 'kulutus {amount}',
     yesterday: 'Eilen',
     earlier: 'Aiemmin',
     wd0: 'Su', wd1: 'Ma', wd2: 'Ti', wd3: 'Ke', wd4: 'To', wd5: 'Pe', wd6: 'La',
