@@ -39,6 +39,7 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-24 — DataProductCtx.fetched: a define and the run after it read a web address once.
  *   2026-12-23 — define refuses a schedule the clock would refuse before it stores anything, and the old
  *     schedule goes only after the new one is stored (security review portion 40, C4).
  *   2026-12-23 — `history`: a product that collects one runs once a day even with no clock of its own, its
@@ -101,6 +102,8 @@ export interface DataProductCtx {
     schedule?: string;
     /** run: the caller accepts that this version changes the shape its readers rely on (./shape.ts). */
     acceptShapeChange?: boolean;
+    /** Files of `url` sources fetched in this request, so a define and the run right after it read an address once. */
+    fetched?: BuildContext['fetched'];
 }
 
 export type DataProductAnswer<T> = { ok: true; data: T } | { ok: false; status: number; code: string; message: string; source?: string; details?: Record<string, unknown> };
@@ -294,6 +297,7 @@ function buildCtx(ctx: DataProductCtx): BuildContext {
         deps: ctx.deps, caller: ctx.caller, ...(ctx.app ? { app: ctx.app } : {}), ...(ctx.schedule ? { schedule: ctx.schedule } : {}),
         // A run nobody started accepts nothing, whatever the caller of this function set.
         ...(ctx.acceptShapeChange && !ctx.schedule ? { acceptShapeChange: true } : {}),
+        ...(ctx.fetched ? { fetched: ctx.fetched } : {}),
     };
 }
 

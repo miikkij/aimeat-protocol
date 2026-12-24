@@ -30,6 +30,7 @@
  *   const out = normaliseDefinition(name, body);
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-24 — The source kind `url`: a CSV, XLSX or JSON file on the open web (source-url.ts).
  *   2026-12-23 — `content` (what the rows are, their time column) and `history` (one state per day, kept
  *     12 months unless said otherwise; ./history.ts).
  *   2026-12-22 — `aggregate`: the summary tables a product publishes in place of its rows
@@ -53,7 +54,7 @@ import { isValidTimeZone } from '../display-prefs.js';
 
 export const DATAPRODUCT_SPEC = 'aimeat.dataproduct/1' as const;
 export const DATAPRODUCT_KEY_PREFIX = 'dataproducts.';
-export const SOURCE_KINDS = ['records', 'app', 'memory', 'extension', 'file', 'datapackage'] as const;
+export const SOURCE_KINDS = ['records', 'app', 'memory', 'extension', 'file', 'datapackage', 'url'] as const;
 export const COMBINE_MODES = ['tables', 'union', 'join'] as const;
 export const FILTER_OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'in'] as const;
 const FIELD_TYPES: readonly FieldType[] = ['string', 'integer', 'number', 'boolean', 'date', 'datetime', 'any'];
@@ -68,7 +69,7 @@ export const dataProductKey = (name: string): string => `${DATAPRODUCT_KEY_PREFI
 /** The schedule label a change run records as its producer schedule, and DCAT reads as irregular. */
 export const ON_CHANGE = 'on-change' as const;
 /** Source kinds whose change the node cannot see: a product with one cannot run on a change. */
-export const NO_CHANGE_SIGNAL_KINDS: readonly SourceKind[] = ['extension'];
+export const NO_CHANGE_SIGNAL_KINDS: readonly SourceKind[] = ['extension', 'url'];
 
 /** Does this definition run when a source changes? */
 export const runsOnChange = (def: Pick<DataProductDefinition, 'schedule'>): boolean => def.schedule?.on === 'change';
@@ -101,12 +102,14 @@ export interface SourceSpec {
     app?: string; key_prefix?: string;
     /** memory: the key, and the owner when it is another account's record. */
     key?: string; owner?: string;
-    /** memory, app, extension: the dotted path to the array of rows inside the value. */
+    /** memory, app, extension, url (a JSON file): the dotted path to the array of rows inside the value. */
     rows_at?: string;
     /** extension: the owner's extension, its action and the action's input. */
     ext?: string; action?: string; input?: Record<string, unknown>; instance_id?: string;
-    /** file: the sheet of an XLSX (its name; the first sheet when absent). */
+    /** file, url: the sheet of an XLSX (its name). Absent: the first sheet of a stored file, the largest one of a file on the web. */
     sheet?: string;
+    /** url: the address of a CSV, XLSX or JSON file on the open web, read again at each run (./source-url.ts). */
+    url?: string;
     /** datapackage: the package (owner defaults to the product's owner) and its resource. */
     name?: string; resource?: string;
     columns?: SourceColumns;
@@ -271,6 +274,11 @@ export class DataProductError extends Error {
 type Normalised = { ok: true; definition: Omit<DataProductDefinition, 'definedBy' | 'createdAt' | 'updatedAt' | 'lastRun' | 'sourceShapes'> }
     | { ok: false; code: string; message: string };
 
+function isWebAddress(v: string): boolean {
+    const u = URL.canParse(v) ? new URL(v) : null;
+    return !!u && v.length <= 2000 && (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password;
+}
+
 const SOURCE_ID_RE = /^[A-Za-z][A-Za-z0-9_]{0,15}$/;
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
@@ -297,12 +305,13 @@ export function normaliseDefinition(name: string, raw: Record<string, unknown>):
             return missing.length ? `A ${kind} source needs ${missing.join(' and ')} (source ${id}).` : null;
         };
         const missing = need({ records: ['organism_id', 'ws', 'space'], app: ['app', 'key_prefix'], memory: ['key'],
-            extension: ['ext', 'action'], file: ['key'], datapackage: ['name'] }[kind]);
+            extension: ['ext', 'action'], file: ['key'], datapackage: ['name'], url: ['url'] }[kind]);
         if (missing) return bad(missing);
+        if (kind === 'url' && !isWebAddress(str(s.url)!)) return bad(`sources[${i}].url must be the http or https address of a file, without a user name or a password in it.`);
         if (s.input !== undefined && (typeof s.input !== 'object' || s.input === null || Array.isArray(s.input))) return bad(`sources[${i}].input must be an object.`);
         if (s.columns !== undefined && !validSourceColumns(s.columns)) return bad(`sources[${i}].columns is a list of column names or a map of column name to a dotted path.`);
         const spec: SourceSpec = { id, kind };
-        for (const f of ['organism_id', 'ws', 'space', 'app', 'key_prefix', 'key', 'owner', 'rows_at', 'ext', 'action', 'instance_id', 'sheet', 'name', 'resource', 'resource_name'] as const) {
+        for (const f of ['organism_id', 'ws', 'space', 'app', 'key_prefix', 'key', 'owner', 'rows_at', 'ext', 'action', 'instance_id', 'sheet', 'url', 'name', 'resource', 'resource_name'] as const) {
             const v = str(s[f]);
             if (v !== undefined) (spec as unknown as Record<string, unknown>)[f] = v;
         }
@@ -365,7 +374,7 @@ export function normaliseDefinition(name: string, raw: Record<string, unknown>):
             if (blind) {
                 return {
                     ok: false, code: 'NO_CHANGE_SIGNAL',
-                    message: `Source ${blind.id} is an extension action. The node cannot see when an extension's answer changes, so this product cannot run when its source changes. Give it a schedule instead: { cron, timezone? }.`,
+                    message: `Source ${blind.id} is ${blind.kind === 'url' ? 'a file on the web. The node cannot see when it changes' : 'an extension action. The node cannot see when an extension\'s answer changes'}, so this product cannot run when its source changes. Give it a schedule instead: { cron, timezone? }.`,
                 };
             }
             schedule = { on: 'change' };

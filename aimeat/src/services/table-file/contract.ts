@@ -14,6 +14,7 @@
  * @structure TableFileLimits · tableFileLimits(config) · TableAsk · TableRead · PreviewRead · TableFileCode · TableFileError
  * @usage import { TableFileError, tableFileLimits } from './contract.js';
  * @version-history
+ *   2026-12-24 — The kind `json` and `rowsAt`: a table inside a JSON file (json-rows.ts).
  *   v1.0.0 — 2026-12-24 — Initial: one reader for every table file, 50 MB and 50 000 rows by default.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -40,7 +41,7 @@ export function tableFileLimits(config: Partial<Pick<AimeatConfig, 'tableFileMax
     return { maxBytes: mb * MB, maxRows, maxChars: 2 * mb * MB };
 }
 
-export type TableFileKind = 'xlsx' | 'csv';
+export type TableFileKind = 'xlsx' | 'csv' | 'json';
 
 export interface TableAsk {
     kind: TableFileKind;
@@ -49,6 +50,8 @@ export interface TableAsk {
     pick?: 'first' | 'largest';
     /** Where the headings are: the first row with data, or the first row as wide as the table ('auto'). */
     header?: 'first' | 'auto';
+    /** JSON: the dotted path to the list of rows. Absent: the longest list of objects near the top. */
+    rowsAt?: string;
 }
 
 /** One table, whole. */
@@ -93,10 +96,11 @@ export function tooManyRows(rows: number, maxRows: number): TableFileError {
         + 'Split the file, or ask the operator to raise quota.table_file_max_rows.', { rows, max_rows: maxRows });
 }
 
-export function fileTooLarge(bytes: number, maxBytes: number): TableFileError {
+/** `bytes` is null when the reading stopped at the limit, so the whole size is not known. */
+export function fileTooLarge(bytes: number | null, maxBytes: number): TableFileError {
     return new TableFileError('FILE_TOO_LARGE',
-        `The file is ${Math.ceil(bytes / MB)} MB, and this node reads a table file of at most ${Math.floor(maxBytes / MB)} MB. Nothing was read. `
-        + 'Split the file, or ask the operator to raise quota.table_file_max_mb.', { bytes, max_bytes: maxBytes });
+        `The file is ${bytes === null ? `larger than ${Math.floor(maxBytes / MB)}` : Math.ceil(bytes / MB)} MB, and this node reads a table file of at most ${Math.floor(maxBytes / MB)} MB. Nothing was read. `
+        + 'Split the file, or ask the operator to raise quota.table_file_max_mb.', { ...(bytes === null ? {} : { bytes }), max_bytes: maxBytes, max_mb: Math.floor(maxBytes / MB) });
 }
 
 export function tableTooLarge(maxChars: number): TableFileError {

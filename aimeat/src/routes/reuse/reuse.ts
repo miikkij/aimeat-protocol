@@ -19,6 +19,7 @@
  *   - POST   /v1/reuse/rule/ask   an agent asks for it (memory:read, memory:write)
  * @usage app.use(reuseRouter(config, storage))
  * @version-history
+ *   v1.1.0 — 2026-12-24 — POST /v1/reuse/imports.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { Router } from 'express';
@@ -30,15 +31,16 @@ import type { AimeatConfig } from '../../config.js';
 import { callerOf } from '../../middleware/caller.js';
 import { error, success } from '../../middleware/envelope.js';
 import {
-    ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema,
+    ReuseImportBodySchema, ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema,
 } from '../../models/reuse-schemas.js';
 import { validateBody } from '../../models/schemas.js';
 import { readUses, unknownUsesText } from '../../services/datapackage/reuse-terms.js';
 import type { ReuseResult } from '../../services/reuse/contract.js';
 import {
-    reuseFind, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUsers, reuseUses, reuseWant,
+    reuseFind, reuseImport, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUsers, reuseUses, reuseWant,
     type RuleInput,
 } from '../../services/reuse/service.js';
+import type { ImportInput } from '../../services/reuse/import.js';
 import type { ShareInput } from '../../services/reuse/share.js';
 import type { TakeInput } from '../../services/reuse/take.js';
 import type { Storage } from '../../storage/interface.js';
@@ -69,6 +71,12 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
         const { id, purpose, work, uses, name_visible, accept_price: price, accept_currency: currency } = req.body as TakeInput & { accept_price?: number; accept_currency?: string };
         const out = await reuseTake(deps, who(req), { id, purpose, work, uses, name_visible, stated: { price, currency } });
         render(req, res, out, out.ok && out.data.first ? 201 : 200, [{ description: 'Your receipts and credit lines', method: 'GET', url: '/v1/reuse/uses' }]);
+    });
+
+    router.post('/v1/reuse/imports', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:write', 'memory:write'), validateBody(ReuseImportBodySchema, config.nodeId), async (req, res) => {
+        const isApp = req.auth!.roles.includes('app');
+        const out = await reuseImport(deps, who(req), req.body as ImportInput, isApp ? { app: req.auth!.app, appGrant: req.auth!.app_grant } : {});
+        render(req, res, out, 201, [{ description: 'Your receipts and credit lines', method: 'GET', url: '/v1/reuse/uses' }]);
     });
 
     router.get('/v1/reuse/uses', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:read'), async (req, res) => {

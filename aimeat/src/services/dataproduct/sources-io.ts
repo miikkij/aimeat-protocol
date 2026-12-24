@@ -54,7 +54,7 @@ import { resolveFileRef } from '../file-refs.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { readTable } from '../table-file/read-bounded.js';
-import { TableFileError, tableFileLimits, type TableFileKind } from '../table-file/contract.js';
+import { TableFileError, tableFileLimits, type TableAsk } from '../table-file/contract.js';
 import { columnType, decimalPoint } from '../table-file/columns.js';
 import { openPackage, readAllRows } from '../datapackage/store.js';
 import { trustedPackageOf } from '../datapackage/audience-record.js';
@@ -176,11 +176,11 @@ export function typedFromStrings(rows: Array<Record<string, unknown>>, columns: 
     return { rows, types };
 }
 
-/** The table of a stored file, whole. A file that is none, or is past a limit, is refused with what it is. */
-async function tableOfFile(call: SourceCall, data: Buffer, kind: TableFileKind): Promise<Array<Record<string, unknown>>> {
+/** The table of a file, whole. A file that is none, or is past a limit, is refused with what it is. */
+export async function tableOfFile(call: SourceCall, data: Buffer, ask: TableAsk): Promise<Array<Record<string, unknown>>> {
     const { deps, spec } = call;
     try {
-        const table = await readTable(data, { kind, ...(kind === 'xlsx' && spec.sheet ? { sheet: spec.sheet } : {}) }, tableFileLimits(deps.config));
+        const table = await readTable(data, ask, tableFileLimits(deps.config));
         return table.rows.map(r => Object.fromEntries(table.columns.map((c, i) => [c, r[i] ?? null])));
     } catch (err) {
         if (!(err instanceof TableFileError)) {
@@ -188,7 +188,7 @@ async function tableOfFile(call: SourceCall, data: Buffer, kind: TableFileKind):
             throw sourceError(spec, 'NOT_ROWS', 'the file could not be read as a table.');
         }
         const none = err.code === 'NOT_A_TABLE' || err.code === 'NO_SUCH_SHEET';
-        throw sourceError(spec, none ? 'NOT_ROWS' : err.code, err.message, none ? 400 : 413);
+        throw sourceError(spec, none ? 'NOT_ROWS' : err.code, err.message, none ? 400 : 413, err.details);
     }
 }
 
@@ -217,7 +217,7 @@ export async function readFileSource(call: SourceCall, exporting: boolean): Prom
     const isXlsx = /spreadsheetml\.sheet/.test(file.mimeType) || /\.xlsx$/i.test(file.key);
     const isCsv = /csv/.test(file.mimeType) || /\.csv$/i.test(file.key);
     if (!isXlsx && !isCsv) throw sourceError(spec, 'INVALID_INPUT', `"${key}" is ${file.mimeType}; a file source reads a CSV or an XLSX file.`);
-    const raw = await tableOfFile(call, file.data, isXlsx ? 'xlsx' : 'csv');
+    const raw = await tableOfFile(call, file.data, isXlsx ? { kind: 'xlsx', ...(spec.sheet ? { sheet: spec.sheet } : {}) } : { kind: 'csv' });
     const shaped = shapeRows(raw, spec.columns);
     const table = tableOf(spec.id, shaped);
     const typed = typedFromStrings(table.rows, table.columns);

@@ -21,7 +21,11 @@
  *   R9 The defects the change prover found: a price set after the listing asks the permission; one charge
  *      bought by two agents at once counts once; an ended contract is bought again with a budget; a name that
  *      holds something the agent may not read is not replaced; shares at the same moment keep all works and files.
+ *   R10 Material goes into a project: a package becomes a document of the workspace with its source and
+ *      licence, over REST and MCP; a table at an address on the web becomes a data product, whole; a page, a
+ *      workspace of somebody else and a package its members may not read are refused and leave nothing.
  * @version-history
+ *   v1.2.0 — 2026-12-24 — R10.
  *   v1.1.0 — 2026-12-24 — R9.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -29,6 +33,8 @@
 
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
@@ -455,6 +461,84 @@ await test('R9 shares sent at the same moment keep every work, and every file op
         assert(await opened(bob, many) === 'A,B,C,D', `round ${i}: a work of a first share is gone`);
         assert((await share(bob.token, { name: many, works: [{ title: 'Later', text: 'l' }] })).status < 300, 'a later share');
     }
+});
+
+console.log('\nR10 into a project');
+
+let org = '', ws = '';
+let project: McpSession;
+const mcpOf = async (who: Person) => openSession(BASE, (await makeAgent(BASE, who, ['memory:read', 'memory:write', 'storage:read', 'storage:write', 'organism:read', 'organism:write'])).token);
+/** The material documents of the workspace, by id. */
+const materialsIn = async (): Promise<string> => {
+    const index = await callTool(project, 'aimeat_workspace_read', { organism_id: org, ws, space: 'Materials' });
+    assert(!index.isError, `the workspace's index: ${index.text.slice(0, 400)}`);
+    return [...new Set([...index.text.matchAll(/"id":\s*"([^"]+)"/g)].map(m => m[1]!))].filter(id => id !== org).sort().join();
+};
+
+await test('R10 a package found by the search becomes a document of the workspace, with its source, over REST and MCP', async () => {
+    const o = await call('/v1/organisms', { token: bob.token, body: { name: `Letter ${stamp}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' } });
+    assert(o.status === 201, `organism: ${show(o)}`);
+    org = o.body.data.organism.id;
+    const session = project = await mcpOf(bob);
+    const made = await callTool(session, 'aimeat_workspace_create', { organism_id: org, name: 'Letter', manifest: { objectTypes: [{ name: 'note', schemaRef: 'schema:note@1', namespace: 'shared.notes', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'document' }] } });
+    assert(!made.isError, `workspace: ${made.text.slice(0, 400)}`);
+    ws = made.data.ws ?? made.data.workspace?.id ?? made.data.id;
+    const weather = `pkg:${alice.name}/${WEATHER}`;
+    const rest = await call('/v1/reuse/imports', { token: bob.token, body: { id: weather, organism_id: org, ws, purpose: 'The weather column', work: 'Letter 53', uses: ['publish'] } });
+    assert(rest.status === 201 && rest.body.data.package === weather && rest.body.data.rows === 1, `import: ${show(rest)}`);
+    assert(rest.body.data.document?.published === true, `the document: ${show(rest)}`);
+    const mcp = await callTool(session, 'aimeat_reuse', { action: 'import', id: `pkg:${dave.name}/${NC}`, organism_id: org, ws, purpose: 'The price table', work: 'Letter 53', uses: ['publish'] });
+    assert(!mcp.isError && mcp.data.document?.published === true, `import over MCP: ${mcp.text.slice(0, 500)}`);
+    const rows = await callTool(session, 'aimeat_datapackage_export', mcp.data.read.input);
+    assert(!rows.isError && rows.text.includes('Turku'), `the read it names works: ${rows.text.slice(0, 300)}`);
+    const inside = await callTool(session, 'aimeat_workspace_read', { organism_id: org, ws, ids: [rest.body.data.document.id] });
+    // R7 changed the licence of the weather, and the document states the one of today.
+    assert(!inside.isError && ['CC-BY-NC-4.0', weather, alice.name].every(x => inside.text.includes(x)), `the document says its source: ${inside.text.slice(0, 600)}`);
+    const used = await call(`/v1/reuse/uses?work=${encodeURIComponent('Letter 53')}`, { token: bob.token });
+    assert(used.body.data.total === 2 && used.body.data.credits.length === 2, `the source list: ${show(used)}`);
+});
+
+await test('R10 another account, a package the members may not read, and something on sale are refused and leave nothing', async () => {
+    const before = await materialsIn();
+    assert(before.split(',').length === 2, `two documents stand: ${before}`);
+    const body = { id: `pkg:${alice.name}/${WEATHER}`, organism_id: org, ws, purpose: 'x' };
+    const carolTry = await call('/v1/reuse/imports', { token: carol.token, body });
+    assert(carolTry.status === 403, `carol: ${show(carolTry)}`);
+    assert((await call('/v1/reuse/uses', { token: carol.token })).body.data.total === 0, 'the refusal left a receipt');
+    const own = `mine-${stamp}`;
+    assert((await publish(bob, own, 'Only mine', 'CC0-1.0', 'private')).status === 201, 'own');
+    const narrow = await call('/v1/reuse/imports', { token: bob.token, body: { ...body, id: `pkg:${bob.name}/${own}` } });
+    assert(narrow.status === 409 && codeOf(narrow) === 'NOT_OPEN_TO_PROJECT', `narrow: ${show(narrow)}`);
+    const weak = await call('/v1/reuse/imports', { token: reader.token, body });
+    assert(weak.status === 403, `an agent without the word: ${show(weak)}`);
+    assert(await materialsIn() === before, 'a refusal changed the workspace');
+});
+
+await test('R10 a table at an address on the web becomes a data product, whole; a page and a dead address do not', async () => {
+    const csv = `city;price\n${Array.from({ length: 5000 }, (_, i) => `City ${i};${i},5`).join('\n')}\n`;
+    const server = http.createServer((req, res) => {
+        if (req.url === '/prices.csv') { res.setHeader('Content-Type', 'text/plain'); res.end(csv); return; }
+        if (req.url === '/page') { res.end('<!doctype html><p>Prices</p>'); return; }
+        res.statusCode = 404; res.end();
+    });
+    await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready));
+    try {
+        const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        const product = (name: string, url: string) => call(`/v1/dataproducts/${name}`, { token: bob.token, method: 'PUT', body: { sources: [{ kind: 'url', url }] } });
+        const name = `webprices${stamp}`;
+        assert((await product(name, `${at}/prices.csv`)).status === 201, 'define');
+        const run = await call(`/v1/dataproducts/${name}/run`, { token: bob.token, body: {} });
+        assert(run.status === 201 && run.body.data.rows === 5000, `run: ${show(run)}`);
+        const last = await call(`/v1/datapackages/${bob.name}/${name}/rows/rows?limit=1&offset=4999`, { token: bob.token });
+        assert(last.body.data?.total === 5000 && last.body.data.rows[0].price === 4999.5, `last row: ${show(last)}`);
+        for (const [path, code] of [['/page', 'NOT_ROWS'], ['/gone.csv', 'SOURCE_UNREACHABLE']] as const) {
+            const no = await product(`bad${stamp}`, at + path);
+            const answer = no.status < 300 ? await call(`/v1/dataproducts/bad${stamp}/run`, { token: bob.token, body: {} }) : no;
+            assert(answer.status >= 400 && codeOf(answer) === code, `${path}: ${show(answer)}`);
+        }
+        const kept = await call(`/v1/datapackages/${bob.name}/bad${stamp}`, { token: bob.token });
+        assert(kept.status === 404, `nothing was published: ${show(kept)}`);
+    } finally { server.close(); }
 });
 
 finish();

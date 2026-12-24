@@ -14,6 +14,7 @@
  * @structure reuseFind · reuseTake · reuseUses · reuseUsers · reuseWant · reuseShare · reuseRuleRead · reuseRuleAsk · reuseRuleSet · reuseRuleClear
  * @usage const out = await reuseFind({ storage, config }, callerOf(req, config.nodeId, storage), { q: 'weather forecast, sääennuste' });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — importMaterial (import.ts).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../../auth/anonymous-principal.js';
@@ -28,6 +29,7 @@ import { parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseResult } f
 import { findMaterial, type FindAnswer, type FindInput } from './find.js';
 import { listReceipts, usesOfMine, type MaterialUsesView } from './receipts.js';
 import { askRule, clearRule, readRule, ruleView, RULE_PAGE, setRule } from './rule.js';
+import { importMaterial, type Imported, type ImportInput, type ImportOptions } from './import.js';
 import { shareWorks, type Shared, type ShareInput } from './share.js';
 import { takeMaterial, type Taken, type TakeInput } from './take.js';
 import './notices.js';
@@ -52,6 +54,15 @@ export async function reuseTake(deps: ReuseDeps, caller: CallerContext, input: T
     const no = refusal(caller, 'take');
     if (no) return no;
     const out = await takeMaterial(deps, caller, input);
+    if (out.ok) emitChange('memory');
+    return out;
+}
+
+/** Take one item into use and bring it into a workspace: the table, its source and its licence. */
+export async function reuseImport(deps: ReuseDeps, caller: CallerContext, input: ImportInput, opts: ImportOptions = {}): Promise<ReuseResult<Imported>> {
+    const no = refusal(caller, 'import');
+    if (no) return no;
+    const out = await importMaterial(deps, caller, input, opts);
     if (out.ok) emitChange('memory');
     return out;
 }

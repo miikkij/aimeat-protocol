@@ -5,21 +5,23 @@
  * @description The Discover page's fourth scope, Material: the same search field asks this AIMEAT, the
  *   other AIMEATs where the person has an account and the open data catalogues, and each result says in
  *   words what its licence allows. A press takes one into use and shows how to read it and the line that
- *   credits its maker. A search with no result can become a request. Below: what the person has used,
+ *   credits its maker; a table is brought into a workspace with its source and licence (reuse-import.js). A search with no result can become a request. Below: what the person has used,
  *   who uses their own material, and what their agents may buy (reuse-mine.js).
  *
  *   The address says where the page opens: ?tab=discover&reuse=find&q=…, &reuse=uses, &reuse=rule.
- * @structure ReuseView(ctx) · ResultRow · TakePanel · TakenPanel · termsWords
+ * @structure ReuseView(ctx) · ResultRow · TakePanel · DonePanel · TakenPanel · termsWords
  * @usage html`<${ReuseView} ctx=${ctx} />`  // discover-tab.js, while the scope is material
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
+ *   v1.1.0 — 2026-12-24 — An item that is a table is brought into a workspace.
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, getLocale } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
+import { num } from '/js/format.js';
 import { fmtMoney } from '/js/utils.js';
 import * as reuse from '/js/services/reuse.js';
 import { SettingsPage } from '/components/SettingsPage.js';
@@ -36,6 +38,7 @@ import { Note } from '/components/Note.js';
 import { Facts } from '/components/Facts.js';
 import { Hint } from '/components/Hint.js';
 import { deskScopes, crumb, rel } from './frame.js';
+import { ImportedPanel, ProjectPick, usePlaces } from './reuse-import.js';
 import { SecRule, SecUsers, SecUses, licenceWords, makerWords, placeWords } from './reuse-mine.js';
 
 export const m = (key, vars) => t('discover.material.' + key, vars);
@@ -47,7 +50,8 @@ export const USES = ['modify', 'publish', 'commercial', 'resell', 'ai_training']
 /** A refusal in the page's language, else the node's own words. */
 export function errWords(err) {
   const key = `discover.material.err.${err?.code}`;
-  const words = err?.code ? t(key) : key;
+  const facts = err?.response?.error?.details || {};
+  const words = err?.code ? t(key, { rows: num(facts.rows), max: num(facts.max_rows ?? facts.max_mb) }) : key;
   return words !== key ? words : err?.message || m('err.other');
 }
 
@@ -64,6 +68,8 @@ export function termsWords(terms) {
 }
 
 const priceWords = (p) => (p ? m('priceOf', { price: fmtMoney(p.amount, p.currency) }) : m('free'));
+/** An open data catalogue is told nothing about a use, so its maker sees neither the purpose nor a name. */
+const makerIsTold = (item) => /^(pkg|offer):/.test(item.id);
 const web = (v) => (/^https?:\/\//.test(v || '') ? v : undefined);
 
 function TakenPanel({ taken }) {
@@ -79,42 +85,69 @@ function TakenPanel({ taken }) {
     ${read.tool ? html`<${Hint}>${m('askAi', { title: taken.receipt?.material?.title || '' })}<//>` : null}`;
 }
 
-function TakePanel({ item, uses, onTaken }) {
+function TakePanel({ item, uses, onTaken, onImported, places, project, onProject }) {
   const [form, setForm] = useState({ purpose: '', work: '', name_visible: false });
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');            // 'take' or 'import' while it runs
   const [error, setError] = useState('');
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const said = { id: item.id, purpose: form.purpose.trim(), uses, name_visible: form.name_visible, ...(form.work.trim() ? { work: form.work.trim() } : {}) };
   const take = async () => {
-    setBusy(true); setError('');
+    setBusy('take'); setError('');
     try {
       onTaken(await reuse.takeMaterial({
-        id: item.id, purpose: form.purpose.trim(), uses, name_visible: form.name_visible,
-        ...(form.work.trim() ? { work: form.work.trim() } : {}),
+        ...said,
         ...(item.price ? { accept_price: item.price.amount, accept_currency: item.price.currency } : {}),
       }));
     } catch (err) { setError(errWords(err)); }
-    setBusy(false);
+    setBusy('');
   };
+  const bring = async () => {
+    setBusy('import'); setError('');
+    const ask = { ...said, ...project, language: getLocale() };
+    try { onImported({ ...await reuse.importMaterial(ask), organism_id: project.organism_id, ws: project.ws, ask }); }
+    catch (err) { setError(errWords(err)); }
+    setBusy('');
+  };
+  const named = !!form.purpose.trim();
   return html`
     <${Fields} cols=${2}>
-      <${TextField} label=${m('purpose')} value=${form.purpose} maxLength=${500} placeholder=${m('purposeEx')} hint=${m('purposeHint')} onInput=${(v) => set({ purpose: v })} />
+      <${TextField} label=${m('purpose')} value=${form.purpose} maxLength=${500} placeholder=${m('purposeEx')} hint=${m(makerIsTold(item) ? 'purposeHint' : 'purposeHintOwn')} onInput=${(v) => set({ purpose: v })} />
       <${TextField} label=${m('work')} value=${form.work} maxLength=${300} placeholder=${m('workEx')} hint=${m('workHint')} onInput=${(v) => set({ work: v })} />
     <//>
+    ${item.importable ? html`<${ProjectPick} places=${places} project=${project} onChange=${onProject} />` : null}
     ${item.price
       ? html`<${Note} kind="hint">${m('buyNote', { price: fmtMoney(item.price.amount, item.price.currency) })}<//>`
-      : html`<${Check} checked=${form.name_visible} onChange=${(v) => set({ name_visible: v })}>${m('nameVisible', { maker: item.maker })}<//>`}
+      : makerIsTold(item) && html`<${Check} checked=${form.name_visible} onChange=${(v) => set({ name_visible: v })}>${m('nameVisible', { maker: item.maker })}<//>`}
+    ${busy === 'import' ? html`<${Note} kind="loading">${m('importing')}<//>` : null}
     ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
     <${FormActions}>
-      <${Loud} control disabled=${busy || !form.purpose.trim()} onClick=${take}>${item.price ? m('buy', { price: fmtMoney(item.price.amount, item.price.currency) }) : m('take')}<//>
+      ${item.importable ? html`
+        <${Loud} control disabled=${!!busy || !named || !project.ws} onClick=${bring}>${m('import')}<//>
+        <${Action} small disabled=${!!busy || !named} onClick=${take}>${m('takeOnly')}<//>`
+        : html`<${Loud} control disabled=${!!busy || !named} onClick=${take}>${item.price ? m('buy', { price: fmtMoney(item.price.amount, item.price.currency) }) : m('take')}<//>`}
     <//>`;
 }
 
-function ResultRow({ item, uses, open, onToggle, taken, onTaken }) {
+/** What a take or an import answered; another table of the same dataset is brought with the same words. */
+function DonePanel({ taken, onTaken }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!taken.ask) return html`<${TakenPanel} taken=${taken} />`;
+  const again = async (file) => {
+    setBusy(true); setError('');
+    try { onTaken({ ...taken, ...await reuse.importMaterial({ ...taken.ask, file }) }); }
+    catch (err) { setError(errWords(err)); }
+    setBusy(false);
+  };
+  return html`<${ImportedPanel} done=${taken} busy=${busy} error=${error} onAgain=${again} />`;
+}
+
+function ResultRow({ item, uses, open, onToggle, taken, onTaken, ...pick }) {
   const facts = [licenceWords(item), makerWords(item.maker, item.where), item.updated ? rel(item.updated) : ''].filter(Boolean).join(' · ');
   return html`
-    <${Row} open=${open} panel=${taken ? html`<${TakenPanel} taken=${taken} />` : html`<${TakePanel} item=${item} uses=${uses} onTaken=${onTaken} />`}>
+    <${Row} open=${open} panel=${taken ? html`<${DonePanel} taken=${taken} onTaken=${onTaken} />` : html`<${TakePanel} item=${item} uses=${uses} onTaken=${onTaken} onImported=${onTaken} ...${pick} />`}>
       <${Name} clip=${2} meta=${facts} desc=${cutWords(item.description)}>${item.title}<//>
-      <${Desc} sub=${termsWords(item.terms)}><b>${priceWords(item.price)}</b><//>
+      <${Desc} sub=${termsWords(item.terms)}><b>${priceWords(item.price)}</b>${item.importable ? ` ${m('importable')}` : ''}<//>
       <${Doors}>
         ${web(item.address) ? html`<${Action} small row soft href=${web(item.address)} newTab>${m('look')}<//>` : null}
         ${item.own ? null : html`<${Action} small row expanded=${open} onClick=${onToggle}>${taken ? m('inUse') : m('use')}<//>`}
@@ -146,7 +179,9 @@ export function ReuseView({ ctx }) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState('');
   const [all, setAll] = useState(false);
-  const [taken, setTaken] = useState({});           // item id → what the take answered
+  const [taken, setTaken] = useState({});           // item id → what the take or the import answered
+  const [project, setProject] = useState({ organism_id: '', ws: '' });   // stays for the next item
+  const orgs = usePlaces();
   const [mine, setMine] = useState({ uses: null, users: null, rule: null });
 
   const loadMine = useCallback(() => {
@@ -209,6 +244,7 @@ export function ReuseView({ ctx }) {
             : html`
               <${List} cols="name-desc-doors" empty=${m('none')}>
                 ${shown.map((i) => html`<${ResultRow} key=${i.id} item=${i} uses=${uses} open=${open === i.id} taken=${taken[i.id]}
+                  places=${orgs} project=${project} onProject=${setProject}
                   onToggle=${() => setOpen(open === i.id ? '' : i.id)} onTaken=${(d) => { setTaken((prev) => ({ ...prev, [i.id]: d })); loadMine(); }} />`)}
               <//>
               ${items.length > ROWS_SHOWN ? html`<${More} onMore=${() => setAll((v) => !v)} label=${all ? t('discover.cover.showFewer') : t('discover.cover.showMore', { n: items.length - ROWS_SHOWN })} />` : null}

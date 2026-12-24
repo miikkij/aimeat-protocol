@@ -21,6 +21,7 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const { outcome } = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-24 — A `url` source is read by source-url.ts, once for one request.
  *   2026-12-23 — A product with a history (./history.ts): the build marks today's rows with their day and
  *     adds the earlier days of the version before, and the publish names that version, so no day another
  *     run added is lost. The version says what its rows are (`content`).
@@ -76,6 +77,7 @@ import { zoneOf } from './history-clock.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
 import { readRecordsSource, readAppSource, readMemorySource } from './sources-memory.js';
 import { readExtensionSource, readFileSource, readDatapackageSource } from './sources-io.js';
+import { readUrlSource, type FetchedFile } from './source-url.js';
 
 export interface BuildContext {
     deps: SourceDeps;
@@ -88,6 +90,8 @@ export interface BuildContext {
     acceptShapeChange?: boolean;
     /** The definition is being made now by the owner or an agent of theirs: its history.confirm_personal counts. */
     mayConfirm?: boolean;
+    /** Files this request has fetched from the web already (./source-url.ts). */
+    fetched?: Map<string, FetchedFile>;
 }
 
 /** One source, read by its kind. */
@@ -99,6 +103,7 @@ async function resolveSource(call: SourceCall, exporting: boolean): Promise<Reso
         case 'extension': return readExtensionSource(call);
         case 'file': return readFileSource(call, exporting);
         case 'datapackage': return readDatapackageSource(call);
+        case 'url': return readUrlSource(call);
     }
 }
 
@@ -147,7 +152,7 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
     const lost: Array<{ source: string; column: string }> = [];
     const shapes: Record<string, SourceShape> = {};
     for (const spec of def.sources) {
-        const read = await resolveSource({ deps: ctx.deps, caller: ctx.caller, spec, productName: def.name, savedAt: def.updatedAt }, exporting);
+        const read = await resolveSource({ deps: ctx.deps, caller: ctx.caller, spec, productName: def.name, savedAt: def.updatedAt, ...(ctx.fetched ? { fetched: ctx.fetched } : {}) }, exporting);
         const settled = settleSource(read, spec, def.sourceShapes?.[spec.id], c => usesColumn(def, spec.id, c), !ctx.acceptShapeChange);
         sources.push(settled.source);
         shapes[spec.id] = settled.shape;

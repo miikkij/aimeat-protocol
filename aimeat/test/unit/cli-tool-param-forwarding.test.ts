@@ -400,7 +400,7 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
  * first; that is the move that would have hidden every defect this file exists to catch.
  */
 const UNREACHABLE: Record<string, Record<string, string>> = {
-    aimeat_reuse: Object.fromEntries(['q', 'uses', 'free', 'where', 'limit', 'id', 'purpose', 'work', 'name_visible', 'accept_price', 'accept_currency', 'material', 'max_month', 'currency', 'why']
+    aimeat_reuse: Object.fromEntries(['q', 'uses', 'free', 'where', 'limit', 'id', 'purpose', 'work', 'name_visible', 'accept_price', 'accept_currency', 'material', 'max_month', 'currency', 'organism_id', 'ws', 'file', 'sheet', 'space', 'language', 'why']
         .map(p => [p, "Conditional, not dropped: it rides on another action than 'share', where the probe holds `action`. Every action is measured with every parameter in test/unit/reuse-dispatch.test.ts."])),
     aimeat_commerce_beneficiary_paid_outside: {
         provider: "Conditional, not dropped: it rides only with contest=true, in the body of POST /v1/commerce/beneficiary/paid-outside/contest. Measured below, in 'one tool from each group that joined the CLI dispatch'.",

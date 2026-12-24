@@ -12,7 +12,7 @@
  *     agent's clearance, classifications and their exceptions (security review, items 50.5c, 50.5d, 50.5e).
  *   2026-12-24 — The paragraph about goals moved to agent-goals.ts, words unchanged (the file had reached the line limit).
  *   2026-12-24 — The account of a home computer that acts here: read and ended with aimeat_own_node.
- *   2026-12-24 — ADDITIVE: aimeat_reuse, material others offer: found by its terms, taken into use with a receipt.
+ *   2026-12-24 — ADDITIVE: aimeat_reuse, material others offer: found by its terms, taken into use with a receipt, imported into a workspace.
  *   2026-12-24 — Their home computers, listed and removed with aimeat_own_node.
  *   2026-12-24 — aimeat_company_update: signatories_show and signatories_hide.
  *   2026-12-24 — A suspicion marked while no compliance officer handles it: KYC_NO_OFFICER and without_officer.
@@ -791,7 +791,9 @@ a report), find it with \`aimeat_reuse\` \`find\`: say in \`uses\` what will be 
 commercial, modify, resell, ai_training), and only material whose terms allow that comes back, from
 here, the person's other AIMEATs and the open data catalogues. \`take\` each one with the purpose and
 the name of the work: it answers how to read it and its credit line, and \`uses\` with that work is the
-source list to put at the end. Nothing found: \`want\` asks for it in public under the person's name, so
+source list to put at the end. When the work lives in a workspace, use \`import\` instead of \`take\` for an
+item marked \`importable\`: the node fetches the file, keeps the whole table for the members and files a
+document with its source, licence and credit line in the workspace. Nothing found: \`want\` asks for it in public under the person's name, so
 tell them first. When the server offers packages to data spaces (the Eclipse Dataspace
 Protocol), a partner's connector asks for a package and the request waits for the person:
 \`aimeat_dataspace\` action \`list\` with \`waiting\` true, then \`approve\` or \`decline\` on the person's word.

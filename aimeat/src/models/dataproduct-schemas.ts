@@ -11,6 +11,7 @@
  *   DataProductBodySchema · DataProductRunBodySchema
  * @usage router.put('/v1/dataproducts/:name', ..., validateBody(DataProductBodySchema, config.nodeId), handler)
  * @version-history
+ *   2026-12-24 — The source kind `url`: a table file at a public address.
  *   2026-12-23 — `content` and `history`.
  *   2026-12-22 — `aggregate` (DataProductAggregateSchema): summary tables in place of the rows.
  *   2026-12-22 — The run body takes `accept_shape_change`.
@@ -28,12 +29,12 @@ const key = z.string().max(INPUT_LIMITS.key);
 
 export const DataProductSourceSchema = z.object({
     id: z.string().max(16).optional(),
-    kind: z.enum(['records', 'app', 'memory', 'extension', 'file', 'datapackage']),
+    kind: z.enum(['records', 'app', 'memory', 'extension', 'file', 'datapackage', 'url']),
     organism_id: id.optional(), ws: id.optional(), space: name.optional(),
     app: name.optional(), key_prefix: key.optional(),
     key: key.optional(), owner: id.optional(), rows_at: key.optional(),
     ext: name.optional(), action: name.optional(), input: z.record(z.string(), z.unknown()).optional(), instance_id: id.optional(),
-    sheet: name.optional(), name: name.optional(), resource: name.optional(), resource_name: name.optional(),
+    sheet: name.optional(), url: z.string().max(2000).optional(), name: name.optional(), resource: name.optional(), resource_name: name.optional(),
     columns: z.union([z.array(name), z.record(z.string(), key)]).optional(),
 });
 

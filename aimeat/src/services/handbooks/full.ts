@@ -157,7 +157,8 @@ named shares and outside parties, each with its last read) and \`aimeat_party\` 
 
 **When the person's work needs material from others** (weather, prices, pictures, sounds), use
 \`aimeat_reuse\`: \`find\` with what they need in their words and in English and with the \`uses\` the work
-needs, \`take\` with the purpose and the name of the work, and \`uses\` for the source list. Material that
+needs, \`take\` with the purpose and the name of the work, and \`uses\` for the source list. \`import\` brings an item marked \`importable\` into a workspace as a
+whole table with its source and licence. Material that
 costs money needs the monthly limit the person set; without one, \`rule\` asks for it and answers the
 page where they decide.
 

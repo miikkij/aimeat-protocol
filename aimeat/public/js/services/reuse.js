@@ -6,12 +6,13 @@
  *   account's receipts, who uses its own material, a request for what is missing, and the permission of
  *   its agents. Each one is one REST call to the endpoint the MCP tool aimeat_reuse uses too. Errors
  *   throw with the node's code and message (js/api.js).
- * @structure findMaterial · takeMaterial · myUses · myUsers · wantMaterial · getRule · setRule · clearRule
+ * @structure findMaterial · takeMaterial · importMaterial · myPlaces · myUses · myUsers · wantMaterial · getRule · setRule · clearRule
  * @usage import * as reuse from '/js/services/reuse.js';
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
+import { swallowed } from '/js/swallowed.js';
 
 const data = (r) => r?.data ?? null;
 
@@ -24,6 +25,15 @@ export async function findMaterial({ q, uses = [], free = false, limit = 30 }) {
 }
 /** `{ receipt, credit, read }`; with a price, `accept_price` and `accept_currency` are what the person read. */
 export async function takeMaterial(body) { return data(await apiPost('/v1/reuse/uses', body)); }
+/** `{ package, rows, columns, document, file, other_files, credit, receipt }`: the item is in the workspace. */
+export async function importMaterial(body) { return data(await apiPost('/v1/reuse/imports', body)); }
+/** The person's shared places as `{ value, label }`, for the choice of a project; empty when they cannot be read. */
+export async function myPlaces() {
+  try {
+    const d = data(await apiGet('/v1/organisms/tab')) || {};
+    return (d.mine || []).map((o) => ({ value: o.id, label: o.name || o.id }));
+  } catch (err) { swallowed('reuse: places', err); return []; }
+}
 /** `{ uses, total, credits }`. */
 export async function myUses() { return data(await apiGet('/v1/reuse/uses?limit=200')); }
 /** `{ materials }`: each of the account's materials somebody used. */

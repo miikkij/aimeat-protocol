@@ -8,6 +8,7 @@
  * @structure registerReuseTool(mcp, config, storage, caller)
  * @usage registerReuseTool(mcp, config, storage, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The action `import`.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -16,7 +17,7 @@ import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
 import type { ReuseResult } from '../services/reuse/contract.js';
 import {
-    reuseFind, reuseRuleAsk, reuseRuleRead, reuseShare, reuseTake, reuseUsers, reuseUses, reuseWant,
+    reuseFind, reuseImport, reuseRuleAsk, reuseRuleRead, reuseShare, reuseTake, reuseUsers, reuseUses, reuseWant,
 } from '../services/reuse/service.js';
 import { REUSE_ACTIONS } from '../tool-catalog/definitions/reuse.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -49,6 +50,10 @@ export function registerReuseTool(mcp: McpServer, config: AimeatConfig, storage:
             case 'find': return answer(await reuseFind(deps, who, { q: a.q, uses: a.uses, free: a.free, where: a.where, limit: a.limit }));
             case 'take': return answer(await reuseTake(deps, who, {
                 id: a.id!, purpose: a.purpose!, work: a.work, uses: a.uses, name_visible: a.name_visible, stated: { price: a.accept_price, currency: a.accept_currency },
+            }));
+            case 'import': return answer(await reuseImport(deps, who, {
+                id: a.id!, organism_id: a.organism_id!, ws: a.ws!, purpose: a.purpose!, work: a.work, uses: a.uses, file: a.file, sheet: a.sheet,
+                space: a.space, language: a.language as 'en' | 'fi' | 'es' | undefined, name_visible: a.name_visible,
             }));
             case 'uses': return answer(await reuseUses(deps, who, { work: a.work, limit: a.limit }));
             case 'users': return answer(await reuseUsers(deps, who, { material: a.material, limit: a.limit }));

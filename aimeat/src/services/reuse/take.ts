@@ -19,7 +19,7 @@
  *   MATERIAL ON ANOTHER NODE is taken there by the person's member account, so its maker's node counts the
  *   use, and the receipt is written here as well. Something on sale there is accepted there first
  *   (aimeat_exchange_accept with `node`): this node's permission for money covers this node.
- * @structure TakeInput · Taken · takeMaterial(deps, caller, input)
+ * @structure TakeInput · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
  * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -74,7 +74,7 @@ interface Source {
 const notFound = (id: string) => refuse(404, 'NOT_FOUND', `There is no material "${id}" that you can open. Search again: it may be withdrawn, or no longer shared with you.`);
 
 /** The uses that are asked and not given, as one refusal. */
-function termsRefusal(terms: ReuseTerms, uses: readonly ReuseUse[]): ReuseResult<never> | null {
+export function termsRefusal(terms: ReuseTerms, uses: readonly ReuseUse[]): ReuseResult<never> | null {
     const missing = usesNotGiven(terms, uses);
     if (!missing.length) return null;
     const no = missing.filter(m => m.answer === 'no').map(m => m.use);

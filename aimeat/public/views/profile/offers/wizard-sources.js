@@ -12,6 +12,7 @@
  * @structure stepSources · sourceSpec · sourcesReady · KINDS
  * @usage const body = stepSources(s);
  * @version-history
+ *   2026-12-24 — The source kind `url`.
  *   v1.0.0 — 2026-11-01 — Initial (WP9a, plan doc-mvwxcas3dom3 D9.1, D9.9).
  */
 import { h } from 'preact';
@@ -32,11 +33,11 @@ import { Action } from '/components/Action.js';
 import { Section } from '/components/Section.js';
 import { d } from './data-model.js';
 
-/** The six kinds, in the canvas's order (agent or workflow results live in a memory key). */
-export const KINDS = ['records', 'app', 'memory', 'extension', 'file', 'datapackage'];
+/** The kinds, in the canvas's order (agent or workflow results live in a memory key). */
+export const KINDS = ['records', 'app', 'memory', 'extension', 'file', 'datapackage', 'url'];
 /** The fields each kind needs (services/dataproduct/definition.ts normaliseDefinition). */
-const NEEDS = { records: ['organism_id', 'ws', 'space'], app: ['app', 'key_prefix'], memory: ['key'], extension: ['ext', 'action'], file: ['key'], datapackage: ['name'] };
-const FIELDS = { records: ['organism_id', 'ws', 'space'], app: ['app', 'key_prefix', 'rows_at'], memory: ['key', 'rows_at'], extension: ['ext', 'action', 'input', 'rows_at'], file: ['key', 'sheet'], datapackage: ['name', 'resource'] };
+const NEEDS = { records: ['organism_id', 'ws', 'space'], app: ['app', 'key_prefix'], memory: ['key'], extension: ['ext', 'action'], file: ['key'], datapackage: ['name'], url: ['url'] };
+const FIELDS = { records: ['organism_id', 'ws', 'space'], app: ['app', 'key_prefix', 'rows_at'], memory: ['key', 'rows_at'], extension: ['ext', 'action', 'input', 'rows_at'], file: ['key', 'sheet'], datapackage: ['name', 'resource'], url: ['url', 'sheet'] };
 
 /** An extension action's input: a JSON object as typed, or plain words as its query (the field's hint). */
 function inputOf(words) {
@@ -105,6 +106,9 @@ function SourceFields({ src, set, choices }) {
       <${TextField} label=${d('src.rowsAt')} hint=${d('src.rowsAtHint')} code value=${src.rows_at || ''} onInput=${(v) => set({ rows_at: v })} /><//>`;
     case 'file': return html`<${Fields} cols=${2}>
       ${pickOrType('key', c.files, d('src.file'), d('src.fileHint'))}
+      <${TextField} label=${d('src.sheet')} hint=${d('src.sheetHint')} value=${src.sheet || ''} onInput=${(v) => set({ sheet: v })} /><//>`;
+    case 'url': return html`<${Fields} cols=${2}>
+      <${TextField} label=${d('src.url')} hint=${d('src.urlHint')} code value=${src.url || ''} onInput=${(v) => set({ url: v })} />
       <${TextField} label=${d('src.sheet')} hint=${d('src.sheetHint')} value=${src.sheet || ''} onInput=${(v) => set({ sheet: v })} /><//>`;
     default: return html`<${Fields} cols=${2}>
       ${pickOrType('name', c.packages, d('src.package'))}

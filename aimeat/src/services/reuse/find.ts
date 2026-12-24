@@ -20,6 +20,7 @@
  * @structure FindInput · FindAnswer · findMaterial(deps, caller, input)
  * @usage const out = await findMaterial({ storage, config }, caller, { q: 'city prices, kaupunkien hinnat', uses: ['commercial'] });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A project's own imported copy is not a search result.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { heldScopes } from '../../auth/effective-scopes.js';
@@ -34,7 +35,7 @@ import { DISCOVER_NODE_MS } from '../federation/member-act/discover.js';
 import { forwardingDeps, forwardToolCall, type ForwardCaller, type ForwardDeps } from '../federation/member-act/forward.js';
 import { memberNodes } from '../federation/member-act/memberships.js';
 import { CATALOGUE_LABELS, cataloguesOf, searchCatalogue } from './catalogues.js';
-import { cut, itemIdOn, REUSE_LIMITS, type ReuseDeps, type ReuseItem, type ReusePrice } from './contract.js';
+import { COPY_KEYWORD, cut, itemIdOn, REUSE_LIMITS, type ReuseDeps, type ReuseItem, type ReusePrice } from './contract.js';
 import { offerItem, offersForData } from './offers.js';
 
 /** The one resource of a package that `share` made: its rows are works, not measurements. */
@@ -71,7 +72,7 @@ export function packageItem(config: ReuseDeps['config'], v: VisiblePackage, owne
         id: `pkg:${f.owner}/${f.name}`, title: cut(f.title, 300),
         description: cut(f.description ?? `${f.resources.map(r => `${r.name}: ${r.rowCount}`).join(', ')}.`, REUSE_LIMITS.description),
         kind: works ? 'content' : 'data', where: config.nodeId, maker: f.owner, terms: termsOfLicence(f.license), price: null,
-        updated: f.modified, address: links.landing ?? links.api, ...(f.ownerGhii === ownerGhii ? { own: true as const } : {}),
+        updated: f.modified, address: links.landing ?? links.api, ...(v.audience === 'private' ? {} : { importable: 'yes' as const }), ...(f.ownerGhii === ownerGhii ? { own: true as const } : {}),
     };
 }
 
@@ -85,7 +86,9 @@ async function here(deps: ReuseDeps, caller: CallerContext): Promise<ReuseItem[]
         allDatasetFacts(deps.storage),
     ]);
     const licences = new Map(facts.map(f => [`pkg:${f.owner}/${f.name}`, f.license]));
-    const seen = new Map(packages.map(v => [`pkg:${v.facts.owner}/${v.facts.name}`, packageItem(deps.config, v, caller.ownerGhii)]));
+    // A project's copy of an open dataset is in its workspace already, and the catalogue has the original.
+    const offered = packages.filter(v => !(v.facts.keywords.includes(COPY_KEYWORD) && v.facts.audience !== 'public'));
+    const seen = new Map(offered.map(v => [`pkg:${v.facts.owner}/${v.facts.name}`, packageItem(deps.config, v, caller.ownerGhii)]));
     const sold = offers.filter(o => {
         const s = o.surface as { kind?: string; ownerName?: string; packageName?: string } | null;
         // A package the caller already reads costs them nothing (services/datapackage/contract-read.ts).

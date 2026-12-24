@@ -8642,7 +8642,8 @@ components:
             required: [kind]
             properties:
               id: { type: string, description: 'A, B, ...: the name the column mapping and the join key use. Default A, B, C in order.' }
-              kind: { type: string, enum: [records, app, memory, extension, file, datapackage] }
+              kind: { type: string, enum: [records, app, memory, extension, file, datapackage, url] }
+              url: { type: string, maxLength: 2000, description: 'url: the http or https address of a CSV, XLSX or JSON file on the open web. The node fetches it again at each run' }
               organism_id: { type: string, description: 'records' }
               ws: { type: string, description: 'records' }
               space: { type: string, description: 'records: the records space (name or namespace)' }
@@ -8650,12 +8651,12 @@ components:
               key_prefix: { type: string, description: 'app' }
               key: { type: string, description: 'memory: the record key; file: the storage key (or <owner ghii>/<key>)' }
               owner: { type: string, description: 'memory: another account whose record it is; datapackage: the package owner' }
-              rows_at: { type: string, description: 'memory, app, extension: the dotted path to the rows' }
+              rows_at: { type: string, description: 'memory, app, extension, url (a JSON file): the dotted path to the rows' }
               ext: { type: string, description: 'extension' }
               action: { type: string, description: 'extension' }
               input: { type: object, description: 'extension: the action''s input' }
               instance_id: { type: string, description: 'extension' }
-              sheet: { type: string, description: 'file: the XLSX sheet (default the first)' }
+              sheet: { type: string, description: 'file, url: the XLSX sheet (default the first of a stored file, the largest of a file on the web)' }
               name: { type: string, description: 'datapackage: the package name' }
               resource: { type: string, description: 'datapackage: the resource (default the first)' }
               resource_name: { type: string, description: 'tables: the resource this source becomes' }
@@ -38877,7 +38878,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
       responses:
         '200':
-          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, own? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `asked` names the places that answered and `unreached` the ones that did not.'
+          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, own? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `importable` on an item: POST /v1/reuse/imports can bring it into a workspace (`yes` a table on this node, `probably` a file a catalogue lists as CSV, XLSX or JSON). `asked` names the places that answered and `unreached` the ones that did not.'
         '400':
           description: INVALID_INPUT. A use or a place that does not exist
         '401':
@@ -38942,6 +38943,51 @@ paths:
           description: NODE_TOO_OLD. The node that holds the material does not record uses
         '502':
           description: CATALOGUE_UNREACHABLE
+  /v1/reuse/imports:
+    post:
+      operationId: reuseImport
+      summary: Bring one item into a workspace
+      description: |
+        Takes the item into use (as POST /v1/reuse/uses) and brings it into a workspace. For a dataset of an
+        open data catalogue the node fetches one of its files, reads the whole table (CSV, XLSX or JSON,
+        within `quota.table_file_max_mb` and `quota.table_file_max_rows`) and keeps it as a data product of
+        the caller whose source is the file's address, published as a data package the members of the
+        organism read. A package of this node that they can read already is not copied. The workspace gets
+        one document with the source, the licence, the credit line and the first rows. The same file
+        again brings its newest rows into the same package and document. Needs `storage:write` and
+        `memory:write`, and the right to write in the workspace.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [id, organism_id, ws, purpose], properties: {
+          id: { type: string, maxLength: 600, description: "The item's id from /v1/reuse/find." },
+          organism_id: { type: string }, ws: { type: string, description: The workspace. },
+          purpose: { type: string, maxLength: 500, description: What it is used for. The maker sees it. },
+          work: { type: string, maxLength: 300 },
+          uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
+          file: { type: string, maxLength: 2000, description: 'Which file of a dataset, by its address or title. Left out, the first one that reads as a table.' },
+          sheet: { type: string, maxLength: 200, description: 'The sheet of a workbook. Left out, the largest one.' },
+          space: { type: string, maxLength: 100, description: 'The document space it is filed in, made when the workspace has none of that name.' },
+          language: { type: string, enum: [en, fi, es], default: en, description: "The language of the document's own words." },
+          name_visible: { type: boolean, default: false } } } } }
+      responses:
+        '201':
+          description: '`{ title, package, resource, rows, columns, readers, file?: { title, url }, other_files?: [{ title, format, url }], document: { space, id, published, note? } | null, credit, terms, receipt, read: { tool, input }, publish_request? }`. `document` is null when the table stands and the document could not be written; `published: false` when it waits for an approval.'
+        '400':
+          description: INVALID_INPUT, PURPOSE_REQUIRED, NOT_A_DOCUMENT_SPACE, or NOT_ROWS (the named file is no table)
+        '403':
+          description: 'ACCESS_DENIED (the caller may not write in the workspace), LICENCE_FORBIDS, TERMS_UNSTATED, CATALOGUE_OFF, or SCOPE_DENIED. Nothing was imported.'
+        '404':
+          description: NOT_FOUND. No such material or workspace
+        '409':
+          description: 'NOT_OPEN_TO_PROJECT (the maker shares it with fewer people than the organism), NOT_IMPORTABLE (on another node, or a service), SPACE_WAITS_FOR_APPROVAL, ARCHIVED, or SHAPE_CHANGED (the newest file would take columns away from the readers of an earlier import)'
+        '413':
+          description: TOO_MANY_ROWS, FILE_TOO_LARGE, TABLE_TOO_LARGE or READ_LIMIT. The message says the size; nothing was imported
+        '422':
+          description: 'NO_TABLE. None of the dataset''s files reads as a table; `details.files` lists them'
+        '502':
+          description: CATALOGUE_UNREACHABLE, or SOURCE_UNREACHABLE when the file's address does not answer
   /v1/reuse/users:
     get:
       operationId: reuseMyUsers

@@ -9,11 +9,13 @@
  *   FromReader · run(job, post)
  * @usage const table = await readTableFile(bytes, { kind: 'xlsx', pick: 'largest', header: 'auto' }, limits);
  * @version-history
+ *   2026-12-24 — A JSON file is read as a table too (json-rows.ts).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { TableBuilder } from './columns.js';
 import { TableFileError, count, type PreviewRead, type TableAsk, type TableFileCode, type TableFileLimits, type TableRead } from './contract.js';
 import { decodeText, eachCsvRow, sniffSeparator } from './csv-rows.js';
+import { addJsonRows } from './json-rows.js';
 import { eachSheetRow, openWorkbook, zipParts, type Parts, type Workbook } from './xlsx-rows.js';
 
 export async function readTableFile(bytes: Buffer, ask: TableAsk, limits: TableFileLimits): Promise<TableRead> {
@@ -21,6 +23,12 @@ export async function readTableFile(bytes: Buffer, ask: TableAsk, limits: TableF
         const text = decodeText(bytes);
         const builder = new TableBuilder({ ...limits, header: ask.header });
         eachCsvRow(text, sniffSeparator(text), cells => builder.add(cells));
+        return builder.finish();
+    }
+    if (ask.kind === 'json') {
+        // The headings are the names the objects have, or the first list.
+        const builder = new TableBuilder(limits);
+        addJsonRows(decodeText(bytes), builder, ask.rowsAt);
         return builder.finish();
     }
     const parts = await zipParts(bytes);

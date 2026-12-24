@@ -14,6 +14,7 @@
  * @structure collects · historyColumn · contentMissing · stepSchedule · stepWho · stepDone · ShareQueue
  * @usage const body = stepSchedule(s);
  * @version-history
+ *   2026-12-24 — A file on the web counts as a source with no change signal, as an extension does.
  *   v1.3.0 — 2026-12-23 — Step 4 asks what the rows are, with the time column of a time series or events,
  *     and "Collect history" of the current state, with the confirmation personal data needs.
  *   v1.2.0 — 2026-11-01 — Step 6 says what became of each share's e-mailed link (LinkResult), and its
@@ -124,8 +125,8 @@ export function stepSchedule(s) {
   const set = (patch) => setDraft((cur) => ({ schedule: { ...cur.schedule, ...patch } }));
   const cron = cronFor(sch);
   const onChange = sch.freq === 'change';
-  // An extension's result has no change the server can see (the node answers NO_CHANGE_SIGNAL).
-  const blind = draft.sources.some((src) => src.kind === 'extension');
+  // An extension's result and a file on the web have no change the server can see (the node answers NO_CHANGE_SIGNAL).
+  const blind = draft.sources.some((src) => src.kind === 'extension' || src.kind === 'url');
   // A history with no pace of its own is collected once a day, and its readers are promised that.
   const interval = { daily: 'day', weekly: 'week', monthly: 'month' }[sch.freq] || (collects(draft) ? 'day' : undefined);
   const days = sch.freq === 'weekly'

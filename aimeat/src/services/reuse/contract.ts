@@ -16,6 +16,7 @@
  *   parseItemId · itemIdOn · localItemId · REUSE_LIMITS · refuse
  * @usage const id = parseItemId('pkg:alice@other-node/prices', config.nodeId);  // { kind: 'pkg', node: 'other-node', ... }
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `importable` and COPY_KEYWORD, for a table imported into a project.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -33,6 +34,9 @@ export const refuse = (status: number, code: string, message: string, details?: 
 /** The open data catalogues a search asks, by the word that starts their ids. */
 export const CATALOGUES = ['avoindata', 'europa'] as const;
 export type CatalogueName = typeof CATALOGUES[number];
+
+/** The keyword of a package that is a project's copy of material from elsewhere: a search shows the original. */
+export const COPY_KEYWORD = 'project-copy';
 
 export const REUSE_LIMITS = {
     /** Items one search answers with: the default and the most. */
@@ -67,6 +71,8 @@ export interface ReuseItem {
     /** The page or the file a person opens. */
     address?: string;
     formats?: string[];
+    /** Can action import bring it into a project: `yes` for a table on this node, `probably` for a file a catalogue lists. */
+    importable?: 'yes' | 'probably';
     /** The caller's own. */
     own?: true;
     score?: number;

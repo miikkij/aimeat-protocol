@@ -22,6 +22,7 @@
  * @structure CATALOGUE_LABELS · cataloguesOf(config) · searchCatalogue(name, words) · readCatalogueItem(name, id)
  * @usage const items = await searchCatalogue('avoindata', ['weather', 'forecast']);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `importable`: whether a dataset has a file the node reads as a table.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse; the external catalogues in the search).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -118,6 +119,16 @@ const day = (v: unknown): string | null => (/^\d{4}-\d{2}-\d{2}/.test(str(v)) ? 
 const plainText = (s: string): string => cut(s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), REUSE_LIMITS.description);
 
 const CKAN = 'https://avoindata.suomi.fi/data/api/3/action/';
+/** Which table reader a catalogue's file is for, by its stated format and its address; null when it is no table. */
+export function tableFormat(f: { format: string; url?: string }): 'csv' | 'xlsx' | 'json' | null {
+    const end = /\.(csv|tsv|xlsx|json|geojson)(?:$|[?#])/i.exec(f.url ?? '')?.[1]?.toLowerCase();
+    if (end) return end === 'xlsx' ? 'xlsx' : end.endsWith('json') ? 'json' : 'csv';
+    const said = f.format.toUpperCase();
+    return /^(CSV|TSV|TEXT\/CSV)\b/.test(said) ? 'csv' : /^(XLSX|EXCEL)\b/.test(said) ? 'xlsx' : /^(JSON|GEOJSON|APPLICATION\/JSON)$/.test(said) ? 'json' : null;
+}
+
+export interface CatalogueFile { title: string; format: string; url: string; licence: string | null }
+
 function fromCkan(raw: unknown): ReuseItem | null {
     const d = obj(raw);
     const name = str(d.name);
@@ -130,6 +141,7 @@ function fromCkan(raw: unknown): ReuseItem | null {
         terms: termsOfLicence(cut(str(d.license_id), 200), web(d.license_url)), price: null, updated: day(d.metadata_modified),
         address: `https://avoindata.suomi.fi/data/fi/dataset/${encodeURIComponent(name)}`,
         formats: [...new Set(files.map(f => cut(str(f.format).toUpperCase(), 20)).filter(Boolean))].slice(0, 8),
+        ...(files.some(f => web(f.url) && tableFormat({ format: str(f.format), url: str(f.url) })) ? { importable: 'probably' as const } : {}),
     };
 }
 
@@ -146,6 +158,7 @@ function fromEuropa(raw: unknown): ReuseItem | null {
         where: CATALOGUE_LABELS.europa, maker: cut(maker, 200), terms: strictest(terms), price: null, updated: day(d.modified),
         address: `https://data.europa.eu/data/datasets/${encodeURIComponent(id)}`,
         formats: [...new Set(files.map(f => cut((str(obj(f.format).label) || str(obj(f.format).id)).toUpperCase(), 20)).filter(Boolean))].slice(0, 8),
+        ...(files.some(f => tableFormat({ format: str(obj(f.format).label) || str(obj(f.format).id) })) ? { importable: 'probably' as const } : {}),
     };
 }
 
@@ -164,7 +177,7 @@ export async function searchCatalogue(name: CatalogueName, query: readonly strin
  * One dataset read from its catalogue, with the addresses of its files. The terms a receipt keeps come
  * from here, never from what the caller says the search answered.
  */
-export async function readCatalogueItem(name: CatalogueName, id: string): Promise<{ item: ReuseItem; files: Array<{ title: string; format: string; url: string; licence: string | null }> } | null> {
+export async function readCatalogueItem(name: CatalogueName, id: string): Promise<{ item: ReuseItem; files: CatalogueFile[] } | null> {
     const raw = name === 'avoindata'
         ? obj((await getJson(`${CKAN}package_show?id=${encodeURIComponent(id)}`, 'avoindata.suomi.fi', READ_MS))?.result)
         : obj((await getJson(`${EUROPA}datasets/${encodeURIComponent(id)}`, 'data.europa.eu', READ_MS))?.result);

@@ -14,6 +14,7 @@
  * @structure ResolvedSource · SourceDeps · tableOf · audienceOfStored · sourceError · needWord · AUDIENCE_RANK
  * @usage const t = tableOf(spec.id, rows, types);
  * @version-history
+ *   2026-12-24 — SourceCall carries the files one request fetched from the web.
  *   2026-12-22 — ResolvedSource.audienceFrom: the item an extension's action read that caps the audience.
  *   2026-12-18 — SourceCall.savedAt: the definition's last save, for the extension source's keep of the
  *     owner's reach (coherence review C2).
@@ -30,6 +31,7 @@ import type { FieldType } from '../datapackage/contract.js';
 import { mapColumns } from '../workflow/engine-step-rows.js';
 import { DataProductError, type SourceColumns, type SourceKind, type SourceSpec } from './definition.js';
 import { flatRow, type SourceTable } from './combine.js';
+import type { FetchedFile } from './source-url.js';
 
 export interface SourceDeps { storage: Storage; config: AimeatConfig }
 
@@ -61,11 +63,13 @@ export interface SourceCall {
     /** When the definition was last saved (its `updatedAt`): one saved before unattended runs read as
      *  the agent that started them keeps the owner's reach (services/extension/acts-for-keep.ts). */
     savedAt?: string;
+    /** Files on the web this request has fetched already, by address (./source-url.ts). */
+    fetched?: Map<string, FetchedFile>;
 }
 
 /** A refusal that names the source it came from. */
-export function sourceError(spec: SourceSpec, code: string, message: string, status = 400): DataProductError {
-    return new DataProductError(code, `Source ${spec.id} (${spec.kind}): ${message}`, status, spec.id);
+export function sourceError(spec: SourceSpec, code: string, message: string, status = 400, details?: Record<string, unknown>): DataProductError {
+    return new DataProductError(code, `Source ${spec.id} (${spec.kind}): ${message}`, status, spec.id, details);
 }
 
 /** A principal other than the owner in person needs the word the direct read of this source asks. */

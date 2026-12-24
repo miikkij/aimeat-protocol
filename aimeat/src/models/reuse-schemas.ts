@@ -7,6 +7,7 @@
  * @structure ReuseUsesSchema · ReuseWorkSchema · ReuseTakeBodySchema · ReuseWantBodySchema · ReuseShareBodySchema · ReuseRuleBodySchema · ReuseRuleAskBodySchema
  * @usage validateBody(ReuseTakeBodySchema, config.nodeId)
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The body of POST /v1/reuse/imports.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { z } from 'zod';
@@ -23,6 +24,11 @@ export const ReuseCurrencySchema = z.string().max(3).regex(/^[A-Z]{3}$/);
 export const ReuseTakeBodySchema = z.object({
     id: z.string().min(1).max(600), purpose: z.string().min(1).max(500), work: z.string().max(300).nullish(), uses: ReuseUsesSchema.optional(),
     name_visible: z.boolean().optional(), accept_price: ReuseAmountSchema.optional(), accept_currency: ReuseCurrencySchema.optional(),
+});
+export const ReuseImportBodySchema = z.object({
+    id: z.string().min(1).max(600), organism_id: z.string().min(1).max(200), ws: z.string().min(1).max(200), purpose: z.string().min(1).max(500),
+    work: z.string().max(300).optional(), uses: ReuseUsesSchema.optional(), file: z.string().max(2000).optional(), sheet: z.string().max(200).optional(),
+    space: z.string().max(100).optional(), language: z.enum(['en', 'fi', 'es']).optional(), name_visible: z.boolean().optional(),
 });
 export const ReuseWantBodySchema = z.object({
     q: z.string().min(1).max(500), purpose: z.string().max(500).optional(), uses: ReuseUsesSchema.optional(),
