@@ -11,7 +11,7 @@
  *       own agent, carol, a changed request and a request for another AIMEAT are refused.
  *     - With it, her own calls from H read her shared place, write a document she reads on O, and read a
  *       note of hers, one at a time; discover at home finds what is on O. The writing is an agent's.
- *     - Messages are off until she turns them on; then a message sent from H reaches carol from alice.
+ *     - Messages are refused while she has them off, and only she turns them on; a message from H reaches carol from alice.
  *     - Each right she turns off is refused at the next call. Tools that are under no right are refused
  *       with every right on: a contract, leaving a shared place.
  *     - Another person on H, and an agent at home without the permission at home, get nothing.
@@ -59,7 +59,7 @@ async function until<T>(what: string, read: () => Promise<T | null | undefined |
 const link = async () => (await H.json('/v1/home-link', { headers: auth(H.operator.token) })).body?.data?.link;
 const accountLink = async () => (await link())?.account_link;
 const computer = async () => (await O.json('/v1/home-computers', { headers: auth(alice.token) })).body?.data?.computers?.[0];
-const ALL = { write: true, notes: true, messages: false };
+const ALL = { write: true, notes: true, messages: true };
 const connect = () => H.json('/v1/home-link/account', { method: 'POST', headers: auth(H.operator.token), body: '{}' });
 const requestOf = (url: string) => new URL(url).searchParams.get('r')!;
 const allow = (token: string | null, request: string, rights: unknown = ALL) =>
@@ -154,9 +154,9 @@ try {
     const ok = await allow(alice.token, request);
     assert(ok.status === 201, `allow: ${show(ok)}`);
     const a = await until('H knows', async () => { const x = await accountLink(); return x?.state === 'linked' && x; });
-    assert(a.account === alice.ghii && a.rights.write && a.rights.notes && !a.rights.messages && !a.approve_url, `at home: ${JSON.stringify(a)}`);
+    assert(a.account === alice.ghii && a.rights.write && a.rights.notes && a.rights.messages && !a.approve_url, `at home: ${JSON.stringify(a)}`);
     const c = await computer();
-    assert(c.account.ghii === `${H.operator.name}@${H_ID}` && c.account.rights.messages === false && c.account.ends_at, `on O: ${JSON.stringify(c)}`);
+    assert(c.account.ghii === `${H.operator.name}@${H_ID}` && c.account.rights.messages === true && c.account.ends_at, `on O: ${JSON.stringify(c)}`);
     const told = await O.json('/v1/notifications', { headers: auth(alice.token) });
     assert(JSON.stringify(told.body).includes('home_account_connected'), `alice is told: ${show(told)}`);
   });
@@ -189,8 +189,10 @@ try {
     assert(none.status === 404, `no copy at home: ${show(none)}`);
   });
 
-  await test('7. Messages are off until alice turns them on; then one from home reaches carol from alice', async () => {
+  await test('7. Messages are refused while alice has them off; on again, one from home reaches carol from alice', async () => {
     const c = await computer();
+    const off = await setRights(alice.token, c.id, { ...ALL, messages: false });
+    assert(off.status === 200, `off: ${show(off)}`);
     expectRefusal(await call('aimeat_dm_inbox_as_owner', {}), 403, 'HOME_ACCOUNT_RIGHT_OFF');
     expectRefusal(await call('aimeat_dm_send_as_owner', { to: carol.ghii, body: 'x' }), 403, 'HOME_ACCOUNT_RIGHT_OFF');
     const agent = await makeAgent(O.baseUrl, alice, ['*'], 'pusher');

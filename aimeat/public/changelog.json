@@ -4,6 +4,29 @@
     {
       "date": "2026-12-24",
       "kind": "feature",
+      "id": "2026-12-24-use-your-online-account-from-your-home-computer",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Use your online account from your home computer",
+        "fi": "Käytä internetissä olevaa tiliäsi kotikoneeltasi"
+      },
+      "body": {
+        "en": "Your AI at home can use the shared spaces, apps, notes and messages of your account on the internet. You choose the rights and can end the permission at any time.",
+        "fi": "Tekoälysi kotona voi käyttää internetissä olevan tilisi yhteisiä paikkoja, sovelluksia, muistiinpanoja ja viestejä. Sinä valitset oikeudet ja voit perua luvan milloin tahansa."
+      },
+      "summary": {
+        "en": "Your AI at home can use your account on the internet, with the rights you choose.",
+        "fi": "Tekoälysi kotona voi käyttää internetissä olevaa tiliäsi niillä oikeuksilla, jotka valitset."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
       "id": "2026-12-24-a-backup-holds-the-whole-server",
       "highlight": false,
       "audience": [

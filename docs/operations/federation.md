@@ -85,8 +85,8 @@ computer, signed in, on the page the computer gives them (`/v1/home-computers/ap
   connections close within a minute; the computers stay on their lists and connect again when it is turned on.
 - **The person's account.** A person can let their own account on the home computer act in their account here,
   on a page they open signed in (`/v1/home-computers/account`). It reads their shared places, workspaces and
-  apps; writing in them and reading their notes are on from the start, their messages are off, and the person
-  changes each in the Data Wallet. It never pays, makes agreements, manages agents, changes the account or
+  apps; writing in them, reading their notes, and reading and sending their messages are on from the start,
+  and the person changes each in the Data Wallet. It never pays, makes agreements, manages agents, changes the account or
   deletes, and content whose classification keeps it in its organism does not go to the computer. Each call runs
   as an agent of the account, with the computer's name in its description. The permission ends from either side,
   with the computer and after 90 days without use. `home_computers.account_access`

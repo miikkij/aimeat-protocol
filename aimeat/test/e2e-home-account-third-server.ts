@@ -143,7 +143,7 @@ try {
     await until('O shows it', async () => (await O.json('/v1/home-computers', { headers: auth(alice.token) })).body?.data?.computers?.[0]?.connected === true);
     const c = await post(H, '/v1/home-link/account', H.operator.token, {});
     assert(c.status === 201, `connect: ${show(c)}`);
-    const ok = await post(O, '/v1/home-computers/account', alice.token, { request: requestOf(c.body.data.account.approve_url), rights: { write: true, notes: true, messages: false } });
+    const ok = await post(O, '/v1/home-computers/account', alice.token, { request: requestOf(c.body.data.account.approve_url), rights: { write: true, notes: true, messages: true } });
     assert(ok.status === 201, `allow the account: ${show(ok)}`);
     await until('linked', async () => (await link())?.account_link?.state === 'linked');
   });

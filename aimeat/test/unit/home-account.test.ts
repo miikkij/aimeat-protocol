@@ -8,6 +8,7 @@
  * @version-history
  *   2026-12-24 — Initial.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RIGHTS, homeAccountInput, homeAccountWords, rightOf, wordsOfCall } from '../../src/services/home-link/account-rights.js';
 import { HOME_ACCOUNT_IDLE_DAYS, accountRequestText, decodeAccountRequest, encodeAccountRequest } from '../../src/services/home-link/account-contract.js';
@@ -19,8 +20,11 @@ const NONE = { write: false, notes: false, messages: false };
 const ALL = { write: true, notes: true, messages: true };
 
 describe('the rights of a home account', () => {
-  it('starts with writing and notes on and messages off', () => {
-    expect(DEFAULT_RIGHTS).toEqual({ write: true, notes: true, messages: false });
+  it('starts with writing, notes and messages on, and the approval page ticks the same', () => {
+    expect(DEFAULT_RIGHTS).toEqual({ write: true, notes: true, messages: true });
+    const page = readFileSync(new URL('../../public/home-account.html', import.meta.url), 'utf8');
+    const ticked = Object.fromEntries([...page.matchAll(/choice\('(\w+)', (true|false)\)/g)].map(m => [m[1], m[2] === 'true']));
+    expect(ticked).toEqual(DEFAULT_RIGHTS);
   });
 
   it.each(['aimeat_exchange_accept', 'aimeat_organism_leave', 'aimeat_organism_delete', 'aimeat_memory_write', 'aimeat_memory_delete',

@@ -26,7 +26,8 @@ import { OPERATOR_WORDS } from '../permission-ask.js';
 export interface HomeAccountRights { write: boolean; notes: boolean; messages: boolean }
 export type HomeAccountRight = 'read' | keyof HomeAccountRights;
 
-export const DEFAULT_RIGHTS: HomeAccountRights = { write: true, notes: true, messages: false };
+/** What the approval page has ticked when it opens (public/home-account.html). */
+export const DEFAULT_RIGHTS: HomeAccountRights = { write: true, notes: true, messages: true };
 
 const TOOLS: Record<HomeAccountRight, readonly string[]> = {
   read: [
