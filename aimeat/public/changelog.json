@@ -4,6 +4,28 @@
     {
       "date": "2026-12-25",
       "kind": "feature",
+      "id": "2026-12-25-teams-get-their-shared-work-going",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Teams get their shared work going",
+        "fi": "Tiimit saavat työn yhdessä käyntiin"
+      },
+      "body": {
+        "en": "A team lead can send members a message with a real matter from their own work and a ready prompt for their own AI. The AI suggests what to add to the team's space from work already done. Blockers rise to the unit, and the unit's decisions reach its teams. When work moves to another team, you first see what is missing. A team can take an app somebody else made into use. You can also set which AI may use a customer's material.",
+        "fi": "Tiimin vetäjä voi lähettää jäsenille viestin, jossa on oikea asia heidän työstään ja valmis kehote omalle tekoälylle. Tekoäly ehdottaa tiimin tilaan tietoa tehdystä työstä. Esteet nousevat yksikköön, ja yksikön päätökset tulevat tiimeille. Kun työ siirtyy toiselle tiimille, näet ensin, mitä siitä puuttuu. Tiimi voi ottaa toisen tekemän sovelluksen käyttöön. Voit myös määrätä, mikä tekoäly saa käyttää asiakkaan aineistoa."
+      },
+      "summary": {
+        "en": "A team's space fills from its work, and work, decisions and apps move between teams.",
+        "fi": "Tiimin tila täyttyy työstä, ja työ, päätökset ja sovellukset kulkevat tiimien välillä."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "feature",
       "id": "2026-12-25-share-a-folder-from-your-own-computer-and-keep-your-material-up-to-date",
       "highlight": true,
       "audience": [
