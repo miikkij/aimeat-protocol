@@ -8,11 +8,13 @@
  *     - every reader sees the version in force the same way once an objection period has ended;
  *     - a notice counts only when it reached somebody: a breach notice, an announced change;
  *     - a repeated or simultaneous call neither mails nor stores a step twice;
- *     - a draft being sent is held, so two sends make one request and one mail.
+ *     - a draft being sent is held, so two sends make one request and one mail;
+ *     - a breach, the end and the deletion are told to the party of the version in force;
+ *     - the contact e-mail of a sent version may be corrected after a notice that reached nobody.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agreements-steps.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52: F-c400e5f3db, F-709e0d9a1a,
- *     F-b19b13a63e, F-375cfdc746, F-d54dd6f725, F-145db9f461, F-c0ad584a9a, F-38c65dc645, coherence C8).
+ *     F-b19b13a63e, F-375cfdc746, F-d54dd6f725, F-145db9f461, F-c0ad584a9a, F-38c65dc645, coherence C8; the last two after the change proof).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { A, DAY, startAgreementsNode, type AgreementsNode } from './agreements-fixture.js';
@@ -271,5 +273,99 @@ describe('a step made twice', () => {
     await n.rewrite(id, a => ({ ...a, versions: a.versions.map(v => ({ ...v, sending: { id: 'x', at: new Date(Date.now() - DAY).toISOString() } })) }));
     expect((await n.op('PATCH', `${A}/${id}`, { subject: 'Another' })).body.data.subject).toBe('Another');
     expect((await n.op('POST', `${A}/${id}/send`)).status).toBe(200);
+  });
+});
+
+describe('the party of the version in force, while a draft names another', () => {
+  const swapped = async () => {
+    const id = await n.inForce();
+    await n.op('POST', `${A}/${id}/versions`);
+    expect((await n.op('PATCH', `${A}/${id}`, { counterparty: { name: 'Carol Oy', contactEmail: 'carol@example.test', signerName: 'Carol Example' } })).status).toBe(200);
+    n.mails.length = 0;
+    return id;
+  };
+
+  it('is told of a breach', async () => {
+    const id = await swapped();
+    const r = await n.op('POST', `${A}/breach-notice`, { agreements: [id], title: 'Lost laptop', discovered_at: new Date().toISOString(), summary: 'A laptop was lost.' });
+    expect(r.body.data.results[0].sent).toBe(true);
+    expect(n.mails.map(m => m.to)).toEqual(['alice@example.test']);
+  });
+
+  it('is told that the agreement ended, and that the data was deleted', async () => {
+    const id = await swapped();
+    expect((await n.op('POST', `${A}/${id}/end`, { choice: 'delete' })).status).toBe(200);
+    expect(n.mails.map(m => m.to)).toEqual(['alice@example.test']);
+    expect((await n.op('POST', `${A}/${id}/deletion-done`, {})).status).toBe(200);
+    expect(n.mails.map(m => m.to)).toEqual(['alice@example.test', 'alice@example.test']);
+  });
+
+  it('an agreement with nothing in force tells the party it names now', async () => {
+    const id = await n.make({ counterparty: n.counterparty({ name: 'Carol Oy', account: undefined, contactEmail: 'carol@example.test' }) });
+    expect((await n.op('POST', `${A}/${id}/end`, { choice: 'delete' })).status).toBe(200);
+    expect(n.mails.map(m => m.to)).toEqual(['carol@example.test']);
+  });
+});
+
+describe('the contact e-mail after a notice that reached nobody', () => {
+  const typo = () => n.counterparty({ account: undefined, contactEmail: 'typo@example.test' });
+  const right = () => ({ counterparty: { ...typo(), contactEmail: 'right@example.test' } });
+  /** Version 1 in force with an address nobody reads. */
+  const inForceAtTypo = async () => {
+    const id = await n.make({ counterparty: typo() });
+    await n.op('POST', `${A}/${id}/send`);
+    await n.rewrite(id, a => ({ ...a, versions: a.versions.map(v => ({ ...v, status: 'signed' as const, signedAt: v.sentAt, effectiveFrom: v.sentAt })) }));
+    return id;
+  };
+  const breach = (id: string) => n.op('POST', `${A}/breach-notice`, { agreements: [id], title: 'Lost laptop', discovered_at: new Date().toISOString(), summary: 'A laptop was lost.' });
+
+  it('is corrected on an announced change, which is then announced to the right address', async () => {
+    const id = await inForceAtTypo();
+    expect((await n.op('POST', `${A}/${id}/versions`)).status).toBe(200);
+    expect((await n.op('PATCH', `${A}/${id}`, { annexes: { IV: { subprocessors: [HETZNER] } } })).status).toBe(200);
+    n.mailWorks.value = false;
+    expect((await n.op('POST', `${A}/${id}/notice`)).body.data.delivered).toBe(false);
+    n.mailWorks.value = true;
+    const texts = async () => Promise.all([1, 2].map(async v => (await n.op('GET', `${A}/${id}/document?version=${v}&format=text`)).text));
+    const before = await texts();
+    n.mails.length = 0;
+    const r = await n.op('PATCH', `${A}/${id}`, right());
+    expect([r.status, r.body.data.counterparty.contactEmail]).toEqual([200, 'right@example.test']);
+    expect(await texts()).toEqual(before);
+    const a = await n.stored(id);
+    expect(a.history.at(-1)).toMatchObject({ event: 'contact-corrected', detail: expect.stringContaining('typo@example.test') });
+    expect(a.versions.map(v => [v.status, v.terms!.counterparty.contactEmail])).toEqual([['signed', 'typo@example.test'], ['sent', 'typo@example.test']]);
+    expect((await n.op('POST', `${A}/${id}/notice`)).body.data.delivered).toBe(true);
+    // The version in force has the same party, so a breach goes to the corrected address too.
+    expect((await breach(id)).body.data.results[0].sent).toBe(true);
+    expect(n.mails.map(m => m.to)).toEqual(['right@example.test', 'right@example.test']);
+  });
+
+  it('is corrected on an agreement in force after a breach notice, also while a draft is open', async () => {
+    for (const draft of [false, true]) {
+      const id = await inForceAtTypo();
+      if (draft) expect((await n.op('POST', `${A}/${id}/versions`)).status).toBe(200);
+      n.mailWorks.value = false;
+      expect((await breach(id)).body.data.results[0].sent).toBe(false);
+      n.mailWorks.value = true;
+      n.mails.length = 0;
+      expect((await n.op('PATCH', `${A}/${id}`, right())).status).toBe(200);
+      expect((await breach(id)).body.data.results[0].sent).toBe(true);
+      expect(n.mails.map(m => m.to)).toEqual(['right@example.test']);
+    }
+  });
+
+  it('nothing else changes with it, and with every notice delivered the version does not change', async () => {
+    const id = await inForceAtTypo();
+    const refused = async (body: unknown) => {
+      const r = await n.op('PATCH', `${A}/${id}`, body);
+      expect([r.status, r.body.error?.code]).toEqual([409, 'NOT_A_DRAFT']);
+    };
+    await refused(right());
+    n.mailWorks.value = false;
+    await breach(id);
+    await refused({ counterparty: { ...right().counterparty, name: 'Carol Oy' } });
+    await refused({ ...right(), subject: 'Another' });
+    expect((await n.stored(id)).counterparty.contactEmail).toBe('typo@example.test');
   });
 });

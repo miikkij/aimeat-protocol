@@ -8201,7 +8201,7 @@
       "title": "Agreements", "lead": "Data processing agreements with your customers. AIMEAT fills them from its own data and follows every step.",
       "inForce": "in force", "waitingCp": "wait for the counterparty", "waitingYou": "wait for you", "gaps": "open matters",
       "announceNow": "Announce the change", "announce": "Announce the change", "announced": "The change was announced.",
-      "announceAgain": "Send the notice again", "notDelivered": "The notice did not reach the counterparty. The change does not take effect until it does. Check the contact e-mail and send the notice again.",
+      "announceAgain": "Send the notice again", "notDelivered": "The notice did not reach the counterparty. The change does not take effect until it does. Check the contact e-mail. If it is wrong, ask your AI to correct it, and send the notice again.",
       "send": "Send for signature", "sent": "Sent for signature.", "previewPdf": "Look at the PDF",
       "draftFirst": "This draft has not been sent. Check the annexes and send it for signature.",
       "draftNext": "Version {n} is a draft. A change of only the sub-processors or the measures can be announced; anything else is signed again.",

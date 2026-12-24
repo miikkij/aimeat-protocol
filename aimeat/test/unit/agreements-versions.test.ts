@@ -11,11 +11,14 @@
  *     - the number of copies waiting for the operator is limited, and the history keeps its record;
  *     - the check of a scan runs as whoever asks, and reads the label of the file where the file is;
  *     - the node's copy of a returned file carries that file's label;
- *     - a released account name signs for nobody.
+ *     - a released account name signs for nobody, and what it signed before is kept;
+ *     - a new version keeps the sub-processors that a person or an agent wrote;
+ *     - a version made with another company is not shown to a later draft's account.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agreements-versions.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52: F-e387024963, F-394719e198,
- *     F-ea2b5edcaa, F-6ff7eb7185, F-bf7213b48c, F-042b94cc58, F-f738d526f4).
+ *     F-ea2b5edcaa, F-6ff7eb7185, F-bf7213b48c, F-042b94cc58, F-f738d526f4; the sub-processors,
+ *     the other company and the early signature after the change proof).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -37,6 +40,7 @@ const { withUpdate } = await import('../fixtures/docsign/pdf-update.js');
 const { fileTarget, setLabel } = await import('../../src/services/classification/labels.js');
 const { hideFromAiOnNode, HIDDEN_LABEL } = await import('./classification-fixtures.js');
 const { releaseCounterpartyAccount } = await import('../../src/services/compliance/agreements.js');
+const { eraseOwner } = await import('../../src/services/owner/erasure.js');
 const { signedCopyOp } = await import('../../src/services/compliance/agreements-sign.js');
 const { agentSessionCaller, callerFromAuth } = await import('../../src/services/caller-context.js');
 
@@ -282,5 +286,74 @@ describe('a counterparty whose account was erased (F-f738d526f4)', () => {
     await releaseCounterpartyAccount(n.storage, n.nodeId, `alice@${n.nodeId}`);
     expect((await n.op('POST', `${A}/${id}/versions`)).status).toBe(200);
     expect((await newestOf(id)).annexes.I.controller.account).toBeUndefined();
+  });
+});
+
+describe('the sub-processors of a new version', () => {
+  const HETZNER = { name: 'Hetzner Online GmbH', country: 'Germany', description: 'servers' };
+  const signed = async (input?: Record<string, unknown>) => {
+    n.config.operator = { ...n.config.operator, hostingName: 'Scaleway SAS', hostingLocation: 'France' } as never;
+    const id = await n.make({ product: 'place' });
+    expect((await newestOf(id)).annexes.IV.subprocessors.length).toBeGreaterThan(0);
+    if (input) expect((await n.tool('aimeat_compliance_agreement', { action: 'update', id, input })).isError).toBe(false);
+    expect((await n.op('POST', `${A}/${id}/send`)).status).toBe(200);
+    await n.signIn(id, `alice@${n.nodeId}`);
+    await n.signIn(id, n.opGhii);
+    expect((await n.op('GET', `${A}/${id}`)).body.data.status).toBe('signed');
+    return id;
+  };
+  const next = async (id: string) => {
+    expect((await n.op('POST', `${A}/${id}/versions`)).status).toBe(200);
+    return (await newestOf(id)).annexes.IV.subprocessors.map(s => s.name);
+  };
+
+  it('are the ones an agent wrote, whether or not it said who wrote them', async () => {
+    expect(await next(await signed({ annexes: { IV: { subprocessors: [HETZNER] } } }))).toEqual([HETZNER.name]);
+    expect(await next(await signed({ annexes: { IV: { subprocessors: [HETZNER] } }, written_by: 'human' }))).toEqual([HETZNER.name]);
+  });
+
+  it('are read again when the node wrote them', async () => {
+    const id = await signed();
+    n.config.operator = { ...n.config.operator, hostingName: 'OVH SAS' } as never;
+    expect((await next(id)).join()).toContain('OVH SAS');
+  });
+});
+
+describe('a version made with another company that named only an e-mail', () => {
+  const first = async (counterparty: Record<string, unknown>) => {
+    const id = await n.make({ counterparty: n.counterparty({ account: undefined, ...counterparty }) });
+    await n.op('POST', `${A}/${id}/send`);
+    await n.rewrite(id, a => ({ ...a, versions: a.versions.map(v => ({ ...v, status: 'signed' as const, signedAt: v.sentAt, effectiveFrom: v.sentAt })) }));
+    await n.op('POST', `${A}/${id}/versions`);
+    expect((await n.op('PATCH', `${A}/${id}`, { counterparty: n.counterparty() })).status).toBe(200);
+    const read = await n.alice('GET', `${A}/${id}`);
+    expect(read.status).toBe(200);
+    return { versions: read.body.data.versions.map((v: { n: number }) => v.n), text: JSON.stringify(read.body.data) };
+  };
+
+  it('is not shown to the account of a later draft', async () => {
+    const seen = await first({ name: 'Carol Oy', contactEmail: 'carol@example.test', signerName: 'Carol Example' });
+    expect(seen.versions).toEqual([2]);
+    expect(seen.text).not.toContain('Carol');
+  });
+
+  it('is shown when it is the same company, by its name or its e-mail', async () => {
+    expect((await first({ name: ' alice oy', contactEmail: 'old@example.test' })).versions).toEqual([1, 2]);
+    expect((await first({ name: 'Alice Trading Oy', contactEmail: 'Alice@example.test' })).versions).toEqual([1, 2]);
+  });
+});
+
+// Last in the file: alice's account is erased here.
+describe('a signature made before the account was erased', () => {
+  it('is on the version, and the account is not', async () => {
+    const id = await n.make();
+    await n.op('POST', `${A}/${id}/send`);
+    await n.signIn(id, `alice@${n.nodeId}`);
+    await eraseOwner(n.storage, n.nodeId, 'alice', n.config);
+    const r = await n.op('GET', `${A}/${id}`);
+    expect(r.body.data.versions.at(-1).signatures.map((s: { party: string }) => s.party)).toEqual(['controller']);
+    expect(r.body.data.counterparty.account).toBeUndefined();
+    await n.signIn(id, n.opGhii);
+    expect((await n.op('GET', `${A}/${id}`)).body.data.status).toBe('signed');
   });
 });

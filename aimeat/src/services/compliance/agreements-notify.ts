@@ -31,7 +31,8 @@
  *   2026-12-24 — Security review portion 52: reached() is the one answer to whether a step reached the
  *     counterparty, and the operator is told when a change or breach notice did not (F-b19b13a63e,
  *     F-375cfdc746); a change notice names the security measures it changes (F-e387024963); "attached" is
- *     said only when a PDF is; a released account name gets no notice (F-f738d526f4).
+ *     said only when a PDF is; a released account name gets no notice (F-f738d526f4). A breach, the end
+ *     and the deletion are told to the party of the version in force, also while a draft names another.
  *   2026-12-23 — The Finnish notices address the other company in the plural, and a name is no longer
  *     inflected with a colon.
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements-notify.ts to src/services/compliance/agreements-notify.ts (codebase analysis 2026-11-03, item D-h).
@@ -55,7 +56,7 @@ import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail, type MailIntent, type MailMessage } from '../mail-gate.js';
 import { wrapHtml, esc } from '../email/templates.js';
 import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
-import { inForce, newest, operatorAccountOf } from './agreements.js';
+import { asInForce, inForce, newest, operatorAccountOf } from './agreements.js';
 import { counterpartyHolds } from './agreements-access.js';
 import { LABELS } from './agreements-render.js';
 import { MEASURE_AREAS, type Agreement, type AgreementVersion } from './agreements-schemas.js';
@@ -242,10 +243,14 @@ function mailOf(subject: string, m: { html: string; text: string }, x: TellExtra
     : { form: 'html', subject, html: m.html, text: m.text };
 }
 
+/** The steps that concern the agreement in force, whatever a draft beside it says. */
+const OF_THE_AGREEMENT = new Set<AgreementEvent>(['breach', 'ended', 'deletion-done']);
+
 /** Tell both sides what this step means for them. Never throws: a notice failing must not undo the step. */
 export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent, x: TellExtra = {}): Promise<Told> {
   const told: Told = { counterpartyEmail: false, counterpartyBell: false, operatorBell: false, operatorEmail: false };
   try {
+    if (OF_THE_AGREEMENT.has(ev)) a = asInForce(a);
     const lang = a.language;
     // A name somebody else holds by now is not the counterparty's account (counterpartyHolds).
     if (a.counterparty.account && !await counterpartyHolds(deps.storage, a)) a = { ...a, counterparty: { ...a.counterparty, account: undefined } };

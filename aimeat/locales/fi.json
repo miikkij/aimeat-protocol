@@ -8471,7 +8471,7 @@
       "announce": "Ilmoita muutoksesta",
       "announced": "Muutoksesta ilmoitettiin.",
       "announceAgain": "Lähetä ilmoitus uudelleen",
-      "notDelivered": "Ilmoitus ei mennyt vastapuolelle perille, eikä muutos tule voimaan ennen sitä. Tarkista yhteyshenkilön sähköpostiosoite ja lähetä ilmoitus uudelleen.",
+      "notDelivered": "Ilmoitus ei mennyt vastapuolelle perille, eikä muutos tule voimaan ennen sitä. Tarkista yhteyshenkilön sähköpostiosoite. Jos se on väärä, pyydä tekoälyäsi korjaamaan se, ja lähetä ilmoitus uudelleen.",
       "send": "Lähetä allekirjoitettavaksi",
       "sent": "Lähetetty allekirjoitettavaksi.",
       "previewPdf": "Katso PDF",

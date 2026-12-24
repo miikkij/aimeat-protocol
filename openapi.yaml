@@ -32072,7 +32072,10 @@ paths:
         The same fields as the POST, all optional. A changed counterparty, product, language or
         register generates the annexes again before the given parts are written over them. A version
         that has been sent never changes (409), and an agreement that has ended takes no change (409
-        ENDED). Operator only, `compliance:write`.
+        ENDED). One correction is taken on a sent version too: while the last notice is recorded as not
+        delivered, `counterparty` with another `contactEmail` and nothing else changed. Later notices
+        go there, the signed text stays, and the history says who changed it. Operator only,
+        `compliance:write`.
       security:
         - BearerAuth: []
       requestBody:
@@ -32097,7 +32100,7 @@ paths:
       tags: [Compliance]
       description: >
         The next version as a draft, with the operator party, the measures the node reads about
-        itself and the sub-processors read again; what a person wrote is kept. The answer says what
+        itself and the sub-processors read again; what a person or a model wrote is kept. The answer says what
         changed against the version in force and `can_notice`, whether it may be announced instead of
         signed again. Operator only, `compliance:write`.
       security:

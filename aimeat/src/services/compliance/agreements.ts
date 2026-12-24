@@ -16,7 +16,7 @@
  *   into the version in force on the next write, and the sweep does the same once an hour.
  * @structure AGREEMENT_PREFIX · agreementKey() · newAgreementId() · readAgreement() · listAgreements() ·
  *   listStoredAgreements() · writeNewAgreement() · AgreementWrite · updateAgreement() · ended() ·
- *   termsOf() · fixTerms() · changedTerms() · viewForAccount() · erasedAccounts() ·
+ *   termsOf() · fixTerms() · changedTerms() · sameParty() · asInForce() · viewForAccount() · erasedAccounts() ·
  *   releaseCounterpartyAccount() · historyEntry() · withHistory() · operatorAccountOf() · inForce() ·
  *   newest() · finalizeNotices() · statusOf() · summaryOf()
  * @usage const w = await updateAgreement(storage, nodeId, id, cur => ({ ...cur, ... })); if (w?.changed) …
@@ -26,7 +26,9 @@
  *     read answers the version in force after an objection period (coherence C8); a notice that reached
  *     nobody starts no period (F-375cfdc746); a sent version keeps the terms it was sent with
  *     (F-e387024963); a long history loses only passing lines (F-bf7213b48c); an erasure clears the
- *     account in the terms and in Annex I of an open version (F-f738d526f4).
+ *     account in the terms and in Annex I of an open version (F-f738d526f4). asInForce() is the agreement
+ *     as its version in force has it, and a version that names no account is the current account's only
+ *     when it was made with the same company (after the change proof).
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements.ts to src/services/compliance/agreements.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-29 — statusOf and summaryOf read a version signed only in test (`test-signed`): the agreement
  *     reads `test-signed` unless an earlier version is in force, and the operator acts next
@@ -43,7 +45,7 @@ import { emitChange } from '../event-bus.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { systemGhiiFor } from './register.js';
 import { AgreementError } from './agreements-error.js';
-import { AgreementSchema, HISTORY_MAX, type Agreement, type AgreementStatus, type AgreementTerms, type AgreementVersion } from './agreements-schemas.js';
+import { AgreementSchema, HISTORY_MAX, type Agreement, type AgreementParty, type AgreementStatus, type AgreementTerms, type AgreementVersion } from './agreements-schemas.js';
 
 export const AGREEMENT_PREFIX = 'compliance.agreement.';
 const ID = /^dpa-[a-z0-9]{6,20}$/;
@@ -182,13 +184,39 @@ export function changedTerms(a: Agreement, prev: AgreementVersion, v: AgreementV
   return (['subject', 'language', 'product'] as const).filter(k => p[k] !== q[k]);
 }
 
+/** Are these one company? The same name, or the same contact e-mail. */
+export function sameParty(x: AgreementParty, y: AgreementParty): boolean {
+  const same = (p?: string, q?: string) => !!p?.trim() && p.trim().toLowerCase() === q?.trim().toLowerCase();
+  return same(x.name, y.name) || same(x.contactEmail, y.contactEmail);
+}
+
+/**
+ * The agreement as its version in force has it: that version's counterparty, language, product and
+ * subject, and no later version. The agreement's own fields are the newest version's, and a draft may
+ * name somebody else. Unchanged when nothing is in force.
+ */
+export function asInForce(a: Agreement): Agreement {
+  const v = inForce(a);
+  if (!v) return a;
+  const t = termsOf(a, v);
+  return {
+    ...a, language: t.language, product: t.product, subject: t.subject, counterpartyNamedAt: t.counterpartyNamedAt,
+    counterparty: { ...t.counterparty, ...(v.noticeEmail ? { contactEmail: v.noticeEmail } : {}) },
+    versions: a.versions.slice(0, a.versions.indexOf(v) + 1),
+  };
+}
+
 /**
  * The agreement as the counterparty account `ghii` may see it, or null: the versions made with that
  * account, with the fields and the history of their time. An agreement whose versions name one account
- * is answered whole. A version that names no account belongs to the account the agreement names now.
+ * is answered whole. A version that names no account belongs to the account the agreement names now
+ * when it was made with the same company, else to nobody's account.
  */
 export function viewForAccount(a: Agreement, ghii: string): Agreement | null {
-  const accountOf = (v: AgreementVersion) => termsOf(a, v).counterparty.account ?? a.counterparty.account;
+  const accountOf = (v: AgreementVersion) => {
+    const party = termsOf(a, v).counterparty;
+    return party.account ?? (sameParty(party, a.counterparty) ? a.counterparty.account : undefined);
+  };
   const mine = a.versions.filter(v => accountOf(v) === ghii);
   if (!mine.length) return null;
   if (mine.length === a.versions.length) return a;

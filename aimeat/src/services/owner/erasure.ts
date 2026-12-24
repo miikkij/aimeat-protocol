@@ -897,7 +897,7 @@ export async function eraseOwner(
     // agreements naming the account as the counterparty's: kept by others, keyed by the released name
     // (services/name-bound-grants-erasure.ts, secaudit2026oct26).
     await step('name_bound_grants', async () => {
-      const c = await eraseNameBoundGrants(storage, nodeId, name);
+      const c = await eraseNameBoundGrants({ storage, config }, name);
       const n = c.approvals + c.accountantLists + c.agreements + c.functions;
       return n ? `name_bound_grants:${n}` : null;
     }, deletionLog, storage, failed);

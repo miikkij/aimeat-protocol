@@ -20,7 +20,7 @@
  *   v1.2.0 — 2026-12-24 — Security review portion 52: a breach stays open for each agreement whose
  *     counterparty was not told of that breach (F-d54dd6f725); a change notice that reached nobody is a gap
  *     (F-375cfdc746); the sweep tells a step only when it wrote it, the version in force with its PDF
- *     (F-c0ad584a9a).
+ *     (F-c0ad584a9a); the gap of an undelivered notice names the call that corrects the address.
  *   v1.1.1 -- 2026-11-05 -- Moved unchanged from src/services/compliance-agreements-gaps.ts to src/services/compliance/agreements-gaps.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.1.0 -- 2026-11-04 -- The hourly sweep runs in one node process per round (process-lease.ts
  *     claimedSweep; codebase analysis 2026-11-03, item HA 2.7).
@@ -63,7 +63,7 @@ export async function agreementGaps(deps: Deps, now = Date.now()): Promise<Agree
     }
     if (v.status === 'sent' && !v.notice && v.sentAt && now - Date.parse(v.sentAt) > 7 * DAY) out.push({ kind: 'agreement-awaiting-counterparty', ...who, detail: `Version ${v.n} was sent on ${v.sentAt} and is not signed.` });
     if (v.status === 'review') out.push({ kind: 'agreement-review-waiting', ...who, detail: `A ${v.review?.kind === 'pdf' ? 'signed PDF' : 'scanned copy'} waits for your decision (check: ${v.review?.verdict}).` });
-    if (v.status === 'sent' && v.notice?.delivered === false && !v.notice.objectedAt) out.push({ kind: 'agreement-notice-undelivered', ...who, detail: `The notice of version ${v.n} reached nobody, so its objection period has not started. Correct the contact e-mail or tell them another way, and announce it again (action notice; delivered_by says how you delivered it).` });
+    if (v.status === 'sent' && v.notice?.delivered === false && !v.notice.objectedAt) out.push({ kind: 'agreement-notice-undelivered', ...who, detail: `The notice of version ${v.n} reached nobody, so its objection period has not started. Correct the contact e-mail (action update with input { counterparty: { name, contactEmail } }, the same name; the signed text stays) or tell them another way, and announce it again (action notice; delivered_by says how you delivered it).` });
     if (v.notice?.objectedAt) out.push({ kind: 'agreement-objection-open', ...who, detail: `The counterparty objected on ${v.notice.objectedAt}: ${v.notice.objection ?? ''}`.slice(0, 600) });
     if (f && f.signedAt && now - Date.parse(f.signedAt) > 365 * DAY) out.push({ kind: 'agreement-measures-stale', ...who, detail: `Annex III was signed on ${f.signedAt}, over a year ago. Make a new version.` });
     const empty = MEASURE_AREAS.filter(area => !v.annexes.III.measures.some(m => m.area === area && m.text.trim()));

@@ -21,7 +21,7 @@
  *   checks, and confirmOp() is the operator's yes or no. Nothing the model says signs anything.
  *   The version is signed when both the controller and the processor have a signature; the version
  *   in force before it is superseded.
- * @structure docsignLevel · signedLine · signedPdfLevel · acceptedCopyLevel · testSignaturesInForce · completeIfSigned · syncDocsign ·
+ * @structure docsignLevel · signedLine · signedPdfLevel · acceptedCopyLevel · testSignaturesInForce · completeIfSigned · syncDocsign · recordSignaturesOf ·
  *   tellInForce · tellLapsed · storedPdf · MAX_COPIES_WAITING · signedCopyOp · confirmOp
  * @usage const a = await syncDocsign(deps, agreement);
  * @version-history
@@ -31,7 +31,8 @@
  *     the version's own bytes and signatures after them (F-6ff7eb7185); a counterparty sends at most
  *     MAX_COPIES_WAITING undecided copies (F-bf7213b48c); the check of a scan runs as whoever asks
  *     (F-042b94cc58) and reads a workspace file's label where the workspace keeps it; the node's copy
- *     carries its source's label; a released account name signs for nobody (F-f738d526f4).
+ *     carries its source's label; a released account name signs for nobody (F-f738d526f4), and what the
+ *     account signed is recorded before its name is released (recordSignaturesOf, after the change proof).
  *   2026-12-22 — A signed copy whose uploader's account is erased while it is checked is not recorded:
  *     no review, no kept copy, no history line (ai/account-watch.ts; security review portion 31).
  *   2026-12-22 — The review answer's JSON is found by llm-strip.ts jsonObjectIn, in linear time.
@@ -64,7 +65,7 @@ import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
 import type { Agreement, AgreementReview, AgreementSignature, AgreementVersion } from './agreements-schemas.js';
-import { ended, historyEntry, newest, operatorAccountOf, readAgreement, updateAgreement, withHistory, type AgreementWrite } from './agreements.js';
+import { ended, historyEntry, listAgreements, newest, operatorAccountOf, readAgreement, updateAgreement, withHistory, type AgreementWrite } from './agreements.js';
 import { AgreementError, agreementAccess, operatorAccess, ownerGhiiOf, releasedAccounts } from './agreements-access.js';
 import { versionTag } from './agreements-render.js';
 import { tellAgreement } from './agreements-notify.js';
@@ -172,9 +173,9 @@ export function completeIfSigned(a: Agreement, v: AgreementVersion, now: string,
  * only when something new is there; the call that wrote it tells the counterparty's receipt and the
  * version coming into force, so two reads at once tell it once. An agreement that has ended takes no
  * signature: the request is closed when it ends (agreements-ops.ts endOp), and one that came late
- * changes nothing.
+ * changes nothing. `tell: false` records without telling anybody.
  */
-export async function syncDocsign(deps: Deps, a: Agreement): Promise<Agreement> {
+export async function syncDocsign(deps: Deps, a: Agreement, opts: { tell?: boolean } = {}): Promise<Agreement> {
   const v = newest(a);
   if (a.endedAt || !v.docsignId || (v.status !== 'sent' && v.status !== 'review')) return a;
   const rec = await readRequestRecord({ storage: deps.storage, config: deps.config }, v.docsignId).catch((err: unknown) => {
@@ -208,12 +209,25 @@ export async function syncDocsign(deps: Deps, a: Agreement): Promise<Agreement> 
   }, { afterEnd: true });
   if (!w) return a;
   const saved = w.agreement;
-  if (!w.changed) return saved;
+  if (!w.changed || opts.tell === false) return saved;
   const cpSide: Party = a.ourRole === 'processor' ? 'controller' : 'processor';
   const waits = newest(saved).status === 'sent' || newest(saved).status === 'review';
   if (!before.has(cpSide) && fresh.some(f => f.party === cpSide) && waits) await tellAgreement(deps, saved, 'counterparty-signed');
   if (newest(saved).status === 'signed') await tellInForce(deps, saved);
   return saved;
+}
+
+/**
+ * Before the account `ghii` is erased: record what it has signed on the versions that wait for
+ * signatures. Afterwards its name is released and signs for nobody, so a signature that only the signing
+ * request holds would never reach the agreement. Nobody is told here: the erasure can still be undone,
+ * and the operator reads the signature on the agreement.
+ */
+export async function recordSignaturesOf(deps: Deps, ghii: string): Promise<void> {
+  for (const a of await listAgreements(deps.storage, deps.config.nodeId)) {
+    const { controller, processor } = newest(a).annexes.I;
+    if ([a.counterparty.account, controller.account, processor.account].includes(ghii)) await syncDocsign(deps, a, { tell: false });
+  }
 }
 
 /** Tell both sides that the newest version is in force, with its PDF. */

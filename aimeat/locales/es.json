@@ -8471,7 +8471,7 @@
       "announce": "Anunciar el cambio",
       "announced": "Se anunció el cambio.",
       "announceAgain": "Enviar el aviso de nuevo",
-      "notDelivered": "El aviso no llegó a la contraparte, y el cambio no entra en vigor hasta que llegue. Revisa el correo de contacto y envía el aviso de nuevo.",
+      "notDelivered": "El aviso no llegó a la contraparte, y el cambio no entra en vigor hasta que llegue. Revisa el correo de contacto. Si está mal, pide a tu IA que lo corrija y envía el aviso de nuevo.",
       "send": "Enviar para firmar",
       "sent": "Enviado para firmar.",
       "previewPdf": "Ver el PDF",

@@ -22,7 +22,8 @@
  *   2026-12-24 — A version keeps the terms it was signed with, the hash of its PDF, the send that holds it
  *     and the count of copies that wait; a notice says whether it was delivered; a history line names its
  *     breach; the agreement names the operator's account (security review portion 52: F-e387024963,
- *     F-ea2b5edcaa, F-38c65dc645, F-bf7213b48c, F-375cfdc746, F-d54dd6f725).
+ *     F-ea2b5edcaa, F-38c65dc645, F-bf7213b48c, F-375cfdc746, F-d54dd6f725). A sent version may keep a
+ *     corrected contact e-mail beside its unchanged text (noticeEmail).
  *   2026-11-20 — The Annex II and IV overrides are patchOf() schemas (utils/zod-patch.ts); check:partial-defaults refuses .partial().
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements-schemas.ts to src/services/compliance/agreements-schemas.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-31 — A review's level may be `test`: a PDF signed elsewhere whose valid signatures all chain to the EU reference wallet's test roots (secaudit2026oct26 outside-02b).
@@ -212,6 +213,11 @@ export const VersionSchema = z.object({
   options: OptionsSchema,
   /** Written when a later version may change them (compliance/agreements.ts fixTerms). */
   terms: VersionTermsSchema.optional(),
+  /**
+   * Where the party's notices go when the operator corrected the contact e-mail after this version was
+   * sent. The terms and Annex I keep the address the version was sent with (agreements-ops.ts patchOp).
+   */
+  noticeEmail: z.string().max(254).optional(),
   /** A send or an announcement holds this draft while it stores the PDF and makes the signing request. */
   sending: z.object({ id: z.string().max(80), at: iso }).optional(),
   textHash: z.string().max(64).optional(),
