@@ -6,6 +6,8 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   2026-12-23 — idx_disputes_status_created, for the operator's list of disputes by status, oldest first
+ *     (security review portion 43, F-25f461d782).
  *   2026-12-13 — knowledge_reviews.subjectGaii for a fresh database; schema-knowledge-reviews.ts adds it to
  *     an existing table (security review 2026-12-13, F-cb6e888508).
  *   v1.11.0 — 2026-10-22 — knowledge_links.ownerGaii, keyed on (ownerGaii, source, target), for a fresh
@@ -376,6 +378,7 @@ export function applySchemaTables2(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_subs_gaii ON board_subscriptions(gaii);
     CREATE INDEX IF NOT EXISTS idx_otks_sessionId ON otks(sessionId);
     CREATE INDEX IF NOT EXISTS idx_disputes_trackingCode ON disputes(trackingCode);
+    CREATE INDEX IF NOT EXISTS idx_disputes_status_created ON disputes(status, createdAt, id);
     CREATE INDEX IF NOT EXISTS idx_storage_files_ownerGaii ON storage_files(ownerGaii);
     CREATE INDEX IF NOT EXISTS idx_ghii_ownerName ON ghiis(ownerName);
     -- idx_ghii_emailHash and idx_ghii_googleSub are created AFTER their safeAddColumn migrations

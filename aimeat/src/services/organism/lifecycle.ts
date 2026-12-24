@@ -34,6 +34,7 @@
  * @version-history
  *   2026-12-23 — An open join is seated by seatMember in the member-list order, so two joins at once cannot
  *     take the last place together (security review portion 37, change-prover).
+ *   2026-12-23 — Deleting an organism removes its customer due diligence settings (security review portion 44, C13).
  *   2026-12-16 — An outsider's account makes no organism, EXTERNAL_ACCOUNT (federation phase D.1).
  *   2026-12-14 — Joining an open organism and leaving one change its member list by that one name, as
  *     the list is now (storage addOrganismMemberName, removeOrganismMemberName), so a member change
@@ -135,6 +136,7 @@ import { detachMcpServer } from '../mcp-client/registry-settings.js';
 import { removeWithClassificationAudit } from '../classification/audit.js';
 import { purgeExceptions } from '../classification/exceptions.js';
 import { removeComplianceDocs } from '../compliance/docs.js';
+import { deleteKycSettings } from '../kyc/store.js';
 import { dropWorkspaceWorkflows } from '../workflow/team-teardown.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
@@ -759,4 +761,6 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   await purgeExceptions(storage, nodeId, { organism: organismId });
   // Its compliance documents (plan doc-mvlftkh9zmc9) are records of system@<node> too.
   await removeComplianceDocs(storage, nodeId, { kind: 'organism', organismId });
+  // Its customer due diligence settings name its officers and staff (security review portion 44, C13).
+  await deleteKycSettings(storage, nodeId, organismId);
 }

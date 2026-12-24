@@ -6,6 +6,8 @@
  *   to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype merge. The board
  *   history below now belongs to methods/boards.ts.
  * @version-history
+ *   2026-12-23 — listUnsettledWorkNodes; appendWorkStep brings no name or words of an erased party back (security
+ *     review portion 47).
  *   2026-12-15 — listUnsettledFederatedWork, markWorkSettled and reopenWorkSettlement (federation phase 5.4).
  *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
  *     adds one signed step in one UPDATE (federation phase 5.3).
@@ -48,6 +50,7 @@
  *   v1.0.0 — 2026-07-13 — Extracted from providers/sqlite/index.ts (max-file-lines)
  */
 import type { SignedWorkStep, WorkFederation, WorkRecord } from '../../../interface.js';
+import { ERASED_PARTY_PREFIX, erasedPartyTraceIn } from '../../../erased-party.js';
 import type { SqliteStorage } from '../index.js';
 
 /**
@@ -118,13 +121,18 @@ export const workMethods = {
     // One UPDATE that appends to the stored array, so two steps written at once both stay; the route
     // is set in the same write.
     const appended = `json_insert(federation, '$.steps[#]', json(?))`;
+    // In the same write: no step that names an erased party of this server, or holds its words, comes onto the row.
+    const trace = erasedPartyTraceIn(step.text);
+    const own = `(CASE json_extract(federation, '$.side') WHEN 'provider' THEN providerGaii ELSE requesterGaii END)`;
+    const kept = trace ? ` AND NOT (substr(${own}, 1, ${ERASED_PARTY_PREFIX.length}) = ?${trace === 'words' ? " AND json_extract(federation, '$.peerNode') <> ?" : ''})` : '';
+    const keptArgs = trace ? [ERASED_PARTY_PREFIX, ...(trace === 'words' ? [step.node] : [])] : [];
     const result = route
       ? this.db.prepare(
-        `UPDATE work SET federation = json_set(${appended}, '$.via', ?, '$.network', ?, '$.agreement', ?) WHERE trackingCode = ? AND federation IS NOT NULL`,
-      ).run(JSON.stringify(step), route.via, route.network ?? null, route.agreement ?? null, trackingCode)
+        `UPDATE work SET federation = json_set(${appended}, '$.via', ?, '$.network', ?, '$.agreement', ?) WHERE trackingCode = ? AND federation IS NOT NULL${kept}`,
+      ).run(JSON.stringify(step), route.via, route.network ?? null, route.agreement ?? null, trackingCode, ...keptArgs)
       : this.db.prepare(
-        `UPDATE work SET federation = ${appended} WHERE trackingCode = ? AND federation IS NOT NULL`,
-      ).run(JSON.stringify(step), trackingCode);
+        `UPDATE work SET federation = ${appended} WHERE trackingCode = ? AND federation IS NOT NULL${kept}`,
+      ).run(JSON.stringify(step), trackingCode, ...keptArgs);
     return result.changes > 0;
   },
 
@@ -137,6 +145,16 @@ export const workMethods = {
        ORDER BY createdAt ASC LIMIT ?`,
     ).all(...statuses, ...(peerNode ? [peerNode] : []), Math.max(1, Math.min(limit, 5000))) as Record<string, unknown>[];
     return rows.map(r => this.deserializeWork(r));
+  },
+
+  async listUnsettledWorkNodes(this: SqliteStorage, statuses: readonly string[]): Promise<string[]> {
+    if (statuses.length === 0) return [];
+    const rows = this.db.prepare(
+      `SELECT DISTINCT json_extract(federation, '$.peerNode') AS node FROM work
+       WHERE federation IS NOT NULL AND json_extract(federation, '$.settlement') IS NULL
+         AND status IN (${statuses.map(() => '?').join(',')}) ORDER BY node`,
+    ).all(...statuses) as Array<{ node: string | null }>;
+    return rows.map(r => r.node).filter((n): n is string => !!n);
   },
 
   async markWorkSettled(this: SqliteStorage, trackingCode: string, settlementId: string): Promise<boolean> {

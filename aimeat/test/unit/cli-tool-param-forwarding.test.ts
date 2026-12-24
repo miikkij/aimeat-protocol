@@ -28,6 +28,10 @@
  * @version-history
  *   2026-12-23 — aimeat_matter is probed on 'add' and aimeat_learned_rule on 'propose'; the fields of their
  *     other actions are measured in shared-work-dispatch.test.ts.
+ *   2026-12-23 — aimeat_federation_network's digest and rejoin, and aimeat_network_agreement's ask_handover, ride on
+ *     one action each and are measured in their dispatch tests (security review portion 47).
+ *   2026-12-23 — aimeat_finance_invoice's content_hash (send) and again (deliver) are measured per action in
+ *     finance-dispatch.test.ts (security review portion 44).
  *   2026-12-17 — aimeat_app_transfer's offered_at rides only on the accept, measured in
  *     test/unit/app-transfer-cli-dispatch.test.ts (security review portion 25).
  *   2026-12-17 — The usage watch's four tools are probed on findings, correct, take and review; the other
@@ -477,6 +481,8 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         serial: "Same test: it rides only on action='vouch_revoke', in the path of DELETE /v1/federation/anchor/vouches/{serial}.",
         tier: "Same test: it rides only on action='vouch' (POST /v1/federation/anchor/vouches).",
         days: "Same condition (action='vouch') and the same test.",
+        digest: "Same test: it rides only on action='publish_rules' (POST /v1/federation/networks/:id/publish).",
+        rejoin: "Same test: it rides only on action='revoke' (the query of DELETE /v1/federation/networks/:id/members/:nodeId).",
     },
     aimeat_skill_list: {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',
@@ -560,10 +566,10 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         auto_agree: "Conditional, not dropped: it rides only on action='settings' with a package; measured in test/unit/dataspace-dispatch.test.ts.",
     },
     aimeat_finance_invoice: Object.fromEntries(
-        ['id', 'delivery_method', 'reference_style', 'paid_at', 'q', 'status', 'type', 'from', 'to', 'owner', 'page', 'per_page', 'title', 'valid_days', 'message', 'subject'].map(p => [p,
+        ['id', 'delivery_method', 'reference_style', 'paid_at', 'q', 'status', 'type', 'from', 'to', 'owner', 'page', 'per_page', 'title', 'valid_days', 'message', 'subject', 'text_hash', 'content_hash', 'again'].map(p => [p,
             "Conditional, not dropped: each belongs to one or a few actions (id to every action on one invoice, the list filters to 'list', "
             + "q to 'buyers', paid_at to 'mark_paid', delivery_method and reference_style to 'send' and to 'draft' with send_now, title and "
-            + "valid_days to a draft or update with kind 'quote', message and subject to 'remind'), and the probe holds "
+            + "valid_days to a draft or update with kind 'quote', message and subject to 'remind', text_hash to 'send_reminder', content_hash to 'send', again to 'deliver'), and the probe holds "
             + "`action` at its enum sentinel 'draft'. Every action forwards its parameters, measured per action in test/unit/finance-dispatch.test.ts."])),
     aimeat_finance_voucher: Object.fromEntries(['id', 'reason', 'files'].map(p => [p,
         'Conditional, not dropped: it belongs to attach or reverse, and the probe holds `action` at book. '

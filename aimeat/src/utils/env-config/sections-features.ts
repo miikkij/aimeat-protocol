@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Indexing, personal-node, site, consent, push, email, TOTP, marketplace, EUDIW, social-login config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — AIMEAT_KYC_LIST_MAX_AGE_DAYS in the consent section (security review portion 44).
  *   v1.9.0 — 2026-12-23 — A secret entry gives only its unset words and its partial form; formatConfig
  *     decides from the setting's row whether to mask it (security review portion 50, C7).
  *   v1.8.0 — 2026-12-09 — The Email / Microsoft Graph section: the transport and the Graph settings, the secret masked.
@@ -128,6 +129,12 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
           description: 'Sanctions lists for customer due diligence: empty (EU and UN) | none | eu-fsf=<url>,un=<url>',
           value: config.kycSanctionsSources,
           defaultVal: '',
+        },
+        {
+          envVar: 'AIMEAT_KYC_LIST_MAX_AGE_DAYS',
+          description: 'Days without a fetch when a sanctions list no longer clears a customer (1-90)',
+          value: String(config.kycListMaxAgeDays),
+          defaultVal: '3',
         },
         {
           envVar: 'AIMEAT_KYC_AI',

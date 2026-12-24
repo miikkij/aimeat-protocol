@@ -6,6 +6,8 @@
  *   inbox/sent + the owner delete/usage cascades. Translated 1:1 from the Prisma implementation; the
  *   flat cost columns fold back into the nested `cost` object. Replaces the listWorkBy* placeholders.
  * @version-history
+ *   2026-12-23 — listUnsettledWorkNodes; appendWorkStep brings no name or words of an erased party back (security
+ *     review portion 47).
  *   2026-12-15 — listUnsettledFederatedWork, markWorkSettled and reopenWorkSettlement (federation phase 5.4).
  *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
  *     adds one signed step in one UPDATE (federation phase 5.3).
@@ -22,6 +24,7 @@
 import { sql } from 'kysely';
 import type { Selectable } from 'kysely';
 import type { SignedWorkStep, WorkFederation, WorkRecord } from '../../../interface.js';
+import { ERASED_PARTY_PREFIX, erasedPartyTraceIn } from '../../../erased-party.js';
 import type { Work } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -80,8 +83,16 @@ export const workMethods = {
     const value = route
       ? sql`(${appended}) || ${JSON.stringify({ via: route.via, network: route.network ?? null, agreement: route.agreement ?? null })}::jsonb`
       : appended;
-    const r = await this.db.updateTable('Work').set({ federation: value } as never)
-      .where('trackingCode', '=', trackingCode).where('federation', 'is not', null).executeTakeFirst();
+    let q = this.db.updateTable('Work').set({ federation: value } as never)
+      .where('trackingCode', '=', trackingCode).where('federation', 'is not', null);
+    // In the same write: no step that names an erased party of this server, or holds its words, comes onto the
+    // row. An erasure that is being committed holds the row, and this UPDATE then reads what it left.
+    const trace = erasedPartyTraceIn(step.text);
+    if (trace) {
+      const own = sql`left(CASE "federation"->>'side' WHEN 'provider' THEN "providerGaii" ELSE "requesterGaii" END, ${ERASED_PARTY_PREFIX.length}::int) = ${ERASED_PARTY_PREFIX}`;
+      q = q.where(trace === 'words' ? sql<boolean>`NOT (${own} AND "federation"->>'peerNode' <> ${step.node})` : sql<boolean>`NOT (${own})`);
+    }
+    const r = await q.executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
   async listUnsettledFederatedWork(this: PostgresKyselyStorage, statuses: readonly string[], peerNode?: string, limit = 5000): Promise<WorkRecord[]> {
@@ -93,6 +104,14 @@ export const workMethods = {
     if (peerNode) q = q.where(sql`"federation"->>'peerNode'`, '=', peerNode);
     const rows = await q.orderBy('createdAt', 'asc').limit(Math.max(1, Math.min(limit, 5000))).execute();
     return rows.map(toWork);
+  },
+  async listUnsettledWorkNodes(this: PostgresKyselyStorage, statuses: readonly string[]): Promise<string[]> {
+    if (statuses.length === 0) return [];
+    const rows = await this.db.selectFrom('Work').select(sql<string | null>`"federation"->>'peerNode'`.as('node')).distinct()
+      .where('federation', 'is not', null)
+      .where(sql`"federation"->>'settlement'`, 'is', null)
+      .where('status', 'in', [...statuses]).execute();
+    return rows.map(r => r.node).filter((n): n is string => !!n).sort();
   },
   async markWorkSettled(this: PostgresKyselyStorage, trackingCode: string, settlementId: string): Promise<boolean> {
     const r = await this.db.updateTable('Work')

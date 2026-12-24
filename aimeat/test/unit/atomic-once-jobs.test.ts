@@ -15,6 +15,8 @@
  *   Runs on SQLite in memory, and on PostgreSQL too when DATABASE_URL is set (names carry a run tag).
  * @usage cd aimeat && pnpm exec vitest run test/unit/atomic-once-jobs.test.ts
  * @version-history
+ *   2026-12-23 — The budget test's owner is a real account identity: the alert's mark is in the account's
+ *     service namespace, which takes no other name. The assertions are unchanged.
  *   2026-10-18 — Initial (atomic-write fixes, group G4).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -87,7 +89,7 @@ describe.each(names)('%s: two runs at the same moment', provider => {
     const tag = () => randomUUID().slice(0, 8);
 
     it('evaluateBudgetAlerts: two usage events over the budget send one alert', async () => {
-        const owner = `budget-${tag()}@n`;
+        const owner = `budget-${tag()}@unit-node-001`;
         const { storage: s } = slowReads(real());
         h.alerts = 0;
         await Promise.all([evaluateBudgetAlerts(s, owner), evaluateBudgetAlerts(s, owner)]);

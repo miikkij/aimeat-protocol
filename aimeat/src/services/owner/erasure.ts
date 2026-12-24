@@ -67,6 +67,22 @@
  *     (services/invitation/erasure.ts, security review portion 37).
  *   2026-12-22 — The boards the erasure changes are held first in the transaction, and a sweep after the
  *     commit takes the places in group threads and the acceptances written beside it (portion 32).
+ *   2026-12-24 — The records kept for the person's apps go through erasure-app-records.ts (800-line limit).
+ *   2026-12-23 — The words that wait in the outbox about finished work go as well: the work's codes are read before the
+ *     cascade gives its rows a pseudonym (security review portion 47, F-1a18e09b81).
+ *   2026-12-23 — The servers that follow the person's publications, and the publishers the person followed,
+ *     are told (federation/publications/erased.ts; security review portion 47). What a request
+ *     wrote there beside the steps goes in a sweep after the commit (erasure-sweeps.ts), and the messages
+ *     wait for that commit.
+ *   2026-12-23 — The notice of the erasure is kept for every linked server until it took it
+ *     (federation/member-account/notice.ts keepAccountNotices; security review portion 46).
+ *   2026-12-23 — The revenue splits and the commerce bookings that name the person: their splits go, they
+ *     leave other sellers' splits, and the bookings others keep take the pseudonym (commerce/
+ *     commerce-erasure.ts; security review portion 43, F-f6de789c9a, F-a96b89f7f4).
+ *   2026-12-22 — The buyers of a deleted seller who had a paid part left are told after the commit, and the
+ *     operator gets the list (services/exchange/product-ended.ts; Jouni, 2026-12-22).
+ *   2026-12-22 — The sellers' notes of the payments the person made for a subscription go too
+ *     (commerce/charge-index.ts; security review portion 34).
  *   2026-12-21 — The install_reservations step frees the install places the account reserved
  *     (install/quotas.ts releaseOwnerReservations), which the storage cascade's cortex delete skipped.
  *   2026-12-21 — A sweep after the commit of the workflow runs and their logs, up to its line
@@ -302,9 +318,8 @@ import type { Storage } from '../../storage/interface.js';
 import { leaveOrganismsOf } from './erasure-organisms.js';
 import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
-import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
+import { acrossWorkOf, openOf, tellAcrossCancelled } from '../federation/work/cancel.js';
 import { purgeOutboxFor } from '../federation/work/outbox.js';
-import { inSavepoint } from '../tolerant-step.js';
 import { evictAgentTelemetry } from '../telemetry-buffer.js';
 import { removeWithClassificationAudit, flushClassificationAudit } from '../classification/audit.js';
 import { holdWriteBuffersForErasure } from './erasure-holds.js';
@@ -313,20 +328,17 @@ import { eraseContentRiskOf } from '../content/risk-erasure.js';
 import { purgeExceptions } from '../classification/exceptions.js';
 import { forgetQueueOf } from '../classification-run/queue-record.js';
 import { eraseAppMembership } from '../app/member-erasure.js';
-import { eraseAppDesignSpecsOf } from '../app/design-spec.js';
-import { removeWholeApp } from '../app/lifecycle.js';
-import { removeAppSpace } from '../app-space/remove.js';
 import { handAppsOnBeforeErasure, type LegalConsent } from '../app/transfer/erasure-apps.js';
 import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
 import { holdAppLabelsOfErasedAccount } from '../held-app-labels.js';
 import { erasePublicActivityOf } from '../public-activity.js';
 import type { AimeatConfig } from '../../config.js';
-import { eraseAppPlansOf } from '../app/plan.js';
-import { eraseAppProductsOf } from '../app/products.js';
-import { eraseProductPurchasesOf } from '../../commerce/product-sale.js';
-import { eraseAppRoadmapsOf } from '../app/roadmap.js';
-import { eraseAppFeedbackOf, eraseFeedbackGivenBy } from '../app/feedback.js';
+import { eraseCommerceNames, tellSplitProviders, type SplitLeft } from '../../commerce/commerce-erasure.js';
+import { eraseAppBuilderRecordsOf, eraseAppSpacesOf, eraseWholeAppsOf } from './erasure-app-records.js';
+import { eraseFeedbackGivenBy } from '../app/feedback.js';
 import { revokeEntitlementsOfAccount } from '../entitlement/erasure.js';
+import { listEntitlementsByProvider } from '../metered/entitlements.js';
+import { owedByErasedSeller, tellErasedSellersBuyers } from '../exchange/product-ended.js';
 import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
 import { releaseOwnerReservations } from '../install/quotas.js';
@@ -352,10 +364,11 @@ import { eraseSchedulesOf } from './erasure-schedules.js';
 import { accountChatToolCopy } from '../chat/threads.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
-import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
+import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
 import { forgetExternalMark } from '../account/external.js';
 import { erasePublicationsOf } from '../federation/publications/store.js';
+import { keepErasureNotices } from '../federation/publications/erased.js';
 import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
 import { forgetPendingErasure, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
 import { forgetAgentsInNodeRecords } from './erasure-agent-records.js';
@@ -396,15 +409,23 @@ export async function eraseOwner(
   const deletionLog: string[] = [];
   // The clean-up steps that failed: any one keeps the name reserved (F-2eeac82ed3).
   const failed: string[] = [];
+  // The messages to other servers about the account's publications and follows, sent after the commit.
+  const heldNotices: string[] = [];
   // Read before the account goes: a member account of another node's person is not announced (notice.ts).
   const managedBy = (await storage.getOwner(name))?.managedBy ?? null;
+  const accountMadeAt = (await storage.getGHII(ghii))?.createdAt ?? null;
   // One pseudonym for the held app addresses and the logs that name the person, so they name one party.
   const logPseudonym = pending?.pseudonym || erasedPartyPseudonym();
-  // Open work with another server, read before the cascade cancels it here: the other server is told
-  // after the commit (federation phase 5.3).
-  const acrossOpen = await openAcrossOf(storage, [ghii, ...agents.map(a => a.gaii)]);
   // The other people of the person's shared matters: their open pages are told after the commit.
   let matterPeople: string[] = [];
+  // Open work with another server, read before the cascade cancels it here: the other server is told
+  // after the commit (federation phase 5.3).
+  const acrossWork = await acrossWorkOf(storage, [ghii, ...agents.map(a => a.gaii)]);
+  const acrossOpen = openOf(acrossWork);
+  // What the account's buyers had paid for and not used, read before the contracts and the parties go.
+  const owedToBuyers = await owedByErasedSeller(storage, ghii, await listEntitlementsByProvider(storage, ghii));
+  // The sellers whose revenue split the person leaves, told after the commit.
+  let splitsLeft: SplitLeft[] = [];
   const cascade = (): Promise<void> => storage.transaction(async () => {
     // A second run after a lost deadlock starts from nothing: the first was rolled back whole.
     deletionLog.length = 0;
@@ -446,6 +467,16 @@ export async function eraseOwner(
     const renamed = await scrubPlaceWriter({ storage, config }, departing, logPseudonym);
     if (kept.rows || kept.workspaces || kept.files || renamed) {
       deletionLog.push(`place_content_kept:${kept.rows + renamed},place_workspaces_kept:${kept.workspaces},place_files_kept:${kept.files}`);
+    }
+
+    // 1c. The revenue splits and the commerce bookings that name the person (commerce/commerce-erasure.ts):
+    // their splits go, they leave other sellers' splits, and the shares booked to them move to the
+    // pseudonym before the person's memory is deleted. NOT a tolerant step either: a share is the seller's
+    // booking too, and a failed move would let the next step delete it.
+    const commerce = await eraseCommerceNames(storage, ghii, logPseudonym);
+    splitsLeft = commerce.left;
+    if (commerce.splits || commerce.left.length || commerce.records) {
+      deletionLog.push(`revenue_splits:${commerce.splits},revenue_splits_left:${commerce.left.length},commerce_records_kept:${commerce.records}`);
     }
 
     // 2. GHII-level data the per-identity cascade does not reach.
@@ -704,34 +735,14 @@ export async function eraseOwner(
     // runs, each in its own savepoint. The list is read again until it is empty, because it comes a
     // page at a time and a delete moves the page.
     await step('apps', async () => {
-      const done = new Set<string>();
-      for (;;) {
-        const { apps } = await storage.listApps({ ownerGaii: ghii, viewerGhii: ghii, limit: 500 });
-        const next = [...new Set(apps.map(a => a.filename))].filter(f => !done.has(f));
-        if (!next.length) break;
-        for (const filename of next) {
-          done.add(filename);
-          await inSavepoint(storage, () => removeWholeApp(storage, config, { ownerName: name, ownerGhii: ghii, filename }))
-            .catch(err => {
-              // What the app's sweep removes outside the namespace is keyed by `<name>/<filename>`: the name stays reserved.
-              failed.push('apps');
-              logger.warn('eraseOwner: an app was not removed whole; the cascade takes its rows', { filename, error: String(err) });
-            });
-        }
-      }
-      return done.size ? `apps:${done.size}` : null;
+      const n = await eraseWholeAppsOf(storage, config, { ownerName: name, ownerGhii: ghii }, failed);
+      return n ? `apps:${n}` : null;
     }, deletionLog, storage, failed);
 
     // The stable ids of this person's apps (storage AppIdentity). The apps step took the id of every
     // published app; a draft never published has an id and no app row, so the list above never names it.
     await step('app_identities', async () => {
-      // Each such app's own space goes first (services/app-space/remove.ts), page by page of ids.
-      for (let after: string | undefined; ;) {
-        const ids = await storage.listAppIdsOfOwner(ghii, { limit: 200, ...(after ? { after } : {}) });
-        for (const id of ids) await removeAppSpace(storage, id);
-        if (ids.length < 200) break;
-        after = ids[ids.length - 1];
-      }
+      await eraseAppSpacesOf(storage, ghii);
       const n = await storage.deleteAppIdentitiesByOwner(ghii);
       return n ? `app_identities:${n}` : null;
     }, deletionLog, storage, failed);
@@ -845,15 +856,7 @@ export async function eraseOwner(
     // The design specs and roadmaps of this person's apps: records in platform namespaces keyed by the
     // app id `<name>/<filename>`, which the cascade never sees and the next holder of the name reuses
     // (secaudit2026oct26, owner-erasure:app-builder-records-keyed-by-reusable-name-survive).
-    await step('app_builder_records', async () => {
-      const n = await eraseAppDesignSpecsOf(storage, name) + await eraseAppRoadmapsOf(storage, name)
-        + await eraseAppPlansOf(storage, name)
-        // What this person's apps sold once, and the purchases made of them (commerce/product-sale.ts).
-        + await eraseAppProductsOf(storage, name) + await eraseProductPurchasesOf(storage, name)
-        // The feedback people gave on this person's apps (services/app/feedback.ts).
-        + await eraseAppFeedbackOf(storage, name);
-      return n ? `app_builder_records:${n}` : null;
-    }, deletionLog, storage, failed);
+    await step('app_builder_records', async () => { const n = await eraseAppBuilderRecordsOf(storage, name, ghii); return n ? `app_builder_records:${n}` : null; }, deletionLog, storage, failed);
 
     // The feedback this person gave on other people's apps: their words, kept in each app's record,
     // which the cascade never sees. The Messages threads go with the person's mailbox.
@@ -861,8 +864,9 @@ export async function eraseOwner(
     await step('external_mark', async () => (await forgetExternalMark(storage, name)) ? 'external_mark' : null, deletionLog, storage, failed);
 
     // A person's publications to partners and the ones they follow (federation phase E): kept under the
-    // node's own namespace, keyed by the account name.
-    await step('publications', async () => { const n = await erasePublicationsOf(storage, name); return n ? `publications:${n}` : null; }, deletionLog, storage, failed);
+    // node's own namespace, keyed by the account name. The other servers are told by the outbox job.
+    await step('publication_notices', async () => { const n = await keepErasureNotices(storage, name, { held: heldNotices }); return n ? `publication_notices:${n}` : null; }, deletionLog, storage, failed);
+    await step('publications',async () => { const n = await erasePublicationsOf(storage, name); return n ? `publications:${n}` : null; }, deletionLog, storage, failed);
 
     await step('app_feedback_given', async () => {
       const n = await eraseFeedbackGivenBy(storage, ghii);
@@ -1003,7 +1007,7 @@ export async function eraseOwner(
   // Whether step 3a reserved the name in the transaction; a sweep below that fails reserves it after.
   const reservedInCascade = failed.length > 0;
   // What was written beside the cascade goes once more, now that the commit is done (erasure-sweeps.ts).
-  await sweepAfterCommit(storage, { nodeId, name, ghii, agents, pseudonym: logPseudonym }, { failed, deletionLog }, config);
+  await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices, pseudonym: logPseudonym }, { failed, deletionLog }, config);
   // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
   // now, unless someone registered it in between, which the reservation cannot undo.
   if (failed.length && !reservedInCascade) {
@@ -1014,12 +1018,16 @@ export async function eraseOwner(
     .catch(err => { logger.warn('owner-erasure: the record of the reserved name was not read; no incident', { name, error: String(err) }); return null; });
   if (failed.length && left) await reportReservedName(storage, config, left);
 
+  //    What waits in the outbox for another server loses the account's copies and words (outbox.ts), after the
+  //    commit and before any other server is waited for: the outbox job runs meanwhile.
+  await purgeOutboxFor(storage, [ghii, ...agents.map(a => a.gaii)], acrossWork.map(w => w.trackingCode));
   //    The other server of each open work item with one is told it is cancelled, after the commit:
   //    a home returns the requester's escrow there, a provider's server cancels its row.
   await tellAcrossCancelled({ storage, config }, acrossOpen, 'The account was erased.');
   for (const person of new Set(matterPeople)) emitChange('matters', person);
-  //    What waits in the outbox for another server loses the account's copies and words (outbox.ts).
-  await purgeOutboxFor(storage, [ghii, ...agents.map(a => a.gaii)]);
+  //    The buyers of what the account sold, once their contracts have ended (a retry does it otherwise).
+  if (!failed.includes('entitlements')) await tellErasedSellersBuyers({ storage, config }, logPseudonym, owedToBuyers);
+  await tellSplitProviders(storage, splitsLeft);
 
   // 4. Live connections, as deactivation closes them (owner-lifecycle.ts). A tunnel socket verified
   //    its bearer only at upgrade, and it stays keyed by a GAII the released name produces again: the
@@ -1067,9 +1075,10 @@ export async function eraseOwner(
       kind: 'erasure', subject: name, receivedAt: at, status: 'done', closedAt: at, channel: 'node', auto: true,
     }).catch(err => logger.warn('owner-erasure: the erasure was not logged as a data subject request', { name, error: String(err) }));
 
-    // The peers that may hold this person's member account erase it too (federation phase 2). Not
-    // awaited: an erasure here never waits on another node.
-    void tellPeersAboutAccount(nodeId, name, 'erased', managedBy);
+    // The peers that may hold this person's member account erase it too (federation phase 2). The notices
+    // are kept here first, so a peer that is away now is told later; the sending itself is not awaited:
+    // an erasure here never waits on another node.
+    await keepAccountNotices(nodeId, name, 'erased', managedBy, accountMadeAt);
   }
 
   return { agentsDeleted: liveAgents.length, deletionLog, ...(failed.length ? { nameReservedFor: [...new Set(failed)] } : {}) };

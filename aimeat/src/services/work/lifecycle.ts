@@ -37,6 +37,8 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — The requester's home is asked outside the one-at-a-time section of the ceiling, with the room kept
+ *     (settlement-ceiling.ts keepRoom), so one slow server holds up its own delivery only (security review portion 47).
  *   2026-12-15 — A refusal may carry `details` (AGREEMENT_CAP, federation phase 5.4).
  *   2026-12-15 — Work another server asked for (federation phase 5.3): accepting and delivering tell the
  *     requester's home first and follow its signed answer; a delivery asks the daily ceiling on morsels
@@ -77,7 +79,7 @@ import { logger } from '../../utils/logger.js';
 import { provenanceForWrite } from '../ai/provenance.js';
 import { refreshTrustScore } from '../trust.js';
 import { creditDelivery, deliveryRoom, tellRequesterHome } from '../federation/work/provider.js';
-import { withSettlementRoom } from '../settlement-ceiling.js';
+import { keepRoom, withSettlementRoom } from '../settlement-ceiling.js';
 
 export interface WorkDeps {
     storage: Storage;
@@ -253,24 +255,35 @@ export async function deliverWork(
     if (!loaded.ok) return loaded;
     const work = loaded.work;
     // Work another server asked for: the toll credited here comes from nothing until the two servers
-    // settle, so the daily ceiling on what another server adds is asked before anything moves, and the
-    // room, the home's settlement and the credit run as one section with every other such writer
-    // (withSettlementRoom), so two deliveries at once cannot both take the last of the room.
+    // settle, so the daily ceiling on what another server adds is asked before anything moves. The room is
+    // read and kept in one section with every other such writer (withSettlementRoom), so two deliveries at
+    // once cannot both take the last of it. The home is asked outside the section, with the room kept
+    // (keepRoom): a home that is slow to answer held up every delivery, request and forwarded call of the
+    // others for up to twenty seconds (security review portion 47).
     const across = work.federation?.side === 'provider';
-    if (!across) return settleDelivery({ storage, config }, work, output, metadata, false);
-    return withSettlementRoom(async () => {
+    if (!across) return settleDelivery({ storage, config }, work, output, metadata, null);
+    const kept = await withSettlementRoom(async (): Promise<{ giveBack: () => void } | Extract<WorkLifecycleResult, { ok: false }>> => {
         const room = await deliveryRoom({ storage, config }, work);
         if (!room.ok) return room;
-        return settleDelivery({ storage, config }, work, output, metadata, true);
+        const giveBack = keepRoom(trackingCode, work.federation!.peerNode, work.cost.toll);
+        return giveBack ? { giveBack }
+            : { ok: false, status: 409, code: 'INVALID_STATE', message: 'This work item is being delivered now; read it again in a moment.' };
     });
+    if (!('giveBack' in kept)) return kept;
+    try {
+        return await settleDelivery({ storage, config }, work, output, metadata, kept);
+    } finally {
+        kept.giveBack();
+    }
 }
 
 /**
  * The delivery after its checks: the output's provenance, the home's settlement for work another
- * server asked for (`across`), and the settlement here with the status, callback, hooks and score.
+ * server asked for (`across`, the room kept for its toll), and the settlement here with the status,
+ * callback, hooks and score.
  */
 async function settleDelivery(
-    { storage, config }: WorkDeps, work: WorkRecord, output: Record<string, unknown> | undefined, metadata: unknown, across: boolean,
+    { storage, config }: WorkDeps, work: WorkRecord, output: Record<string, unknown> | undefined, metadata: unknown, across: { giveBack: () => void } | null,
 ): Promise<WorkLifecycleResult> {
     const { trackingCode, providerGaii } = work;
 
@@ -307,7 +320,7 @@ async function settleDelivery(
         });
         if (!told.ok) return told;
     }
-    const settled = await storage.transaction(async () => {
+    const settle = () => storage.transaction(async () => {
         if (!await storage.transitionWorkStatus(trackingCode, ['accepted', 'in_progress'], 'delivered', new Date().toISOString())) return null;
         if (across) await creditDelivery(storage, work);
         else await settlePayment(storage, config, work);
@@ -319,6 +332,8 @@ async function settleDelivery(
             ...(metadata !== undefined ? { deliveryMetadata: metadata } : {}),
         });
     });
+    // The credit and the end of the kept room in one section, so a reader of the room counts one of them.
+    const settled = across ? await withSettlementRoom(async () => { const done = await settle(); across.giveBack(); return done; }) : await settle();
     if (!settled) {
         if (across) logger.error('The requester\'s home settled a delivery this node could no longer store', { tracking_code: trackingCode, home: work.federation?.peerNode });
         return { ok: false, status: 409, code: 'INVALID_STATE', message: 'This work item is no longer waiting for delivery; it was delivered, cancelled or expired in the meantime.' };

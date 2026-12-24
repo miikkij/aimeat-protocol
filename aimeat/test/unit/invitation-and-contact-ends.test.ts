@@ -132,7 +132,7 @@ describe.each(names)('the erasure of a sender (%s)', which => {
     const { id } = await invite(s, org.id, p.bob, `erin-${holder}@example.test`, at(-60_000));
     await account(s, holder, at(-1_000)); // the next holder registered a second ago
     await updateEmailInvitation(s, { organismId: org.id, invitationId: id, editorGhii: holder, orgRole: 'member' });
-    await sweepAfterCommit(s, { nodeId: NODE, name: holder, ghii: `${holder}@${NODE}`, agents: [] }, { failed: [], deletionLog: [] });
+    await sweepAfterCommit(s, { nodeId: NODE, name: holder, ghii: `${holder}@${NODE}`, agents: [], heldNotices: [] }, { failed: [], deletionLog: [] });
     expect((await s.getInvitation(id))?.status).toBe('pending');
   });
 

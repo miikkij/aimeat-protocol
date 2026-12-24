@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.3.2 — 2026-12-23 — The verification history comes out through historyForExport(): without the value
+ *     that tells two identity checks apart (security review portion 44, F-6f5e6dafa4).
  *   v1.3.1 — 2026-12-14 — An agent entry carries its public key, so a move with the move key makes the agent
  *     again with the same key (federation phase 4, 4.3).
  *   v1.3.0 — 2026-12-13 — Every store the account erasure deletes as the person's own is in the export
@@ -53,6 +55,7 @@ import { exportExtraSections, exportAgentMessages } from './export-sections.js';
 import { exportAccountRecords } from './export-records.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { historyForExport } from '../account/verification-history.js';
 import { ownerRunRecords } from '../workflow/run-store.js';
 import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './app-spaces.js';
 import { ExportList } from './export-list.js';
@@ -98,7 +101,8 @@ function workRequestedView(w: WorkRecord) {
 
 /** A memory record as the export shows it. */
 function memoryView(m: MemoryRecord) {
-  return { key: m.key, value: m.value, visibility: m.visibility, tags: m.tags, version: m.version, created_at: m.createdAt, updated_at: m.updatedAt };
+  // The person's identity checks come out without the value that tells two of them apart (F-6f5e6dafa4).
+  return { key: m.key, value: historyForExport(m.key, m.value), visibility: m.visibility, tags: m.tags, version: m.version, created_at: m.createdAt, updated_at: m.updatedAt };
 }
 
 /**

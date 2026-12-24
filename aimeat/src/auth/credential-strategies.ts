@@ -7,7 +7,7 @@
  *
  *   A route that takes such a credential declares it in its middleware chain:
  *
- *     router.post('/dsp/2025-1/negotiations/request', acceptCredential('dsp-participant', { config, process: 'negotiation' }), handler)
+ *     router.post('/dsp/2025-1/negotiations/request', acceptCredential('dsp-participant', { storage, config, process: 'negotiation' }), handler)
  *
  *   The strategy reads the request, verifies the credential with the one verifier its kind has, and
  *   either puts the typed principal on the request (`req.credential`, read with credentialOf()) and
@@ -27,10 +27,16 @@
  *   ./credential-strategies-node.ts; the registry below names them like the others.
  * @structure CredentialPrincipals · StrategyOptions · acceptCredential(kind, options) · credentialOf(req, kind)
  * @usage
- *   router.get(path, acceptCredential('dsp-participant', { config, process: 'catalog' }), (req, res) => {
+ *   router.get(path, acceptCredential('dsp-participant', { storage, config, process: 'catalog' }), (req, res) => {
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-23 — 'dsp-participant' takes the storage, where the used token ids are kept (security review
+ *     portion 48, F-74f9dbe1da).
+ *   2026-12-23 — 'member-act-receipt' (credential-strategies-node.ts): a home's question how its forwarded call ended
+ *     (security review portion 46, F-e8f42fc428).
+ *   2026-12-23 — 'network-member' takes `expired`, 'network-member-grant' the peers (security review portion 47).
+ *   2026-12-22 — 'ucp-platform' says whether the request was signed (security review portion 34, F-74227e8da0).
  *   2026-12-23 — 'backup-computer': a computer the person approved to back up their account.
  *   2026-12-23 — 'report-mail-stop' (services/compliance/report-mail.ts): the stop link of a mailed
  *     compliance report, its token in the body or, for a one-click request, in the address.
@@ -96,12 +102,12 @@ import { recipientOfStopToken } from '../services/compliance/report-mail.js';
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
-    memberAct, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
+    memberAct, memberActReceipt, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
     publicationHolder, publicationNotice, type PublicationNotice,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
-import type { CheckedAct } from '../services/federation/member-act/act.js';
+import type { CheckedAct, ReceiptQuery } from '../services/federation/member-act/act.js';
 import type { HolderCtx } from '../services/federation/publications/holder-ops.js';
 import type { MoveMessage } from '../services/identity/move-wire.js';
 import type { AgreementMessage } from '../services/federation/network/agreement-hub.js';
@@ -146,6 +152,8 @@ export interface CredentialPrincipals {
     'account-notice': AccountNotice;
     /** The home node's forwarded call, the peer and the member account it runs for. */
     'member-act': CheckedAct;
+    /** The home that asks how a call it forwarded here ended, and the call's request id. */
+    'member-act-receipt': ReceiptQuery;
     /** A peer's list of one of this node's people's organisms there. */
     'membership-notice': MembershipNotice;
     /** A peer's message of a home move. */
@@ -165,12 +173,13 @@ export interface CredentialPrincipals {
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
-export interface UcpPlatform { profileUrl: string }
+/** `signed`: the request proved it is this platform's. Without it the profile is only what the request says. */
+export interface UcpPlatform { profileUrl: string; signed: boolean }
 
 /** What each kind's strategy is built with at the route. */
 export interface StrategyOptions {
     /** `process` picks the DSP error body: a catalog error, or a negotiation or transfer error naming the :pid. */
-    'dsp-participant': { config: AimeatConfig; process: 'catalog' | 'negotiation' | 'transfer' };
+    'dsp-participant': { storage: Storage; config: AimeatConfig; process: 'catalog' | 'negotiation' | 'transfer' };
     party: { storage: Storage; config: AimeatConfig };
     /** The app is the route's :owner and :filename. */
     'app-party': { storage: Storage; config: AimeatConfig };
@@ -205,19 +214,20 @@ export interface StrategyOptions {
     'report-mail-stop': { storage: Storage; config: AimeatConfig };
     /** The attestation and signature are the body's. */
     'home-attestation': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
-    /** The network is the route's :id. */
-    'network-member': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
+    /** The network is the route's :id; `expired` also takes a member whose credential ran out (leave, renew). */
+    'network-member': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined; expired?: true };
     /** The network and the credential are the body's. */
     'network-connect': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] };
     /** The GHII and the action are the body's. */
     'account-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'member-act': { config: AimeatConfig; storage: Storage; peers: FederationPeerOptions['peers'] | undefined };
+    'member-act-receipt': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'membership-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'person-move': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'network-agreement': { config: AimeatConfig; storage: Storage };
     'network-handover': { config: AimeatConfig; storage: Storage };
     'network-relay': { config: AimeatConfig; storage: Storage };
-    'network-member-grant': { config: AimeatConfig; storage: Storage };
+    'network-member-grant': { config: AimeatConfig; storage: Storage; peers: FederationPeerOptions['peers'] };
     /** The publication is the route's :owner and :id. */
     'publication-holder': { config: AimeatConfig; storage: Storage };
     'publication-notice': { config: AimeatConfig; storage: Storage };
@@ -244,8 +254,8 @@ type Verify<K extends CredentialKind> = (req: Request, res: Response) => Promise
 type Strategy<K extends CredentialKind> = (options: StrategyOptions[K]) => Verify<K>;
 
 /** The Dataspace Protocol participant (was participantOf() in routes/dsp/index.ts). */
-const dspParticipant: Strategy<'dsp-participant'> = ({ config, process }) => async (req, res) => {
-    const v = await verifyDspRequest(config, req.headers.authorization);
+const dspParticipant: Strategy<'dsp-participant'> = ({ storage, config, process }) => async (req, res) => {
+    const v = await verifyDspRequest(config, req.headers.authorization, { storage });
     if (v.ok) return v.participant;
     logger.info('dataspace: a DSP request was refused its credential', { path: req.path, reason: v.reason });
     const pid = String(req.params.pid ?? '');
@@ -310,7 +320,8 @@ const ucpPlatform = (mustSign: boolean) => ({ config }: { config: AimeatConfig }
             const headers: Record<string, string | undefined> = {};
             for (const [k, v] of Object.entries(req.headers)) headers[k.toLowerCase()] = Array.isArray(v) ? v.join(', ') : v;
             const url = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
-            const r = verifyMessage({ method: req.method, url, headers }, ucpRawBody(req), profile.keys);
+            const message = { method: req.method, url, headers };
+            const r = verifyMessage(message, ucpRawBody(req), profile.keys);
             if (!r.ok) return protocolError(r.code === 'digest_mismatch' || r.code === 'algorithm_unsupported' ? 400 : 401, r.code, 'The request signature did not verify.');
             // @authority is read from the Host header the sender wrote, so a request signed for another
             // business verified here when it was sent with that business's Host. It must name this node.
@@ -327,7 +338,7 @@ const ucpPlatform = (mustSign: boolean) => ({ config }: { config: AimeatConfig }
                 return protocolError(401, 'signature_replayed', 'This signed request was already received. Sign each request anew, or send an Idempotency-Key to repeat one.');
             }
         }
-        return { profileUrl };
+        return { profileUrl, signed };
     };
 };
 
@@ -498,6 +509,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'network-connect': networkConnect,
     'account-notice': accountNotice,
     'member-act': memberAct,
+    'member-act-receipt': memberActReceipt,
     'membership-notice': membershipNotice,
     'person-move': personMove,
     'network-agreement': networkAgreement,

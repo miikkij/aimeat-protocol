@@ -108,8 +108,8 @@ export async function boundConversationId(storage: ThreadStorage & Pick<Storage,
  * the pair's own id, when the recipient's mailbox holds no thread under it, or when that thread
  * already has the sender in it. Otherwise the pair's own thread.
  *
- * `supportNode` is the node that answers this node's support (an active peer with supportUpstream,
- * services/message/alias.ts), when there is one. A reply from that node lands in the ticket a person
+ * `supportNode` is the node that answers this node's support (a peer with supportUpstream that is up or
+ * only down, services/message/alias.ts resolveSupportRoute), when there is one. A reply from that node lands in the ticket a person
  * here opened with `support@<that node>`, whichever of its operators answers: the whole node is the
  * ticket's other side. Only for a ticket id nobody can compute: a send straight to `support@<node>`
  * with no subject has the pair hash of the two addresses as its id, and that thread stays the

@@ -21,6 +21,8 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-23 — The KYC_RETAINED answer names the clock of a suspicion and an officer's hold too (security
+ *     review portion 44).
  *   2026-12-23 — A delete and a restore tell the removal hooks (./removal-hooks.ts), so what the content
  *     pipeline read from a record goes with it (security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — `holder` names the one identity whose copy a delete means, for a workflow's `fresh`
@@ -123,7 +125,7 @@
  */
 import { isKycKey } from '../kyc/store.js';
 
-const KYC_RETAINED_MESSAGE = 'A customer due diligence record is kept by the anti-money-laundering law (AMLR art. 77) and is deleted only by the retention purge, five years after the relationship ends. End the relationship on the customer card (POST /v1/kyc/{organism}/customers/{id}/end).';
+const KYC_RETAINED_MESSAGE = 'A customer due diligence record is kept by the anti-money-laundering law (AMLR art. 77) and is deleted only by the retention purge: a customer card five years after the relationship ends, a suspicion five years after it was reported or closed, and later when the compliance officer has recorded a hold. End the relationship on the customer card (POST /v1/kyc/{organism}/customers/{id}/end).';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { emitRecordChange } from '../event-bus.js';

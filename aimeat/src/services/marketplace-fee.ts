@@ -15,6 +15,8 @@
  *   const fee = percentFee(price, commerceFeePercent(config)); // from ../commerce/money.js
  *   await settleMarketplaceFee(storage, config, { fee, payerGhii, trackingCode, source: 'commerce' });
  * @version-history
+ *   v1.0.4 — 2026-12-23 — The fee goes to an operator account that is active now, asked again when the
+ *     remembered one no longer is (security review portion 43).
  *   v1.0.3 — 2026-12-16 — The operator fee account is the oldest operator account
  *     (oldestOperatorAccount), not the row listOwners happened to return first.
  *   v1.0.2 — 2026-10-05 — The operator account is found with isOperatorAccount (secaudit 2026-10, C2).
@@ -22,7 +24,7 @@
  *   v1.0.0 — 2026-07-13 — Initial fee policy service (TARGET-033 phase 2)
  */
 import { randomUUID } from 'node:crypto';
-import { oldestOperatorAccount } from '../utils/operator-account.js';
+import { activeOperators, oldestActiveOperator } from './operators.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 
@@ -31,8 +33,8 @@ export function commerceFeePercent(config: AimeatConfig): number {
   return config.commerceFeePercent ?? config.marketplaceTransactionFeePercent ?? 5;
 }
 
-// Operator lookup cache, keyed per node id (federation tests boot several nodes in one process).
-const operatorCache = new Map<string, string | null>();
+// The operator's account name, keyed per node id (federation tests boot several nodes in one process).
+const operatorCache = new Map<string, string>();
 
 /** Test seam: forget resolved operator accounts (embedded servers re-registering owners). */
 export function resetOperatorFeeCache(): void {
@@ -41,17 +43,23 @@ export function resetOperatorFeeCache(): void {
 
 /**
  * The GHII that receives operator-mode fees: the explicit AIMEAT_OPERATOR_FEE_ACCOUNT owner if
- * set, otherwise the first owner holding the `operator` role. Null when neither exists (a node
- * with no operator yet) — the caller falls back to burn so morsels never vanish unrecorded.
+ * set, otherwise the oldest active operator account (services/operators.ts). Null when neither exists
+ * (a node with no operator yet) — the caller falls back to burn so morsels never vanish unrecorded.
  */
 export async function resolveOperatorFeeGhii(storage: Storage, config: AimeatConfig): Promise<string | null> {
   if (config.operatorFeeAccount) return `${config.operatorFeeAccount}@${config.nodeId}`;
+  // One key read re-checks the remembered account: the operator can change while the node runs, and a
+  // node with no operator yet is asked again instead of remembered as "nobody".
   const cached = operatorCache.get(config.nodeId);
-  if (cached !== undefined) return cached;
-  const op = oldestOperatorAccount(await storage.listOwners());
-  const ghii = op ? `${op.name}@${config.nodeId}` : null;
-  operatorCache.set(config.nodeId, ghii);
-  return ghii;
+  if (cached) {
+    const row = await storage.getOwner(cached);
+    if (row && activeOperators([row]).length) return `${cached}@${config.nodeId}`;
+    operatorCache.delete(config.nodeId);
+  }
+  const op = oldestActiveOperator(await storage.listOwners());
+  if (!op) return null;
+  operatorCache.set(config.nodeId, op.name);
+  return `${op.name}@${config.nodeId}`;
 }
 
 export interface FeeSettlement {

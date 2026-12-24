@@ -20,6 +20,7 @@
  *     true or false, as every other switch does (security review portion 45, F-ee597c8be2).
  *   2026-12-23 — The four lookup tables have no prototype (security review portion 45).
  *   2026-12-23 — extensions.microservices_central_url says when the node contacts a Central (an app's extension call, a service's roles), not that it never does.
+ *   2026-12-23 — federation.partner_tag_networks (security review portion 47).
  *   2026-12-22 — memoryDeleteGraceDays says that a full bin ends the time earlier (services/memory/bin-room.ts).
  *   2026-12-22 — The two morsel_policy settings of the storage overage are removed: a write past a quota is
  *     refused (services/quota.ts; Jouni, 2026-12-22).
@@ -469,6 +470,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'federationRole', dotPath: 'federation.role', envVar: 'AIMEAT_FEDERATION_ROLE', type: 'string', ...oneOf('operator', 'contributor', 'standalone'), immutable: false, description: 'Federation role: operator, contributor, or standalone' },
   { key: 'genesisUrl', dotPath: 'federation.genesis_url', envVar: 'AIMEAT_GENESIS_URL', type: 'string', validate: () => true, immutable: false, description: 'Genesis node URL for federation' },
   { key: 'federationUnvouchedNetworkTier', dotPath: 'federation.unvouched_network_tier', envVar: 'AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER', type: 'string', ...oneOf('member', 'visiting', 'contact'), immutable: false, description: 'The highest tier a relation through a network gets when no anchor this node trusts vouches for that network: member (the default) keeps the network\'s own rules, visiting or contact lets only vouched networks give more' },
+  { key: 'federationPartnerTagNetworks', dotPath: 'federation.partner_tag_networks', envVar: 'AIMEAT_FEDERATION_PARTNER_TAG_NETWORKS', type: 'object', list: true, validate: isStringList, immutable: false, description: 'The partner networks of an agreement whose tags open a capability here that is limited to a tag, each <network>@<hub node id>, one per line (comma-separated in the environment). Empty by default: only the tags this node\'s own networks give count' },
   { key: 'federationAuthPolicy', dotPath: 'federation.auth_policy', envVar: 'AIMEAT_FEDERATION_AUTH_POLICY', type: 'string', ...oneOf('disabled', 'all_peers', 'specific_peers'), immutable: false, description: 'Federation auth policy: disabled, all_peers, or specific_peers' },
   { key: 'federationDefaultScopes', dotPath: 'federation.default_scopes', envVar: 'AIMEAT_FEDERATION_DEFAULT_SCOPES', type: 'object', list: true, validate: isStringList, immutable: false, description: 'Default scopes for federated users, one per line (comma-separated in the environment)' },
   { key: 'federationMemberAccounts', dotPath: 'federation.member_accounts', envVar: 'AIMEAT_FEDERATION_MEMBER_ACCOUNTS', type: 'boolean', validate: isBoolean, immutable: false, description: 'Member accounts: a person from a member-tier peer that carries sign-ins gets an account here, found by their home GHII, at their first sign-in through their home node (off: a one-hour visitor session)' },

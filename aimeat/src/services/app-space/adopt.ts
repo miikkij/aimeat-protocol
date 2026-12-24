@@ -33,6 +33,8 @@
  * @structure adoptPlan · adoptCopy · adoptRelease · COPY_MAX · assetsScriptAt
  * @usage const out = await adoptCopy({ storage, config }, { caller, appId });
  * @version-history
+ *   v1.1.1 — 2026-12-23 — Release removes the owner's old manifest for an operator service's agent only
+ *     inside the service's write prefixes; else it stays and the answer says why.
  *   v1.1.0 — 2026-12-22 — Security review portion 30. An agent moves and deletes only what its own
  *     permissions reach (F-4778550c81); what is not public is declared for the builders before it is
  *     copied (F-4856fe0f92), the manifest included (F-4a431fc3de); a copy is known by its content, not
@@ -60,6 +62,7 @@ import { secretInSpaceValue, storeSpaceKey } from './memory.js';
 import { APP_SPACE_MAX_PARTS, audienceOfPart, type AppSpacePart, type AppSpaceParts } from '../data-map/app-space-parts.js';
 import { removeStorageFile } from '../stored-files/write.js';
 import { recordAppAudit } from '../app/audit.js';
+import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { stateProgramMap } from '../data-map/data-map-access.js';
@@ -402,7 +405,8 @@ export async function adoptRelease(deps: Deps, ask: Ask & { sources?: string[] }
   }
   const result: AdoptReleaseResult = { ok: true, deleted: 0, kept: [], manifest_removed: null };
   if (spaceManifest && pageReadsSpace && await storage.getMemoryMeta(app.ownerGhii, manifestKeyOf(app))) {
-    const keep = manifestDeleteRefusal(caller);
+    const keep = manifestDeleteRefusal(caller)
+      ?? (await operatorServiceWriteRefusal(storage, deps.config, caller.principal, manifestKeyOf(app)))?.message;
     if (keep) result.kept.push({ principal: app.ownerGhii, key: manifestKeyOf(app), reason: keep });
     else if (await storage.deleteMemory(app.ownerGhii, manifestKeyOf(app), caller.principal)) result.manifest_removed = manifestKeyOf(app);
   }

@@ -29,12 +29,20 @@
  *   - listLinkInvites() — what exists, without the tokens
  *   - consumeLinkInvite() — claim a token, or refuse; single-use
  *   - consumeLinkInviteAtKey() — claim the invite at a stored key, once the operator approved a replacement
+ *   - allowLinkInviteAtKey() — a network code the operator allowed for a held id, to be shown again
  *   - revokeLinkInvite() — delete one by id
  * @usage
  *   const invite = await mintLinkInvite(storage, { tier: 'contact', createdBy, ttlHours: 72 });
  *   // ... later, on introduce:
  *   const claimed = await consumeLinkInvite(storage, token, nodeId);
  * @version-history
+ *   2026-12-23 — allowedKey, allowedOver: a network code the operator allowed for a held id works for that
+ *     key only, and only over the peer the operator was asked about (security review portion 47).
+ *   2026-12-23 — linkStands: an invite for a peer whose link is in use waits for the operator, also one that
+ *     names the node (security review portion 47).
+ *   2026-12-23 — heldUnderAnotherKey may be a function, asked only for a valid invite that names no node
+ *     (security review portion 47).
+ *   2026-12-23 — peekInviteNetwork says when the code was made and the node it names (security review portion 47).
  *   2026-12-16 — A network invite may carry the tags of the member's credential (federation phase C.2).
  *   2026-12-16 — An invite may name the person and kind of an own node (federation phase C.1).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
@@ -75,6 +83,13 @@ export interface LinkInviteRecord {
    * such an invite may replace a peer held under that id with another key (secaudit2026oct26).
    */
   nodeId?: string;
+  /**
+   * The key the operator allowed to take the held id `nodeId` with this network code. The server that
+   * holds it shows the code again and becomes a member (services/peer/replace-ask.ts).
+   */
+  allowedKey?: string;
+  /** The key of the peer that Allow was about. It does not replace a peer held under another key since. */
+  allowedOver?: string;
   /**
    * The network this code admits to, when this node runs it as hub, and the role the new member gets
    * (services/federation/network/admission.ts). `tier` is then the role's tier.
@@ -154,12 +169,16 @@ export async function mintLinkInvite(
  * code whose network or role is gone before the code is spent (invariant 14). Null for anything
  * else, the same for every kind of miss.
  */
-export async function peekInviteNetwork(storage: Storage, token: unknown): Promise<{ network: string; role: string; owner?: string } | null> {
+export async function peekInviteNetwork(storage: Storage, token: unknown): Promise<{ network: string; role: string; owner?: string; createdAt: string; nodeId?: string; allowedKey?: string; allowedOver?: string } | null> {
   if (typeof token !== 'string' || !token.trim()) return null;
   try {
     const invite = (await storage.getMemory(LINK_INVITE_GAII, keyFor(token.trim())))?.value as unknown as LinkInviteRecord | undefined;
     if (!invite?.network || invite.consumedAt || new Date(invite.expiresAt).getTime() <= Date.now()) return null;
-    return { network: invite.network, role: invite.role ?? '', ...(invite.owner ? { owner: invite.owner } : {}) };
+    return {
+      network: invite.network, role: invite.role ?? '', createdAt: invite.createdAt,
+      ...(invite.owner ? { owner: invite.owner } : {}), ...(invite.nodeId ? { nodeId: invite.nodeId } : {}),
+      ...(invite.allowedKey ? { allowedKey: invite.allowedKey, allowedOver: invite.allowedOver } : {}),
+    };
   } catch (err) {
     logger.warn('peekInviteNetwork: no answer after a failed read', { error: String(err) });
     return null;
@@ -179,8 +198,9 @@ export type ConsumeResult =
   | { ok: true; tier: PeerTier; invite: LinkInviteRecord }
   // 'other-node': the invite names another node. Not used.
   | { ok: false; reason: 'unknown' | 'expired' | 'consumed' | 'other-node' }
-  // 'held': the invite names no node, and this node id is held by a peer under another key. Not used
-  // here: the operator decides the replacement (services/peer/replace-ask.ts), which then uses it by `key`.
+  // 'held': this node id is held by a peer under another key, and the invite names no node or the
+  // peer's link is in use. Not used here: the operator decides the replacement
+  // (services/peer/replace-ask.ts), which then uses it by `key`.
   | { ok: false; reason: 'held'; key: string; invite: LinkInviteRecord };
 
 /**
@@ -194,8 +214,18 @@ export type ConsumeResult =
 export async function consumeLinkInvite(
   storage: Storage, token: unknown, nodeId: string,
   opts: {
-    /** A peer holds `nodeId` under another key than the one presented: only an invite naming `nodeId` may replace it. */
-    heldUnderAnotherKey?: boolean;
+    /**
+     * `nodeId` is known here under another key than the one presented, by a peer or by a network this node
+     * is in: only an invite naming `nodeId` may take it. A function is asked only for an invite that is
+     * valid and names no node, so a made-up token costs no question.
+     */
+    heldUnderAnotherKey?: boolean | (() => Promise<boolean>);
+    /** The held peer's link is in use: an invite that names `nodeId` waits for the operator too. */
+    linkStands?: boolean;
+    /** The key the caller proved it holds, for a code the operator allowed for one key (`allowedKey`). */
+    publicKey?: string;
+    /** The key of the peer held under `nodeId` now, when there is one. */
+    heldKey?: string;
   } = {},
 ): Promise<ConsumeResult> {
   if (typeof token !== 'string' || !token.trim()) return { ok: false, reason: 'unknown' };
@@ -211,8 +241,22 @@ export async function consumeLinkInviteAtKey(storage: Storage, key: string, node
   return consumeAtKey(storage, key, nodeId, {});
 }
 
+/**
+ * The operator allowed the server that holds `publicKey` to take the id `nodeId`, held under `heldKey`, with
+ * the network code stored at `key`. The code stays unused: the server shows it again, and that answer carries its membership.
+ * False when the code was used, revoked or has run out.
+ */
+export async function allowLinkInviteAtKey(storage: Storage, key: string, to: { nodeId: string; publicKey: string; heldKey: string }): Promise<boolean> {
+  const record = await storage.getMemory(LINK_INVITE_GAII, key);
+  const invite = record?.value as unknown as LinkInviteRecord | undefined;
+  if (!record || !invite?.id || invite.consumedAt || new Date(invite.expiresAt).getTime() <= Date.now()) return false;
+  if (invite.nodeId && invite.nodeId !== to.nodeId) return false;
+  const next = { ...record, value: { ...invite, nodeId: to.nodeId, allowedKey: to.publicKey, allowedOver: to.heldKey } as unknown as Record<string, unknown>, version: (record.version ?? 1) + 1, updatedAt: new Date().toISOString() };
+  return !!await storage.setMemoryIfVersion(next, record.version);
+}
+
 async function consumeAtKey(
-  storage: Storage, key: string, nodeId: string, opts: { heldUnderAnotherKey?: boolean },
+  storage: Storage, key: string, nodeId: string, opts: { heldUnderAnotherKey?: boolean | (() => Promise<boolean>); linkStands?: boolean; publicKey?: string; heldKey?: string },
 ): Promise<ConsumeResult> {
   try {
     const record = await storage.getMemory(LINK_INVITE_GAII, key);
@@ -227,7 +271,12 @@ async function consumeAtKey(
     // asked first (secaudit2026oct26, link-invite-not-bound-to-node-id-replaces-held-peer). Both
     // leave the invite unused here.
     if (invite.nodeId && invite.nodeId !== nodeId) return { ok: false, reason: 'other-node' };
-    if (!invite.nodeId && opts.heldUnderAnotherKey) return { ok: false, reason: 'held', key, invite };
+    // The operator's yes to a network code was for one key and one held peer: any other is asked about again.
+    const otherKey = !!invite.allowedKey && (invite.allowedKey !== opts.publicKey
+      || (!!opts.heldKey && opts.heldKey !== opts.publicKey && opts.heldKey !== invite.allowedOver));
+    const held = opts.heldUnderAnotherKey;
+    if (opts.linkStands || ((!invite.nodeId || otherKey) && (typeof held === 'function' ? await held() : held))) return { ok: false, reason: 'held', key, invite };
+    if (otherKey) return { ok: false, reason: 'other-node' };
 
     const consumed: LinkInviteRecord = {
       ...invite,

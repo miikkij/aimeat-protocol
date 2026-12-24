@@ -9,6 +9,8 @@
  *   conflict (composite unique key), mirroring Prisma's `{ increment }` semantics. Both `ts` and
  *   `date` are plain string columns and pass through untouched.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — sumUsageEvents: an owner's events summed per run or per capability (security
+ *     review portion 43, F-43e65d13fa).
  *   v1.2.0 — 2026-12-23 — The owner-scoped daily read gives a reported node-key call as `node`
  *     (reported-node-scope.ts; security review portion 49, F-a279cecaa2).
  *   v1.1.0 — 2026-12-05 — An event carries region and labelRank (migration 0149); summarizeUsageRegions
@@ -22,6 +24,7 @@ import type {
   AgentUsageDailyRecord,
   UsageDailyFilter,
   UsageEventFilter,
+  UsageEventGroup,
   AdminUsageDailyFilter,
   UsageRegionFilter,
   UsageRegionRow,
@@ -181,5 +184,53 @@ export const agentUsageMethods = {
     const limit = Math.min(Math.max(filter.limit ?? 200, 1), 1000);
     const rows = await q.orderBy('ts', 'desc').limit(limit).execute();
     return rows.map(toEvent);
+  },
+
+  async sumUsageEvents(
+    this: PostgresKyselyStorage, by: 'run' | 'capability', filter: UsageEventFilter,
+  ): Promise<{ groups: UsageEventGroup[]; groupCount: number; calls: number }> {
+    const where = [sql`"ownerGhii" = ${filter.ownerGhii}`];
+    if (filter.agentGaii) where.push(sql`"agentGaii" = ${filter.agentGaii}`);
+    if (filter.runId) where.push(sql`"runId" = ${filter.runId}`);
+    if (filter.capabilityId) where.push(sql`"capabilityId" = ${filter.capabilityId}`);
+    if (filter.hasCapability) where.push(sql`"capabilityId" IS NOT NULL AND "capabilityId" <> ''`);
+    if (filter.from) where.push(sql`"ts" >= ${filter.from}`);
+    if (filter.to) where.push(sql`"ts" <= ${filter.to}`);
+    const key = sql.ref(by === 'run' ? 'runId' : 'capabilityId');
+    const order = by === 'run' ? sql`MAX("ts") DESC` : sql`COALESCE(SUM("costUsd"), 0) DESC, MAX("ts") DESC`;
+    const limit = Math.min(Math.max(filter.limit ?? 200, 1), 1000);
+    // The window functions count over every group, before the LIMIT. Counts and sums come back as
+    // strings (bigint, numeric); they fit a JS number.
+    const res = await sql<{
+      groupKey: string | null; calls: string; promptTokens: string; completionTokens: string; costUsd: number;
+      unpricedCalls: string; models: string[]; producers: string[]; consumers: (string | null)[];
+      firstTs: string; lastTs: string; groupCount: string; allCalls: string;
+    }>`
+      SELECT ${key} AS "groupKey", COUNT(*) AS "calls",
+             SUM("promptTokens") AS "promptTokens", SUM("completionTokens") AS "completionTokens",
+             COALESCE(SUM("costUsd"), 0) AS "costUsd", SUM(CASE WHEN "costUsd" IS NULL THEN 1 ELSE 0 END) AS "unpricedCalls",
+             array_agg(DISTINCT "model") AS "models", array_agg(DISTINCT "agentGaii") AS "producers",
+             array_agg(DISTINCT "consumerGhii") AS "consumers",
+             MIN("ts") AS "firstTs", MAX("ts") AS "lastTs",
+             COUNT(*) OVER () AS "groupCount", SUM(COUNT(*)) OVER () AS "allCalls"
+      FROM "AgentUsageEvent"
+      WHERE ${sql.join(where, sql` AND `)}
+      GROUP BY ${key}
+      ORDER BY ${order}
+      LIMIT ${limit}
+    `.execute(this.db);
+    // Sorted here, so the order does not depend on the database's collation.
+    const names = (v: (string | null)[]): string[] => v.filter((n): n is string => !!n).sort();
+    return {
+      groups: res.rows.map(r => ({
+        key: r.groupKey || null, calls: Number(r.calls),
+        promptTokens: Number(r.promptTokens), completionTokens: Number(r.completionTokens),
+        costUsd: Number(r.costUsd), unpricedCalls: Number(r.unpricedCalls),
+        models: names(r.models), producers: names(r.producers), consumers: names(r.consumers),
+        firstTs: r.firstTs, lastTs: r.lastTs,
+      })),
+      groupCount: Number(res.rows[0]?.groupCount ?? 0),
+      calls: Number(res.rows[0]?.allCalls ?? 0),
+    };
   },
 };

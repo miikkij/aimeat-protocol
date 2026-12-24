@@ -11,12 +11,17 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-23 — The dispute timeout moved to disputes/timeout.ts, which writes a dispute's log with the one
+ *     writer; it is exported from here as before (security review portion 43, F-5901e6d4f1).
+ *   2026-12-23 — federation-work-outbox also settles the forwarded calls whose answer did not come, closes the
+ *     ones a stop cut off, and sends the kept account notices again (security review portion 46), and the
+ *     messages about an erased account's publications (portion 47).
+ *   2026-12-22 — ucp-upkeep also ends the guest checkouts a stopped process left being completed
+ *     (security review portion 34).
  *   2026-12-23 — tidyStoredFiles also removes the facts of items that are not stored any more
  *     (services/content/leftovers.ts; security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — file-store-sweep also removes the kept refused uploads that no incident names
  *     (services/security-incident.ts sweepIncidentFiles; security review portion 45, F-e48f789b31).
- *   2026-12-23 — The notice that a timed-out dispute waits for a ruling is in the operator's language
- *     (services/disputes/timeout-notice.ts).
  *   2026-12-23 — app-error-retention: page errors of apps not seen for 30 days (services/app/error-review.ts).
  *   2026-12-22 — invitation-expiry also opens an invitation whose accept did not finish, and deletes a
  *     registration invitation nobody accepted a week after it expired (security review portion 37).
@@ -133,6 +138,9 @@ import { installContentIntake } from './content/intake.js';
 import { refreshTrustScore } from './trust.js';
 import { claimedBefore } from './invitation/use.js';
 import { setIntermediationConfig } from './data-intermediation/gate.js';
+import { runDisputeTimeoutJob } from './disputes/timeout.js';
+
+export { runDisputeTimeoutJob };
 
 /**
  * Register all core job handlers on the scheduler.
@@ -150,7 +158,28 @@ export function registerCoreHandlers(
   // Moves of work between two servers that the other server did not take, sent again (federation phase 5.4).
   scheduler.registerCoreHandler('federation-work-outbox', async () => {
     const { runWorkOutbox } = await import('./federation/work/outbox.js');
-    await runWorkOutbox({ storage, config });
+    const { askOpenCalls } = await import('./federation/member-act/open-calls.js');
+    const { repairStoppedCalls } = await import('./federation/member-act/act-ledger.js');
+    const { retryAccountNotices } = await import('./federation/member-account/notice.js');
+    const { retryErasureNotices } = await import('./federation/publications/erased.js');
+    // Each part has its own failure: one that fails leaves the others to run, and the job says so at the end.
+    const failed: string[] = [];
+    const parts: Array<[string, () => Promise<unknown>]> = [
+      ['the moves of work', () => runWorkOutbox({ storage, config })],
+      ['the forwarded calls whose end is not known', () => askOpenCalls({ storage, config })],
+      ['the calls a stop of this server cut off', () => repairStoppedCalls({ storage, config })],
+      ['the account notices', () => retryAccountNotices(config.nodeId)],
+      ['the messages about an erased account\'s publications', () => retryErasureNotices({ storage, config })],
+    ];
+    for (const [what, run] of parts) {
+      try {
+        await run();
+      } catch (err) {
+        logger.error('A part of the federation outbox failed; it runs again next time', { part: what, error: (err as Error).message });
+        failed.push(what);
+      }
+    }
+    if (failed.length) throw new Error(`The federation outbox did not finish: ${failed.join(', ')}.`);
   });
   // The daily settlement of work between two servers, and the money statement at a period's end (federation phase 5.4).
   scheduler.registerCoreHandler('federation-work-settlement', async () => {
@@ -252,7 +281,9 @@ export function registerCoreHandlers(
   // The order webhooks of the UCP guest checkout that did not reach the platform yet: each is tried
   // again when its wait is over. Dynamic import: a node nobody buys from never loads it.
   scheduler.registerCoreHandler('ucp-upkeep', async () => {
-    const { runUcpUpkeep } = await import('../commerce/ucp-guest-checkout.js');
+    const { runUcpUpkeep, sweepStuckCheckouts } = await import('../commerce/ucp-guest-checkout.js');
+    // The completions a stopped process left behind first: their orders queue webhooks of their own.
+    await sweepStuckCheckouts(storage, config);
     await runUcpUpkeep(storage, config);
   });
   // The fixing agent of on-page behaviour (AI visibility, layer D), for the owners who switched it
@@ -598,154 +629,6 @@ async function runBoardPostTtlCleanupJob(storage: Storage): Promise<void> {
   // job read everything and removed nothing. One cross-board DELETE does the actual work.
   const removed = await storage.pruneExpiredBoardPosts(new Date().toISOString());
   if (removed > 0) logger.info(`Board-post TTL cleanup: removed ${removed} expired posts`);
-}
-
-/**
- * A timed-out dispute whose provider cannot cover the take-back stays escalated for the operator's
- * ruling. The first round that finds it so writes one audit entry and tells every operator once, so
- * the dispute does not wait unseen; later rounds see the entry and stay silent.
- */
-async function tellOperatorsTimeoutWaits(config: AimeatConfig, storage: Storage, disputeId: string, amount: number): Promise<void> {
-  const log = await storage.getDisputeAuditLog(disputeId);
-  if (log.some((e) => e.event === 'timeout_waiting_operator')) return;
-  const prevHash = log.length > 0 ? log[log.length - 1].hash : '0';
-  const { createHash } = await import('node:crypto');
-  const timestamp = new Date().toISOString();
-  const entryData = JSON.stringify({ event: 'timeout_waiting_operator', actor: 'system', timestamp });
-  await storage.addDisputeAuditEntry(disputeId, {
-    sequence: log.length + 1,
-    event: 'timeout_waiting_operator',
-    actor: 'system',
-    timestamp,
-    data: { reason: 'Timed out after 30 days; the provider balance does not cover the refund', amount },
-    hash: createHash('sha256').update(prevHash + entryData).digest('hex'),
-    previousHash: prevHash,
-  });
-  logger.warn(`Dispute ${disputeId} timed out but the provider cannot cover ${amount} morsels; it waits for an operator ruling`);
-
-  const { listOperatorGhiis } = await import('./operators.js');
-  const { sendLocalizedNotice } = await import('./notifications/localized-notice.js');
-  const { DISPUTE_TIMEOUT_NOTICE } = await import('./disputes/timeout-notice.js');
-  // The Work page opens this dispute's ruling dialog (work-tab.disputes.js reads ?dispute=).
-  const link = `/v1/admin?tab=work&dispute=${encodeURIComponent(disputeId)}`;
-  for (const ghii of await listOperatorGhiis(storage, config)) {
-    await sendLocalizedNotice(storage, ghii, { type: 'dispute_timeout_waiting', link }, DISPUTE_TIMEOUT_NOTICE, { dispute: disputeId, amount });
-  }
-}
-
-export async function runDisputeTimeoutJob(config: AimeatConfig, storage: Storage): Promise<void> {
-  const now = Date.now();
-  const SEVEN_DAYS = 7 * 24 * 3_600_000;
-  const THIRTY_DAYS = 30 * 24 * 3_600_000;
-
-  const allWork = await storage.listAllWork();
-  for (const work of allWork) {
-    if (work.status !== 'disputed' && work.status !== 'contested' && work.status !== 'escalated') continue;
-    // A copy of a dispute another server holds: that server's clock and operator decide (federation phase 5.3, V9).
-    if (work.federation?.side === 'provider') continue;
-
-    const dispute = await storage.getDisputeByTrackingCode(work.trackingCode);
-    if (!dispute) continue;
-
-    const disputeAge = now - new Date(dispute.createdAt).getTime();
-
-    if ((dispute.status === 'open' || dispute.status === 'contested') && disputeAge > SEVEN_DAYS) {
-      // Moved on its status, so a dispute resolved since the read is never escalated again and then
-      // resolved a second time by the 30-day branch (secaudit2026oct22).
-      if (!await storage.transitionDisputeStatus(dispute.id, ['open', 'contested'], 'escalated', new Date().toISOString())) continue;
-
-      const log = await storage.getDisputeAuditLog(dispute.id);
-      const prevHash = log.length > 0 ? log[log.length - 1].hash : '0';
-      const { createHash } = await import('node:crypto');
-      const entryData = JSON.stringify({ event: 'auto_escalated', actor: 'system', timestamp: new Date().toISOString() });
-      const hash = createHash('sha256').update(prevHash + entryData).digest('hex');
-
-      await storage.addDisputeAuditEntry(dispute.id, {
-        sequence: log.length + 1,
-        event: 'escalated',
-        actor: 'system',
-        timestamp: new Date().toISOString(),
-        data: { reason: 'Auto-escalated after 7 days without resolution' },
-        hash,
-        previousHash: prevHash,
-      });
-
-      logger.info(`Dispute ${dispute.id} auto-escalated after 7 days`);
-    }
-
-    if (dispute.status === 'escalated' && disputeAge > THIRTY_DAYS && work.federation?.side === 'requester') {
-      // Work from an agent of another server: that server takes the toll back first (dispute.ts).
-      const { disputedAmount } = await import('./morsel.js');
-      const { resolveAcross } = await import('./federation/work/dispute.js');
-      const toRequester = disputedAmount(work);
-      const across = await resolveAcross({ storage, config }, work, dispute, {
-        toRequester, burned: 0, ruling: 'timeout', reason: 'Auto-resolved: dispute timed out after 30 days', actor: 'system', event: 'timeout_resolved',
-      });
-      if (!across.ok) {
-        if (across.code === 'PROVIDER_BALANCE_SHORT') await tellOperatorsTimeoutWaits(config, storage, dispute.id, toRequester);
-        else logger.warn(`Dispute ${dispute.id} timed out, but the provider's server did not take the refund back: ${across.code}`);
-      }
-      continue;
-    }
-    if (dispute.status === 'escalated' && disputeAge > THIRTY_DAYS) {
-      const { takeBackFromProvider, disputedAmount } = await import('./morsel.js');
-      // The refund, the dispute's resolution and the work's status in ONE transaction, with the
-      // dispute read again inside it: written apart, a failing status write refunded the requester
-      // again on the next round (QA audit E6-03).
-      //
-      // The refund re-divides what delivery paid the provider, as every interactive resolution does
-      // (routes/disputes.ts, QA audit S8-02): the toll, taken back from the provider. It had refunded
-      // the whole escrow from nowhere while the provider kept the toll (secaudit2026oct22). A provider
-      // whose balance cannot cover it leaves the dispute escalated for the operator's ruling.
-      const toRequester = disputedAmount(work);
-      // The dispute is claimed on its status (escalated → resolved, one conditional UPDATE) before
-      // the take-back, so an operator ruling or a party's resolution at the same moment moves the
-      // refund once (secaudit2026oct22, dispute-resolution-without-cas). A short balance throws, so
-      // the claim rolls back and the dispute stays escalated.
-      const short = new Error('provider balance short');
-      const outcome = await storage.transaction(async (): Promise<'resolved' | 'skip'> => {
-        if (!await storage.transitionDisputeStatus(dispute.id, ['escalated'], 'resolved', new Date().toISOString())) return 'skip';
-        if (!(await takeBackFromProvider(storage, work, { toRequester }))) throw short;
-
-        await storage.updateDispute(dispute.id, {
-          ruling: {
-            ruling: 'timeout',
-            distribution: { toRequester, toProvider: 0, burned: 0 },
-            reason: 'Auto-resolved: dispute timed out after 30 days',
-          },
-          updatedAt: new Date().toISOString(),
-        });
-
-        await storage.updateWork(work.trackingCode, {
-          status: 'settled',
-          updatedAt: new Date().toISOString(),
-        });
-        return 'resolved' as const;
-      }).catch((err: unknown) => { if (err === short) return 'short' as const; throw err; });
-      if (outcome === 'short') await tellOperatorsTimeoutWaits(config, storage, dispute.id, toRequester);
-      if (outcome !== 'resolved') continue;
-      // A timed-out dispute is a lost one (services/trust.ts LOST_DISPUTE_VERDICTS).
-      await refreshTrustScore(storage, work.providerGaii);
-
-      const log = await storage.getDisputeAuditLog(dispute.id);
-      const prevHash = log.length > 0 ? log[log.length - 1].hash : '0';
-      const { createHash } = await import('node:crypto');
-      const entryData = JSON.stringify({ event: 'timeout_resolved', actor: 'system', timestamp: new Date().toISOString() });
-      const hash = createHash('sha256').update(prevHash + entryData).digest('hex');
-
-      await storage.addDisputeAuditEntry(dispute.id, {
-        sequence: log.length + 1,
-        event: 'timeout_resolved',
-        actor: 'system',
-        timestamp: new Date().toISOString(),
-        data: { reason: 'Auto-resolved after 30 days without operator ruling' },
-        hash,
-        previousHash: prevHash,
-      });
-
-      logger.info(`Dispute ${dispute.id} auto-resolved (timeout after 30 days)`);
-    }
-  }
 }
 
 async function runMailboxCleanupJob(storage: Storage): Promise<void> {

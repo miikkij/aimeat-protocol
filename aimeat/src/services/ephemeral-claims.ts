@@ -31,7 +31,7 @@
  *   EXPIRED ROWS are deleted by a sweep that runs at most once a minute per storage, started by a
  *   write. A row that has expired and is not swept yet answers as expired; nothing reads it as valid.
  * @structure ClaimEntry · ClaimCodec · oneTimeStore(kind, codec) · spendOnce / spendOnceHere / unspend ·
- *   windowCounter(kind)
+ *   windowCounter(kind) · takeLock(kind, key, { standMs, waitMs })
  * @usage
  *   const codes = oneTimeStore<AuthCode>('mcp-oauth-code');
  *   await codes.put(code, record, Date.now() + 600_000);
@@ -41,6 +41,11 @@
  * @version-history
  *   2026-12-22 — unspend(kind, value): a place held for a check and a write is given back after them
  *     (security review portion 37, services/invitations-agent-door.ts).
+ *   v1.2.2 — 2026-12-23 — A lock released after its time leaves the next holder's alone (portion 48).
+ *   v1.2.1 — 2026-12-23 — takeLock looks before it counts, so the lock of a process that stopped ends after
+ *     `standMs` while others wait for it; each try moved its end (security review portion 48).
+ *   v1.2.0 — 2026-12-22 — takeLock: the roster's seat lock (services/app/member-approve.ts) moved here, since
+ *     the daily morsel ceiling takes one too (security review portion 34, F-1cfb949def).
  *   v1.1.1 — 2026-11-08 — spendOnce spends in this process's memory when the registered storage has no
  *     spend (a partial storage registered for the session checks alone), as with no storage at all
  *     (secaudit2026nov08 round 14, after the operator confirm token began to spend through spendOnce).
@@ -276,6 +281,32 @@ export interface WindowCounter {
     /** Forget every counter of this kind this process holds in memory (a test's clean start). */
     clearAll(): void;
   };
+}
+
+/**
+ * Hold `key` alone among every process of the node: the bump that answers 1 holds the lock, any other
+ * gives its count back and waits. False when it stayed taken for `waitMs`. `standMs` is how long a lock
+ * stands when its holder never gives it back (a process that stopped); a `waitMs` past it lets the next
+ * one in. Give it back with `release`, in a `finally`.
+ */
+export async function takeLock(kind: string, key: string, opts: { standMs: number; waitMs: number }): Promise<{ release: () => Promise<void> } | false> {
+  const counter = windowCounter(kind);
+  const until = Date.now() + opts.waitMs;
+  for (;;) {
+    // Look before the bump: a bump moves the end of the window, so callers that waited with one kept the
+    // lock of a process that stopped alive for as long as they came (portion 48).
+    const seen = await counter.read(key);
+    if (!seen || seen.count <= 0 || seen.expiresAt < Date.now()) {
+      // Sliding: the lock stands `standMs` from the bump that takes it. Counted from the window's first
+      // bump, a lock taken late in a window ended with it and a second caller held it too (portion 24).
+      const c = await counter.bump(key, { windowMs: opts.standMs, sliding: true });
+      // A holder slower than `standMs` releases nothing: its hold is over, and the lock may be another's by then.
+      if (c.count === 1) return { release: async () => { if (Date.now() < c.expiresAt) await counter.release(key); } };
+      await counter.release(key);
+    }
+    if (Date.now() >= until) return false;
+    await new Promise(resolve => setTimeout(resolve, 10 + Math.floor(Math.random() * 30)));
+  }
 }
 
 /** The window counters of one kind (a limit, a tarpit). */

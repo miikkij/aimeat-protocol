@@ -520,6 +520,24 @@ export interface UsageEventFilter {
   limit?: number;
 }
 
+/** One run or one capability of an owner's usage events, summed by the database over every event of it. */
+export interface UsageEventGroup {
+  /** The run id or the capability id; null for the calls with no run id. */
+  key: string | null;
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  costUsd: number;
+  unpricedCalls: number;
+  models: string[];
+  /** The agents that made the calls. */
+  producers: string[];
+  /** The people the calls were made for, where a call names one. */
+  consumers: string[];
+  firstTs: string;
+  lastTs: string;
+}
+
 /**
  * Filter for the OPERATOR cross-owner daily aggregate — deliberately NOT owner-scoped.
  * The route (`GET /v1/admin/ledger`) MUST gate this on the operator role; nothing here restricts

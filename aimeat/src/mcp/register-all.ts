@@ -28,6 +28,7 @@
  *     (security review portion 31).
  *   2026-12-23 — registerLearnedRuleTool (aimeat_learned_rule: a correction as a rule for every AI, mcp/learned-rules.ts).
  *   2026-12-23 — registerMatterTool (aimeat_matter: one thing two people settle together, mcp/matters.ts).
+ *   2026-12-23 — registerWorkDisputeTool (aimeat_work_dispute, mcp/work-dispute.ts).
  *   2026-12-22 — registerAppTemplateProposalTools takes the session's caller, for the room in a full bin.
  *   2026-12-17 — registerInvokeTool gets the caller's account name, so a tool run with aimeat_invoke reads the caller's own things.
  *   2026-12-16 — registerAgentV2MessagingTools gets credentialIssuedAt, so a delivery target set over
@@ -270,6 +271,7 @@ import { registerHelpTools } from './help.js';
 import { registerMatterTool } from './matters.js';
 import { registerLearnedRuleTool } from './learned-rules.js';
 import { registerCsmTool } from './csm.js';
+import { registerWorkDisputeTool } from './work-dispute.js';
 import type { SurfaceRole } from '../tool-catalog/surfaces.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { publishingAppOfVerifiedToken } from '../services/app/published-by-app.js';
@@ -407,6 +409,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     // One tool for the settings and reads of an app, each action checked against its own permission word.
     registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, () => publishingAppOfVerifiedToken(getToken()));
     registerCsmTool(mcp, config, storage, caller);
+    registerWorkDisputeTool(mcp, config, storage, caller);
     registerAiImageTool(mcp, storage, config, agentGaii, caller);
     registerSharingGroupTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerAgentTaskTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);

@@ -20,6 +20,7 @@
  *   if (!parsed.ok) return refuse(parsed.problem);
  *   writePrivateFile(envPath, buildSetupEnv(parsed.settings, config, now));
  * @version-history
+ *   2026-12-23 — NODE_ID_RE is exported: an introduction is held to the same node id (services/peer/introduction.ts).
  *   v1.3.0 — 2026-12-16 — changedSetupSettings and lockedSetupSettings: POST /v1/setup/settings saves
  *     the settings and restarts the node before the first account exists, and POST /v1/setup/init
  *     refuses settings that differ from the running ones, so the first account never carries a node
@@ -39,8 +40,8 @@ import { envLine, envValueProblem } from '../utils/env-file.js';
 
 /** The node types the node starts as (config.ts refuses to boot on any other: the NodeType type). */
 export const NODE_TYPES: readonly string[] = ['full', 'relay', 'mirror', 'personal'];
-/** A node id as federation reads one (services/mcp-client/hops.ts NODE_ID_RE). */
-const NODE_ID_RE = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
+/** A node id as federation reads one (services/mcp-client/hops.ts NODE_ID_RE, services/peer/introduction.ts). */
+export const NODE_ID_RE = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
 /** A BCP 47 language tag: a language, then up to three subtags. */
 const LOCALE_RE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
 

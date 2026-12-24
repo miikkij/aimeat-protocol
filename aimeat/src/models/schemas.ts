@@ -15,6 +15,8 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-23 — PeeringDecisionSchema takes `replace_key`, the key of the held peer an approval replaces.
+ *   2026-12-23 — OfferAnswerSchema: the number of the partial offer a requester accepts or rejects.
  *   2026-12-21 — GhiiLoginSchema takes `key`, a code key alone, in place of username and password.
  *   2026-12-06 — validateBody takes an optional `refuse`: a route whose refusal is designed to look the
  *     same as another one (a one-time link's 404 LINK_NOT_VALID) answers its own response instead of the
@@ -294,6 +296,12 @@ export const PartialOfferSchema = z.object({
     message: z.string().max(10_000).optional(),
 });
 
+/** The requester's answer to a partial offer: `offer` is the number the offer has in the dispute's log.
+ *  A request without a body answers the one open offer. */
+export const OfferAnswerSchema = z.object({
+    offer: z.number().int().positive().optional(),
+}).optional();
+
 /** The three verdicts an operator ruling may give, as openapi.yaml OperatorRuling states. The trust
  *  score reads `requester_wins` as a dispute the provider lost, so free text here was a verdict the
  *  score could not see (feature-list audit #143). */
@@ -370,6 +378,9 @@ export const PeeringRequestSchema = z.object({
 export const PeeringDecisionSchema = z.object({
     decision: z.enum(['approve', 'reject']),
     reason: z.string().max(10_000).optional(),
+    // The key of the peer this node holds under the request's node id, when the approval replaces it
+    // (services/peer/decide-request.ts).
+    replace_key: z.string().max(200).optional(),
 });
 
 /** PUT /v1/federation/peers/:nodeId/settlement-ceiling: a whole number, "none", "node" or null.

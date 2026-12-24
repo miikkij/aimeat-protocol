@@ -15,6 +15,8 @@
  * @version-history
  *   v1.x -- 2026-12-23 -- learnedRuleTools: aimeat_learned_rule (definitions/learned-rules.ts).
  *   v1.x -- 2026-12-23 -- matterTools: aimeat_matter (definitions/matters.ts).
+ *   v1.x -- 2026-12-23 -- federationRequestTools: aimeat_admin_federation_request_decide (definitions/federation-requests.ts).
+ *   v1.x -- 2026-12-23 -- workDisputeTools: aimeat_work_dispute (definitions/work-dispute.ts).
  *   v1.x -- 2026-12-17 -- usageWatchTools: aimeat_admin_usage_watch and aimeat_admin_usage_watch_decide (definitions/usage-watch.ts).
  *   v1.x -- 2026-12-15 -- organismDeleteTools: aimeat_organism_delete and aimeat_workspace_delete (definitions/organism-delete.ts).
  *   v1.x -- 2026-12-13 -- The tools a home node forwards to a member-account node take `node`
@@ -135,6 +137,7 @@ import { voiceTools } from './definitions/ai-voice.js';
 import { aiModelTools } from './definitions/ai-models.js';
 import { discoveryWorkBoardsTools } from './definitions/discovery-work-boards.js';
 import { adminAppErrorsTools } from './definitions/admin-app-errors.js';
+import { federationRequestTools } from './definitions/federation-requests.js';
 import { capabilitiesGroupsSkillsTools } from './definitions/capabilities-groups-skills.js';
 import { operatorConfigTools } from './definitions/operator-config.js';
 import { organismsWorkspacesAppsTools } from './definitions/organisms-workspaces-apps.js';
@@ -211,6 +214,7 @@ import { dataspaceTools } from './definitions/dataspace.js';
 import { datapackageSellTools } from './definitions/datapackage-sell.js';
 import { keyReencryptTools } from './definitions/key-reencrypt.js';
 import { disputeTools } from './definitions/disputes.js';
+import { workDisputeTools } from './definitions/work-dispute.js';
 import { csmTools } from './definitions/csm.js';
 import { kycTools } from './definitions/kyc.js';
 import { financeTools } from './definitions/finance.js';
@@ -230,6 +234,7 @@ const CATALOG: CatalogTool[] = [
     ...aiModelTools,
     ...discoveryWorkBoardsTools,
     ...adminAppErrorsTools,
+    ...federationRequestTools,
     ...capabilitiesGroupsSkillsTools,
     ...operatorConfigTools,
     ...organismsWorkspacesAppsTools,
@@ -305,6 +310,7 @@ const CATALOG: CatalogTool[] = [
     ...dataspaceTools,
     ...keyReencryptTools,
     ...disputeTools,
+    ...workDisputeTools,
     ...csmTools,
     ...ecosystemAppTools,
     ...moderationTools,
@@ -330,7 +336,7 @@ export const CLI_FALLBACK_TOOL_DEFINITIONS: AimeatToolDefinition[] = CATALOG.map
 export type CatalogTool =
     | (typeof agentMessagingTools)[number] | (typeof crewTools)[number] | (typeof schedulesTasksMemoryTools)[number]
     | (typeof aiJobTools)[number] | (typeof decideTools)[number] | (typeof voiceTools)[number]
-    | (typeof aiModelTools)[number] | (typeof discoveryWorkBoardsTools)[number] | (typeof adminAppErrorsTools)[number] | (typeof capabilitiesGroupsSkillsTools)[number]
+    | (typeof aiModelTools)[number] | (typeof discoveryWorkBoardsTools)[number] | (typeof adminAppErrorsTools)[number] | (typeof federationRequestTools)[number] | (typeof capabilitiesGroupsSkillsTools)[number]
     | (typeof operatorConfigTools)[number] | (typeof organismsWorkspacesAppsTools)[number] | (typeof appManageTools)[number]
     | (typeof extensionsCortexTools)[number] | (typeof packagesTools)[number] | (typeof commerceTools)[number]
     | (typeof companyTools)[number] | (typeof exchangeTools)[number] | (typeof complianceTools)[number]
@@ -349,7 +355,7 @@ export type CatalogTool =
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number] | (typeof matterTools)[number] | (typeof learnedRuleTools)[number]
     | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
-    | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof csmTools)[number]
+    | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof workDisputeTools)[number] | (typeof csmTools)[number]
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof usageWatchTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
     | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number]

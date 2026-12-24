@@ -16,6 +16,8 @@
  *   2026-12-22 -- The first-contact reasons moved to contact/acceptance.ts, which a message from another
  *     node and a group ask too, and the live event names the two mailboxes (security review portion 32,
  *     C4 and F-38226a335a). Same answers.
+ *   2026-12-22 -- leaveContacts: a notice of the node writes neither side's contact, so it does not make its
+ *     sender an accepted contact (services/exchange/notice.ts; security review portion 36, F-0a86fbf23e).
  *   2026-12-16 -- The dm.inbound wake is built by ./dm-inbound.ts, the one builder of that delivery (security
  *     review portion 21, remark 3). Same payload.
  *   2026-12-15 -- A message to a member account of this node sends the person's home a copy (federation/member-account/forward-home.ts; federation phase 5.3, V5).
@@ -130,6 +132,12 @@ export interface SendMessageInput {
   kind?: DirectMessageRecord['kind'];
   /** Auto-accept the first-contact gate (operator announcements → land in inbox, not requests). */
   skipContactGate?: boolean;
+  /**
+   * With skipContactGate: deliver, and write neither side's contact. For a notice the node sends in an
+   * account's name about something the two already do together (services/exchange/notice.ts): it is no
+   * message of that account, so it decides nothing about the next one. A stored contact counts as it is.
+   */
+  leaveContacts?: boolean;
   /**
    * TARGET-058: the provenance record describing `body` — how much of it a model wrote and whether a
    * person read the substance first. Both mailbox copies carry the same id, because the statement is
@@ -401,9 +409,12 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
 
   // Sending implies the sender accepts this contact on their OWN side, so the recipient's replies flow
   // back freely (no spurious request gate on the initiator). Never overrides a block.
-  const senderContact = await storage.getContact(senderGhii, recipientGhii);
-  if (senderContact?.state !== 'blocked') {
-    await storage.settleContactState(senderGhii, recipientGhii, 'accepted');
+  const leaveContacts = !!input.skipContactGate && !!input.leaveContacts;
+  if (!leaveContacts) {
+    const senderContact = await storage.getContact(senderGhii, recipientGhii);
+    if (senderContact?.state !== 'blocked') {
+      await storage.settleContactState(senderGhii, recipientGhii, 'accepted');
+    }
   }
 
   // Local, and the recipient has not accepted this sender yet: the message is in their requests
@@ -425,8 +436,11 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       // Resolve / seed the recipient-side contact state (first-contact gate) under the OWNER's inbox:
       // the reasons a sender is accepted already are in contact/acceptance.ts. skipContactGate
       // (operator announcements) auto-accepts so a node/federation-wide notice lands in the inbox
-      // instead of the first-contact requests bucket.
-      const state = await settleFirstContact(ctx, {
+      // instead of the first-contact requests bucket. A notice that leaves the contacts alone and finds
+      // none stored is read in the inbox, and the first message the sender writes themselves asks as it
+      // would have.
+      const unknown = leaveContacts && !(await storage.getContact(deliveryGhii, senderGhii));
+      const state = unknown ? 'accepted' : await settleFirstContact(ctx, {
         mailboxGhii: deliveryGhii, senderGhii, messageId: id, callerAccepts: () => !!input.skipContactGate,
       });
       // Blocked since the check above: the answer is the one a block has always had.

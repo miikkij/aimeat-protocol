@@ -5,9 +5,10 @@
  * @description Helpers for human↔human direct messaging: deterministic conversation-id derivation
  *   (both nodes derive the same id from the participant pair, with no coordination) and message
  *   preview generation for notifications.
- * @structure conversationIdFor(a, b), messagePreview(body)
+ * @structure conversationIdFor(a, b), throughServer(message), messagePreview(body)
  * @usage import { conversationIdFor, messagePreview } from '../utils/messaging.js';
  * @version-history
+ *   2026-12-23 -- throughServer(): the server that brought a message in another server's person's name (security review portion 46).
  *   2026-12-22 -- LOCAL_TICKET_PREFIX (security review portion 32, F-d621a6466d).
  *   v1.0.0 -- 2026-06-16 -- Initial creation for user-to-user messaging (layer 2: local messaging).
  */
@@ -55,6 +56,17 @@ export function conversationIdFor(a: string, b: string): string {
  * thread, so a delivery asks for the far id of these alone (services/message/delivery.ts).
  */
 export const LOCAL_TICKET_PREFIX = 'ticket-';
+
+/**
+ * The server a message came through when that server is not the sender's own: a copy of a message to a
+ * person's member account, brought home by the server that holds the account (federation phase 5.3). The
+ * reader is told, because the sender's name is then that server's word. Null for every other message.
+ */
+export function throughServer(m: { origin?: string; originNodeId?: string; senderGhii: string; direction?: string }): string | null {
+  if (m.origin !== 'federation' || m.direction !== 'inbound' || !m.originNodeId) return null;
+  const from = parseGaiiLoose(m.senderGhii).node;
+  return from && from !== m.originNodeId ? m.originNodeId : null;
+}
 
 /** Short single-line preview of a (markdown) message body for notifications + thread lists. */
 export function messagePreview(body: string, max = 140): string {

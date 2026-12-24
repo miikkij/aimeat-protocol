@@ -15,6 +15,8 @@
  *   if (!target.ok) refuse(target.code);
  *   const id = await appendAgentTelemetry({ storage, config }, target.agent, { type, data });
  * @version-history
+ *   2026-12-23 — The caller says whether the account holder reports in person, which the usage ledger
+ *     asks before a report reaches the bill (security review portion 43, F-9a47317052).
  *   2026-12-16 — telemetryTarget moved to ./agent-to-act-on.ts as agentToActOn, the question every
  *     agent route asks (security review portion 20, coherence remark 1).
  *   v1.0.0 — 2026-11-13 — Moved from routes/agent-telemetry.ts and mcp/agent-telemetry.ts, which each
@@ -31,6 +33,8 @@ export interface TelemetryInput {
     data?: Record<string, unknown>;
     session_id?: string;
     task_id?: string;
+    /** True when the account holder reports in person, false for an agent (metering.ts, WHOSE KEY). */
+    ownerInPerson: boolean;
 }
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
@@ -55,7 +59,7 @@ export async function appendAgentTelemetry(deps: Deps, agent: Pick<AgentRecord, 
     // LEDGER (TARGET-016): an llm_call carrying a model becomes a priced, append-only usage event
     // (services/usage/metering.ts decides which).
     await recordTelemetryUsage(deps.storage,
-        { agentGaii, ownerGhii: `${agent.owner}@${deps.config.nodeId}`, taskId: input.task_id },
+        { agentGaii, ownerGhii: `${agent.owner}@${deps.config.nodeId}`, taskId: input.task_id, ownerInPerson: input.ownerInPerson },
         input.type, data);
     return event.id;
 }

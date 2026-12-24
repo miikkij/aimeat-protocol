@@ -9,10 +9,14 @@
  *   than one request writes has one way to do it (secaudit 2026-10, PKG-7: the package entitlement
  *   and claim records were written as a stale copy plus one change, so concurrent grants wiped each
  *   other's).
- * @structure CAS_ATTEMPTS · UNCHANGED · updateRecord() · updateMemoryRecord()
+ * @structure CAS_ATTEMPTS · casPause() · UNCHANGED · updateRecord() · updateMemoryRecord()
  * @usage await updateRecord(storage, 'package-entitlements', key, parse, cur => ({ ...cur, n: 1 }), { tag: 'x' });
  *   await updateMemoryRecord(storage, owner, key, rec => rec ? { tags: [...rec.tags, 't'] } : UNCHANGED);
  * @version-history
+ *   2026-12-23 — updateRecord and updateMemoryRecord wait a short random time between tries and take more of
+ *     them: eight purchases of one seller at the same moment used up ten tries on PostgreSQL, and some were
+ *     refused, also after payment (security review portion 48). `opts.firstVersion` for a key that is deleted
+ *     and made again (portion 43).
  *   2026-12-24 — `opts.busy`: more attempts with a random wait between them, for a record that many requests
  *     write at the same moment (security review portion 41).
  *   2026-12-16 — A change of updateMemoryRecord may set `trackable`, for a record that keeps its
@@ -32,6 +36,13 @@
 import type { Storage, MemoryRecord } from '../storage/interface.js';
 
 export const CAS_ATTEMPTS = 10;
+
+/** Tries updateRecord and updateMemoryRecord take, with casPause between them: many requests may change one record at once. */
+const UPDATE_ATTEMPTS = 60;
+
+/** Wait a short random time after lost try number `attempt` (from 0), longer at each one, so that writers of one record do not go on losing to each other. */
+export const casPause = (attempt: number): Promise<void> =>
+  new Promise(resolve => { setTimeout(resolve, Math.floor(Math.random() * Math.min(250, 4 * (attempt + 1) ** 2))); });
 
 /** A wait of a random part of `most` milliseconds, so writers that met do not meet again. */
 const randomWait = (most: number): Promise<void> => new Promise((r) => { setTimeout(r, Math.random() * most); });
@@ -53,14 +64,19 @@ export async function updateRecord<T>(
     visibility?: MemoryRecord['visibility'] | ((stored: MemoryRecord | null) => MemoryRecord['visibility']);
     /** The tags to write in place of `[tag]`, or a function of the stored record (null when absent). */
     tags?: string[] | ((stored: MemoryRecord | null) => string[]);
+    /**
+     * The version a new record starts at (default 1). A key whose record is deleted and made again gives each one
+     * a start of its own, so that a write based on the deleted record does not match the new one.
+     */
+    firstVersion?: number;
     /** A record many requests write at once: the attempts, and the longest wait after the first conflict in
-     *  milliseconds, which grows by itself after each one. Without it: CAS_ATTEMPTS attempts and no wait. */
+     *  milliseconds, which grows by itself after each one. Without it: UPDATE_ATTEMPTS attempts with casPause between them. */
     busy?: { attempts: number; waitMs: number };
   },
 ): Promise<T> {
-  const attempts = opts.busy?.attempts ?? CAS_ATTEMPTS;
+  const attempts = opts.busy?.attempts ?? UPDATE_ATTEMPTS;
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (attempt && opts.busy) await randomWait(opts.busy.waitMs * attempt);
+    if (attempt) await (opts.busy ? randomWait(opts.busy.waitMs * attempt) : casPause(attempt - 1));
     const rec = await storage.getMemory(owner, key);
     const cur = parse(rec?.value);
     const next = await mutate(cur);
@@ -70,7 +86,7 @@ export async function updateRecord<T>(
     const visibility = typeof opts.visibility === 'function' ? opts.visibility(rec ?? null) : opts.visibility ?? 'private';
     const record: MemoryRecord = {
       key, ownerGaii: owner, value: next, visibility, tags, ttlHours: opts.ttlHours ?? null,
-      version: (rec?.version ?? 0) + 1, createdAt: rec?.createdAt ?? now, updatedAt: now,
+      version: rec ? rec.version + 1 : opts.firstVersion ?? 1, createdAt: rec?.createdAt ?? now, updatedAt: now,
     };
     if (!rec) {
       if (await storage.createMemoryIfAbsent(record)) return next;
@@ -96,7 +112,8 @@ export async function updateMemoryRecord(
   storage: Storage, owner: string, key: string,
   change: (rec: MemoryRecord | null) => MemoryRecordChange | typeof UNCHANGED | Promise<MemoryRecordChange | typeof UNCHANGED>,
 ): Promise<MemoryRecord | null> {
-  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+  for (let attempt = 0; attempt < UPDATE_ATTEMPTS; attempt++) {
+    if (attempt) await casPause(attempt - 1);
     const rec = await storage.getMemory(owner, key);
     const patch = await change(rec);
     if (patch === UNCHANGED) return null;
@@ -113,5 +130,5 @@ export async function updateMemoryRecord(
       if (await storage.setMemoryIfVersion(record, rec.version)) return record;
     }
   }
-  throw new Error(`${owner} ${key} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
+  throw new Error(`${owner} ${key} changed under every one of ${UPDATE_ATTEMPTS} attempts; try again`);
 }

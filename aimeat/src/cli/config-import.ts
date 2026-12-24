@@ -60,7 +60,8 @@ export function classifyValues(values: Record<string, string>, config: AimeatCon
       // Validate the value can be parsed
       try {
         const parsed = parseConfigValue(field, values[dotPath]);
-        // The rule the Config page writes by: the row's check, and the stated range where it is a limit.
+        // The rule the Config page writes by: the row's check, the stated range where it is a limit, and
+        // the row's own refusal of a write.
         if (acceptsWrite(field, parsed)) {
           mutable.push(dotPath);
         } else {

@@ -25,6 +25,7 @@
  * @structure SendAsOwnerInput · SendAsOwnerResult · sendAsOwner(ctx, input)
  * @usage const r = await sendAsOwner(ctx, { agentGaii, scopes, to, body, pipeline: 'rest.messages_send_as_owner' });
  * @version-history
+ *   v1.3.0 — 2026-12-23 — waitNote: a support message whose support server is away waits, and the answer says so.
  *   v1.2.0 — 2026-12-12 — The direct send passes the agent's scopes on (senderScopes), so a reply in a
  *     question's thread counts as the helper's answer only with help:answer (F-ca19a903fa).
  *   v1.1.0 — 2026-11-15 — The team approval gate before the send turn (services/team/action-gate.ts, T7).
@@ -63,7 +64,9 @@ export interface SendAsOwnerInput {
 
 export type SendAsOwnerResult =
   | { ok: true; messageId: string; conversationId: string; sentAs: string; recipient: string; status: string;
-      sentByAgent: string; sentByAgentName: string; aiProvenanceId?: string; delivered?: number; awaitingApproval?: boolean }
+      sentByAgent: string; sentByAgentName: string; aiProvenanceId?: string; delivered?: number; awaitingApproval?: boolean;
+      /** The support server is away and the message waits: what the sender is told (alias.ts supportWaitNote). */
+      waitNote?: string }
   | { ok: false; status: number; code: string; message: string; retryAfterSec?: number };
 
 export async function sendAsOwner(ctx: DeliveryCtx, input: SendAsOwnerInput): Promise<SendAsOwnerResult> {
@@ -155,6 +158,6 @@ export async function sendAsOwner(ctx: DeliveryCtx, input: SendAsOwnerInput): Pr
   return {
     ok: true, messageId: result.message.id, conversationId: result.message.conversationId, sentAs: ownerGhii,
     recipient: result.message.recipientGhii, status: result.message.status, aiProvenanceId,
-    awaitingApproval: result.awaitingApproval, ...sentBy,
+    awaitingApproval: result.awaitingApproval, ...sentBy, ...(group.kind === 'redirect' && group.waitNote ? { waitNote: group.waitNote } : {}),
   };
 }

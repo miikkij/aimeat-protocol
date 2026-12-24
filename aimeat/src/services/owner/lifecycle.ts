@@ -43,6 +43,8 @@
  *   2026-12-23 -- The operator's deactivation refuses the last active operator inside its transaction
  *     (operators.ts keepAnotherOperator; change-prover, security review portion 45).
  *   2026-12-22 -- A revoked app grant takes the app's push devices (app/grant-end.ts) (security review portion 32).
+ *   2026-12-23 -- The notice of a closing or an opening is kept for every linked server until it took it
+ *     (security review portion 46).
  *   2026-12-15 -- deactivateOwner over a directory's closing makes the closing the new party's, as it
  *     did over a home node's, so the directory's next sync does not lift it (change-prover, m14).
  *   2026-12-15 -- reactivateOwner takes onlyClosedBy and answers whether the account is active: the
@@ -87,7 +89,7 @@ import { keepAnotherOperator, LastOperatorError } from '../operators.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { nodeContext } from '../node/context.js';
 import { inSavepoint } from '../tolerant-step.js';
-import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
+import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { emitAccountSessionsClose } from '../event-bus.js';
 
 // The operator tools import the question from here; its one home is operator-principal.ts.
@@ -260,8 +262,9 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
   await closeOpenMcpSessions(storage, name, incomplete);
 
   // 8. The peers that may hold this person's member account close it too (federation phase 2). Only
-  //    on the first closing, and not awaited: closing an account here never waits on another node.
-  if (!owner.disabledAt) void tellPeersAboutAccount(null, name, 'deactivated', owner.managedBy);
+  //    on the first closing. The notice is kept until each took it; the sending is not awaited: closing
+  //    an account here never waits on another node.
+  if (!owner.disabledAt) await keepAccountNotices(null, name, 'deactivated', owner.managedBy);
 
   return { sessionsRevoked, patsRevoked, grantsRevoked, incomplete };
 }
@@ -282,7 +285,7 @@ export async function reactivateOwner(storage: Storage, name: string, opts: { on
   if (!owner.disabledAt) return true;
   if (opts.onlyClosedBy !== undefined && owner.disabledBy !== opts.onlyClosedBy) return false;
   await storage.updateOwner(name, { disabledAt: null, disabledBy: null });
-  void tellPeersAboutAccount(null, name, 'reactivated', owner.managedBy);
+  await keepAccountNotices(null, name, 'reactivated', owner.managedBy);
   return true;
 }
 

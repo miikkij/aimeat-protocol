@@ -14,8 +14,8 @@
  *   Asked on every path that writes as the owner: POST /v1/memory and the MCP memory write with
  *   owner_scope, PUT /v1/memory/:key reaching another principal's record, the patch service (REST and
  *   MCP), the bin's delete and restore under another principal (REST and MCP), the AI settings write
- *   (POST /v1/ai/settings, aimeat_operator_ai_config), the calibrator's writes and a package's memory
- *   components.
+ *   (POST /v1/ai/settings, aimeat_operator_ai_config), the calibrator's writes, a package's memory
+ *   components and the owner's old manifest when an app's content was moved to its space.
  * @structure OPERATOR_SERVICE_PREFIX_CODE · WriteFenceRefusal · operatorServiceWriteRefusal ·
  *   operatorServiceWholeRefusal · operatorServiceAreaRefusal
  * @usage const fenced = await operatorServiceWriteRefusal(storage, config, principal, key);

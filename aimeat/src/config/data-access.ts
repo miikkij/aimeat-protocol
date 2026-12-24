@@ -19,6 +19,8 @@
  *     portion 50, C1).
  *   v1.10.0 — 2026-11-21 — regulatedAiModes (AIMEAT_COMPLIANCE_REGULATED_AI_MODES, `domain=mode`
  *     entries): what an outside AI model gets of a regulated domain's content (feature audit item 1.3).
+ *   2026-12-23 — kycListMaxAgeDays (AIMEAT_KYC_LIST_MAX_AGE_DAYS, 3): an older sanctions list clears nobody
+ *     (security review portion 44, F-1737fe346c).
  *   v1.9.0 — 2026-11-14 — balancingTest (AIMEAT_COMPLIANCE_BALANCING_TEST: required | optional, the
  *     default | off): whether the node asks for the balancing test of an app on legitimate interests.
  *   v1.9.0 — 2026-11-15 — appPartyMax (AIMEAT_APP_PARTY_MAX, 10 000): the most people one app holds,
@@ -118,6 +120,8 @@ export function dataAccessDefaults() {
     // Where the sanctions lists for customer due diligence come from (services/kyc/screening/store.ts):
     // empty = the EU and UN official lists; `eu-fsf=<url>,un=<url>` names them; `none` fetches nothing.
     kycSanctionsSources: (process.env.AIMEAT_KYC_SANCTIONS_SOURCES ?? '').trim(),
+    // Days after the last good fetch when a list counts as too old to clear a customer (1-90, default 3).
+    kycListMaxAgeDays: positiveInt(process.env.AIMEAT_KYC_LIST_MAX_AGE_DAYS, 3, 90),
     // Which AI models may read customer due diligence data on this server (services/kyc/ai.ts):
     // local (the default) | node | off.
     kycAi: parseKycAi(process.env.AIMEAT_KYC_AI),

@@ -32,6 +32,12 @@
  *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
  *   2026-12-22 -- Add e2e-dataproduct-links.ts: which app a data product comes from, who reads it, and who is told.
  *   2026-12-22 -- Add e2e-customer-mail-rules.ts: what a mail to a customer keeps (the unsubscribe, the invoice permission, the reply address, the tracking image) (security review portion 37).
+ *   2026-12-23 -- Add e2e-federation-join-requests.ts and e2e-federation-publication-holders.ts: a server that asks to join, and what a publication's holders and followers can do to each other (security review portion 47).
+ *   2026-12-23 -- Add e2e-genesis-intake.ts and e2e-federation-peer-intake.ts: what another federation's and a linked node's data become here (security review portion 48).
+ *   2026-12-23 -- Add e2e-dsp-limits.ts: what a data space participant cannot do to an owner or to the others (security review portion 48).
+ *   2026-12-23 -- Add e2e-federation-network-choices.ts: what the person who runs a network of servers chooses (security review portion 47).
+ *   2026-12-23 -- Add e2e-disputes-rules.ts: the parties of a work dispute over REST, MCP and CLI (security review portion 43).
+ *   2026-12-23 -- Add e2e-beneficiary-money-safety.ts: revenue shares, payouts and grants when something ends (security review portion 43).
  *   2026-12-22 -- Add e2e-ext-time-limit.ts: an extension action ends at its time limit and never stops the node from answering.
  *   2026-12-22 -- Add e2e-invitation-limits.ts: the limits on an invitation's code mails, wrong codes and notices, and a blocked inviter (security review portion 37).
  *   2026-12-22 -- Add e2e-invitation-rights.ts: an emailed invitation after a block, after its inviter lost the right, and at one use (security review portion 37).
@@ -1243,6 +1249,8 @@ const ALL_SUITES = [
     'test/e2e-disputes.ts',
     // The operator's list of disputes that wait for a ruling, and a ruling over MCP.
     'test/e2e-disputes-operator.ts',
+    // The parties of a dispute over REST, MCP and CLI: a person and their agent's work, offers by number, pages (2026-12-23).
+    'test/e2e-disputes-rules.ts',
     // A work item's input and a delivery's output are JSON objects on every REST route; an old row
     // with a string input still reads back, and the work-to-task bridge makes one field of it.
     'test/e2e-work-object.ts',
@@ -1451,12 +1459,20 @@ const ALL_SUITES = [
     'test/e2e-exchange-copies.ts',
     // Whose product a listing opens, the refund of a paid month, and an agent's daily limit on a contract.
     'test/e2e-exchange-contract-money.ts',
+    // A contract from its acceptance to its end: what a new price ends, who hears it, a team's lead, open tasks.
+    'test/e2e-exchange-contract-life.ts',
+    // What a buyer paid for and what the seller owes: a signed price, a withdrawn table, an outside party, a task.
+    'test/e2e-exchange-paid-rights.ts',
+    // The market's limits and pages, the price a buyer read, grants, notices, and what a delisted offering shows.
+    'test/e2e-exchange-market-bounds.ts',
     // The MCP half of EXCHANGE (act-on-exchange tools). It existed unregistered, so nothing was
     // guarding the metered app-tool call an MCP client makes — which is how a stale session token
     // silently broke every one of them.
     'test/e2e-exchange-mcp.ts',
     // The second rake: revenue a provider shares with third parties, out of their own cut.
     'test/e2e-beneficiary-split.ts',
+    // Limits of a split, a payout at the wrong moment, a right from two apps, an erased beneficiary.
+    'test/e2e-beneficiary-money-safety.ts',
     // The agent surface for the same thing: the REST routes shipped without one.
     'test/e2e-mcp-beneficiary.ts',
     // The operator's agent over MCP against the REST twins: the beneficiary approval's trail and
@@ -1480,6 +1496,15 @@ const ALL_SUITES = [
     // sync service. Boots its OWN in-process node on 28321 with its own SQLite file, and serves the
     // other federation on loopback — a genesis peer is a second federation, not a second node.
     'test/e2e-genesis-federation.ts',
+    // What a genesis peer's catalogue and memory become here, and what goes to it: one hop, a maximum,
+    // the home rule on both sides of a memory read, the off switch, the end of a peering (2026-12-23).
+    'test/e2e-genesis-intake.ts',
+    // What a linked node's actions, replicas, broadcasts, receipts and relayed requests become here,
+    // and what the end of the link takes with it (2026-12-23).
+    'test/e2e-federation-peer-intake.ts',
+    // A server asks to join and the operator decides on REST, MCP and the CLI: both keys are shown before
+    // a held server is replaced, and a removed one waits for the operator (2026-12-23).
+    'test/e2e-federation-join-requests.ts',
     // Settlements, routing, cross-node templates and the four sync services. It boots TWO in-process
     // nodes on 28322-28323 (plus a fake peer on an ephemeral loopback port), so it needs neither the
     // runner's server nor its port, and it is the only suite that turns packageFederationEnabled on.
@@ -1597,6 +1622,9 @@ const ALL_SUITES = [
     'test/e2e-federation-network-agreement.ts',
     // One network handed over to its partner, four real nodes (federation phase 4, 4.5).
     'test/e2e-federation-network-handover.ts',
+    // The choices of the person who runs a network: a handover that asks first, a removal that names the networks, a
+    // withdrawal that lasts, and rules published by the digest of their preview, four real nodes (portion 47).
+    'test/e2e-federation-network-choices.ts',
     'test/e2e-federation-hub-message.ts',
     // A message between members of two networks under an agreement, through both hubs, six real nodes (federation phase 5.2).
     'test/e2e-federation-hub-message-across.ts',
@@ -1610,6 +1638,9 @@ const ALL_SUITES = [
     'test/e2e-federation-outsiders.ts',
     'test/e2e-federation-calls-only-relay.ts',
     'test/e2e-federation-publications.ts',
+    // What the holders of a publication's credentials can take from its publisher, and which notices
+    // reach a follower: a long stream, the ML-DSA-65 key, revocations, replays, erasures (2026-12-23).
+    'test/e2e-federation-publication-holders.ts',
     // An operator joins another node: signed with the node key, naming its target, at the tier chosen.
     'test/e2e-federation-join.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
@@ -2118,6 +2149,9 @@ const ALL_SUITES = [
     // A checkout charges for what the buyer gets: one call per line, a part that fails, a deactivated seller (security review portion 34, 2026-12-22).
     'test/e2e-checkout-money.ts',
     'test/e2e-commerce-holds.ts',
+    // The seller's books beside Stripe's reports, who places and ends a hold, the feed in pages, and an
+    // app's checkout on ACP and UCP (security review portion 34).
+    'test/e2e-commerce-books-holds.ts',
     'test/e2e-compliance-report.ts',
     'test/e2e-attestations.ts',
     'test/e2e-finance.ts',
@@ -2134,6 +2168,9 @@ const ALL_SUITES = [
     // payment reminders job; income booked net of VAT; quotes to payment with the acceptance link.
     'test/e2e-finance-send-approval.ts',
     'test/e2e-finance-net-income.ts',
+    // The books of a business: the draft that was shown, one delivery, credit notes, whose books, a year
+    // opened again, a sum for each currency and the exports (security review portion 44).
+    'test/e2e-finance-books-held.ts',
     'test/e2e-quote-to-payment.ts',
     // NextGen 2026-12: the value report's data routes, the answer test, the sales feeds for buying
     // agents, place package sets, the calendar writing connection, the company register checks.
@@ -2323,6 +2360,8 @@ const ALL_SUITES = [
     'test/e2e-dsp.ts',
     // What a Dataspace agreement grants (the offer's version pin and audience) and books (one sale, once made), stacked agreements, the process room (secaudit2026nov02d round 13).
     'test/e2e-dsp-agreements.ts',
+    // What a participant cannot do to an owner or to the others: used tokens, a transfer before FINALIZED, one host's places, a stopped participant, the waiting list after a failed message (security review portion 48).
+    'test/e2e-dsp-limits.ts',
     // What of a person someone outside can read, and how to close each (plan doc-mvcn6c7e4e5q, V6.3).
     'test/e2e-exposure-report.ts',
     // The conflicts in that report: each item's effective classification and cap, conflicts first,
@@ -2678,6 +2717,9 @@ const ALL_SUITES = [
     // yes, a declined card tells the buyer once (in-process node, feature audit 2026-11-19, 4.5).
     'test/e2e-subscription-renewal.ts',
     'test/e2e-app-membership-sale.ts',
+    // What a membership or plan purchase may do: another person's role, a full role, a closed seller, a
+    // hidden app's plan, a refund and a test payment (security review portion 34).
+    'test/e2e-membership-purchase-safety.ts',
     'test/e2e-app-product-sale.ts',
     'test/e2e-extension-owner-config.ts',
     // The real connector daemon on a folder that brings its own runner: held until the owner allows

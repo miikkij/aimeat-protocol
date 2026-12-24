@@ -14,6 +14,8 @@
  *   const { token } = await mintExtPayToken(storage, { buyerOwner, ext, action, currency, amount });
  *   const r = await consumeExtPayToken(storage, token, { buyerOwner, ext, action });
  * @version-history
+ *   2026-12-23 — The share a token carries names its checkout, its payment and a test payment, and is taken
+ *     back when the sale was refunded before the call (security review portion 43, F-52cac75f0b, C1).
  *   2026-11-04 — accrueTokenShare books through settlePurchase, in one transaction (commerce/settle-purchase.ts;
  *     codebase analysis 2026-11-03, item B2).
  *   v1.3.0 — 2026-10-31 — checkExtPayToken: consume's checks without the spend, so the paywall refuses an
@@ -28,6 +30,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage } from '../storage/interface.js';
 import type { DynamicDesignation, SplitResult } from '../commerce/beneficiary-split.js';
 import { settlePurchase } from '../commerce/settle-purchase.js';
+import { takeBackFromLateShare } from '../commerce/sale-refund-books.js';
 import { logger } from '../utils/logger.js';
 
 /** Token namespace (system-owned memory; server-side only, never client-readable). */
@@ -45,7 +48,11 @@ export interface ExtPayGrant {
    * The seller's net of this sale, when the action's split names its payees per call: it is split
    * when the token is spent, by the payees the action's result names (Comicland v3 A-6).
    */
-  share?: { net: number; sellerGhii: string; buyerGhii: string; reference: string };
+  share?: {
+    net: number; sellerGhii: string; buyerGhii: string; reference: string;
+    /** The checkout, the payment provider's id of its payment, and whether the payment moved no money. */
+    order?: string; payment?: string; test?: boolean;
+  };
 }
 
 /**
@@ -59,6 +66,7 @@ export async function accrueTokenShare(
 ): Promise<SplitResult | null> {
   const share = grant.share;
   if (!share || share.net <= 0) return null;
+  const trackingCode = `chk_tok_${token}`;
   // The token was spent when the call ran, so the purchase is delivered: this books it
   // (commerce/settle-purchase.ts).
   try {
@@ -67,13 +75,19 @@ export async function accrueTokenShare(
       steps: [{
         books: [{
           kind: 'shares', sellerGhii: share.sellerGhii, ext: grant.ext, action: grant.action, net: share.net,
-          currency: grant.currency, designations, trackingCode: `chk_tok_${token}`, buyerRef: share.buyerGhii, reference: share.reference,
+          currency: grant.currency, designations, trackingCode, buyerRef: share.buyerGhii, reference: share.reference,
+          payment: share.payment, test: share.test,
         }],
         tolerant: { message: SPLIT_NOT_BOOKED, context: { ext: grant.ext, action: grant.action } },
       }],
     });
     const step = settled.steps[0];
-    return step?.ok ? step.splits[0] ?? null : null;
+    const split = step?.ok ? step.splits[0] ?? null : null;
+    // The sale can have been refunded between the checkout and this call.
+    if (split?.lines.length && share.order) {
+      await takeBackFromLateShare(storage, { sellerGhii: share.sellerGhii, order: share.order, trackingCode, beneficiaries: split.lines.map(l => l.ghii) });
+    }
+    return split;
   } catch (err) {
     logger.error(SPLIT_NOT_BOOKED, { ext: grant.ext, action: grant.action, error: String(err) });
     return null;

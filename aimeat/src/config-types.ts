@@ -8,6 +8,7 @@
  *   every symbol so no consumer import changes.
  * @version-history
  *   2026-12-23 — microservicesCentralUrl's comment says when the node contacts a Central.
+ *   2026-12-23 — kycListMaxAgeDays (security review portion 44).
  *   2026-12-22 — The two storage overage prices in morsels are removed (Jouni, 2026-12-22).
  *   2026-12-17 — UsageWatchConfig mixed in (config/usage-watch.ts).
  *   2026-12-13 — The federation role, sign-in, member account, open join, book, audience and
@@ -549,6 +550,8 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   amlMode: AmlMode;
   /** Where the KYC sanctions lists come from: empty = the EU and UN lists, `none`, or `eu-fsf=<url>,un=<url>` (services/kyc/). */
   kycSanctionsSources: string;
+  /** Days after the last good fetch when a sanctions list no longer clears a customer (services/kyc/screening/store.ts). */
+  kycListMaxAgeDays: number;
   /** Which AI models may read customer due diligence data (services/kyc/ai.ts). */
   kycAi: KycAi;
   /** Whether an app's users may register as outside parties of its owner (services/app-parties/). */

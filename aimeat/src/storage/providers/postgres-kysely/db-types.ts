@@ -1973,6 +1973,7 @@ export interface FederationPeer {
   availability: string | null;
   availabilityPct: number | null;
   availabilityWindow: string | null;
+  depeerGraceEnd: Timestamp | null;
   expiresAt: Timestamp | null;
   federationAuthScopes: Generated<string[] | null>;
   heartbeatOk: Generated<number>;
@@ -1989,6 +1990,7 @@ export interface FederationPeer {
   pqPublicKey: string | null;
   pqPinnedAt: Timestamp | null;
   publicKey: Generated<string>;
+  reachedPublicAt: Timestamp | null;
   replicateMemory: Generated<boolean>;
   shareCatalogue: Generated<boolean>;
   softwareVersion: string | null;

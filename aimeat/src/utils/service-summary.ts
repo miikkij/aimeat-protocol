@@ -13,9 +13,12 @@
  *   - ServiceSummary          — full node service summary
  *   - computeServiceSummary() — fetches federated items from storage
  *   - computeSummaryHash()    — SHA-256 over sorted entry identifiers
+ *   - readServiceSummary()    — another node's summary, checked before it is kept
  * @usage
  *   import { computeServiceSummary, computeSummaryHash } from '../utils/service-summary.js';
  * @version-history
+ *   2026-12-23 — readServiceSummary: a peer's summary with a wrong shape loses its own entries only
+ *     (security review portion 48).
  *   2026-11-08 — A federable CSM is in the summary only when it is public (secaudit2026nov08 round 14).
  *   v1.1.0 — 2026-10-11 — An action entry carries tollMorsels, its pacing amount per use; `price` is a
  *     deprecated mirror until 4.0.0 (a morsel is pacing, not a price).
@@ -144,6 +147,44 @@ export async function computeServiceSummary(
     summary.summary_hash = computeSummaryHash(summary);
 
     return summary;
+}
+
+/** The most entries of one kind read from another node's summary. */
+const SUMMARY_LIST_MAX = 5000;
+
+/**
+ * Another node's summary, as this node keeps it: each list is a list, and an entry has the text its
+ * readers use. Anything else in it is left out, so a summary with a wrong shape costs its sender its own
+ * entries and nobody else's. Until 2026-12-23 the answer was kept as it came, and one summary without a
+ * list turned the whole cross-catalogue into a 500. Null when it is no object at all.
+ */
+export function readServiceSummary(raw: unknown): ServiceSummary | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const s = raw as Record<string, unknown>;
+    const text = (v: unknown, max = 512): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+    const optional = (v: unknown, max = 2000): string | undefined => (typeof v === 'string' ? v.slice(0, max) : undefined);
+    const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    const rows = (v: unknown): Record<string, unknown>[] =>
+        (Array.isArray(v) ? v.slice(0, SUMMARY_LIST_MAX).filter(r => r && typeof r === 'object') : []);
+
+    return {
+        node_id: optional(s.node_id) ?? '',
+        summary_hash: optional(s.summary_hash) ?? '',
+        actions: rows(s.actions).flatMap(a => (text(a.id) && text(a.displayName) ? [{
+            id: a.id, displayName: a.displayName, category: optional(a.category), providerGaii: optional(a.providerGaii) ?? '',
+            // A 3.x peer sends the pacing amount as `price`.
+            tollMorsels: count(a.tollMorsels ?? a.price), ...(typeof a.price === 'number' ? { price: count(a.price) } : {}),
+        }] : [])),
+        agents: rows(s.agents).flatMap(a => (text(a.gaii)
+            ? [{ gaii: a.gaii, displayName: optional(a.displayName), trust_score: count(a.trust_score) }] : [])),
+        boards: rows(s.boards).flatMap(b => (text(b.id) && text(b.name)
+            ? [{ id: b.id, name: b.name, description: optional(b.description), post_count: count(b.post_count) }] : [])),
+        csms: rows(s.csms).flatMap(c => (text(c.name) ? [{ name: c.name, serviceType: optional(c.serviceType) ?? '' }] : [])),
+        knowledge: Array.isArray(s.knowledge) ? s.knowledge.slice(0, SUMMARY_LIST_MAX) : [],
+        memory_keys: Array.isArray(s.memory_keys) ? s.memory_keys.slice(0, SUMMARY_LIST_MAX) : [],
+        files: Array.isArray(s.files) ? s.files.slice(0, SUMMARY_LIST_MAX) : [],
+        computed_at: optional(s.computed_at) ?? '',
+    };
 }
 
 /**

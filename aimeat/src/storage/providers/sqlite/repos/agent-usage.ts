@@ -5,6 +5,8 @@
  * @description SQLite implementation of the agent LLM usage ledger (LEDGER / TARGET-016):
  *   append-only usage events + upsert-incremented daily aggregates, plus owner-scoped reads.
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- sumUsageEvents: an owner's events summed per run or per capability (security
+ *     review portion 43, F-43e65d13fa).
  *   v1.2.0 -- 2026-12-23 -- The owner-scoped daily read gives a reported node-key call as `node`
  *     (reported-node-scope.ts; security review portion 49, F-a279cecaa2).
  *   v1.1.0 -- 2026-12-05 -- An event carries region and labelRank; summarizeUsageRegions groups a
@@ -18,6 +20,7 @@ import type {
   AgentUsageDailyRecord,
   UsageDailyFilter,
   UsageEventFilter,
+  UsageEventGroup,
   AdminUsageDailyFilter,
   UsageRegionFilter,
   UsageRegionRow,
@@ -196,7 +199,8 @@ export function queryUsageDailyAllOwners(db: Database.Database, filter: AdminUsa
   return rows.map(deserializeDaily);
 }
 
-export function listUsageEvents(db: Database.Database, filter: UsageEventFilter): AgentUsageEvent[] {
+/** The WHERE of an event filter and its parameters. */
+function eventWhere(filter: UsageEventFilter): { where: string; params: unknown[] } {
   const clauses: string[] = ['ownerGhii = ?'];
   const params: unknown[] = [filter.ownerGhii];
   if (filter.agentGaii) { clauses.push('agentGaii = ?'); params.push(filter.agentGaii); }
@@ -205,13 +209,53 @@ export function listUsageEvents(db: Database.Database, filter: UsageEventFilter)
   if (filter.hasCapability) { clauses.push("capabilityId IS NOT NULL AND capabilityId != ''"); }
   if (filter.from) { clauses.push('ts >= ?'); params.push(filter.from); }
   if (filter.to) { clauses.push('ts <= ?'); params.push(filter.to); }
+  return { where: clauses.join(' AND '), params };
+}
+
+export function listUsageEvents(db: Database.Database, filter: UsageEventFilter): AgentUsageEvent[] {
+  const { where, params } = eventWhere(filter);
   const limit = Math.min(Math.max(filter.limit ?? 200, 1), 1000);
 
   const rows = db.prepare(
     `SELECT * FROM agent_usage_event
-     WHERE ${clauses.join(' AND ')}
+     WHERE ${where}
      ORDER BY ts DESC
      LIMIT ?`
   ).all(...params, limit) as Record<string, unknown>[];
   return rows.map(deserializeEvent);
+}
+
+export function sumUsageEvents(
+  db: Database.Database, by: 'run' | 'capability', filter: UsageEventFilter,
+): { groups: UsageEventGroup[]; groupCount: number; calls: number } {
+  const { where, params } = eventWhere(filter);
+  const key = by === 'run' ? 'runId' : 'capabilityId';
+  const limit = Math.min(Math.max(filter.limit ?? 200, 1), 1000);
+  // The window functions count over every group, before the LIMIT.
+  const rows = db.prepare(
+    `SELECT ${key} AS groupKey, COUNT(*) AS calls,
+            SUM(promptTokens) AS promptTokens, SUM(completionTokens) AS completionTokens,
+            COALESCE(SUM(costUsd), 0) AS costUsd, SUM(CASE WHEN costUsd IS NULL THEN 1 ELSE 0 END) AS unpricedCalls,
+            json_group_array(DISTINCT model) AS models, json_group_array(DISTINCT agentGaii) AS producers,
+            json_group_array(DISTINCT consumerGhii) AS consumers,
+            MIN(ts) AS firstTs, MAX(ts) AS lastTs,
+            COUNT(*) OVER () AS groupCount, SUM(COUNT(*)) OVER () AS allCalls
+     FROM agent_usage_event
+     WHERE ${where}
+     GROUP BY ${key}
+     ORDER BY ${by === 'run' ? 'lastTs DESC' : 'costUsd DESC, lastTs DESC'}
+     LIMIT ?`
+  ).all(...params, limit) as Record<string, unknown>[];
+  const names = (v: unknown): string[] => (JSON.parse(v as string) as (string | null)[]).filter((n): n is string => !!n).sort();
+  return {
+    groups: rows.map(r => ({
+      key: (r.groupKey as string | null) || null, calls: Number(r.calls),
+      promptTokens: Number(r.promptTokens), completionTokens: Number(r.completionTokens),
+      costUsd: Number(r.costUsd), unpricedCalls: Number(r.unpricedCalls),
+      models: names(r.models), producers: names(r.producers), consumers: names(r.consumers),
+      firstTs: r.firstTs as string, lastTs: r.lastTs as string,
+    })),
+    groupCount: Number(rows[0]?.groupCount ?? 0),
+    calls: Number(rows[0]?.allCalls ?? 0),
+  };
 }

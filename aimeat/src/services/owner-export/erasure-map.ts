@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-23 — publication_notices, the messages an erasure writes to other servers (security review portion 47).
  *   2026-12-23 — signing_requests, the document signing requests of the person and their agents
  *     (services/docsign/erasure.ts; security review portion 51, C1).
  *   2026-12-23 — usage_watch stays out of the export: the node's own record, which the person reads on a
@@ -119,6 +120,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   app_builder_records: { sections: ['app_design_specs', 'app_design_spec_history', 'app_roadmaps', 'app_plans', 'app_products', 'app_product_purchases', 'app_feedback_received'] },
   app_feedback_given: { sections: ['app_feedback_given'] },
   external_mark: { sections: ['outsider_mark'] },
+  publication_notices: { out: 'The messages to other servers that an erasure itself writes: none exist while the account does. The publications and follows they are about are in publications.' },
   publications: { sections: ['publications'] },
   entitlements: { sections: ['exchange_contracts'] },
   package_records: { sections: ['package_records'] },

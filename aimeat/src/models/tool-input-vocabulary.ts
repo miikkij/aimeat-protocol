@@ -10,6 +10,8 @@
  *   OVERVIEW_SECTIONS · BENEFICIARIES_MAX · MEMORY_LIST_MAX_LIMIT · FONT_KINDS
  * @usage import { FLAG_REASONS } from '../models/tool-input-vocabulary.js';
  * @version-history
+ *   2026-12-23 — The limits of a revenue split declaration: weight, texts, splits per account (security review
+ *     portion 43, F-dc545d91dd, F-fc3216e7c9).
  *   2026-11-20 — OWNER_REPORTS gains value, NODE_REPORTS value and rhythm (value signals, phase 2).
  *   v1.1.0 — 2026-11-14 — NODE_REPORTS moved unchanged from services/usage/usage-read.ts, and
  *     USAGE_REPORT_PARAMS: aimeat_admin_usage states the node reports and reads them.
@@ -78,6 +80,12 @@ export const OVERVIEW_SECTIONS = [
 
 /** How many beneficiary rows one split may carry, static and dynamic together (commerce/beneficiary-split.ts). */
 export const BENEFICIARIES_MAX = 32;
+/** The largest weight a declaration takes. Weights are relative, so any ratio in use fits below it. */
+export const BENEFICIARY_WEIGHT_MAX = 1_000_000_000;
+/** The longest texts of a split a declaration takes, the same on REST and MCP (commerce/beneficiary-split-declare.ts). */
+export const SPLIT_TEXT_MAX = { coordinate: 200, capability: 2_000, role: 80, ghii: 200 } as const;
+/** How many splits one account may declare, one per capability it sells. */
+export const SPLITS_PER_ACCOUNT_MAX = 1_000;
 
 /** The most memory entries one list returns (routes/memory/shared.ts). */
 export const MEMORY_LIST_MAX_LIMIT = 1000;

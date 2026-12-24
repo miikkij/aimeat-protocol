@@ -29,6 +29,7 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-23 — aimeat_work_dispute counts in the work limit, as its routes under /v1/work do.
  *   2026-12-22 — aimeat_app_domain_add, _check and _remove count in the limits of their REST routes (F-0bbf46a4b5).
  *   2026-12-20 — aimeat_app_msc_roles counts in the limit of /v1/apps/:appId/msc-roles.
  *   2026-12-17 — aimeat_app_transfer's offer counts in the limit of POST /v1/apps/:appId/transfer
@@ -64,7 +65,7 @@ const AREAS: Record<RateArea, readonly string[]> = {
   memory: ['aimeat_memory_delete', 'aimeat_memory_hands', 'aimeat_memory_history', 'aimeat_memory_list',
     'aimeat_memory_read', 'aimeat_memory_read_public', 'aimeat_memory_restore', 'aimeat_memory_search',
     'aimeat_memory_write', 'aimeat_storage_delete', 'aimeat_storage_download', 'aimeat_storage_upload'],
-  work: ['aimeat_work_accept', 'aimeat_work_deliver', 'aimeat_work_inbox'],
+  work: ['aimeat_work_accept', 'aimeat_work_deliver', 'aimeat_work_dispute', 'aimeat_work_inbox'],
   boards: ['aimeat_board_create', 'aimeat_board_delete', 'aimeat_board_list', 'aimeat_board_members',
     'aimeat_board_post', 'aimeat_board_react', 'aimeat_board_read', 'aimeat_board_reply',
     'aimeat_board_rules_set', 'aimeat_board_subscribe'],

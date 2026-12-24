@@ -20,6 +20,8 @@
  * @structure syncGrantsForMember() → { granted, revoked, unchanged, failed }
  * @usage await syncGrantsForMember(storage, { providerOwner, consumer, appId, role, offeringIds });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A capability two apps give the same member stays when one of them lowers the member
+ *     (security review portion 43, coherence m47). The grants are written in one fixed order.
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2): role change and access change in one act.
  *   v1.0.2 — 2026-10-01 — A member's grants are found by the same app-id comparison the roster uses (owner case
  *     normalised), so a removal spelled with different owner case no longer misses them.
@@ -30,7 +32,8 @@ import { issueGrant, revokeGrant, listGrantsByProvider, type MeteredEntitlement 
 import { getOffering, resolveOfferingPricing } from './exchange/market.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
-import { equalAppId } from './app/record-keys.js';
+import { grantIsUnder, sourceIsApp } from './metered/grant-sources.js';
+import { inSavepoint } from './tolerant-step.js';
 
 export interface GrantSyncResult {
   /** Offering ids newly carried. */
@@ -52,17 +55,14 @@ function accountOf(principal: string): string {
   return localAccountName(String(principal || '')).toLowerCase();
 }
 
-/** Which app a grant was issued under, wherever the issuer recorded it. */
-function appOf(g: MeteredEntitlement): string | null {
-  return g.grant?.reason?.appId ?? g.appId ?? null;
-}
-
 /**
  * Reconcile one member's carried access to exactly `offeringIds`.
  *
  * Scoped to `appId` on purpose: a provider may carry the same person under two different apps, and
- * a demotion in one must not silently withdraw the other. An empty `offeringIds` is a legitimate
- * end state — it is what removal and demotion-to-nothing look like.
+ * a demotion in one must not silently withdraw the other. When both apps give the SAME capability,
+ * one grant holds it with both as its sources, and it ends when the last of them withdraws it
+ * (metered/grant-sources.ts). An empty `offeringIds` is a legitimate end state — it is what removal
+ * and demotion-to-nothing look like.
  */
 export async function syncGrantsForMember(
   storage: Storage,
@@ -78,10 +78,14 @@ export async function syncGrantsForMember(
 ): Promise<GrantSyncResult> {
   const consumerAccount = accountOf(input.consumer);
   const all = await listGrantsByProvider(storage, input.providerGhii);
-  const before = all.filter(g => accountOf(g.consumerGaii) === consumerAccount && equalAppId(appOf(g) ?? '', input.appId));
+  const before = all.filter(g => accountOf(g.consumerGaii) === consumerAccount && grantIsUnder(g, input.appId));
   const active = before.filter(g => g.state === 'active');
 
   const result: GrantSyncResult = { granted: [], revoked: [], unchanged: [], failed: [], remaining: [], before };
+
+  // One order for every writer, by extension and action: two apps that carry the same capabilities, each in its
+  // own transaction, would else hold one grant each and wait for the other's, and one of them would fail.
+  const writes: Array<{ at: string; run: () => Promise<void> }> = [];
 
   // ── issue what is missing ──
   const wanted = new Set<string>();
@@ -107,34 +111,43 @@ export async function syncGrantsForMember(
       result.unchanged.push(offeringId);
       continue;
     }
-    try {
-      await issueGrant(storage, {
-        consumerGaii: input.consumer, appId: input.appId,
-        providerGhii: priced.providerGhii, ext: priced.ext, action: priced.action,
-        capabilityLabel: priced.capabilityLabel, unit: priced.unit, currency: priced.currency,
-        surface: priced.surface, tollMorsels: priced.tollMorsels,
-        listPricePerCall: priced.pricePerCall,
-        capCarriedUnits: input.capCarriedUnits ?? null,
-        note: input.note ?? '', reason: { appId: input.appId, role: input.role },
-        grantedBy: input.providerOwner,
-      });
-      result.granted.push(offeringId);
-    } catch (err) {
-      result.failed.push({ offeringId, reason: String(err) });
-    }
+    writes.push({ at: `${priced.ext}\0${priced.action}`, run: async () => {
+      try {
+        // A caller's transaction (a purchase, a refund) goes on after a grant that could not be written.
+        await inSavepoint(storage, () => issueGrant(storage, {
+          consumerGaii: input.consumer, appId: input.appId,
+          providerGhii: priced.providerGhii, ext: priced.ext, action: priced.action,
+          capabilityLabel: priced.capabilityLabel, unit: priced.unit, currency: priced.currency,
+          surface: priced.surface, tollMorsels: priced.tollMorsels,
+          listPricePerCall: priced.pricePerCall,
+          capCarriedUnits: input.capCarriedUnits ?? null,
+          note: input.note ?? '', reason: { appId: input.appId, role: input.role },
+          grantedBy: input.providerOwner,
+        }));
+        result.granted.push(offeringId);
+      } catch (err) {
+        result.failed.push({ offeringId, reason: String(err) });
+      }
+    } });
   }
 
   // ── withdraw what the new role no longer covers ──
   for (const g of active) {
     if (wanted.has(`${g.ext}\0${g.action}`)) continue;
-    if (await revokeGrant(storage, g.consumerGaii, g.ext, g.action)) {
-      result.revoked.push(`${g.ext}/${g.action}`);
-    }
+    writes.push({ at: `${g.ext}\0${g.action}`, run: async () => {
+      // This app's decision only: another app, or the provider's own grant, may still give the same right.
+      if (await revokeGrant(storage, g.consumerGaii, g.ext, g.action, s => sourceIsApp(s, input.appId))) {
+        result.revoked.push(`${g.ext}/${g.action}`);
+      }
+    } });
   }
+  for (const w of writes.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) await w.run();
+  // The answer keeps the order the caller named the offerings in.
+  result.granted.sort((a, b) => input.offeringIds.indexOf(a) - input.offeringIds.indexOf(b));
 
   const after = await listGrantsByProvider(storage, input.providerGhii);
   result.remaining = after.filter(g =>
-    g.state === 'active' && accountOf(g.consumerGaii) === consumerAccount && equalAppId(appOf(g) ?? '', input.appId));
+    g.state === 'active' && accountOf(g.consumerGaii) === consumerAccount && grantIsUnder(g, input.appId));
 
   logger.info('grant sync: a member\'s carried access now matches their role', {
     provider: input.providerOwner, consumer: consumerAccount, appId: input.appId, role: input.role,

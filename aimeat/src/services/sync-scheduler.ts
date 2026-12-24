@@ -13,6 +13,10 @@
  *   - drainSyncQueue(): catalogue and memory jobs per peer, each marked by its result
  *
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A peer that keeps failing is held back alone: a drain leaves its rows waiting and sends the
+ *     others theirs (security review portion 46).
+ *   v1.3.0 — 2026-12-23 — A peer's `resync_required` is followed by a sync of the whole catalogue
+ *     (security review portion 48).
  *   v1.3.0 — 2026-12-23 — Throttling slows the sync to one peer at a time and stops nothing; the round prunes before
  *     it reads the depth; a drain empties every peer's queue, one drain and one scheduled round at a time; a batch
  *     window ends syncBatchDelayMs after its first change (security review portion 39, F-09d8727460,
@@ -28,11 +32,12 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
-import { syncCatalogueToPeer, enqueueCatalogueSync } from './catalogue-sync.js';
+import { syncCatalogueToPeer, enqueueCatalogueSync, resetPeerSyncState, type CatalogueSyncResult } from './catalogue-sync.js';
 import { replicateMemoryToAllPeers, sendQueuedMemoryEntries, onMemoryReplicationEnqueued } from './memory/replication.js';
 import {
   computePeerPriorities,
   getSyncHealthMetrics,
+  isPeerHeldBack,
   incrementActiveSyncs,
   decrementActiveSyncs,
   recordSyncDuration,
@@ -40,6 +45,17 @@ import {
 } from './sync-health.js';
 import { logger } from '../utils/logger.js';
 import { eachAtMost } from '../utils/each-at-most.js';
+
+/**
+ * One catalogue sync of this scheduler. A peer that answers `resync_required` gets the whole catalogue
+ * at the next one, which is how it learns that an action was withdrawn. Until 2026-12-23 no scheduled
+ * sync read the word (only syncCatalogueToAllPeers did, which nothing calls).
+ */
+async function syncPeer(peer: PeerInfo, config: AimeatConfig, storage: Storage): Promise<CatalogueSyncResult> {
+  const result = await syncCatalogueToPeer(peer, config, storage);
+  if (result.resync_required) resetPeerSyncState(peer.nodeId);
+  return result;
+}
 
 /** Batch window: accumulate events for 5s before flushing. */
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -133,7 +149,8 @@ const drains = new Map<Storage, { running: Promise<void>; next?: Promise<void> }
 
 /**
  * Drain the replication queue: dequeue entries and execute syncs, every peer in its priority order, until each
- * peer's queue is empty or the peer stops taking them. One drain runs at a time; a call made while one runs gets
+ * peer's queue is empty or the peer stops taking them. A peer that keeps failing is left alone for a while
+ * (sync-health.ts isPeerHeldBack) and its rows wait. One drain runs at a time; a call made while one runs gets
  * the drain after it, which sees what was queued before the call.
  */
 export function drainSyncQueue(
@@ -155,7 +172,7 @@ export function drainSyncQueue(
 /** One batch per peer in turn, so a peer with a long queue does not hold the others. */
 async function drainAll(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Promise<void> {
   const atOnce = await peersAtOnce(config, storage);
-  let waiting = computePeerPriorities(peers).map(p => p.peerId);
+  let waiting = computePeerPriorities(peers).map(p => p.peerId).filter(id => !isPeerHeldBack(id));
   while (waiting.length > 0) {
     const more = new Set<string>();
     await eachAtMost(waiting, atOnce, async (peerId) => {
@@ -185,8 +202,8 @@ async function drainPeer(peerId: string, config: AimeatConfig, storage: Storage,
       // Process catalogue_sync entries
       const catalogueEntries = entries.filter(e => e.type === 'catalogue_sync');
       if (catalogueEntries.length > 0) {
-        const result = await syncCatalogueToPeer(peer, config, storage);
-        recordSyncAttempt(result.success);
+        const result = await syncPeer(peer, config, storage);
+        recordSyncAttempt(peer.nodeId, result.success);
 
         if (result.success) {
           await storage.markReplicationSent(catalogueEntries.map(e => e.id));
@@ -202,7 +219,7 @@ async function drainPeer(peerId: string, config: AimeatConfig, storage: Storage,
       if (memoryEntries.length > 0) {
         const { sent, failed, undelivered, unreachable } = await sendQueuedMemoryEntries(peer, memoryEntries, config, storage);
         // A record its own owner made private or deleted since is kept back here and says nothing about the sync.
-        if (sent.length > 0 || undelivered > 0) recordSyncAttempt(undelivered === 0);
+        if (sent.length > 0 || undelivered > 0) recordSyncAttempt(peer.nodeId, undelivered === 0);
         if (unreachable || (undelivered > 0 && sent.length === 0)) takes = false;
         await storage.markReplicationSent(sent);
         await storage.markReplicationFailed(failed);
@@ -211,7 +228,7 @@ async function drainPeer(peerId: string, config: AimeatConfig, storage: Storage,
       recordSyncDuration(Date.now() - startTime);
     } catch (err) {
       takes = false;
-      recordSyncAttempt(false);
+      recordSyncAttempt(peer.nodeId, false);
       const entryIds = entries.map(e => e.id);
       await storage.markReplicationFailed(entryIds).catch(err => { logger.warn('drainSyncQueue: continuing after a suppressed failure', { error: String(err) }); });
       logger.warn(`Sync queue drain failed for peer ${peer.nodeId}`, {
@@ -315,12 +332,12 @@ async function runScheduledSync(
           incrementActiveSyncs();
           const start = Date.now();
           try {
-            const result = await syncCatalogueToPeer(peer, config, storage);
-            recordSyncAttempt(result.success);
+            const result = await syncPeer(peer, config, storage);
+            recordSyncAttempt(peer.nodeId, result.success);
             recordSyncDuration(Date.now() - start);
           } catch (err) {
             logger.warn('sync-scheduler: suppressed failure, continuing', { error: String(err) });
-            recordSyncAttempt(false);
+            recordSyncAttempt(peer.nodeId, false);
           } finally {
             decrementActiveSyncs();
           }

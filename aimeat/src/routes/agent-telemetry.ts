@@ -8,6 +8,8 @@
  *   - POST /v1/agents/:name/telemetry  -- Append a telemetry event
  *   - GET  /v1/agents/:name/telemetry  -- List telemetry events (with filtering)
  * @version-history
+ *   2026-12-23 — The service is told whether the owner reports in person: only then does a report say that
+ *     a call ran on the node's key (security review portion 43, F-9a47317052).
  *   2026-12-16 — The agent named in the path is read with agentFromPath (routes/agents/agent-path.ts),
  *     whose decision is services/agent/agent-to-act-on.ts; the answers are unchanged (security
  *     review portion 20, coherence remark 1).
@@ -37,6 +39,7 @@ import { success, error } from '../middleware/envelope.js';
 import { requireAuth } from '../auth/middleware.js';
 import { listTelemetryBuffered } from '../services/telemetry-buffer.js';
 import { appendAgentTelemetry } from '../services/agent/telemetry-append.js';
+import { isOwnerInPerson } from '../utils/gaii.js';
 import { agentFromPath } from './agents/agent-path.js';
 
 /* ── Zod validation schema ── */
@@ -72,7 +75,7 @@ export function agentTelemetryRouter(config: AimeatConfig, storage: Storage): Ro
 
     // The event, the buffered write, the activity counters and the usage ledger:
     // services/agent/telemetry-append.ts, which aimeat_agent_telemetry_report calls.
-    const id = await appendAgentTelemetry({ storage, config }, agent, parsed.data);
+    const id = await appendAgentTelemetry({ storage, config }, agent, { ...parsed.data, ownerInPerson: isOwnerInPerson(req.auth) });
     res.status(201).json(success(config.nodeId, { id }));
   });
 

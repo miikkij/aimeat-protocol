@@ -30,6 +30,8 @@
  *     text (F-0b28f73b62, services/contact/block.ts); a thread's read receipts go together and a slow node
  *     holds the reader at most one timeout (F-6de19a768c); live events name their mailbox (F-38226a335a);
  *     a stopped agent's own thread read ends at its stop.
+ *   2026-12-23 — A support message whose support server is away says it waits, in delivery_note
+ *     (services/message/alias.ts supportWaitNote).
  *   2026-12-16 — GET /v1/messages/agent-inbox and /agent-thread read the content risk marks through
  *     services/agent/dm-risk.ts (readAgentDmInboxForReader, dmRiskFor), the read aimeat_dm_inbox and
  *     aimeat_dm_thread make (security review portion 21, remark 4). Same answers.
@@ -446,6 +448,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
         addressed_to: group.to,
         conversation_id: result.message.conversationId,
         note: 'Support on this node is answered by the people who run it, on another node. Pass conversation_id back to continue the same thread.',
+        ...(group.waitNote ? { delivery_note: group.waitNote, waits_until: group.waitsUntil } : {}),
       } : {}),
     }, [
       { description: 'View conversation', method: 'GET', url: `/v1/messages/conversations/${result.message.conversationId}` },

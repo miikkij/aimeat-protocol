@@ -13,6 +13,8 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-23 — The raw body is kept beside a relay claim too, whose digest covers it (security review portion 46).
+ *   2026-12-23 — The raw body is kept for a network member's whole-request signature too (security review portion 47).
  *   2026-12-23 — ConfigSources carries the config files the start could not read (`unreadFiles`), for the
  *     Security page (security review portion 50, F-a16d8ed388).
  *   2026-12-23 — The proxy trust reads the host of the base address (isThisMachineUrl), not its text: a
@@ -138,6 +140,8 @@ import { perfTraceMiddleware } from './services/perf-trace.js';
 import { markReady } from './services/node/lifecycle.js';
 import { registerInProcessApp } from './services/request/injector.js';
 import { PQ_SIGNATURE_HEADER } from './auth/pq-request.js';
+import { REQUEST_SIGNATURE_HEADER } from './services/federation/network/member-request.js';
+import { RELAY_HEADERS } from './services/relay-claim.js';
 
 export interface ServerResult {
   app: express.Express;
@@ -276,8 +280,11 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
       : needsLargeBody ? `${config.jsonBodyLimitLargeMb}mb` : `${config.jsonBodyLimitMb}mb`;
     // A UCP request may be signed (RFC 9421), and its Content-Digest is over the exact bytes, so the
     // UCP paths keep the raw body beside the parsed one (routes/ucp-checkout.ts). So does a request
-    // from another node that carries an ML-DSA-65 signature, which covers the exact bytes (auth/pq-request.ts).
-    const keepRaw = req.path.startsWith('/ucp/') || typeof req.headers[PQ_SIGNATURE_HEADER] === 'string'
+    // from another node that carries an ML-DSA-65 signature, a network member's signature of its whole
+    // request, or a relay claim, which cover the exact bytes (auth/pq-request.ts,
+    // services/federation/network/member-request.ts, services/relay-claim.ts body_sha256).
+    const keepRaw = req.path.startsWith('/ucp/') || typeof req.headers[PQ_SIGNATURE_HEADER] === 'string' || typeof req.headers[REQUEST_SIGNATURE_HEADER] === 'string'
+      || typeof req.headers[RELAY_HEADERS.claim] === 'string'
       ? (r: express.Request, _res: express.Response, buf: Buffer) => { (r as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf); }
       : undefined;
     express.json({ limit, ...(keepRaw ? { verify: keepRaw as never } : {}) })(req, res, next);

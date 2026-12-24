@@ -15,6 +15,9 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-23 — 'publication-holder' names the ML-DSA-65 signature and 'publication-notice' its time limit (portion 47).
+ *   2026-12-23 — 'network-member' names the member's signature over the whole request and the expired membership that
+ *     may renew and leave (portion 47).
  *   2026-12-23 — 'backup-computer': a computer the person approved to back up their account.
  *   2026-12-23 — 'report-mail-stop': the token in the stop link of a mailed compliance report.
  *   2026-12-16 — 'publication-holder' and 'publication-notice': a use-right credential's holder asking a publisher, and the
@@ -199,8 +202,10 @@ export const CREDENTIAL_KINDS = {
         credential: 'A member node of a network this node runs as hub: a request signed with the node key it was admitted '
             + 'with (x-source-node, x-timestamp, x-audience, x-nonce, x-signature over the network id, and the ML-DSA-65 '
             + 'request signature once pinned), checked against the key recorded with its live credential '
-            + '(services/federation/network/hub-requests.ts memberRequestRefusal). A node whose credentials were all '
-            + 'withdrawn, an unknown network and a bad signature are refused.',
+            + '(services/federation/network/hub-requests.ts memberRequestRefusal). x-request-signature covers the method, '
+            + 'the path and the body too, and is required from a member that has sent it once. A node whose credentials '
+            + 'were all withdrawn or ran out, an unknown network and a bad signature are refused; the leave and renew '
+            + 'routes also take one whose credential ran out.',
         admitsNoCredential: false,
     },
     'network-connect': {
@@ -225,6 +230,13 @@ export const CREDENTIAL_KINDS = {
             + 'request signature once pinned), for a person of the signing node who has a member account here that this peer '
             + 'manages and that is not closed, on a link that holds member accounts and sign-ins, and a tool that is forwarded '
             + '(services/federation/member-act/act.ts memberActRefusal). Nothing is read or run before every check passes.',
+        admitsNoCredential: false,
+    },
+    'member-act-receipt': {
+        credential: 'An active peer of this node asking how a tool call it forwarded here ended: a request signed with the node '
+            + 'key this node pinned for that peer, over the word receipt and the call\'s request id '
+            + '(services/federation/member-act/act.ts receiptQueryRefusal). It reads the record of a call that very peer sent '
+            + 'and changes nothing.',
         admitsNoCredential: false,
     },
     'person-move': {
@@ -253,13 +265,15 @@ export const CREDENTIAL_KINDS = {
         credential: 'The holder of a use-right credential of one of this node\'s publications: another node or an agent with its own '
             + 'key and no account here. The chain of signed credentials in the body, the first signed by this node, each next one by '
             + 'the holder of the one above it and no wider than it, none revoked or ended, covering the route\'s publication; and a '
-            + 'request signed with the key the last one names (services/federation/publications/holder-ops.ts holderGate).',
+            + 'request signed with the key the last one names, and with its ML-DSA-65 key as well once the holder has signed with '
+            + 'that (services/federation/publications/holder-ops.ts holderGate). The publication is read after the chain is checked.',
         admitsNoCredential: false,
     },
     'publication-notice': {
-        credential: 'A publisher\'s notice that a publication someone on this node follows changed: a document signed with the keys '
-            + 'this node read from the publisher\'s card when it followed (services/federation/publications/follower.ts noticeRefusal). '
-            + 'It carries no content; the node then pulls the changes with its own credential.',
+        credential: 'A publisher\'s notice that a publication someone on this node follows changed, or that it is gone with its '
+            + 'publisher\'s account: a document signed with the keys a follow here holds for that publisher, inside five minutes and '
+            + 'once (services/federation/publications/follower.ts noticeRefusal). It carries no content; the node then pulls the '
+            + 'changes with its own credential.',
         admitsNoCredential: false,
     },
     'network-member-grant': {

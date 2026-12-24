@@ -18,9 +18,12 @@
  *   - queryUsageRollup / clearUsageRollupRange  -- layer 3 read + rebuild
  *   - listUsageEventsForFold / listUsageCallsForFold -- raw cursor reads the fold consumes
  *   - listOwnerUsageCalls / listOwnerUsageEvents     -- one account's raw rows, hot or archived, for its data export
+ *   - listFederationMoneyCalls                  -- the calls between two servers metered in money, by pages
  * @usage
  *   import type { UsageRepository } from './repositories/usage.repository.js';
  * @version-history
+ *   2026-12-23 — listFederationMoneyCalls: the money rows of a settlement's statement, by pages (security review
+ *     portion 47, F-996a1caa48).
  *   2026-12-23 — advanceUsageRollup takes the cursor the deltas were read from and answers whether it
  *     applied them; archiveUsageRows takes countedOnly (security review portion 49, F-7a422a1862).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's calls and AI usage
@@ -59,6 +62,20 @@ export interface OwnerUsagePage {
   limit: number;
 }
 
+/**
+ * One page of the calls between this server and other servers that were metered in money, in [from, to):
+ * surface `federation`, unit `money`, a charge above 0. `node` keeps the calls with that server, whose id
+ * is the end of the coordinate (`money:<tool>@<node>`). `after` is the last row of the previous page.
+ */
+export interface FederationMoneyPage {
+  node?: string;
+  from: string;
+  to: string;
+  archive: boolean;
+  after?: { ts: string; id: string };
+  limit: number;
+}
+
 export interface UsageRepository {
   // ── Layer 1: hot raw ──
   /** Append one call. Batched by the caller (services/usage/usage-buffer.ts), never per request. */
@@ -81,6 +98,10 @@ export interface UsageRepository {
   listOwnerUsageCalls(q: OwnerUsagePage): Promise<UsageCallRecord[]>;
   /** The account's AI usage events (its agents' included), from the hot table or the archive. */
   listOwnerUsageEvents(q: OwnerUsagePage): Promise<AgentUsageEvent[]>;
+
+  // ── The money statement between two servers: ordered by (ts, id), strictly after `after`, at most 2000 a page ──
+  /** The calls with other servers metered in money, from the hot table, or from the archive with `archive`. */
+  listFederationMoneyCalls(q: FederationMoneyPage): Promise<UsageCallRecord[]>;
 
   // ── Layer 2: archive ──
   /**

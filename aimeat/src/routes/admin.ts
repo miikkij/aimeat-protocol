@@ -14,6 +14,12 @@
  * @version-history
  *   2026-12-23 -- DELETE /v1/admin/owners/:name says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-23 -- GET /v1/admin/setup is in the language of the request (en, fi, es; admin/setup-html-words.ts).
+ *   2026-12-23 -- The morsels moved today leave out the rows that divide an earlier hold, which counted one
+ *     hold twice (services/wallet-stats.ts DIVIDING_TYPES; security review portion 43, F-b28ee41945).
+ *   2026-12-23 -- The dashboard's money sums leave test payments out, and answer refunds and test payments
+ *     as numbers of their own (commerce/money-totals.ts; security review portion 43, F-52cac75f0b).
+ *   2026-12-22 -- The mint history lists a pacing pack taken back after its refund (`pacing_pack_refund`)
+ *     (security review portion 34, F-1cfb949def).
  *   2026-12-22 -- POST /v1/admin/owners/:name/disable takes `stop_paid_contracts`, off unless given
  *     (services/owner/operator-close.ts), and GET /v1/admin/owners answers `paid_contracts_stopped` (Jouni, 2026-12-22).
  *   2026-12-21 -- Mounts admin/owner-connector.ts: the operator gives one person's connector its anchor and
@@ -92,6 +98,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { TransactionTypeSum } from '../storage/repositories/wallet.repository.js';
 import { morselsInCirculation } from '../services/morsel.js';
+import { DIVIDING_TYPES } from '../services/wallet-stats.js';
 import { nodeActivity } from '../services/node-admin/activity.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
@@ -137,7 +144,7 @@ import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/paci
 import { OWNER_KEY_LOGIN_REMOVED_IN, ownerKeyLoginAllowed } from '../config/security.js';
 import { noteDeprecatedUse, removedFrom } from '../services/deprecation.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
-import { sumPlatformFees } from '../commerce/platform-fee.js';
+import { sumCheckoutSales, sumOperatorFees, type MoneySales } from '../commerce/money-totals.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { twoStepArmed } from '../services/passkeys.js';
 
@@ -380,7 +387,8 @@ export function adminRouter(
 
         // Supply in: mints, grants and pacing capacity bought with money. Supply out: every burn,
         // the work network fee's (`burn`) and the burned share of a pacing charge (`pacing_burn`).
-        const MINT_TYPES = ['mint', 'welcome_bonus', 'daily_allowance', 'pacing_pack'] as const;
+        // A pack whose payment went back is a negative row (commerce/pacing-pack.ts), so it comes off the sum.
+        const MINT_TYPES = ['mint', 'welcome_bonus', 'daily_allowance', 'pacing_pack', 'pacing_pack_refund'] as const;
         const BURN_TYPES = ['burn', 'pacing_burn'] as const;
         // Pacing volume: what users' owners were debited in morsels for uses. A morsel is pacing, not a
         // price (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa), so this is not a
@@ -399,7 +407,8 @@ export function adminRouter(
         const operatorFeesToday = sumOf(sumsToday, ['marketplace_fee'], 'total');
         // Daily metrics (§14.2)
         const transactionsToday = sumsToday.reduce((s, r) => s + r.count, 0);
-        const morselsTransactedToday = sumsToday.reduce((s, r) => s + r.absTotal, 0);
+        // A row that divides an earlier hold moved no balance; the hold's own row is counted already.
+        const morselsTransactedToday = sumsToday.reduce((s, r) => s + (DIVIDING_TYPES.has(r.type) ? 0 : r.absTotal), 0);
         const networkFeesToday = sumOf(sumsToday, ['network_fee'], 'absTotal');
         const burnedToday = sumOf(sumsToday, BURN_TYPES, 'absTotal');
         const dailyAllowancesIssuedToday = sumOf(sumsToday, ['daily_allowance'], 'count');
@@ -407,26 +416,23 @@ export function adminRouter(
         // Checkout-session lifecycle counts (commerce.session.* memory records, buyer-side truth) +
         // real-money (EUR/USD) volume per currency, kept entirely separate from morsels.
         const sessionCounts = { open: 0, completed: 0, cancelled: 0, expired: 0, total: 0 };
-        const moneyVolume: Record<string, number> = {};   // completed money-sale gross, by currency
+        // Completed money sales, what of them went back, and test payments, by currency (commerce/money-totals.ts).
+        let moneySales: MoneySales = { volume: {}, refunds: {}, test: {} };
         const operatorMoneyFees: Record<string, number> = {}; // operator's platform-fee cut, by currency
         try {
             // Every record, page by page: a window of 2000 in key order made these totals short past
             // 2000 records with nothing to say so (QA audit S8-10).
             const { items: sessionRecs } = await listAllMemoryPages(storage, { prefix: 'commerce.session.' });
             for (const r of sessionRecs) {
-                const v = r.value as { status?: string; currency?: string; total?: number } | undefined;
-                const status = v?.status ?? 'open';
+                const status = (r.value as { status?: string } | undefined)?.status ?? 'open';
                 if (status in sessionCounts) sessionCounts[status as keyof typeof sessionCounts]++;
                 sessionCounts.total++;
-                // A 3.26.x session could be in 'morsel'; morsels are pacing and never money volume.
-                if (status === 'completed' && v?.currency && v.currency !== 'morsel') {
-                    moneyVolume[v.currency] = (moneyVolume[v.currency] ?? 0) + (v.total ?? 0);
-                }
             }
+            moneySales = sumCheckoutSales(sessionRecs);
             // Operator platform-fee records for money sales (commerce.platform-fee.*).
             // Only the records commerce/platform-fee.ts writes count (sumPlatformFees; secaudit2026oct26).
             const { items: feeRecs } = await listAllMemoryPages(storage, { prefix: 'commerce.platform-fee.' });
-            Object.assign(operatorMoneyFees, sumPlatformFees(feeRecs));
+            Object.assign(operatorMoneyFees, sumOperatorFees(feeRecs));
         } catch (err) { logger.warn('GET /v1/admin/dashboard: commerce metrics must never break the dashboard', { error: String(err) }); }
 
         // Inflation rate = net new morsels over 30d as % of current supply
@@ -552,7 +558,10 @@ export function adminRouter(
                     operator_fees_all_time: operatorFeesAllTime,
                     operator_fees_today: operatorFeesToday,
                     // Real-money commerce (minor units per ISO currency), separate from morsels.
-                    money_volume: moneyVolume,
+                    // Test payments are in none of the first three; money_test_volume says what they were.
+                    money_volume: moneySales.volume,
+                    money_refunds: moneySales.refunds,
+                    money_test_volume: moneySales.test,
                     operator_money_fees: operatorMoneyFees,
                 },
             },

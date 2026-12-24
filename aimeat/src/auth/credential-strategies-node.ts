@@ -28,10 +28,16 @@
  *   A HOME ATTESTATION. A visitor hands this node what their home node signed for it after they signed
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
- *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
+ *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct · memberActReceipt ·
  *   publicationHolder · PublicationNotice · publicationNotice ·
  *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-23 — 'federation-peer' takes `graceRequired`: a stopped peer's step of work passes only inside
+ *     its grace (security review portion 46).
+ *   2026-12-23 — 'member-act-receipt': a home's question how its forwarded call ended (security review portion 46).
+ *   2026-12-23 — 'network-member' takes `expired` for the leave and renew routes; 'network-member-grant'
+ *     takes the peers, for the direct link an asker may have (security review portion 47).
+ *   2026-12-23 — 'publication-notice' answers the follows whose publisher signed the notice (portion 47).
  *   2026-12-16 — 'publication-holder' and 'publication-notice': a use-right credential's holder and a publisher's
  *     change notice (federation phase E).
  *   2026-12-15 — 'network-member-grant': a member of a shared network asking for an attachment's download (phase 5.1).
@@ -71,7 +77,7 @@ import { connectRequestRefusal, type ConnectingMember } from '../services/federa
 import { crossConnectRefusal } from '../services/federation/network/agreement-member.js';
 import type { HubMember, HubNetwork } from '../services/federation/network/store.js';
 import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
-import { memberActRefusal, type CheckedAct } from '../services/federation/member-act/act.js';
+import { memberActRefusal, receiptQueryRefusal, type CheckedAct, type ReceiptQuery } from '../services/federation/member-act/act.js';
 import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
 import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
 import { agreementMessageRefusal, type AgreementMessage } from '../services/federation/network/agreement-hub.js';
@@ -80,7 +86,7 @@ import { relayRequestRefusal, type RelayedFrom } from '../services/federation/ne
 import { memberGrantRefusal, type MemberGrantAsker } from '../services/federation/network/relay-attachments.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
 import { holderGate, type HolderCtx } from '../services/federation/publications/holder-ops.js';
-import { noticeRefusal, type FollowRecord } from '../services/federation/publications/follower.js';
+import { noticeRefusal, type CheckedNotice } from '../services/federation/publications/follower.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -101,6 +107,8 @@ export interface FederationPeerOptions {
     capability: PeerCapability | null;
     /** The peer statuses the door admits instead of 'active' (settlement admits 'depeering'). */
     acceptStatuses?: readonly string[];
+    /** A 'depeering' peer passes only inside a grace whose end is stored and not over (peer-gate.ts). */
+    graceRequired?: boolean;
     /** A refusal for this admitted peer before the signature is read (a link that carries no sign-in), or null. */
     admit?: (peer: PeerInfo, req: Request) => Refusal | null;
     /** The signature the request carries; the body's `signature` when left out. */
@@ -153,7 +161,7 @@ export const federationPeer = (o: FederationPeerOptions) => async (req: Request,
     if (o.unsignedPassesOn && typeof signature !== 'string') return 'next-route';
     const early = o.before?.(req);
     if (early) return send(res, o.config, early);
-    const gate = gatePeer(o.peers, o.node(req), o.capability, o.acceptStatuses ? { acceptStatuses: o.acceptStatuses } : undefined);
+    const gate = gatePeer(o.peers, o.node(req), o.capability, o.acceptStatuses ? { acceptStatuses: o.acceptStatuses, graceRequired: o.graceRequired } : undefined);
     if (!gate.ok) return send(res, o.config, gate);
     const refused = o.admit?.(gate.peer, req);
     if (refused) return send(res, o.config, refused);
@@ -223,11 +231,12 @@ export interface NetworkMember { network: HubNetwork; member: HubMember }
 
 /**
  * A member node's request to the hub of its network (services/federation/network/hub-requests.ts
- * memberRequestRefusal, the one verifier). The network is the route's :id. Never cached.
+ * memberRequestRefusal, the one verifier). The network is the route's :id. Never cached. `expired`: the
+ * route also takes a member whose credential ran out (leave and renew only).
  */
-export const networkMember = ({ storage, config, peers }: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<NetworkMember>> => {
+export const networkMember = ({ storage, config, peers, expired }: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> | undefined; expired?: true }) => async (req: Request, res: Response): Promise<Verdict<NetworkMember>> => {
     res.setHeader('Cache-Control', 'no-store');
-    const checked = await memberRequestRefusal(storage, config, peers, String(req.params.id ?? ''), req.headers);
+    const checked = await memberRequestRefusal(storage, config, peers, String(req.params.id ?? ''), req.headers, expired ? { expired } : {});
     if (!checked.ok) return send(res, config, checked);
     return { network: checked.network, member: checked.member };
 };
@@ -248,7 +257,7 @@ export const networkConnect = ({ storage, config, peers }: { storage: Storage; c
 };
 
 /** A peer's notice about the account of one of its own people. */
-export interface AccountNotice { ghii: string; action: AccountNoticeAction; homeNode: string }
+export interface AccountNotice { ghii: string; action: AccountNoticeAction; homeNode: string; accountCreatedAt?: string }
 
 /**
  * An active peer's signed notice (services/federation/member-account/notice.ts accountNoticeRefusal,
@@ -271,6 +280,14 @@ export const memberAct = ({ config, storage, peers }: { config: AimeatConfig; st
     const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body as ActBody);
     if (!checked.ok) return send(res, config, checked);
     return checked.act;
+};
+
+/** A home's signed question how a call it forwarded here ended (act.ts receiptQueryRefusal, the one verifier). Never cached. */
+export const memberActReceipt = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<ReceiptQuery>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await receiptQueryRefusal({ config, peers }, req.headers, req.body as { request_id: string });
+    if (!checked.ok) return send(res, config, checked);
+    return checked.query;
 };
 
 /** An active peer's signed list of the organisms one of this node's people is a member of there. */
@@ -314,9 +331,9 @@ export const networkRelay = ({ config, storage }: { config: AimeatConfig; storag
 };
 
 /** A member of a shared network asking for an attachment's download (relay-attachments.ts memberGrantRefusal, the one verifier). */
-export const networkMemberGrant = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<MemberGrantAsker>> => {
+export const networkMemberGrant = ({ config, storage, peers }: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }) => async (req: Request, res: Response): Promise<Verdict<MemberGrantAsker>> => {
     res.setHeader('Cache-Control', 'no-store');
-    const checked = await memberGrantRefusal(storage, config, req.headers, req.body);
+    const checked = await memberGrantRefusal(storage, config, req.headers, req.body, peers);
     if (!checked.ok) return send(res, config, checked);
     return { sourceNode: checked.sourceNode, network: checked.network };
 };
@@ -336,15 +353,15 @@ export const publicationHolder = ({ config, storage }: { config: AimeatConfig; s
     return checked;
 };
 
-/** The follows on this node of the publication a checked notice names. */
-export interface PublicationNotice { follows: FollowRecord[] }
+/** What a checked notice reaches: the follows whose publisher signed it. */
+export type PublicationNotice = CheckedNotice;
 
 /** A publisher's signed change notice (services/federation/publications/follower.ts noticeRefusal). */
 export const publicationNotice = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<PublicationNotice>> => {
     res.setHeader('Cache-Control', 'no-store');
     const checked = await noticeRefusal({ storage, config }, (bodyOf(req) as { notice?: unknown }).notice);
     if (!checked.ok) return send(res, config, checked);
-    return { follows: checked.follows };
+    return checked.notice;
 };
 
 /** A node that holds the key its claim names. */

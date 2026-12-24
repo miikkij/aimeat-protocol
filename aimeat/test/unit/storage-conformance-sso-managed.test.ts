@@ -12,6 +12,7 @@
  *   makes a missing DATABASE_URL a failure).
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance-sso-managed.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — countOpenOwnersByManager (security review portion 46).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
 import { describe, it, expect, afterAll } from 'vitest';
@@ -79,5 +80,22 @@ describe.each(names)('the managed accounts and agents of one SSO connection, %s'
     const ag2 = await s.listAgentsManagedBy(x, { after: ag1[0].gaii, limit: 1 });
     expect([...ag1, ...ag2].map(g => g.gaii)).toEqual([g1, g2].sort());
     expect(await s.listAgentsManagedBy(`none-${tag}`, { limit: 500 })).toEqual([]);
+  });
+
+  it('counts the open accounts of each manager whose name starts with the prefix, and no other', async () => {
+    const s = storageOf(backend);
+    const tag = randomUUID().slice(0, 8);
+    // The underscore and the percent sign are plain characters of a prefix, not wildcards.
+    const prefix = `fed_${tag}%:`;
+    await owner(s, `m1${tag}`, `${prefix}bob`);
+    await owner(s, `m2${tag}`, `${prefix}bob`);
+    await owner(s, `m3${tag}`, `${prefix}bob`);
+    await s.updateOwner(`m3${tag}`, { disabledAt: new Date().toISOString(), disabledBy: 'x' });
+    await owner(s, `m4${tag}`, `${prefix}carol`);
+    await owner(s, `m5${tag}`, `fedX${tag}Y:dave`);
+    await owner(s, `m6${tag}`, null);
+    const rows = (await s.countOpenOwnersByManager(prefix)).sort((x, y) => (x.managedBy < y.managedBy ? -1 : 1));
+    expect(rows).toEqual([{ managedBy: `${prefix}bob`, open: 2 }, { managedBy: `${prefix}carol`, open: 1 }]);
+    expect(await s.countOpenOwnersByManager(`none-${tag}`)).toEqual([]);
   });
 });

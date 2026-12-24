@@ -19,6 +19,9 @@
  *   - CleanupResult / FEDERATION_PREFIXES: result shape and the scanned key prefixes
  *
  * @version-history
+ *   2026-12-23 — The cycle also removes the copies of the peers' actions that ran out: the end of a
+ *     de-peering grace removed the peer and left its actions in the catalogue (`peerActionsRemoved`;
+ *     security review portion 48).
  *   2026-11-04 — The hourly cycle runs in one node process per round (process-lease.ts claimedSweep;
  *     codebase analysis 2026-11-03, item HA 2.7).
  *   2026-11-04 — setMemoryIfVersion called without a presence check: it is required on Storage
@@ -40,6 +43,7 @@ import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { NONCE_WINDOW_MS } from './request/nonce.js';
 import { claimedSweep } from './process-lease.js';
+import { sweepPeerActions } from './federation/peer-actions.js';
 
 export interface CleanupResult {
   federatedRemoved: number;
@@ -47,6 +51,8 @@ export interface CleanupResult {
   genesisRemoved: number;
   conflictRemoved: number;
   expiringRemoved: number;
+  /** Copies of the peers' actions: past the de-peering grace, or renewed by nobody for a month. */
+  peerActionsRemoved: number;
   /** Distinct owner principals that held at least one row under a federation prefix. */
   ownersScanned: number;
   /** Rows read under the federation prefixes, removed or kept. */
@@ -94,6 +100,7 @@ export async function runCleanupCycle(
     genesisRemoved: 0,
     conflictRemoved: 0,
     expiringRemoved: 0,
+    peerActionsRemoved: 0,
     ownersScanned: 0,
     rowsScanned: 0,
     futureClamped: 0,
@@ -185,8 +192,15 @@ export async function runCleanupCycle(
 
   result.ownersScanned = owners.size;
 
+  // The copies of the peers' actions are rows of the action table, so the prefixes above miss them.
+  try {
+    result.peerActionsRemoved = await sweepPeerActions(storage, graceCutoff, now);
+  } catch (err) {
+    logger.warn('runCleanupCycle: the sweep of the peers\' actions failed, the next cycle tries again', { error: String(err) });
+  }
+
   const totalRemoved = result.federatedRemoved + result.replicaRemoved +
-    result.genesisRemoved + result.conflictRemoved + result.expiringRemoved;
+    result.genesisRemoved + result.conflictRemoved + result.expiringRemoved + result.peerActionsRemoved;
 
   if (totalRemoved > 0) {
     logger.info('Cache cleanup completed', {
@@ -195,6 +209,7 @@ export async function runCleanupCycle(
       genesis: result.genesisRemoved,
       conflict: result.conflictRemoved,
       expiring: result.expiringRemoved,
+      peerActions: result.peerActionsRemoved,
       ownersScanned: result.ownersScanned,
       rowsScanned: result.rowsScanned,
     });

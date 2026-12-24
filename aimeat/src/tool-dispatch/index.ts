@@ -6,6 +6,7 @@
  * @version-history
  *   2026-12-23 -- learnedRuleCliTools: aimeat_learned_rule (tool-call-defs-learned-rules.ts).
  *   2026-12-23 -- matterCliTools: aimeat_matter (tool-call-defs-matters.ts).
+ *   2026-12-23 -- workDisputeCliTools: aimeat_work_dispute, the parties' side of a dispute about work.
  *   2026-12-17 -- usageWatchCliTools: the usage watch tools (tool-call-defs-usage-watch.ts).
  *   2026-12-16 -- The value check names each issue's code as the node's validation does (nul_byte,
  *     too_long, …; models/validation-issues.ts), in `issues` and in the message.
@@ -156,6 +157,7 @@ import { mandateCliTools } from './tool-call-defs-mandate.js';
 import { datapackageSellCliTools } from './tool-call-defs-datapackage-sell.js';
 import { dataspaceCliTools } from './tool-call-defs-dataspace.js';
 import { csmCliTools } from './tool-call-defs-csm.js';
+import { workDisputeCliTools } from './tool-call-defs-work-dispute.js';
 import { ecosystemCliTools } from './tool-call-defs-ecosystem.js';
 import { moderationCliTools } from './tool-call-defs-moderation.js';
 import { usageWatchCliTools } from './tool-call-defs-usage-watch.js';
@@ -252,6 +254,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...datapackageSellCliTools,
     ...dataspaceCliTools,
     ...csmCliTools,
+    ...workDisputeCliTools,
     ...ecosystemCliTools,
     ...moderationCliTools,
     ...usageWatchCliTools,

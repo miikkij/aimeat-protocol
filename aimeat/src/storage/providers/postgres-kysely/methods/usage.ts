@@ -18,6 +18,8 @@
  *   - usageMethods.queryUsageRollup / clearUsageRollupRange
  * @usage Object.assign(PostgresKyselyStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — listFederationMoneyCalls: the calls between two servers metered in money, hot or archived, by (ts, id)
+ *     pages, for the settlement's money statement (security review portion 47, F-996a1caa48).
  *   2026-12-23 — advanceUsageRollup locks the cursor and compares it with the one the rows were read
  *     from; archiveUsageRows can leave the rows no fold has counted (security review portion 49, F-7a422a1862).
  *   2026-12-16 — listUsageCalls and countUsageCalls take UsageCallFilter.mcpServerId (meta.serverId, or no
@@ -47,6 +49,7 @@ import type {
   UsageVisitFoldResult,
   UsageFoldCursor,
   OwnerUsagePage,
+  FederationMoneyPage,
   UsageSurface,
   UsageActorKind,
   UsageOutcome,
@@ -356,6 +359,18 @@ export const usageMethods = {
     if (q.after) s = s.where(sql<boolean>`("ts", "id") > (${q.after.ts}, ${q.after.id})`);
     const rows = await s.orderBy('ts', 'asc').orderBy('id', 'asc').limit(Math.min(Math.max(q.limit, 1), 2000)).execute();
     return rows.map(r => toEvent(r as unknown as Record<string, unknown>));
+  },
+
+  async listFederationMoneyCalls(this: PostgresKyselyStorage, q: FederationMoneyPage): Promise<UsageCallRecord[]> {
+    let s = this.db.selectFrom(q.archive ? 'UsageCallArchive' : 'UsageCall').selectAll()
+      .where('ts', '>=', q.from).where('ts', '<', q.to)
+      .where('surface', '=', 'federation').where('unit', '=', 'money').where('chargedUnits', '>', 0 as never);
+    const end = q.node ? `@${q.node}` : '';
+    // right() rather than LIKE, so a '_' or '%' in a node id is not a wildcard.
+    if (end) s = s.where(sql<boolean>`right("coordinate", ${end.length}) = ${end}`);
+    if (q.after) s = s.where(sql<boolean>`("ts", "id") > (${q.after.ts}, ${q.after.id})`);
+    const rows = await s.orderBy('ts', 'asc').orderBy('id', 'asc').limit(Math.min(Math.max(q.limit, 1), 2000)).execute();
+    return rows.map(r => toCall(r as unknown as Record<string, unknown>));
   },
 
   // ── Layer 2 ──

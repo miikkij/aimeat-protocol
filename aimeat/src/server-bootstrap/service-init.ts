@@ -13,6 +13,10 @@
  * @version-history
  *   2026-12-22 — The personal-node notices send mail through the node's mail service (security review
  *     portion 37, F-d9df1b509d).
+ *   2026-12-23 — keepPublicAddresses(): which peers were reached at a public address is kept with their
+ *     rows (services/federation/peer-address.ts; security review portion 46).
+ *   2026-12-23 — The network round also sends again a handover, or the answer to one, that the partner hub
+ *     did not take (services/federation/network/handover-ask.ts; security review portion 47).
  *   2026-12-17 — The daily package-renewals job sends again the revokes of refunded purchases the repository
  *     did not take (package-place-refund.ts retryPendingRevokes; secaudit portion 28, F-bb31c4a63c), and gives
  *     the offers an earlier erasure left under a released name the pseudonym (scrubOffersOfErasedAuthors, F-88fbe66a7a).
@@ -187,6 +191,7 @@ import { runOnceOnlyKeepSteps } from './once-only-keep-steps.js';
 import { nameClosedSignInPeersOnce } from '../services/federation/signin-permission-step.js';
 import { flagOrphanPeerApprovalsOnce } from '../services/federation/orphan-approvals.js';
 import { peerInfoFromRow } from '../services/federation/peer-reload.js';
+import { keepPublicAddresses } from '../services/federation/peer-address.js';
 import { startNodeBusRelay } from './bus-relay-start.js';
 import { migrateOperatorAdminOnce } from '../services/operator/admin-migration.js';
 import { migrateAppToolsKeysOnce } from '../services/app/tools-key.js';
@@ -234,6 +239,8 @@ import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { heldReceiver } from '../services/federation/network/relay-receive.js';
 import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
+import { tellRefusals } from '../services/federation/network/agreement-hub.js';
+import { tellHandovers } from '../services/federation/network/handover-ask.js';
 import { closeEndedExternals } from '../services/account/external-round.js';
 import { syncAgreementLinks } from '../services/federation/network/agreement-member.js';
 import { followHandovers } from '../services/federation/network/agreement-handover.js';
@@ -542,6 +549,7 @@ export async function initializeServices(
   } catch (err) {
     logger.error('Failed to load persisted peers', { error: String(err) });
   }
+  keepPublicAddresses(storage, peers);
   // The credential check reads this live registry on every visitor request, so a peer the operator
   // removes or restricts ends its visitors' sessions at once (auth/visitor-peer.ts).
   registerVisitorPeers(peers, config.nodeId);
@@ -679,6 +687,10 @@ export async function initializeServices(
       // On the hub: a person's own node goes when their account closes, their home node leaves or the
       // rule stops allowing it (services/federation/network/own-nodes.ts, federation phase C.1).
       sweepOwnNodes({ storage, config, peers }).catch(err => logger.warn('Own node round failed', { error: String(err) }));
+      // On the hub: a refused agreement whose proposer did not answer is told to it again (agreement-hub.ts).
+      tellRefusals({ storage, config }).catch(err => logger.warn('Telling refused agreements failed', { error: String(err) }));
+      // On the hub: a handover, or the answer to one, that the partner did not take is sent again (handover-ask.ts).
+      tellHandovers({ storage, config }).catch(err => logger.warn('Telling handovers failed', { error: String(err) }));
     });
     setTimeout(networkTick, 20_000);
     // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.

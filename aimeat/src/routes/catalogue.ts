@@ -9,6 +9,8 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-23 — A copy of an action of a peer in its de-peering grace is listed as that peer's, not as
+ *     this node's own (federation/peer-actions.ts isPeerAction; security review portion 46, F-01a432447d).
  *   2026-12-14 — GET /v1/catalogue/agents takes ?search= and ?category=, filtered as aimeat_catalogue_agents
  *     filters (matchDirectoryAgents).
  *   2026-12-13 — The cached knowledge list drops only on a memory change under `packages/` or one that
@@ -75,6 +77,7 @@ import { logger } from '../utils/logger.js';
 import { datasetFactsOf } from '../services/datapackage/catalogue-facts.js';
 import { visiblePackages, viewerOf } from '../services/datapackage/visible.js';
 import { mountCatalogueDcat } from './catalogue-dcat.js';
+import { isPeerAction, peerActionSource } from '../services/federation/peer-actions.js';
 import { listedAgents, matchDirectoryAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
 import {
   LIBRARY_REACHES, LIBRARY_KINDS, answerLibraryReach, reachCounts, knowledgeItemOf, freshnessOfFacts, matchesQuery,
@@ -106,7 +109,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     // B.5: Optionally exclude federated entries
     const filteredActions = includeFederated
       ? actions
-      : actions.filter(a => !a.tags.some(t => t.startsWith('federated:')));
+      : actions.filter(a => !isPeerAction(a));
 
     const start = (page - 1) * perPage;
     const paged = filteredActions.slice(start, start + perPage);
@@ -122,7 +125,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
         pricing: presentActionPricing(a.pricing, 'snake'),
         tags: a.tags,
         semantic: a.semantic,
-        source_node: a.tags.find(t => t.startsWith('federated:'))?.replace('federated:', '') ?? config.nodeId,
+        source_node: peerActionSource(a) ?? config.nodeId,
       })),
       total: filteredActions.length,
     }, [
@@ -143,7 +146,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     // B.5: Optionally exclude federated entries
     const filteredActions = includeFederated
       ? actions
-      : actions.filter(a => !a.tags.some(t => t.startsWith('federated:')));
+      : actions.filter(a => !isPeerAction(a));
 
     const start = (page - 1) * perPage;
     const paged = filteredActions.slice(start, start + perPage);
@@ -159,7 +162,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
         pricing: presentActionPricing(a.pricing, 'none'),
         tags: a.tags,
         semantic: a.semantic,
-        source_node: a.tags.find(t => t.startsWith('federated:'))?.replace('federated:', '') ?? config.nodeId,
+        source_node: peerActionSource(a) ?? config.nodeId,
       })),
       total: filteredActions.length,
     }, undefined, { page, per_page: perPage, total: filteredActions.length }));
@@ -526,7 +529,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       estimated_time_seconds: action.estimatedTimeSeconds,
       tags: action.tags,
       semantic: action.semantic,
-      source_node: action.tags.find(t => t.startsWith('federated:'))?.replace('federated:', '') ?? config.nodeId,
+      source_node: peerActionSource(action) ?? config.nodeId,
       created_at: action.createdAt,
     }));
   });

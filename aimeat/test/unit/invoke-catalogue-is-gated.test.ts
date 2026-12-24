@@ -100,7 +100,10 @@ describe('the invoke catalogue is a gated surface', () => {
         // agentGaii on the node; through invoke the REST endpoints admit the agent itself without a
         // word and anyone else with agent:write (auth/self-or-scope.ts), and removing an identity is
         // the owner's in person.
-        expect(exempt.length).toBeLessThanOrEqual(21);
+        // 22 since 2026-12-23: aimeat_work_dispute. Its read takes any of the three work words and a move
+        // takes work:request or work:accept, as its routes do; the handler checks the word of the action
+        // on the node (tool-catalog/action-scopes.ts), and through invoke the REST endpoint does.
+        expect(exempt.length).toBeLessThanOrEqual(22);
         expect(mutating.length).toBeGreaterThan(100);
     });
 });

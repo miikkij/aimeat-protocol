@@ -25,6 +25,7 @@
  *   QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-23 -- findSecurityIncident asks only for the node id, for services/peer/incidents.ts.
  *   2026-12-23 -- An incident whose account was erased while its file was being stored keeps neither the
  *     file nor the name (change-prover, security review portion 45).
  *   2026-12-23 -- Security review portion 45. The reads ask the store for the node's own records only

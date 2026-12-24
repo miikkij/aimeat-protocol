@@ -17,11 +17,15 @@
  *   v2.3.0 — 2026-12-03 — issueHybridCredential: the EdDSA JWT and an ML-DSA-65 JWS over the same
  *     payload; verifyIdentityCredential checks the second half when given
  *     (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
+ *   v2.4.0 — 2026-12-23 — The credential says what was verified: displayNameVerified, and how, by whom,
+ *     when and at which level the person was identified (security review portion 44).
  */
 
 import { SignJWT, importJWK, jwtVerify, type JWK } from 'jose';
 import type { AimeatConfig } from '../config.js';
-import type { GHIIRecord } from '../storage/interface.js';
+import type { GHIIRecord, Storage } from '../storage/interface.js';
+import { assuranceOf, latestStrongVerification, type AssuranceLevel } from './account/verification-history.js';
+import { nameOfVerification, nameProven, readVerifiedName } from './verified-name.js';
 import { ACCEPTED_CREDENTIALS_CONTEXTS, CREDENTIALS_CONTEXT, W3C_CREDENTIALS_CONTEXT } from './vc-context.js';
 import { nodeDidWeb } from './dataspace/settings.js';
 import { deriveNodeMlDsaKey, mlDsaJws, mlDsaJwsVerify } from '../auth/node-pq-key.js';
@@ -53,11 +57,24 @@ export interface VerifiableCredential {
  */
 export interface HybridCredential { credential: string; credentialPq: string }
 
+/** The strong identification behind an account now (identityCheckOf). Its name is compared, never written into the credential. */
+export interface IdentityCheck { method: string; assurance: AssuranceLevel; at: string; issuer?: string; name: string | null }
+
+/** The account's newest strong identification with the name it proved, or null when there is none that still holds. */
+export async function identityCheckOf(storage: Storage, ghii: string): Promise<IdentityCheck | null> {
+  const strong = await latestStrongVerification(storage, ghii);
+  return strong && {
+    method: strong.method, assurance: assuranceOf(strong), at: strong.at, issuer: strong.issuer,
+    name: nameOfVerification(await readVerifiedName(storage, ghii), strong),
+  };
+}
+
 export interface VcIssuerService {
-  issueIdentityCredential(ghiiRecord: GHIIRecord): VerifiableCredential;
-  issueSignedCredential(ghiiRecord: GHIIRecord): Promise<string>;
+  /** `check`: what identityCheckOf answers; without it the credential says that the display name is not verified. */
+  issueIdentityCredential(ghiiRecord: GHIIRecord, check?: IdentityCheck | null): VerifiableCredential;
+  issueSignedCredential(ghiiRecord: GHIIRecord, check?: IdentityCheck | null): Promise<string>;
   /** The credential signed both ways: the EdDSA JWT, and the ML-DSA-65 JWS beside it. */
-  issueHybridCredential(ghiiRecord: GHIIRecord): Promise<HybridCredential>;
+  issueHybridCredential(ghiiRecord: GHIIRecord, check?: IdentityCheck | null): Promise<HybridCredential>;
   /**
    * Check a signed credential this node issued: its signature against the node key, the issuer, the
    * type, and a context this node issues now or issued before (services/vc-context.ts). With
@@ -79,7 +96,7 @@ export function createVcIssuerService(
   const acceptedIssuers = [...new Set([issuerDid, legacyIssuerDid(config.nodeId)])];
   let nodeKeyPair = initialNodeKeyPair;
 
-  function buildCredentialPayload(ghiiRecord: GHIIRecord): VerifiableCredential {
+  function buildCredentialPayload(ghiiRecord: GHIIRecord, check: IdentityCheck | null = null): VerifiableCredential {
     return {
       '@context': [W3C_CREDENTIALS_CONTEXT, CREDENTIALS_CONTEXT],
       type: ['VerifiableCredential', 'AIMEATIdentityCredential'],
@@ -91,6 +108,12 @@ export function createVcIssuerService(
         verificationLevel: ghiiRecord.verificationLevel,
         memberSince: ghiiRecord.createdAt.split('T')[0],
         displayName: ghiiRecord.displayName,
+        // The account holder edits the display name, so the credential says whether it is a proven one.
+        displayNameVerified: !!check?.name && nameProven(check.name, ghiiRecord.displayName ?? ''),
+        ...(check ? {
+          identityCheckMethod: check.method, identityAssurance: check.assurance, identityCheckedAt: check.at,
+          ...(check.issuer ? { identityCheckIssuer: check.issuer } : {}),
+        } : {}),
       },
     };
   }
@@ -108,8 +131,8 @@ export function createVcIssuerService(
     return importJWK(jwk, 'EdDSA');
   }
 
-  async function signCredential(ghiiRecord: GHIIRecord): Promise<string> {
-    const credential = buildCredentialPayload(ghiiRecord);
+  async function signCredential(ghiiRecord: GHIIRecord, check: IdentityCheck | null = null): Promise<string> {
+    const credential = buildCredentialPayload(ghiiRecord, check);
     const privateKey = await getPrivateKey();
 
     const now = Math.floor(Date.now() / 1000);
@@ -130,15 +153,15 @@ export function createVcIssuerService(
   }
 
   return {
-    issueIdentityCredential(ghiiRecord: GHIIRecord): VerifiableCredential {
-      return buildCredentialPayload(ghiiRecord);
+    issueIdentityCredential(ghiiRecord: GHIIRecord, check?: IdentityCheck | null): VerifiableCredential {
+      return buildCredentialPayload(ghiiRecord, check);
     },
 
     issueSignedCredential: signCredential,
 
-    async issueHybridCredential(ghiiRecord: GHIIRecord): Promise<HybridCredential> {
+    async issueHybridCredential(ghiiRecord: GHIIRecord, check?: IdentityCheck | null): Promise<HybridCredential> {
       if (!nodeKeyPair) throw new Error('Node keypair not available for VC signing');
-      const credential = await signCredential(ghiiRecord);
+      const credential = await signCredential(ghiiRecord, check);
       const payloadSegment = credential.split('.')[1];
       const credentialPq = mlDsaJws(deriveNodeMlDsaKey(nodeKeyPair.privateKey), { typ: 'vc+ld+jwt', kid: `${issuerDid}#key-pq-1` }, payloadSegment);
       return { credential, credentialPq };

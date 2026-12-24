@@ -6,6 +6,7 @@
  *   reads as an array and `allowed.includes(origin)` became a substring test.
  * @usage pnpm test -- config-list-settings
  * @version-history
+ *   v1.1.9 — 2026-12-23 — federation.partner_tag_networks is a list row.
  *   v1.1.8 — 2026-12-06 — agents.approved_client_list and connections.microsoft_calendar are list rows.
  *   v1.1.7 — 2026-12-01 — app_domains.ipv4 and app_domains.ipv6, list rows whose entries are addresses of one IP family.
  *   v1.1.6 — 2026-11-30 — connections.google_services, a list row whose entries are Google services.
@@ -36,6 +37,8 @@ const LIST_PATHS = [
     'file_store.owner_private_origins',
     // Known harmless automation of the usage watch: user-agent words and networks (config/usage-watch.ts).
     'usage_watch.known_sources',
+    // The partner networks whose tags open a capability here (config/schema.ts, security review portion 47).
+    'federation.partner_tag_networks',
 ];
 
 /** List rows that take account names only: a sample name, and a value that is not one. */

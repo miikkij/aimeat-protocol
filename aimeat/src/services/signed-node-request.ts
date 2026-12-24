@@ -33,6 +33,8 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2026-12-23 — The delivery-proof pin writes its own field of a peer row that is still there (security
+ *     review portion 46, F-14f2e8edd6).
  *   2026-12-16 — signRequestWithKey: the same headers signed with a key that is not this node's, for the
  *     holder of a use-right credential (federation phase E).
  *   2026-12-16 — signedMessageRefusalOnNode takes rememberUntil, for a message that may come again after its own window (federation phase B.4).
@@ -463,7 +465,7 @@ export async function federationPeerProofPin(
     at: peer.deliveryProofAt ?? null,
     set: async (at) => {
       peer.deliveryProofAt = at;
-      try { await storage.saveFederationPeer(peer); } catch (err) {
+      try { await storage.saveFederationPeer(peer, { fields: ['deliveryProofAt'] }); } catch (err) {
         logger.warn('federation: could not record a peer\'s first delivery proof', { peer: peer.nodeId, error: String(err) });
       }
     },

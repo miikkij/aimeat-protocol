@@ -20,6 +20,10 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-23 — POST /v1/federation/act/receipt joins the open list: it takes only a question the home node
+ *     signed (credential 'member-act-receipt'); e2e-federation-member-act holds the refusal of a forged one.
+ *   2026-12-23 — A partner hub's answer to a handover, and the decider's accept and refuse, join the list of
+ *     federation routes with a gate of their own (security review portion 47).
  *   2026-12-23 — The page that approves a backup computer and a data export's signed link join the open
  *     list, with a case that takes a computer from the approval to its downloaded file.
  *   2026-12-23 — POST /v1/public/compliance-report-mail/stop joins the open list: the stop link of a mailed
@@ -197,7 +201,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // routes/identity/person-move.ts), open in the gate as every federation POST is.
     'POST /v1/federation/person/move-request', 'POST /v1/federation/person/move-confirmed', 'POST /v1/federation/person/move-records',
     'POST /v1/federation/person/move-files', 'POST /v1/federation/person/move-done', 'POST /v1/federation/person/moved',
-    'POST /v1/federation/account-notice', 'POST /v1/federation/act', 'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
+    'POST /v1/federation/account-notice', 'POST /v1/federation/act', 'POST /v1/federation/act/receipt', 'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
     'POST /v1/federation/cross-node/work', 'POST /v1/federation/forward', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
     'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/membership-notice', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',
     'POST /v1/federation/message/receipt', 'POST /v1/federation/message/reaction','POST /v1/federation/network-policy/pull', 'POST /v1/federation/package-claims/{}', 'POST /v1/federation/packages/pull',
@@ -210,6 +214,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // check, open in the gate as every federation POST is.
     'POST /v1/federation/agreements/proposal', 'POST /v1/federation/agreements/answer', 'POST /v1/federation/agreements/end', 'POST /v1/federation/agreements/handover',
     'POST /v1/federation/agreements/{}/approve', 'POST /v1/federation/agreements/{}/refuse', 'POST /v1/federation/agreements/{}/end',
+    'POST /v1/federation/agreements/handover-answer', 'POST /v1/federation/agreements/{}/handover-accept', 'POST /v1/federation/agreements/{}/handover-refuse',
     'POST /v1/federation/agreements/{}/hand-over', 'POST /v1/federation/agreements/{}/retire', 'POST /v1/federation/networks/{}/agreements',
     'POST /v1/federation/networks/{}/handover-join', 'POST /v1/federation/networks/{}/moved',
     // A message between two members through the hub (federation phase 5.1): member to hub (credential

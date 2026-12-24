@@ -37,6 +37,7 @@
  * @structure
  *   - ERASED_PARTY_PREFIX: what every pseudonym starts with
  *   - erasedPartyPseudonym(): one fresh pseudonym, for one erasure
+ *   - erasedPartyTraceIn(stepText): what a signed step would bring back onto an erased party's row
  *   - partyIdentities(name, ghiis): every value a receipt may name this person by
  *   - isPartyIdentity(identity, name, ghiis): the same identities, as a test on one value
  *   - OPEN_WORK_STATUSES: the work statuses an erasure cancels
@@ -46,6 +47,8 @@
  *   import { erasedPartyPseudonym, partyIdentities } from '../../../erased-party.js';
  *   const { exact, suffixPatterns } = partyIdentities(name, ghiis);
  * @version-history
+ *   v1.6.0 — 2026-12-23 — erasedPartyTraceIn: a signed step stored after the erasure does not bring the person's name or
+ *     words back (security review portion 47).
  *   v1.5.0 — 2026-09-26 — leavingAppsParty: ecosystem apps that leave without their account (a deleted
  *     account's, or a previous holder's of a name somebody holds now), for the start step and the
  *     operator's decision on a held name.
@@ -62,6 +65,7 @@
  *     (audit A8-4).
  */
 import { randomBytes } from 'node:crypto';
+import { logger } from '../utils/logger.js';
 
 /**
  * No account can be named with this. An owner name is `[a-z0-9-]` and every coordinate a read keys
@@ -73,6 +77,32 @@ export const ERASED_PARTY_PREFIX = 'erased:';
 /** A fresh pseudonym. Draw ONE per erasure and write it on every row, so the books stay linkable. */
 export function erasedPartyPseudonym(): string {
   return `${ERASED_PARTY_PREFIX}${randomBytes(12).toString('hex')}`;
+}
+
+/**
+ * What a signed step of work between two servers (SignedWorkStep.text) would bring back onto a row whose
+ * party here was erased: 'names' when it names the parties or holds the input, 'words' when its sender
+ * wrote something in it, null when it does neither. The text is signed, so nothing can be taken out of it;
+ * both providers' appendWorkStep leaves such a step out in the UPDATE itself, because a step that was on
+ * its way at the erasure is stored after the cascade emptied the row's steps. The words of the other
+ * server's party are that party's and stay. The reason of a cancellation is the node's own text, and
+ * the reason of a ruling (a refund that says what is burned) the operator's.
+ */
+export function erasedPartyTraceIn(stepText: string): 'names' | 'words' | null {
+  let step: Record<string, unknown> | null;
+  try {
+    step = JSON.parse(stepText) as Record<string, unknown> | null;
+  } catch {
+    // Not a step this node reads: it is treated as one that may hold anything. The parse error quotes the text,
+    // which may be the person's words, so the log does not carry it.
+    logger.warn('work step: the signed text does not parse; left out of the erased party\'s row');
+    return 'names';
+  }
+  if (!step || typeof step !== 'object') return null;
+  if (step.requester !== undefined || step.provider !== undefined || step.input !== undefined) return 'names';
+  const nodesOwn = (step.step === 'status' && step.status === 'cancelled') || (step.event === 'refund' && step.burned !== undefined);
+  const reason = step.reason !== undefined && !nodesOwn;
+  return step.comment !== undefined || step.output !== undefined || step.metadata !== undefined || reason ? 'words' : null;
 }
 
 /** LIKE has its own wildcards. A stored identity must match itself and nothing wider. */

@@ -13,6 +13,8 @@
  *   - credentialsContextDocument(): what GET /ns/credentials/v1 serves on every node (routes/ns.ts)
  *
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The terms that say what was verified (security review portion 44); only added, so
+ *     a credential from before reads as it did.
  *   v1.0.0 — 2026-10-11 — The credential named https://aimeat.spechops.com/ns/credentials/v1, a host
  *     this project does not serve. A credential issued that way is valid for a year and keeps
  *     verifying: the old context stays accepted while any of them can still be valid
@@ -40,6 +42,11 @@ export function credentialsContextDocument(): Record<string, unknown> {
       verificationLevel: { '@id': 'aimeat:verificationLevel', '@type': 'xsd:integer' },
       memberSince: { '@id': 'aimeat:memberSince', '@type': 'xsd:date' },
       displayName: 'aimeat:displayName',
+      displayNameVerified: { '@id': 'aimeat:displayNameVerified', '@type': 'xsd:boolean' },
+      identityCheckMethod: 'aimeat:identityCheckMethod',
+      identityCheckIssuer: 'aimeat:identityCheckIssuer',
+      identityAssurance: 'aimeat:identityAssurance',
+      identityCheckedAt: { '@id': 'aimeat:identityCheckedAt', '@type': 'xsd:dateTime' },
     },
   };
 }

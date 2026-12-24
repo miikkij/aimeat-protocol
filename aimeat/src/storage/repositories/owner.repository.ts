@@ -9,6 +9,7 @@
  *   - OwnerRepository: createOwner / getOwner / listOwners / updateOwner / deleteOwner
  *
  * @version-history
+ *   2026-12-23 — countOpenOwnersByManager(prefix): how many open accounts each manager has (security review portion 46).
  *   2026-12-15 — listOwnersManagedBy(connectionId, page): a keyset page of one SSO connection's managed accounts.
  *   2026-11-02 — listOperatorNames({ limit }): the active operator accounts without the whole table (services/sign-in-policy.ts).
  *   2026-10-26 — listDisabledOwnerNames({ limit }): the disabled accounts without the whole table (services/colleagues.ts).
@@ -43,6 +44,12 @@ export interface OwnerRepository {
    * do not read the whole owner table.
    */
   listOwnersManagedBy(connectionId: string, page: { after?: string; limit: number }): Promise<OwnerRecord[]>;
+  /**
+   * How many open accounts (not disabled) each manager has, for the managers whose `managedBy` starts
+   * with `prefix`, in byte order of the manager. One grouped query on the managedBy index, so the
+   * Federation page counts every peer's member accounts (`federation:`) at once. A manager with none is left out.
+   */
+  countOpenOwnersByManager(prefix: string): Promise<Array<{ managedBy: string; open: number }>>;
   /**
    * Whether any account other than `anonymous` exists, and whether any account holds the operator
    * role. Two EXISTS queries: every registration and every sign-in of an account that is not an

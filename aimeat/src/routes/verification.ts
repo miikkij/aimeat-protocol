@@ -5,6 +5,11 @@
  * @description Routes for identity verification (EUDIW, FTN), W3C VC issuance,
  *   MyData consent receipts, and trusted issuer management.
  * @version-history
+ *   2026-12-23 — Security review portion 44: a bank round writes at the callback only in the browser that
+ *     opened it; every other finish, and every wallet callback, waits for POST /v1/ghii/verify/finish from
+ *     the account that opened the round. The bank's stated level is read, a weak one and an answer that
+ *     names nobody are refused, and the identity code's hash is keyed (services/account/identity-proof.ts).
+ *     The body of the finish is read through a schema.
  *   2026-12-23 — A wallet credential raises the account to level 3 only when it holds both names and is
  *     of a type listed for its issuer, when a list is there (400 EUDIW_NAME_MISSING,
  *     EUDIW_CREDENTIAL_TYPE); POST /v1/trusted-issuers takes credentialTypes (security review portion
@@ -58,23 +63,37 @@
 
 import { Router } from 'express';
 import { z } from 'zod';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { identityProofRefusal, type EudiwService } from '../services/eudiw.js';
-import type { VcIssuerService } from '../services/vc-issuer.js';
+import { identityCheckOf, type VcIssuerService } from '../services/vc-issuer.js';
 import { receiptLanguageFor, type MyDataReceiptService } from '../services/mydata-receipt.js';
 import type { OidcClient } from '../services/oidc-client.js';
 import { requireAuth, requireOwnerPrincipal, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
-import { isAdultByClaims, recordAdult } from '../services/adult-assurance.js';
-import { verifiedNameOfClaims, recordVerifiedName } from '../services/verified-name.js';
-import { recordVerification } from '../services/account/verification-history.js';
+import { isAdultByClaims } from '../services/adult-assurance.js';
+import { verifiedNameOfClaims } from '../services/verified-name.js';
+import {
+  assuranceOfAcr, finishPendingProof, identityHash, keepPendingProof, levelOfProof, openedByThisAccount, writeIdentityProof,
+  type IdentityProof,
+} from '../services/account/identity-proof.js';
+import { roundBindingHeld, type RoundBindCookie } from '../services/oauth/round-secrets.js';
+import { browserCanBind, browserRoundBinding, endRoundBinding, roundCookiesOf } from '../middleware/oauth-round-cookie.js';
+import { validateBody } from '../models/schemas.js';
+import { INPUT_LIMITS } from '../models/input-limits.js';
+import { callerOf } from '../middleware/caller.js';
 import { operatorOverride } from '../services/operator/override.js';
 
 /** The one place the bank sign-in may send a person back to: an identify link (services/kyc/identify.ts). */
 const FTN_RETURN = /^\/v1\/profile\?tab=identify&token=[A-Za-z0-9_-]{20,64}$/;
+const FTN_CALLBACK = '/v1/ghii/verify/ftn/callback';
+/** What a bank round keeps: the hash of the opening browser's cookie, absent when none was bound. */
+interface FtnRound { binding?: string; cookie?: RoundBindCookie }
+const FinishProofSchema = z.object({ code: z.string().max(INPUT_LIMITS.id).regex(/^[A-Za-z0-9_-]{20,64}$/, 'Send the code of the finished identity check: { "code": "..." }.') });
+/** The page that saves a finished check, on the identify link it started from when there is one. */
+const finishPage = (back: string, code: string): string => `${back || '/v1/profile?tab=identify'}&finish=${code}`;
 
 /** The credential types of one trusted issuer that prove who a person is (services/eudiw.ts). */
 const CredentialTypes = z.array(z.string().trim().min(1).max(300)).min(1).max(20).optional();
@@ -88,6 +107,22 @@ export function verificationRouter(
   oidcClient: OidcClient | null,
 ): Router {
   const router = Router();
+
+  /** What a wallet's presentation proved. The credential itself is not kept. */
+  const walletProof = async (vpToken: string, result: { issuer?: string; attributes?: Record<string, unknown> }): Promise<IdentityProof> => ({
+    method: 'eudiw', issuer: result.issuer ?? '', attributes: Object.keys(result.attributes ?? {}),
+    credentialHash: await identityHash(storage, config, vpToken),
+    name: verifiedNameOfClaims(result.attributes), adult: isAdultByClaims(result.attributes),
+  });
+  const verifiedAnswer = (ghii: string, proof: IdentityProof) => ({
+    ghii, verificationLevel: 3, verificationMethod: proof.method, ...(proof.method === 'ftn' ? { ftnVerified: true } : {}),
+    verifiedAttributes: proof.attributes, issuer: proof.issuer, assurance: levelOfProof(proof), verifiedAt: new Date().toISOString(),
+  });
+  const pendingAnswer = (method: IdentityProof['method'], code: string) => ({
+    status: 'pending' as const, verificationMethod: method, code,
+    text: 'Nothing is saved yet. Send this code signed in to the account that started the check, within 15 minutes.',
+  });
+  const finishAction = [{ description: 'Save the finished identity check', method: 'POST', url: '/v1/ghii/verify/finish' }];
 
   // GET /v1/ghii/verify/eudiw/request — Generate OpenID4VP Authorization Request
   //
@@ -191,9 +226,8 @@ export function verificationRouter(
         return;
       }
 
-      const ownerName = req.auth!.owner;
-      const ghii = await storage.getGHIIByOwner(ownerName);
-      if (!ghii) {
+      const ghii = await storage.getGHIIByOwner(req.auth!.owner);
+      if (!ghii || !openedByThisAccount(ghii, nonceRecord.createdAt)) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'GHII profile not found'));
         return;
       }
@@ -203,33 +237,10 @@ export function verificationRouter(
         return;
       }
 
-      const credentialHash = createHash('sha256').update(vp_token).digest('hex');
-      const verifiedAttributes = Object.keys(result.attributes ?? {});
-
-      await storage.updateGHII(ghii.ghii, {
-        verificationLevel: 3,
-        verifiedAttributes,
-        verificationIssuer: result.issuer,
-        verificationCredentialHash: credentialHash,
-        verificationMethod: 'eidas',
-        updatedAt: new Date().toISOString(),
-      });
-      // Adult or not, from the attested claims of this request; the birth date is not kept.
-      if (isAdultByClaims(result.attributes)) await recordAdult(storage, ghii.ghii, 'eudiw');
-      // The name the credential proved, which a wallet signature's seal compares with (services/verified-name.ts).
-      const eudiwName = verifiedNameOfClaims(result.attributes);
-      if (eudiwName) await recordVerifiedName(storage, ghii.ghii, eudiwName, 'eudiw');
-      // Kept as one more entry of the person's verification history, never over the last (customer due diligence).
-      await recordVerification(storage, ghii.ghii, { level: 3, method: 'eudiw', issuer: result.issuer, attributes: verifiedAttributes, credentialHash, by: ghii.ghii });
-
-      res.json(success(config.nodeId, {
-        ghii: ghii.ghii,
-        verificationLevel: 3,
-        verificationMethod: 'eudiw',
-        verifiedAttributes,
-        issuer: result.issuer,
-        verifiedAt: new Date().toISOString(),
-      }));
+      // The caller is signed in to the account that opened the round, so it is written here.
+      const proof = await walletProof(vp_token, result);
+      await writeIdentityProof(storage, ghii, proof);
+      res.json(success(config.nodeId, verifiedAnswer(ghii.ghii, proof)));
       emitChange('verification');
     } catch (err) {
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
@@ -297,9 +308,8 @@ export function verificationRouter(
         return;
       }
 
-      const ownerName = nonceRecord.owner;
-      const ghii = await storage.getGHIIByOwner(ownerName);
-      if (!ghii) {
+      const ghii = await storage.getGHIIByOwner(nonceRecord.owner);
+      if (!ghii || !openedByThisAccount(ghii, nonceRecord.createdAt)) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'GHII profile not found'));
         return;
       }
@@ -309,34 +319,13 @@ export function verificationRouter(
         return;
       }
 
-      const credentialHash = createHash('sha256').update(vp_token).digest('hex');
-      const verifiedAttributes = Object.keys(result.attributes ?? {});
-
-      await storage.updateGHII(ghii.ghii, {
-        verificationLevel: 3,
-        verifiedAttributes,
-        verificationIssuer: result.issuer,
-        verificationCredentialHash: credentialHash,
-        verificationMethod: 'eidas',
-        updatedAt: new Date().toISOString(),
+      // The wallet carries no session of this node, so nothing here says that its holder is the account
+      // holder. The proof waits, and the wallet opens the page that saves it (OpenID4VP `redirect_uri`).
+      const code = await keepPendingProof(storage, nonceRecord, await walletProof(vp_token, result));
+      res.json({
+        ...success(config.nodeId, pendingAnswer('eudiw', code), finishAction),
+        redirect_uri: `${config.baseUrl}${finishPage('', code)}`,
       });
-      // Adult or not, from the attested claims of this request; the birth date is not kept.
-      if (isAdultByClaims(result.attributes)) await recordAdult(storage, ghii.ghii, 'eudiw');
-      // The name the credential proved, which a wallet signature's seal compares with (services/verified-name.ts).
-      const eudiwName = verifiedNameOfClaims(result.attributes);
-      if (eudiwName) await recordVerifiedName(storage, ghii.ghii, eudiwName, 'eudiw');
-      // Kept as one more entry of the person's verification history, never over the last (customer due diligence).
-      await recordVerification(storage, ghii.ghii, { level: 3, method: 'eudiw', issuer: result.issuer, attributes: verifiedAttributes, credentialHash, by: ghii.ghii });
-
-      res.json(success(config.nodeId, {
-        ghii: ghii.ghii,
-        verificationLevel: 3,
-        verificationMethod: 'eudiw',
-        verifiedAttributes,
-        issuer: result.issuer,
-        verifiedAt: new Date().toISOString(),
-      }));
-      emitChange('verification');
     } catch (err) {
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
     }
@@ -362,6 +351,12 @@ export function verificationRouter(
       // Where the person goes after the bank: only a customer due diligence identify link of this node,
       // matched whole, so the parameter cannot send anyone to another address.
       const returnTo = typeof req.query.return_to === 'string' && FTN_RETURN.test(req.query.return_to) ? req.query.return_to : '';
+      // The account holder on a page of this node gets the round's cookie, and the callback writes only in
+      // that browser. Any other start (an agent, a command line) is finished with a code instead.
+      const caller = callerOf(req, config.nodeId, storage);
+      const bind = browserCanBind(req, caller.inPerson) ? browserRoundBinding(req, res, FTN_CALLBACK) : null;
+      const payload: FtnRound = bind
+        ? { binding: bind.bindBrowser(authRequest.state, nonceTtl), cookie: bind.bindCookie } : {};
       await storage.createVerificationNonce({
         id: randomUUID(),
         owner: req.auth!.owner,
@@ -369,6 +364,7 @@ export function verificationRouter(
         state: authRequest.state,
         nonce: authRequest.nonce,
         redirectUri: returnTo,
+        payload: JSON.stringify(payload),
         createdAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + nonceTtl).toISOString(),
       });
@@ -409,8 +405,15 @@ export function verificationRouter(
         return;
       }
 
+      // The delete is the spend of the round: of concurrent callbacks with this state one goes on.
+      if (!(await storage.deleteVerificationNonce(state))) {
+        res.status(400).json(error(config.nodeId, 'INVALID_STATE', 'Invalid or expired state'));
+        return;
+      }
+      const round = JSON.parse(nonceRecord.payload || '{}') as FtnRound;
+      const sameBrowser = roundBindingHeld(roundCookiesOf(req, state), round.binding, round.cookie);
+      endRoundBinding(req, res, state, FTN_CALLBACK);
       const tokenResult = await oidcClient.exchangeCode(code, state, nonceRecord.nonce);
-      await storage.deleteVerificationNonce(state);
 
       if (!tokenResult.valid || !tokenResult.claims) {
         res.status(400).json(error(config.nodeId, 'VERIFICATION_FAILED', tokenResult.error ?? 'FTN verification failed'));
@@ -418,55 +421,67 @@ export function verificationRouter(
       }
 
       const ghii = await storage.getGHIIByOwner(nonceRecord.owner);
-      if (!ghii) {
+      if (!ghii || !openedByThisAccount(ghii, nonceRecord.createdAt)) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'GHII profile not found'));
         return;
       }
 
+      // The level is what the bank said (services/account/identity-proof.ts): a low one identifies nobody
+      // strongly, and an answer that names nobody proves nothing.
+      const claims = tokenResult.claims;
       const pidClaim = config.nationalEidPidClaim;
-      const pidValue = tokenResult.claims[pidClaim] as string | undefined;
-      let credentialHash = '';
-      if (pidValue) {
-        credentialHash = createHash('sha256').update(pidValue).digest('hex');
+      const pid = typeof claims[pidClaim] === 'string' ? (claims[pidClaim] as string).trim() : '';
+      const name = verifiedNameOfClaims(claims);
+      const assurance = assuranceOfAcr(claims.acr);
+      if (assurance === 'low') {
+        res.status(400).json(error(config.nodeId, 'IDENTITY_LEVEL_TOO_LOW', 'The bank answered with a weak sign-in, which does not identify you strongly enough. Start again and sign in with your full bank credentials.'));
+        return;
+      }
+      if (!pid && !name) {
+        res.status(400).json(error(config.nodeId, 'IDENTITY_NOT_STATED', 'The bank did not say who you are, so nothing was saved. Start again, and tell the operator of this server if it happens every time.'));
+        return;
+      }
+      const proof: IdentityProof = {
+        method: 'ftn', issuer: config.ftnProviderUrl, name,
+        attributes: ['given_name', 'family_name', 'birthdate', pidClaim].filter(k => claims[k] !== undefined),
+        // Adult or not, from the bank's birth date or the identity code it carries; neither is kept.
+        adult: isAdultByClaims({ ...claims, pid: pid || undefined }),
+        ...(pid ? { credentialHash: await identityHash(storage, config, pid) } : {}),
+        ...(assurance ? { assurance } : {}),
+        ...(typeof claims.acr === 'string' ? { acr: claims.acr.slice(0, 200) } : {}),
+      };
+      const back = FTN_RETURN.test(nonceRecord.redirectUri ?? '') ? nonceRecord.redirectUri : '';
+
+      if (!sameBrowser) {
+        // Another browser than the one that opened the round: the holder of the bank identity may be
+        // another person than the account holder. Nothing is written until the account sends the code.
+        const pending = await keepPendingProof(storage, nonceRecord, proof, back);
+        if (req.accepts('html')) res.redirect(`${config.baseUrl}${finishPage(back, pending)}`);
+        else res.json(success(config.nodeId, pendingAnswer('ftn', pending), finishAction));
+        return;
       }
 
-      const verifiedAttributes = ['given_name', 'family_name', 'birthdate', pidClaim]
-        .filter(k => tokenResult.claims![k] !== undefined);
-
-      await storage.updateGHII(ghii.ghii, {
-        verificationLevel: 3,
-        ftnVerified: true,
-        verificationMethod: 'eidas',
-        verifiedAttributes,
-        verificationIssuer: config.ftnProviderUrl,
-        verificationCredentialHash: credentialHash,
-        updatedAt: new Date().toISOString(),
-      });
-      // Adult or not, from the bank's birth date or the identity code it carries; neither is kept.
-      if (isAdultByClaims({ ...tokenResult.claims, pid: pidValue })) await recordAdult(storage, ghii.ghii, 'ftn');
-      // The name the bank proved, which a wallet signature's seal compares with (services/verified-name.ts).
-      const ftnName = verifiedNameOfClaims(tokenResult.claims);
-      if (ftnName) await recordVerifiedName(storage, ghii.ghii, ftnName, 'ftn');
-      // Kept as one more entry of the person's verification history, never over the last (customer due diligence).
-      await recordVerification(storage, ghii.ghii, { level: 3, method: 'ftn', issuer: config.ftnProviderUrl, attributes: verifiedAttributes, credentialHash, by: ghii.ghii });
-
-      if (req.accepts('html')) {
-        const back = FTN_RETURN.test(nonceRecord.redirectUri ?? '') ? nonceRecord.redirectUri : '/v1/profile';
-        res.redirect(`${config.baseUrl}${back}`);
-      } else {
-        res.json(success(config.nodeId, {
-          ghii: ghii.ghii,
-          verificationLevel: 3,
-          verificationMethod: 'ftn',
-          ftnVerified: true,
-          verifiedAttributes,
-          verifiedAt: new Date().toISOString(),
-        }));
-      }
+      await writeIdentityProof(storage, ghii, proof);
+      if (req.accepts('html')) res.redirect(`${config.baseUrl}${back || '/v1/profile'}`);
+      else res.json(success(config.nodeId, verifiedAnswer(ghii.ghii, proof)));
       emitChange('verification');
     } catch (err) {
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
     }
+  });
+
+  // POST /v1/ghii/verify/finish — save a check that was finished in a wallet or in another browser. The
+  // code went to whoever finished it, and only the account that opened the round can save it, so a person
+  // who was sent somebody else's address sees that instead of giving their identity away.
+  router.post('/v1/ghii/verify/finish', requireAuth(), requireOwnerPrincipal(), validateBody(FinishProofSchema, config.nodeId), async (req, res) => {
+    const { code } = req.body as z.infer<typeof FinishProofSchema>;
+    const out = await finishPendingProof(storage, req.auth!.owner, code);
+    if (!out.ok) {
+      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      return;
+    }
+    res.json(success(config.nodeId, { ...verifiedAnswer(out.ghii, out.proof), name: out.proof.name, returnTo: out.back || null }));
+    emitChange('verification');
   });
 
   // POST /v1/ghii/verify/ftn — Finnish Trust Network verification (manual/API path, account
@@ -524,16 +539,17 @@ export function verificationRouter(
         return;
       }
 
+      const check = await identityCheckOf(storage, ghiiRecord.ghii);
       const format = (req.query.format as string) ?? 'json';
       if (format === 'jwt') {
         // Hybrid since 2026-12-03: `credential` is the EdDSA JWT as before, and `credential_pq` the
         // ML-DSA-65 JWS over the same payload (services/vc-issuer.ts issueHybridCredential).
-        const { credential, credentialPq } = await vcIssuerService.issueHybridCredential(ghiiRecord);
+        const { credential, credentialPq } = await vcIssuerService.issueHybridCredential(ghiiRecord, check);
         res.json(success(config.nodeId, { credential, credential_pq: credentialPq, format: 'vc+ld+jwt' }));
         return;
       }
 
-      const credential = vcIssuerService.issueIdentityCredential(ghiiRecord);
+      const credential = vcIssuerService.issueIdentityCredential(ghiiRecord, check);
       res.json(success(config.nodeId, { credential }));
     } catch (err) {
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));

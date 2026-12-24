@@ -30,6 +30,8 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — `deps.after`: a grant made inside a storage transaction leaves its audit row, event and
+ *     refresh for after the commit (security review portion 48).
  *   2026-12-14 — A consent to everyone (recipient `*`) is held to the label cap of each record, file and
  *     board it opens, before the publish gate and before anything is stored: past the cap it answers 409
  *     LABEL_CAPS_AUDIENCE with the cap's message, and the owner's audience exception still lets it
@@ -293,6 +295,11 @@ export interface ConsentWriteDeps {
      * the callers that pass it compile; remove the argument when each of them is next touched.
      */
     onDirectoryChange?: () => void;
+    /**
+     * For a grant made inside a storage transaction: takes what follows the stored consent (consentGranted),
+     * and the caller runs it after the commit. Absent: grantConsent runs it itself.
+     */
+    after?: (follow: () => Promise<void>) => void;
 }
 
 /** Does this session carry the scope? scopeIsCovered, the rule requireScope applies (C3). */
@@ -491,7 +498,8 @@ export async function grantConsent(
         ...(metadata ? { metadata } : {}),
     });
 
-    await consentGranted(deps, caller.ownerGaii, consent);
+    const follow = (): Promise<void> => consentGranted(deps, caller.ownerGaii, consent);
+    if (deps.after) deps.after(follow); else await follow();
     return { ok: true, value: consent };
 }
 

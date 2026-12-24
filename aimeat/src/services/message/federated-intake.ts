@@ -14,6 +14,11 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-23 — A reply of the support server lands in the ticket also while this node still lists that
+ *     server as down (security review portion 46).
+ *   2026-12-23 — A malformed interactive payload, broadcast id, reply id or time from another node is left
+ *     out instead of stored as sent (inbound-fields.ts; security review portion 48).
+ *   2026-12-23 — `copyOf` on a member account's copy (member-account/forward-home.ts; security review portion 46).
  *   2026-12-22 — A block made while the first contact is settled answers BLOCKED (security review
  *     portion 37, F-244f9e874c).
  *   2026-12-22 — The notice, its reply button and the agent's wake name the conversation the row is stored in,
@@ -47,6 +52,8 @@ import { listOperatorGhiis } from '../operators.js';
 import { duplicateMessageAttachments } from '../attachment-duplication.js';
 import { boundInboundConversationId } from './thread-binding.js';
 import { normalizeInboundAttachments } from './inbound-attachments.js';
+import { readInboundFields } from './inbound-fields.js';
+import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { movedAddress } from '../identity/move-store.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { forwardToHome, homeOfMemberAccount, memberAccountCopyAccepted } from '../federation/member-account/forward-home.js';
@@ -69,6 +76,8 @@ export interface FederatedWireMessage {
     sentByAgentName?: string | null;
     /** A copy of a message to a member account, sent to the person's home (federation phase 5.3, V5). */
     memberAccount?: string | null;
+    /** The id of the message such a copy was made from; a server of an older version does not send it. */
+    copyOf?: string | null;
     createdAt?: string;
 }
 
@@ -84,7 +93,9 @@ export async function receiveFederatedMessage(
     input: { sourceNode: string; message: FederatedWireMessage; peer: Pick<PeerInfo, 'nodeId' | 'status' | 'supportUpstream'> | null },
 ): Promise<IntakeAnswer> {
     const { config, storage, peers } = deps;
-    const { sourceNode, message, peer } = input;
+    const { sourceNode, peer } = input;
+    // The optional fields in the shape a message written here has (inbound-fields.ts).
+    const message: FederatedWireMessage = { ...input.message, ...readInboundFields(input.message, { sourceNode, id: String(input.message.id) }) };
     // The signature proves which node sent this, not who wrote it: `senderGhii` is the sending
     // node's word. A node speaks for its own people only, so a sender on another node is refused.
     // Until 2026-10-01 a peer could deliver a message that read as from bob@<any node>, and the
@@ -248,7 +259,8 @@ export async function receiveFederatedMessage(
             ? await boundInboundConversationId(storage, {
                 requested: message.conversationId, senderGhii: message.senderGhii, recipientGhii, recipientMailbox: deliveryGhii,
                 // The node that answers this node's support: its reply lands in the person's ticket.
-                ...(peer?.supportUpstream === true && peer.status === 'active' ? { supportNode: peer.nodeId } : {}),
+                // It answers support also while this node still lists it as down (resolveSupportRoute).
+                ...(peer?.supportUpstream === true && LIVENESS_RECOVERABLE.has(peer.status) ? { supportNode: peer.nodeId } : {}),
             })
             : conversationIdFor(message.senderGhii, recipientGhii);
         const attachments = normalizeInboundAttachments(message.attachments, message.senderGhii, sourceNode);

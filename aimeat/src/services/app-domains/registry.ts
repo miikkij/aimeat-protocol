@@ -14,6 +14,7 @@
  *   servedDomainsOf · anyServedDomains · setServedDomainsForTest
  * @usage const served = servedDomain('calendar.example.com'); // { owner, filename, label, primary, ... } | null
  * @version-history
+ *   2026-12-23 — refreshAppDomains answers whether the read worked (services/bus-relay.ts; F-177500586e).
  *   v1.1.0 — 2026-12-22 — The label is the app's label now; an unproven name is not answered 404, wherever
  *     it leads (Jouni, 2026-12-22); overlapping reads end in the order they started; every page of the
  *     table is read (security review portion 30, F-c2f9235fd1, F-c6a89c8cb3, F-6ed2af6168, F-2067368c8b).
@@ -118,9 +119,10 @@ async function labelsNow(storage: Storage, served: AppDomainRecord[]): Promise<M
 /**
  * Read the table again. Never throws: on a failure the previous map stays. Reads may overlap, and one
  * that started earlier and ends later is dropped: every change is followed by a read that starts after
- * it, so the latest started read is the one that has seen every change (F-6ed2af6168).
+ * it, so the latest started read is the one that has seen every change (F-6ed2af6168). Answers false
+ * when the read failed, so the bus reads again (services/bus-relay.ts, F-177500586e).
  */
-export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatConfig }): Promise<void> {
+export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatConfig }): Promise<boolean> {
   const turn = ++started;
   try {
     const all = await listAllDomains(ctx);
@@ -137,14 +139,16 @@ export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatC
       }
       list.push({ domain: r.domain, owner: r.owner, filename: r.filename, label, primary: r.primary, primaryDomain: null, others: r.others });
     }
-    if (turn < applied) return;
+    if (turn < applied) return true;   // a read that started later is in force
     applied = turn;
     const answered = new Set(list.map(d => d.domain));
     const silent = all.filter(r => !!r.verifiedAt || hasCertificate(r)).map(r => r.domain);
     unserved = new Set([...silent, ...retired].filter(d => !answered.has(d)));
     index(list);
+    return true;
   } catch (err) {
     logger.warn('app-domains: the served addresses were not read again', { error: String(err) });
+    return false;
   }
 }
 

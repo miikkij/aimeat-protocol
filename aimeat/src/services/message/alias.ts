@@ -45,11 +45,14 @@
  *     by it again (localTicketId). A message that names a person and the id of the pair's own thread
  *     is never a group message. The asker of a local ticket is added back only while they are still a
  *     participant, so an erased account is not (security review portion 32, F-d621a6466d, F-6630317ae2).
+ *   v1.3.0 — 2026-12-23 — A support server that is only down keeps the support route: the message waits
+ *     in the retry job for it (`away`, supportWaitNote) and no longer lands with the local operators.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { ConversationRecord, DirectMessageAttachment } from '../../storage/interface.js';
 import type { DeliveryCtx } from './delivery.js';
+import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { listOperatorGhiis } from '../operators.js';
 import { createGroupConversation, setParticipants, fanOutToParticipants } from '../conversation/group.js';
 import { isSameOwner } from '../../utils/gaii.js';
@@ -96,7 +99,8 @@ export function isLocalSupportAddress(to: string, nodeId: string): boolean {
 /** Where `support@operators` is answered on this node. */
 export type SupportRoute =
   | { kind: 'local' }
-  | { kind: 'upstream'; nodeId: string; address: string };
+  /** `away`: the support server does not answer now, so a message waits in the retry (supportWaitNote). */
+  | { kind: 'upstream'; nodeId: string; address: string; away?: true };
 
 /**
  * Who answers support here: this node's own operators, or a peer that agreed to.
@@ -110,12 +114,26 @@ export type SupportRoute =
  * A peer that may not deliver messages here cannot answer support either, so it is not a candidate.
  * The PUT route refuses that combination up front; this is the second half of the same rule, for a
  * flag turned off after the routing was set.
+ *
+ * A support server that is only down (degraded, offline, unreachable) still answers support here: the
+ * message waits in the retry job and goes to it when it answers. A peer the operator parked or has not
+ * admitted does not (Jouni, 2026-12-23). When more than one peer has the flag, one that answers now is
+ * taken before one that is down, so a message never waits for a server while another can take it.
  */
 export function resolveSupportRoute(peers: Iterable<SupportRoutablePeer>): SupportRoute {
-  const upstream = [...peers].find(p =>
-    p.supportUpstream === true && p.status === 'active' && p.allowMessaging !== false);
+  const candidates = [...peers].filter(p =>
+    p.supportUpstream === true && LIVENESS_RECOVERABLE.has(p.status) && p.allowMessaging !== false);
+  const answers = (p: SupportRoutablePeer): boolean => p.status === 'active' || p.status === 'degraded';
+  const upstream = candidates.find(p => p.status === 'active') ?? candidates.find(answers) ?? candidates[0];
   if (!upstream) return { kind: 'local' };
-  return { kind: 'upstream', nodeId: upstream.nodeId, address: `${SUPPORT_LOCAL_PART}@${upstream.nodeId}` };
+  const away = !answers(upstream);
+  return { kind: 'upstream', nodeId: upstream.nodeId, address: `${SUPPORT_LOCAL_PART}@${upstream.nodeId}`, ...(away ? { away: true as const } : {}) };
+}
+
+/** What the sender is told when the support server does not answer now: the message waits, and until when. */
+export function supportWaitNote(config: Pick<AimeatConfig, 'messageRetryTtlHours'>, nodeId: string): string {
+  return `The server that answers support here, ${nodeId}, does not answer right now. Your message is kept and is sent to it when it answers again; you do not need to send it a second time. `
+    + `If it does not answer within ${config.messageRetryTtlHours} hours, the message is marked "undeliverable" in this conversation and is not sent any more.`;
 }
 
 /**
@@ -190,7 +208,7 @@ export type GroupTarget =
   | { kind: 'none' }
   | { kind: 'group'; conversation: ConversationRecord }
   /** Not a group here: an ordinary 1:1 to a support address on the node that answers for this one. */
-  | { kind: 'redirect'; to: string; conversationId: string; subject?: string }
+  | { kind: 'redirect'; to: string; conversationId: string; subject?: string; /** The support server is away and the message waits: what the sender is told, and the last moment it is sent. */ waitNote?: string; waitsUntil?: string }
   | { kind: 'refused'; status: number; code: string; message: string };
 
 /**
@@ -214,6 +232,8 @@ export async function resolveGroupTarget(
   input: { to: string; conversationId?: string; subject?: string },
 ): Promise<GroupTarget> {
   const route = resolveSupportRoute(ctx.peers.values());
+  const waits = route.kind === 'upstream' && route.away
+    ? { waitNote: supportWaitNote(config, route.nodeId), waitsUntil: new Date(Date.now() + config.messageRetryTtlHours * 3600_000).toISOString() } : {};
 
   if (input.conversationId) {
     // The sender names a person and the id that is these two addresses' own thread: a 1:1 message,
@@ -244,7 +264,7 @@ export async function resolveGroupTarget(
         return messages.some(m => m.senderGhii === senderGhii && m.recipientGhii === route.address);
       };
       if (explicit || await continuesOwnTicket()) {
-        return { kind: 'redirect', to: route.address, conversationId: input.conversationId, subject: input.subject };
+        return { kind: 'redirect', to: route.address, conversationId: input.conversationId, subject: input.subject, ...waits };
       }
     }
     return { kind: 'none' };
@@ -256,7 +276,7 @@ export async function resolveGroupTarget(
       // A fresh id per aliased send, exactly as the local path opens a fresh thread: a support
       // request is a ticket, and gluing an unrelated question onto last week's is how a queue
       // becomes unreadable.
-      return { kind: 'redirect', to: route.address, conversationId: randomUUID(), subject: input.subject };
+      return { kind: 'redirect', to: route.address, conversationId: randomUUID(), subject: input.subject, ...waits };
     }
     const opened = await openSupportThread(ctx, config, senderGhii, input.subject);
     if (!opened.ok) {

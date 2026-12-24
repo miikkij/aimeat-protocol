@@ -26,12 +26,13 @@
  *   tell, and a principal that is not a person (no `owner@node` behind it) has no feed to tell.
  * @structure operatorActor(principal) · OperatorAccess · recordOperatorAccess(storage, config, access) · OperatorAction ·
  *   recordOperatorAction(storage, config, act) · OperatorNodeAct · recordOperatorNodeAct(act) ·
- *   recordFederationJoin(principal, joined)
+ *   recordFederationJoin(principal, joined) · recordPeeringDecision(principal, answered)
  * @usage
  *   await recordOperatorAccess(storage, config, {
  *     operatorGhii, actorGaii: operatorGhii, ownerOf: rec.ownerGaii, action: 'read', key: rec.key,
  *   });
  * @version-history
+ *   2026-12-23 — recordPeeringDecision(): who allowed or refused a server's request (security review portion 47).
  *   2026-12-23 — operatorActor(): the operator and the exact principal of an act, from one identity.
  *     OperatorAction.ownEvent: an act with an account event of its own kind gets the usage row, the log
  *     line and the monitoring event only (security review portion 45).
@@ -229,5 +230,16 @@ export function recordFederationJoin(
   recordOperatorNodeAct({
     ...operatorActor(principal), area: 'federation', action: 'join',
     meta: { node: joined.target_node_id, url: joined.target_url, tier: joined.tier, status: joined.status },
+  });
+}
+
+/** The line for an answered peering request, for PUT /v1/admin/peering/requests/:id, its decision form and
+ *  aimeat_admin_federation_request_decide. A refused decision changed nothing and writes no line. */
+export function recordPeeringDecision(
+  principal: string, answered: { node: string; body: Record<string, unknown> },
+): void {
+  recordOperatorNodeAct({
+    ...operatorActor(principal), area: 'federation', action: 'request-decide',
+    meta: { node: answered.node, request: String(answered.body.id), decision: String(answered.body.decision), status: String(answered.body.status) },
   });
 }

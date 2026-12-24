@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Auth, OAuth, device/eco authorization, consent, and identity-verification record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.7.0 — 2026-12-23 — VerificationNonceRecord type `identity_proof`: a finished identity check waiting
+ *     for its account holder (security review portion 44, F-1737fe346c).
  *   v1.7.0 — 2026-12-23 — TrustedIssuerRecord.credentialTypes (migration 0178; security review portion
  *     51, F-64acf4a30d).
  *   v1.6.0 — 2026-12-15 — OAuthRefreshTokenRecord.grantId: the MCP OAuth grant a refresh token belongs
@@ -300,9 +302,10 @@ export interface VerificationNonceRecord {
   owner: string;
   /** `mcp_connect` is a remote MCP server's OAuth round; `connect` is an outbound ACCOUNT's.
    *  `login_second_factor` is a spent sign-in link waiting for the account's TOTP code.
-   *  `two_step_setup` is a checked sign-in waiting for a required two-step enrolment (services/two-step-setup.ts). */
+   *  `two_step_setup` is a checked sign-in waiting for a required two-step enrolment (services/two-step-setup.ts).
+   *  `identity_proof` is a finished identity check waiting for its account holder (services/account/identity-proof.ts). */
   type: 'eudiw' | 'ftn' | 'google_login' | 'casdoor_login' | 'entra_login' | 'saml_login' | 'connect' | 'mcp_connect'
-    | 'login_second_factor' | 'two_step_setup';
+    | 'login_second_factor' | 'two_step_setup' | 'identity_proof';
   state: string;
   /** OIDC nonce for the login types; the PKCE code_verifier for `connect`. */
   nonce: string;

@@ -25,6 +25,7 @@
  *   const out = await deleteWorkspaceOp({ storage, config }, callerOf(req, nodeId, storage), id, ws);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-23 — KYC_RECORDS_RETAINED gives no count of cards or suspicions (security review portion 44).
  *   2026-12-21 — wipeWorkspaceStores: the workspace wipe's removal steps, moved unchanged out of
  *     deleteWorkspaceOp so a set install's removal runs the same ones (security review portion 29,
  *     F-0b16de0f29).
@@ -71,12 +72,14 @@ export async function deleteOrganismOp(deps: Deps, caller: DeleteCaller, id: str
 
   // Customer due diligence records the law keeps (AMLR art. 77) outlive the organism's own wish to
   // go: they are the firm's, kept five years after each relationship ends (services/kyc/store.ts).
+  // The refusal says nothing of what kind they are or how many: the creator who deletes is seldom the
+  // compliance officer, and nobody else may learn that a suspicion report exists (AMLR art. 73).
   const kept = await retainedUntil(storage, config.nodeId, id);
   if (kept) {
     return {
       ok: false, status: 409, code: 'KYC_RECORDS_RETAINED',
       message: `Archive this organism instead: it keeps customer records the anti-money-laundering law holds ${kept.until ? `until ${kept.until}` : 'for five years after each relationship ends'}, and they go on their own then.`,
-      details: { cards: kept.cards, suspicions: kept.reports, until: kept.until, archive: `POST /v1/organisms/${id}/archive` },
+      details: { until: kept.until, archive: `POST /v1/organisms/${id}/archive` },
     };
   }
 

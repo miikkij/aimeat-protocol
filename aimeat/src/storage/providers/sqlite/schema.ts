@@ -12,6 +12,8 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-23 — federation_peers.depeerGraceEnd and reachedPublicAt (migration 0180).
+ *   2026-12-22 — finance_vouchers indexed by the payment they name (migration 0178).
  *   2026-12-23 — trusted_issuers.credentialTypes (migration 0178).
  *   2026-12-23 — companies.vatStatus (migration 0177).
  *   2026-12-23 — outbound_contacts.mailedAt (migration 0175).
@@ -826,6 +828,8 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('finance_vouchers', 'companyId', 'TEXT');
   safeAddColumn('finance_fiscal_years', 'companyId', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_finance_vouchers_company_date ON finance_vouchers(ownerGhii, companyId, date) WHERE companyId IS NOT NULL;');
+  // The vouchers of one payment (commerce/sale-income.ts). Mirrors Postgres 0178.
+  db.exec('CREATE INDEX IF NOT EXISTS idx_finance_vouchers_tracking ON finance_vouchers(ownerGhii, trackingCode) WHERE trackingCode IS NOT NULL;');
   // Which of a trusted issuer's credentials prove who a person is (JSON list); NULL accepts all. Mirrors Postgres 0178.
   safeAddColumn('trusted_issuers', 'credentialTypes', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_ai_decisions_provider ON ai_decisions(ownerGhii, provider, createdAt);');

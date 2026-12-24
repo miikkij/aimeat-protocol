@@ -27,10 +27,12 @@
  * @structure
  *   - isValidRegion(tag) / isValidTimeZone(zone) — the two validators, ICU-backed
  *   - DisplayPrefs, displayPrefsFor(storage, ghiiOrOwner)
+ *   - dayInZone(at, zone) — the calendar day of an instant on that clock
  *   - formatForPerson(prefs, iso, opts) — one date, written the way that person writes dates
  * @usage
  *   import { isValidRegion, isValidTimeZone, displayPrefsFor } from '../services/display-prefs.js';
  * @version-history
+ *   v1.1.0 — 2026-12-23 — dayInZone: the calendar day of an instant on a clock, for the books (security review portion 44).
  *   v1.0.0 — 2026-09-12 — Initial, with the profile's region and timezone fields.
  */
 import type { Storage } from '../storage/interface.js';
@@ -127,6 +129,13 @@ export async function displayPrefsFor(storage: Storage, who: string): Promise<Di
     logger.warn('displayPrefsFor: falling back to no preference', { who, error: String(err) });
     return none;
   }
+}
+
+/** The calendar day (yyyy-mm-dd) an instant falls on in a time zone. A date to store or compare, not to show. */
+export function dayInZone(at: Date, zone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
+  const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`;
 }
 
 /**

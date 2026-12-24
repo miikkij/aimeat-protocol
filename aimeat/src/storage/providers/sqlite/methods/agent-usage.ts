@@ -8,13 +8,14 @@
  * @structure agentUsageMethods
  * @usage Object.assign(SqliteStorage.prototype, agentUsageMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — sumUsageEvents (security review portion 43, F-43e65d13fa).
  *   v1.1.0 — 2026-12-05 — summarizeUsageRegions (privacy proof).
  *   v1.0.0 — 2026-10-05 — appendUsageEvent, incrementUsageDaily, queryUsageDaily, listUsageEvents,
  *     queryUsageDailyAllOwners moved here from capability-agents.ts so the file mirrors
  *     postgres-kysely/methods/agent-usage.ts (secaudit 2026-10, M8).
  */
 import type {
-  AgentUsageEvent, AgentUsageDailyRecord, UsageDailyFilter, UsageEventFilter, AdminUsageDailyFilter,
+  AgentUsageEvent, AgentUsageDailyRecord, UsageDailyFilter, UsageEventFilter, UsageEventGroup, AdminUsageDailyFilter,
   UsageRegionFilter, UsageRegionRow,
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
@@ -40,6 +41,10 @@ export const agentUsageMethods = {
 
   async listUsageEvents(this: SqliteStorage, filter: UsageEventFilter): Promise<AgentUsageEvent[]> {
     return agentUsageRepo.listUsageEvents(this.db, filter);
+  },
+
+  async sumUsageEvents(this: SqliteStorage, by: 'run' | 'capability', filter: UsageEventFilter): Promise<{ groups: UsageEventGroup[]; groupCount: number; calls: number }> {
+    return agentUsageRepo.sumUsageEvents(this.db, by, filter);
   },
 
   async queryUsageDailyAllOwners(this: SqliteStorage, filter: AdminUsageDailyFilter): Promise<AgentUsageDailyRecord[]> {

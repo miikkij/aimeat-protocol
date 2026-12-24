@@ -24,6 +24,7 @@
  *   2026-12-21 — extensionMaxInstalled defaults to 500 and maxExtensionsPerOwner to 100: package installs count against them now.
  *   2026-12-21 — appOriginSignInRefuse is on unless AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE is 'false'.
  *   2026-12-17 — usageWatchDefaults(): the usage watch and the address precision (config/usage-watch.ts).
+ *   2026-12-23 — federationPartnerTagNetworks from AIMEAT_FEDERATION_PARTNER_TAG_NETWORKS (security review portion 47).
  *   2026-12-15 — federationUnvouchedNetworkTier from AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER (federation phase 5.5).
  *   2026-12-10 — Thirteen AIMEAT_RL_* usage limits (config/usage-limits.ts): emailed invitations, email
  *     lookups, mail and message sends, invitation codes, contact handles, company routes, invitation
@@ -511,6 +512,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     jsonBodyLimitLargeMb: parseInt(process.env.AIMEAT_JSON_BODY_LIMIT_LARGE_MB ?? '15', 10),
     genesisUrl: process.env.AIMEAT_GENESIS_URL ?? null,
     federationUnvouchedNetworkTier: (['member', 'visiting', 'contact'] as const).find(t => t === process.env.AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER) ?? 'member',
+    federationPartnerTagNetworks: (process.env.AIMEAT_FEDERATION_PARTNER_TAG_NETWORKS ?? '').split(',').map(s => s.trim()).filter(Boolean),
     ...dataAccessDefaults(),
     ...contentClassDefaults(),
     ...updateCheckDefaults(),

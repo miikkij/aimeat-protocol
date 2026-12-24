@@ -47,6 +47,10 @@
  *     asked social:read keep reading (security review portion 32, F-6e6b042596).
  *   2026-12-22 -- clearErasedGroupMembersOnce, after the erased lock holders: an account erased before
  *     that day leaves the group threads that still name it (security review portion 32, F-6630317ae2).
+ *   2026-12-23 -- settleCommerceOfOlderErasuresOnce: the revenue splits and share bookings older account
+ *     erasures left under a freed name (commerce/commerce-erasure.ts; security review portion 43).
+ *   2026-12-23 -- rekeyIdentityHashesOnce, after the credential records: the plain hashes of identity codes
+ *     and credentials are stored keyed (services/account/identity-proof.ts; security review portion 44).
  *   2026-12-22 -- freezeInterfaceVersionsOnce: the interface versions that contracts name are kept where only
  *     the node writes (services/app/frozen-interfaces.ts; security review portion 36).
  *   2026-12-18 -- keepExtensionFilesWriteOnce: the apps published and the ecosystem apps approved before
@@ -192,6 +196,7 @@ import { keepTaskContentForAppGrantsOnce } from '../services/account/event-task-
 import { disableMalformedExtensionRefsOnce } from '../services/capabilities/extension-ref.js';import { classifySubdomainSiteOriginsOnce, addSubdomainIncidentEntriesOnce, keepOperatorOwnAddressesOnce } from '../services/subdomain/site-origin-keep.js';
 import { reindexShareSearchTextOnce } from '../services/share/search-reindex.js';
 import { reindexCredentialSearchTextOnce } from '../services/credential-search-reindex.js';
+import { rekeyIdentityHashesOnce } from '../services/account/identity-proof.js';
 import { reportAnonymousPrincipalRecordsOnce } from '../services/anonymous-principal-records.js';
 import { reportStrayAgentFacesOnce } from '../services/app/stray-agent-faces.js';
 import { assignAppIdsOnce } from '../services/app-space/id-migration.js';
@@ -204,6 +209,7 @@ import { moveAppPartiesToTablesOnce } from '../services/app-parties/move-to-tabl
 import { moveRunsToTable } from '../services/workflow/run-table-move.js';
 import { settleUnknownCapabilityVisibilityOnce } from '../services/capabilities/visibility-words.js';
 import { markPlatformFeeWritersOnce } from '../commerce/platform-fee-writers.js';
+import { settleCommerceOfOlderErasuresOnce } from '../commerce/commerce-erasure.js';
 import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant-grant-ask.js';
 import { givePlaceDefaultToEveryAgent } from '../services/place-agent-scopes.js';
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
@@ -376,6 +382,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // The same for the credential records, whose whole value was in the search text (services/credential-search-reindex.ts).
   await reindexCredentialSearchTextOnce(storage, config)
     .catch(err => logger.error('Failed to rebuild the search text of the credential records; the next boot tries again', { error: String(err) }));
+  // The hash of a person's identity code or credential was a plain sha256; a national identity code is
+  // guessed from one in seconds, so each is stored keyed now (services/account/identity-proof.ts).
+  await rekeyIdentityHashesOnce(storage, config)
+    .catch(err => logger.error('Failed to key the stored hashes of the identity checks; the next boot tries again', { error: String(err) }));
   // What the shared anonymous agent wrote outside its namespace before its token was refused there is
   // named on the Security page, one entry per record, nothing changed (services/anonymous-principal-records.ts).
   await reportAnonymousPrincipalRecordsOnce(storage, config)
@@ -444,6 +454,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // Security page (commerce/platform-fee-writers.ts). Nothing is deleted.
   await markPlatformFeeWritersOnce(storage, config)
     .catch(err => logger.error('Failed to look for the platform-fee records other writers wrote; the next boot tries again', { error: String(err) }));
+  // The revenue splits and share bookings that account erasures from before 2026-12-23 left under a freed
+  // name: settled on the node's list of erasures and the registration times (commerce/commerce-erasure.ts).
+  // Awaited, so no sale divides a later holder's revenue by an earlier holder's split.
+  await settleCommerceOfOlderErasuresOnce(storage, config)
+    .catch(err => logger.error('Failed to settle the revenue splits of older account erasures; the next boot tries again', { error: String(err) }));
   // The accountant grants from before grant times were kept, whose holder the estimate cannot place,
   // are asked of the client with one press; each works as before until answered
   // (services/finance/accountant-grant-ask.ts).

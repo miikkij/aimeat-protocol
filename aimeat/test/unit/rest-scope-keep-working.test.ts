@@ -21,6 +21,7 @@
  *   - The owner gets one line on the activity feed, the operator one incident on the Security page.
  * @usage cd aimeat && pnpm exec vitest run test/unit/rest-scope-keep-working.test.ts
  * @version-history
+ *   v1.1.5 — 2026-12-23 — INLINE_NOT_KEPT names the buying words of a hold (routes/commerce.ts), which refuse from 5.0.0.
  *   v1.1.4 — 2026-11-06 — The worker gets every listed word except one whose passedBy word it already
  *     holds: workflow:write is passedBy memory:write since PATCH /v1/schedules/:id admits either word
  *     (4f911dee3), and the worker holds memory:write. A new assertion says it gets no workflow:write.
@@ -120,6 +121,10 @@ const INLINE_NOT_KEPT: Record<string, string> = {
     // invoice out of the bookkeeping. Every other read of an invoice asks this word, and giving it wholesale would
     // open the bookkeeping to every agent that sends mail. The refusal names it, and the owner gives it.
     'finance:read': 'an invoice is read only with it everywhere else: the owner gives it per agent, never a keep step',
+    // routes/commerce.ts mayActAsBuyer: commerce:buy or contract:spend for the buyer's side of a hold. It
+    // refuses from HOLD_BUYING_WORD_REQUIRED_IN on, a later release than this step's, and commerce:sell
+    // alone passes until then.
+    '?...CHECKOUT_SCOPES': 'a hold is refused without a buying word from 5.0.0, after a deprecation of its own',
 };
 const INLINE_CONSTANTS: Record<string, string> = {
     READ_THROUGH_SCOPE: 'connections:read-through',

@@ -10,6 +10,7 @@
  *   something other than `)`. A Corp setup chat failed on a guide that named calls with no arguments.
  * @usage pnpm exec vitest run test/unit/library-pack-guides.test.ts
  * @version-history
+ *   2026-12-22 - aimeat-exchange's buyers() and endContract().
  *   2026-12-20 - aimeat-picture's calls and aimeat-markdown's wikiLinks.
  *   2026-12-20 - aimeat-datafile's calls.
  *   v1.3.0 - 2026-12-19 - Every library a builder is offered has an example, and a call is resolved
@@ -56,7 +57,7 @@ const MAIN_CALLS: Record<string, string[]> = {
   'aimeat-agents': ['get', 'createTask', 'getTask', 'tasks', 'events', 'watch', 'deliverable', 'memory', 'pendingPrompts', 'answerPrompt', 'run', 'cancelTask', 'cancelRun', 'confirm', 'once'],
   'aimeat-capabilities': ['list', 'search', 'get', 'invoke', 'create', 'update', 'delete', 'test', 'vouch', 'unvouch'],
   'aimeat-commerce': ['fmtMoney', 'fmtPacing', 'parseAmount', 'getOffer', 'priceOf', 'pacingOf', 'buyPacingPack', 'openCheckout', 'getCheckout', 'updateCheckout', 'cancelCheckout', 'completeCheckout', 'payByCard', 'subscribe', 'cancelSubscription', 'buyOffer', 'invokeAppTool', 'products', 'buyProduct', 'purchase', 'usePurchase', 'isPaid', 'saleCheck'],
-  'aimeat-exchange': ['list', 'search', 'get', 'odps', 'publish', 'update', 'delist', 'stats', 'consumers', 'grant', 'revokeGrant', 'accept', 'off', 'propose', 'acceptProposal', 'startWork', 'deliverWork', 'declareSplit', 'release', 'approve', 'payout', 'postNeed', 'closeNeed', 'bid', 'acceptBid', 'fmtUnit'],
+  'aimeat-exchange': ['list', 'search', 'get', 'odps', 'publish', 'update', 'delist', 'stats', 'consumers', 'buyers', 'endContract', 'grant', 'revokeGrant', 'accept', 'off', 'propose', 'acceptProposal', 'startWork', 'deliverWork', 'declareSplit', 'release', 'approve', 'payout', 'postNeed', 'closeNeed', 'bid', 'acceptBid', 'fmtUnit'],
   'aimeat-assets': ['manifest', 'library', 'upload', 'publicAddress', 'absolute', 'packAtlas', 'preview'],
   'aimeat-audio': ['play', 'stop', 'loadSamples', 'synth', 'bus', 'timeAt', 'record', 'connectRealtime'],
   'aimeat-voice': ['createSession', 'configure', 'sendText', 'sendAudio'],

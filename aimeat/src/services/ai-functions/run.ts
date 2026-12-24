@@ -29,6 +29,7 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   2026-12-23 — The runner of an extension body comes from body-extension-hook.ts, registered at boot: the import closed a cycle.
  *   v3.4.0 — 2026-12-22 — Security review portion 33: outside the owner's side a pinned version runs on the
  *     current version's terms (version-terms.ts); a closed function's failure keeps its inside
  *     (run-error.ts closedError); the function's own cost and time limits hold its own model calls; the
@@ -66,6 +67,7 @@ import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { functionRef, LIMITS, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './cache.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
+import { extensionBodyRunner } from './body-extension-hook.js';
 import { ownerRunsBody } from './contract.js';
 import { inputFieldNames } from './log-input.js';
 import { versionForOutsider } from './version-terms.js';
@@ -570,8 +572,7 @@ export async function runAiFunction(
       entry.runId = w.runId;
       out = { output: checkedOutput(def, ref, w.output), model: 'workflow', modelCalls: 0, costUsd: 0, tokens: 0, runId: w.runId };
     } else {
-      const { runExtensionBody } = await import('./body-extension.js');
-      const x = await runExtensionBody(deps, who, ref, def.body, inputObj, inner);
+      const x = await extensionBodyRunner()(deps, who, ref, def.body, inputObj, inner);
       out = { output: checkedOutput(def, ref, x.output), model: 'extension', modelCalls: 0, costUsd: 0, tokens: 0 };
     }
     inBody = false;

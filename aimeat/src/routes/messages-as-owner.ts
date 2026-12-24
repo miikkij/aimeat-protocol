@@ -12,6 +12,7 @@
  * @structure registerSendAsOwnerRoute(router, config, storage, peers)
  * @usage registerSendAsOwnerRoute(router, config, storage, peers);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — delivery_note says when a support message waits for its support server.
  *   v1.1.0 — 2026-12-12 — The answer carries `url`, the address that opens the conversation at the sent
  *     message on the owner's Messages page (services/message/address.ts, TARGET-098).
  *   v1.0.0 — 2026-10-17 — Initial (wish-agentin-omistajan-nimiss-l-hett-m-viesti-n-ytt-mik-agentti-s).
@@ -61,6 +62,7 @@ export function registerSendAsOwnerRoute(router: Router, config: AimeatConfig, s
       status: result.status,
       ...(result.delivered !== undefined ? { delivered_to: result.delivered } : {}),
       ...(result.awaitingApproval ? { awaiting_approval: true } : {}),
+      ...(result.waitNote ? { delivery_note: result.waitNote } : {}),
       ...(result.aiProvenanceId ? { ai_provenance_id: result.aiProvenanceId } : {}),
     }, [
       { description: 'View conversation', method: 'GET', url: `/v1/messages/conversations/${result.conversationId}` },

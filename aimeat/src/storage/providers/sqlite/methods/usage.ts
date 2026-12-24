@@ -10,6 +10,7 @@
  *   thirteen-month visit fold across all three
  * @usage Object.assign(SqliteStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — listFederationMoneyCalls (security review portion 47).
  *   2026-12-23 — advanceUsageRollup's `expected` and archiveUsageRows' `countedOnly` (security review
  *     portion 49, F-7a422a1862).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents (the account export's usage pages).
@@ -31,6 +32,7 @@ import type {
   UsageVisitFoldResult,
   UsageFoldCursor,
   OwnerUsagePage,
+  FederationMoneyPage,
 } from '../../../interface.js';
 import * as usageRepo from '../repos/usage.js';
 
@@ -61,6 +63,10 @@ export const usageMethods = {
 
   async listOwnerUsageEvents(this: SqliteStorage, q: OwnerUsagePage): Promise<AgentUsageEvent[]> {
     return usageRepo.listOwnerUsageEvents(this.db, q);
+  },
+
+  async listFederationMoneyCalls(this: SqliteStorage, q: FederationMoneyPage): Promise<UsageCallRecord[]> {
+    return usageRepo.listFederationMoneyCalls(this.db, q);
   },
 
   async archiveUsageRows(

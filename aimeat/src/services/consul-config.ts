@@ -188,8 +188,8 @@ export function createConsulConfigService(config: AimeatConfig): ConsulConfigSer
  * belongs here: the watch runs on its own, so a rule enforced in the import only would not hold for it.
  *
  * `running: true` (the watch and the import, on a node that is already up): a value is taken by the
- * rule the Config page writes by (acceptsWrite), stated limits included. A row the code reads
- * once at start (`applies: 'restart'`) is not written to the running config, because the code that
+ * rule the Config page writes by (acceptsWrite), stated limits included; a refused value leaves the
+ * running one as it is. A row the code reads once at start (`applies: 'restart'`) is not written to the running config, because the code that
  * uses it would not see it and the Config tab would show a value the node does not run with. It is
  * returned in `atRestart` for the caller to store and mark as waiting for the restart. At startup
  * nothing has read the settings yet, so every row is written, a stated limit not asked, as with a value
@@ -214,7 +214,8 @@ export function applyConsulValues(
     if (!field) { skipped.push(dotPath); continue; }
     try {
       const value = parseConfigValue(field, rawValue);
-      if (!(opts.running ? acceptsWrite(field, value) : field.validate(value))) { skipped.push(dotPath); continue; }
+      const taken = opts.running ? acceptsWrite(field, value) : field.validate(value);
+      if (!taken) { skipped.push(dotPath); continue; }
       const change = settingChange(field, readConfigField(config, field), value);
       if (opts.running && field.applies === 'restart') { atRestart.push(dotPath); changes.push(change); continue; }
       writeConfigField(config, field, value);

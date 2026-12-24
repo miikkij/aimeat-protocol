@@ -133,7 +133,7 @@ async function reserveAttempt(
       return { count: base + 1, lockedUntil: lock };
     }, { tag: ns });
   } catch (err) {
-    // updateRecord gave up after CAS_ATTEMPTS conflicts: other attempts are being counted right now.
+    // updateRecord gave up after all its tries: other attempts are being counted right now.
     // The answer is a refusal, so the attempt that could not be counted is not compared either.
     logger.warn('password-check: an attempt could not be counted and was refused', { ns, ghii, error: String(err) });
     return { locked: new Date(Date.now() + 1000).toISOString() };

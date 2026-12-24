@@ -23,6 +23,8 @@
  * @structure ExportMeta · ExportFile · BuiltExport · csvCell · csvOf · summaryLines · buildExportFiles · sha256Hex
  * @usage const built = await buildExportFiles(rows, meta, createT(meta.lang));
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The CSV cell rule moved to utils/csv-cell.ts, which every export uses. No
+ *     behaviour change.
  *   v1.2.0 — 2026-12-23 — ExportMeta.answersFrom: the summary says from which time the workflow answers are complete.
  *   v1.1.0 — 2026-12-05 — ExportMeta.narrowedTo: the summary names the one organism a whole-node export was narrowed to.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
@@ -31,6 +33,7 @@ import { createHash } from 'node:crypto';
 import type { TFunction } from '../../i18n.js';
 import { COLUMNS, SOURCES, type ApprovalRow, type ApprovalSource } from './rows.js';
 import { renderSummaryPdf, type SummaryLine } from './summary-pdf.js';
+import { csvCell as sharedCell } from '../../utils/csv-cell.js';
 
 export const sha256Hex = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex');
 
@@ -64,11 +67,8 @@ export interface BuiltExport {
   bySource: Record<string, number>;
 }
 
-/** One CSV cell: quoted when it must be, and never read as a formula by a spreadsheet program. */
-export function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-}
+/** One CSV cell by the node's one rule (utils/csv-cell.ts). This export has no number columns, so a signed number is text. */
+export const csvCell = (value: string): string => sharedCell(value, { signedNumbers: false });
 
 /** The byte order mark a spreadsheet program reads as "this file is UTF-8". */
 const BOM = String.fromCharCode(0xFEFF);

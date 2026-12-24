@@ -9,6 +9,8 @@
  *     portion 37, C10; Jouni, 2026-12-22).
  *   2026-12-22 — aimeat_dm_delete_as_owner and aimeat_dm_thread: what a delete takes with it, and
  *     agent_stopped (security review portion 32).
+ *   2026-12-23 — aimeat_agent_telemetry_report's `data` names the fields the usage ledger reads and says
+ *     that a reported call is apart from the node's bill.
  *   2026-12-21 — aimeat_agent_propose takes `crew_file` (an agent that runs a crew file on its
  *     computer; crewfive recommendation 08).
  *   2026-12-20 — aimeat_agent_propose's description: the person's crew runtime checks the definition
@@ -331,7 +333,7 @@ export const agentMessagingTools = [
         surfaces: ['agent', 'service'],
         input: {
             type: { type: 'string', required: true, enum: ['llm_call', 'tool_call', 'agent_report'], description: 'Telemetry event type.', zod: z.enum(['llm_call', 'tool_call', 'agent_report']).default('agent_report') },
-            data: { type: 'object', description: 'Telemetry data such as tokens, duration, or tool name.' },
+            data: { type: 'object', description: 'Telemetry data such as tokens, duration, or tool name. An llm_call with a model (and provider, prompt_tokens, completion_tokens, cost_usd, run_id) also counts in the owner\'s usage, as a call on the owner\'s own key and apart from the node\'s bill.' },
             session_id: { type: 'string', description: 'Optional runtime session identifier.' },
             task_id: { type: 'string', description: 'Optional related AIMEAT task id.' },
         },

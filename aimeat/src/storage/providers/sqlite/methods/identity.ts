@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — countOpenOwnersByManager: the open accounts per manager, one grouped query (security review portion 46).
  *   2026-12-23 — startAgentStoppedBy (security review portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy, and createAgent every column
@@ -162,6 +163,14 @@ export const identityMethods = {
       ? this.db.prepare('SELECT * FROM owners WHERE managedBy = ? AND name > ? ORDER BY name LIMIT ?').all(connectionId, page.after, limit)
       : this.db.prepare('SELECT * FROM owners WHERE managedBy = ? ORDER BY name LIMIT ?').all(connectionId, limit)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeOwner(r));
+  },
+
+  async countOpenOwnersByManager(this: SqliteStorage, prefix: string): Promise<Array<{ managedBy: string; open: number }>> {
+    return this.db.prepare(
+      `SELECT managedBy, COUNT(*) AS open FROM owners
+       WHERE managedBy IS NOT NULL AND substr(managedBy, 1, length(?)) = ? AND disabledAt IS NULL
+       GROUP BY managedBy ORDER BY managedBy`,
+    ).all(prefix, prefix) as Array<{ managedBy: string; open: number }>;
   },
 
   async listDisabledOwnerNames(this: SqliteStorage, opts: { limit: number }): Promise<string[]> {

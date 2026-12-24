@@ -9,6 +9,8 @@
  * @structure systemPromptMethods, replicationQueueMethods
  * @usage Object.assign(SqliteStorage.prototype, systemPromptMethods, replicationQueueMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — dequeueReplication also hands out a failed row that is due again, on both providers
+ *     (security review portion 48).
  *   2026-10-16 — replicationQueueSize counts only pending rows, on both providers; the prune still removes sent
  *     rows (decision 2026-10-16, test/unit/replication-queue-parity.test.ts).
  *   v1.0.0 — 2026-10-05 — enqueueReplication, dequeueReplication, markReplicationSent, markReplicationFailed,
@@ -22,6 +24,7 @@ import type {
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { randomUUID } from 'node:crypto';
+import { REPLICATION_MAX_ATTEMPTS, REPLICATION_RETRY_AFTER_MS } from '../../../repositories/replication-queue.repository.js';
 
 export const systemPromptMethods = {
   // ── System Prompts ────────────────────────────────────────────────
@@ -152,10 +155,12 @@ export const replicationQueueMethods = {
   },
 
   async dequeueReplication(this: SqliteStorage, peerId: string, limit: number): Promise<ReplicationQueueEntry[]> {
-    // Fetch all pending entries ordered by creation time
+    // The pending entries by creation time, then the failed ones that are due again.
     const rows = this.db.prepare(
-      `SELECT * FROM replication_queue WHERE status = 'pending' ORDER BY createdAt ASC`
-    ).all() as Record<string, unknown>[];
+      `SELECT * FROM replication_queue
+       WHERE status = 'pending' OR (status = 'failed' AND attempts < ? AND lastAttemptAt < ?)
+       ORDER BY (status = 'failed') ASC, createdAt ASC`
+    ).all(REPLICATION_MAX_ATTEMPTS, new Date(Date.now() - REPLICATION_RETRY_AFTER_MS).toISOString()) as Record<string, unknown>[];
     const results: ReplicationQueueEntry[] = [];
     for (const row of rows) {
       const peers = JSON.parse(row.targetPeers as string) as string[];

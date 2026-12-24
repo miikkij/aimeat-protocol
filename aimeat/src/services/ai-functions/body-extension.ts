@@ -15,12 +15,11 @@
  *   function's declared calls and locks.
  * @structure runExtensionBody
  * @version-history
+ *   2026-12-23 — Registered at boot (body-extension-hook.ts) instead of imported by run.ts: that import closed a cycle.
  *   v1.1.1 — 2026-12-22 — A dry run does not run the action: NO_DRY_RUN (security review portion 33, F-b59585aabe).
  *   v1.1.0 — 2026-12-12 — `who.narrow`: in the owner's name, an agent-kind caller with only the words the owner gave (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
-import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { invokeExtensionAction } from '../extension/invoke.js';
 import { enforcePaywall } from '../extension-access/paywall.js';
@@ -29,19 +28,10 @@ import { principalActor } from '../publish-actors.js';
 import { principalKindOf } from '../caller-facts.js';
 import { agentSessionCaller } from '../caller-context.js';
 import { FunctionRunError } from './run-error.js';
-import type { RunChain } from './chain.js';
-import type { AiFunctionDefinition } from './definition.js';
+import type { ExtensionBodyRunner } from './body-extension-hook.js';
 
-type ExtensionBody = Extract<AiFunctionDefinition['body'], { kind: 'extension' }>;
-
-export async function runExtensionBody(
-  deps: { storage: Storage; config: AimeatConfig },
-  who: { principal: string; ownerGhii: string; narrow?: string[] },
-  ref: string,
-  body: ExtensionBody,
-  input: Record<string, unknown>,
-  chain: RunChain,
-): Promise<{ output: Record<string, unknown> }> {
+/** Registered at boot (server-bootstrap/ai-functions.ts); run.ts reads it from body-extension-hook.ts. */
+export const runExtensionBody: ExtensionBodyRunner = async (deps, who, ref, body, input, chain) => {
   const { storage, config } = deps;
   // An action has no sandbox run, and nothing in its declaration says that it changes nothing.
   if (chain.dryRun) {
@@ -82,4 +72,4 @@ export async function runExtensionBody(
     throw new FunctionRunError('OUTPUT_SHAPE', 502, `The extension action ${body.extension}/${body.action} of ${ref} returned no JSON object.`);
   }
   return { output: result as Record<string, unknown> };
-}
+};

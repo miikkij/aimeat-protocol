@@ -14,6 +14,10 @@
  * @version-history
  *   2026-12-22 — aimeat_dm_thread: a stopped agent's thread ends at its stop and says `agent_stopped`, as
  *     aimeat_dm_inbox does (security review portion 32).
+ *   2026-12-23 — aimeat_dm_send and aimeat_dm_send_as_owner say that a support message waits while the
+ *     support server is away (services/message/alias.ts supportWaitNote).
+ *   2026-12-23 — aimeat_dm_inbox and both thread tools name the server a message came `through` when it is
+ *     not the sender's own (security review portion 46, F-65537a91f3).
  *   2026-12-16 — aimeat_dm_inbox and aimeat_dm_thread read the content risk marks through
  *     services/agent/dm-risk.ts (readAgentDmInboxForReader, dmRiskFor), the read their REST twins make
  *     (security review portion 21, remark 4). Same answers.
@@ -121,6 +125,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 // ownerGhiiOf: the GHII whose mailbox holds an agent's DMs (a message to `agent#alice@node` lands under `alice@node`).
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
+import { throughServer } from '../utils/messaging.js';
 import { fileRefFor } from '../services/file-refs.js';
 import type { DirectMessageAttachment, DirectMessageRecord } from '../storage/interface.js';
 import type { ContentRisk } from '../services/content/risk-types.js';
@@ -166,6 +171,12 @@ function attachmentView(a: DirectMessageAttachment, mailboxOwnerGhii: string): R
     };
 }
 
+/** `through`: the server that brought the message when it is not the sender's own, so `from` is that server's word. */
+function throughField(m: DirectMessageRecord): { through?: string } {
+    const through = throughServer(m);
+    return through ? { through } : {};
+}
+
 /**
  * One message of a thread as aimeat_dm_thread and aimeat_dm_thread_as_owner show it, with its content
  * risk marks; a held message's words are left out. The owner's read adds `read_at`.
@@ -181,6 +192,7 @@ function threadRow(
         from: m.senderGhii,
         // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
         ...(m.sentByAgent ? { sent_by_agent: m.sentByAgent, sent_by_agent_name: m.sentByAgentName ?? null } : {}),
+        ...throughField(m),
         to: m.recipientGhii,
         subject: m.subject ?? null,
         body: m.body,
@@ -293,6 +305,7 @@ export function registerDmMessageTools(
             // Support here is answered on another node: an ordinary signed 1:1 to that node's support
             // address, which it resolves into its own support thread. You wrote `support@operators`.
             let redirectedTo: string | undefined;
+            const waitNote = group.kind === 'redirect' ? group.waitNote : undefined;
             if (group.kind === 'redirect') {
                 recipientGhii = group.to;
                 conversation_id = group.conversationId;
@@ -363,6 +376,7 @@ export function registerDmMessageTools(
                             addressed_to: redirectedTo,
                             note: 'Support on this node is answered by the people who run it, on another node. Pass conversation_id back to continue the same thread.',
                             reply_with: 'aimeat_dm_send with conversation_id set to the value above',
+                            ...(waitNote ? { delivery_note: waitNote } : {}),
                         } : {}),
                         ...(await writeProvenanceEcho(storage, config, aiProvenanceId)),
                     }),
@@ -502,6 +516,7 @@ export function registerDmMessageTools(
                             awaiting_approval: true,
                             delivery_note: 'This is the owner\'s first message to them, so it is in their contact requests rather than their inbox. They accept once, and this message and everything after it arrive normally.',
                         } : {}),
+                        ...(result.waitNote ? { delivery_note: result.waitNote } : {}),
                         ...(await writeProvenanceEcho(storage, config, result.aiProvenanceId)),
                     }),
                 }],
@@ -721,6 +736,7 @@ export function registerDmMessageTools(
                             from: m.senderGhii,
                             // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
                             ...(m.sentByAgent ? { sent_by_agent: m.sentByAgent, sent_by_agent_name: m.sentByAgentName ?? null } : {}),
+                            ...throughField(m),
                             body: m.body,
                             attachments: m.attachments?.map(a => attachmentView(a, mailboxOwnerGhii)) ?? [],
                             interactive: m.interactive ?? null,

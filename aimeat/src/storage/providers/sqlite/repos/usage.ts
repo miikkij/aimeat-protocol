@@ -18,6 +18,8 @@
  *   - getUsageCursor / setUsageCursor / advanceUsageRollup
  *   - queryUsageRollup / clearUsageRollupRange
  * @version-history
+ *   2026-12-23 — listFederationMoneyCalls: the calls between two servers metered in money, hot or archived, by (ts, id)
+ *     pages, for the settlement's money statement (security review portion 47, F-996a1caa48).
  *   2026-12-23 — advanceUsageRollup compares the cursor with the one the rows were read from;
  *     archiveUsageRows can leave the rows no fold has counted (security review portion 49, F-7a422a1862).
  *   2026-12-16 — listUsageCalls and countUsageCalls take UsageCallFilter.mcpServerId (meta.serverId, or no
@@ -48,6 +50,7 @@ import type {
   UsageVisitFoldResult,
   UsageFoldCursor,
   OwnerUsagePage,
+  FederationMoneyPage,
   UsageSurface,
   UsageActorKind,
   UsageOutcome,
@@ -280,6 +283,21 @@ export function listOwnerUsageCalls(db: Database.Database, q: OwnerUsagePage): U
 
 export function listOwnerUsageEvents(db: Database.Database, q: OwnerUsagePage): AgentUsageEvent[] {
   return ownerUsageRows(db, 'events', q).map(toEvent);
+}
+
+/** The calls with other servers metered in money (UsageRepository.listFederationMoneyCalls). */
+export function listFederationMoneyCalls(db: Database.Database, q: FederationMoneyPage): UsageCallRecord[] {
+  const table = OWNER_USAGE_TABLES.calls[q.archive ? 'archive' : 'hot'];
+  const limit = Math.min(Math.max(q.limit, 1), 2000);
+  const end = q.node ? `@${q.node}` : '';
+  const after = q.after ? ' AND (ts > ? OR (ts = ? AND id > ?))' : '';
+  // substr rather than LIKE, so a '_' or '%' in a node id is not a wildcard.
+  const args: unknown[] = [q.from, q.to, ...(end ? [-end.length, end] : []), ...(q.after ? [q.after.ts, q.after.ts, q.after.id] : []), limit];
+  const rows = db.prepare(
+    `SELECT * FROM ${table} WHERE ts >= ? AND ts < ? AND surface = 'federation' AND unit = 'money' AND chargedUnits > 0`
+    + `${end ? ' AND substr(coordinate, ?) = ?' : ''}${after} ORDER BY ts ASC, id ASC LIMIT ?`,
+  ).all(...args) as Row[];
+  return rows.map(toCall);
 }
 
 // ── Layer 2 ──

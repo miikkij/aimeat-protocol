@@ -10,6 +10,8 @@
  *   - WorkRepository: interface with createWork/getWork/updateWork plus provider/requester/all listings
  *
  * @version-history
+ *   2026-12-23 — listUnsettledWorkNodes: the servers a round of settlements proposes to, without a cap of rows
+ *     (security review portion 47). appendWorkStep brings no name or words of an erased party back.
  *   v1.4.0 — 2026-12-15 — reopenWorkSettlement: a refund after the settlement goes into the next one as a correction.
  *   v1.3.0 — 2026-12-15 — listUnsettledFederatedWork and markWorkSettled: the daily settlement of work between two servers (federation phase 5.4).
  *   v1.2.0 — 2026-12-15 — appendWorkStep: one signed step of work between two servers added to the row in one
@@ -34,7 +36,8 @@ export interface WorkRepository {
   /**
    * Add one signed step to the `federation.steps` of a work item between two servers, in one write, so
    * two steps stored at the same moment both stay. `route`, when given, sets how the steps travel in
-   * the same write. False when the item has no `federation`.
+   * the same write. False when the item has no `federation`, and when this server's party of the item was
+   * erased and the step would bring that person's name or words back (erased-party.ts erasedPartyTraceIn).
    */
   appendWorkStep(trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network' | 'agreement'>): Promise<boolean>;
   /**
@@ -42,6 +45,8 @@ export interface WorkRepository {
    * `peerNode` when given (federation phase 5.4). At most 5000 rows, oldest first.
    */
   listUnsettledFederatedWork(statuses: readonly string[], peerNode?: string, limit?: number): Promise<WorkRecord[]>;
+  /** Each other server with work in one of `statuses` that no daily settlement took in yet, once. */
+  listUnsettledWorkNodes(statuses: readonly string[]): Promise<string[]>;
   /** Mark work with another server as taken in by settlement `settlementId`, once: false when it was already. */
   markWorkSettled(trackingCode: string, settlementId: string): Promise<boolean>;
   /**

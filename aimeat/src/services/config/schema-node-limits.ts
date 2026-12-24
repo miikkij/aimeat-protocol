@@ -9,6 +9,8 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-23 — federation.catalogue_max_per_peer, federation.replicas_max_per_peer,
+ *     federation.replicates_per_minute and federation.broadcasts_per_hour (security review portion 48).
  *   2026-12-23 — schedules.max_input_kb (security review portion 40, F-5ec6a6c37e).
  *   2026-12-20 — apps.version_keep (50) and apps.version_max_age_days (0): how long an app's published
  *     versions are kept (services/app/version-retention.ts).
@@ -76,6 +78,18 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
     range: '0-3650' },
   { key: 'federationResolveMaxPeers', dotPath: 'federation.resolve_max_peers', envVar: 'AIMEAT_FEDERATION_RESOLVE_MAX_PEERS', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most peers one identity lookup asks when the identity names no server this node knows. An identity that names a peer you know asks only that peer, or none. 0 = no limit',
+    range: '0-100000' },
+  { key: 'federationCatalogueMaxPerPeer', dotPath: 'federation.catalogue_max_per_peer', envVar: 'AIMEAT_FEDERATION_CATALOGUE_MAX_PER_PEER', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'The most catalogue entries (actions and services) this node keeps of one linked server. Past it a new entry is left out and the answer to that server says so; entries that are here are still updated. 0 = no limit',
+    range: '0-1000000' },
+  { key: 'federationReplicasMaxPerPeer', dotPath: 'federation.replicas_max_per_peer', envVar: 'AIMEAT_FEDERATION_REPLICAS_MAX_PER_PEER', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'The most copies of memory records this node keeps of one linked server. Past it a new copy is refused and that server tries again later; copies that are here are still updated and removed. 0 = no limit',
+    range: '0-10000000' },
+  { key: 'federationReplicatesPerMinute', dotPath: 'federation.replicates_per_minute', envVar: 'AIMEAT_FEDERATION_REPLICATES_PER_MINUTE', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'Copies of memory records one linked server may send in a minute. Past it the server is told when to try again. 0 = no limit',
+    range: '0-1000000' },
+  { key: 'federationBroadcastsPerHour', dotPath: 'federation.broadcasts_per_hour', envVar: 'AIMEAT_FEDERATION_BROADCASTS_PER_HOUR', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'Broadcasts one linked server may send in an hour; each one goes to every person here. Past it the server is told when to try again. 0 = no limit',
     range: '0-100000' },
   { key: 'realtimeEchatMaxRooms', dotPath: 'realtime.echat_max_rooms', envVar: 'AIMEAT_REALTIME_ECHAT_MAX_ROOMS', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most encrypted chat (echat) rooms open together, signed in or anonymous, inside realtime.max_rooms, so chat rooms cannot take every room your apps use. 0 = no separate limit',

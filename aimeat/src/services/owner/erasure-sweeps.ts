@@ -3,14 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The deletes an account erasure runs once more after its transaction has committed: the
- *   counters, the shared matters, the memory, the mandate book, the workflow runs, the places in group
- *   threads, the invitations it sent and the home log. A write that was in
+ *   counters, the shared matters, the memory, the publications and follows, the mandate book, the workflow
+ *   runs, the places in group threads, the invitations it sent and the home log. A write that was in
  *   flight beside the storage cascade can land after it and before the commit, and would then stay under
  *   a GHII the next holder of the name receives. Moved out of services/owner/erasure.ts, which calls it
  *   right after the commit, when that file passed the 800-line limit (code-files.md); the move changed
  *   nothing. The history of the sweeps before the move is in that file.
  * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome, config?)
- * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog }, config);
+ * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
  *   2026-12-24 — The contacts, the send log and the AI provenance written beside the cascade (security
  *     review portion 51, change-prover).
@@ -28,6 +28,9 @@
  *   2026-12-23 — The invitations the account sent, and the full days of its signal streams this process
  *     remembers (security review portion 37, change-prover).
  *   2026-12-22 — The places in group threads and the acceptances of the account (security review portion 32).
+ *   2026-12-23 — The publications and follows too: a partner's feedback or notice address, or the person's own
+ *     request, may be written beside the cascade (change-prover run on security review portion 47). The
+ *     messages about them are released here, after the commit (run 2).
  *   2026-12-22 — Moved from erasure.ts.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -37,6 +40,8 @@ import { logger } from '../../utils/logger.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
+import { keepErasureNotices, releaseErasureNotices } from '../federation/publications/erased.js';
+import { erasePublicationsOf } from '../federation/publications/store.js';
 import { forgetEarlierHomeLog } from '../identity/person-store.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
@@ -54,6 +59,8 @@ export interface ErasedAccount {
   name: string;
   ghii: string;
   agents: ReadonlyArray<{ gaii: string }>;
+  /** The messages about the account's publications that wait for the commit (federation/publications/erased.ts). */
+  heldNotices: string[];
   /** The erasure's pseudonym; without it the sweep of the incidents, which rewrites and does not delete, does not run. */
   pseudonym?: string;
 }
@@ -69,7 +76,7 @@ export interface SweepOutcome {
  * name. Without `config` the sweep of the signing requests, which removes stored files, does not run.
  */
 export async function sweepAfterCommit(storage: Storage, account: ErasedAccount, outcome: SweepOutcome, config?: AimeatConfig): Promise<void> {
-  const { nodeId, name, ghii, agents } = account;
+  const { nodeId, name, ghii, agents, heldNotices } = account;
   const { failed, deletionLog } = outcome;
   // Each sweep below deletes only the rows last written up to a line it reads just before it runs, so a
   // person who registers the freed name meanwhile keeps what they write. While someone holds the name,
@@ -131,6 +138,25 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
       .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
     if (n) deletionLog.push(`memory_after_commit:${n}`);
   }
+  // The publications and the follows the same way: they are kept under the node's own namespace, by the
+  // account name. Until the commit a partner's request still finds the publication there, and the person's
+  // own request finds the account; one that writes after the commit finds neither and removes its own
+  // record (federation/publications/store.ts changeRecordOf, erasedMeanwhile).
+  const publicationsLine = await sweepLine();
+  if (!publicationsLine) failed.push('publications_after_commit');
+  else {
+    try {
+      await keepErasureNotices(storage, name, { held: heldNotices, madeUpTo: publicationsLine });
+      const n = await erasePublicationsOf(storage, name, publicationsLine);
+      if (n) deletionLog.push(`publications_after_commit:${n}`);
+    } catch (err) {
+      failed.push('publications_after_commit');
+      logger.warn('owner-erasure: the publications were not swept after the commit', { name, error: String(err) });
+    }
+  }
+  // The erasure stands and its follows are gone, so the outbox job may tell the other servers.
+  await releaseErasureNotices(storage, heldNotices)
+    .catch(err => logger.warn('owner-erasure: the messages about the publications wait longer than they need to', { name, error: String(err) }));
   // The mandate book too: another account's agent that showed a mandate to this account during the
   // erasure wrote it there (mandate/present.ts receive), and it is keyed by the GHII the name gives.
   const bookLine = await sweepLine();

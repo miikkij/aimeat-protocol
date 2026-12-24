@@ -10,6 +10,7 @@
  * @version-history
  *   v1.1.0 — 2026-12-22 — A broadcast from a peer reads the same limits; the body must be text, and an
  *     interactive payload has a ceiling. Either could carry the size the body limit refuses.
+ *   2026-12-23 — perPartnerNetworkPerMinute, and a count takes its own limit (security review portion 47).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 5.0, M1).
  */
 import { rateBuckets, type RateTake } from '../rate-buckets.js';
@@ -23,6 +24,8 @@ export const INBOUND_MESSAGE_LIMITS = {
     interactiveChars: 1_100_000,
     /** Messages one sending node may deliver in a minute. */
     perNodePerMinute: 600,
+    /** Envelopes one partner network may pass through this hub in a minute, all its members together. */
+    perPartnerNetworkPerMinute: 3000,
 } as const;
 
 /** What a size check refuses with, or null when the message fits. */
@@ -39,6 +42,6 @@ export function inboundMessageTooLarge(message: { body?: unknown; subject?: unkn
 const perNode = rateBuckets(60_000);
 
 /** Counts one message from `sourceNode` and answers whether it fits in this minute. */
-export function takeInboundMessage(sourceNode: string): RateTake {
-    return perNode(`inbound-message:${sourceNode}`, INBOUND_MESSAGE_LIMITS.perNodePerMinute);
+export function takeInboundMessage(sourceNode: string, perMinute: number = INBOUND_MESSAGE_LIMITS.perNodePerMinute): RateTake {
+    return perNode(`inbound-message:${sourceNode}`, perMinute);
 }

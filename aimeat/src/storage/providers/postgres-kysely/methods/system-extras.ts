@@ -5,6 +5,8 @@
  * @description System prompts (SystemPrompt + SystemPromptVersion) and the federation replication queue
  *   (ReplicationQueue) for the Postgres+Kysely backend. Translated to match the Prisma provider.
  * @version-history
+ *   2026-12-23 — dequeueReplication also hands out a failed row that is due again, on both providers
+ *     (security review portion 48).
  *   2026-10-16 — The replication queue's two times are written, compared and read as UTC in SQL (UTC_NOW,
  *     asUtc, readQueue). The column is a timestamp without zone: the default wrote UTC wall time, the
  *     driver read it as the Node process's local time and wrote a Date as local wall time, so on a
@@ -24,6 +26,7 @@ import type { Selectable } from 'kysely';
 import type { ReplicationQueueEntry, SystemPromptRecord, SystemPromptVersionRecord } from '../../../interface.js';
 import type { ReplicationQueue, SystemPrompt, SystemPromptVersion } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
+import { REPLICATION_MAX_ATTEMPTS, REPLICATION_RETRY_AFTER_MS } from '../../../repositories/replication-queue.repository.js';
 import { jsonb } from '../helpers.js';
 import { logger } from '../../../../utils/logger.js';
 
@@ -137,8 +140,15 @@ export const replicationQueueMethods = {
     return row.id;
   },
   async dequeueReplication(this: PostgresKyselyStorage, peerId: string, limit: number): Promise<ReplicationQueueEntry[]> {
-    const rows = await readQueue(this.db).where('status', '=', 'pending')
-      .where(sql<boolean>`${peerId} = ANY("targetPeers")`).orderBy('createdAt', 'asc').limit(limit).execute();
+    // The pending rows by creation time, then the failed ones that are due again, as on SQLite.
+    const rows = await readQueue(this.db)
+      .where(eb => eb.or([
+        eb('status', '=', 'pending'),
+        eb.and([eb('status', '=', 'failed'), eb('attempts', '<', REPLICATION_MAX_ATTEMPTS),
+          eb('lastAttemptAt', '<', asUtc(new Date(Date.now() - REPLICATION_RETRY_AFTER_MS)))]),
+      ]))
+      .where(sql<boolean>`${peerId} = ANY("targetPeers")`)
+      .orderBy(sql`("status" = 'failed')`, 'asc').orderBy('createdAt', 'asc').limit(limit).execute();
     return rows.map(toQueue);
   },
   async markReplicationSent(this: PostgresKyselyStorage, ids: string[]): Promise<void> {

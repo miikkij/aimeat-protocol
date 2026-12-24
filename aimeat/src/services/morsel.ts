@@ -21,6 +21,10 @@
  *   - mintMorsels: operator mint against the daily cap, for every door that mints
  *
  * @version-history
+ *   2026-12-23 — takeBackFromProvider credits nobody here for work another server asked for, and throws
+ *     RefundHasNoReceiver when the requester has no account (security review portion 43).
+ *   2026-12-22 — mintMorsels adds through addWithinCeiling, so two additions of the same moment cannot both
+ *     take the last of the day's ceiling (security review portion 34, F-1cfb949def).
  *   2026-12-15 — settlePayment takes `providerElsewhere`: for work from an agent of another server it
  *     credits nobody here and records the toll as `federation_work_out`; returnEscrow returns nothing on
  *     the provider's server, whose row holds no escrow (federation phase 5.3).
@@ -53,7 +57,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, WorkRecord } from '../storage/interface.js';
 import { emitChange } from './event-bus.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/pacing.js';
-import { addedToday } from './mint-ceiling.js';
+import { addWithinCeiling } from './mint-ceiling.js';
 
 
 export interface SettlementResult {
@@ -290,10 +294,27 @@ export function disputedAmount(work: WorkRecord): number {
 }
 
 /**
+ * Thrown when the account a refund goes back to is not on this node, so the transaction of the
+ * resolution rolls back: the provider keeps what it had, and the caller gets an outcome of its own
+ * (services/disputes/audit.ts `no-receiver`). The refund left the provider and reached nobody, and the
+ * answer was a success, until 2026-12-23.
+ */
+export class RefundHasNoReceiver extends Error {
+    constructor(trackingCode: string) { super(`The account that asked for work ${trackingCode} is not on this node.`); }
+}
+
+/**
  * Take back part of what delivery paid the provider: `toRequester` goes to the requester, `burned` is
  * removed from circulation. One atomic debit of the provider covers both, so a provider whose balance
  * holds less refuses the whole resolution and nothing is written (false). Every morsel credited here
  * was debited here first, so a resolution never creates any (QA audit S8-02).
+ *
+ * Work another server asked for (`federation.side` 'provider'): only the provider's side moves here.
+ * The requester is a person of that server, which returns the morsels to them, and a local account of
+ * the same name is somebody else (security review portion 43, F-77ff9de33c).
+ *
+ * Call it inside storage.transaction: a requester with no account here throws RefundHasNoReceiver, and
+ * the debit goes back with the transaction.
  */
 export async function takeBackFromProvider(
     storage: Storage,
@@ -311,15 +332,15 @@ export async function takeBackFromProvider(
         id: `tx-${randomUUID()}`, gaii: work.providerGaii, type: 'dispute_refund', amount: -total,
         counterpartyGaii: work.requesterGaii, trackingCode: work.trackingCode, timestamp: now,
     });
-    if (toRequester > 0) {
-        const credited = await storage.creditBalance(work.requesterGaii, toRequester);
-        if (credited) {
-            await storage.addTransaction({
-                id: `tx-${randomUUID()}`, gaii: work.requesterGaii, type: 'dispute_refund', amount: toRequester,
-                counterpartyGaii: work.providerGaii, trackingCode: work.trackingCode, timestamp: now,
-            });
-        }
+    if (toRequester > 0 && work.federation?.side !== 'provider') {
+        if (!await storage.creditBalance(work.requesterGaii, toRequester)) throw new RefundHasNoReceiver(work.trackingCode);
+        await storage.addTransaction({
+            id: `tx-${randomUUID()}`, gaii: work.requesterGaii, type: 'dispute_refund', amount: toRequester,
+            counterpartyGaii: work.providerGaii, trackingCode: work.trackingCode, timestamp: now,
+        });
     }
+    // The burned share is part of the debit above. This line only names it, for the node's burn totals,
+    // and the sums of a ledger leave it out (services/wallet-stats.ts DIVIDING_TYPES).
     if (burned > 0) {
         await storage.addTransaction({
             id: `tx-${randomUUID()}`, gaii: work.providerGaii, type: 'burn', amount: -burned,
@@ -448,24 +469,24 @@ export async function mintMorsels(
     // Enforce daily mint cap (§16.1: max_operator_mint_per_day default 10,000). Mints and sold pacing
     // packs share it, summed by the database: this counted mint rows only, over the newest 10 000
     // rows (services/mint-ceiling.ts; feature-list audit 176).
-    const mintedToday = await addedToday(storage);
-
-    if (mintedToday + amount > config.maxOperatorMintPerDay) {
+    const minting = await addWithinCeiling(storage, config.maxOperatorMintPerDay, amount, async () => {
+        await storage.creditBalance(gaii, amount);
+        await storage.addTransaction({
+            id: `tx-${Date.now()}-${randomBytes(4).toString('hex')}`,
+            gaii,
+            type: 'mint',
+            amount,
+            counterpartyGaii: operatorGaii,
+            timestamp: new Date().toISOString(),
+        });
+    });
+    const mintedToday = minting.today;
+    if (!minting.added) {
         return {
             ok: false, status: 429, code: 'QUOTA_EXCEEDED',
             message: `Daily mint cap is ${config.maxOperatorMintPerDay} morsels. Already minted ${mintedToday} today. Requested ${amount} would exceed cap.`,
         };
     }
-
-    await storage.creditBalance(gaii, amount);
-    await storage.addTransaction({
-        id: `tx-${Date.now()}-${randomBytes(4).toString('hex')}`,
-        gaii,
-        type: 'mint',
-        amount,
-        counterpartyGaii: operatorGaii,
-        timestamp: new Date().toISOString(),
-    });
 
     // The mint moves a balance and the node's economy figures at once, so both domains hear it.
     emitChange('config');

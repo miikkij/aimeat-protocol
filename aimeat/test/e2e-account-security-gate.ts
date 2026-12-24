@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-account-security-gate
  * @version-history
+ *   2026-12-23 — POST /v1/ghii/verify/finish joins the doors; its own answer to an unknown code is a 404.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the owner's own identity-record delete reads back as 404 from GET /v1/ghii/me.
  *   2026-11-19 — POST /v1/ghii/verify/eudiw sends `state`, which the contract now requires; without it the
@@ -154,6 +155,7 @@ const DOORS: Door[] = [
     { what: 'decide which web origins may read the account', method: 'PUT', path: '/v1/ghii/cors', body: { allowed_origins: null } },
     { what: 'stamp a wallet identity onto the person', method: 'POST', path: '/v1/ghii/verify/eudiw', body: { vp_token: 'x', state: 'x' } },
     { what: 'stamp a bank identity onto the person', method: 'POST', path: '/v1/ghii/verify/ftn', body: { callback_token: 'x' } },
+    { what: 'save a finished identity check to the person', method: 'POST', path: '/v1/ghii/verify/finish', body: { code: 'no-check-has-this-code-0000' } },
     { what: 'export everything the account holds', method: 'GET', path: `/v1/owners/${ownerA}/export` },
     // Added 2026-09-04 by check:owner-principal, which found this door carrying requireAuth() and a
     // name comparison. It has the node MINT AND SIGN a W3C verifiable credential asserting who this
@@ -454,7 +456,10 @@ async function main() {
             const r = await call(door, grantedAgentToken);
             const rail = r.status === 503 && r.body.error?.code === 'FEATURE_DISABLED';
             const ftnSendsOn = door.path === '/v1/ghii/verify/ftn' && r.status === 400 && r.body.error?.code === 'FTN_USE_AUTHORIZE';
-            assert(rail || ftnSendsOn, `${door.method} ${door.path}: expected the rail's answer, got ${r.status} ${JSON.stringify(r.body.error)}`);
+            // The finish route serves both rails and has no switch: a well-formed code nobody holds
+            // gets the handler's own 404, which the gate never gives.
+            const nothingToFinish = door.path === '/v1/ghii/verify/finish' && r.status === 404 && r.body.error?.code === 'IDENTITY_CHECK_NOT_FOUND';
+            assert(rail || ftnSendsOn || nothingToFinish, `${door.method} ${door.path}: expected the rail's answer, got ${r.status} ${JSON.stringify(r.body.error)}`);
         });
     }
 

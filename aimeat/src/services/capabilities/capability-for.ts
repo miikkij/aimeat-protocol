@@ -20,6 +20,7 @@
  *   const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth }, id, 'read');
  *   if (!found.ok) return notFound();
  * @version-history
+ *   2026-12-23 — The reach takes the operator's list of other networks whose tags count here (portion 47).
  *   2026-12-16 — A capability for the network or a tag opens to a caller who reaches it from the network (federation phase C.2).
  *   v1.1.0 — 2026-12-12 — An AI function's row answers by its own rule (ai-functions/reach.ts): grants, a bound app
  *     (`reader.app`, the app grant's verified app), and BOUND_USE_ONLY for a closed function run outside its binding.
@@ -28,7 +29,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { capabilityHiddenFrom } from './reach.js';
-import { isNetworkVisibility, networkWordsFor } from '../federation/network/visibility-reach.js';
+import { isNetworkVisibility, networkWordsFor, type ReachConfig } from '../federation/network/visibility-reach.js';
 import { functionAdmits } from '../ai-functions/reach.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 
@@ -40,7 +41,7 @@ export type CapabilityReach = { ok: true; capability: CapabilityRecord } | { ok:
  * absent for a request with no credential.
  */
 export async function capabilityFor(
-    storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>,
+    storage: Storage, config: Pick<AimeatConfig, 'accountEventWindow'> & ReachConfig,
     reader: { identity: string | null; auth: OperatorAuth | null | undefined; app?: string | null },
     id: string, action: 'read' | 'invoke',
 ): Promise<CapabilityReach> {

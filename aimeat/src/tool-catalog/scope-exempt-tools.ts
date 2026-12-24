@@ -7,6 +7,7 @@
  *   reading it from there.
  * @structure SCOPE_EXEMPT_TOOLS
  * @version-history
+ *   2026-12-23 — aimeat_work_dispute: a word per action, checked in the handler as its routes check it.
  *   2026-12-13 — aimeat_agent_identities: the agent's own identities in other systems, from the session closure.
  *   2026-12-05 — aimeat_compliance_report: its reports are reads, and its approvals export asks the operator
  *     account with compliance:write in the handler; the tool says it changes state since it can queue one.
@@ -48,6 +49,10 @@ export const SCOPE_EXEMPT_TOOLS = new Set<string>([
     // writes ask csm:write per action (definitions/csm.ts CSM_ACTIONS), in the handler and again in
     // services/csm-service.ts.
     'aimeat_csm',
+    // The same shape: the read takes any of work:read, work:request and work:accept, and a move takes
+    // work:request or work:accept, as its routes do; the handler asks on every call. One word for the
+    // tool would take it from an agent that holds only the other one.
+    'aimeat_work_dispute',
     // The same shape again: its reports are reads that ask wallet:read (the owner's slice) or the
     // operator account with compliance:read (the whole node) in the handler, and its approvals export
     // asks the operator account with compliance:write to start or cancel, through the one operator

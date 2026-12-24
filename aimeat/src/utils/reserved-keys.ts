@@ -21,6 +21,8 @@
  *   isAiJobRecordKey(key) · appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-23 -- `commerce.possible.payout.` is service-owned: the seller could write another address into the
+ *     record the operator confirms a payout by (security review portion 43, F-3193f2048f).
  *   2026-12-22 -- An AI job's record is refused to an agent, an ecosystem app and a visitor in their own
  *     namespace too (isAiJobRecordKey; security review portion 33, F-c71e16ab30). The lists are unchanged.
  *   2026-12-22 -- The comment of `publish.requests.` says where the records are now; the list is unchanged.
@@ -511,6 +513,13 @@ export const SERVER_WRITTEN_KEY_PREFIXES: readonly string[] = ['notif.'];
  * into a provider's payout. The two books are their writers, straight to storage; people read them
  * through /v1/commerce/holds and /v1/commerce/beneficiary.
  *
+ * `commerce.possible.payout.` (2026-12-23, security review portion 43, F-3193f2048f, an exception to the
+ * rule below by the lead's instruction) is a payout to a beneficiary whose settlement did not answer. The
+ * operator reads the recorded address and transfer in it and marks the payout as arrived, which pays the
+ * seller's debt, so a seller who could write it confirmed their own debt with a transfer to any address.
+ * commerce/beneficiary-payout-hold.ts is its one writer. It stays under the seller's own name, where the
+ * open ones are; the seller reads it, and still removes one of their own.
+ *
  * `commerce.platform-fee.` (2026-10-27, secaudit2026oct26) is the operator's fee on a money sale, a
  * receivable the admin dashboard totals per currency. commerce/platform-fee.ts is its one writer,
  * straight to storage; a record any account or agent wrote through a memory route raised, lowered or
@@ -549,7 +558,7 @@ export const SERVER_WRITTEN_KEY_PREFIXES: readonly string[] = ['notif.'];
  * entries above moved there: the account holder reads each of them today through GET /v1/memory,
  * GET /v1/memory/:key and the exports, and no memory route reads the service namespace.
  */
-export const SERVICE_OWNED_KEY_PREFIXES: readonly string[] = ['classification.policy.', 'scope-use.', 'agent-workplace.', 'agent-goals.', 'commerce.session.', 'identity.adult.', 'commerce.subscription.', 'commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'identity.verified-name.', 'agent-device-return.', 'mcp.tasks.', 'commerce.platform-fee.', 'portfolio-read-hold.', 'datapkg-audience.', 'datapkg-exchange.', 'living-spend-hold.', 'company-page-writers.', 'mcp-capability-consents.', 'dataproducts.', 'party-reads.', 'party-purchases.', 'app-parties.', 'app-party-data.', 'dsp.', 'workflows.'];
+export const SERVICE_OWNED_KEY_PREFIXES: readonly string[] = ['classification.policy.', 'scope-use.', 'agent-workplace.', 'agent-goals.', 'commerce.session.', 'identity.adult.', 'commerce.subscription.', 'commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'commerce.possible.payout.', 'identity.verified-name.', 'agent-device-return.', 'mcp.tasks.', 'commerce.platform-fee.', 'portfolio-read-hold.', 'datapkg-audience.', 'datapkg-exchange.', 'living-spend-hold.', 'company-page-writers.', 'mcp-capability-consents.', 'dataproducts.', 'party-reads.', 'party-purchases.', 'app-parties.', 'app-party-data.', 'dsp.', 'workflows.'];
 
 /**
  * Exact keys one named service owns, under the same rule as SERVICE_OWNED_KEY_PREFIXES: no memory route
@@ -584,6 +593,7 @@ const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
   ['commerce.hold.', 'a payment hold, and only the hold service writes it. Read holds with GET /v1/commerce/holds.'],
   ['commerce.hold-in.', 'a payment hold, and only the hold service writes it. Read holds with GET /v1/commerce/holds?side=seller.'],
   ['commerce.benefit.', 'a beneficiary share, and only the beneficiary service writes it. Read shares with GET /v1/commerce/beneficiary/obligations or /v1/commerce/beneficiary/earnings.'],
+  ['commerce.possible.payout.', 'a payout to a beneficiary whose settlement did not answer, and only the beneficiary service writes it. When the transfer did not arrive, send possible_payment_not_arrived to POST /v1/commerce/beneficiary/payout or the aimeat_commerce_beneficiary_payout MCP tool.'],
   ['commerce.session.', 'an open checkout, and only the checkout service writes it. Use /v1/commerce/checkout-sessions.'],
   ['commerce.subscription.', 'a subscription, and only the subscription service writes it. Use /v1/commerce/subscriptions.'],
   ['identity.adult.', 'an adult verification, and only the verification service writes it.'],
@@ -626,8 +636,11 @@ const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
  *
  * `commerce.agent-limits` and `commerce.agent-spend` (2026-12-16) the account holder in person deleted
  * before they were service-owned, so they still may: without the limits record no agent spends money.
+ *
+ * `commerce.possible.payout.` (2026-12-23) the account holder may delete as before: the entries it covers
+ * carry the payout's claim, so a deleted record pays nothing a second time (commerce/beneficiary-payout.ts).
  */
-export const OWNER_REMOVABLE_SERVICE_PREFIXES: readonly string[] = ['commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'commerce.platform-fee.', 'commerce.session.', 'commerce.agent-limits', 'commerce.agent-spend'];
+export const OWNER_REMOVABLE_SERVICE_PREFIXES: readonly string[] = ['commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'commerce.possible.payout.', 'commerce.platform-fee.', 'commerce.session.', 'commerce.agent-limits', 'commerce.agent-spend'];
 
 /** True iff the account holder in person may delete `key` although no memory route writes or restores it. */
 export function isOwnerRemovableServiceKey(key: unknown): boolean {

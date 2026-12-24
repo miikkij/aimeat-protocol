@@ -35,6 +35,8 @@
  *     account is made (INVITE_BUSY; F-a086179a48, F-9ff56a7b23). The code way has a limit per address and per
  *     invitation (RATE_LIMITED; F-80d93dcdcb, F-c841b36b8c). The outsider's days mark only an account this
  *     invitation made (F-85759350bd).
+ *   2026-12-22 — Accepting an app invitation is the person's own yes to the role somebody paid for, so it takes the place
+ *     of a role they hold already (services/app/member-invites.ts; security review portion 34, F-eb40a40a3c).
  *   2026-12-17 — The outsider's days mark only an account made for this invitation (created after it was sent) or one
  *     that is an outsider already, whose days a later invitation lengthens: an account that already existed here, a
  *     colleague's, joins as before and is never closed by the round (change-prover run).
@@ -584,9 +586,10 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       const ghii = `${ownerName}@${config.nodeId}`;
       // A signed-in account whose verified address matched takes every app invitation to it. A new
       // account takes this one app's invitation, the one its link carries; the others wait for the
-      // address to be verified.
+      // address to be verified. A role somebody paid for takes the place of the one a signed-in member
+      // holds only here, by their own yes to this app's invitation.
       await applyAppInvitesForVerifiedEmail(storage, config.nodeId, inv.emailHash, ghii,
-        createdAccount ? { appId: appInvite.meta.appId } : undefined);
+        createdAccount ? { appId: appInvite.meta.appId } : undefined, { appId: appInvite.meta.appId });
       const still = await openAppInvitation(inv);
       const joined = !still;
       if (joined) await use.finish(ownerName);

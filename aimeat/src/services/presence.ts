@@ -41,6 +41,8 @@
  *   v1.4.0 — 2026-10-06 — A presence push names the peer it is for (audienceProof; secaudit 2026-10 follow-up, A7).
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: applyRemoteUpdates keeps an update only for a person homed
  *     on the pushing peer and only with a defined status; the others are ignored and logged once.
+ *   2026-12-23 — applyRemoteUpdates keeps at most REMOTE_MAX people of one peer, reads at most that many
+ *     entries of one push, takes no overlong id and keeps only a time as `since` (security review portion 47).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  */
@@ -88,6 +90,11 @@ const MANUAL_STATUSES = new Set<ManualStatus>(['available', 'busy', 'away', 'inv
 const VISIBILITIES = new Set<Visibility>(['everyone', 'contacts', 'nobody']);
 /** The statuses a peer's push may carry: the four raw ones, and 'unknown' to withdraw an entry. */
 const REMOTE_STATUSES = new Set<VisibleStatus>(['available', 'busy', 'away', 'offline', 'unknown']);
+
+/** The most entries read from one peer's push, and the most people of one peer kept. */
+export const REMOTE_MAX = 10_000;
+/** The longest identity taken from a peer: a node id of 100 characters, a name and an agent name fit. */
+const REMOTE_ID_MAX = 320;
 
 const CONFIG_CACHE_TTL_MS = 30_000;
 const FLUSH_INTERVAL_MS = 60_000; // "at most once a minute" per the federation design
@@ -332,13 +339,22 @@ export class PresenceTracker {
 
   // ── Federation: receive ──
 
-  /** Apply a batch of presence updates pushed by a peer node. */
-  applyRemoteUpdates(fromNode: string, updates: PresenceUpdate[]): void {
-    if (!Array.isArray(updates)) return;
+  /**
+   * Apply a batch of presence updates pushed by a peer node. Answers how many it took and how many it
+   * left out for size: past REMOTE_MAX entries in one push or people of one peer, or an id over
+   * REMOTE_ID_MAX. What is left out reads as "unknown" here; the rest of the push stands.
+   */
+  applyRemoteUpdates(fromNode: string, updates: PresenceUpdate[]): { applied: number; leftOut: number } {
+    if (!Array.isArray(updates)) return { applied: 0, leftOut: 0 };
     let changed = false;
     let dropped = 0;
-    for (const u of updates) {
+    let applied = 0;
+    let leftOut = Math.max(0, updates.length - REMOTE_MAX);
+    let held = 0;
+    for (const e of this.remote.values()) if (e.node === fromNode) held++;
+    for (const u of updates.slice(0, REMOTE_MAX)) {
       if (!u || typeof u.ghii !== 'string') continue;
+      if (u.ghii.length > REMOTE_ID_MAX) { leftOut++; continue; }
       // Never accept a remote claim about a local owner.
       if (this.isLocalGhii(u.ghii)) continue;
       // A peer reports its own people only, with one of the defined statuses (secaudit2026oct22).
@@ -346,15 +362,23 @@ export class PresenceTracker {
       // naming a person of a third node, or another status word, is not from an honest peer.
       if (parseGaiiLoose(u.ghii).node !== fromNode || !REMOTE_STATUSES.has(u.status)) { dropped += 1; continue; }
       if (u.status === 'unknown') {
-        if (this.remote.delete(u.ghii)) changed = true;
+        if (this.remote.delete(u.ghii)) { changed = true; held--; }
       } else {
-        const since = typeof u.since === 'string' ? u.since : null;
+        if (!this.remote.has(u.ghii)) {
+          if (held >= REMOTE_MAX) { leftOut++; continue; }
+          held++;
+        }
+        // An ISO time, or no time: the text goes to every viewer's page.
+        const since = typeof u.since === 'string' && u.since.length <= 40 && Number.isFinite(Date.parse(u.since)) ? u.since : null;
         this.remote.set(u.ghii, { status: u.status, since, node: fromNode, receivedAt: Date.now() });
         changed = true;
       }
+      applied++;
     }
+    if (leftOut > 0) logger.warn('Presence push: entries past the size this node keeps of one peer were left out', { fromNode, applied, leftOut });
     if (dropped > 0) logger.warn('Presence push: updates for people of another node, or with an undefined status, were ignored', { fromNode, dropped });
     if (changed) emitChange('presence');
+    return { applied, leftOut };
   }
 
   // ── Federation: push ──

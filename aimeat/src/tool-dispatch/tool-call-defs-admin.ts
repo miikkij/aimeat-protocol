@@ -10,6 +10,12 @@
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
  *   2026-12-23 — aimeat_admin_app_errors_review (POST /v1/admin/app-errors/review with owner, app and until).
+ *   2026-12-23 — aimeat_admin_federation_request_decide (PUT /v1/admin/peering/requests/:id with decision,
+ *     replace_key and reason; security review portion 47).
+ *   2026-12-23 — aimeat_admin_federation_peer_remove forwards `close_member_accounts` (security review portion 46).
+ *   2026-12-23 — aimeat_admin_disputes forwards `limit` and `cursor` (security review portion 43).
+ *   2026-12-23 — aimeat_federation_network: preview_rules, publish_rules forwards `digest` and revoke `rejoin`;
+ *     aimeat_admin_federation_peer_remove forwards `withdraw_networks` (security review portion 47).
  *   2026-12-22 — aimeat_admin_federation_join (POST /v1/admin/federation/join with url, tier and role).
  *   2026-12-21 — aimeat_admin_app_errors (GET /v1/admin/app-errors, limit forwarded).
  *   2026-12-16 — aimeat_federation_network "own_nodes": PUT /v1/federation/networks/{id}/own-nodes-rule (federation phase C.1).
@@ -58,7 +64,7 @@
  *     aimeat_admin_cors_set (the two PUT cors routes, chosen by the `#` in `who`).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, requiredValue, optionalString, optionalNumber, optionalBoolean, query } from './tool-call-helpers.js';
+import { requiredString, requiredValue, optionalString, optionalNumber, optionalBoolean, optionalArray, query } from './tool-call-helpers.js';
 import { USAGE_REPORT_PARAMS } from '../models/tool-input-vocabulary.js';
 
 export const adminCliTools: ConnectCliToolDefinition[] = [
@@ -91,14 +97,25 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                 { settlement_ceiling: requiredString(input, 'settlement_ceiling') }),
     },
     {
-        // THE THIRD SURFACE forwards all three: `node_id` in the path, `emergency` and `reason` as the
-        // query the route reads (a DELETE here carries no body). Without `emergency` the route starts
+        // THE THIRD SURFACE forwards all five: `node_id` in the path, `emergency`, `reason`, `withdraw_networks` and
+        // `close_member_accounts` as the query the route reads (a DELETE here carries no body). Without `emergency` the route starts
         // the grace period, as the page's plain remove does.
         name: 'aimeat_admin_federation_peer_remove',
         handler: ({ client }, input) => client.delete(`/v1/federation/peers/${encodeURIComponent(requiredString(input, 'node_id'))}${query({
             emergency: optionalBoolean(input, 'emergency') === true ? 'true' : undefined,
             reason: optionalString(input, 'reason'),
+            withdraw_networks: optionalArray(input, 'withdraw_networks')?.join(',') || undefined,
+            close_member_accounts: optionalBoolean(input, 'close_member_accounts') === true ? 'true' : undefined,
         })}`),
+    },
+    {
+        // Approve or reject a waiting peering request; the route compares `replace_key` with the held peer's key.
+        name: 'aimeat_admin_federation_request_decide',
+        handler: ({ client }, input) => client.put(`/v1/admin/peering/requests/${encodeURIComponent(requiredString(input, 'request_id'))}`, {
+            decision: requiredString(input, 'decision'),
+            replace_key: optionalString(input, 'replace_key'),
+            reason: optionalString(input, 'reason'),
+        }),
     },
     {
         // Ask another node to become this node's peer; the route checks and answers every refusal.
@@ -123,7 +140,10 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                     ...(input.roles !== undefined ? { roles: input.roles } : {}),
                 });
                 case 'roles': return client.put(`/v1/federation/networks/${net()}/roles`, { roles: requiredValue(input, 'roles') });
-                case 'publish_rules': return client.post(`/v1/federation/networks/${net()}/publish`, {});
+                case 'preview_rules': return client.get(`/v1/federation/networks/${net()}/publish/preview`);
+                case 'publish_rules': return client.post(`/v1/federation/networks/${net()}/publish`, {
+                    ...(optionalString(input, 'digest') ? { digest: optionalString(input, 'digest') } : {}),
+                });
                 case 'invite': return client.post(`/v1/federation/networks/${net()}/invites`, {
                     role: requiredString(input, 'role'),
                     ...(optionalNumber(input, 'ttl_hours') !== undefined ? { ttl_hours: optionalNumber(input, 'ttl_hours') } : {}),
@@ -131,7 +151,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                     ...(optionalString(input, 'node_id') ? { node_id: optionalString(input, 'node_id') } : {}),
                     ...(Array.isArray(input.tags) ? { tags: input.tags } : {}),
                 });
-                case 'revoke': return client.delete(`/v1/federation/networks/${net()}/members/${encodeURIComponent(requiredString(input, 'node_id'))}`);
+                case 'revoke': return client.delete(`/v1/federation/networks/${net()}/members/${encodeURIComponent(requiredString(input, 'node_id'))}${query({ rejoin: optionalString(input, 'rejoin') })}`);
                 case 'distribution': return client.put(`/v1/federation/networks/${net()}/distribution`, { group: requiredString(input, 'group') });
                 case 'own_nodes': return client.put(`/v1/federation/networks/${net()}/own-nodes-rule`, { own_nodes: input.own_nodes ?? null });
                 case 'join': return client.post('/v1/federation/network/join', {
@@ -371,7 +391,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
             const id = optionalString(input, 'id');
             return id
                 ? client.get(`/v1/admin/disputes/${encodeURIComponent(id)}`)
-                : client.get(`/v1/admin/disputes${query({ status: optionalString(input, 'status') })}`);
+                : client.get(`/v1/admin/disputes${query({ status: optionalString(input, 'status'), limit: optionalNumber(input, 'limit'), cursor: optionalString(input, 'cursor') })}`);
         },
     },
     {

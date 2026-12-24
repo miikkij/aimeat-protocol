@@ -8,10 +8,13 @@
  *
  * @structure
  *   - SyncHealthMetrics / PeerPriority: exported metric + priority-score shapes
- *   - Module-level counters: rolling sync durations, active count, the attempts of the last hour
+ *   - Module-level counters: rolling sync durations, active count, the attempts of the last hour, each peer's last ones
+ *   - recordSyncAttempt() / isPeerHeldBack(): which peer the drain leaves alone for now
  *   - (below) functions recording sync attempts and computing throttle + peer-priority scores
  *
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A peer whose last attempts failed is held back alone, for ten minutes at a time, and no
+ *     longer comes first in the sync (security review portion 46).
  *   v1.1.0 — 2026-12-23 — The failure rate is of the last hour, not of the life of the process. `throttled` means
  *     one peer at a time (sync-scheduler.ts); isSyncThrottled() is gone, because it answered the state of the last
  *     scheduled round (security review portion 39, F-c433bb8d51).
@@ -59,6 +62,14 @@ let activeSyncCount = 0;
 const recentAttempts: Array<{ at: number; success: boolean }> = [];
 const FAILURE_WINDOW_MS = 3_600_000;
 const MAX_ATTEMPT_SAMPLES = 1000;
+/** The last outcomes per peer (true: the peer took it), and when the last one was. */
+// process-local: a second process asks a failing peer five times itself before it holds it back; the queue is in storage.
+const peerOutcomes = new Map<string, { recent: boolean[]; lastAt: number }>();
+const OUTCOMES_PER_PEER = 10;
+/** A peer is held back after this many attempts when more than half of them failed, the last one too. */
+const HOLD_AFTER_ATTEMPTS = 5;
+/** A held peer is asked again after this long, the same time a failed queue row waits (REPLICATION_RETRY_AFTER_MS). */
+const HOLD_MS = 10 * 60_000;
 
 /** Whether throttling is currently active. */
 let isThrottled = false;
@@ -73,12 +84,17 @@ export function recordSyncDuration(durationMs: number): void {
 }
 
 /**
- * Record a send to a peer, by whether the peer took it. A record this node itself keeps back (gone, private, no
+ * Record whether peer `peerId` took what was sent to it. A record this node itself keeps back (gone, private, no
  * consent, classified) is no send and is not recorded.
  */
-export function recordSyncAttempt(success: boolean): void {
+export function recordSyncAttempt(peerId: string, success: boolean): void {
   recentAttempts.push({ at: Date.now(), success });
   if (recentAttempts.length > MAX_ATTEMPT_SAMPLES) recentAttempts.shift();
+  const held = peerOutcomes.get(peerId) ?? { recent: [], lastAt: 0 };
+  held.recent.push(success);
+  if (held.recent.length > OUTCOMES_PER_PEER) held.recent.shift();
+  held.lastAt = Date.now();
+  peerOutcomes.set(peerId, held);
 }
 
 /** The share of the last hour's sends that failed, 0 when there was none. */
@@ -86,6 +102,17 @@ function recentFailureRate(): number {
   const from = Date.now() - FAILURE_WINDOW_MS;
   while (recentAttempts.length > 0 && recentAttempts[0]!.at < from) recentAttempts.shift();
   return recentAttempts.length > 0 ? recentAttempts.filter(a => !a.success).length / recentAttempts.length : 0;
+}
+
+/**
+ * Whether the drain leaves peer `peerId` alone now: most of its last attempts failed, the last one too,
+ * and it was asked less than ten minutes ago. Its rows wait; the other peers are not touched by it. One
+ * send that arrives ends it.
+ */
+export function isPeerHeldBack(peerId: string, now = Date.now()): boolean {
+  const o = peerOutcomes.get(peerId);
+  if (!o || o.recent.length < HOLD_AFTER_ATTEMPTS || o.recent[o.recent.length - 1]) return false;
+  return o.recent.filter(ok => !ok).length * 2 > o.recent.length && now - o.lastAt < HOLD_MS;
 }
 
 /** Increment/decrement active sync count. */
@@ -139,7 +166,9 @@ export async function getSyncHealthMetrics(storage: Storage): Promise<SyncHealth
  * Factors (per §32.6.4):
  * - Peer status (active > degraded)
  * - Consecutive failure count (fewer failures = higher priority)
- * - Time since last successful sync (longer = higher priority)
+ * - Time since last successful sync (longer = higher priority), weighed by the failures: a peer that
+ *   never synced because it fails every time does not come before one that works
+ * A peer held back (isPeerHeldBack) comes after every other one.
  */
 export function computePeerPriorities(
   peers: Map<string, PeerInfo>,
@@ -167,7 +196,7 @@ export function computePeerPriorities(
     const recencyWeight = Math.min(lastSyncAge / 168, 1.0);
 
     // Composite score
-    const score = (statusWeight * 0.3) + (failureWeight * 0.3) + (recencyWeight * 0.4);
+    const score = (statusWeight * 0.3) + (failureWeight * 0.3) + (recencyWeight * failureWeight * 0.4);
 
     priorities.push({
       peerId,
@@ -182,8 +211,9 @@ export function computePeerPriorities(
     });
   }
 
-  // Sort by score descending (highest priority first)
-  priorities.sort((a, b) => b.score - a.score);
+  // Sort by score descending (highest priority first), the held-back peers last
+  const held = new Set(priorities.filter(p => isPeerHeldBack(p.peerId, now)).map(p => p.peerId));
+  priorities.sort((a, b) => Number(held.has(a.peerId)) - Number(held.has(b.peerId)) || b.score - a.score);
 
   return priorities;
 }

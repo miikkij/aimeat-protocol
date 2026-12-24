@@ -12,6 +12,7 @@
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy; createAgent writes
  *     credentialsValidAfter, pqPublicKey and pqPinnedAt (security review portion 45, F-685a2a8653, C5).
  *   2026-12-22 — deleteAgent locks the boards it changes first (board-threads.ts) (security review portion 32).
+ *   2026-12-23 — countOpenOwnersByManager: the open accounts per manager, one grouped query (security review portion 46).
  *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), LIMIT in the query (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed: the agents of given names in one filtered query (security review
  *     portion 23, F-7a0def8bfe).
@@ -178,6 +179,12 @@ export const identityMethods = {
     let q = this.db.selectFrom('Owner').selectAll().where('managedBy', '=', connectionId);
     if (page.after) q = q.where(sql<boolean>`"name" COLLATE "C" > ${page.after}`);
     return (await q.orderBy(sql`"name" COLLATE "C"`).limit(limit).execute()).map(toOwnerRecord);
+  },
+  async countOpenOwnersByManager(this: PostgresKyselyStorage, prefix: string): Promise<Array<{ managedBy: string; open: number }>> {
+    const rows = await this.db.selectFrom('Owner').select(['managedBy', sql<string>`count(*)`.as('open')])
+      .where('managedBy', 'is not', null).where(sql<boolean>`starts_with("managedBy", ${prefix})`).where('disabledAt', 'is', null)
+      .groupBy('managedBy').orderBy(sql`"managedBy" COLLATE "C"`).execute();
+    return rows.map(r => ({ managedBy: r.managedBy as string, open: Number(r.open) }));
   },
   async listDisabledOwnerNames(this: PostgresKyselyStorage, opts: { limit: number }): Promise<string[]> {
     const rows = await this.db.selectFrom('Owner').select('name').where('disabledAt', 'is not', null)

@@ -14,6 +14,8 @@
  * @usage
  *   import type { AgentUsageRepository } from './repositories/agent-usage.repository.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- sumUsageEvents: an owner's events summed per run or per capability by the
+ *     database (security review portion 43, F-43e65d13fa).
  *   v1.1.0 -- 2026-12-05 -- summarizeUsageRegions: calls of a span by provider and region (privacy proof).
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016 substrate
  */
@@ -23,6 +25,7 @@ import type {
   AgentUsageDailyRecord,
   UsageDailyFilter,
   UsageEventFilter,
+  UsageEventGroup,
   AdminUsageDailyFilter,
   UsageRegionFilter,
   UsageRegionRow,
@@ -33,6 +36,12 @@ export interface AgentUsageRepository {
   incrementUsageDaily(delta: AgentUsageDailyRecord): Promise<void>;
   queryUsageDaily(filter: UsageDailyFilter): Promise<AgentUsageDailyRecord[]>;
   listUsageEvents(filter: UsageEventFilter): Promise<AgentUsageEvent[]>;
+  /**
+   * The owner's events the filter admits, summed per run (the newest run first) or per capability (the
+   * highest cost first) by the database. `limit` bounds the groups that are answered, never the events
+   * that are summed. `groupCount` and `calls` are of everything the filter admits.
+   */
+  sumUsageEvents(by: 'run' | 'capability', filter: UsageEventFilter): Promise<{ groups: UsageEventGroup[]; groupCount: number; calls: number }>;
   /**
    * OPERATOR-ONLY: daily aggregates across ALL owners in a date range (not owner-scoped).
    * The calling route MUST enforce the operator role — this method applies no caller restriction.

@@ -1,0 +1,73 @@
+/**
+ * @file src/services/owner/erasure-app-records.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What an account erasure removes of the person's apps: the apps themselves, the own spaces of
+ *   apps that were never published, and the records in platform namespaces that are keyed by the app id
+ *   `<name>/<filename>`, which the storage cascade never sees and the next holder of the name reuses.
+ *   Moved out of services/owner/erasure.ts, which calls them from its apps, app_identities and
+ *   app_builder_records steps, when that file passed the 800-line limit (code-files.md); the move changed
+ *   nothing.
+ * @structure eraseWholeAppsOf(storage, config, who, failed) · eraseAppSpacesOf(storage, ghii) ·
+ *   eraseAppBuilderRecordsOf(storage, name, ghii)
+ * @usage const n = await eraseAppBuilderRecordsOf(storage, name, ghii);
+ * @version-history
+ *   2026-12-24 — Moved from services/owner/erasure.ts.
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { forgetChargesOf } from '../../commerce/charge-index.js';
+import { eraseProductPurchasesOf } from '../../commerce/product-sale.js';
+import { logger } from '../../utils/logger.js';
+import { eraseAppDesignSpecsOf } from '../app/design-spec.js';
+import { eraseAppFeedbackOf } from '../app/feedback.js';
+import { removeWholeApp } from '../app/lifecycle.js';
+import { eraseAppPlansOf } from '../app/plan.js';
+import { eraseAppProductsOf } from '../app/products.js';
+import { eraseAppRoadmapsOf } from '../app/roadmap.js';
+import { removeAppSpace } from '../app-space/remove.js';
+import { inSavepoint } from '../tolerant-step.js';
+
+/** Remove each app whole; an app that fails is logged, named in `failed`, and the next one runs. How many. */
+export async function eraseWholeAppsOf(
+  storage: Storage, config: AimeatConfig, who: { ownerName: string; ownerGhii: string }, failed: string[],
+): Promise<number> {
+  const done = new Set<string>();
+  for (;;) {
+    const { apps } = await storage.listApps({ ownerGaii: who.ownerGhii, viewerGhii: who.ownerGhii, limit: 500 });
+    const next = [...new Set(apps.map(a => a.filename))].filter(f => !done.has(f));
+    if (!next.length) break;
+    for (const filename of next) {
+      done.add(filename);
+      await inSavepoint(storage, () => removeWholeApp(storage, config, { ...who, filename }))
+        .catch(err => {
+          // What the app's sweep removes outside the namespace is keyed by `<name>/<filename>`: the name stays reserved.
+          failed.push('apps');
+          logger.warn('eraseOwner: an app was not removed whole; the cascade takes its rows', { filename, error: String(err) });
+        });
+    }
+  }
+  return done.size;
+}
+
+/** Remove the own space of each app that still has an id (services/app-space/remove.ts), page by page of ids. */
+export async function eraseAppSpacesOf(storage: Storage, ghii: string): Promise<void> {
+  for (let after: string | undefined; ;) {
+    const ids = await storage.listAppIdsOfOwner(ghii, { limit: 200, ...(after ? { after } : {}) });
+    for (const id of ids) await removeAppSpace(storage, id);
+    if (ids.length < 200) break;
+    after = ids[ids.length - 1];
+  }
+}
+
+/** Remove them all; the answer is how many records went. */
+export async function eraseAppBuilderRecordsOf(storage: Storage, name: string, ghii: string): Promise<number> {
+  return await eraseAppDesignSpecsOf(storage, name) + await eraseAppRoadmapsOf(storage, name)
+    + await eraseAppPlansOf(storage, name)
+    // What this person's apps sold once, and the purchases made of them (commerce/product-sale.ts).
+    + await eraseAppProductsOf(storage, name) + await eraseProductPurchasesOf(storage, name)
+    // The sellers' notes of the payments this person made for a subscription (commerce/charge-index.ts).
+    + await forgetChargesOf(storage, ghii)
+    // The feedback people gave on this person's apps (services/app/feedback.ts).
+    + await eraseAppFeedbackOf(storage, name);
+}

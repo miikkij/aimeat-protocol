@@ -14,6 +14,7 @@
  *   - removing a space tells no stream of a memory or files change (C6).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-space-moves.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Release by an agent of an operator service stays inside its write prefixes.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -30,6 +31,9 @@ import { principalWritesSpace } from '../../src/services/app-space/access.js';
 import { putDevGrant, APP_DEV_LEVELS } from '../../src/services/app/dev-grant.js';
 import { writeStorageFile } from '../../src/services/stored-files/write.js';
 import { onChangeEvent, offChangeEvent, type ChangeEvent } from '../../src/services/event-bus.js';
+import { complete, reserve } from '../../src/services/operator-services/ledger.js';
+import { proofOf } from '../../src/services/operator-services/proof.js';
+import type { AimeatConfig } from '../../src/config.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
 import type { MemoryRecord } from '../../src/storage/interface.js';
 
@@ -130,6 +134,30 @@ describe('adopt: whose files an agent moves', () => {
     expect(refused).toMatchObject({ ok: false, status: 403, code: 'SCOPE_DENIED' });
     expect(await names(f)).toEqual([]);
     expect(await adoptCopy(f.deps, { caller: f.agent(APP), appId: f.appId })).toMatchObject({ ok: true, copied: 1, not_taken: [] });
+  });
+
+  it.each([
+    ['whose write prefixes do not cover it keeps it and says why', ['desk.'], 'kept'],
+    ['whose write prefixes cover it removes it', ['game.'], 'removed'],
+    ['that the owner made removes it (control)', null, 'removed'],
+  ])('release and the owner\'s old manifest: an agent of an operator service %s', async (_what, prefixes, left) => {
+    const f = await app();
+    if (prefixes) f.deps.config.operatorServices = [{ id: 'claude', display_name: 'x', description: 'x', credential_agent: 'desk', scopes: [], enabled: true, write_prefixes: prefixes }] as unknown as AimeatConfig['operatorServices'];
+    const at = new Date().toISOString();
+    await f.storage.createAgent({ name: 'claude', owner: 'alice', gaii: AGENT, publicKey: 'pk', trustScore: 50, morselBalance: 0, capabilities: [], defaultScopes: [], createdAt: at, lastSeen: at } as never);
+    if (prefixes) {
+      await reserve(f.storage, NODE, 'claude', 'alice', AGENT, 'n1', `desk#oper@${NODE}`);
+      await complete(f.storage, NODE, 'claude', 'alice', 'n1', proofOf({ createdAt: at, publicKey: 'pk' }), []);
+    }
+    await store(f, ALICE_GHII, 'media/a.png', 'open', 'public');
+    await manifest(f, { note: 'mine' }, 'public');
+    expect((await adoptCopy(f.deps, { caller: f.owner(), appId: f.appId })).ok).toBe(true);
+    await publishAway(f);
+    const caller = f.agent([...APP, 'storage:write', 'memory:delete', 'memory:write-as-owner']);
+    const out = await adoptRelease(f.deps, { caller, appId: f.appId });
+    expect(out).toMatchObject({ ok: true, deleted: 1, manifest_removed: left === 'kept' ? null : 'game.assets' });
+    if (left === 'kept') expect(out).toMatchObject({ kept: [{ key: 'game.assets', reason: expect.stringContaining('"desk."') }] });
+    expect(!!(await f.storage.getMemory(ALICE_GHII, 'game.assets'))).toBe(left === 'kept');
   });
 });
 

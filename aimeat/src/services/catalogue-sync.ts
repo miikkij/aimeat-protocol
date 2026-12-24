@@ -13,6 +13,9 @@
  *   - syncCatalogueToPeer(peer, config, storage): diff, hash, sign, and push to one peer
  *
  * @version-history
+ *   v1.4.1 — 2026-12-23 — The peer's refusal is cut by utils/peer-words.ts, the one place for it.
+ *   v1.4.0 — 2026-12-23 — A copy of another node's action is not sent on, and the text of a peer's
+ *     refusal is cut before it is logged and kept (security review portion 48).
  *   v1.3.0 — 2026-10-11 — An action's pricing goes out as toll_morsels, the pacing amount, with
  *     base_morsels as a deprecated mirror for a 3.x peer until 4.0.0 (a morsel is pacing, not a price).
  *   v1.2.0 — 2026-10-06 — The sync carries a delivery proof: the peer it is for and the send time
@@ -29,8 +32,10 @@ import { deliveryProof } from './signed-node-request.js';
 import { computeCatalogueHash } from '../utils/catalogue-hash.js';
 import { validateOutboundUrl } from '../utils/url-validator.js';
 import { peerFetch } from '../utils/peer-fetch.js';
+import { peerWords } from '../utils/peer-words.js';
 import { logger } from '../utils/logger.js';
 import { presentActionPricing } from './action-pacing.js';
+import { isPeerAction } from './federation/peer-actions.js';
 
 /** Per-peer sync metadata. */
 export interface PeerSyncState {
@@ -104,6 +109,8 @@ export async function syncCatalogueToPeer(
     // 2. Gather all actions from federable CSMs
     const allActions = await storage.listActions();
     const federableActions = allActions.filter(action => {
+      // A copy of another node's action is that node's to send, never this one's.
+      if (isPeerAction(action)) return false;
       // Include actions from agents belonging to federable CSMs
       return federableCsms.some(csm => {
         const def = csm.definition as { service?: { type?: string } };
@@ -173,7 +180,7 @@ export async function syncCatalogueToPeer(
     if (!resp.ok) throw new Error(resp.message);
 
     if (resp.status < 200 || resp.status >= 300) {
-      throw new Error(`Peer returned HTTP ${resp.status}: ${resp.text}`);
+      throw new Error(`Peer returned HTTP ${resp.status}: ${peerWords(resp.text, 200)}`);
     }
     if (resp.json === undefined) throw new Error('The answer is not JSON.');
 

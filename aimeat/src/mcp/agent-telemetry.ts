@@ -11,6 +11,8 @@
  *   import { registerAgentTelemetryTools } from './agent-telemetry.js';
  *   registerAgentTelemetryTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-23 — A report over MCP is an agent's own, so its calls are never counted as the node's
+ *     (security review portion 43, F-9a47317052).
  *   2026-12-16 — aimeat_agent_telemetry_report asks agentToActOn (services/agent/agent-to-act-on.ts),
  *     the function its REST twin and every agent route ask; same answer (security review portion 20,
  *     coherence remark 1).
@@ -73,7 +75,7 @@ export function registerAgentTelemetryTools(
         if (!target.ok) {
             return { content: [{ type: 'text' as const, text: 'Agent not found' }], isError: true };
         }
-        const id = await appendAgentTelemetry({ storage, config }, target.agent, { type, data, session_id, task_id });
+        const id = await appendAgentTelemetry({ storage, config }, target.agent, { type, data, session_id, task_id, ownerInPerson: false });
         return { content: [{ type: 'text' as const, text: JSON.stringify({ id }) }] };
     });
 

@@ -8,6 +8,7 @@
  * @structure applyPeerColumns
  * @usage applyPeerColumns(safeAddColumn);
  * @version-history
+ *   2026-12-23 — federation_peers.depeerGraceEnd and reachedPublicAt (migration 0180; security review portion 48).
  *   2026-12-22 — Moved out of schema.ts unchanged (max-file-lines).
  */
 import type { SafeAddColumn } from './schema-columns-scheduler.js';
@@ -45,6 +46,10 @@ export function applyPeerColumns(safeAddColumn: SafeAddColumn): void {
   // post-quantum request signature (Postgres 0141; auth/pq-request.ts).
   safeAddColumn('federation_peers', 'pqPublicKey', 'TEXT');
   safeAddColumn('federation_peers', 'pqPinnedAt', 'TEXT');
+  // When the grace of a peer being removed ends, and when this node first reached the peer at a
+  // public address (Postgres 0180).
+  safeAddColumn('federation_peers', 'depeerGraceEnd', 'TEXT');
+  safeAddColumn('federation_peers', 'reachedPublicAt', 'TEXT');
   safeAddColumn('genesis_peers', 'pqPublicKey', 'TEXT');
   safeAddColumn('genesis_peers', 'pqPinnedAt', 'TEXT');
 }

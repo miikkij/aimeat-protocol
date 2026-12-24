@@ -20,6 +20,7 @@
  *   - Chat instance + device-auth user-code helpers
  * @usage import { resolveIdentity, parseGEAI, isGEAI } from '../utils/gaii.js';
  * @version-history
+ *   2026-12-23 -- mayActForPartyAccount: who acts for one side of a dispute about work (security review portion 43).
  *   2026-12-17 -- 'usage-watch' is a reserved name: the usage watch acts as usage-watch@<node>.
  *   2026-12-16 -- mayActOnAgent: the node's shared anonymous agent is not "the agent itself" to any
  *     holder of its token, because every visitor holds that token; what one visitor wrote as it, every
@@ -311,6 +312,26 @@ export function agentOfCallerAccount(
     if (!auth?.owner || isForeignPrincipal(auth)) return false;
     const parsed = parseGAII(agentGaii);
     return !!parsed && parsed.owner === auth.owner && parsed.node === nodeId;
+}
+
+/**
+ * May this caller act for `identity`, one side of a dispute about work? The account answers, not the one
+ * agent: the caller is that identity, or the account holder in person, or an agent of the same account on
+ * this node. An AI the person talks to can so answer a dispute about the work of another of their agents;
+ * the morsels a dispute moves are the person's, whichever agent did the work. The permission word is
+ * the route's or the tool's own check. An app grant, an ecosystem app, a visitor from another node and
+ * the shared anonymous agent act for nobody but themselves.
+ */
+export function mayActForPartyAccount(
+    auth: { sub: string; owner: string; roles: string[]; federated?: boolean; anonymous?: boolean } | null | undefined,
+    identity: string,
+    nodeId: string,
+): boolean {
+    if (!auth) return false;
+    if (resolveIdentity(auth, nodeId) === identity) return true;
+    if (!auth.owner || auth.owner === SHARED_ANONYMOUS_ACCOUNT || auth.anonymous === true || isForeignPrincipal(auth)) return false;
+    const isAgent = auth.roles.includes('agent') && !auth.roles.includes('app') && !auth.roles.includes('ecosystem');
+    return (isOwnerInPerson(auth) || isAgent) && ownerGhiiOf(identity) === `${auth.owner}@${nodeId}`;
 }
 
 /**

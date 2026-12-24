@@ -27,6 +27,9 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-22 — ctx.caller.subscriptions holds only what the account that installed the extension sold: a
+ *     subscription to another account's earlier extension of the same name opens nothing (security review
+ *     portion 34, F-d1243c19fb).
  *   2026-12-22 — ctx.ai.fn is given what the caller may do, so an AI function in its owner's name with only
  *     some words keeps them in the functions its extension body calls (security review portion 33, C2).
  *   2026-12-22 — ctx.ai watches the installer's account from the start of the run: no job and no
@@ -393,8 +396,9 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   // Verified adult yes or no, for an extension that serves adult content (services/adult-assurance.ts):
   // the account holder's, whichever of their principals called; never anything about a visitor or a party.
   const adult = bare ? NOT_VERIFIED : await readAdult(storage, ownerGhiiOf(caller.gaii));
-  // The caller's running subscriptions to this extension's plans (commerce/subscriptions.ts).
-  const subscriptions = bare ? [] : await activeSubscriptions(storage, ownerGhiiOf(caller.gaii), ext.name);
+  // The caller's running subscriptions to this extension's plans (commerce/subscriptions.ts), sold by the
+  // account that installed it: a namesake another account had here before is another extension.
+  const subscriptions = bare ? [] : await activeSubscriptions(storage, ownerGhiiOf(caller.gaii), ext.name, Date.now(), ext.installedBy);
   // The paid purchases the call presented, of the app this extension gates (commerce/product-sale.ts).
   // Read for a visitor too: a buyer needs no account, and the purchase id is what they hold.
   const purchaseApp = args.purchases?.length ? (gatedApp ?? await resolveGatedAppRef(storage, ext)) : null;

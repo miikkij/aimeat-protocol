@@ -15,6 +15,8 @@
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  *   v1.1.0 — 2026-12-01 — An app served at an address of its own (services/app-domains/) is open to the
  *     internet too: isAppOpenToInternet, isTargetOpenToInternet and anyOpenings say so.
+ *   2026-12-23 — refreshOpenings answers whether the read worked, so the bus reads again after a failed
+ *     one (services/bus-relay.ts; security review portion 46, F-177500586e).
  */
 import { logger } from '../../utils/logger.js';
 import { servedDomainsOf, anyServedDomains } from '../app-domains/registry.js';
@@ -32,8 +34,8 @@ function live(o: InternetOpening | undefined, now: string): o is InternetOpening
   return !!o && o.state === 'open' && (!o.until || o.until > now);
 }
 
-/** Reload the openings in force from storage. Never throws: a failed read keeps the last list. */
-export async function refreshOpenings(ctx: OpeningCtx): Promise<void> {
+/** Reload the openings in force from storage. Never throws: a failed read keeps the last list and answers false. */
+export async function refreshOpenings(ctx: OpeningCtx): Promise<boolean> {
   try {
     const now = new Date().toISOString();
     const apps = new Map<string, InternetOpening>();
@@ -45,8 +47,10 @@ export async function refreshOpenings(ctx: OpeningCtx): Promise<void> {
     }
     openApps = apps;
     openForms = forms;
+    return true;
   } catch (err) {
     logger.warn('refreshOpenings: the openings were not reloaded; the last list stays in force', { error: String(err) });
+    return false;
   }
 }
 

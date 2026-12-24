@@ -13,6 +13,8 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-23 — federationCatalogueMaxPerPeer, federationReplicasMaxPerPeer, federationReplicatesPerMinute
+ *     and federationBroadcastsPerHour: what one linked node may leave here (security review portion 48).
  *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
  *     portion 50, C1).
  *   2026-12-23 — scheduleMaxInputKb (256): the size of what one schedule stores (security review portion 40).
@@ -111,6 +113,30 @@ export interface NodeLimitsConfig {
    * any real peer count; 0 is no limit (secaudit2026oct26 round 8c).
    */
   federationResolveMaxPeers: number;
+  /**
+   * The most catalogue entries this node keeps of one linked node: the actions of a peer's catalogue
+   * sync, and apart from them the entries of a genesis peer. Past it a new entry is not stored and the
+   * answer says which. AIMEAT_FEDERATION_CATALOGUE_MAX_PER_PEER, default 5000, far above what one node
+   * publishes; 0 is no limit (security review portion 48).
+   */
+  federationCatalogueMaxPerPeer: number;
+  /**
+   * The most memory copies this node keeps of one linked node. Past it a NEW copy is refused; a copy
+   * that is here is still updated and removed. AIMEAT_FEDERATION_REPLICAS_MAX_PER_PEER, default 50000,
+   * fifty accounts at the default of 1000 keys each; 0 is no limit (security review portion 48).
+   */
+  federationReplicasMaxPerPeer: number;
+  /**
+   * The memory copies one linked node may send in a minute. AIMEAT_FEDERATION_REPLICATES_PER_MINUTE,
+   * default 6000, a hundred a second: the sender sends one at a time and waits for each answer. 0 is no
+   * limit (security review portion 48).
+   */
+  federationReplicatesPerMinute: number;
+  /**
+   * The broadcasts one linked node may send in an hour. Each one is stored once for every person here.
+   * AIMEAT_FEDERATION_BROADCASTS_PER_HOUR, default 60; 0 is no limit (security review portion 48).
+   */
+  federationBroadcastsPerHour: number;
   /**
    * The most rooms anonymous echat visitors may hold open together, inside realtime.max_rooms, so
    * visitors without an account cannot take every room the node's apps use.
@@ -261,6 +287,10 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     federationIntroductionsPerHour: wholeOr(env.AIMEAT_FEDERATION_INTRODUCTIONS_PER_HOUR, 30),
     federationPeeringRequestDays: wholeOr(env.AIMEAT_FEDERATION_PEERING_REQUEST_DAYS, 30),
     federationResolveMaxPeers: wholeOr(env.AIMEAT_FEDERATION_RESOLVE_MAX_PEERS, 500),
+    federationCatalogueMaxPerPeer: wholeOr(env.AIMEAT_FEDERATION_CATALOGUE_MAX_PER_PEER, 5000),
+    federationReplicasMaxPerPeer: wholeOr(env.AIMEAT_FEDERATION_REPLICAS_MAX_PER_PEER, 50_000),
+    federationReplicatesPerMinute: wholeOr(env.AIMEAT_FEDERATION_REPLICATES_PER_MINUTE, 6000),
+    federationBroadcastsPerHour: wholeOr(env.AIMEAT_FEDERATION_BROADCASTS_PER_HOUR, 60),
     realtimeEchatMaxRooms: wholeOr(env.AIMEAT_REALTIME_ECHAT_MAX_ROOMS, 50),
     realtimeMaxDocsPerRoom: wholeOr(env.AIMEAT_REALTIME_MAX_DOCS_PER_ROOM, 64),
     appRendersAtOnce: wholeOr(env.AIMEAT_APP_RENDERS_AT_ONCE, 4),

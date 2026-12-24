@@ -16,6 +16,7 @@
  * @structure renamer(person, pseudonym) -> { names, incident, record } · RESERVED_NAME_TYPE
  * @usage const next = renamer({ name, ghii }, pseudonym).incident(value);
  * @version-history
+ *   v1.2.2 — 2026-12-23 — Who asked for a peer whose key was not proven (peer/incidents.ts).
  *   v1.2.1 — 2026-12-24 — The name and the pseudonym are escaped before they go into a pattern (CodeQL js/regex-injection).
  *   v1.2.0 — 2026-12-23 — The account of an extension's address (`alice/weather/forecast`) and of an app whose
  *     file name starts with a capital; the members a write role incident names; `record` for the records
@@ -50,6 +51,7 @@ const NAMED_IN = [
   ['made by ', ' for '], // erasure-leftover-schedules.ts
   ['linked by ', '; held by '], // knowledge/link-owner-keep.ts
   ['under its current key by ', ' \\('], // packages/sale/package-grant-key-migration.ts
+  ['Asked by ', '\\. A copied key'], // peer/incidents.ts
   ['write it, and (?:[^\\s,]+, )*', '(?:, [^\\s,]+)*(?: and \\d+ more)? wrote there as members'], // workspace/write-role-hold.ts
 ];
 /** What stands after the account at the start of a line of one start step's record (app/tools-key.ts). In an
