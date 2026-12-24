@@ -12,6 +12,8 @@
  *     operator.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/public-catalogue-answers.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The node's request limits are out of the way: they count per second, and a fast
+ *     run got 429 in place of the answer under test.
  *   v1.0.0 — 2026-12-24 — Initial (Jouni, 2026-12-24).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,7 +26,10 @@ let node: BootedNode;
 const tokens: Record<string, string> = {};
 
 beforeAll(async () => {
-  node = await bootNode({ port: 28_491, nodeId: 'aimeat-unit-001-catalogue' });
+  node = await bootNode({ port: 28_491, nodeId: 'aimeat-unit-001-catalogue', configure: c => {
+    const open = { windowMs: 1_000, max: 100_000 };
+    c.rateLimits = { ...c.rateLimits, global: open, catalogue: open, federation: open };
+  } });
   const at = new Date().toISOString();
   for (const [name, roles] of [['alice', ['owner', 'operator']], ['bob', ['owner']]] as const) {
     await node.storage.createOwner({ name, displayName: name, publicKey: (await generateKeyPair()).publicKey, roles: [...roles], createdAt: at });
