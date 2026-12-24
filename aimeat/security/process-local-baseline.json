@@ -81,6 +81,14 @@
       "count": 1,
       "reason": "The one-at-a-time section around the daily ceiling on morsels another server adds, shared by the settle route and the delivery of work another server asked for (federation phase 5.3; the settle route kept the same queue inside its router before), and since phase 5.4 by a request for work from another server, whose person's daily limit is read and hold written in it. A second process has its own queue, so two writers in two processes can still both take the last of the room; the ceiling then holds per process."
     },
+    "src/services/settlement-ceiling.ts :: map :: beingSent": {
+      "count": 1,
+      "reason": "What a delivery of work keeps of the daily ceiling while this process asks the requester's server, so the one-at-a-time section is not held during a network answer (2026-12-23). A delivery another process is sending is not counted here, as its section is not this one's either (ceilingQueue above); a credit that was written is counted from the database by every process."
+    },
+    "src/services/federation.ts :: map :: downAskedAt": {
+      "count": 1,
+      "reason": "When this process last asked each peer that is down whether it is up again. A second process keeps its own times and asks on its own schedule, which costs such a peer one more ping in fifteen minutes; the answer is written to the stored peer row either way, and a restart asks at once."
+    },
     "src/services/peer/registry.ts :: map :: liveByNode": {
       "count": 1,
       "reason": "Each node's live peer map, filed by its id when server-bootstrap makes it, for a sender with no request in hand (federation phase 5, M4). Every process makes and files its own map at boot from the same stored peers, so a second process finds its own; nothing is lost between processes."
@@ -96,6 +104,10 @@
     "src/services/ai-functions/chain.ts :: map :: LIVE": {
       "count": 1,
       "reason": "The chain of AI functions a workflow body's run belongs to, while that run works, found again by its id when the run's function step is dispatched in this process. A step dispatched in a second process rebuilds the chain from the run's snapshot (run.fnChain): its locks, declared calls, depth, ceiling and deadline hold the same, and its spend and trace lines stay with that run's own cost."
+    },
+    "src/services/ai-functions/body-extension-hook.ts :: let :: runner": {
+      "count": 1,
+      "reason": "The runner of a function whose body is an extension's action, registered at boot (server-bootstrap/ai-functions.ts). Every process registers the same runner at its own boot, so a second process has its own and nothing differs."
     },
     "src/services/extension/ai-fn-hook.ts :: let :: builder": {
       "count": 1,
@@ -389,9 +401,17 @@
       "count": 1,
       "reason": "Nothing breaks with a second process: every process registers the same subscription sources at boot (server-bootstrap/commerce-rails.ts), and the renewal reads its records from storage."
     },
-    "src/services/app/member-invites.ts :: let :: paidStarter": {
+    "src/commerce/test-payment.ts :: let :: reader": {
       "count": 1,
-      "reason": "Nothing breaks with a second process: every process sets the same paid-membership starter at boot (server-bootstrap/commerce-rails.ts); the starter writes storage only."
+      "reason": "Nothing breaks with a second process: every process registers the same reader of a seller's money mode at boot (server-bootstrap/commerce-rails.ts), and the reader reads storage only."
+    },
+    "src/services/app/member-invites.ts :: let :: paidUnused": {
+      "count": 1,
+      "reason": "Nothing breaks with a second process: every process sets the same function at boot (server-bootstrap/commerce-rails.ts), and it writes storage only (2026-12-22)."
+    },
+    "src/services/app/member-invites.ts :: let :: paidRenewal": {
+      "count": 1,
+      "reason": "Nothing breaks with a second process: every process sets the same three functions of a paid membership's renewal at boot (server-bootstrap/commerce-rails.ts), and they read and write storage only (2026-12-23)."
     },
     "src/commerce/sellable-resolvers.ts :: map :: registry": {
       "count": 1,
@@ -1149,13 +1169,17 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/dataspace/room.ts :: map :: turns": {
+      "count": 1,
+      "reason": "The order of this process's own requests for one owner, so they do not all try the lock at once. A second process has its own order; the lock itself is takeLock (services/ephemeral-claims.ts), which holds between processes, so nothing breaks (2026-12-23)."
+    },
     "src/services/dataspace/store.ts :: map :: lastSweep": {
       "count": 1,
       "reason": "DEBT"
     },
     "src/services/dataspace/verifier.ts :: map :: seen": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The token ids a caller that passes no storage has used (a unit test, a script), at most 10000 of them. The data space routes pass the node's storage, and there the used ids are rows of the spent assertions, which a restart and a second process read (2026-12-23)."
     },
     "src/services/decide/pacer.ts :: map :: windows": {
       "count": 1,
@@ -1809,6 +1833,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/sync-health.ts :: map :: peerOutcomes": {
+      "count": 1,
+      "reason": "What this process saw of its own last sends to each peer. A second process finds out for itself: it asks a failing peer at most five times before it holds it back too, and the queue rows and their attempts are in storage."
+    },
     "src/services/sync-scheduler.ts :: let :: batchedPeerIds": {
       "count": 1,
       "reason": "DEBT"
@@ -2157,6 +2185,14 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/utils/public-origin.ts :: set :: origins": {
+      "count": 1,
+      "reason": "The peer addresses reached on the public internet. The peer row holds each one (reachedPublicAt), and every process reads the rows at start and at every reload of them."
+    },
+    "src/utils/public-origin.ts :: set :: listeners": {
+      "count": 1,
+      "reason": "This process's own writer of the peer rows, registered at start; a second process registers its own."
+    },
     "src/utils/version.ts :: let :: cached": {
       "count": 1,
       "reason": "DEBT"
@@ -2298,6 +2334,18 @@
     "src/services/usage-watch/watch.ts :: map :: active": { "count": 1, "reason": "The finding each rule's group holds in this process until its window passes; a second process makes its own finding for the acts it served." },
     "src/services/usage-watch/watch.ts :: let :: offUsage": { "count": 1, "reason": "This process's listener on its own usage stream." },
     "src/services/usage-watch/watch.ts :: let :: offRefusal": { "count": 1, "reason": "This process's listener on its own refusal log." },
-    "src/services/usage-watch/watch.ts :: let :: offExport": { "count": 1, "reason": "This process's listener on its own export's failures." }
+    "src/services/usage-watch/watch.ts :: let :: offExport": { "count": 1, "reason": "This process's listener on its own export's failures." },
+    "src/services/federation/peer-actions.ts :: map :: lastFullSync": {
+      "count": 1,
+      "reason": "When each linked server last sent its whole catalogue here, so it is asked for it once a day. A second process, and a restart, asks once more, which costs one full sync; nothing is stored wrong (2026-12-23)."
+    },
+    "src/services/federation/replica-intake.ts :: map :: heldByNode": {
+      "count": 1,
+      "reason": "How many records each linked server has here, counted from storage at most once a minute and moved on by each new one, so a round of a thousand records asks for the count once. A second process counts by itself for that minute, so a server can pass the operator's maximum by the few records two processes take at the same time (2026-12-23)."
+    },
+    "src/services/exchange/package-versions.ts :: map :: tables": {
+      "count": 1,
+      "reason": "What the stored files of a data package say about its versions, so a read under a contract does not open every version's descriptor again. A table belongs to one version of the package's own record in storage, which every publish and withdrawal writes, so a second process builds its own and sees a new version at once; a file removed by retention in another process stays in the range for at most a minute, and never as the version a read opens by itself (2026-12-22)."
+    }
   }
 }

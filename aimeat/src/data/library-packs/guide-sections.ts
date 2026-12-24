@@ -12,6 +12,7 @@
  * @usage import { GUIDE_SECTIONS } from './guide-sections.js';
  * @version-history
  *   2026-12-22 — aimeat-datapackage: its guide passed 7 000 characters with links(), so it has four parts.
+ *   2026-12-23 — aimeat-exchange: the contracts part starts at accept(offering, …), as its guide now reads.
  *   2026-12-21 — aimeat-ai: the picture part starts at the prompt limit per model, and its title says so.
  *   v1.0.0 — 2026-12-19 — Initial: the fifteen guides of 7 800 to 32 000 characters.
  */
@@ -118,10 +119,10 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
   ],
   'aimeat-exchange': [
     { at: 'SELL: publish(spec) → the offering, where spec is', title: 'Listing calls', what: 'Arguments and refusals of publish, update, delist, stats, consumers, reconcile and the guest grants.' },
-    { at: 'BUY: accept(offeringId, { capUnits?, appId?, planId?', title: 'Contracts and proposals', what: 'Accept an offering, list, pause or revoke contracts, read your spend, and renegotiate terms.' },
+    { at: 'BUY: accept(offering, { capUnits?, appId?, planId?', title: 'Contracts and proposals', what: 'Accept an offering, list, pause or revoke contracts, read your spend, and renegotiate terms.' },
     { at: 'AGENT WORK: startWork({ offeringId, input?, note? })', title: 'Agent work and earnings', what: 'Start and deliver a piece of agent work, and read the money your listings earned.' },
     { at: 'SHARE REVENUE (the second rake: the pool comes out', title: 'Revenue sharing', what: 'Declare a split of your cut, read what you owe, verify a beneficiary, and release or pay out a share.' },
-    { at: 'DEMAND: needs({ open?, mine? }) → { needs (each with', title: 'Needs, bids and helpers', what: 'Post a need, bid on one and accept a bid; the signatures of the formatting and ODPS helpers.' },
+    { at: 'DEMAND: needs({ open?, mine?, limit?, offset? }) → { needs (each with', title: 'Needs, bids and helpers', what: 'Post a need, bid on one and accept a bid; the signatures of the formatting and ODPS helpers.' },
     { at: 'BROWSE (public, works signed out): list({ ext, action', title: 'Listing rules', what: 'The schema and usage terms a listing needs, where its price is read from, and how delist and update behave.' },
     { at: 'BUY: accept(offeringId, { capUnits, appId, planId }) mints', title: 'Budget, spend and earnings notes', what: 'Notes on the budget you set at accept, the derived spend figure, and what earnings() does not do.' },
     { at: 'HELPERS: fmtUnit(amount, unit, currency) delegates money', title: 'Formatting units', what: 'How fmtUnit shows money and pacing, when it throws, and what odpsCompleteness counts.' },

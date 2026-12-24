@@ -11,7 +11,7 @@
       "reads": {
         "getMemory": 3
       },
-      "why": "Reviewed 2026-10-02, the node's own read: the owner's purchase-limit settings (commerce.agent-limits) and today's spending counter (commerce.agent-spend), read to allow or refuse an agent's checkout. No content is shown to anyone."
+      "why": "Reviewed 2026-10-02, the node's own read: the owner's purchase-limit settings (commerce.agent-limits) and today's spending counter (commerce.agent-spend), read to allow or refuse an agent's checkout. No content is shown to anyone. 2026-12-23: the settings are read once more to find the limit of the agent that had the name when a payment that renews was bought."
     },
     "src/commerce/app-tool-catalog.ts": {
       "reads": {
@@ -24,19 +24,19 @@
     "src/commerce/beneficiary-book.ts": {
       "reads": {
         "listMemory": 1,
-        "listAllMemoryPages": 1,
+        "listAllMemoryByKeyShape": 1,
         "getMemory": 1,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's beneficiary ledger (commerce.benefit.*): read-to-update and ledger listings for its owner. 2026-10-16 (QA audit S8-10): the beneficiary's own entries are read with listMemory on their own identity, and a provider's obligations with listAllMemoryPages over every commerce.benefit.* record, so totals are not sums of a window."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's beneficiary ledger (commerce.benefit.*): read-to-update and ledger listings for its owner. 2026-10-16 (QA audit S8-10): the beneficiary's own entries are read with listMemory on their own identity, so totals are not sums of a window. 2026-12-23 (security review portion 43): a provider's obligations are read with listAllMemoryByKeyShape narrowed to the records that name that provider, not every account's commerce.benefit.* record; they are payment records, no content, and are returned to that provider only."
     },
     "src/commerce/beneficiary-payout-hold.ts": {
       "reads": {
         "listMemory": 1,
         "listAllMemoryPages": 1,
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Written 2026-10-27 (secaudit2026oct26), the node's own read: the provider's possible-payout records (commerce.possible.payout.*), which the payout service itself wrote when a settlement did not answer, read to leave their entries out of the provider's own quote. No content is shown to anyone else. 2026-10-29 (round 8c): listAllMemoryPages lists the open possible payouts of every provider for the operator's check against the chain, and getMemory reads the one the operator marks arrived; both are payment records, no content, served only to an operator."
+      "why": "Written 2026-10-27 (secaudit2026oct26), the node's own read: the provider's possible-payout records (commerce.possible.payout.*), which the payout service itself wrote when a settlement did not answer, read to leave their entries out of the provider's own quote. No content is shown to anyone else. 2026-10-29 (round 8c): listAllMemoryPages lists the open possible payouts of every provider for the operator's check against the chain, and getMemory reads the one the operator marks arrived; both are payment records, no content, served only to an operator. 2026-12-23 (security review portion 43): the second getMemory reads the beneficiary's payment settings (commerce.psp) for the stablecoin address they have set now, which the operator reads beside the address of the payout; the address only, never a key."
     },
     "src/commerce/beneficiary-payout.ts": {
       "reads": {
@@ -53,41 +53,55 @@
     "src/commerce/beneficiary-split.ts": {
       "reads": {
         "getMemory": 1,
-        "listAllMemory": 1
+        "listAllMemoryByKeyShape": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's revenue-split configuration (bensplit.*)."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's revenue-split configuration (bensplit.*). 2026-12-23 (security review portion 43): one provider's splits are read with listAllMemoryByKeyShape narrowed to the records that name that provider, and returned to that provider only."
+    },
+    "src/commerce/charge-index.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listAllMemoryPages": 2
+      },
+      "why": "Written 2026-12-22 (security review portion 34, F-a095120cdf), the node's own read: which subscription a payment paid for (commerce.charge-index.* under the seller, payment ids and a subscription's address), the mark that the index was built, and the subscription records once to build it. No content, and nothing is answered to a caller."
+    },
+    "src/commerce/commerce-erasure.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 5,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 34), the node's own read: the revenue splits, benefit records and sale records that name an erased account, read to put the erasure's pseudonym in the name's place and to keep the entries bookkeeping needs. Nothing is shown to anyone."
     },
     "src/commerce/hold-book.ts": {
       "reads": {
         "getMemory": 4,
-        "listAllMemory": 1
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The hold ledger and its state machine, plus the seller's payment settings."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The hold ledger and its state machine, plus the seller's payment settings. 2026-12-23 (security review portions 34 and 43): a party's list and the hold a refund names are read under that party's own identity."
     },
     "src/commerce/membership-end.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the membership subscription records (commerce.subscription.app~*) a seller's refund names, to end the membership the payment bought. No content."
+      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read. Since 2026-12-22 (security review portion 34) the subscription a refund names is found through charge-index.ts, and this read is the seller's own undelivered-payment records (commerce.undelivered.*). No content."
     },
     "src/commerce/membership-guest.ts": {
       "reads": {
-        "getMemory": 4,
+        "getMemory": 5,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the purchase record of a membership bought without an account (platform namespace app-member-purchase) and the seller's sealed selling key (commerce.psp) for the card page; the sweep lists the purchase records to delete old ones. No content. 2026-12-21 (security review portion 28): one more read of the same purchase record, to refund a paid page the sale can no longer carry out."
+      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the purchase record of a membership bought without an account (platform namespace app-member-purchase) and the seller's sealed selling key (commerce.psp) for the card page; the sweep lists the purchase records to delete old ones. No content. 2026-12-21 (security review portion 28): one more read of the same purchase record, to refund a paid page the sale can no longer carry out. 2026-12-22 (portion 34): one more read of the seller's selling key, before the card page is opened."
     },
     "src/commerce/membership-sale.ts": {
       "reads": {
         "getMemory": 1
       },
-      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the seller's selling key (commerce.psp) for the checkout line. No content."
+      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the seller's selling key (commerce.psp) for the checkout line, and (2026-12-22, security review portion 34) the buyer's own subscription record. No content."
     },
     "src/commerce/membership-stripe.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the seller's sealed selling key (commerce.psp) to read a paid Stripe checkout's lines back from Stripe. No content."
+      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the seller's sealed selling key (commerce.psp) to read a paid Stripe checkout's lines back from Stripe, and (2026-12-22, security review portion 34) the seller's list of Stripe event ids that were carried out. No content."
     },
     "src/commerce/pacing-pack.ts": {
       "reads": {
@@ -97,9 +111,9 @@
     },
     "src/commerce/payable-book.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A node-written payables ledger: read-to-update and owner listing."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A node-written payables ledger: read-to-update and owner listing. Read page by page since 2026-12-22."
     },
     "src/commerce/payment-record.ts": {
       "reads": {
@@ -115,9 +129,16 @@
     },
     "src/commerce/platform-fee.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2,
+        "listAllMemoryByKeyShape": 1
       },
-      "why": "Reviewed 2026-10-11, the node's own read: the existing platform-fee or checkout record, read only to carry its version and creation time into the upsert (moved unchanged from session-service.ts)."
+      "why": "Reviewed 2026-10-11, the node's own read: the existing platform-fee or checkout record, read only to carry its version and creation time into the upsert (moved unchanged from session-service.ts). 2026-12-23: the fee record of one payment, read for the sale's whole sum when a part of it is returned."
+    },
+    "src/commerce/product-feed.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 1
+      },
+      "why": "Moved from src/routes/commerce-acp.ts on 2026-12-22 (security review portion 34), the node's own read: Public offer declarations for the ACP product feed, published by design."
     },
     "src/commerce/product-sale.ts": {
       "reads": {
@@ -128,7 +149,7 @@
     },
     "src/commerce/psp-record.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller's payment settings record. Moved here from src/routes/commerce.ts on 2026-10-16 with readPsp and writePsp, unchanged. readPspStatus (2026-12-16) is the read src/mcp/commerce.ts made for the payout status, now shared by REST and MCP; the secret is never returned."
     },
@@ -138,11 +159,37 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Scans payment settings only to seal plaintext secrets in place."
     },
+    "src/commerce/renewal-left-charges.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 36), the node's own read: the seller's payment settings (commerce.psp), read to return a renewal charge that gave the buyer nothing. Settings, handed only to the payment handler."
+    },
+    "src/commerce/renewal-notes.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 36), the node's own read: the notes of renewal charges whose answer is not known yet, in the system namespace commerce-renewal-charges, read by the renewal job to ask the payment provider once and to settle or return the charge. Shown to nobody."
+    },
+    "src/commerce/sale-refund-books.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 5,
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 34), the node's own read: the seller's order of one payment and the beneficiary shares that name it, read when the payment is returned so that the shares fall with the sale. No content; the figures go to the seller and to each beneficiary's own record."
+    },
     "src/commerce/sellable-resolvers.ts": {
       "reads": {
         "getMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller's offers and tool manifests, read to work out price and payment rail (the payment settings through readPsp since 2026-12-22)."
+    },
+    "src/commerce/seller-money-mode.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Written 2026-12-23 (security review portion 43), the node's own read: the seller's payment settings (commerce.psp), read to know whether a sale was paid with a test payment or moved no money. Only yes or no leaves each function."
     },
     "src/commerce/session-claim.ts": {
       "reads": {
@@ -152,7 +199,7 @@
     },
     "src/commerce/session-close.ts": {
       "reads": {
-        "listAllMemoryByKeyShape": 1
+        "listAllMemoryByKeyShape": 2
       },
       "why": "Written 2026-12-22 (security review portion 34), the node's own read: the checkout sessions whose completion stopped (commerce.session.* with status completing), read by the hourly sweep to finish them or to tell the seller, the buyer and the operator."
     },
@@ -170,9 +217,9 @@
     },
     "src/commerce/subscriptions.ts": {
       "reads": {
-        "getMemory": 6,
+        "getMemory": 5,
         "listMemory": 2,
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-10-18 (Comicland v3 A-5), the node's own read: an extension's own published offer (`subscription.plans` in ext:{name}), the buyer's service-owned subscription records (commerce.subscription.*) to extend, list, cancel and renew them, and the seller's payment setup (commerce.psp) for the renewal charge. What a buyer is shown is their own records' facts without the kept card's ids; no content is shown to anyone else. 2026-11-08 (secaudit2026nov08b round 15): renewOne also asks whether the seller holds the period's undelivered-payment record, a presence test whose value is not read or shown."
     },
@@ -186,10 +233,23 @@
     "src/commerce/ucp-guest-checkout.ts": {
       "reads": {
         "getMemory": 8,
-        "listMemory": 1,
+        "listAllMemoryByKeyShape": 1,
         "listMemoryKeysByPrefix": 1
       },
       "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the UCP guest checkout's own records under the seller (commerce.ucp.session.*, commerce.order.*, commerce.ucp.pending.*) and the sealed selling key (commerce.psp) for the seller's own Stripe charge; the key listing finds webhooks that wait. Since 2026-10-25 (secaudit2026oct22) the per-seller limit reads the seller's own session records to count only the open checkouts, and guestCheckoutExists reads the session to check that the checkout exists and belongs to the calling platform before an idempotency record is written. No content."
+    },
+    "src/commerce/ucp-guest-session.ts": {
+      "reads": {
+        "listMemory": 1,
+        "getMemory": 2
+      },
+      "why": "Moved from src/commerce/ucp-guest-checkout.ts on 2026-12-22 (security review portion 34), the node's own read: the checkouts and the orders of buyers without an account, stored under the seller, answered to the platform that opened them, and listed to count a seller's open checkouts. No content."
+    },
+    "src/commerce/went-back.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 1
+      },
+      "why": "Reviewed 2026-12-24 (security review portion 43), the node's own read, moved here from sale-refund-books.ts: the seller's order of one payment, read when a refund or a lost chargeback is reported, for what the payment took and what was not delivered. No content goes to anybody."
     },
     "src/commerce/x402.ts": {
       "reads": {
@@ -333,12 +393,6 @@
       },
       "why": "Reviewed 2026-10-20 (secaudit 2026-10): the node-wide scan of public knowledge-package manifests behind GET /v1/catalogue/knowledge. The scan itself is unchecked and cached raw; every manifest it hands to a caller goes through that caller's classification reader first (presentMemories, readerFor), so the listing answers what GET /v1/knowledge/:id answers. Until 2026-10-20 it had no reader, and a manifest hidden from AI was listed to the anonymous internet while the single read answered 404."
     },
-    "src/routes/commerce-acp.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Public offer declarations for the ACP product feed, published by design."
-    },
     "src/routes/commerce-webhooks.ts": {
       "reads": {
         "getMemory": 1
@@ -370,28 +424,14 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The ref record passes presentMemory; a hidden one answers 404."
     },
-    "src/routes/exchange-market.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's tool manifest, read to create an offering. No content."
-    },
     "src/routes/extensions/instances.ts": {
       "reads": {
         "listMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Lists instance namespace memory only to delete it."
     },
-    "src/routes/federation-genesis-memory-read.ts": {
-      "reads": {
-        "getMemory": 1,
-        "listMemory": 2
-      },
-      "why": "Moved out of federation-genesis.ts on 2026-10-15 (feature-list audit 166). The genesis memory read answers an approved genesis peer only, and every record it found passes leaveMemoriesToPeer (services/classification-exits.ts) before it leaves this node."
-    },
     "src/routes/federation-genesis.ts": {
       "reads": {
-        "listMemory": 1,
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
@@ -671,6 +711,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The public tool manifest for the WebMCP listing."
     },
+    "src/server-bootstrap/commerce-rails.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-22 (security review portion 34), the node's own read: the seller's payment settings (commerce.psp), to answer whether the seller takes real or test money now (commerce/test-payment.ts). Only the mode leaves the function."
+    },
     "src/services/a2a/foreign-handler.ts": {
       "reads": {
         "getMemory": 1
@@ -712,6 +758,12 @@
         "getMemory": 2
       },
       "why": "Reviewed 2026-12-16 (federation phase D.1), the node's own read: one outsider mark (account name and end date) under the node's own namespace, read to decide what the account may list and create, and read once more by the erasure to know whether there is one to remove."
+    },
+    "src/services/account/identity-proof.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 44), the node's own read: every account's verification history, listed once at start to put a keyed hash in place of the plain hash of an identity code. Nothing is shown to anyone."
     },
     "src/services/adult-assurance.ts": {
       "reads": {
@@ -1276,6 +1328,12 @@
       },
       "why": "Reviewed 2026-10-01, the node's own read: account erasure lists the system namespaces of app membership (members, requests, visits, carry plans, blanket development rights), and the bin of the same namespaces, to delete the erased account's rows. Nothing it reads is shown to anyone."
     },
+    "src/services/app/member-invites.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 43), the node's own read: one invitation record of the app-member invitations' system namespace, read again under the member lock before it is applied, so an invitation applied or refunded meanwhile is not applied from an old copy. No content."
+    },
     "src/services/app/member-roster.ts": {
       "reads": {
         "listAllMemory": 1
@@ -1678,12 +1736,6 @@
       },
       "why": "Written 2026-10-24 (plan doc-mvmr4i2wdk0p), the node's own read: the PDF of a sent agreement version, which the node itself rendered and stored when the version was sent (pdfKey), handed back to the operator or the agreement's counterparty after services/compliance/agreements-access.ts decided they may read the agreement."
     },
-    "src/services/compliance/report-mail.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Written 2026-12-23, the node's own read: the list of addresses that get the compliance report by email (compliance.report_mail, a record of the node's system identity), read to send the report and to show the list to the operator. It holds addresses and send times, no content of a person, and no key or token is shown to anybody."
-    },
     "src/services/compliance/agreements-sign.ts": {
       "reads": {
         "getStorageFile": 2
@@ -1706,7 +1758,7 @@
     "src/services/compliance/docs.ts": {
       "reads": {
         "getMemory": 2,
-        "listAllMemory": 1,
+        "listAllMemoryPages": 1,
         "listAllMemoryMeta": 2
       },
       "why": "Written 2026-10-23 (plan doc-mvlftkh9zmc9), the node's own read: the compliance documents are records of system@<node> (records of processing, processors, requests, breaches, impact assessments, framework answers), never anyone's content; who reads them is decided in services/compliance/docs-access.ts. 2026-12-13 (decision 4 of the M4 security review): appDocsOfOwner reads the documents of one owner's apps by the keys removeAppDocsOfOwner deletes, only for that owner's own data export."
@@ -1717,6 +1769,12 @@
         "listAllMemoryMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's system compliance records."
+    },
+    "src/services/compliance/report-mail.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-23, the node's own read: the list of addresses that get the compliance report by email (compliance.report_mail, a record of the node's system identity), read to send the report and to show the list to the operator. It holds addresses and send times, no content of a person, and no key or token is shown to anybody."
     },
     "src/services/compliance/report-reads.ts": {
       "reads": {
@@ -1900,12 +1958,6 @@
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: whether the file that was just stored at the intake or shared-write point still exists, its record without bytes, before the content pipeline reads its words. The words of any other item are read by risk-excerpts.ts wordsOf. Nothing is shown to anyone here: the marks keep no words of the item (risk-store.ts), the model part asks the classification's useForAi first (risk-core.ts modelMayRead), and a reader later gets the marks beside content its own read path passed through its classification reader."
     },
-    "src/services/content/risk-publish.ts": {
-      "reads": {
-        "getMemory": 2
-      },
-      "why": "Written 2026-12-24 (content risk marks), the node's own read: the published record of a workspace document, to compare the hash of its words with the hold recorded for them. Nothing is answered to anyone here; a reader gets the document through its own read path and that path's classification reader."
-    },
     "src/services/content/risk-keys.ts": {
       "reads": {
         "getMemory": 4,
@@ -1918,6 +1970,12 @@
         "getMemoryByKeysAnyOwner": 1
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: who holds one workspace document or comment, to name the address of its classification label for risk-core.ts modelMayRead and risk-excerpts.ts wordsOf. Only the holder is taken from the record; nothing of it is answered. An address that cannot be found answers unknown, and the words are then not sent to a model."
+    },
+    "src/services/content/risk-publish.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Written 2026-12-24 (content risk marks), the node's own read: the published record of a workspace document, to compare the hash of its words with the hold recorded for them. Nothing is answered to anyone here; a reader gets the document through its own read path and that path's classification reader."
     },
     "src/services/content/risk-store.ts": {
       "reads": {
@@ -2244,8 +2302,7 @@
     },
     "src/services/dataspace/participant.ts": {
       "reads": {
-        "listAllMemoryMeta": 1,
-        "getMemory": 1
+        "getMemoryByKeysAnyOwner": 1
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D8.2, D8.5), the node's own read: the owners' `parties` records (service-owned), scanned by key only and read to find which owners have this data space participant as a party, so the DSP catalog lists the packages shared with it by name. Only the matching party (its uid, name and status) is used; no other party or content leaves."
     },
@@ -2459,11 +2516,24 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Titles and descriptions of published template proposals."
     },
+    "src/services/disputes/across-records.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 43), the node's own read: the refunds of disputes between servers that are asked or owed and not finished, in a system namespace, read to answer the other server and by the timeout job. Dispute ids, sums and node ids; no content."
+    },
     "src/services/doc-images.ts": {
       "reads": {
         "getStorageFile": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Reads a file only to confirm it exists and widen its visibility; no bytes are returned."
+    },
+    "src/services/docsign/eudi.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 51), the node's own read: which workspace the document of a signing request is in, so that the signed copy gets the document's classification label. No byte of the file is read and nothing of it is shown."
     },
     "src/services/docsign/files.ts": {
       "reads": {
@@ -2472,17 +2542,18 @@
       },
       "why": "Reviewed 2026-10-09: the caller's own stored file, read to check its signatures or hash it for a signing request. The metadata goes through readerFor(...).show() first, exactly as GET /v1/storage/{key} does, and the bytes are read only when the reader let the caller see the file; nothing of it is shown except the signature report. 2026-11-08 (secaudit2026nov08b round 15b): the reader is asked through storedFileShownTo, which adds the labels a data package version keeps for a package file."
     },
-    "src/services/docsign/eudi.ts": {
-      "reads": {
-        "getStorageFileMeta": 1
-      },
-      "why": "Reviewed 2026-12-23 (security review portion 51), the node's own read: which workspace the document of a signing request is in, so that the signed copy gets the document's classification label. No byte of the file is read and nothing of it is shown."
-    },
     "src/services/docsign/public-lookup.ts": {
       "reads": {
         "getMemory": 2
       },
       "why": "Reviewed 2026-12-23 (security review portion 51), the node's own read: the lists that find signed requests by document hash, under the reserved owner sys:docsign, which no principal writes. The public answer holds only the signatures given, and a certificate without its personal number."
+    },
+    "src/services/docsign/records.ts": {
+      "reads": {
+        "getStorageFileMeta": 1,
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-10-09, the node's own read: signing requests and their index keys under the reserved owner sys:docsign, which no principal writes. Who may read a request is decided in records.ts (its parties, its creator, a person whose agent is a party); the public lookup shows only the signatures given. Reviewed 2026-10-10 (wish-allekirjoitus-eudi-lompakolla): signedDocument() reads the wallet-signed PDF a signer stored for this request, for a party who may read the request; the metadata goes through readerFor(...).show() first, as GET /v1/storage/{key} does, and the bytes are read only when the reader let the caller see the file. 2026-11-08 (secaudit2026nov08b round 15b): that ask goes through storedFileShownTo, which adds the labels a data package version keeps when the request's document is a package file."
     },
     "src/services/docsign/request-store.ts": {
       "reads": {
@@ -2491,13 +2562,6 @@
         "listAllDeletedMemory": 1
       },
       "why": "Reviewed 2026-12-23, the node's own read, moved from records.ts: signing requests and their index records under the reserved owner sys:docsign, which no principal writes. Who may read a request is decided in records.ts (its parties, its creator, a person whose agent is a party). The two list reads find the requests of one account for its erasure and for its own export: rows of sys:docsign only, chosen by the exact owner part of the identities in them."
-    },
-    "src/services/docsign/records.ts": {
-      "reads": {
-        "getStorageFileMeta": 1,
-        "getStorageFile": 1
-      },
-      "why": "Reviewed 2026-10-09, the node's own read: signing requests and their index keys under the reserved owner sys:docsign, which no principal writes. Who may read a request is decided in records.ts (its parties, its creator, a person whose agent is a party); the public lookup shows only the signatures given. Reviewed 2026-10-10 (wish-allekirjoitus-eudi-lompakolla): signedDocument() reads the wallet-signed PDF a signer stored for this request, for a party who may read the request; the metadata goes through readerFor(...).show() first, as GET /v1/storage/{key} does, and the bytes are read only when the reader let the caller see the file. 2026-11-08 (secaudit2026nov08b round 15b): that ask goes through storedFileShownTo, which adds the labels a data package version keeps when the request's document is a package file."
     },
     "src/services/ecosystem/automation-advisories.ts": {
       "reads": {
@@ -2545,13 +2609,20 @@
     "src/services/exchange/datapackage.ts": {
       "reads": {
         "getStorageFile": 1,
-        "listStorageFiles": 1
+        "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D5.1), the node's own read: a data package's pointer and version descriptors (metadata the package service wrote) to read its sale terms and to match versions to a contract's interface by their Table Schemas. The rows are read through openPackage and readRows, which pass the classification reader."
     },
+    "src/services/exchange/hand-listing.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), moved from routes/exchange-market.ts 2026-12-22, the node's own read: The provider's tool manifest, read to create an offering. No content."
+    },
     "src/services/exchange/market.ts": {
       "reads": {
-        "listAllMemory": 7
+        "listAllMemoryPages": 7,
+        "listMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Public market listings, needs and bids, published to the exchange by their writers."
     },
@@ -2567,11 +2638,23 @@
       },
       "why": "Reviewed 2026-12-22 (security review portion 36), the node's own read: the public EXCHANGE listing records, read at start for the coordinate each names, to report to the operator the ones that name another account's product. Only ids, account names and coordinates leave it."
     },
+    "src/services/exchange/package-versions.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-22 (security review portion 36), the node's own read: the version and time of a data package's service-owned audience record, to know whether the package changed since its table of versions was built. No content of the record is answered."
+    },
     "src/services/exchange/party-buy.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D5.4), the node's own read: the provider's service-owned purchase record (`party-purchases.<yyyy-mm>`), which only the purchase service writes, read to complete or show one purchase by its id. No content of a record."
+    },
+    "src/services/exchange/party-refund.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-22 (security review portion 34), the node's own read: the provider's service-owned purchase records (`party-purchases.<yyyy-mm>`), listed under that provider to find the purchase a refunded payment paid for. No content of a record."
     },
     "src/services/exchange/projection-datapackage.ts": {
       "reads": {
@@ -2593,10 +2676,16 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Contract-proposal state records."
     },
+    "src/services/exchange/work-open.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-22, the node's own read: the ids of a buyer's open tasks in the exchange-work ledger namespace, counted against the budget before a task starts (F-f3ab27aead). No content, and it is answered to nobody."
+    },
     "src/services/exchange/work.ts": {
       "reads": {
         "getMemory": 1,
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The node's own exchange-work ledger namespace, which no one can label: a default label would hide an agent's own work from it. Decided and documented in the file."
     },
@@ -2682,12 +2771,6 @@
       },
       "why": "Reviewed 2026-10-22 (secaudit 2026-10, v68 and v69), the node's own read: the once-only step's own record under system@<node>, which lists the extensions that keep publishing as before until their code changes; no content is shown to anyone from here."
     },
-    "src/services/extension/purchase.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller's public tool manifest, read to validate a purchase."
-    },
     "src/services/federation/anchor/operations.ts": {
       "reads": {
         "getMemory": 2,
@@ -2708,6 +2791,20 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's federation book record."
     },
+    "src/services/federation/member-account/notice.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-23, the node's own read: the account notices that wait for a linked server in the system namespace federation-outbox (an address, what happened to the account, and when it was made), read to send each one again. No content; a notice goes only to the server it waits for."
+    },
+    "src/services/federation/member-act/act-ledger.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-23, the node's own read: the calls this server runs for members of other servers, in the system namespace federation-outbox (request id, home, addresses, tool name, what was held, and the signed receipt), read to run one id once, to answer the call's home how it ended and to close a call a stop cut off. The result of a call is not kept."
+    },
     "src/services/federation/member-act/memberships.ts": {
       "reads": {
         "getMemory": 1
@@ -2720,11 +2817,24 @@
       },
       "why": "Reviewed 2026-12-16 (federation phase A.3), the node's own read: the person's money limit (federation.work.budget), read to reserve a forwarded call's money room; the tally (federation.work.money.<day>) is read inside its compare-and-swap write. Amounts per currency; no content."
     },
+    "src/services/federation/member-act/open-calls.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-23, the node's own read: the calls sent to another server whose end is not known yet, in the system namespace federation-outbox (request id, node id, addresses, tool name, what was held), read to ask that server how the call ended, and for the settlement to know which servers have such a call and since when. Neither the input nor the result of a call is kept."
+    },
     "src/services/federation/member-act/pacing.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the person's daily limit on use of other servers (federation.work.budget), read to size the hold a forwarded call carries; the work request reads it through the same function. No content."
+    },
+    "src/services/federation/member-act/receipt-pq.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 48), the node's own read: the note in the system namespace federation-outbox that a peer has signed a receipt with its post-quantum key, read to require that signature from then on. A public key and a time; no content."
     },
     "src/services/federation/member-act/use-counter.ts": {
       "reads": {
@@ -2757,18 +2867,24 @@
       },
       "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the hub's status record of a network under the system identity __federation_network__, the rules and withdrawal versions each member holds and when it synced. Node ids and numbers; no person's content."
     },
+    "src/services/federation/network/node-keys.ts": {
+      "reads": {
+        "getMemory": 4
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 47), the node's own read: the key this node keeps for another node id and the networks that named it (`nodekey.<node>`), and the encryption bundle kept before that (`enc.<node>`), records under the system identity __federation_network__. Node ids, public keys and network ids; no person's content."
+    },
     "src/services/federation/network/relations.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 3
       },
-      "why": "Reviewed 2026-12-14 (federation phase 4, L4), the node's own read: the record under the system identity __federation_network__ of the tier and flags the networks last applied to a peer link. Node ids and permission words; no person's content."
+      "why": "Reviewed 2026-12-14 (federation phase 4, L4), the node's own read: the record under the system identity __federation_network__ of the tier and flags the networks last applied to a peer link. Node ids and permission words; no person's content. 2026-12-23 (security review portion 47): the third read is the note that this node has parked once the links whose network withdrew them while they were down (parkWithdrawnWhileDown); it holds no content."
     },
     "src/services/federation/network/relay-hold.ts": {
       "reads": {
-        "listMemory": 1,
-        "getMemory": 1
+        "listMemoryMeta": 2,
+        "getMemory": 3
       },
-      "why": "Written 2026-12-16 (federation phase B.4), the node's own read: the envelopes a hub keeps for a member that did not answer, records under the network system identity holding the sealed box the hub cannot open. No owner content in the clear."
+      "why": "Written 2026-12-16 (federation phase B.4), the node's own read: the envelopes a hub keeps for a member that did not answer, records under the network system identity holding the sealed box the hub cannot open. No owner content in the clear. 2026-12-23 (security review portion 47): the lists read the rows without their text (id, size, time, sender and network tags), for one member and for one sender; the text is read for the envelopes handed over now, and the network a row names when it is acknowledged or dropped."
     },
     "src/services/federation/network/relay-hub.ts": {
       "reads": {
@@ -2795,23 +2911,39 @@
       },
       "why": "Reviewed 2026-12-13 (federation phase 1), the node's own read: the network records under the system identity __federation_network__ (a network this node runs as hub, a membership it holds). Signed rules, credentials and node ids; no person's content. 2026-12-14 (federation phase 4, L1): the membership record phase 1 wrote under the network id alone, and the key by hub, read to find where a membership is kept (keyOf)."
     },
-    "src/services/federation/peer-remove.ts": {
+    "src/services/federation/peer-replicas.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemory": 1,
+        "getMemory": 1,
+        "listAllMemoryMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Rewrites replica records to expiring when a peer is removed (read-to-rewrite). Moved here from routes/federation-peer/lifecycle.ts on 2026-10-01 unchanged. From 2026-10-20 the listing is listAllMemory, paged by key prefix across every owner principal instead of a walk of the local agents table, because a replica sits under the SENDING node's principal and the walk converted none of them (secaudit 2026-10, replica retention). The value is read because the row is written back under the expiring key, and it goes nowhere else."
+      "why": "Reviewed 2026-12-23 (security review portion 46), the node's own read: the copies a peer's records left here, listed when the peering ends to rewrite them under the expiring key or to delete them. The value is read because the row is written back; it goes nowhere else. Moved from peer-remove.ts, reviewed there 2026-09-29 (TARGET-082 V4). The single read asks only whether a row is still there, and the list without values finds the expiring rows to delete."
+    },
+    "src/services/federation/publications/chain-record.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 48), the node's own read: the record of a publication chain under the node's own namespace __publications__ (the credential serials taken back and the chain's post-quantum keys), read to check a credential. No content."
+    },
+    "src/services/federation/publications/erased.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 48), the node's own read: at an account erasure, the follow records of the erased person, and by the later job the notes that say which servers must still be told that a publication or a follow is gone, all under the node's own namespace __publications__. Ids, addresses and the chain; no publication content."
     },
     "src/services/federation/publications/follower.ts": {
       "reads": {
-        "getMemory": 1,
-        "listMemory": 2
+        "getMemory": 3,
+        "listMemory": 1
       },
       "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: the follow records under the node's own namespace __publications__ (the credential, the publisher's keys and the local copy a person asked the node to keep), read for that person or to match a publisher's signed notice; what reaches a person is their own follow."
     },
     "src/services/federation/publications/store.ts": {
       "reads": {
-        "getMemory": 4,
-        "listMemory": 3
+        "listMemoryMeta": 1,
+        "getMemory": 5,
+        "listMemory": 1
       },
       "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: a publication's record, change stream, feedback and followers under the node's own namespace __publications__, keyed by the owner's account; the publisher reads its own, a holder gets only its audience's changes and its own feedback through holder-ops.ts, and the export and erasure read the person's own."
     },
@@ -2821,6 +2953,12 @@
       },
       "why": "Written 2026-10-16 (QA audit F1-04), the node's own read: the template listings a peer already published to the federation, stored per peer under the node's own federation-templates owner, read to keep the last good listing on a failed fetch and to serve the operator's Packages page. Public listings, no owner content."
     },
+    "src/services/federation/replica-intake.ts": {
+      "reads": {
+        "listAllMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 46), the node's own read: how many copies one peer has stored here, for the limit per peer. Only the total of the list is used."
+    },
     "src/services/federation/support-upstream.ts": {
       "reads": {
         "getMemory": 1
@@ -2829,16 +2967,17 @@
     },
     "src/services/federation/work/outbox.ts": {
       "reads": {
-        "listMemory": 3
+        "listMemory": 3,
+        "getMemory": 1
       },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet, read to send them, to keep a later move of the same item behind them, and to clear an erased account's items. Nothing is shown to anyone; each step goes only to the server it was made for."
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet, read to send them, to keep a later move of the same item behind them, and to clear an erased account's items. Nothing is shown to anyone; each step goes only to the server it was made for. Two more on 2026-12-23: the records of an erased account's forwarded calls, listed to delete them."
     },
-    "src/services/federation/work/settlement.ts": {
+    "src/services/federation/work/settlement-records.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 6,
         "listMemory": 1
       },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the settlements of work with other servers in the system namespace federation-settlement (the month records and the proposal waiting), read to propose, to acknowledge again and to show the operator. Tracking codes, pacing amounts and node ids; no content."
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the settlements of work with other servers in the system namespace federation-settlement (the month records, the proposal waiting and, since 2026-12-23, the money periods already stated and the time of the last round), read to propose, to acknowledge again and to show the operator. Tracking codes, pacing and money amounts and node ids; no content. Moved out of settlement.ts on 2026-12-23."
     },
     "src/services/file-refs.ts": {
       "reads": {
@@ -2896,6 +3035,25 @@
         "getStorageFile": 2
       },
       "why": "Reviewed 2026-12-23, the node's own read: whether a file the caller attaches to a voucher exists in the same account. No byte and no name of the file leaves; a missing one is answered with the key the caller sent."
+    },
+    "src/services/genesis/catalogue-entries.ts": {
+      "reads": {
+        "listMemory": 3
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 46), the node's own read: the rows kept of one genesis peer under the genesis cache's own identity, read for their keys, to hold the limit per peer and to delete them when the peering ends."
+    },
+    "src/services/genesis/cross-catalogue.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 46), the node's own read: the catalogue entries other networks published to this node, under the genesis cache's own identity, for the public cross-network listing. isGenesisCatalogueRow leaves out the subscription records and the cached memory answers before anything is shown. Moved from routes/federation-genesis.ts."
+    },
+    "src/services/genesis/memory-read.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 2
+      },
+      "why": "Moved out of routes/federation-genesis-memory-read.ts on 2026-12-23 (security review portion 46). The genesis memory read answers an approved genesis peer only, and every record it found passes leaveMemoriesToPeer (services/classification-exits.ts) before it leaves this node."
     },
     "src/services/genesis/sync.ts": {
       "reads": {
@@ -3222,16 +3380,12 @@
     },
     "src/services/kyc/store.ts": {
       "reads": {
-        "getMemory": 5,
-        "listMemory": 5
+        "getMemory": 6,
+        "listMemoryMeta": 3,
+        "getMemoryByKeys": 1,
+        "listMemory": 3
       },
-      "why": "Reviewed 2026-11-19, the node's own records: customer due diligence cards, suspicions, settings and link records are records of system@<node> under kyc.org.* (services/kyc/store.ts), read for the organism's officers and staff after services/kyc/access.ts decided their role. They are never an owner's content and never reach a model through this read."
-    },
-    "src/services/ledger/billing.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: AI settings for the margin."
+      "why": "Reviewed 2026-11-19, the node's own records: customer due diligence cards, suspicions, settings and link records are records of system@<node> under kyc.org.* (services/kyc/store.ts), read for the organism's officers and staff after services/kyc/access.ts decided their role. They are never an owner's content and never reach a model through this read. 2026-12-23 (security review portion 44): the card list reads keys first and then the head records in batches, and the newest version of a card is found by its number."
     },
     "src/services/ledger/budget.ts": {
       "reads": {
@@ -3247,10 +3401,10 @@
     },
     "src/services/link-invites.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 3,
         "listMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's link-invite records. 2026-12-13: peekInviteNetwork reads the same record to refuse a network code whose network or role is gone before it is spent."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's link-invite records. 2026-12-13: peekInviteNetwork reads the same record to refuse a network code whose network or role is gone before it is spent. 2026-12-23: allowLinkInviteAtKey reads the same record to bind the operator's yes to one server."
     },
     "src/services/live/node-totals.ts": {
       "reads": {
@@ -3830,7 +3984,7 @@
     "src/services/packages/sale/package-sale-catalogue.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 3), the node's own read: this node's catalogue, its sale requests and its buyers' subscriptions, in the package-sales system namespace that no principal addresses. Prices, dates and payment-handler references; a buyer's subscription is shown only to that buyer and the saved card reference never leaves the node."
     },
@@ -3877,7 +4031,7 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D2), the node's own read: the owner's `parties` record (service-owned), read to verify a party's key or token and to answer the owner about its own parties. No content."
     },
-    "src/services/payment-reminders/reminders.ts": {
+    "src/services/payment-reminders/book.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -4421,7 +4575,7 @@
     },
     "src/services/verified-name.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Written 2026-10-25 (secaudit2026oct22, lead 3924), the node's own read: the record of the name an identity verification proved, under a service-owned key, read to keep its version when it is written again and read by the wallet seal to compare with the signing certificate. It is never shown to anyone and never sent to a model."
     },

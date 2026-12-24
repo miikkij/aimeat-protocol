@@ -6,6 +6,11 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-23 -- Federation: a waiting peering request is decided with aimeat_admin_federation_request_decide (security review portion 47).
+ *   2026-12-23 -- Federation: the member accounts of a removed peer's people, and close_member_accounts (security review portion 46).
+ *   2026-12-23 -- Networks: preview_rules before publish_rules, how a withdrawn server may come back, the
+ *     networks a removed peer is still in, and an agreement that asks before a handover (security review
+ *     portion 47).
  *   2026-12-22 -- Federation: aimeat_admin_federation_join, joining another node at a chosen tier.
  *   2026-12-22 -- Security incidents: erased_group_members (security review portion 32).
  *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links;
@@ -263,9 +268,17 @@ arrived (\`origin\`): a peer a package grant or an install set added without the
 \`recorded\` with who asked. To join another node, ask the operator for its address and the tier this
 node gives it (contact: messages only; visiting: a trial; member: full work together) and call
 \`aimeat_admin_federation_join\`; tell them what the answer's \`next\` says, usually that the other
-operator approves the request and needs this node's id. \`aimeat_admin_federation_peer_remove\` with \`emergency: true\` removes a peer
+operator approves the request and needs this node's id. A server that asks to join this node waits in
+\`requests.pending\`; answer it with \`aimeat_admin_federation_request_decide\` when the operator has decided. Say
+first when the row has \`replaces_held_peer\` (another key than the peer held under that id: the operator confirms
+it with the other server's operator before you send \`replace_key\`) or \`removed_before\` (the operator removed that
+server; only the operator's approval or code lets it back). \`aimeat_admin_federation_peer_remove\` with \`emergency: true\` removes a peer
 at once and frees its node id, which is what to do when the Security page says a node id is held
-under another key and the operator confirms the held peer is not the real node. A peer's signed
+under another key and the operator confirms the held peer is not the real node. A removed peer keeps its
+place in the networks this node runs: the answer names them (\`networks_still_member\`), and
+\`withdraw_networks\` ends the ones the operator names in the same call. The peer's roster row also says how
+many \`member_accounts\` its people have here: ask the operator whether to close them too
+(\`close_member_accounts\`); without it they stay open. A peer's signed
 settlements add morsels nobody here paid, so they fit in what is left of the node's daily ceiling
 on new morsels; one past it adds nothing and shows on the Security page. For a peer the operator
 trusts, \`aimeat_admin_federation_settlement_ceiling_set\` gives it a ceiling of its own or none.
@@ -273,15 +286,17 @@ trusts, \`aimeat_admin_federation_settlement_ceiling_set\` gives it a ceiling of
 **Networks of nodes (operator).** \`aimeat_federation_network\` — a network is a set of nodes under one
 hub node. The hub gives each node a signed membership with a role, and the members then connect to
 each other by themselves. On the hub: \`create\`, \`invite\` (a one-time code with a role, answered only
-once, for the other node's operator), \`revoke\`, and \`publish_rules\` after the owners of the network's
-organism edit its role rows. On the other node: \`join\` with the hub's address and the code, then
+once, for the other node's operator), \`revoke\` (with \`rejoin: "new_code"\` the node comes back only with a
+code made afterwards that names it), and, after the owners of the network's organism edit its role rows,
+\`preview_rules\` and then \`publish_rules\` with the preview's \`digest\`: tell the person what changes before
+you publish. On the other node: \`join\` with the hub's address and the code, then
 \`connect\` to another member. \`status\` (the default) lists both sides; on the hub it says how each member
 stands (\`member_status\`: version, health, the rules it holds, its last sync) and names the members
 \`behind\`, so "which servers are behind" is one call. \`distribution\` with \`group\` (a group id, \`new\`
 or \`none\`) ties an AIMEAT group to the network: its live members are then the group's members by
 themselves, and a package or an install bundle its author distributes to that group reaches every member, whose operator applies an install set with \`aimeat_admin_install_set\`.
 
-**Network agreements.** \`aimeat_network_agreement\` — two networks trust each other with one agreement both hubs sign, instead of a code for every node. On a hub: \`propose\` to another hub (its address, its network, and the map of their role to our role), \`approve\` a proposal that waits with our own map, \`refuse\` it, \`end\` an active one; \`list\` shows them, the waiting ones first. The operator decides, or an owner of the network's organism, or their AI. Before approving, have the person check the other hub's key with its operator. A member then connects across it with \`aimeat_federation_network\` \`connect\` and \`agreement\`; links across it wait when the other network's withdrawals are more than a day old. To merge two networks, the hub of the network that ends uses \`hand_over\` on the active agreement: its members join the partner network by themselves at their next round, in the mapped roles, and \`status\` of \`aimeat_federation_network\` shows how many have moved; then \`retire\` withdraws the memberships that moved. Confirm with the person before \`hand_over\`: it cannot be taken back, and a role the agreement gives nothing does not move.
+**Network agreements.** \`aimeat_network_agreement\` — two networks trust each other with one agreement both hubs sign, instead of a code for every node. On a hub: \`propose\` to another hub (its address, its network, and the map of their role to our role), \`approve\` a proposal that waits with our own map, \`refuse\` it, \`end\` an active one; \`list\` shows them, the waiting ones first. The operator decides, or an owner of the network's organism, or their AI. Before approving, have the person check the other hub's key with its operator. A member then connects across it with \`aimeat_federation_network\` \`connect\` and \`agreement\`; links across it wait when the other network's withdrawals are more than a day old. To merge two networks, the hub of the network that ends uses \`hand_over\` on the active agreement: its members join the partner network by themselves at their next round, in the mapped roles, and \`status\` of \`aimeat_federation_network\` shows how many have moved; then \`retire\` withdraws the memberships that moved. Confirm with the person before \`hand_over\`: it cannot be taken back, and a role the agreement gives nothing does not move. A network that wants to decide first says so with \`ask_handover: true\` on \`propose\` or \`approve\`, or later with \`handover_choice\`; a handover that waits is in \`list\` as \`handover_waits\` with the number of nodes per role, and \`handover_accept\` or \`handover_refuse\` answers it. Accept only on the person's word: a yes is final, a no can still become a yes.
 
 **Classification (operator).** Content on this node can have a classification (public, internal,
 confidential, highly confidential, or a level an owner or an organism adds), which decides which

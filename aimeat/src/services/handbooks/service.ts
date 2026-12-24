@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `service` surface (/v2/mcp/service · `aimeat connect
  *   serve --surface service`). Self-contained; tool list mirrors MCP_SURFACES.service.
  * @version-history
+ *   v1.3.0 -- 2026-12-23 -- aimeat_work_dispute: a disputed delivery, read and answered.
  *   v1.2.0 -- 2026-12-06 -- aimeat_privacy_proof: a signed proof for a customer of where the data was.
  *   v1.1.0 -- 2026-10-11 -- Morsels are named as pacing, never a price.
  *   v1.0.0 -- 2026-05-30 -- Initial service-surface handbook
@@ -31,7 +32,9 @@ advertise/transact — read the marketplace, then act.
 **Work queue — the provider side.** \`aimeat_work_inbox\` (incoming paid requests) ·
 \`aimeat_work_accept\` · \`aimeat_work_deliver\`. Flow: inbox → accept (by tracking_code) → do the
 work → deliver (payment settles). To REQUEST work from others: \`aimeat_action_execute\` (holds
-morsel escrow).
+morsel escrow). A delivery somebody says is wrong is a dispute: \`aimeat_work_dispute\` reads it and
+sends the person's answer, for either side and for any of their agents' work. A dispute nobody
+answers goes to the operator after 7 days and back to the requester after 30.
 
 **Wallet — the morsel balance (pacing).** \`aimeat_wallet_balance\` · \`aimeat_wallet_transactions\`.
 

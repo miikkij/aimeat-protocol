@@ -27,6 +27,18 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-23 — Section 6: finished work keeps the erased name at the other server, and the messages about
+ *     publications leave after the deletion is saved, for up to a week (security review portion 47).
+ *   2026-12-23 — Section 6: the servers that followed an erased person's publications are told, and keep their
+ *     copies marked as ended (services/federation/publications/erased.ts, security review portion 47).
+ *   2026-12-23 — Section 6: another server that is down at the erasure is told again until it took it
+ *     (services/federation/member-account/notice.ts, security review portion 46).
+ *   2026-12-23 — Section 6: what the erasure does to revenue splits and booked shares
+ *     (commerce/commerce-erasure.ts, security review portion 43).
+ *   2026-12-23 — Section 4: a customer card and a suspicion have a clock each, and an officer's hold keeps
+ *     them longer (services/kyc/store.ts, security review portion 44).
+ *   2026-12-22 — Section 6: the buyers with a paid month or block left hear of it when their seller is erased
+ *     (services/exchange/product-ended.ts; Jouni, 2026-12-22).
  *   2026-12-23 — Section 6: what the erasure does with document signing requests
  *     (services/docsign/erasure.ts; security review portion 51, coherence C1).
  *   2026-12-23 — Section 6: erasure takes the person out of the usage watch and ends its steps on them
@@ -466,8 +478,9 @@ What an export leaves out, and why:
 - An obliged organism's customer due diligence records (customer cards and suspicions, keys
   \`kyc.org.*\` of the server) are kept by the anti-money-laundering law: a delete or a restore of one
   answers \`KYC_RETAINED\` for everyone, the operator included, and deleting the organism answers
-  \`KYC_RECORDS_RETAINED\` while it keeps any. They go on their own five years after the relationship
-  ends (\`aimeat_kyc_customer\` action \`end\`); archive the organism meanwhile.
+  \`KYC_RECORDS_RETAINED\` while it keeps any. A card goes on its own five years after the relationship
+  ends (\`aimeat_kyc_customer\` action \`end\`), a suspicion five years after it was reported or closed,
+  and either stays longer while the compliance officer's recorded hold lasts; archive the organism meanwhile.
 - An agent an outside service set up for everyone (\`set_by_operator\` on its row) deletes and restores
   a record as the person only under the key prefixes the operator named for that service; anywhere else
   it answers 403 \`OPERATOR_SERVICE_PREFIX\`, which names the prefixes.
@@ -634,15 +647,21 @@ let knowledge age, and you should offer them, not wait to be asked:
   functions, another person's OK for their agent to run AI in a living document, the grants other people
   wrote for them on MCP servers, and the operator's check that they may be paid as a beneficiary included.
   They and their agents leave every group conversation in Messages, and one they managed gets another
-  member as its manager. What stays, under a
-  pseudonym: finished work and disputes (the other party has a right to them), other people's ledger
+  member as its manager. The revenue splits they declared go, and they leave the splits of other sellers,
+  each of whom is told that someone left a split. What stays, under a
+  pseudonym: the sales, fees and revenue shares already booked, so a share that was not paid yet can
+  no longer be paid to them (tell them to collect it first); finished work and disputes (the other party has a right to them), other people's ledger
   lines and receipts, and AI provenance records. Work with a person or agent of another server is
-  treated the same way, and that server is told that the open items ended; the signed record of each
-  work item's steps, which names the person and holds what was asked, goes, and so do the copies and
-  the words they wrote (a rating's comment, a dispute's reason) in what still waits to be sent to that
-  server. Their packages stay for the people and nodes that
+  treated the same way on this server, and the other server is told that the open items ended; the
+  signed record of each work item's steps, which names the person and holds what was asked, goes from
+  here, and so do the copies and the words they wrote (a rating's comment, a dispute's reason) in what
+  still waits to be sent to that server. Finished work stays in the other server's own records with
+  the person's name, because this server does not tell it to take the name out: say so before they
+  erase, and that they can ask that server's operator. Their packages stay for the people and nodes that
   got or bought them, with a pseudonym as the author, so nobody can publish a new version of one or
-  change who may pull it; a purchase they made stays in the seller's sales under a pseudonym. Their
+  change who may pull it; a purchase they made stays in the seller's sales under a pseudonym. A buyer
+  who paid them on EXCHANGE for a month or a block of calls that is not used up is told what was left,
+  without the deleted name, and the operator gets one message that lists those buyers. Their
   list of the nodes that sell their packages and their package subscriptions, with the saved
   payment reference, go. The terms they sold their packages on stay for the sales made on them, with
   a pseudonym as the author and without the support addresses they gave. A document signing request
@@ -654,8 +673,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   server. The erasure cannot delete that copy: its answer says so in \`note\`, and the people who run
   the node remove it, so tell the person to ask them (\`support@operators\`) before they erase. When they signed in on
   other AIMEAT servers through this one and got an account of their own there (a member account),
-  this server tells those servers once, and each erases that account as it erases its own; a server
-  that was down at that moment keeps it until its operator removes it. Their persistent identifier
+  this server tells those servers, and each erases that account as it erases its own; a server that
+  is down at that moment is told again until it has taken the message, or until the operator here
+  removes the link to it. Their persistent identifier
   and its log go too, so whoever takes the name next gets a new identifier and never opens those
   member accounts. Their list of mandates goes too, with the mandates other people's agents showed
   them; the mandates the node signed for their agents stay as signed statements, and their check
@@ -664,7 +684,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   is not an outsider. The invitations they had sent and nobody had accepted open nothing any more, to an
   organism or to a contact. Their publications to partners go too, with their change streams, the feedback
   partners sent and who acknowledged what, and so do the publications they followed on other servers; a
-  partner's credential then finds no publication. Their limits on what their agents may call on remote MCP servers go too. They and their agents leave every group conversation and its invitations, also when somebody added them while the erasure ran,
+  partner's credential then finds no publication. The partners' servers that asked for notices are told:
+  a copy a partner keeps there stays theirs, marked as ended, and the publishers they followed are
+  asked to stop sending notices. These messages leave only when the deletion is saved, and a server
+  that does not answer is tried again for up to seven days. Their limits on what their agents may call on remote MCP servers go too. They and their agents leave every group conversation and its invitations, also when somebody added them while the erasure ran,
   and people who had accepted them as a contact are asked again before the next holder of the name can write to them. The shared matters they started go whole, also for the other person; from
   one another person started, their words and their name are taken out and the matter ends. An agreement both had
   approved stays in the other person's own memory, as a message that person received does. Work that another person had drafted for them and not sent stays that person's own draft, without their name in the matter. Their posts on boards go, with the replies others wrote under them. A record that a session of theirs wrote while the erasure ran goes too: after the

@@ -777,7 +777,7 @@
   },
   "test/e2e-classification.ts": {
    "ownHarness": 1,
-   "lines": 1066
+   "lines": 1053
   },
   "test/e2e-closed-node-levels.ts": {
    "ownHarness": 1
@@ -1076,7 +1076,7 @@
    "ownHarness": 1,
    "deviceFlow": 1,
    "looseRefusal": 1,
-   "lines": 1086
+   "lines": 1085
   },
   "test/e2e-email.ts": {
    "ownHarness": 1,

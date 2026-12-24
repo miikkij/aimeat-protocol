@@ -47,6 +47,8 @@
  *   v1.0.3 — 2026-11-01 — ALLOWED: app-parties/service.ts takes an e-mail address's local part as a display name (plan D4).
  *   v1.0.4 — 2026-11-07 — ALLOWED: receivers/contract.ts parses a receiver identity, as the party identity is parsed.
  *   v1.0.5 — 2026-12-15 — ALLOWED: forward-home.ts compares another node's member account name (federation phase 5.3, V5).
+ *   v1.0.6 — 2026-12-22 — ALLOWED: the check of a grant's target moved from routes/exchange.ts to
+ *     services/exchange/contract-end.ts, and its answer with it (security review portion 36).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -388,7 +390,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   },
 
   // ── The identity is used whole ──
-  'src/routes/exchange.ts': {
+  'src/services/exchange/contract-end.ts': {
     "[local, node, ...rest] = v.split('@')": 'Validates a grant target in both halves, refuses one whose node is not this node, and returns the target whole.',
   },
   'src/services/discovery/normalize.ts': {

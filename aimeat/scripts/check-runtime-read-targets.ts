@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.5.0 — 2026-12-23 — One more member, the money calls of federated use (SQLite), whose table is the
+ *     hot usage table or its archive, never input.
  *   v1.4.0 — 2026-12-04 — One more member, the AIMEAT group reads by a list of ids (SQLite), whose table
  *     and column come from the closed ChunkTarget type, never input.
  *   v1.3.0 — 2026-11-08 — Two more members, the account erasure's receiver-principal search (SQLite and
@@ -54,6 +56,10 @@ const ALLOWED: Record<string, string> = {
         'The visit-retention fold runs one statement on the hot usage table and on its archive, so the '
         + 'table is an argument typed as exactly those two names (usage_calls | usage_calls_archive), '
         + 'never input. Its filter is NAMED_OPEN, the one clause both tables share. Written 2026-09-25.',
+    'src/storage/providers/sqlite/repos/usage.ts:rows':
+        'The money calls of federated use are read from the hot usage table and from its archive with one '
+        + 'statement, so the table is an argument taken from the fixed OWNER_USAGE_TABLES.calls pair, '
+        + 'never input. Its own WHERE names the surface, the unit and the money. Written 2026-12-23.',
     'src/storage/providers/postgres-kysely/methods/usage.ts:picked':
         'The Postgres twin of the visit-retention fold: the table is typed as exactly UsageCall | '
         + 'UsageCallArchive and passed through sql.table(), never input; the filter is NAMED_OPEN, the '

@@ -103,10 +103,6 @@
       "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
       "sha": "e362fa1145529250"
     },
-    "test/e2e-wallet-page.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
-      "sha": "e251ffb924c6cb27"
-    },
     "test/e2e-outbound-organism-sender.ts": {
       "reason": "Reviewed 2026-12-15 (Rule 2b round, when the suite gained its reads). The suite does refuse second principals, with 404 by design: a stranger to the organism cannot send as the company (test 9), naming a company you may not speak for is refused (test 10), and a stranger's ?company= log read answers 404 (test 6c), as everywhere else in the registry, so a company's existence does not leak. Each refused send is followed by a read of the send log that shows no row was added. A 404 is no 403 and no isError, which is all this detector reads.",
       "sha": "81100534ffd0311e"

@@ -84,7 +84,7 @@
       "spec": "https://github.com/Universal-Commerce-Protocol/ucp/releases/tag/v2026-08-25",
       "weDeclare": "2026-08-25",
       "declaredIn": [
-        { "file": "src/commerce/ucp-guest-checkout.ts", "template": "export const UCP_VERSION = '{version}';" }
+        { "file": "src/commerce/ucp-guest-session.ts", "template": "export const UCP_VERSION = '{version}';" }
       ],
       "current": "2026-08-25",
       "verifiedOn": "2026-10-08",

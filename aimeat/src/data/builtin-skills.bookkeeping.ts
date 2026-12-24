@@ -29,6 +29,10 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-23 — A send names the draft that was shown (content_hash), a second e-invoice only with \`again\`,
+ *     credit notes in parts, a sum for each currency (security review portion 44).
+ *   2026-12-22 — A sale on the node books its income once, with or without a Stripe webhook; a payment of another
+ *     sum leaves the invoice open (security review portion 34, F-6169e0f1d7).
  *   2026-12-23 — vat_status: a company outside the VAT register invoices without VAT.
  *   2026-12-23 — Every company keeps its own books, with or without an organism; the page that shows them.
  *   2026-12-23 — A receipt is booked, attached and reversed with aimeat_finance_voucher: the opening
@@ -151,15 +155,21 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
    send on a draft and \`delete\` removes one; nothing after the draft can be changed.
 3. **Show the draft to the person** with the totals the node computed, and wait for their yes. The
    answer's \`delivery\` says which ways of sending would work now and why one would not: tell the
-   person when the e-invoice is not possible, in their words, before they choose.
-4. **Send:** action \`send\` with \`delivery_method\`:
+   person when the e-invoice is not possible, in their words, before they choose. The PDF of a draft
+   (\`GET /v1/finance/invoices/{id}/pdf\`, "Preview as PDF" on the page) is a preview marked LUONNOS: it
+   has no number and no due date, and it is not for the buyer.
+4. **Send:** action \`send\` with \`content_hash\`, the one the answer that you showed had: a draft that
+   changed since answers \`INVOICE_CHANGED\` and nothing goes out, so show the draft again. And
+   \`delivery_method\`:
    - \`finvoice\`: delivered as an e-invoice through the node's e-invoice operator, over the Peppol
      network when the buyer has a Peppol id. When it cannot be delivered the send is refused and
      the invoice stays a draft: \`FINVOICE_OPERATOR_NOT_CONFIGURED\` means this server has no
      e-invoice operator, which the person who runs the server sets, so offer email instead;
      \`MISSING_EINVOICE_ADDRESS\` means the buyer's address is missing, so add it with \`update\`.
      When the operator refuses a submission the invoice is already sent: \`deliver\` submits it
-     again, and \`delivery_status\` asks the operator how the delivery went.
+     again, and \`delivery_status\` asks the operator how the delivery went. An invoice the operator
+     has, or may have (\`ALREADY_SUBMITTED\`, \`DELIVERY_UNKNOWN\`), goes a second time only with
+     \`again: true\`: ask the person first, because the buyer could pay it twice.
    - \`email\`: records the method; the mail itself is sent with \`aimeat_mail_send\` and the
      \`invoice_id\` (needs \`outbound:send\`, and \`finance:read\` for the invoice), which attaches the PDF and the e-invoice file. Over REST,
      \`POST /v1/finance/invoices/{id}/mail\` (\`finance:write\` and \`outbound:send\`) mails a numbered
@@ -179,9 +189,15 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
    only the person, signed in themselves, changes them.
 5. **Paid:** action \`mark_paid\` (optionally \`paid_at\`). It books the income voucher into the books of the company the invoice was sent as, and a second
    call changes nothing. When the person takes payment with their own Stripe account and the payment
-   includes the invoice's reference, the node marks it paid by itself.
+   includes the invoice's reference, the node marks it paid by itself when the sum and the currency are
+   the invoice's own. Another sum is booked as income, the invoice stays open and the person is told.
+   The first payment Stripe reports for an invoice the person had marked paid is taken as the same
+   payment when its sum and currency are the invoice's own. Any other payment for a paid invoice is
+   booked as income of its own. The person is told in both cases, in case the customer paid twice.
 6. **Correct a sent invoice** with a credit note: action \`credit_note\`, then \`send\` the credit note
-   like an invoice. The original then reads \`credited\`.
+   like an invoice. The draft credits the whole invoice; \`update\` its lines to credit a part, and
+   the buyer owes the rest. The original reads \`credited\` when nothing of it is left. A credit note
+   over what is left is refused (\`CREDIT_TOO_LARGE\`).
 
 Action \`list\` answers one line per invoice (filters \`status\`, \`type\`, \`from\`, \`to\`,
 \`company_id\`); \`get\` answers one in full. An unpaid invoice past its due date reads \`overdue\`: say
@@ -195,7 +211,8 @@ An agent with an HTTP client reaches the same operations under \`/v1/finance/inv
 ## 3. The voucher journal
 
 Every booking is a voucher: one gross amount, \`income\` or \`expense\`, with its VAT broken down by
-code. Paid invoices and Stripe payments book their own vouchers. Read the journal with
+code. Paid invoices, sales made on the node and Stripe payments book their own vouchers, one income per
+payment, so do not book them again by hand. Read the journal with
 \`aimeat_finance_report\` report \`vouchers\` (and \`voucher\` for one).
 
 **"Book this receipt"**, with \`aimeat_finance_voucher\`:
@@ -206,9 +223,9 @@ code. Paid invoices and Stripe payments book their own vouchers. Read the journa
    date. Ask for what the receipt does not show; never guess an amount or a rate.
 3. Call \`book\` with \`dry_run: true\`: \`date\`, \`description\`, \`direction\` (\`expense\` for a
    purchase), \`amount_minor\`, \`vat\` (one \`{ vatCodeId, grossMinor, vatMinor }\` per rate, with
-   \`vatMinor\` when the receipt prints it), \`counterparty\`, \`payment_method\` (\`cash\`, \`card\`,
+   \`vatMinor\` when the receipt prints it; leave out of an expense the VAT that is not deductible), \`counterparty\`, \`payment_method\` (\`cash\`, \`card\`,
    \`transfer\` or \`other\`), \`attachments\` with the key, and \`company_id\` when the entry belongs to
-   a company of theirs. Nothing is stored. \`VAT_TOTAL_MISMATCH\` and \`VAT_AMOUNT_MISMATCH\` mean the
+   a company of theirs. Nothing is stored. \`VAT_TOTAL_MISMATCH\`, \`VAT_AMOUNT_MISMATCH\` and \`INVALID_VAT_BREAKDOWN\` mean the
    receipt was read wrong: read it again.
 4. Show the person the entry in their words, with whose books it goes into (\`books\`). When the answer
    has \`companies_to_choose\`, ask which company paid and send its \`company_id\`: a receipt seldom names
@@ -228,8 +245,9 @@ A file that arrives later goes on the voucher with \`attach\` (\`id\`, \`files\`
 - **A voucher is never edited or deleted.** A mistake is corrected with action \`reverse\` (\`id\` and a
   \`reason\`), which books the counter-voucher, and then the right voucher is booked. A voucher is
   reversed once (409 \`ALREADY_REVERSED\`).
-- **Fiscal years.** One for the calendar year is created when the first invoice needs it; others with
-  \`POST /v1/finance/fiscal-years\` (\`company_id\` names the company). A year belongs to one company: two companies may have years for
+- **Fiscal years.** The first booking of a day that no year holds makes one: the calendar year when the
+  books have no year yet, otherwise the twelve months that follow the books' own rhythm. Others are made
+  with \`POST /v1/finance/fiscal-years\` (\`company_id\` names the company). A year belongs to one company: two companies may have years for
   the same days, and one company's years may not overlap (409 \`FISCAL_YEAR_OVERLAP\`). When the accounts for a year are closed, the person locks it
   (\`POST /v1/finance/fiscal-years/{id}/lock\`, the person in their own session): after that nothing
   is booked or sent into it (409 \`FISCAL_YEAR_LOCKED\`). This is how the books stop changing.
@@ -245,7 +263,9 @@ A file that arrives later goes on the voucher with \`attach\` (\`id\`, \`files\`
   profile's P&L tab (\`/v1/profile?tab=pnl\`).
 - Both take \`company_id\` for one company's books, and \`company_id: "own"\` for the entries of no
   company. The law keeps the books of a company the person deleted: its id still reads them. The person sees the same on the Profit & loss page (\`/v1/profile?tab=pnl\`), where they
-  choose the company and open an entry to see the picture of its receipt. Amounts are euro cents: say them in euros.
+  choose the company and open an entry to see the picture of its receipt. The AI cost in \`pnl\` is still the whole
+  account's. Amounts are cents of the report's \`currency\`: say them in euros. When the period has more
+  than one currency, \`byCurrency\` has a set of figures for each: say each one, and never add them.
 - Exports (REST only): \`GET /v1/finance/export/vouchers.csv\`, \`/export/invoices.csv\` and \`/export/finvoice.zip\`.
 - **An accountant reads the books with their own account** on the same node:
   \`POST /v1/finance/accountants\` (the person in their own session) gives read access, and

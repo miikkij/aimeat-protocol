@@ -107,6 +107,9 @@ const SIGNATURE_STRATEGIES = [
     // with checkNodeRequest against the pinned key of the active peer that sent it, before the handler
     // runs (credential-strategies-node.ts memberAct, membershipNotice; services/federation/member-act/).
     'member-act', 'membership-notice',
+    // A home asking for the receipt of a call it forwarded: receiptQueryRefusal verifies it the same way
+    // (credential-strategies-node.ts memberActReceipt; services/federation/member-act/act.ts).
+    'member-act-receipt',
     // A person's home move between two nodes: personMoveRefusal verifies every move message with
     // checkNodeRequest against the pinned key of the active peer that sent it, before the handler runs
     // (credential-strategies-node.ts personMove; services/identity/move-wire.ts).

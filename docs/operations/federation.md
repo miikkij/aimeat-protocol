@@ -21,12 +21,15 @@ There is no single on switch. A node's place in a federation comes from:
 |---|---|
 | `AIMEAT_FEDERATION_ROLE` | `standalone` (the default), `contributor` or `operator` of a federation |
 | `AIMEAT_GENESIS_URL` | the federation's genesis node; `aimeat join` uses it as the address when none is given |
-| `AIMEAT_FEDERATION_OPEN_JOIN` | whether this node takes introductions from nodes it has not invited |
+| `AIMEAT_FEDERATION_OPEN_JOIN` | whether a node that was not invited comes in at once as a visiting peer. At most 200 new nodes a day come in this way |
+| `AIMEAT_FEDERATION_INTRODUCTIONS_PER_HOUR` | how many peering requests, and new nodes by an open join, one address may bring in an hour (30; 0 is no limit) |
 | `AIMEAT_FEDERATION_AUTH_POLICY`, `AIMEAT_FEDERATION_DEFAULT_SCOPES` | whether people from peer nodes can sign in here, and with what |
-| `AIMEAT_DEPEERING_GRACE_HOURS` | how long a removed peer keeps working while work in flight settles |
+| `AIMEAT_DEPEERING_GRACE_HOURS` | how long open work with a removed peer may still finish and settle; new requests are refused at once |
 | `AIMEAT_MAX_RELAY_HOPS` | how many nodes a relayed request may pass through |
 | `AIMEAT_FEDERATION_TIMEOUT_MS` | how long this node waits for a peer |
 | `AIMEAT_RL_FEDERATION` | the rate limit on introductions |
+| `AIMEAT_FEDERATION_CATALOGUE_MAX_PER_PEER`, `AIMEAT_FEDERATION_REPLICAS_MAX_PER_PEER` | how many catalogue entries and how many replicated records this node keeps of one peer |
+| `AIMEAT_FEDERATION_REPLICATES_PER_MINUTE`, `AIMEAT_FEDERATION_BROADCASTS_PER_HOUR` | how many replicated records and how many broadcasts one peer may send in that time |
 | `AIMEAT_CROSS_FEDERATION_ENABLED` and the `AIMEAT_GENESIS_*` settings | the genesis catalogue and memory exchange ([cross-federation](../aimeat-cross-federation.md)) |
 
 Values and defaults: [configuration reference](../b-config.md) and `aimeat/.env.example`.
@@ -49,7 +52,12 @@ the node always requires the relay claim and the audience proof, whatever either
    An operator who wants to start from the other side uses `POST /v1/federation/peer/request`.
 2. **The other operator approves.** The request waits on the admin Federation tab
    (`/v1/admin?tab=federation`, `GET /v1/admin/peering/requests`). Approving it
-   (`PUT /v1/admin/peering/requests/{id}`) creates the peer as approved. Nothing is connected yet.
+   (`PUT /v1/admin/peering/requests/{id}`, from chat `aimeat_admin_federation_request_decide`) creates the
+   peer as approved. Nothing is connected yet. When a peer is held under the same node id with another key,
+   the request shows both keys and the approval is refused with `PEER_KEY_MISMATCH` until it names the held
+   key (`replace_key`; on the page the button is "Replace the peer"). Ask the other operator in another
+   channel whether their server has a new key before you do that. A request a known peer makes under its own
+   key updates its address and leaves its tier and permissions as they are.
 3. **Activate.** `POST /v1/federation/peer/activate` runs the key exchange first and refuses if it
    fails, so a peer without a verified key never becomes active. A key that differs from the one an
    established peer already has is refused as a rotation.
@@ -90,10 +98,28 @@ receiver:
   ([upgrading](upgrading.md#what-400-removes)).
 - **Relay claim.** A request that one node forwards for another includes `x-relay-claim`, a short-lived,
   single-use statement signed by the relaying node (which node, for whom, which method and path), and
-  `x-relay-signature`. Without it the request is refused with `RELAY_CLAIM_REQUIRED`. A peer's
+  `x-relay-signature`. Without it the request is refused with `RELAY_CLAIM_REQUIRED`. The claim also
+  covers the body and the hop count, so a request changed on the way is refused with
+  `RELAY_CLAIM_MISMATCH` (a claim from an older node names neither and is taken as before). A peer's
   answer (`aimeat_admin_federation_relay_claim_set`, `PUT /v1/federation/peers/{nodeId}/relay-claim`)
   takes `required` or `node` only; `optional` is refused, and a peer row that still holds it from 3.x
   has no effect (`aimeat/src/services/relay-claim-policy.ts`).
+
+## How much one peer may send
+
+Four settings in the Federation group bound what one peer may leave on this node (0 is no limit). The
+defaults are far above what an ordinary network sends:
+
+| Setting | Default | Past it |
+|---|---|---|
+| `federation.catalogue_max_per_peer` | 5000 | a new entry is left out and named in the answer; an entry already here is still updated |
+| `federation.replicas_max_per_peer` | 50000 | a new record is refused (413 `QUOTA_EXCEEDED`); a record already here is still renewed |
+| `federation.replicates_per_minute` | 6000 | 429 `RATE_LIMITED` with `Retry-After`, and the peer sends the record again later |
+| `federation.broadcasts_per_hour` | 60 | 429 `RATE_LIMITED` with `Retry-After` |
+
+An action that a peer withdrew leaves this node's catalogue at the peer's next whole catalogue, which
+this node asks for once a day. A peer on an older version sends it when it restarts. The actions of a
+peer that has not synced for 30 days are deleted.
 
 ## What to watch
 
@@ -105,6 +131,39 @@ receiver:
   `recovered` and `purged after de-peering grace period expired`. The relay check writes `relay:
   refused a relayed request` and the reason. Alert on peers going offline and on relay refusals that
   keep coming from one peer.
+- **A version that jumps.** When the primary's node book has a version far ahead of the one this node
+  holds, the node keeps its own and writes an incident on the Security page (`PRIMARY_VERSION_JUMP`).
+  When the primary's operator says the version is right, take it with
+  `POST /v1/federation/book/pull { "replace": true }`. The network policy pull takes the same field.
+- **Settlement differences.** `aimeat_admin_federation` lists in `work_settlements.mismatches` each day the
+  books of two servers differed, with the tracking codes. Work that agrees is settled the same day; what
+  differs waits and is listed again each day until the two operators correct it. A money statement is whole
+  or not made: one row that differs keeps the period's statement out. That period, and one that was missed
+  because the other server was away, is stated in a later round, oldest first and up to eight proposals to
+  one server in a round, until 366 days after it ended. The first round after an update states the ended
+  periods of the last 366 days that no settlement stated. A server of an earlier version takes only the
+  period that ended last, so what it missed before waits until it is updated. A use whose answer was lost is
+  learned from the other server up to seven days later; its period is stated when it is known. A row of
+  `mismatches` with a `reason` is money that is in no statement, shown once, with its tracking codes:
+  `late_rows`, uses that came after settlement `id` stated their period, and `not_stated`, uses of an ended
+  period that no settlement has stated. The operators of the two servers agree how to invoice these; a
+  `not_stated` row goes when its period is stated later. It is shown at the earliest ten days after the
+  period ended (with a network agreement, one period length later still, at most 325 days), not in the ten
+  days after the first round, and not while the other server states older periods. When this server refused a
+  statement because the books differ, that difference counts and names this server's own uses the statement
+  does not have, 200 at most, and those are not in a `not_stated` row too. The other uses of that period are,
+  and a difference that names no use of this server leaves the `not_stated` row as it is. `unstated` on a
+  difference says how many of the uses it names are in no statement now and in no newer row, and
+  `unstated_codes` has their codes. The list is cut
+  to 30 rows by leaving out older differences only: every row with a `reason` or `unstated` stays in it. When
+  a difference is no longer kept, the uses it named are in the `not_stated` row of their period again.
+- **Work between two servers has limits per server.** One other server can hold half of a provider's queue
+  (429 `QUEUE_FULL`) and send 20 new settlement proposals a day (429 `SETTLEMENT_LIMIT`). An older server
+  reads both answers as before: a refused request returns what it held.
+- **`PEER_ANSWER_UNSIGNED` (502)** on accept, progress, reject or deliver: an answer said the requester's
+  server no longer holds the work, without that server's signature. Nothing changed here. The provider
+  can try again, and the work ends at the time in the answer (`ends_at`). A server of an earlier version
+  signs no refusal, so this goes away when it is updated.
 - There are no federation-specific Prometheus metrics. The HTTP and refusal metrics in the
   [observability guide](../../aimeat/docs/observability-guide.md) count federation routes like any
   other.
@@ -112,12 +171,33 @@ receiver:
 ## Removing a peer
 
 - **Normal removal:** `aimeat_admin_federation_peer_remove` with `node_id` and a `reason`
-  (`DELETE /v1/federation/peers/{nodeId}`). The peer keeps working for `AIMEAT_DEPEERING_GRACE_HOURS`
-  so work in flight can settle, then the heartbeat removes it for good.
+  (`DELETE /v1/federation/peers/{nodeId}`). Work that is already open between the two finishes, is
+  delivered and is settled as agreed for `AIMEAT_DEPEERING_GRACE_HOURS`. A new request, from either
+  side, is refused at once, and the answer says why. When the time is over, the heartbeat cancels what
+  is still open, returns what was held for it, deletes the peer's copies here and removes the peer. The
+  end is stored, so a restart does not lose it.
 - **Emergency removal:** the same with `emergency: true`. The connection ends at once, work in flight
-  is cancelled and held amounts are returned. Use it for a compromised or hostile peer.
+  is cancelled and held amounts are returned, and the peer's actions, replicated records and template
+  listings are deleted. Use it for a compromised or hostile peer. An operator's `ban` advisory does the
+  same. If the removal stops part way, the peer stays refused and listed as `depeering`; run it again.
+- **A removed peer does not come back by itself** (Jouni, 2026-12-23). With open join on, its next
+  introduction waits for your answer; a network's open role answers it with `CONFLICT`. Your approval or an
+  invite you make lets it back at once. A peer that was only offline comes back by itself, with the tier and
+  the permissions you set. To forget a removal, delete the server's `revoked` request from the past requests.
 - **A cross-federation peer can be suspended instead** when you only want to stop the exchange for a while:
   `PUT /v1/federation/genesis-peer/{id}/suspend`, from the admin Genesis tab.
+
+Removing a peer does not end its membership of a network this node runs, and a member can link to the
+others again. The answer names those networks (`networks_still_member`); name the ones to withdraw it
+from in `withdraw_networks`, in the same call, or withdraw it later with `aimeat_federation_network`,
+action `revoke`. With `rejoin: "new_code"` that action keeps the node out until you make a code that
+names it.
+
+The member accounts of the peer's people stay open too. Their people can no longer sign in, but their
+agents and access tokens keep working. The answer says how many there are (`member_accounts_open`, and
+`member_accounts` on the peer's row of the federation overview). `close_member_accounts: true` in the same
+call deactivates them, as `aimeat_admin_owner_disable` does for one account; nothing is deleted, and you
+can open an account again on the Accounts and operators page.
 
 After removing a peer, anything attached through it stops with it: an MCP server attached with `peer`
 looks up the peer on every call, so it stops answering.

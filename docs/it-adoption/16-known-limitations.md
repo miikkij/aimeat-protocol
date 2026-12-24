@@ -183,7 +183,7 @@ list are below, grouped by topic, each with the page that explains it.
 - Allowed reads are not audited by the consent audit; the classification audit records only labels with audit on, and only while classification is on.
 - Every record the node keeps of its own operation can be changed by someone with host or database access. Tamper resistance needs an export to a store outside the operator's reach.
 - `/v1/health` answers 200 when degraded; a check must read `status`.
-- The daily settlements of work with other nodes are kept as the two nodes' bookkeeping, one record per other node and month, and no job prunes them; they hold tracking codes, pacing amounts and node ids, no person's identity (`aimeat/src/services/federation/work/settlement.ts`).
+- The daily settlements of work with other nodes are kept as the two nodes' bookkeeping, one record per other node and month, and no job prunes them; they hold tracking codes, pacing amounts, money amounts and node ids, no person's identity. Beside them, each other node has one record of the money periods already stated or shown to the operator (those of a little over the last year, with the tracking codes that were shown and no person's identity) and one count of the settlements it sent today (`aimeat/src/services/federation/work/settlement-records.ts`).
 - Kept compliance reports and archived usage rows accumulate; no job prunes them. The archived usage rows can be removed by hand with `POST /v1/admin/usage/archive/prune` (`aimeat/src/services/usage/archive-job.ts`, `aimeat/src/routes/admin/usage.ts`).
 
 ### Backup, updates and releases ([11](11-backup-recovery.md), [12](12-updates-releases.md))

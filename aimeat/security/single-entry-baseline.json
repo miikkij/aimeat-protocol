@@ -200,9 +200,9 @@
         "count": 1,
         "why": "An XML escaper for the OData CSDL document, not HTML: it writes the XML entity &apos; for ', which XML defines and HTML 4 does not. It escapes all five characters."
       },
-      "src/services/finance/finvoice.ts": {
+      "src/utils/xml-text.ts": {
         "count": 1,
-        "why": "An XML escaper for the Finvoice 3.0 document a bank channel reads, not HTML. A ' in element text or a double-quoted attribute needs no escape in XML, and the E2E golden-file suite holds the document byte for byte, so it keeps its four-character escape."
+        "why": "The XML escaper of the Finvoice 3.0 document a bank channel reads, not HTML; it also leaves out the characters XML 1.0 cannot hold. A ' in element text or a double-quoted attribute needs no escape in XML, and the E2E golden-file suite holds the document byte for byte, so it keeps its four-character escape."
       }
     },
     "email-pattern": {},

@@ -179,6 +179,9 @@
     "0175_outbound_contact_mailed.sql": "c5c1ad7cf4a862f2f0b57a229b40eb77001a63df503f9bb4b444dbae5bae4e27",
     "0176_finance_company_books.sql": "ac0254e5faf96b19da3d5a9bbdac8e1e2e2f7e4382a23d2229bc7b84f86775c1",
     "0177_company_vat_status.sql": "d83c841946a1bce4758e50e49745eb4b5c85a2a8a7c1042468ac41b6f062c1e9",
-    "0178_trusted_issuer_credential_types.sql": "8ed5034f046a6419d37468c0a309c7e2f6802393abd8ab33379047271a461c23"
+    "0178_trusted_issuer_credential_types.sql": "8ed5034f046a6419d37468c0a309c7e2f6802393abd8ab33379047271a461c23",
+    "0178_voucher_tracking.sql": "171de0846d88f793eaad50194c4045418c6edc78517e1db929ce59035127a7ea",
+    "0179_dispute_list_index.sql": "622f6c6813fb41de76b5f9bcffac13d6ab2fcde0c90684be02ed3462b6d9274c",
+    "0180_federation_peer_end_and_address.sql": "3e738da02268943afb368eaf32acdad8cd5dcfc81608a7155d83b0a4f24b6103"
   }
 }

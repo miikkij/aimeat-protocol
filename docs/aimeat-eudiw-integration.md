@@ -26,12 +26,17 @@ Use [OpenAPI](../openapi.yaml) for request and response fields.
 | POST | `/v1/ghii/verify/eudiw/callback` | Receive a wallet response |
 | GET | `/v1/ghii/verify/ftn/authorize` | Begin the separate FTN OIDC flow |
 | GET | `/v1/ghii/verify/ftn/callback` | Receive the FTN authorization response |
-| POST | `/v1/ghii/verify/ftn` | Submit an FTN assertion |
+| POST | `/v1/ghii/verify/finish` | The account saves a check that was finished in a wallet or in another browser |
+| POST | `/v1/ghii/verify/ftn` | Refuses, and names the authorize flow |
 | POST | `/v1/trusted-issuers` | Operator registers a trusted issuer |
 | GET | `/v1/trusted-issuers` | List issuers |
 
 Owner-facing verification routes require an owner session. Callback routes validate
-their flow state. FTN is a separate, optional integration; a configured provider and
+their flow state. The wallet callback changes no account: it answers `redirect_uri`, the page
+where the account that opened the round saves the check, and the check waits there for 15 minutes.
+A bank sign-in is saved at once in the browser that opened it, and in any other browser it waits
+in the same way, so that nobody can lead another person to give their identity to an account that
+is not theirs. A bank answer that states a low level of assurance is refused. FTN is a separate, optional integration; a configured provider and
 successful provider verification are required before treating it as operational.
 
 ## What the node checks in a presentation

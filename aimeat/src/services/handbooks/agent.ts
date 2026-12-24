@@ -11,6 +11,8 @@
  *   2026-12-23 — Shared matters: aimeat_matter, what it tells and asks, and the two permissions.
  *   2026-12-23 — The Extensions page section for one key for everyone is quoted by its new name.
  *   2026-12-23 — Discover: agents are found too, and a sentence of what should get done is a query.
+ *   2026-12-23 — Invoices and quotes: a send names the draft the owner saw (content_hash), a second e-invoice
+ *     needs `again`, and a credit note may cover a part.
  *   2026-12-23 — Data products: what the rows are (content), a collected history, and the search of a period.
  *   2026-12-22 — Data products: a run that would change the readers' columns (SHAPE_CHANGED), consumers, reads.
  *   2026-12-16 — Their own nodes: aimeat_own_node (federation phase C.1); what the networks offer (C.3).
@@ -450,7 +452,9 @@ in Settings & Controls, so tell them what waits there. When your owner runs a bu
 among earlier invoices and contacts, \`draft\` makes an invoice the server totals, and after your owner
 has seen it \`send\` delivers it as an e-invoice (\`finvoice\`, when this server has an e-invoice
 operator and the buyer an address), by email or by hand; \`mark_paid\` books the payment, and a sent
-invoice is corrected only with \`credit_note\`. \`aimeat_finance_report\` reads the VAT for a period,
+invoice is corrected only with \`credit_note\`, for the whole or a part of it. Give \`send\` the \`content_hash\`
+of the draft your owner saw: when the draft changed after that, nothing is sent and you show them the
+new one. An e-invoice goes out a second time only with \`again: true\`, after your owner asked for it. \`aimeat_finance_report\` reads the VAT for a period,
 profit and loss and the voucher journal. \`aimeat_finance_voucher\` books a receipt (\`book\`, first with
 \`dry_run: true\` so that your owner sees the entry), attaches its picture and reverses a wrong entry.
 Load the skill \`aimeat-bookkeeping\` before the first invoice or receipt. A quote

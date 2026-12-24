@@ -33,6 +33,21 @@ active peer and its signature. The caller-initiated POST memory read requires
 `memory:read`; peer reads must also satisfy federation consent. Cached results
 do not replace authorization. See the route handlers before writing a client.
 
+What a peer may tell this node, and what it is told:
+
+- **Catalogue.** A peer lists its own entries and those of its own federation's members. An entry it
+  holds from a third federation, or a copy of this node's own, is left out. Entries past
+  `AIMEAT_FEDERATION_CATALOGUE_MAX_PER_PEER` (5000 by default) are left out too, and the answer to a
+  push counts them in `left_out`.
+- **Memory.** A node answers for its own people only, and a peer is believed about its own people only.
+  A consent counts while it has not expired and when it names the asking node, or every node. An answer
+  holds at most 500 records and 3 MB; the asking node reads the next pages, up to 5000 records of one
+  peer. A node on an older version gets the first page.
+- **The end.** Removing a peer deletes its catalogue entries and cached answers.
+- **Switched off.** With `AIMEAT_CROSS_FEDERATION_ENABLED=false` new peerings, pushes and memory reads
+  are refused with 403 `CROSS_FEDERATION_OFF`, no round runs, and no entry of a peer is listed. The
+  operator still sees, suspends and removes peers. The setting takes effect at once.
+
 ## Configuration
 
 Defaults below come from [config.ts](../aimeat/src/config.ts). See the

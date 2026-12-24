@@ -172,6 +172,14 @@ Both names in one request with different amounts are 400 `TOLL_MORSELS_MISMATCH`
 the old name before 4.0.0 is read as `toll_morsels`; nothing needs to be rewritten. The constant is
 `MORSEL_PRICE_NAMES_REMOVED_IN` in `aimeat/src/config/pacing.ts`.
 
+## What a 4.x release deprecates for 4.11.0
+
+| Old form | Use instead | Before 4.11.0 | From 4.11.0 |
+|---|---|---|---|
+| Publishing a network's rules without naming what is published (`POST /v1/federation/networks/{id}/publish` with no body, and `publish_rules` with no `digest`) | read `GET /v1/federation/networks/{id}/publish/preview` (`preview_rules`), then publish with its `digest` | publishes what the rows say at that moment, as before; the answer holds `deprecated`, a REST answer also has `Deprecation: true` and `X-AIMEAT-Removed-In: 4.11.0`, and the use is counted in `GET /v1/stats` as `network_publish_without_digest` | 400 `DIGEST_REQUIRED` |
+
+The constant is `PUBLISH_WITHOUT_DIGEST_REMOVED_IN` in `aimeat/src/config/federation.ts`.
+
 ## Protocol versions
 
 The versions of outside protocols the node declares (MCP, A2A, OAuth metadata and others) are kept in

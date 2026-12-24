@@ -41,14 +41,21 @@ The unsigned payload has this shape:
     "type": "AIMEATUser",
     "verificationLevel": 1,
     "memberSince": "2026-09-01",
-    "displayName": "Alice"
+    "displayName": "Alice",
+    "displayNameVerified": false
   }
 }
 ```
 
+The account holder writes `displayName`, so `displayNameVerified` says whether it is the name a
+strong identification proved. When an identification holds, the subject also has
+`identityCheckMethod` (`ftn` or `eudiw`), `identityAssurance` (`low`, `substantial` or `high`),
+`identityCheckedAt` and, when known, `identityCheckIssuer`. The proven name itself is not in the
+credential.
+
 The second context is the node's own namespace, `https://aimeat.io/ns/`
 ([vc-context.ts](../aimeat/src/services/vc-context.ts)). It defines the credential's
-type names and the subject fields `verificationLevel`, `memberSince` and `displayName`.
+type names and the subject fields listed above.
 Every node serves the context document at `GET /ns/credentials/v1` as
 `application/ld+json`, with CORS, and aimeat.io answers the canonical address.
 

@@ -96,6 +96,7 @@
     "listTrustedIssuers": "DEBT: NodeRepository.listTrustedIssuers(opts) returns every match for its scope, with no limit or cursor",
     "listIdentitiesNamedInConversations": "Read only by two once-only start steps, services/agent/clear-removed-agent-grants-once.ts and services/conversation/erased-members-once.ts, once per node each and never in a request. It answers pairs of a conversation id and an identity of this node that the conversation names, never the conversations themselves. Written 2026-12-22 (security review portion 31).",
     "listUnplacedLinks": "Read only by the once-only start step services/knowledge/link-owner-keep.ts. Every link writer passes the owner of the source record since 2026-10-22, so the set of unplaced rows only shrinks.",
+    "listUnsettledWorkNodes": "Cannot grow with the work: each other server once, by its node id (a DISTINCT read), and work crosses only to servers this one is linked with or shares a network with. The settlement job visits every one of them once a day, so a cut would leave a server without its settlement. Written 2026-12-23.",
     "listVatCodes": "DEBT: FinanceRepository.listVatCodes() reads the whole table, with no limit or cursor",
     "listVaultDeviceKeys": "Cannot grow with the data: ONE account's browser device keys for end-to-end shares. The service refuses a new key past MAX_DEVICE_KEYS (20) per account (services/secret-shares/device-keys.ts). Written 2026-11-14 (cc-jouni-holvi).",
     "listWorkByProvider": "DEBT: WorkRepository.listWorkByProvider(gaii) returns every match for its scope, with no limit or cursor",
@@ -149,12 +150,6 @@
     },
     "src/routes/catalogue.ts": {
       "listAgents": 1
-    },
-    "src/routes/federation-genesis-memory-read.ts": {
-      "listAgents": 1
-    },
-    "src/routes/federation-genesis.ts": {
-      "listAgents": 2
     },
     "src/routes/finance-ledger.ts": {
       "listVatCodes": 1
@@ -298,12 +293,18 @@
     "src/services/finance/vat-report.ts": {
       "listVatCodes": 1
     },
+    "src/services/genesis/catalogue-entries.ts": {
+      "listAgents": 1
+    },
+    "src/services/genesis/memory-read.ts": {
+      "listAgents": 1
+    },
     "src/services/genesis/peering.ts": {
       "listOwners": 1,
       "listAgents": 1
     },
     "src/services/genesis/sync.ts": {
-      "listAgents": 2
+      "listAgents": 1
     },
     "src/services/indexnow-site.ts": {
       "listSubdomainSites": 1

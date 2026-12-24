@@ -20,6 +20,10 @@
  * @structure QUOTE_TO_PAYMENT_SKILL_ENTRY
  * @usage import { QUOTE_TO_PAYMENT_SKILL_ENTRY } from './builtin-skills.quote-to-payment.js';
  * @version-history
+ *   2026-12-23 — A quote's send names the draft that was shown (content_hash), and the customer's link works
+ *     until the next mail has left (security review portion 44).
+ *   2026-12-23 — The reminder's send names the text the person read (text_hash), and a reminder that did not
+ *     go out says why.
  *   2026-12-23 — A company outside the VAT register quotes without VAT.
  *   2026-12-23 — The language of a quote and its mail: the seller's country.
  *   2026-12-06 — A quote by an agent goes out at once unless the person chose to approve each send.
@@ -67,7 +71,8 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    Ask the person for what you do not know (hours, prices, materials); never invent a price.
 2. **STOP: show the quote and wait for the person's yes.** Give the lines, the total (with VAT, when there is any) and
    how long it is valid. \`update\` (kind "quote") changes a draft; a sent quote never changes.
-3. **Send:** action \`send\` with \`kind: "quote"\`. The quote gets its number (T-0001, its own series),
+3. **Send:** action \`send\` with \`kind: "quote"\` and \`content_hash\`, the one the draft you showed had:
+   a draft that changed since answers \`QUOTE_CHANGED\` and nothing goes out, so show it again. The quote gets its number (T-0001, its own series),
    and the customer gets a mail with the PDF and a personal link. The PDF and the mail are in the
    language of the seller's country: Finnish in Finland, Spanish in a Spanish-speaking country,
    English elsewhere. A quote keeps the language it was sent in. When the answer has
@@ -77,7 +82,7 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    on that page). When
    \`mail.sent\` is false the quote has its number and the mail did not leave: say why
    (\`mail.message\`), and \`deliver\` with kind "quote" mails it again with a new link; the earlier
-   link then stops working.
+   link stops working when the new mail has left, and works until then.
 4. **The customer accepts.** They open the link, read the quote and press one button; no account. The
    node then makes the **invoice draft by itself** and tells the person. \`list\` with kind "quote"
    shows where each quote stands: \`sent\`, \`accepted\` (with \`invoice\`), \`expired\`. \`to_invoice\`
@@ -94,7 +99,10 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    already on its way. No threats and no fees the person did not ask for. **Show the text and wait
    for the person's yes.** They send it on the Profit & loss page under Payment reminders
    (\`/v1/profile?tab=pnl#pnl-reminders\`); \`send_reminder\` sends it for you only when they allowed
-   reminders to go out without approval, and otherwise answers \`waiting_for_owner\`.
+   reminders to go out without approval, and otherwise answers \`waiting_for_owner\`. Send it with
+   \`text_hash\`, the \`textHash\` of the reminder you showed: a text that changed since answers
+   \`REMINDER_CHANGED\` and nothing is mailed. A reminder with \`failed\` did not go out; tell the
+   person why (\`failed.message\`), and with \`SEND_UNKNOWN\` ask them to look in their Sent folder first.
 
 ## What the customer's acceptance is
 

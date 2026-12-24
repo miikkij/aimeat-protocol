@@ -20,6 +20,9 @@
  * @structure PAYMENTS_SECTION · APP_PAYMENTS_SKILL_ENTRY
  * @usage import { PAYMENTS_SECTION, APP_PAYMENTS_SKILL_ENTRY } from './builtin-skills.app-payments.js';
  * @version-history
+ *   2026-12-22 — A test payment for a membership or a plan stops opening it on a live key too; what a refund
+ *     does to each kind, a hidden app's plan, a closed account, and a guest sale without mail or a free seat
+ *     (security review portion 34).
  *   2026-12-16 — The 404 a hidden app's product list and new purchases answer (security review portion 22, C2).
  *   v1.1.0 — 2026-12-08 — APP_IN_CUSTODY, and a purchase still opens an app that moved to another owner
  *     (services/app/transfer/former-names.ts).
@@ -114,7 +117,9 @@ export default async function (ctx, input) {
 - **Test with a test key, with no code for it.** While the owner's stored Stripe key is a test key,
   the whole path works with Stripe's test card 4242 4242 4242 4242, any future date and any CVC, and
   every purchase is marked as a test purchase. The day the owner stores a live key, every test
-  purchase stops opening anything (\`paid\` false, reason \`TEST_PURCHASE\`). So there is no test
+  purchase stops opening anything (\`paid\` false, reason \`TEST_PURCHASE\`). A membership and a plan
+  of the app's extension stop the same way: \`status()\` answers no member, and the subscription is
+  not active and carries \`test: true\` and the same reason. So there is no test
   switch to remember and no owner shortcut to close. Do not write one.
 - **Before real money, read the check:** \`aimeat_app_manage { action: "sale_check", filename }\`, or
   \`AIMEAT.commerce.saleCheck()\` for the signed-in owner. It says whether the stored key is a live or
@@ -174,6 +179,15 @@ with what it covers, whether it is paid, and the payment as their Stripe names i
 their purchase gets its link from there.
 
 ${PAYMENTS_SECTION.replace(/^## /, '## The paths: ').replace(/^### /gm, '## ')}
+## When a membership or a plan is not sold
+
+| The node answers | It means | Do |
+|---|---|---|
+| \`APP_NOT_FOUND\` (404) | an operator hid the app that sells it: nothing new is sold, and what runs already goes on and renews | the owner asks the operator |
+| \`ACCOUNT_DISABLED\` (403) | the seller's account is deactivated: nothing is sold or renewed, and a paid period runs to its end | nothing the buyer does: a renewal that waited is made when the account is active again within 30 days |
+| \`SEATS_FULL\` (409) | every seat of the role is taken; the node says it before the payment | the owner raises \`seats\` in the member plan |
+| \`MAIL_NOT_CONFIGURED\` (503) without an account | the node sends no mail, so the buyer could never get the link | the buyer signs in or makes an account first |
+
 ## When it does not work
 
 | The node answers | It means | Do |

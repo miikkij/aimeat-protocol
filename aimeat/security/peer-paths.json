@@ -6,19 +6,27 @@
       "why": "applyRelation writes a peer row only for a link the network made (callers pass it only for a connection recorded madeByNetwork, or the hub's own link to a member it admitted), only while the row is active, and only the tier and flags a hub-signed rules document gives, held by clampFlagsToTier, or status suspended; it never writes a url or a key (federation phase 1, 2026-12-13)."
     },
     "src/services/federation/network/member.ts": {
-      "count": 1,
-      "why": "linkPeer writes a member's peer row only after the member's hub-signed credential verified against the hub key this node pinned at join (readSignedDocument), the credential is live (checkMembership) and the request was signed with the node key the credential names (checkNodeRequest); the key written is the one the credential names, a node id held under another key is refused (409 PEER_KEY_MISMATCH), and an operator's parked link is not brought back (409 PEER_PARKED). joinNetwork writes the hub's row with the key the hub's card named, after every document the hub answered verified against that key; behind requireOperator on REST and the MCP tool's operator check (federation phase 1, 2026-12-13). 2026-12-14 (federation phase 4, L4): the active-row branch now gives the row the networks' sum through relations.ts applyNetworkRelations, which writes through links.ts applyRelation; one direct write is left, the new row."
+      "count": 2,
+      "why": "linkPeer writes a member's peer row only after the member's hub-signed credential verified against the hub key this node pinned at join (readSignedDocument), the credential is live (checkMembership) and the request was signed with the node key the credential names (checkNodeRequest); the key written is the one the credential names, a node id held under another key is refused (409 PEER_KEY_MISMATCH), and an operator's parked link is not brought back (409 PEER_PARKED). joinNetwork writes the hub's row with the key the hub's card named, after every document the hub answered verified against that key; behind requireOperator on REST and the MCP tool's operator check (federation phase 1, 2026-12-13). 2026-12-14 (federation phase 4, L4): the active-row branch now gives the row the networks' sum through relations.ts applyNetworkRelations, which writes through links.ts applyRelation; one direct write is left, the new row. 2026-12-23 (security review portion 47): the second write brings a link a network made and the heartbeat had marked down back up, at the address the member's hub-signed credential names or, for the hub, the address it answered from. It comes after the same checks, keeps the pinned key (another key is refused before it), and leaves a link the operator made or parked as it is. A new row is written only after checkNodeKey (node-keys.ts) finds no other network of this node naming another key."
     },
     "src/services/federation/join.ts": {
       "count": 1,
       "why": "completeJoin, behind requireOperator on POST /v1/admin/federation/join and the operator check of the MCP tool aimeat_admin_federation_join: the operator named the target url. The key comes from a key exchange that must answer as the node id the target's card named, and the peer is saved only with that key, at the tier the operator chose, and only when no peer of that id exists (moved from routes/admin/monitoring.ts, 2026-12-22)."
     },
     "src/routes/federation-peer/introduce.ts": {
+      "count": 2,
+      "why": "POST /v1/federation/peer/introduce, no sign-in: the body is signed by the key it presents, so the caller holds that key; the peer is written only on an invite this operator minted for that node id or on open join (visiting tier), never over a peer held under another key by an open join, and never on a pending request (2026-10-01). 2026-12-23 (security review portion 47): one write is the new row; the other updates the kept row of a peer that comes back, only while the row still holds the key the introduction presents and a status the heartbeat gave (heldKey, whileStatus). A row held under another key is replaced through registry.ts replaceStoredPeer."
+    },
+    "src/services/federation/peer-address.ts": {
       "count": 1,
-      "why": "POST /v1/federation/peer/introduce, no sign-in: the body is signed by the key it presents, so the caller holds that key; the peer is written only on an invite this operator minted for that node id or on open join (visiting tier), never over a peer held under another key by an open join, and never on a pending request (2026-10-01)."
+      "why": "Runs in this process only, after a call to the peer's own address reached a public one: it writes reachedPublicAt and no other field, to a row that is still there. It takes no value from the peer (security review portion 46, 2026-12-23)."
+    },
+    "src/services/federation/peer-end.ts": {
+      "count": 1,
+      "why": "The heartbeat cycle gives a leaving peer that has no end one: it writes depeerGraceEnd and no other field, only while the stored row is depeering. No request reaches it (security review portion 46, 2026-12-23)."
     },
     "src/routes/federation-peer/lifecycle.ts": {
-      "count": 3,
+      "count": 2,
       "why": "Key exchange (no sign-in): admits only on an approved peering request, at the approved address and with the approved key, or a key the card at that operator-approved address publishes; a key change needs a signature by the current key. Ping and the de-peering grace change status only."
     },
     "src/routes/federation-peer/peers.ts": {
@@ -30,15 +38,15 @@
       "why": "A trust advisory, operator-gated on this node: it demotes a peer to visiting (tierRank keeps a contact peer from being promoted) or deletes it on a ban. Status and tier only."
     },
     "src/services/federation/peer-remove.ts": {
-      "count": 1,
-      "why": "removePeer, behind the operator role on REST and operator:admin on MCP: sets de-peering status with its grace end. Status only."
+      "count": 2,
+      "why": "removePeer, behind the operator role on REST and operator:admin on MCP: sets de-peering status with its grace end, once on the grace path and once at the start of an emergency removal, so one that stops part way stays refused (2026-12-23). Status and the grace end only."
     },
     "src/services/federation/support-upstream.ts": {
-      "count": 1,
-      "why": "linkSupportUpstream, run at start only, from the operator's own settings (AIMEAT_SUPPORT_UPSTREAM_URL, _NODE_ID, _PUBLIC_KEY): the peer is written with the url, node id and key the settings name, and only after the card at that url names that node id and key; contact tier, status approved until the upstream admits this node, then active. A row held under another key, a parked row and an operator's switch-off are never written over (2026-12-11)."
+      "count": 2,
+      "why": "The second write (2026-12-23) sets supportUpstream and no other field on a peer that is held already under the key the settings name. linkSupportUpstream,run at start only, from the operator's own settings (AIMEAT_SUPPORT_UPSTREAM_URL, _NODE_ID, _PUBLIC_KEY): the peer is written with the url, node id and key the settings name, and only after the card at that url names that node id and key; contact tier, status approved until the upstream admits this node, then active. A row held under another key, a parked row and an operator's switch-off are never written over (2026-12-11)."
     },
     "src/services/federation.ts": {
-      "count": 3,
+      "count": 2,
       "why": "The heartbeat loop: availability, version and status from a ping signed by this node. Status and statistics only; never the url or the key."
     },
     "src/services/install/set-apply.ts": {
@@ -53,9 +61,13 @@
       "count": 1,
       "why": "claimPackageHere, behind requireOperatorPrincipal with operator:admin on POST /v1/package-claims and resolveOperatorAgentName on MCP: after the repository accepted this node's signed claim, the repository's existing peer record is saved with shareCatalogue true, so pulls reach it. Only that flag changes; the url and key are the ones linkPackagePeer pinned after the repository's own card answered with them (2026-10-02)."
     },
-    "src/services/peer/replace-ask.ts": {
+    "src/services/peer/decide-request.ts": {
+      "count": 2,
+      "why": "decidePeeringRequest, the operator's decision on a peering request (requireOperator on REST, the operator check of aimeat_admin_federation_request_decide on MCP). One write updates only the url, while the stored row still holds the key of the request; the other is a new peer with the key and url the request was signed with. A peer held under another key is replaced only when the operator named the held key (replace_key), through registry.ts replaceStoredPeer (security review portion 47, 2026-12-23)."
+    },
+    "src/services/peer/registry.ts": {
       "count": 1,
-      "why": "decidePeerReplacement, from the operator's decision on a peering request (requireOperator on PUT /v1/admin/peering/requests/:id and POST …/:id/decision): replaces a peer held under another key only after an operator allowed it, with the key and url the presenting node signed its introduction with and an invite this operator minted, used at that moment at its own tier (secaudit2026oct26)."
+      "why": "replaceStoredPeer writes the row it is given in place of the stored one, in one transaction, and decides nothing itself. Its callers do, each before the call: routes/federation-peer/introduce.ts (an invite this operator minted for that node id), decide-request.ts (the operator named the held key), and replace-ask.ts decidePeerReplacement, which replaces a peer held under another key only after an operator allowed it, with the key and url the presenting node signed its introduction with and an invite this operator minted, used at that moment at its own tier (secaudit2026oct26; moved here 2026-12-23)."
     },
     "src/services/relay-claim-policy.ts": {
       "count": 2,
@@ -74,6 +86,10 @@
     "src/services/federation/member-act/forward.ts": {
       "count": 2,
       "why": "forwardToolCall reads the url and the pinned Ed25519 key of the peer the caller named, only when that peer is active: it sends the person's call through peerFetch to that url, signed by this node, and verifies the receipt of the answer against the pinned key before anything of the answer is used (BAD_RECEIPT otherwise). The url carries nothing this node trusts (federation phase 3, 2026-12-13)."
+    },
+    "src/services/federation/member-act/open-calls.ts": {
+      "count": 2,
+      "why": "askReceipt reads the url and the pinned Ed25519 key of the peer a call was sent to, only when that peer is active: it asks that url, through peerFetch and signed by this node, how the call ended, and uses the receipt only when it is signed by the pinned key and names this node, that peer and the same request id (2026-12-23)."
     },
     "src/services/federation/member-act/memberships.ts": {
       "count": 3,
@@ -108,12 +124,12 @@
       "why": "Verifies a genesis node's signed message against the key pinned for the genesis peer, refusing when there is no key or no signature. The catalogue ingest reads the same pinned key again, after the message's own signature verified, for the delivery proof that names this node and the send time (deliveryRefusal; secaudit 2026-10 last items, D3)."
     },
     "src/routes/federation-peer/introduce.ts": {
-      "count": 10,
-      "why": "A member the network withdrew comes back only when its parked (suspended) row here holds the same key as the introduction presents, a network this node runs withdrew it under that key, and the admission is of the kind it held (federation phase C.1 and C.4, admission.ts mayRejoinNetwork, 2026-12-16). Hands the admitted peer's own key to performKeyExchange as the key on file (2026-11-15, E2E audit L056), so an answer equal to it is not format-checked again; the key is the one this route just stored. Compares the key an introduction presents with the key of the peer already holding that node id, to refuse or to record a held id. No outbound use. The service summary reads the pinned key of the active, catalogue-sharing peer the x-source-node header names, to verify the request's signature and then its audience proof and single use (signedGetRefusal; QA audit S6-09, 2026-10-16)."
+      "count": 14,
+      "why": "2026-12-23 (security review portion 47), four more comparisons of the held key with the presented one: whether a private peer's id is answered like an unknown one, whether the key is the one the operator allowed, whether a parked server comes in under another id with the same key, and whether the row changed while the invite was used. A member the network withdrew comes back only when its parked (suspended) row here holds the same key as the introduction presents, a network this node runs withdrew it under that key, and the admission is of the kind it held (federation phase C.1 and C.4, admission.ts mayRejoinNetwork, 2026-12-16). Hands the admitted peer's own key to performKeyExchange as the key on file (2026-11-15, E2E audit L056), so an answer equal to it is not format-checked again; the key is the one this route just stored. Compares the key an introduction presents with the key of the peer already holding that node id, to refuse or to record a held id. No outbound use. The service summary reads the pinned key of the active, catalogue-sharing peer the x-source-node header names, to verify the request's signature and then its audience proof and single use (signedGetRefusal; QA audit S6-09, 2026-10-16)."
     },
     "src/routes/federation-peer/lifecycle.ts": {
-      "count": 13,
-      "why": "Key exchange: compares the presented key with the pinned one (rotation needs a signature by it), proves an unpinned key against the card at the operator-approved address, and verifies a ping's signature with the pinned key. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7). The pinned key is read once more as the previous key of a rotation that verified with it, to move the package grants bound to that key to the new one; a peer with no previous key moves nothing (secaudit2026nov26)."
+      "count": 15,
+      "why": "2026-12-23 (security review portion 47): the strength of an approved request's key is checked unless it equals the pinned one, and the key exchange's proof that names this node, usable once, is verified with the pinned key. Key exchange: compares the presented key with the pinned one (rotation needs a signature by it), proves an unpinned key against the card at the operator-approved address, and verifies a ping's signature with the pinned key. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7). The pinned key is read once more as the previous key of a rotation that verified with it, to move the package grants bound to that key to the new one; a peer with no previous key moves nothing (secaudit2026nov26)."
     },
     "src/routes/federation-peer/peers.ts": {
       "count": 18,
@@ -126,10 +142,6 @@
     "src/routes/federation-settlements.ts": {
       "count": 1,
       "why": "Inbound settlements and relay hops verified with the pinned key after gatePeer('allowSettlement'). The outbound settle moved to services/federation/settle-outbound.ts on 2026-12-14."
-    },
-    "src/services/federation/network/relay-receive.ts": {
-      "count": 1,
-      "why": "A relayed envelope from a node this node also links to directly: after gatePeer('allowMessaging') passed for that peer, its pinned key is compared with the key the sender's hub-signed credential names, and a different key is refused (KEY_MISMATCH). Nothing is sent to the peer (federation phase 5.1)."
     },
     "src/services/federation/settle-outbound.ts": {
       "count": 2,
@@ -196,16 +208,20 @@
       "why": "homeAttestationRefusal reads the pinned key of the peer an attestation names as its home only after the node's sign-in policy, an active status and the tier ceiling admitted it, and verifies the attestation text as received against that key, unconditionally, before anything in it is trusted; a peer with no key is refused (401 PEER_KEY_MISSING). visitorSession reads the url of that verified peer as the visitor's home url when the attestation names none; nothing is fetched from it (decision 2026-12-13, P5)."
     },
     "src/services/federation/network/member.ts": {
-      "count": 3,
-      "why": "Reads the pinned ML-DSA key of the peer a connect request names (checkNodeRequest, after the hub-signed credential verified), the url of a linked member to show it a renewed credential (connectToMember checks the url with validateOutboundUrl and reads the member's card first), and the status of a link before it is parked (federation phase 1, 2026-12-13)."
+      "count": 4,
+      "why": "Reads the pinned ML-DSA key of the peer a connect request names (checkNodeRequest, after the hub-signed credential verified), the url of a linked member to show it a renewed credential (connectToMember checks the url with validateOutboundUrl and reads the member's card first), and the status of a link before it is parked (federation phase 1, 2026-12-13). 2026-12-23 (security review portion 47): the counted reads are linkPeer's own argument, the url and key of the hub-signed credential or of the hub's card: the key is compared with the one pinned on a held link, and the url is written on a link the network made when it comes back up."
+    },
+    "src/routes/federation-peer/policy-book.ts": {
+      "count": 1,
+      "why": "The network policy pull, behind requireOperator: the policy's signature is verified with the pinned key of its issuer, which primaryIssuer (services/federation/primary-doc.ts) answers only for a peer whose link the operator has not stopped or parked (security review portion 46, 2026-12-23)."
     },
     "src/services/federation/book.ts": {
-      "count": 3,
-      "why": "Assembling the book reads node cards from active, non-private peers through safeFetch; verifying a book uses the issuer peer's pinned key, else the key cache, which is now written only under the node a key exchange asked. readPeerOperators (2026-11-15, E2E audit M181, approved by the developer) reads the node card of an active peer whose broadcast already passed gatePeer('allowBroadcast') and the signature, through safeFetch with validateOutboundUrl, to learn whether the sender is that node's operator."
+      "count": 6,
+      "why": "Assembling the book reads node cards from active, non-private peers through safeFetch, and the peer's url stands in for a card's own when that is no web address; verifying a book uses the issuer peer's pinned key alone, and only of a peer whose link the operator has not stopped or parked (primary-doc.ts, 2026-12-23); the same key names the version-jump incident. readPeerOperators (2026-11-15, E2E audit M181, approved by the developer) reads the node card of an active peer whose broadcast already passed gatePeer('allowBroadcast') and the signature, through safeFetch with validateOutboundUrl, to learn whether the sender is that node's operator."
     },
     "src/services/federation/peer-gate.ts": {
-      "count": 1,
-      "why": "gatePeer refuses a peer with no key; peerTakesMessages reads no url or key beyond that."
+      "count": 2,
+      "why": "gatePeer refuses a peer with no key; peerTakesMessages reads no url or key beyond that. 2026-12-23 (security review portion 47): directLinkRefusal, for a relayed envelope and a member's download request, compares the pinned key of a peer gatePeer let through with the key the sender's hub-signed credential names, and refuses another key (KEY_MISMATCH); moved here from network/relay-receive.ts. Nothing is sent to the peer."
     },
     "src/services/federation/remote-templates.ts": {
       "count": 1,

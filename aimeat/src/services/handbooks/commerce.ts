@@ -7,6 +7,8 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-23 — A send of an invoice or a quote names the draft the owner saw (content_hash).
+ *   2026-12-22 — GET /v1/commerce/feed answers in pages: `truncated` and `next` (security review portion 34).
  *   2026-12-22 — The daily purchase limit and EXCHANGE contracts: what an agent accepts itself, and what its
  *     owner accepted for it (security review portion 36, F-987ece5bd2).
  *   2026-12-12 — aimeat_offer_price_set also says who may buy: buyers without an account and their daily limit.
@@ -71,7 +73,8 @@ payment \`handler\`; a free session needs none. The pacing is debited from the O
 balance at completion, and the receipt's \`pacing\` block says how many morsels burned and how many
 reached the seller. A callable app-tool returns its result on session.fulfillment.results; task
 fulfillments become the seller's agent task. Discover sellables with \`aimeat_discover\` or GET
-/v1/commerce/feed + /v1/commerce/tools. The feed and the ACP and UCP checkouts are money only: an
+/v1/commerce/feed + /v1/commerce/tools (when the feed says \`truncated\`, read the address in its
+\`next\` for the rest). The feed and the ACP and UCP checkouts are money only: an
 item with no money price is not in the feed and is not sold there.
 
 **When the morsels run short.** A use or a checkout refused with INSUFFICIENT_MORSELS (HTTP 402)
@@ -109,7 +112,8 @@ invoices; with \`kind: "quote"\` it makes a quote, \`send\` mails the customer a
 with no account, and \`to_invoice\` turns an accepted quote into an invoice draft. \`reminders\` lists
 overdue invoices, \`remind\` writes a reminder in the owner's tone and \`send_reminder\` sends it. A send
 of an invoice or a quote by you answers \`waiting_for_owner\` when the owner chose to approve each send;
-otherwise it goes out at once. The skill
+otherwise it goes out at once. Give \`send\` the \`content_hash\` of the draft the owner saw: when the draft
+changed after that, nothing is sent and you show them the new one. The skill
 \`aimeat-quote-to-payment\` has the whole chain.
 
 **Sell through AI shopping agents (scope signals:write).** \`aimeat_visibility_feed\` — what the owner

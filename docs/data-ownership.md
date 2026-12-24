@@ -156,7 +156,7 @@ person decides, what the erasure would do to each app and why (`aimeat/src/servi
 `aimeat/src/services/app/transfer/`).
 
 What stays, under a pseudonym (`erased:<hash>`), because it is someone else's record too: finished work
-and disputes (the other party's evidence), other people's ledger lines and receipts, AI provenance
+and disputes with their logs, the outputs a new delivery replaced included (the other party's evidence), other people's ledger lines and receipts, AI provenance
 records, and write counts inside other people's records. The username becomes free.
 
 A document signing request that the person or their agents made is erased when nobody signed it,
