@@ -1,6 +1,6 @@
 # Template: record of processing activities (GDPR Article 30)
 
-> Checked against AIMEAT node 4.5.0 (commit fb4f76e5e) on 2026-12-06. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 1bddd2512) on 2026-12-24. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -80,14 +80,14 @@ The five registers below are drafted for the installation with the operator as c
 | Activity | What the node drafts | Source | Your part |
 |---|---|---|---|
 | Members of each organism | Controller role; contract; members and invited people; account name, role, membership status, invitations; kept while the membership lasts and until the organism is deleted; the organism itself as the one container (its workspaces are not listed) | `aimeat/src/services/compliance/derived.ts` (`organismRegisterDraft`) | [ORGANIZATION] *For each organism: who is controller (your organisation, a unit, a partner), and a register per workspace that holds personal data.* |
-| Each app whose personal data someone other than its user can read, or that keeps regulated data | Purpose from the app's data map; the data families the map marks as personal; recipients from what the map says leaves; retention when the map says "until deleted"; regulated domains stated or proposed | `aimeat/src/services/compliance/derived.ts` (`appRegisterDraft`) | [ORGANIZATION] *The app owner confirms purpose, legal basis and retention. An app with no data map has no draft, and the report names it as a gap.* |
+| Each app whose personal data someone other than its user can read, or that keeps regulated data | Purpose from the app's data map; the data families the map marks as personal; recipients from what the map says leaves; retention when the map says "until deleted"; regulated domains stated or proposed | `aimeat/src/services/compliance/derived.ts` (`appRegisterDraft`) | [ORGANIZATION] *The app owner confirms purpose, legal basis and retention. An app with no data map, or with one that cannot be read, has no draft, and the report names it as a gap.* |
 | People registered to an app without an account | Controller role; email address, display name, role in the app, what each person keeps in the app; kept until the person or the owner removes the registration | `aimeat/src/services/compliance/register-drafts.ts` (`appPartiesRegister`) | [ORGANIZATION] *Legal basis and the notice those people see.* |
 
 The Compliance page counts the node's and each app's drafts beside the stored registers until each is reviewed and stored (`aimeat/src/services/compliance/register-drafts.ts`); an organism's draft is read with `aimeat_compliance_register_read`, scope `organism`, part `registers_draft` (`aimeat/src/services/compliance/docs-ops.ts`).
 
 ## Part D: recipients, processors and transfers
 
-The node lists as processors the AI providers whose prompts leave the server, the SMTP relay and the hosting, from its configuration; you add the contract, the country and the transfer basis to each (`aimeat/src/services/compliance/derived.ts`, `derivedProcessors`). Every processor outside the EU/EEA, or with no country written, is listed as a transfer (`transfersOf`).
+The node lists as processors the AI providers whose prompts leave the server, the SMTP relay and the hosting, from its configuration; you add the contract, the country and the transfer basis to each (`aimeat/src/services/compliance/derived.ts`, `derivedProcessors`). Every processor outside the EU/EEA, or with no country written, is listed as a transfer, also when its country text names a member state beside a country outside (`transfersOf`).
 
 | Recipient | When it receives data | Node's draft | Your part |
 |---|---|---|---|

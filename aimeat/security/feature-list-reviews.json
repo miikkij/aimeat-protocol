@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:83f04b6b53bd7c83cccf6c89"
+      "digest": "sha256:680c593c4c9a1311be60f9fc"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-24",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:b0a7448f09642bf924ab85d9"
+      "digest": "sha256:29f98ac1a253e35d76d824b7"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-24",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:b8633ef57f063bd66de93192"
+      "digest": "sha256:655cd78f31cc1eb9ab754ed6"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-24",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:de9a1fd86897b018f989b895"
+      "digest": "sha256:1d5a030cbcd39d8190433fb6"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-24",
@@ -938,7 +938,7 @@
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
     "4. Access, consent and sharing": {
-      "aimeat/src/services/access-guard.ts": "83b473b5c5dfdf0b",
+      "aimeat/src/services/access-guard.ts": "1b022b17a857647e",
       "aimeat/src/services/consent.ts": "db781f25250444bf",
       "aimeat/src/services/consent/audit-buffer.ts": "efb1d0fadb122b98",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
@@ -1133,7 +1133,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
       "aimeat/src/routes/apps/read.ts": "a46fe1bb90fb262e",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "653d7eb7c7feaf18",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "e751f10e93f8f561",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
@@ -1272,10 +1272,10 @@
     },
     "15. Bookkeeping and business": {
       "aimeat/src/routes/finance-ledger.ts": "9e7fdd4b47402b94",
-      "aimeat/src/tool-catalog/definitions/companies.ts": "7e2309d94aaf279b",
+      "aimeat/src/tool-catalog/definitions/companies.ts": "9ba0969b4a2e0456",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "58aa7f61ab3ce1b9",
-      "aimeat/src/routes/companies.ts": "6e22e361ef2e42af",
+      "aimeat/src/routes/companies.ts": "fcb435869a5ffdb4",
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2",
@@ -1341,14 +1341,14 @@
     },
     "17. AI transparency and compliance": {
       "aimeat/src/data/compliance-domains.ts": "f922ea0f9f2d6fa1",
-      "aimeat/src/services/compliance/domain-floor.ts": "f8ed5d1f6183ffa0",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "4d27e05c341c8ef7",
+      "aimeat/src/services/compliance/domain-floor.ts": "c983d0d5d9584c30",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "a9a60e73533fe475",
       "aimeat/src/services/owner-export/export-sections.ts": "3e39777ebb37c30f",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
       "aimeat/src/routes/ai-provenance.ts": "17ebf6ff0e8a0125",
       "aimeat/src/routes/ai-transparency.ts": "6a18362d82537cd9",
       "aimeat/src/routes/compliance.ts": "0f15d7691dc6f882",
-      "aimeat/src/routes/compliance-agreements.ts": "44e63b33a2ffcddb",
+      "aimeat/src/routes/compliance-agreements.ts": "0cc643317172a6c1",
       "aimeat/src/services/data-intermediation/art12.ts": "2b2b07aa7dde87b1",
       "aimeat/src/services/data-intermediation/contract.ts": "093da0f4f7001619",
       "aimeat/src/services/data-intermediation/findings.ts": "09f2b115658a1970",

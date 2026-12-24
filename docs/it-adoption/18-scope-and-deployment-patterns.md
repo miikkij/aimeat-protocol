@@ -1,6 +1,6 @@
 # 18 Scope and deployment patterns
 
-> Checked against AIMEAT node 4.9.0 (commit b24db3526) on 2026-12-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 1bddd2512) on 2026-12-24. Maintained with the code: see the README for how.
 
 This page is for the architect, IT and the system owner of the adopting organisation. It says what an AIMEAT node is built to do and what it leaves to other systems, and the deployment patterns that follow from that: one node, several node processes on one database, many separate nodes, a node of one's own, and the services that run beside a node. It then states availability and operator access from that architecture. Read it before [02 Architecture](02-architecture.md) when the question is "how big must this be, and how many".
 
@@ -103,7 +103,7 @@ Several processes of one node can run against one PostgreSQL database with the s
 | The per-account limits (mail, invitations, AI calls, and an extension's AI calls per calling account), the count of wrong admin passwords per address and the sign-in tarpit: one count for the node, so N processes allow each limit once. An admin password is counted before it is compared and a right one is taken off the count again, so wrong passwords sent at the same moment are compared only up to the count | `aimeat/src/services/account/limits.ts`, `aimeat/src/services/node-admin/password.ts`, `aimeat/src/middleware/login-tarpit.ts` |
 | The node's AI allowance per account: a debit or grant is written on the record's version, so two processes settling one account's calls lose none | `aimeat/src/services/ai/allowance.ts` |
 | A stop of agents wider than one agent (an account's stop-all, a stopped shared place, the node's stop) and a drill: one stored record written on its version, which every process holds in memory and reads again when a change reaches it over the event bus; a drill's end is restored once | `aimeat/src/services/agent/stop-state.ts`, `aimeat/src/services/agent/stop-drill.ts` |
-| Which content a register puts in a regulated data domain, and its mode for an outside AI model: each process builds this from the stored registers, drops it when a compliance document changes on any process (the event bus), and builds it again after 5 minutes in any case | `aimeat/src/services/compliance/regulated-ai.ts` |
+| Which content a register puts in a regulated data domain, and its mode for an outside AI model: each process builds this from the stored registers, builds it again when a register changes on any process (the event bus) and after 5 minutes in any case. When a build fails, the last one holds and the process tries again after 5 seconds; a process with none holds content back from an outside AI model where the operator set a mode stricter than `notify` | `aimeat/src/services/compliance/regulated-ai.ts` |
 
 ### What stays in each process, and what follows
 

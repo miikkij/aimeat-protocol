@@ -289,6 +289,14 @@
       "count": 1,
       "reason": "Counts this process's drops of its own index, so a build that started before a drop does not keep its result."
     },
+    "src/services/compliance/regulated-ai.ts :: let :: failed": {
+      "count": 1,
+      "reason": "When this process's own last build of the index failed, so it waits five seconds before it reads the registers again; another process builds and waits for itself."
+    },
+    "src/services/compliance/regulated-ai.ts :: let :: failures": {
+      "count": 1,
+      "reason": "Counts this process's own failed builds, so a reader that waited for one sees that it failed and does not start another."
+    },
     "src/services/classification/audit.ts :: let :: soonTimer": {
       "count": 1,
       "reason": "The timer that writes this process's own buffered audit rows within 1 s; no other process reads it."

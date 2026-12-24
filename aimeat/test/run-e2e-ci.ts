@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-24 -- Add e2e-compliance-integrity.ts: the compliance records keep what somebody stored, on REST, MCP and the CLI (security review portion 52).
  *   2026-12-23 -- Add e2e-docsign-requests.ts (signing requests of several accounts, their limit and account deletion) and e2e-classified-copies.ts (a copy keeps its label; the hash lookup), on REST and MCP (security review portion 51).
  *   2026-12-23 -- Add e2e-docsign-trust-path.ts: what a signature must rest on before it is called valid, on REST and MCP (security review portion 51).
  *   2026-12-23 -- Add e2e-docsign-changes.ts: what a PDF shows differently after a signature, on REST and MCP (security review portion 51).
@@ -3107,6 +3108,9 @@ const ALL_SUITES = [
     // One use case changed, added from the draft or removed on REST, the node MCP and the CLI handler,
     // and an app's delete taking its entry with it.
     'test/e2e-compliance-usecase-patch.ts',
+    // The compliance records keep what somebody stored: the version of a whole write, who sent an answer,
+    // what the node logged or a person confirmed, on REST, the node MCP and the CLI handler.
+    'test/e2e-compliance-integrity.ts',
     // The operator's agent deletes another account's app over MCP and the CLI handler.
     'test/e2e-operator-app-delete-mcp.ts',
     'test/e2e-mcp-admin-tools.ts',

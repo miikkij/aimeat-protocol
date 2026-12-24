@@ -47,7 +47,7 @@
       "digest": "sha256:05cb8632d3c7dd9cec72ef3d"
     },
     "node:balancing-test": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/compliance/lia-need.ts",
         "aimeat/src/services/compliance/lia-write.ts",
@@ -55,7 +55,7 @@
         "aimeat/src/services/compliance/lia-schemas.ts",
         "aimeat/src/data/compliance-lia.ts"
       ],
-      "digest": "sha256:0153977a47bcc766c55362df"
+      "digest": "sha256:09d4e734cafe9379f0c38926"
     },
     "node:aimeat-app-agents": {
       "reviewedOn": "2026-12-21",
@@ -601,7 +601,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:7a6ad95028ce6c02884c5025",
+      "digest": "sha256:86b12591bccfc558fecbb4be",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -815,7 +815,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:30f216068a9206bc3ffe623c",
+      "digest": "sha256:12b5553ca9fe83564b7d9051",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -843,7 +843,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:888fa853657b1c3e19b3af2f",
+      "digest": "sha256:22ae6833efbcd544e9945d44",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1145,7 +1145,7 @@
       "aimeat/src/services/memory/bin.ts": "505b383e4b6327e5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "a8d7947197c5a1c7",
+      "aimeat/src/services/owner/erasure.ts": "2d12535a0c745518",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "798ed05436caa146",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
@@ -1232,11 +1232,11 @@
       "aimeat/src/data/crew-runtime-scopes.ts": "e7f9b961ee92e4a9"
     },
     "node:balancing-test": {
-      "aimeat/src/services/compliance/lia-need.ts": "5f09976a41c98908",
-      "aimeat/src/services/compliance/lia-write.ts": "226a1a19a5ac9a9c",
-      "aimeat/src/services/compliance/lia-ops.ts": "55e4d95e0cb9c84d",
-      "aimeat/src/services/compliance/lia-schemas.ts": "b8443d2b645835c5",
-      "aimeat/src/data/compliance-lia.ts": "d89c0869a4f2b458"
+      "aimeat/src/services/compliance/lia-need.ts": "a40e14931ae0ca5c",
+      "aimeat/src/services/compliance/lia-write.ts": "1440e99f639668ea",
+      "aimeat/src/services/compliance/lia-ops.ts": "701c3c32599287a0",
+      "aimeat/src/services/compliance/lia-schemas.ts": "0354a1d1a50a2b07",
+      "aimeat/src/data/compliance-lia.ts": "337c7f68e3cf1544"
     },
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "4b058eeddd2ff0f2",
@@ -1253,7 +1253,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "b656e60ea9da7be6"
+      "aimeat/test/run-e2e-ci.ts": "d982354e90aa12e8"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
@@ -1262,7 +1262,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "c8aec315fe47b088",
-      "aimeat/test/run-e2e-ci.ts": "b656e60ea9da7be6"
+      "aimeat/test/run-e2e-ci.ts": "d982354e90aa12e8"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

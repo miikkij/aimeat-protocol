@@ -84,6 +84,7 @@ e2e-company-smtp-host
 e2e-company-verification
 e2e-compliance-agreements
 e2e-compliance-assessments
+e2e-compliance-integrity
 e2e-compliance-lia
 e2e-compliance-records
 e2e-compliance-report-mail

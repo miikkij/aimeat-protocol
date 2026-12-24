@@ -259,14 +259,14 @@
       "digest": "sha256:db563ccf6652036d418c3844"
     },
     "14-compliance-mapping.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/compliance/derived.ts",
         "aimeat/src/tool-catalog/definitions/compliance.ts",
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/strictness.ts"
       ],
-      "digest": "sha256:f54b2010d5144870e0473c00"
+      "digest": "sha256:15d63d4f2061919437407dcd"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-23",
@@ -336,7 +336,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:640b126b6ff1b7ef26943b7b"
+      "digest": "sha256:c15b6a02527a19d8e534eb4c"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -369,11 +369,11 @@
       "digest": "sha256:052ffef10b856ac2e2ed1e4b"
     },
     "templates/processing-record.md": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/compliance/derived.ts"
       ],
-      "digest": "sha256:8a59b3283df6565af1cdf99c"
+      "digest": "sha256:f2b2f4c697f4e89169adcefc"
     },
     "templates/regulated-sector-addendum.md": {
       "reviewedOn": "2026-12-24",
@@ -632,9 +632,9 @@
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "14-compliance-mapping.md": {
-      "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "4d27e05c341c8ef7",
-      "aimeat/src/services/compliance/ai-act-status.ts": "f312dbc57d7c33e2",
+      "aimeat/src/services/compliance/derived.ts": "be278c7bc047d870",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "a9a60e73533fe475",
+      "aimeat/src/services/compliance/ai-act-status.ts": "5d0ae41859d5e20f",
       "aimeat/src/services/config/strictness.ts": "6e3518f9a2629778"
     },
     "15-operations-runbook.md": {
@@ -677,7 +677,7 @@
       "aimeat/src/data/classification-packs.ts": "867f50da2922eb61"
     },
     "templates/processing-record.md": {
-      "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39"
+      "aimeat/src/services/compliance/derived.ts": "be278c7bc047d870"
     },
     "templates/regulated-sector-addendum.md": {
       "aimeat/src/services/docsign/statement.ts": "491e551b8b354fb9",
@@ -701,7 +701,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "850c2866d9f31781",
       "docs/coding-guidelines/environment-configs.md": "3eab6a5ef23ee375",
-      "aimeat/security/process-local-baseline.json": "4c4da1810bb605c6",
+      "aimeat/security/process-local-baseline.json": "0374bdb2652e609b",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

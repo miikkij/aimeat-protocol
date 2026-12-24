@@ -30664,6 +30664,16 @@ paths:
         content published without a label; an app that says it generates content while the publish
         check recorded a disclosure gap.
 
+        A high-risk use with no answered fundamental rights assessment is `fria-unanswered`. An
+        assessment counts when it is kept by the node, by an app the use names, or by an app or
+        organism of the use's own account or of a person who runs the node. One kept anywhere else is
+        in the gap's `evidence.said_elsewhere` (`{ count, places }`) and leaves the gap open.
+
+        An app whose data map could not be read is the gap `app-data-map-not-read`, in
+        `processing.gaps` here and in `gaps` of an owner's slice, and its row of `processing.apps` has
+        `unread: true`; the other apps are answered as usual. `processing.domains` counts the registers
+        by each data domain the node knows, and every other name together as `unknown`.
+
         Each use case's `risk` is its verdict: `class`, `reasons`, `unanswered` (asked and open),
         and `notAsked`, the questions whose `askedWhen` condition its answers rule out.
 
@@ -30684,7 +30694,9 @@ paths:
         `not_covered` states what the report does NOT cover, and it is part of the measurement
         rather than a disclaimer - content with no provenance record, anything published off this
         node, the register being unverified, the consent-audit retention window, and the usage
-        archive window. A total without its population reads as coverage.
+        archive window. A total without its population reads as coverage. `period-ended` is there when
+        `month` is a month that is over: the AI usage is of that month, the counts of content and of
+        permissions run from its first day to now, and the registers are the present ones.
 
         Each entry is `{ code, text, days? }`. `text` is the English statement, which is what a
         machine or an exported document reads; `code` is a stable identifier a user interface
@@ -31059,11 +31071,14 @@ paths:
         Answers from the record are marked `evidence` in `answerSources`: whether the principal's
         generated content is readable by an anonymous visitor (for an app: `false` when the app is
         not publicly served), and, for one that publishes, whether a person was recorded reviewing
-        it. When an app uses AI on data its map places in the `employment` or `biometric-genetic`
-        domain, stated on the row or read from the map's words, the Annex III area is filled and
-        marked `proposed`, with the reason in `proposals`; when the map holds neither, `none` is
-        proposed for the area, with `basis: null`, so only the area and the transparency questions
-        are asked (each question's `askedWhen`). Each entry has its verdict as `risk`, with
+        it; when a person reviewed some of the public items and not all, `answerNotes` says how many
+        of how many. Each agent and AI function entry names what makes its calls in `callers`, and a
+        stored entry is recognised by them, never by its title. `sameTitleAs` names a stored entry
+        with the same title that is about another caller, or that names none. When an app uses AI on
+        data its map places in the `employment` or `biometric-genetic` domain, stated on the row or
+        read from the map's words, the Annex III area is filled and marked `proposed`, with the reason
+        in `proposals`; when the map holds neither, `none` is proposed for the area, with
+        `basis: null`, so only the area and the transparency questions are asked (each question's `askedWhen`). Each entry has its verdict as `risk`, with
         `notAsked`, and `counts.leftToAnswer` counts the open questions each entry is asked. Every
         other answer is left empty rather than guessed. An answer that reads as considered when nobody considered it is the failure
         this whole surface exists to prevent, so filling those is a person's job, or a model's
@@ -31107,9 +31122,9 @@ paths:
         Node operator only (`compliance:read`). The register is a memory record under the node's own
         `system@` identity, not any account's data.
 
-        Response `data`: `{ usecases, total }`. Each use case has the models, apps and systems it
-        runs on, and its answers to the risk question set. The report classifies from those answers;
-        this route serves them raw.
+        Response `data`: `{ usecases, total, record_version }`. Each use case has the models, apps and
+        systems it runs on, and its answers to the risk question set. The report classifies from those
+        answers; this route serves them raw. Send `record_version` back with a write.
       security:
         - BearerAuth: []
       responses:
@@ -31132,6 +31147,14 @@ paths:
         can show somebody the result and let them approve it before the real write. The preview runs
         after validation, so what it shows is what would actually be stored, and it names any answer with
         no recorded source.
+
+        `record_version` in the body is the version the caller read: 409 VERSION_CONFLICT when the
+        register changed since, with the present `record_version` and `usecases` in the error's details,
+        and nothing is stored. Without it the register is replaced as it is. Only the entries that
+        changed get a new `updatedAt` and `updatedBy`. Response `data`: `{ usecases, total,
+        record_version, unknown_answers?, unknown_note? }`; `unknown_answers` lists each
+        `{ usecase_id, question, value, accepted }` this write brought that its question does not know:
+        the answer is kept and the question stays open.
       security:
         - BearerAuth: []
       parameters:
@@ -31148,6 +31171,7 @@ paths:
               type: object
               required: [usecases]
               properties:
+                record_version: { type: integer, minimum: 0, description: The version the read answered with }
                 usecases:
                   type: array
                   maxItems: 500
@@ -31173,6 +31197,12 @@ paths:
                         type: array
                         items: { type: string }
                         description: Published apps as `owner/filename.html`.
+                      callers:
+                        type: array
+                        items: { type: string }
+                        description: >
+                          What makes the AI calls: agents as `name#owner@node`, or an AI function's id.
+                          The node's draft leaves out a caller that a stored entry names here.
                       purpose: { type: string, maxLength: 2000 }
                       dataSubjects: { type: string, maxLength: 2000 }
                       answers:
@@ -31197,6 +31227,14 @@ paths:
                         description: >
                           questionId to why that answer, in one or two sentences: the maker's note
                           from the data map or the operator's own. The printout shows it beside the answer.
+                      answerSentBy:
+                        type: object
+                        readOnly: true
+                        additionalProperties: { type: string }
+                        description: >
+                          questionId to who sent an answer whose source the node cannot confirm: an agent
+                          that marks an answer `human`, or `evidence` or `maker` on a value the node's
+                          own draft does not hold. The node writes it; one in a request is dropped.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -31206,6 +31244,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/admin/compliance/usecases/{id}:
     patch:
@@ -31223,7 +31263,8 @@ paths:
         adds that drafted entry with `set` applied. `{ "set": { "remove": true } }` removes the entry.
         The change is written on the register's version, so two writers at once keep both changes.
 
-        Response `data`: `{ usecase, risk, added_from_draft?, removed?, stored, total }`. `?dry_run=true`
+        Response `data`: `{ usecase, risk, added_from_draft?, removed?, stored, total, unknown_answers?,
+        unknown_note? }`, the last two as in PUT /v1/admin/compliance/usecases. `?dry_run=true`
         answers what would be stored and stores nothing.
       security:
         - BearerAuth: []
@@ -31274,7 +31315,8 @@ paths:
         or the shipped default when nothing has been stored yet. Never empty, and nothing is written
         until an operator saves. `data.built_in` lists the ids of the questions still exactly as
         shipped (text, help and option labels); a page shows those in the reader's language and every
-        other question in the words its editor wrote.
+        other question in the words its editor wrote. `data.record_version` goes back with a write, 0
+        while nothing is stored.
       security:
         - BearerAuth: []
       responses:
@@ -31302,6 +31344,9 @@ paths:
 
         Saving re-classifies every use case immediately. A use case whose answers no longer cover
         every question becomes unclassified and appears in the report's gap list.
+
+        `record_version` in the body is the version the caller read: 409 VERSION_CONFLICT when the set
+        changed since, with the present one in the error's details. Without it the set is replaced.
       security:
         - BearerAuth: []
       requestBody:
@@ -31312,6 +31357,7 @@ paths:
               type: object
               required: [version, classes, defaultClass, questions]
               properties:
+                record_version: { type: integer, minimum: 0, description: The version the read answered with }
                 version: { type: string, maxLength: 60 }
                 note:
                   type: string
@@ -31386,6 +31432,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/compliance/report/mine:
     get:
@@ -31403,8 +31451,10 @@ paths:
         Same shape as the operator report, with `scope.ring` set to `owner` and `scope.owner_ghii`
         naming the account. `register.usecases` holds only the entries that name this account, plus
         the ones that name nobody, because a use belonging to the installation itself is still one
-        this account runs under. The entries are read-only here: the register belongs to whoever runs
-        the installation.
+        this account runs under. Of an entry that names nobody it holds the title, the class and the
+        purpose, with this account's own apps and the models this account used; the answers, the notes
+        and other accounts' apps are not in it. The entries are read-only here: the register belongs
+        to whoever runs the installation.
 
         `not_covered` is a DIFFERENT list from the operator's, not that list filtered. Three of the
         operator's sentences would be false said to an account - they operate nothing, they set no
@@ -31499,7 +31549,8 @@ paths:
           approvedByKind?: person | agent | app, ownerApproves?, approvedAt?,
           requestedBy?, reviewAt?, approvedOn?, answerSources }`. A read adds `standing` to each
           (draft, approved, reopened, review-due) and `documents`, the addresses of its PDF and
-          Excel file. `trial` (app) is the app's trial mark `{ startedAt, expiresAt, days, note?,
+          Excel file, and `digest`, which an approval may name; `standing.registerChanged` says that
+          the register changed after the approval. `trial` (app) is the app's trial mark `{ startedAt, expiresAt, days, note?,
           renewals, endedAt? }` with its `state` (none, active, expired, ended). `contact`
           (organism) is `{ privacyContact?: <a member's account name>, notifyApprovedLia? }`.
           `intermediation` (node and organism) holds the data intermediation notification record (an
@@ -31546,7 +31597,9 @@ paths:
         `compliance:read`. `processors` comes merged with what the configuration names (the AI
         providers whose prompts leave this machine, mail, hosting), with `transfers`; `frameworks`
         with each framework's verdict and obligations; `registers` with `floors`, what each
-        register's data domains ask of its containers' classification.
+        register's data domains ask of its containers' classification (a read looks at no more than 500
+        containers, and one past that has the outcome `not-checked`). Every document answers
+        `record_version`, which goes back with a write; in scope `all` each place has its own.
       security:
         - BearerAuth: []
       responses:
@@ -31573,14 +31626,26 @@ paths:
         label a person set lower waits for them as a suggestion; the answer lists each one under
         `floors`. An organism or workspace counts only when it is the register's own organism or one
         the writer creates or administers; any other is listed with outcome `not-in-scope` and left
-        alone. `dry_run=true` validates and answers what would be stored, storing nothing. The
-        node stamps updatedAt and updatedBy. An app's register write answers `balancing_test` when
+        alone. A container in another organism that such a writer stored has `confirmed`
+        (`{ by, at, domains, aiMode? }`), written by the node: what it says stays in force until an
+        administrator of that organism confirms the register again or the container is taken out, and
+        the gap `register-container-unconfirmed` names it meanwhile. `dry_run=true` validates and
+        answers what would be stored, storing nothing. The
+        node stamps updatedAt and updatedBy on the entries that changed. `record_version` beside the
+        items is the version the caller read: 409 VERSION_CONFLICT when the document changed since, with
+        the present `record_version` and `document` in the error's details, and nothing is stored;
+        without it the document is replaced, except that requests the node logged itself stay
+        (`kept_entries`). `auto` and `count` of a request, `answerSentBy` and `confirmed` are the
+        node's; one in the body is not taken. A register or a review marked `human` by something acting
+        for a person, or `evidence` the node's own draft does not hold, is stored with who sent it in
+        `answerSentBy`. An app's register write answers `balancing_test` when
         the register names legitimate interests, others can see the data and no approved balancing
         test exists. For `lias` the body is { items: [{ id, registerId, language?, answers, notes,
         outcome? }] }: every test is stored as a draft, the node writes `facts` again from the app
         and marks each answer `ai` (an agent or an app wrote it), `human` or `evidence`; `status`
         and the approval fields in the body are ignored, and an approved test sent back unchanged
-        stays approved. A register that does not name legitimate interests answers 409
+        stays approved. A test whose approval the owner keeps (`ownerApproves`) stays when an agent or
+        an app leaves it out (`kept_tests`). A register that does not name legitimate interests answers 409
         LIA_NOT_APPLICABLE, one with special category data 409 LIA_SPECIAL_CATEGORY. For `trial`
         the body is { days?: 1 to 180 (default 60), note? } to start a trial from now, or
         { end: true } when the app goes into use; the dates are the node's clock. For `contact`
@@ -31609,6 +31674,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/compliance/docs/{kind}/{id}:
     parameters:
@@ -31636,10 +31703,12 @@ paths:
         field whose name ends in At is the node's clock. A request set to done or refused gets its
         closedAt. The whole document is validated as on PUT. The same writers as PUT, and something
         acting for a person needs `compliance:write`. 404 when the scope has no entry with that id.
-        Kind `lias` has two changes in place. `set` { status: approved, review_months? } approves a
-        balancing test at once (200), by the account holder signed in themselves or by an agent or
-        an app holding `compliance:write`; the test records `approvedBy` and `approvedByKind`
-        (person, agent, app). When the owner keeps the approval for themselves (`ownerApproves` on
+        Kind `lias` has two changes in place. `set` { status: approved, review_months?, digest? }
+        approves a balancing test at once (200); `digest` is the one the read answered with the test, and
+        a test changed since is 409 LIA_CHANGED. The node reads the test's facts again, and
+        `facts_changed` names the ones that differ from the last save. It is approved by the account
+        holder signed in themselves or by an agent or an app holding `compliance:write`; the test
+        records `approvedBy` and `approvedByKind` (person, agent, app). When the owner keeps the approval for themselves (`ownerApproves` on
         the test), an agent or an app files the owner's question instead and gets 202 with
         `approval_request`; nothing is approved until the owner allows it in person
         (POST /v1/publish-requests/{id}/decision), and a test changed after the question is not
@@ -31674,6 +31743,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/compliance/draft:
     get:
@@ -31796,8 +31867,10 @@ paths:
         needs neither); an app whose data map says where data is kept or who reads it in words the
         node does not know (`app-data-map-unreadable`); a register on legitimate interests whose
         balancing test is missing, not approved, open again, due for review or negative
-        (`lia-missing`, `lia-incomplete`, `lia-reopened`, `lia-review-overdue`, `lia-not-suitable`),
-        legitimate interests named for special category data, and a trial that ended with no
+        (`lia-missing`, `lia-incomplete`, `lia-reopened`, `lia-review-overdue`, `lia-not-suitable`), or
+        whose content changed after the approval (`lia-register-changed`), a container in another
+        organism whose administrator has not confirmed what the register says now
+        (`register-container-unconfirmed`), legitimate interests named for special category data, and a trial that ended with no
         decision (`app-trial-expired`); and for the node, a processor with no agreement, country or transfer basis,
         and a label pack whose top classes are on. The same scope parameters and readers as GET
         /v1/compliance/docs/{kind}. The operator's node-wide report includes every scope's gaps.
@@ -31925,9 +31998,12 @@ paths:
       tags: [Compliance]
       description: >
         An agreement waiting for its counterparty over a week, a signed copy waiting for the operator,
-        a sub-processor taken into use and not announced, an open objection, a deletion past its day,
+        a sub-processor taken into use and not announced, an announced change whose notice reached
+        nobody (`agreement-notice-undelivered`), an open objection, a deletion past its day,
         measures signed over a year ago, an Annex III area a draft says nothing about, and an open
-        breach whose agreed hours passed without a notice. Operator only.
+        breach whose agreed hours passed before every counterparty was told or recorded as not
+        affected (`breach-notice-overdue`, one per breach, with `breach` and the open `agreements`).
+        Operator only.
       security:
         - BearerAuth: []
       responses:
@@ -31942,8 +32018,12 @@ paths:
       tags: [Compliance]
       description: >
         Sends each named agreement's counterparty an e-mail and a bell notice, records it in the
-        agreement's history and says whether the agreed hours had already passed. Operator only,
-        `compliance:write`.
+        agreement's history and says whether the agreed hours had already passed. `results` has one
+        line per agreement; `sent` is true only when an e-mail or a bell notice got through, and
+        `reason` says what to do when none did. `not_handled` lists the ids one call left out, to
+        send again. With `not_affected: true` nobody is told: the history records that the breach
+        did not touch the data under the agreement, which needs only `agreements` and `breach_id`.
+        Operator only, `compliance:write`.
       security:
         - BearerAuth: []
       requestBody:
@@ -31952,13 +32032,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [agreements, title, discovered_at, summary]
+              required: [agreements]
               properties:
                 agreements: { type: array, items: { type: string } }
-                title: { type: string }
-                discovered_at: { type: string, format: date-time }
-                summary: { type: string }
-                breach_id: { type: string }
+                title: { type: string, description: 'Needed unless not_affected is true.' }
+                discovered_at: { type: string, format: date-time, description: 'Needed unless not_affected is true.' }
+                summary: { type: string, description: 'Needed unless not_affected is true.' }
+                breach_id: { type: string, description: 'The breach in the node''s own list of breaches.' }
+                not_affected: { type: boolean, description: 'Record that the breach did not touch these agreements'' data, and tell nobody.' }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -31990,7 +32071,8 @@ paths:
       description: >
         The same fields as the POST, all optional. A changed counterparty, product, language or
         register generates the annexes again before the given parts are written over them. A version
-        that has been sent never changes (409). Operator only, `compliance:write`.
+        that has been sent never changes (409), and an agreement that has ended takes no change (409
+        ENDED). Operator only, `compliance:write`.
       security:
         - BearerAuth: []
       requestBody:
@@ -32038,7 +32120,8 @@ paths:
         Fixes the version's canonical text, its SHA-256 and its PDF (stored in the caller's files),
         makes an AIMEAT signing request for every party with an account here (passkey or the EU
         Digital Identity Wallet), and tells the counterparty by e-mail (the PDF attached) and bell.
-        Operator only, `compliance:write`.
+        A second send while the first is on its way is 409 SENDING. Operator only,
+        `compliance:write`.
       security:
         - BearerAuth: []
       requestBody:
@@ -32064,11 +32147,22 @@ paths:
       description: >
         Under the general authorisation of Clause 7.7(a), a draft that changes only the measures or
         the sub-processors is announced to the counterparty and takes effect when the agreed notice
-        period ends without an objection. Any other change is signed again (409). Operator only.
+        period ends without an objection. Any other change is signed again (409 NEEDS_SIGNATURE), the
+        subject, the language, the product and the counterparty's account included. `delivered` says
+        whether the notice reached the counterparty; the period starts when it did, so an undelivered
+        notice is sent again with the same call. When the operator told the counterparty another way,
+        `delivered_by` says how and the period starts now. An agreement with neither a contact e-mail
+        nor an account needs it (400 NO_RECIPIENT). Operator only.
       security:
         - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, properties: { delivered_by: { type: string, description: 'How the counterparty was told outside this node, for example a letter and its date.' } } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -32081,7 +32175,10 @@ paths:
       operationId: objectComplianceAgreement
       summary: The counterparty objects to an announced change
       tags: [Compliance]
-      description: Inside the notice period. The operator is told by bell and e-mail, and the version does not take effect.
+      description: >
+        Inside the notice period. The operator is told by bell and e-mail, and the version does not
+        take effect. A second objection to the same version records nothing and tells nobody; the
+        answer then has `already_objected: true`.
       security:
         - BearerAuth: []
       requestBody:
@@ -32110,7 +32207,8 @@ paths:
         certificate names are compared with the signer. `kind: scan`: a model compares the copy with
         the version, when the content's label lets one read it. Either way the version waits in
         `review` for the operator's decision. The counterparty, or the operator on its behalf
-        (`party`), with the file in their own storage.
+        (`party`), with the file in their own storage. The counterparty may replace a waiting copy
+        ten times before the operator decides (409 COPIES_WAITING after that).
       security:
         - BearerAuth: []
       requestBody:
@@ -56141,7 +56239,11 @@ paths:
         recommended, or a question only the owner answers), `law` (gdpr, ai_act, consumer, payments),
         `section` (the app page section with the controls), `facts`, `says` and `fix` (English, for an
         AI) and `prompt`. `prompt` at the top is the text for the owner's own AI. Nothing changes.
-        Owner only; an agent needs app:write. MCP: aimeat_app_manage action compliance.
+        Owner only; an agent needs app:write. What the app's compliance documents say (register,
+        balancing_test, impact_assessment, requests) needs `compliance:read` too: without it such a
+        matter says that something is open, with `facts.count` and `needs: compliance:read`, and not
+        what the documents hold. `unread` lists what could not be read (`gaps`: the compliance
+        documents); then more may be open than the answer names. MCP: aimeat_app_manage action compliance.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -56168,7 +56270,10 @@ paths:
         account has, `read` how many were read (at most 1000), `with_required` and `with_recommended`
         count the apps, and `prompt` is the text for the owner's own AI. `limit` (at most 200) and
         `offset` page the apps, and `next_offset` names the next page; without `limit` every app read
-        is in the answer. Nothing changes. An agent needs app:write. MCP: aimeat_app_manage action
+        is in the answer. `unread` lists the apps that could not be checked in full (`app`, `name` and
+        `parts`: `gaps` for the compliance documents, `app` for the whole app) and `unread_total` counts
+        them; the others are answered as usual. What the compliance documents say needs
+        `compliance:read` too, as for one app. Nothing changes. An agent needs app:write. MCP: aimeat_app_manage action
         compliance without a filename, 50 apps a page by default.
       tags: [Apps]
       security:
@@ -114292,7 +114397,9 @@ paths:
         only when the owner also leads the linked shared place or the company has no linked place;
         otherwise 403 FORBIDDEN. A visitor from another node or an anonymous session is 403
         FORBIDDEN; an absent or another owner's company 404 NOT_FOUND. Needs `company:write`. Data
-        is `{ invited, already_recorded }`. MCP: aimeat_company_update with
+        is `{ invited, already_recorded, recently_reminded, not_sent? }`. One person gets at most one
+        reminder per company in seven days: a person reminded more recently gets none now and is
+        named in `recently_reminded`. MCP: aimeat_company_update with
         `ai_onboarding_reminder` true.
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
@@ -114308,8 +114415,10 @@ paths:
                     properties:
                       data:
                         type: object
-                        required: [invited, already_recorded]
+                        required: [invited, already_recorded, recently_reminded]
                         properties:
+                          recently_reminded: { type: array, items: { type: string }, description: The account names reminded less than seven days ago. They got no reminder now. }
+                          not_sent: { type: array, items: { type: string }, description: The account names whose reminder could not be stored. Absent when there are none. }
                           invited: { type: array, items: { type: string }, description: The account names that got a reminder. }
                           already_recorded: { type: integer, description: 'How many of the company''s people, the caller included, already have a recorded onboarding.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
