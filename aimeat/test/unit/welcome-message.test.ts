@@ -9,6 +9,7 @@
  *   it is tested directly against a fake storage where both branches are distinguishable.
  * @usage cd aimeat && pnpm exec vitest run test/unit/welcome-message.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — No welcome from an account that does not exist.
  *   v1.0.0 — 2026-08-07 — Initial.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -24,7 +25,7 @@ const { sendOperatorWelcome } = await import('../../src/services/welcome/message
 
 const config = { nodeId: 'node-1', baseUrl: 'https://example.test' } as never;
 
-/** Only the three reads sendOperatorWelcome makes. */
+/** Only the four reads sendOperatorWelcome makes. */
 function fakeStorage(over: Record<string, unknown> = {}) {
     return {
         getSystemPrompt: async () => ({
@@ -33,6 +34,7 @@ function fakeStorage(over: Record<string, unknown> = {}) {
             locales: { fi: 'Tervetuloa uuteen kotiisi.\n\nHei {{display_name}}.' },
         }),
         getGHII: async () => ({ displayName: 'Aino', locale: 'en' }),
+        getOwner: async (name: string) => (name === 'boss' ? { name: 'boss' } : null),
         ...over,
     } as never;
 }
@@ -83,6 +85,12 @@ describe('sendOperatorWelcome', () => {
 
     it('stays silent on a node with no operator yet', async () => {
         resolveOperatorFeeGhii.mockResolvedValue(null);
+        await sendOperatorWelcome(fakeStorage(), config, 'aino');
+        expect(sendDirectMessage).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing from a fee account that does not exist on this node', async () => {
+        resolveOperatorFeeGhii.mockResolvedValue('nobody@node-1');
         await sendOperatorWelcome(fakeStorage(), config, 'aino');
         expect(sendDirectMessage).not.toHaveBeenCalled();
     });

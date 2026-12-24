@@ -25,6 +25,8 @@
  *     .then(m => m.sendOperatorWelcome(storage, config, owner.name))
  *     .catch(err => logger.warn('welcome message failed', { error: String(err) }));
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The sender is an account that exists: AIMEAT_OPERATOR_FEE_ACCOUNT may name one that does
+ *     not, and the newcomer got a message from nobody (code scanning 1930 to 1935).
  *   v1.1.0 — 2026-09-24 — The welcome is the node's own message, so it does not count against the
  *     operator account's message limit (services/message-send-limit.ts): thirty sign-ups in one
  *     minute must not leave the thirty-first without one.
@@ -35,6 +37,7 @@ import type { Storage } from '../../storage/interface.js';
 import { resolveOperatorFeeGhii } from '../marketplace-fee.js';
 import { resolvePromptContent, substituteVariables } from '../prompts/variables.js';
 import { sendDirectMessage } from '../message/send.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 
 /** The seeded prompt that holds the operator's words. */
@@ -61,6 +64,7 @@ export function splitSubjectAndBody(text: string): { subject: string; body: stri
  *   - the node has no operator account yet (the very first registration, see below),
  *   - the recipient IS the operator (a self-send writes two rows under one primary key and would
  *     take the signup down with it),
+ *   - the setting that names the fee account names no account of this node,
  *   - the prompt has been deleted or emptied by the operator, which is a legitimate way to turn
  *     this off.
  */
@@ -76,6 +80,12 @@ export async function sendOperatorWelcome(
     // The operator's own later accounts, and the first-owner case where the cache has warmed:
     // welcoming yourself says nothing, so nothing is sent.
     if (operatorGhii === recipientGhii) return;
+    // The name may come from a setting, so the sender is read from the account itself.
+    const sender = await storage.getOwner(localAccountName(operatorGhii));
+    if (!sender) {
+        logger.warn('welcome message not sent: AIMEAT_OPERATOR_FEE_ACCOUNT names no account of this node');
+        return;
+    }
 
     const prompt = await storage.getSystemPrompt(WELCOME_PROMPT_ID);
     if (!prompt || prompt.active === false) return;
@@ -91,7 +101,7 @@ export async function sendOperatorWelcome(
     if (!subject) return;
 
     const result = await sendDirectMessage({ config, storage, peers: new Map() }, {
-        senderGhii: operatorGhii,
+        senderGhii: `${sender.name}@${config.nodeId}`,
         recipientGhii,
         subject,
         body,
