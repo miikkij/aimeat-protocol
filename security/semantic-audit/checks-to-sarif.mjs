@@ -23,13 +23,17 @@ import { AUDIT_CHECKS } from '../../aimeat/scripts/lib/check-registry.mjs';
 // (code scanning #1886). CI gates it; it is not run here.
 const CHECKS = AUDIT_CHECKS.filter(c => !c.githubOnly).map(({ script, label }) => [script, label]);
 
+// Node ends a child whose output passes 1 MB, and execSync throws as if the check had failed. The warnings
+// of a green check:deps passed that size on 2026-12-24 and stood as a regression (code scanning #1926).
+const MAX_OUTPUT = 64 * 1024 * 1024;
+
 const results = [];
 const rules = [];
 for (const [script, concern] of CHECKS) {
   let ok = true;
   let detail = '';
   try {
-    execSync(`pnpm ${script}`, { stdio: 'pipe', encoding: 'utf8' });
+    execSync(`pnpm ${script}`, { stdio: 'pipe', encoding: 'utf8', maxBuffer: MAX_OUTPUT });
   } catch (err) {
     ok = false;
     detail = String(err.stdout || err.message || '').split('\n').slice(-6).join(' ').slice(0, 400);
