@@ -16,6 +16,7 @@
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 import { inline, sheetXml, xlsxOf } from './helpers/xlsx-parts.js';
 
 const stamp = Date.now() % 10_000_000;
@@ -75,7 +76,7 @@ await test('a semicolon CSV in a Windows encoding keeps its letters, decimals an
     const run = await callTool(s, 'aimeat_dataproduct', { action: 'run', name });
     assert(!run.isError, `run: ${run.text.slice(0, 300)}`);
     const rows = await json(`/v1/datapackages/${A.name}/${name}/rows/rows?limit=10`, { headers: auth(A.token) });
-    assert(JSON.stringify(rows.body.data?.rows) === JSON.stringify([{ postinumero: '00100', alue: 'Töölö', hinta: 1.5 }, { postinumero: '33100', alue: 'Hämeenkatu', hinta: 2.25 }]),
+    assert(sameJson(rows.body.data?.rows, [{ postinumero: '00100', alue: 'Töölö', hinta: 1.5 }, { postinumero: '33100', alue: 'Hämeenkatu', hinta: 2.25 }]),
         `rows: ${JSON.stringify(rows.body).slice(0, 400)}`);
 });
 
@@ -84,8 +85,9 @@ await test('a file that is no workbook is refused as one, and another owner reac
     // The sources are read when the product is defined, so the person hears it there.
     expectRefusal(await send(`/v1/dataproducts/${P}x`, A.token, 'PUT', { sources: [{ kind: 'file', key: 'tables/page.xlsx' }] }), 400, 'NOT_ROWS');
     const def = await send(`/v1/dataproducts/${P}b`, B.token, 'PUT', { sources: [{ kind: 'file', key: `${A.name}@${process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev'}/tables/areas.csv` }] });
-    const run = def.status === 201 ? await send(`/v1/dataproducts/${P}b/run`, B.token, 'POST', {}) : def;
-    assert(run.status === 403 || run.status === 404, `B's build: ${run.status} ${JSON.stringify(run.body).slice(0, 200)}`);
+    assert(def.status === 403 || def.status === 404, `B's definition: ${def.status} ${JSON.stringify(def.body).slice(0, 200)}`);
+    const stored = await json('/v1/dataproducts', { headers: auth(B.token) });
+    assert(stored.status === 200 && !JSON.stringify(stored.body.data).includes(P), `B's refused definition was stored: ${JSON.stringify(stored.body).slice(0, 200)}`);
     assert((await lastRow(B.token, A.name, P, 1)).status === 404, 'B reads no rows');
 });
 

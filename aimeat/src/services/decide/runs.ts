@@ -95,7 +95,7 @@ import { decideForOwner, ruleCallerKind, type DecideCaller } from './service.js'
 import { ruleForCaller } from './rules.js';
 import { getProvider } from './providers.js';
 import { DecideError } from './errors.js';
-import { Semaphore } from './pacer.js';
+import { Semaphore } from '../../utils/semaphore.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
 import { readAiRecords, AiInputHeldError, type AiInputRecord } from '../ai/inputs.js';
 import { systemReader, readerForCaller, warningsNote, type ContentReader } from '../classification/reader.js';

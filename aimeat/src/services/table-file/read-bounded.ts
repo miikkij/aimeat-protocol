@@ -15,6 +15,7 @@
  */
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { Semaphore } from '../../utils/semaphore.js';
 import { ContainedWorker } from '../isolation/contained-worker.js';
 import { TableFileError, fileTooLarge, type PreviewRead, type TableAsk, type TableFileLimits, type TableRead } from './contract.js';
 import type { FromReader, Job } from './reader.js';
@@ -39,18 +40,7 @@ const { parentPort, workerData } = require('node:worker_threads');
 const tsxApi = (): string => pathToFileURL(createRequire(import.meta.url).resolve('tsx/esm/api')).href;
 
 // process-local: the cap is per process, because it bounds this process's children.
-let running = 0;
-const waiting: Array<() => void> = [];
-
-async function slot(): Promise<void> {
-    if (running < MAX_CONCURRENT) { running++; return; }
-    await new Promise<void>(resolve => waiting.push(resolve));
-}
-
-function free(): void {
-    const next = waiting.shift();
-    if (next) next(); else running--;
-}
+const reads = new Semaphore(MAX_CONCURRENT);
 
 export interface ReadBounds { seconds?: number; memoryMb?: number }
 
@@ -58,25 +48,16 @@ export interface ReadBounds { seconds?: number; memoryMb?: number }
 export async function readTable(bytes: Buffer, ask: TableAsk, limits: TableFileLimits, bounds: ReadBounds = {}): Promise<TableRead> {
     if (bytes.length > limits.maxBytes) throw fileTooLarge(bytes.length, limits.maxBytes);
     const rows: TableRead['rows'] = [];
-    const last = await inProcess({ do: 'table', bytes, ask, limits }, bounds, part => { for (const r of part) rows.push(r); });
+    const last = await reads.run(() => oneRead({ do: 'table', bytes, ask, limits }, bounds, part => { for (const r of part) rows.push(r); }));
     if (last.t !== 'table') throw new Error(`the table reader answered "${last.t}"`);
     return { ...last.table, rows };
 }
 
 /** The beginning of a workbook as text, with how much of it that is. */
 export async function previewTable(bytes: Buffer, maxBytes: number, bounds: ReadBounds = {}): Promise<PreviewRead> {
-    const last = await inProcess({ do: 'preview', bytes, maxBytes }, bounds, () => undefined);
+    const last = await reads.run(() => oneRead({ do: 'preview', bytes, maxBytes }, bounds, () => undefined));
     if (last.t !== 'preview') throw new Error(`the table reader answered "${last.t}"`);
     return last.preview;
-}
-
-async function inProcess(job: Job, bounds: ReadBounds, onRows: (rows: TableRead['rows']) => void): Promise<FromReader> {
-    await slot();
-    try {
-        return await oneRead(job, bounds, onRows);
-    } finally {
-        free();
-    }
 }
 
 function oneRead(job: Job, bounds: ReadBounds, onRows: (rows: TableRead['rows']) => void): Promise<FromReader> {
