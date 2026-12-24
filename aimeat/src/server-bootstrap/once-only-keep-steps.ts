@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-23 -- moveRowLabelsBeforeServing: the start waits for the process that moves the row labels
+ *     and records an incident when they did not move (security review portion 51, F-fe85d26e6d).
  *   2026-12-23 -- bindDecisionModelKeysOnce, after bindStoredAiKeysOnce: the stored keys of the node's configured
  *     decision model get its host (services/ai/bind-stored-keys-once.ts; security review portion 42).
  *   2026-12-23 -- removeOrphanInstructionHolds, near the end, on every start: the held instructions of deleted
@@ -159,7 +161,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
-import { moveRowLabelsOnce } from '../services/classification/row-address-move.js';
+import { moveRowLabelsBeforeServing } from '../services/classification/row-address-move.js';
 import { migrateToolScopeWordsOnce } from '../services/tool-scope-words-migration.js';
 import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../services/rest-scope-gates-migration.js';
 import { migrateRestScopeKeepWorkingOnce } from '../services/rest-scope-keep-working-migration.js';
@@ -522,7 +524,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .catch(err => logger.error('Failed to erase the accounts the retired playtest left; the next boot tries again', { error: String(err) }));
   // The classification labels of workspace rows move from a key with the space's display name to the
   // row's own address (services/classification/row-address-move.ts). Awaited, because the reads look
-  // only at the address: a labelled row must not be served before its label is there.
-  await moveRowLabelsOnce(storage, config)
-    .catch(err => logger.error('Failed to move the row labels to the address of their row; the next boot tries again', { error: String(err) }));
+  // only at the address: a labelled row must not be served before its label is there. It waits a short
+  // time for another process that runs the move, and tells the operator when it did not finish.
+  await moveRowLabelsBeforeServing(storage, config);
 }

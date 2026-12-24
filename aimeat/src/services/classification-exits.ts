@@ -13,11 +13,13 @@
  *     field an answer spreads in (REST camelCase, MCP snake_case).
  *   - carryLabelToCopy: a copy of classified content keeps its source's label (never lower).
  * @structure LeftOut · Withheld · leftOutOf() · leaveMemories() · leaveMemoriesToPeer() ·
- *   warningField() · warningFieldSnake() · carryLabelToCopy()
+ *   warningField() · warningFieldSnake() · carryLabelToCopy() · carryFileLabelToCopy() · CopyLabelError
  * @usage
  *   const { kept, leftOut } = await leaveMemories(reader, records, { kind: 'export', organismId: null });
  *   res.json(success(nodeId, { entries: kept, ...(leftOut.length ? { left_out: leftOut } : {}) }));
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A copy whose place keeps a lower label is refused, and carryFileLabelToCopy
+ *     does the same for a stored file (security review portion 51, F-7f50abd347, F-15a2b6b136).
  *   v1.1.0 — 2026-10-18 — A left-out item says `from` (its own label or its container's), the
  *     federation log names it, and a copy carries its source's effective label (plan
  *     doc-mvdipuyqraas, L1.3).
@@ -31,6 +33,7 @@ import { classificationActiveFor, policyFor } from './classification/policy.js';
 import { labelById } from './classification/defaults.js';
 import { classificationWarningOf } from './classification/present-memory.js';
 import { effectiveLabels, type EffectiveFrom } from './classification/effective.js';
+import { fileCopyTargets, onePerLabel } from './datapackage/source-labels.js';
 import { logger } from '../utils/logger.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'classificationMode' | 'nodeId'> };
@@ -98,8 +101,9 @@ export function warningFieldSnake(record: object): { classification_warning?: Wa
  * the source and the copy, and only when that is a raise. A person's own label on the copy is
  * never lowered; a lower source label changes nothing.
  *
- * Refuses (throws) when the source's label is not an active label of the copy's policy, because the
- * copy would otherwise read as less sensitive than its source.
+ * Refuses (throws) when the source's label is not an active label of the copy's policy, or when the
+ * copy's place keeps a lower label the rule may not change, because the copy would otherwise read as
+ * less sensitive than its source.
  */
 export async function carryLabelToCopy(deps: Deps, from: ContentLabelTarget, to: ContentLabelTarget): Promise<{ carried: string | null }> {
   if (deps.config.classificationMode === 'off' || targetId(from) === targetId(to)) return { carried: null };
@@ -118,7 +122,32 @@ export async function carryLabelToCopy(deps: Deps, from: ContentLabelTarget, to:
   if (current && source.rank <= current.rank) return { carried: null };
   const rule: LabelActor = { principal: `system@${deps.config.nodeId}`, ownerGhii: `system@${deps.config.nodeId}`, ownerName: null, kind: 'rule' };
   const r = await setLabel(deps, rule, to, { label: source.id, reason: `copied from ${from.key}, classified ${source.name.en}` });
-  return { carried: r.applied ? source.id : null };
+  if (r.applied) return { carried: source.id };
+  // Not applied: a rule never changes a label a person set, and never sets one that protects less on a
+  // field. Another write may have raised the copy meanwhile; otherwise the content would be readable
+  // under the lower label (security review portion 51, F-7f50abd347).
+  const now = labelById(toPolicy, r.label);
+  if (now && now.rank >= source.rank) return { carried: null };
+  const kept = r.pending === 'HUMAN_LABEL' ? 'a person set that label' : `that label protects more than "${source.name.en}" on one of its settings`;
+  throw new CopyLabelError(
+    `The place of the copy (${to.key}) is classified "${now?.name.en ?? r.label}", which is lower than the source's "${source.name.en}". `
+    + `The node does not change it, because ${kept}, so nothing is copied. Set "${source.name.en}" on it, or accept the suggestion that waits there `
+    + '(the classification in the Data Wallet, PUT /v1/classification/label, aimeat_classification), and copy again.');
+}
+
+/**
+ * The same rule for a copy of a stored file: the copy at `to` carries the file's own label and, for a
+ * file of a data package version, the labels the version was built from (one item per label is enough,
+ * the strictest one stays). Called before the copy's bytes are stored.
+ */
+export async function carryFileLabelToCopy(
+  deps: Deps, from: { ownerGaii: string; key: string; workspaceRef?: string | null }, to: ContentLabelTarget,
+): Promise<{ carried: string | null }> {
+  if (deps.config.classificationMode === 'off') return { carried: null };
+  const sources = await fileCopyTargets(deps.storage, from.ownerGaii, from.key, from.workspaceRef);
+  let carried: string | null = null;
+  for (const t of await onePerLabel(deps, sources)) carried = (await carryLabelToCopy(deps, t, to)).carried ?? carried;
+  return { carried };
 }
 
 /** The copy cannot carry its source's label. */

@@ -32,9 +32,12 @@
  *   record. The process that started tries an unfinished first pass again every RETRY_MS, and the
  *   second pass never starts before the first has finished.
  * @structure ROW_ADDRESS_STEP_KEY · ROW_ADDRESS_SETTLE_KEY · BEFORE_PREFIX · SETTLE_AFTER_MS ·
- *   ROW_ADDRESS_INCIDENT_TYPE · moveRowLabelsOnce() · settleRowLabelsOnce()
- * @usage await moveRowLabelsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
+ *   ROW_ADDRESS_INCIDENT_TYPE · moveRowLabelsOnce() · moveRowLabelsBeforeServing() · settleRowLabelsOnce()
+ * @usage await moveRowLabelsBeforeServing(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — moveRowLabelsBeforeServing: a start waits for the process that runs the
+ *     first pass, and an unfinished pass is an incident on the Security page (security review
+ *     portion 51, F-fe85d26e6d).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { randomUUID } from 'node:crypto';
@@ -63,6 +66,11 @@ const RETRY_MS = 60_000;
 /** How often one address is written again when somebody changed its label at the same moment. */
 const WRITE_ATTEMPTS = 5;
 export const ROW_ADDRESS_INCIDENT_TYPE = 'row_label_address';
+/** The node opened before the first pass had finished. */
+const ROW_MOVE_INCIDENT_TYPE = 'row_label_move_unfinished';
+/** How long a start waits for the process that runs the first pass, and how often it looks. */
+const START_WAIT_MS = 30_000;
+const START_POLL_MS = 500;
 
 const ORG_PAGE = 100;
 const LABEL_PAGE = 500;
@@ -292,6 +300,52 @@ export async function moveRowLabelsOnce(storage: Storage, config: Deps['config']
   } catch (err) {
     armRetry(deps);
     throw err;
+  }
+}
+
+/** Any row label on the node? Without one there is nothing a start must wait for. */
+async function hasRowLabels(storage: Storage): Promise<boolean> {
+  for (let page = 1; ; page++) {
+    const orgs = await storage.listOrganisms({ page, perPage: ORG_PAGE, archived: 'include' });
+    for (const o of orgs) {
+      if ((await storage.listContentLabels({ scope: `organism:${o.id}`, kind: 'row', limit: 1 })).length) return true;
+    }
+    if (orgs.length < ORG_PAGE) return false;
+  }
+}
+
+/**
+ * The first pass as a start runs it, before the node serves: a read looks only at the address, so a
+ * labelled row served earlier reads with the label of its space. When another process holds the pass
+ * this one waits for it, at most `waitMs`. When the pass fails or is not finished by then, the node
+ * opens, because it always starts, and one incident on the Security page tells the operator (security
+ * review portion 51, F-fe85d26e6d). A node with no row labels never waits and records nothing.
+ */
+export async function moveRowLabelsBeforeServing(
+  storage: Storage, config: Deps['config'], waitMs: number = START_WAIT_MS,
+): Promise<void> {
+  const deps: Deps = { storage, config };
+  let why: string;
+  try {
+    if ((await moveRowLabelsOnce(storage, config)).ran || await firstPass(deps) || !await hasRowLabels(storage)) return;
+    for (const until = Date.now() + waitMs; Date.now() < until;) {
+      await new Promise<void>(resolve => { setTimeout(resolve, START_POLL_MS); });
+      if (await firstPass(deps)) return;
+    }
+    why = `another process had not finished it in ${Math.round(waitMs / 1000)} seconds`;
+  } catch (err) {
+    logger.error('Failed to move the row labels to the address of their row; trying again every minute', { error: String(err) });
+    why = 'it failed; the log says why';
+  }
+  try {
+    if (!await hasRowLabels(storage)) return;
+    await recordSecurityIncident(storage, config, {
+      type: ROW_MOVE_INCIDENT_TYPE, code: 'ROW_LABELS_NOT_MOVED', actorGhii: `system@${config.nodeId}`, source: 'boot',
+      detail: `The node started before the classifications of workspace rows were at their new address: ${why}. Until they are, a classified row is read with the classification of its row space. The node tries again every minute. When the log no longer says that the move failed, check a classified row and resolve this entry.`,
+      params: {},
+    });
+  } catch (err) {
+    logger.error('The unfinished move of the row labels could not be put on the Security page', { error: String(err) });
   }
 }
 

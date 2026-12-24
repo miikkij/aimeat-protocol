@@ -17,6 +17,15 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
+ *     limit per account of portion 51, with `{ items, total }` of portion 38.
+ *   v1.15.0 — 2026-12-24 — pseudonymiseAiProvenance, for records stored beside an account erasure. No
+ *     migration (security review portion 51, change-prover).
+ *   v1.14.0 — 2026-12-23 — The hash lookup and the share candidates of a hash answer when each account's
+ *     first record was stored. No migration (security review portion 51, change-prover).
+ *   v1.13.0 — 2026-12-23 — The hash lookup and the share candidates of a hash are ordered by what this
+ *     node observed and stored, with a limit per account; countAiProvenanceByHash. No migration
+ *     (security review portion 51, F-e2e0461187).
  *   v1.12.0 — 2026-12-23 — findAiProvenanceByHash orders by what the node observed and by its own creation
  *     time, gives each account a share of the page, and answers the total. fileProvenanceIds(): the
  *     candidates for the record of a served page (security review portion 38, F-74c14f4119). No
@@ -69,8 +78,10 @@ import type {
   AiProvenanceRecordRow, AiProvenanceHashQuery,
   AiProvenanceFacet, AiProvenanceFacetQuery, AiProvenanceListQuery, AiProvenanceFacts, AiProvenanceActivity,
 } from '../../../interface.js';
+import { HASH_RECORDS_PER_ACCOUNT, HASH_LINKS_PER_ACCOUNT, type AiProvenanceHashRow } from '../../../types/ai-provenance.js';
 import type { AiProvenance as AiProvenanceDoc } from '../../../../models/ai-provenance-schemas.js';
-import { AI_PROVENANCE_HASH_SHARE, type WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
+import type { AiProvenancePick, WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
+import { pseudonymiseProvenanceOwnerDb } from './owner-cascade.js';
 import type { AiProvenance as AiProvenanceRow, Json } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -143,14 +154,23 @@ const HUMAN_INVOLVEMENT = sql<string | null>`p."record"->>'humanInvolvement'`;
 const LEVEL = sql<string | null>`p."record"->>'level'`;
 /** COALESCE, because an ABSENT disclosure block means no label was computed as required. */
 const DISCLOSURE_REQUIRED = sql<boolean>`COALESCE((p."record"->'disclosure'->>'required')::boolean, false)`;
-/** The node watched the generation (attestation.observed), rather than being told about it. */
-const OBSERVED = sql<boolean>`COALESCE((p."record"->'attestation'->>'observed')::boolean, false)`;
 const REASON = sql<string | null>`p."record"->'disclosure'->>'reason'`;
 const MEDIA_KIND = sql<string | null>`p."record"->>'mediaKind'`;
 const PIPELINE = sql<string | null>`p."record"->'generator'->>'pipeline'`;
 const MODEL = sql<string | null>`p."record"->'generator'->>'model'`;
 /** A person was recorded reviewing the substance; an absent involvement is not a review. */
 const REVIEWED = sql<boolean>`COALESCE(p."record"->>'humanInvolvement' IN ('editorial-control', 'full-human'), false)`;
+
+/**
+ * The columns the hash lookup ranks by (AiProvenanceRepository.findAiProvenanceByHash). `generatedAt`
+ * and the statement's own words are the declarer's; what this node observed and when it stored the row
+ * are not. The SQLite twin has the same names. "C" collation: SQLite compares text by its bytes.
+ */
+const OBSERVED = sql`COALESCE(p."record"->'attestation'->>'stampedBy' = 'node' AND p."record"->'attestation'->>'observed' = 'true', false)`;
+const HASH_RANK = sql`${OBSERVED} AS "obs",
+  ROW_NUMBER() OVER (PARTITION BY p."ownerGhii", ${OBSERVED} ORDER BY p."createdAt" DESC, p."id" COLLATE "C" DESC) AS "nth",
+  MIN(p."createdAt") OVER (PARTITION BY p."ownerGhii") AS "firstAt"`;
+const HASH_ORDER = sql`r."firstAt", r."ownerGhii" COLLATE "C", r."createdAt" DESC, r."id" COLLATE "C" DESC`;
 
 export const aiProvenanceMethods = {
   async createAiProvenance(this: PostgresKyselyStorage, row: AiProvenanceRecordRow): Promise<void> {
@@ -165,6 +185,12 @@ export const aiProvenanceMethods = {
       // VALUE it reads back, so the fragment needs one narrowing cast on the way in.
       record: jsonb(row.record) as unknown as Json,
     }).execute();
+  },
+
+  async pseudonymiseAiProvenance(
+    this: PostgresKyselyStorage, name: string, ghiis: string[], pseudonym: string, pick: AiProvenancePick,
+  ): Promise<number> {
+    return pseudonymiseProvenanceOwnerDb(this.db, name, ghiis, pseudonym, pick);
   },
 
   async getAiProvenance(this: PostgresKyselyStorage, id: string): Promise<AiProvenanceRecordRow | undefined> {
@@ -191,27 +217,18 @@ export const aiProvenanceMethods = {
 
   async findAiProvenanceByHash(
     this: PostgresKyselyStorage, contentHash: string, query?: AiProvenanceHashQuery,
-  ): Promise<{ items: AiProvenanceRecordRow[]; total: number }> {
+  ): Promise<{ items: AiProvenanceHashRow[]; total: number }> {
     const limit = Math.min(Math.max(query?.limit ?? 20, 1), 100);
-    const owner = query?.ownerGhii;
-    // The order of the page (AiProvenanceRepository.findAiProvenanceByHash says why): each account's
-    // newest AI_PROVENANCE_HASH_SHARE rows before anybody's further rows, what the node observed before
-    // what somebody declared, then the node's own creation time. `generatedAt` is the declarer's word.
-    const { rows } = await sql<Selectable<AiProvenanceRow> & { total: string }>`
-      WITH hit AS (
-        SELECT p.*, ${OBSERVED} AS obs
-          FROM "AiProvenance" p
-         WHERE p."contentHash" = ${contentHash}
-           AND (${publiclyLinked('p."id"')}${owner ? sql` OR p."ownerGhii" = ${owner}` : sql``})
-      ), ranked AS (
-        SELECT hit.*, COUNT(*) OVER () AS total,
-               ROW_NUMBER() OVER (PARTITION BY "ownerGhii" ORDER BY obs DESC, "createdAt" DESC, "id" DESC) AS nth
-          FROM hit
-      )
-      SELECT * FROM ranked
-       ORDER BY CASE WHEN nth <= ${AI_PROVENANCE_HASH_SHARE} THEN 0 ELSE 1 END, obs DESC, "createdAt" DESC, "id" DESC
+    // No account has the empty name, so '' stands for a caller with no own records.
+    const owner = query?.ownerGhii ?? '';
+    const { rows } = await sql<Selectable<AiProvenanceRow> & { firstAt: string; total: string }>`
+      SELECT r.* FROM (
+        SELECT p.*, COUNT(*) OVER () AS "total", ${HASH_RANK} FROM "AiProvenance" p
+         WHERE p."contentHash" = ${contentHash} AND (${publiclyLinked('p."id"')} OR p."ownerGhii" = ${owner})) r
+       WHERE r."nth" <= ${HASH_RECORDS_PER_ACCOUNT} OR r."ownerGhii" = ${owner}
+       ORDER BY r."obs" DESC, CASE WHEN r."ownerGhii" = ${owner} THEN 0 ELSE 1 END, ${HASH_ORDER}
        LIMIT ${limit}`.execute(this.db);
-    return { items: rows.map(toRecord), total: rows.length ? Number(rows[0].total) : 0 };
+    return { items: rows.map((r) => ({ ...toRecord(r), accountFirstAt: r.firstAt })), total: rows.length ? Number(rows[0].total) : 0 };
   },
 
   async publiclyLinkedProvenanceIds(this: PostgresKyselyStorage, ids: string[]): Promise<string[]> {
@@ -349,11 +366,21 @@ export const aiProvenanceMethods = {
         ...(ids.length ? [sql`p."id" IN (${sql.join(ids)})`] : []),
         ...(query.contentHash ? [sql`p."contentHash" = ${query.contentHash}`] : []),
       ], sql` OR `)})`;
+    const from = sql`FROM "AiProvenance" p JOIN "Memory" m ON m."aiProvenanceId" = p."id"
+       WHERE ${match} AND m."deletedAt" IS NULL AND m."archived" = false
+         AND m."key" LIKE 'organism.%.w.%.latest'`;
+    // The candidates of a hash are ranked as the lookup ranks its records, so one account's cannot
+    // take every place. The ids and a report's scan are the caller's own choice of records.
+    if (query.contentHash && !ids.length && !scan) {
+      return (await sql<WorkspaceProvenanceLink>`
+        SELECT r."id" AS "provenanceId", r."holder" AS "ownerGaii", r."memKey" AS "key", r."firstAt" AS "accountFirstAt" FROM (
+          SELECT p."id", p."ownerGhii", p."createdAt", m."ownerGaii" AS "holder", m."key" AS "memKey", ${HASH_RANK} ${from}) r
+         WHERE r."nth" <= ${HASH_LINKS_PER_ACCOUNT} ORDER BY r."obs" DESC, ${HASH_ORDER}, r."memKey" COLLATE "C"
+         LIMIT ${limit}`.execute(this.db)).rows;
+    }
     const read = () => sql<WorkspaceProvenanceLink>`
       SELECT p."id" AS "provenanceId", m."ownerGaii" AS "ownerGaii", m."key" AS "key"
-        FROM "AiProvenance" p JOIN "Memory" m ON m."aiProvenanceId" = p."id"
-       WHERE ${match} AND m."deletedAt" IS NULL AND m."archived" = false
-         AND m."key" LIKE 'organism.%.w.%.latest'
+        ${from} ${scan ? sql`` : sql`ORDER BY p."id", m."key"`}
        LIMIT ${limit}`.execute(this.db);
     // A scan evaluates the public test over a report's whole population; ids and a hash read a few rows.
     const rows = await (scan ? withoutJit(this, read) : read());

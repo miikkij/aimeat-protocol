@@ -17,6 +17,15 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
+ *     limit per account of portion 51, with `{ items, total }` of portion 38.
+ *   v1.15.0 — 2026-12-24 — pseudonymiseAiProvenance, for records stored beside an account erasure.
+ *     Mirrors the Postgres provider (security review portion 51, change-prover).
+ *   v1.14.0 — 2026-12-23 — The hash lookup and the share candidates of a hash answer when each account's
+ *     first record was stored (security review portion 51, change-prover). Mirrors the Postgres provider.
+ *   v1.13.0 — 2026-12-23 — The hash lookup and the share candidates of a hash are ordered by what this
+ *     node observed and stored, with a limit per account; countAiProvenanceByHash (security review
+ *     portion 51, F-e2e0461187). Mirrors the Postgres provider.
  *   v1.12.0 — 2026-12-23 — findAiProvenanceByHash orders by what the node observed and by its own creation
  *     time, gives each account a share of the page, and answers the total. fileProvenanceIds(): the
  *     candidates for the record of a served page. Mirrors the Postgres provider (security review
@@ -63,8 +72,10 @@ import type {
   AiProvenanceRecordRow, AiProvenanceHashQuery,
   AiProvenanceFacet, AiProvenanceFacetQuery, AiProvenanceListQuery, AiProvenanceActivity,
 } from '../../../interface.js';
+import { HASH_RECORDS_PER_ACCOUNT, HASH_LINKS_PER_ACCOUNT, type AiProvenanceHashRow } from '../../../types/ai-provenance.js';
 import type { AiProvenance } from '../../../../models/ai-provenance-schemas.js';
-import { AI_PROVENANCE_HASH_SHARE, type WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
+import type { AiProvenancePick, WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
+import { pseudonymiseProvenanceOwner } from '../repos/ai-provenance-erasure.js';
 import type { SqliteStorage } from '../index.js';
 import { globPrefix, globShape } from '../../../key-prefix.js';
 
@@ -138,12 +149,21 @@ const HUMAN_INVOLVEMENT = "json_extract(p.record, '$.humanInvolvement')";
 const LEVEL = "json_extract(p.record, '$.level')";
 /** SQLite reads a JSON `true` as the integer 1. */
 const DISCLOSURE_REQUIRED = "json_extract(p.record, '$.disclosure.required') = 1";
-/** The node watched the generation (attestation.observed), rather than being told about it. */
-const OBSERVED = "json_extract(p.record, '$.attestation.observed') = 1";
 const REASON = "json_extract(p.record, '$.disclosure.reason')";
 const MEDIA_KIND = "json_extract(p.record, '$.mediaKind')";
 const PIPELINE = "json_extract(p.record, '$.generator.pipeline')";
 const MODEL = "json_extract(p.record, '$.generator.model')";
+
+/**
+ * The columns the hash lookup ranks by (AiProvenanceRepository.findAiProvenanceByHash). `generatedAt`
+ * and the statement's own words are the declarer's; what this node observed and when it stored the row
+ * are not. The Postgres twin is hashRank/hashOrder.
+ */
+const OBSERVED = "COALESCE(json_extract(p.record, '$.attestation.stampedBy') = 'node' AND json_extract(p.record, '$.attestation.observed') = 1, 0)";
+const HASH_RANK = `${OBSERVED} AS obs,
+  ROW_NUMBER() OVER (PARTITION BY p.ownerGhii, ${OBSERVED} ORDER BY p.createdAt DESC, p.id DESC) AS nth,
+  MIN(p.createdAt) OVER (PARTITION BY p.ownerGhii) AS firstAt`;
+const HASH_ORDER = 'r.firstAt, r.ownerGhii, r.createdAt DESC, r.id DESC';
 
 export const aiProvenanceMethods = {
   async createAiProvenance(this: SqliteStorage, row: AiProvenanceRecordRow): Promise<void> {
@@ -155,6 +175,12 @@ export const aiProvenanceMethods = {
       row.generatedAt, row.createdAt,
       JSON.stringify(row.record),
     );
+  },
+
+  async pseudonymiseAiProvenance(
+    this: SqliteStorage, name: string, ghiis: string[], pseudonym: string, pick: AiProvenancePick,
+  ): Promise<number> {
+    return pseudonymiseProvenanceOwner(this.db, name, ghiis, pseudonym, pick);
   },
 
   async getAiProvenance(this: SqliteStorage, id: string): Promise<AiProvenanceRecordRow | undefined> {
@@ -182,26 +208,18 @@ export const aiProvenanceMethods = {
 
   async findAiProvenanceByHash(
     this: SqliteStorage, contentHash: string, query?: AiProvenanceHashQuery,
-  ): Promise<{ items: AiProvenanceRecordRow[]; total: number }> {
+  ): Promise<{ items: AiProvenanceHashRow[]; total: number }> {
     const limit = Math.min(Math.max(query?.limit ?? 20, 1), 100);
-    const owner = query?.ownerGhii;
-    // The order of the page (AiProvenanceRepository.findAiProvenanceByHash says why): each account's
-    // newest AI_PROVENANCE_HASH_SHARE rows before anybody's further rows, what the node observed before
-    // what somebody declared, then the node's own creation time. `generatedAt` is the declarer's word.
+    // No account has the empty name, so '' stands for a caller with no own records.
+    const owner = query?.ownerGhii ?? '';
     const rows = this.db.prepare(
-      `WITH hit AS (
-         SELECT p.*, CASE WHEN ${OBSERVED} THEN 1 ELSE 0 END AS obs
-           FROM ai_provenance p
-          WHERE p.contentHash = ? AND (${PUBLICLY_LINKED}${owner ? ' OR p.ownerGhii = ?' : ''})
-       ), ranked AS (
-         SELECT hit.*, COUNT(*) OVER () AS total,
-                ROW_NUMBER() OVER (PARTITION BY ownerGhii ORDER BY obs DESC, createdAt DESC, id DESC) AS nth
-           FROM hit
-       )
-       SELECT * FROM ranked
-        ORDER BY CASE WHEN nth <= ? THEN 0 ELSE 1 END, obs DESC, createdAt DESC, id DESC LIMIT ?`
-    ).all(contentHash, ...(owner ? [owner] : []), AI_PROVENANCE_HASH_SHARE, limit) as Record<string, unknown>[];
-    return { items: rows.map(deserialize), total: rows.length ? Number(rows[0].total) : 0 };
+      `SELECT r.* FROM (
+         SELECT p.*, COUNT(*) OVER () AS total, ${HASH_RANK} FROM ai_provenance p
+          WHERE p.contentHash = ? AND (${PUBLICLY_LINKED} OR p.ownerGhii = ?)) r
+        WHERE r.nth <= ? OR r.ownerGhii = ?
+        ORDER BY r.obs DESC, CASE WHEN r.ownerGhii = ? THEN 0 ELSE 1 END, ${HASH_ORDER} LIMIT ?`
+    ).all(contentHash, owner, HASH_RECORDS_PER_ACCOUNT, owner, owner, limit) as Record<string, unknown>[];
+    return { items: rows.map((r) => ({ ...deserialize(r), accountFirstAt: r.firstAt as string })), total: rows.length ? Number(rows[0].total) : 0 };
   },
 
   async publiclyLinkedProvenanceIds(this: SqliteStorage, ids: string[]): Promise<string[]> {
@@ -324,12 +342,21 @@ export const aiProvenanceMethods = {
       if (ids.length) { match.push(`p.id IN (${ids.map(() => '?').join(',')})`); params.push(...ids); }
       if (query.contentHash) { match.push('p.contentHash = ?'); params.push(query.contentHash); }
     }
-    return this.db.prepare(
-      `SELECT p.id AS provenanceId, m.ownerGaii AS ownerGaii, m.key AS key
-         FROM ai_provenance p JOIN memory m ON m.aiProvenanceId = p.id
+    const from = `FROM ai_provenance p JOIN memory m ON m.aiProvenanceId = p.id
         WHERE (${match.join(scan ? ' AND ' : ' OR ')}) AND m.deletedAt IS NULL AND m.archived = 0
-          AND m.key LIKE 'organism.%.w.%.latest'
-        LIMIT ?`
+          AND m.key LIKE 'organism.%.w.%.latest'`;
+    // The candidates of a hash are ranked as the lookup ranks its records, so one account's cannot
+    // take every place. The ids and a report's scan are the caller's own choice of records.
+    if (query.contentHash && !ids.length && !scan) {
+      return this.db.prepare(
+        `SELECT r.id AS provenanceId, r.holder AS ownerGaii, r.memKey AS key, r.firstAt AS accountFirstAt FROM (
+           SELECT p.id, p.ownerGhii, p.createdAt, m.ownerGaii AS holder, m.key AS memKey, ${HASH_RANK} ${from}) r
+          WHERE r.nth <= ? ORDER BY r.obs DESC, ${HASH_ORDER}, r.memKey LIMIT ?`
+      ).all(...params, HASH_LINKS_PER_ACCOUNT, limit) as WorkspaceProvenanceLink[];
+    }
+    return this.db.prepare(
+      `SELECT p.id AS provenanceId, m.ownerGaii AS ownerGaii, m.key AS key ${from}
+        ${scan ? '' : 'ORDER BY p.id, m.key'} LIMIT ?`
     ).all(...params, limit) as WorkspaceProvenanceLink[];
   },
 

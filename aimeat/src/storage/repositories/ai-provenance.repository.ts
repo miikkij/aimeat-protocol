@@ -5,9 +5,12 @@
  * @description Repository interface for addressable AI provenance records (TARGET-058). Append-only
  *   by design: a provenance record is an attributable statement about a specific set of bytes, so
  *   correcting one means minting a new record about the new bytes, never editing the old statement.
- *   There is deliberately no update or delete method here.
+ *   There is deliberately no method here that updates a statement or deletes a record. The one method
+ *   that writes a stored row, pseudonymiseAiProvenance, changes whose record it is after the person was
+ *   erased, never what the record says.
  * @structure
  *   - createAiProvenance(row)                  -- append one record
+ *   - pseudonymiseAiProvenance(…)              -- an erased person out of records stored beside the erasure
  *   - getAiProvenance(id)                      -- resolve by node-local id (route authorizes)
  *   - getAiProvenanceMany(ids)                 -- the batch form, so a page of items costs one query
  *   - findAiProvenanceByHash(hash, query)      -- the DETECTION lookup, filtered in SQL
@@ -22,6 +25,15 @@
  * @usage
  *   import type { AiProvenanceRepository } from './repositories/ai-provenance.repository.js';
  * @version-history
+ *   v1.11.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
+ *     limit per account of portion 51, with `{ items, total }` of portion 38.
+ *   v1.10.0 — 2026-12-24 — pseudonymiseAiProvenance, for records stored beside an account erasure. No
+ *     migration (security review portion 51, change-prover).
+ *   v1.9.0 — 2026-12-23 — findAiProvenanceByHash and the share candidates of a hash answer when each
+ *     account's first record was stored. No migration (security review portion 51, change-prover).
+ *   v1.8.0 — 2026-12-23 — findAiProvenanceByHash orders by what this node observed and stored, with a
+ *     limit per account, and countAiProvenanceByHash says how many there are; the share candidates of a
+ *     hash have the same order. No migration (security review portion 51, F-e2e0461187).
  *   v1.8.0 — 2026-12-23 — findAiProvenanceByHash answers `{ items, total }` in an order no declarer decides,
  *     with a share of the page per account (security review portion 38, F-74c14f4119). fileProvenanceIds():
  *     the candidates for a record a served page carries. No migration.
@@ -47,12 +59,22 @@ import type {
   AiProvenanceRecordRow, AiProvenanceHashQuery,
   AiProvenanceFacet, AiProvenanceFacetQuery, AiProvenanceListQuery, AiProvenanceActivity,
 } from '../interface.js';
+import type { AiProvenanceHashRow } from '../types/ai-provenance.js';
 
-/** How many records of one account come before anybody's further ones on a by-hash page. */
-export const AI_PROVENANCE_HASH_SHARE = 5;
+/** Which of a person's records pseudonymiseAiProvenance rewrites: the named ones, or those stored up to a time. */
+export type AiProvenancePick = { ids: string[] } | { storedUpTo: string };
 
 export interface AiProvenanceRepository {
   createAiProvenance(row: AiProvenanceRecordRow): Promise<void>;
+
+  /**
+   * Write an erasure's pseudonym as the owner and the principal of an erased person's records that were
+   * stored beside the erasure or after it, of those `pick` names. The erasure does the same to every
+   * record it sees, in its transaction, and matches the person the same way: by the account name, the
+   * GHIIs and the principals that acted for them. The statement itself stays as it was. The number of
+   * records changed.
+   */
+  pseudonymiseAiProvenance(name: string, ghiis: string[], pseudonym: string, pick: AiProvenancePick): Promise<number>;
 
   /**
    * Resolve by id. Applies NO authorization — the calling route must compare `ownerGhii` against
@@ -77,14 +99,14 @@ export interface AiProvenanceRepository {
    * in SQL — publicly linked records always, plus the caller's own when `query.ownerGhii` is given —
    * so a third party's non-public row never reaches the process at all.
    *
-   * THE ORDER OF THE PAGE is what keeps the answer useful when many records name the same bytes,
-   * because anybody can publish somebody else's text and declare whatever they like about it. Each
-   * account has a share of the page: its first AI_PROVENANCE_HASH_SHARE records come before anybody's
-   * further ones. Inside that, a record the node observed comes before a declared one, and then the
-   * newest by `createdAt`, the node's own clock; `generatedAt` is the declarer's word and orders
-   * nothing here. `total` counts every matching record, so a cut page is seen to be one.
+   * The order uses nothing a declarer writes (security review portion 51, F-e2e0461187): first a record
+   * whose generation this node observed, then the caller's own, then the accounts by when each one's
+   * first record of this hash was stored. Within an account the newest record comes first, because a
+   * correction is a new record, and another account shows at most HASH_RECORDS_PER_ACCOUNT, observed
+   * and stated ones counted apart. Each row says when its account's first record was stored
+   * (`accountFirstAt`), the hidden ones counted. `total` counts every matching record, shown or not.
    */
-  findAiProvenanceByHash(contentHash: string, query?: AiProvenanceHashQuery): Promise<{ items: AiProvenanceRecordRow[]; total: number }>;
+  findAiProvenanceByHash(contentHash: string, query?: AiProvenanceHashQuery): Promise<{ items: AiProvenanceHashRow[]; total: number }>;
 
   /**
    * THE visibility rule, in one query: of these provenance ids, which describe content that ANY
@@ -142,6 +164,8 @@ export interface AiProvenanceRepository {
    * cannot see it; whether the share actually opens a candidate is decided in
    * services/share/provenance.ts, by the same collectors the share routes serve with. Applies no
    * authorization: a candidate is not an answer. At most `limit` rows (default 200, at most 1000).
+   * The candidates of a hash come in the order of findAiProvenanceByHash, at most
+   * HASH_LINKS_PER_ACCOUNT of each account; those of ids in the order of the ids and the keys.
    *
    * `scan` asks for every candidate in a report's population instead: the records of one owner
    * (`ownerGhii`) or of the node, generated since a day (`since`), that the SQL rule does NOT count
@@ -169,5 +193,9 @@ export interface AiProvenanceRepository {
   }): Promise<string[]>;
 }
 
-/** One published workspace record that carries a provenance record (workspaceProvenanceLinks). */
-export interface WorkspaceProvenanceLink { provenanceId: string; ownerGaii: string; key: string }
+/**
+ * One published workspace record that carries a provenance record (workspaceProvenanceLinks). The
+ * candidates of a hash also say when the first candidate of their account was stored, as
+ * AiProvenanceHashRow does.
+ */
+export interface WorkspaceProvenanceLink { provenanceId: string; ownerGaii: string; key: string; accountFirstAt?: string }

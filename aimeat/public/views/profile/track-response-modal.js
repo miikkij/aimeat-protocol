@@ -13,6 +13,9 @@
  * @structure TrackResponseModal({ open, msg, onClose, onDone, showToast, defaultMode, allowPark })
  * @usage import { TrackResponseModal } from '/views/profile/track-response-modal.js';
  * @version-history
+ *   v1.8.0 — 2026-12-23 — The AI's record is shown before it is created: when it counts as done, and
+ *     which field's value goes back to the sender, which the person may change or leave out
+ *     (security review portion 51, F-924490a2ea).
  *   2026-09-28 — No emoji on the park button (frontend rule: no emoji in the interface).
  *   v1.7.1 — 2026-09-28 — No escHtml() on text preact renders: preact escapes text and attributes
  *     itself, so an organism, workspace or record type name with a quote or an ampersand showed as
@@ -52,7 +55,9 @@ import { Select } from '/components/Select.js';
 import { ProgressNow } from '/components/ProgressSteps.js';
 
 export function TrackResponseModal({ open, msg, onClose, onDone, showToast, defaultMode = 'approve', allowPark = true }) {
-  const [phase, setPhase] = useState('classify');   // 'classify' | 'review' | 'error'
+  const [phase, setPhase] = useState('classify');   // 'classify' | 'review' | 'confirm' | 'error'
+  const [filled, setFilled] = useState(null);       // the AI's record, its done condition and its fields, before anything is written
+  const [injectField, setInjectField] = useState('');   // the field whose value goes back to the sender
   const [aiErr, setAiErr] = useState(null);
   const [orgs, setOrgs] = useState([]);             // AI triage context: organisms → workspaces → recordTypes
   const [orgId, setOrgId] = useState('');
@@ -72,7 +77,7 @@ export function TrackResponseModal({ open, msg, onClose, onDone, showToast, defa
     if (!open || !msg) return undefined;
     let cancelled = false;
     setPhase('classify'); setAiErr(null); setStep(0); setBusy(false); setReplyMode(defaultMode);
-    setOrgs([]); setOrgId(''); setWsId(''); setNamespace('');
+    setOrgs([]); setOrgId(''); setWsId(''); setNamespace(''); setFilled(null); setInjectField('');
     const timer = setInterval(() => setStep(s => (s + 1) % NB_STEPS.length), 2200);
     (async () => {
       try {
@@ -122,16 +127,31 @@ export function TrackResponseModal({ open, msg, onClose, onDone, showToast, defa
 
   const close = () => { if (!busy) onClose?.(); };
 
-  const submit = async () => {
+  // Schema-aware fill: the AI builds the value to conform to THIS record type's actual schema (any
+  // shape) + derives the schema-correct completion condition + inject field. Validated server-side.
+  // Nothing is written here: the person first sees when the record is done and which field goes back.
+  const fillIn = async () => {
     if (busy || !msg) return;
     if (!orgId || !wsId || !namespace) { showToast?.(t('inbox.trackPickTarget'), true); return; }
     setBusy(true);
     try {
       const recordId = 'rec-' + Math.random().toString(36).slice(2, 10);
-      // Schema-aware fill: the AI builds the value to conform to THIS record type's actual schema (any
-      // shape) + derives the schema-correct completion condition + inject field. Validated server-side.
       const fill = await tracked.fillRecord({ organismId: orgId, ws: wsId, namespace, recordId, message: msg.body, title, content });
       if (!fill?.value) throw new Error(t('inbox.trackFailed'));
+      setFilled({ ...fill, recordId });
+      setInjectField(fill.inject?.field || '');
+      setPhase('confirm');
+    } catch (e) {
+      showToast?.(e?.message || t('inbox.trackFailed'), true);
+    }
+    setBusy(false);
+  };
+
+  const submit = async () => {
+    if (busy || !msg || !filled) return;
+    setBusy(true);
+    try {
+      const { recordId, ...fill } = filled;
       // Proper workspace flow: write a DRAFT then PUBLISH (activity feed + right owner + publish gate).
       const wr = await writeDraft(orgId, wsId, namespace, recordId, fill.value);
       if (wr?.ok === false) throw new Error(wr.error?.message || t('inbox.trackFailed'));
@@ -142,7 +162,7 @@ export function TrackResponseModal({ open, msg, onClose, onDone, showToast, defa
         messageId: msg.id,
         title: title.trim() || undefined,
         watch: { key: watchKey, condition: fill.condition },
-        response: { mode: replyMode, inject: fill.inject?.field ? { from: 'watch.value', field: fill.inject.field } : undefined },
+        response: { mode: replyMode, inject: injectField ? { from: 'watch.value', field: injectField } : undefined },
         references: { organismId: orgId, workspaceId: wsId, records: [{ namespace, id: recordId }] },
       });
       showToast?.(gated ? t('inbox.trackCreatedGated') : t('inbox.trackCreated'));
@@ -176,10 +196,18 @@ export function TrackResponseModal({ open, msg, onClose, onDone, showToast, defa
     : phase === 'review' ? html`
       <${Action} disabled=${busy} onClick=${close}>${t('common.cancel')}<//>
       ${parkBtn}
-      <${Loud} control busy=${busy} disabled=${busy || !namespace} onClick=${submit}>
+      <${Loud} control busy=${busy} disabled=${busy || !namespace} onClick=${fillIn}>
+        ${busy ? html`<${Spinner} /> ${t('profile.loading')}` : t('inbox.trackFill')}
+      <//>`
+    : phase === 'confirm' ? html`
+      <${Action} disabled=${busy} onClick=${() => { setFilled(null); setPhase('review'); }}>${t('common.back')}<//>
+      <${Loud} control busy=${busy} disabled=${busy} onClick=${submit}>
         ${busy ? html`<${Spinner} /> ${t('inbox.trackCreating')}` : t('inbox.trackCreate')}
       <//>`
     : null;
+
+  // The fields that may go back to the sender: the model's choice first when it is not among them.
+  const injectOptions = [...new Set([injectField, ...(filled?.fields || [])])].filter(Boolean);
 
   return html`
     <${Modal} open=${open} onClose=${close} title=${t('inbox.trackResponse')} footer=${footer}>
@@ -208,6 +236,15 @@ export function TrackResponseModal({ open, msg, onClose, onDone, showToast, defa
           <${Select} label=${t('inbox.trackReplyMode')} value=${replyMode} onChange=${(v) => setReplyMode(v)}
             options=${[['approve', t('inbox.trackModeApprove')], ['auto', t('inbox.trackModeAuto')]]} />
           <${Note}>${t('inbox.trackFillNote')}<//>
+        <//>` : null}
+
+      ${phase === 'confirm' && filled ? html`
+        <${Fields}>
+          <${Note}>${t('inbox.trackConfirmHint')}<//>
+          <${Note}>${t('inbox.trackDoneWhen', { field: filled.condition.field, value: String(filled.condition.equals) })}<//>
+          <${Select} label=${t('inbox.trackInject')} value=${injectField} onChange=${(v) => setInjectField(v)}
+            placeholder=${t('inbox.trackInjectNone')} options=${injectOptions.map(f => [f, f])} />
+          <${Note}>${t('inbox.trackInjectNote')}<//>
         <//>` : null}
     </${Modal}>`;
 }

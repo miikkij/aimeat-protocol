@@ -45,6 +45,8 @@
  *   pendingWriteClassifications() · holdWriteClassificationForErasure()
  * @usage classifyAfterWrite({ storage, config }, record.ownerGaii, record.key, record.value);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — The per-owner limit counts for the person behind the writing identities, and
+ *     a container that meets a full list is logged (security review portion 51, F-10e406e90f).
  *   v1.4.0 — 2026-11-14 — holdWriteClassificationForErasure: before the erasure cascade, the account's
  *     waiting writes are dropped and the one being judged answers, and no write in the account's own
  *     scope is queued until it ends. A waiting write was labelled after the cascade, and the label
@@ -60,6 +62,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage, ContentLabelTarget } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
 import type { ClassificationPolicy } from './classification/defaults.js';
 import { memoryTarget } from './classification/labels.js';
 import { activePolicies } from './classification/reader.js';
@@ -81,10 +84,20 @@ const MAX_PENDING = 2000;
 /**
  * The most writes of one owner the list holds, with their values. Past it the owner's writes go to
  * the persistent queue by address, so one owner writing large values in a loop cannot fill the
- * process with them (TARGET-082 second review, S4).
+ * process with them (TARGET-082 second review, S4). Counted for the person behind the writing
+ * identity, so the person and all their agents and apps share the 50 (security review portion 51,
+ * F-10e406e90f). A container is counted under its own scope.
  */
 const MAX_PENDING_PER_OWNER = 50;
 const pendingByOwner = new Map<string, number>();
+const placesOf = (ownerGaii: string): number => pendingByOwner.get(ownerGhiiOf(ownerGaii)) ?? 0;
+function takePlace(ownerGaii: string): void {
+  pendingByOwner.set(ownerGhiiOf(ownerGaii), placesOf(ownerGaii) + 1);
+}
+function givePlaceBack(ownerGaii: string): void {
+  const n = placesOf(ownerGaii) - 1;
+  if (n > 0) pendingByOwner.set(ownerGhiiOf(ownerGaii), n); else pendingByOwner.delete(ownerGhiiOf(ownerGaii));
+}
 /** Writes past MAX_PENDING wait here for the persistent queue, at most this many per enqueue. */
 const OVERFLOW_BATCH = 500;
 const MAX_OVERFLOW = 20_000;
@@ -102,6 +115,9 @@ let writeQueue: WriteQueue | null = null;
 const overflow: Array<{ deps: Deps; target: ContentLabelTarget }> = [];
 let overflowFlush: Promise<void> | null = null;
 let dropped = 0;
+/** Containers that met a full list, for the warning. */
+// process-local: each process counts the containers its own full list passed over, for its own log line.
+let passedOver = 0;
 let saidUnset = false;
 /** The accounts whose erasure runs now, whose own-scope writes are not judged, and the judgement in
  *  progress an erasure waits for (holdWriteClassificationForErasure). */
@@ -180,8 +196,7 @@ function startOverflowFlush(): void {
 
 async function drain(): Promise<void> {
   for (let item = pending.shift(); item; item = pending.shift()) {
-    const n = (pendingByOwner.get(item.ownerGaii) ?? 1) - 1;
-    if (n > 0) pendingByOwner.set(item.ownerGaii, n); else pendingByOwner.delete(item.ownerGaii);
+    givePlaceBack(item.ownerGaii);
     // Queued before an erasure began and reached after it: the erased person's content is not judged.
     if (erasing.covers(scopeOf(item))) continue;
     if (classifier) await erasing.track(classifyOne(classifier, item));
@@ -214,7 +229,7 @@ export function classifyAfterWrite(deps: Deps, ownerGaii: string, key: string, v
     }
     return;
   }
-  if (pending.length >= MAX_PENDING || (pendingByOwner.get(ownerGaii) ?? 0) >= MAX_PENDING_PER_OWNER) {
+  if (pending.length >= MAX_PENDING || placesOf(ownerGaii) >= MAX_PENDING_PER_OWNER) {
     // Past the in-process limit, the whole list's or this owner's, the write waits in the persistent
     // queue, which reads the value again.
     if (writeQueue && overflow.length < MAX_OVERFLOW) {
@@ -229,7 +244,7 @@ export function classifyAfterWrite(deps: Deps, ownerGaii: string, key: string, v
     return;
   }
   pending.push({ deps, ownerGaii, key, value });
-  pendingByOwner.set(ownerGaii, (pendingByOwner.get(ownerGaii) ?? 0) + 1);
+  takePlace(ownerGaii);
   if (!worker) startWorker();
 }
 
@@ -237,15 +252,23 @@ export function classifyAfterWrite(deps: Deps, ownerGaii: string, key: string, v
  * Schedule the detection rules over a container's name and description, after it was created or
  * renamed (plan doc-mvdipuyqraas, L1.6). Only a rule whose appliesTo.kinds names the container's
  * kind matches (detect.ts ruleApplies), and a rule never lowers a label. Returns at once; with
- * classification off this does nothing. Past the in-process limit the container is not judged: the
- * persistent queue reads a memory value, which a container is not.
+ * classification off this does nothing. Past the in-process limit the container is not judged, and a
+ * warning says so: the persistent queue reads a memory value, which a container is not.
  */
 export function classifyContainerAfterWrite(deps: Deps, target: ContentLabelTarget, name: string, description?: string | null): void {
   if (deps.config.classificationMode === 'off' || !classifier || erasing.covers(target.scope)) return;
   const text = [name, description ?? ''].filter(Boolean).join('\n');
-  if (!text.trim() || pending.length >= MAX_PENDING) return;
+  if (!text.trim()) return;
+  if (pending.length >= MAX_PENDING) {
+    passedOver += 1;
+    if (passedOver === 1 || passedOver % 500 === 0) {
+      logger.warn('classification: too many writes wait for the classifier; this container is not judged by its name until it is renamed',
+        { kind: target.kind, key: target.key, scope: target.scope, passedOver });
+    }
+    return;
+  }
   pending.push({ deps, ownerGaii: target.scope, key: target.key, value: text, target });
-  pendingByOwner.set(target.scope, (pendingByOwner.get(target.scope) ?? 0) + 1);
+  takePlace(target.scope);
   if (!worker) startWorker();
 }
 
@@ -271,8 +294,7 @@ export async function holdWriteClassificationForErasure(account: ErasedAccount):
     const item = pending[i]!;
     if (!ErasureHolds.isOf(scopeOf(item), account)) continue;
     pending.splice(i, 1);
-    const n = (pendingByOwner.get(item.ownerGaii) ?? 1) - 1;
-    if (n > 0) pendingByOwner.set(item.ownerGaii, n); else pendingByOwner.delete(item.ownerGaii);
+    givePlaceBack(item.ownerGaii);
   }
   for (let i = overflow.length - 1; i >= 0; i--) {
     if (ErasureHolds.isOf(overflow[i]!.target.scope, account)) overflow.splice(i, 1);

@@ -24,11 +24,13 @@
  *   It also sets the write hook's classifier and its overflow queue at boot (installWriteClassifier),
  *   because both are the classifier's scheduled entry points and this file may import the
  *   classifier without a cycle.
- * @structure QUEUE_BATCH · installWriteClassifier() · queuedItemText() · runClassificationQueueJob()
+ * @structure QUEUE_BATCH · installWriteClassifier() · queuedItemText() · queuedItemCopies() · runClassificationQueueJob()
  * @usage
  *   installWriteClassifier();
  *   scheduler.registerCoreHandler('classification-queue', () => runClassificationQueueJob(config, storage));
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Each current copy of a document is judged by itself (security review
+ *     portion 51, F-1651f377f7).
  *   v1.2.0 — 2026-09-30 — A queued organism document is read from its current copies (bare,
  *     `.latest`, `.draft`), because its one label covers them all (TARGET-082, one label per document).
  *   v1.1.0 — 2026-09-29 — The write hook also gets enqueue, for the writes past its in-process limit.
@@ -54,8 +56,18 @@ export function installWriteClassifier(): void {
   setWriteClassifier(classifyText, enqueue);
 }
 
-/** The current text of a queued item, or null when it cannot be loaded (gone, a file or a row). */
+/** The current text of a queued item in one string, or null when it cannot be loaded (gone, a file or a row). */
 export async function queuedItemText(storage: Storage, item: QueuedItem): Promise<string | null> {
+  const copies = await queuedItemCopies(storage, item);
+  return copies ? contentText(copies.join('\n\n')) : null;
+}
+
+/**
+ * The current copies of a queued item, one text each, or null when it cannot be loaded. The
+ * classifier judges each by itself: joined, a long first copy left nothing of the others to read
+ * (security review portion 51, F-1651f377f7).
+ */
+export async function queuedItemCopies(storage: Storage, item: QueuedItem): Promise<string[] | null> {
   if (item.kind !== 'memory') return null;
   const orgId = scopeOrganism(item.scope);
   if (orgId) {
@@ -68,10 +80,11 @@ export async function queuedItemText(storage: Storage, item: QueuedItem): Promis
       const text = rec ? contentText(rec.value) : null;
       if (text && !texts.includes(text)) texts.push(text);
     }
-    return texts.length ? contentText(texts.join('\n\n')) : null;
+    return texts.length ? texts : null;
   }
   const rec = await storage.getMemory(item.scope, item.key);
-  return rec ? contentText(rec.value) : null;
+  const text = rec ? contentText(rec.value) : null;
+  return text ? [text] : null;
 }
 
 /** One run of the queue job. Answers null when classification is off and nothing was read. */
@@ -79,7 +92,7 @@ export async function runClassificationQueueJob(
   config: AimeatConfig, storage: Storage,
 ): Promise<{ done: number; waiting: number } | null> {
   if (config.classificationMode === 'off') return null;
-  const out = await drainQueue({ storage, config }, item => queuedItemText(storage, item), QUEUE_BATCH);
+  const out = await drainQueue({ storage, config }, item => queuedItemCopies(storage, item), QUEUE_BATCH);
   if (out.done > 0 || out.waiting > 0) {
     logger.info(`Classification queue: ${out.done} judged, ${out.waiting} still waiting`);
   }

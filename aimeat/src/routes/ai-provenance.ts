@@ -36,6 +36,9 @@
  *   import { aiProvenanceRouter } from './routes/ai-provenance.js';
  *   app.use(aiProvenanceRouter(config, storage));
  * @version-history
+ *   2026-12-23 — POST /v1/provenance/embed passes the caller's classification reader (security review
+ *     portion 51, F-15a2b6b136); the by-hash answer puts the record the node made first, shows a few
+ *     records of each account and says how many there are (F-e2e0461187).
  *   2026-12-23 — Security review portion 38. An app or an agent sees the account's private records only when
  *     its session may read content or state provenance (F-01b277922b). An attach asks memory:write and the
  *     key rules of an ordinary write, is held to the stored content, and stores its record only once it has
@@ -97,15 +100,13 @@ import { attachKeyRefusal, attachRecordToKey, type AttachRefusal } from '../serv
 import { callerOf } from '../middleware/caller.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { servedDisclosure } from '../services/ai/provenance-marks.js';
-import { publiclyResolvableWithShares, findShareOpenedProvenanceByHash } from '../services/share/provenance.js';
+import { publiclyResolvableWithShares, provenanceByHash } from '../services/share/provenance.js';
 import { prefersHtmlPage } from '../services/markdown-negotiation.js';
 import { provenancePage, provenanceNotFoundPage } from '../services/ai/provenance-page.js';
 import { detectLocale } from '../i18n.js';
 import { embedProvenance, EmbedError } from '../services/provenance-embed/index.js';
+import { readerFor } from '../services/classification/reader.js';
 import type { SurfaceContext } from '../services/ai/disclosure.js';
-
-/** How many records one by-hash answer lists. */
-const HASH_PAGE = 20;
 
 /** How far a declarer's clock may be ahead of the node's before `generatedAt` reads as a time that has not come. */
 const CLOCK_MARGIN_MS = 5 * 60_000;
@@ -256,13 +257,9 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
     }
 
     const owner = callerOwner(signedIn(req));
-    const found = await storage.findAiProvenanceByHash(hash, { limit: HASH_PAGE, ...(owner ? { ownerGhii: owner } : {}) });
-    // The records an open workspace share or a served page hands to anyone, which the SQL rule cannot
-    // see (services/share/provenance.ts, aiprov E1). Up to the same page size, listed once. They are
-    // looked up on a full page too, so the answer says how much there is.
-    const shared = await findShareOpenedProvenanceByHash(storage, config, hash, new Set(found.items.map(r => r.id)), HASH_PAGE);
-    const rows = [...found.items, ...shared.items].slice(0, HASH_PAGE);
-    const total = found.total + shared.items.length;
+    // Public records, the ones an open workspace share or a served page hands to anyone (aiprov E1) and
+    // the caller's own, in an order no declarer decides (services/share/provenance.ts provenanceByHash).
+    const { rows, total, truncated } = await provenanceByHash(storage, config, hash, owner);
     // An anonymous caller only ever receives public rows; an owner's own may be private. The answer
     // is also the surface each disclosure is decided against, and a share counts as public.
     const pub = owner ? await publiclyResolvableWithShares(storage, config, rows.map((r) => r.id)) : undefined;
@@ -271,10 +268,10 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
       // An empty list is a real, useful answer here: "this node has no statement about these bytes".
       // It is NOT "a human wrote it" — absence is unstated, and the caller must read it that way.
       count: rows.length,
-      // How many this lookup found, and whether this page leaves some out: a page that is full of one
-      // party's statements must not read as the whole answer.
+      // How many this lookup found, and whether this page leaves some out: `records` shows the first of
+      // them, a few of each account, and must not read as the whole answer.
       total,
-      truncated: total > rows.length || shared.more,
+      truncated,
       records: rows.map((r) => serve(r, !!owner && r.ownerGhii === owner, pub ? pub.has(r.id) : true)),
     }, [
       { description: 'The record schema', method: 'GET', url: AI_PROVENANCE_SCHEMA_PATH },
@@ -354,7 +351,7 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
       }
       try {
         const r = await embedProvenance({ storage, config }, {
-          principal: resolveIdentity(req.auth!, config.nodeId), storageKey: body.storage_key,
+          principal: resolveIdentity(req.auth!, config.nodeId), reader: readerFor({ storage, config }, req.auth), storageKey: body.storage_key,
           provenanceIds: body.provenance_ids.filter((x): x is string => typeof x === 'string'),
           ...(typeof body.output_key === 'string' && body.output_key ? { outputKey: body.output_key } : {}),
           ...(typeof body.composite === 'boolean' ? { composite: body.composite } : {}),

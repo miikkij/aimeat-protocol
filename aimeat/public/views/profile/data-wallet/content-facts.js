@@ -27,6 +27,8 @@
  *   propertyWords · propertyLabel · readDecision · classesForKind · itemRow · detailRows
  * @usage import { readOverview, itemRow, detailRows } from './content-facts.js';
  * @version-history
+ *   v1.2.2 — 2026-12-23 — A signer whose signature was made with a test wallet says so (security review
+ *     portion 51, C4).
  *   v1.2.1 — 2026-10-21 — propertyHint: a property's English describe, on an English page only.
  *   v1.2.0 — 2026-10-21 — propertyLabel (a property's label in the page language) and readDecision
  *     (GET /v1/ai/decisions/{id}), for the file fold's third round.
@@ -285,7 +287,7 @@ const sigWord = (verdict) => cc('sig.' + (['unsigned', 'valid', 'invalid', 'inde
 function pdfRows(p) {
   const sig = p.signatures || { verdict: 'unchecked', count: 0, signers: [] };
   const signers = (sig.signers || []).map((s, i) => html`
-    <${FactLine} key=${String(i)} sub=${[s.organisation, s.signedAt ? when(s.signedAt) : ''].filter(Boolean).join(' · ') || undefined}>${s.name || s.email || cc('signerUnnamed')}<//>`);
+    <${FactLine} key=${String(i)} sub=${[s.organisation, s.signedAt ? when(s.signedAt) : '', s.test ? cc('signerTest') : ''].filter(Boolean).join(' · ') || undefined}>${s.name || s.email || cc('signerUnnamed')}<//>`);
   return [
     has(p.title) && { key: 'title', k: cc('f.title'), v: p.title },
     has(p.author) && { key: 'author', k: cc('f.author'), v: p.author },

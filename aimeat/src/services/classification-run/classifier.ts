@@ -44,6 +44,9 @@
  *   firstJsonObject()
  * @usage const out = await classifyText(deps, target, text);
  * @version-history
+ *   v2.3.0 — 2026-12-23 — A queued item may have several current copies: the rules read each by
+ *     itself and the model reads a part of each in its one call (security review portion 51,
+ *     F-1651f377f7).
  *   v2.2.1 — 2026-12-22 — Personal content whose account is erased while the model reads it does not go
  *     back into the queue (ai/account-watch.ts; security review portion 31). A drain does not write
  *     back a queue the account erasure removed (queue-record.ts, which holds the key names now).
@@ -427,20 +430,48 @@ export async function classifyText(
 // ─── Working through the queue ──────────────────────────────────────────────────────────────────
 
 type Verdict = { kind: 'done'; judged: boolean } | { kind: 'retry'; reason: string } | { kind: 'capped'; cap: 'node' | 'owner' };
+const RULES_LATER: Verdict = { kind: 'retry', reason: 'the detection rules were over their time budget' };
 
-/** One queued item, whatever happens: an error becomes a retry with its reason, never a throw. */
-async function judge(deps: Deps, textOf: (item: QueuedItem) => Promise<string | null>, item: QueuedItem): Promise<Verdict> {
+/** An item's text for the queue: one text, or its current copies when it has several. Null when it is gone. */
+export type QueuedTextOf = (item: QueuedItem) => Promise<string | readonly string[] | null>;
+
+/** The copies in one text the model reads whole: each gets an even part, and a short one leaves its rest to the others. */
+function sharedText(copies: readonly string[]): string {
+  let left = MAX_CONTENT - 2 * (copies.length - 1);
+  const part = new Map<string, number>();
+  [...copies].sort((a, b) => a.length - b.length).forEach((copy, i) => {
+    const take = Math.min(copy.length, Math.floor(left / (copies.length - i)));
+    part.set(copy, take);
+    left -= take;
+  });
+  return copies.map(copy => copy.slice(0, part.get(copy))).join('\n\n');
+}
+
+/**
+ * One queued item, whatever happens: an error becomes a retry with its reason, never a throw. The
+ * detection rules read each copy by itself, and a rule never lowers a label, so the strictest match
+ * stays; the model is asked once, about a part of every copy.
+ */
+async function judge(deps: Deps, textOf: QueuedTextOf, item: QueuedItem): Promise<Verdict> {
   try {
-    const text = await textOf(item);
-    if (text === null) return { kind: 'done', judged: false };
+    const loaded = await textOf(item);
+    if (loaded === null) return { kind: 'done', judged: false };
+    const copies = typeof loaded === 'string' ? [loaded] : loaded;
     const target: ContentLabelTarget = { kind: item.kind, scope: item.scope, key: item.key };
     const policy = (await activePolicies(deps, [target.scope])).get(target.scope);
     if (!policy) return { kind: 'done', judged: false };
     const useModel = item.origin === 'write' ? (policy.classifier.onWrite as readonly string[]).includes(item.kind) : true;
-    const out = await classifyText(deps, target, text, { queueWhenCapped: false, policy, useModel });
+    let deferred = false;
+    if (copies.length > 1) {
+      for (const copy of copies) {
+        deferred = !!(await classifyText(deps, target, copy, { queueWhenCapped: false, policy, useModel: false })).deferred || deferred;
+      }
+      if (!useModel) return deferred ? RULES_LATER : { kind: 'done', judged: true };
+    }
+    const out = await classifyText(deps, target, copies.length > 1 ? sharedText(copies) : copies[0] ?? '', { queueWhenCapped: false, policy, useModel });
     if (out.skipped === 'CAPPED') return { kind: 'capped', cap: out.cap ?? 'owner' };
     if (out.skipped === 'FAILED' && out.retry) return { kind: 'retry', reason: out.message ?? 'the model call failed' };
-    if (out.deferred) return { kind: 'retry', reason: 'the detection rules were over their time budget' };
+    if (out.deferred || deferred) return RULES_LATER;
     return { kind: 'done', judged: true };
   } catch (e) {
     // The content went with its account: the item leaves the queue, which names that account.
@@ -459,7 +490,7 @@ let draining = false;
  * call while one runs does nothing.
  */
 export async function drainQueue(
-  deps: Deps, textOf: (item: QueuedItem) => Promise<string | null>, max = 200,
+  deps: Deps, textOf: QueuedTextOf, max = 200,
 ): Promise<{ done: number; waiting: number }> {
   if (draining) return { done: 0, waiting: 0 };
   draining = true;

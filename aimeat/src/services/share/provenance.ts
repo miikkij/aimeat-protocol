@@ -26,10 +26,17 @@
  *   Classification audit: releasing a classified record to the anonymous reader is refused and the
  *   refusal is audited, exactly as the same visitor's share read would be.
  * @structure openShares · openedBy · shareOpenedProvenanceIds · sharePublicInScope · publiclyResolvableWithShares ·
- *   findShareOpenedProvenanceByHash · shareOpenedIdsOf · sharedPublishedProvenanceIds · withItemProvenance
+ *   findShareOpenedProvenanceByHash · provenanceByHash · shareOpenedIdsOf · sharedPublishedProvenanceIds · withItemProvenance
  * @usage
  *   const visible = await publiclyResolvableWithShares(storage, config, [row.id]);
  * @version-history
+ *   v1.6.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
+ *     limit per account of portion 51, with the served pages, the early end and `truncated` of portion 38.
+ *   v1.5.1 — 2026-12-23 — provenanceByHash orders the accounts by the first time storage answers, so an
+ *     account with more records than it shows keeps its place (security review portion 51, change-prover).
+ *   v1.5.0 — 2026-12-23 — provenanceByHash is the whole hash lookup: the records of a share and the
+ *     public ones in one order, with a total (security review portion 51, F-e2e0461187).
+ *     shareOpenedProvenanceIds asks about any number of ids; it read 200 candidate rows per call (C7).
  *   v1.4.1 — 2026-12-23 — findShareOpenedProvenanceByHash also finds the record of a served welcome page or
  *     company front page (servedPageProvenanceIn; security review portion 38, coherence remark 9). A lookup
  *     reads the candidate pages by their keys, not every published page of their workspaces, stops when
@@ -57,6 +64,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
+import { HASH_RECORDS_PER_ACCOUNT, type AiProvenanceHashRow } from '../../storage/types/ai-provenance.js';
 import type { WorkspaceProvenanceLink } from '../../storage/repositories/ai-provenance.repository.js';
 import { publiclyResolvable } from '../ai/provenance.js';
 import { loadServedProvenanceMany, provenanceItemBlock, type AiProvenanceItemBlock, type ServeOptions } from '../ai/provenance-marks.js';
@@ -163,8 +171,25 @@ async function openedBy(
 
 /** Which of these records an open workspace share serves to anyone right now. */
 export async function shareOpenedProvenanceIds(storage: Storage, config: AimeatConfig, ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  return openedBy(storage, config, await storage.workspaceProvenanceLinks({ ids }));
+  const links: WorkspaceProvenanceLink[] = [];
+  for (let i = 0; i < ids.length; i += LINK_IDS) links.push(...await linksOfIds(storage, ids.slice(i, i + LINK_IDS)));
+  return openedBy(storage, config, links);
+}
+
+/** How many ids one candidate read names, and the most rows storage answers it with. */
+const LINK_IDS = 100;
+const LINK_ROWS = 1000;
+
+/**
+ * Every candidate row of these ids. A record can be on several published pages, so a read that comes
+ * back full is asked again in halves: a record is never left out because others of the same call fill
+ * the read (security review portion 51, coherence C7).
+ */
+async function linksOfIds(storage: Storage, ids: string[]): Promise<WorkspaceProvenanceLink[]> {
+  const links = await storage.workspaceProvenanceLinks({ ids, limit: LINK_ROWS });
+  if (links.length < LINK_ROWS || ids.length === 1) return links;
+  const half = Math.ceil(ids.length / 2);
+  return [...await linksOfIds(storage, ids.slice(0, half)), ...await linksOfIds(storage, ids.slice(half))];
 }
 
 /** The most share candidates one report reads; past it the report says it could not see them all. */
@@ -207,24 +232,78 @@ export async function publiclyResolvableWithShares(storage: Storage, config: Aim
   return visible;
 }
 
+/** How many records one answer of the hash lookup shows. */
+const HASH_PAGE = 20;
+
 /**
  * The records with this content hash that an open workspace share serves, or that a served welcome
- * page or company front page carries, for the anonymous detection lookup (GET /v1/provenance/by-hash).
- * `exclude` holds the ids the SQL lookup already returned, so a record is listed once. `more` says
- * that this is not all of them: the search ends one past `limit`, or it reached the candidate limit.
+ * page or company front page carries, for provenanceByHash. `exclude` holds the ids the SQL lookup
+ * already returned, so a record is listed once. The candidates come in the lookup's own order, so the
+ * search, which ends one past `limit`, has the ones that rank first. `more` says that this is not all
+ * of them: the search ended there, or it reached the candidate limit.
  */
 export async function findShareOpenedProvenanceByHash(
   storage: Storage, config: AimeatConfig, contentHash: string, exclude: Set<string>, limit: number,
-): Promise<{ items: AiProvenanceRecordRow[]; more: boolean }> {
+): Promise<{ items: AiProvenanceHashRow[]; more: boolean }> {
   if (limit <= 0) return { items: [], more: false };
   const all = await storage.workspaceProvenanceLinks({ contentHash, limit: HASH_CANDIDATES });
   const opened = await openedBy(storage, config, all.filter(l => !exclude.has(l.provenanceId)), { enough: limit + 1 });
   for (const id of (await servedPageProvenanceIn(storage, config, { contentHash })).ids) if (!exclude.has(id)) opened.add(id);
   const page = [...opened].slice(0, limit);
+  // When each account's first record was stored is storage's answer: an account shows its newest few, so
+  // the rows here do not hold its first one when it has more.
+  const firstOf = new Map(all.map(l => [l.provenanceId, l.accountFirstAt]));
+  const records = page.length ? await storage.getAiProvenanceMany(page) : [];
   return {
-    items: page.length ? await storage.getAiProvenanceMany(page) : [],
+    items: records.map(r => ({ ...r, accountFirstAt: firstOf.get(r.id) ?? r.createdAt })),
     more: opened.size > limit || all.length >= HASH_CANDIDATES,
   };
+}
+
+/**
+ * The detection lookup (GET /v1/provenance/by-hash): the records about these bytes that anyone may
+ * read, those an open workspace share or a served page hands out included, plus the caller's own when
+ * `ownerGhii` is given. Both sources are ordered together, by the storage lookup's rule
+ * (AiProvenanceRepository.findAiProvenanceByHash), so records another account states about the same
+ * bytes never take the place of the ones this node observed or of the ones that were there first
+ * (security review portion 51, F-e2e0461187). `total` is how many the lookup found, and `truncated`
+ * says that the rows are not all of them.
+ */
+export async function provenanceByHash(
+  storage: Storage, config: AimeatConfig, contentHash: string, ownerGhii?: string,
+): Promise<{ rows: AiProvenanceRecordRow[]; total: number; truncated: boolean }> {
+  const found = await storage.findAiProvenanceByHash(contentHash, { ...(ownerGhii ? { ownerGhii } : {}), limit: HASH_PAGE });
+  const opened = await findShareOpenedProvenanceByHash(storage, config, contentHash, new Set(found.items.map(r => r.id)), HASH_PAGE);
+  // What the SQL lookup counted already: public by itself, or the caller's own.
+  const counted = await publiclyResolvable(storage, opened.items.map(r => r.id));
+  const shared = opened.items.filter(r => !counted.has(r.id) && (!ownerGhii || r.ownerGhii !== ownerGhii));
+  const rows = rankByHash([...found.items, ...shared], ownerGhii).slice(0, HASH_PAGE).map(({ accountFirstAt: _first, ...row }) => row);
+  const total = found.total + shared.length;
+  return { rows, total, truncated: total > rows.length || opened.more };
+}
+
+/** Did this node watch the generation? The two fields are the node's own to write (mintProvenance). */
+const observedHere = (r: AiProvenanceRecordRow): boolean =>
+  r.record.attestation?.stampedBy === 'node' && r.record.attestation.observed === true;
+
+/** The storage lookup's order and per-account limit, for the records of both sources together. */
+function rankByHash(rows: AiProvenanceHashRow[], ownerGhii?: string): AiProvenanceHashRow[] {
+  // An account in both sources has two first times, one of each: the earlier one counts.
+  const first = new Map<string, string>();
+  for (const r of rows) if (!first.has(r.ownerGhii) || r.accountFirstAt < first.get(r.ownerGhii)!) first.set(r.ownerGhii, r.accountFirstAt);
+  const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  const sorted = [...rows].sort((a, b) =>
+    Number(observedHere(b)) - Number(observedHere(a))
+    || Number(b.ownerGhii === ownerGhii) - Number(a.ownerGhii === ownerGhii)
+    || text(first.get(a.ownerGhii)!, first.get(b.ownerGhii)!) || text(a.ownerGhii, b.ownerGhii)
+    || text(b.createdAt, a.createdAt) || text(b.id, a.id));
+  const shown = new Map<string, number>();
+  return sorted.filter(r => {
+    if (r.ownerGhii === ownerGhii) return true;
+    const group = `${observedHere(r)} ${r.ownerGhii}`;
+    shown.set(group, (shown.get(group) ?? 0) + 1);
+    return shown.get(group)! <= HASH_RECORDS_PER_ACCOUNT;
+  });
 }
 
 /**

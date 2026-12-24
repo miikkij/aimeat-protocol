@@ -26,9 +26,14 @@
  *   - PUBLICLY_LINKED_CONTAINERS — the containers the derived-visibility rule must cover
  *   - AiProvenanceRecordRow — one stored provenance record
  *   - AiProvenanceHashQuery — the filter for the public hash lookup
+ *   - AiProvenanceHashRow — what that lookup answers
+ *   - HASH_RECORDS_PER_ACCOUNT · HASH_LINKS_PER_ACCOUNT — how much of one account the lookup reads
  * @usage
  *   import type { AiProvenanceRecordRow } from '../storage/interface.js';
  * @version-history
+ *   v1.8.0 — 2026-12-23 — AiProvenanceHashRow: the hash lookup answers when each account's first record
+ *     was stored (security review portion 51, change-prover).
+ *   v1.7.0 — 2026-12-23 — The two per-account limits of the hash lookup (security review portion 51, F-e2e0461187).
  *   v1.6.0 — 2026-11-26 — The list filters `facts` and `noTotal`: the unlabelled list reads its rows
  *     in one statement, and a paged read that ignores the count does not run it.
  *   v1.5.0 — 2026-10-28 — The list filter `publicOnly`: public content, reviewed or not (the
@@ -208,6 +213,23 @@ export interface AiProvenanceListQuery extends AiProvenanceFacetQuery {
 
 /** The four facts of a record that decide whether its public content owes a label (a facet's, without the day). */
 export type AiProvenanceFacts = Pick<AiProvenanceFacet, 'humanInvolvement' | 'level' | 'mediaKind' | 'reason'>;
+
+/**
+ * How many records of one account the hash lookup shows for one hash, not counting the caller's own: a
+ * declaration names a hash without the bytes, so one account may state many records about the same one
+ * (security review portion 51, F-e2e0461187). The newest are shown, since a correction is a new record.
+ */
+export const HASH_RECORDS_PER_ACCOUNT = 3;
+
+/** The same limit for the share candidates of one hash, which are asked before anyone is shown them. */
+export const HASH_LINKS_PER_ACCOUNT = 50;
+
+/**
+ * A record as the hash lookup answers it, with when the FIRST record of its account about this hash was
+ * stored, counted over every record the lookup chose from. An account shows only its newest few, so a
+ * caller that puts these in one order with other records cannot work it out from the rows.
+ */
+export interface AiProvenanceHashRow extends AiProvenanceRecordRow { accountFirstAt: string }
 
 /** Filter for the hash lookup. `ownerGhii` widens a public-only read to include the caller's own. */
 export interface AiProvenanceHashQuery {

@@ -23,6 +23,9 @@
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-8).
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: an archive marked while every slot is in use answers
  *     503 BUSY instead of being unpacked (archive.ts archiveSlot).
+ *   v1.2.0 — 2026-12-23 — The file is read through the caller's classification reader and the marked
+ *     copy carries its label (security review portion 51, F-15a2b6b136); an account marks one archive
+ *     at a time (F-8b38b96e82).
  *   v1.2.0 — 2026-12-23 — The marked file carries a provenance record on the node too, and is stored as
  *     an upload by the caller is: the publish gate and the page keys' own rule are asked, and a file
  *     shared with a group keeps its group (security review portion 38).
@@ -43,6 +46,10 @@ import { recordUrlFor } from '../ai/provenance-marks.js';
 import { publiclyResolvableWithShares } from '../share/provenance.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
+import { readStoredFileShownTo } from '../datapackage/source-labels.js';
+import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
+import { fileTarget } from '../classification/labels.js';
+import type { ContentReader } from '../classification/reader.js';
 
 export const EMBED_LIMITS = { maxRecords: 500 } as const;
 
@@ -74,9 +81,10 @@ function markedKey(key: string): string {
 
 export async function embedProvenance(
   deps: { storage: Storage; config: AimeatConfig },
-  /** `principal`: whose storage the file is in (the caller: a person, an app as its owner, an agent). */
+  /** `principal`: whose storage the file is in (the caller: a person, an app as its owner, an agent).
+   *  `reader`: the caller's classification reader (readerFor). */
   args: {
-    principal: string; storageKey: string; provenanceIds: string[]; outputKey?: string; composite?: boolean;
+    principal: string; reader: ContentReader; storageKey: string; provenanceIds: string[]; outputKey?: string; composite?: boolean;
     /** Who asks, and the app it is: what the copy may be stored as is asked of them. */
     caller?: CallerContext; app?: string;
   },
@@ -94,7 +102,9 @@ export async function embedProvenance(
   if (ids.length === 0) throw new EmbedError('INVALID_BODY', 400, 'provenance_ids: name at least one provenance record the content was made from.');
   if (ids.length > EMBED_LIMITS.maxRecords) throw new EmbedError('INVALID_BODY', 400, `provenance_ids: at most ${EMBED_LIMITS.maxRecords}.`);
 
-  const file = await storage.getStorageFile(args.principal, args.storageKey);
+  // Through the caller's classification reader, as every read that serves a stored file's bytes: a file
+  // its label hides from this caller is absent (security review portion 51, F-15a2b6b136).
+  const file = await readStoredFileShownTo(deps, args.reader, args.principal, args.storageKey);
   if (!file) throw new EmbedError('NOT_FOUND', 404, `No such file in your storage: ${args.storageKey}.`);
   const format = formatOf(file.data);
   if (!format) throw new EmbedError('UNSUPPORTED_FORMAT', 415, 'Only a PNG, a JPEG, a PDF or a CBZ (ZIP of pages) can contain the provenance.');
@@ -131,15 +141,20 @@ export async function embedProvenance(
     if (format === 'png') data = markPng(file.data, xmp, facts.description);
     else if (format === 'jpeg') data = markJpeg(file.data, xmp);
     else if (format === 'pdf') data = markPdf(file.data, { xmp, subject: facts.description, keywords: 'AI-generated, AI provenance', digitalSourceType, recordUrls: facts.records.map(r => r.url) });
-    else ({ data, pages } = await markArchive(file.data, xmp, facts.description));
+    else ({ data, pages } = await markArchive(file.data, xmp, facts.description, account));
   } catch (err) {
-    if (err instanceof ArchiveBusyError) {
-      throw new EmbedError('BUSY', 503, 'The node is marking other archives right now. Try again in a minute.');
-    }
+    if (err instanceof ArchiveBusyError) throw new EmbedError('BUSY', 503, err.message);
     throw new EmbedError('UNREADABLE_FILE', 422, `The ${format.toUpperCase()} could not be read to mark it: ${(err as Error).message}.`);
   }
 
   const key = args.outputKey || markedKey(args.storageKey);
+  // The marked copy is the same content, so it carries the file's label, set before the bytes land.
+  try {
+    await carryFileLabelToCopy(deps, { ownerGaii: args.principal, key: args.storageKey, workspaceRef: file.workspaceRef }, fileTarget(args.principal, key, file.workspaceRef));
+  } catch (err) {
+    if (!(err instanceof CopyLabelError)) throw err;
+    throw new EmbedError(err.code, 403, err.message);
+  }
   // The marked file states on the node what it states inside: the source file's own record when it has
   // one, else the strongest of the records it was made from, and every record's id beside it.
   const held: AiProvenanceRecordRow[] = [];
