@@ -8,10 +8,13 @@
  *   so the owner-scope read would see only the holder's own. Its writes go through the workspace's
  *   draft and publish functions as the step's doer, so the workspace's write rule, agent policy,
  *   schema lock, versions and change events apply as they do to any member's write. A key names a
- *   record without its copy suffix; a read takes the published copy and, when there is none, the draft.
+ *   record without its copy suffix; a read takes the published copy, then a record written before
+ *   versions, then the draft.
  * @structure resolveTeamKey · buildTeamEvalCtx · writeTeamStepValue · TeamWriter
  * @usage import { buildTeamEvalCtx, writeTeamStepValue } from './team-data.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-24 -- A record from before versions no longer hides the published copy, and
+ *     resolveTeamKey reads by exact keys, so many records with the same beginning do not hide it either.
  *   v1.1.0 -- 2026-12-05 -- An agent that did a step writes with the caller agentSessionCaller builds, the one an MCP session of that agent gets.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
@@ -35,13 +38,16 @@ const COPIES = ['.latest', '.draft'] as const;
 const fresher = (a: MemoryRecord | null, b: MemoryRecord): MemoryRecord => (!a || (b.updatedAt ?? '') > (a.updatedAt ?? '') ? b : a);
 
 /**
- * The stored record a workspace key names: the key as given when a record has exactly that key (a
- * key that already names a copy), else its published copy, else its draft. Across every member's
- * keyspace, the freshest copy of the one chosen.
+ * The stored record a workspace key names. A key that names a copy (`.latest`, `.draft`) reads that
+ * copy. Any other key reads the published copy, else the record under the key itself (written before
+ * versions, or a part that has none, such as the manifest), else the draft. Across every member's
+ * keyspace, the freshest copy of the one chosen. The rows are read by their exact keys: a window over
+ * the prefix also holds every record whose name begins the same way, and can end before `.latest`.
  */
 export async function resolveTeamKey(storage: Storage, key: string): Promise<MemoryRecord | null> {
-  const { items } = await storage.listAllMemory({ prefix: key, limit: 60, excludeVersionRows: true });
-  for (const want of [key, ...COPIES.map(c => key + c)]) {
+  const wanted = COPIES.some(c => key.endsWith(c)) ? [key] : [`${key}.latest`, key, `${key}.draft`];
+  const items = (await storage.getMemoryByKeysAnyOwner(wanted)).filter(r => !r.archived);
+  for (const want of wanted) {
     const hit = items.filter(r => r.key === want).reduce<MemoryRecord | null>(fresher, null);
     if (hit) return hit;
   }
@@ -81,13 +87,14 @@ export function buildTeamEvalCtx(storage: Storage, config: AimeatConfig, holderG
       const prefix = star >= 0 ? glob.slice(0, star) : glob;
       const re = globToRegExp(glob);
       const { items } = await storage.listAllMemory({ prefix, limit: 1000, excludeVersionRows: true });
-      // One record per name: its published copy before its draft, the freshest holder's copy of that.
+      // One record per name, in resolveTeamKey's order: the published copy, the record from before
+      // versions, the draft; the freshest holder's copy of the one chosen.
+      const rank = (x: MemoryRecord): number => (x.key.endsWith('.latest') ? 2 : x.key.endsWith('.draft') ? 0 : 1);
       const chosen = new Map<string, MemoryRecord>();
       for (const r of items) {
         const name = bare(r.key);
         if (!re.test(name)) continue;
         const cur = chosen.get(name);
-        const rank = (x: MemoryRecord): number => (x.key.endsWith('.draft') ? 0 : 1);
         if (!cur || rank(r) > rank(cur) || (rank(r) === rank(cur) && (r.updatedAt ?? '') > (cur.updatedAt ?? ''))) chosen.set(name, r);
       }
       const byOwner = new Map<string, MemoryRecord[]>();

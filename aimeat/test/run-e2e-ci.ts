@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-24 -- Add e2e-workspace-published-over-bare.ts: a publish wins over a record from before versions, in every reader and in a workflow's question.
  *   2026-12-23 -- Add e2e-admin-acts-recorded.ts: an operator's acts on the admin routes are in the trail, on REST, MCP and the CLI (security review portion 45).
  *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
  *   2026-12-23 -- Every vitest-*.ts in test/ is vitest's setup and no suite: two new ones were on no list.
@@ -2376,6 +2377,8 @@ const ALL_SUITES = [
     'test/e2e-no-silent-drops.ts',
     // A batch read of an id two spaces hold names both spaces in `ambiguous` (tool-ops readWorkspaceOp).
     'test/e2e-workspace-read-ambiguous.ts',
+    // A published record is what every reader answers over one written before versions.
+    'test/e2e-workspace-published-over-bare.ts',
     // aimeat_workspace_read at production size answers inside one tool answer: the index in pages,
     // a batch-open up to the budget with the rest in `not_opened` (services/workspace/read-page.ts).
     'test/e2e-workspace-read-bounded.ts',

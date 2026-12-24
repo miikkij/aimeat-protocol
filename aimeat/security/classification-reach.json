@@ -4422,9 +4422,10 @@
     },
     "src/services/workflow/team-data.ts": {
       "reads": {
-        "listAllMemory": 3
+        "getMemoryByKeysAnyOwner": 1,
+        "listAllMemory": 2
       },
-      "why": "Written 2026-12-05, checked: a workspace workflow's check reads a workspace record from whichever member holds it, and every value that leaves (read, listGlob) passes presentMemory/presentMemories with the node's reader for that member. resolveTeamKey answers the raw record; its callers present it (routes/workflows.ts pending-inputs, engine-human.ts re-stamps provenance of the reviewed bytes, engine-ai-step.ts uses only the key and holder). The third read is the workspace manifest, to know the declared namespaces."
+      "why": "Written 2026-12-05, checked again 2026-12-24 (resolveTeamKey reads by exact keys, same callers): a workspace workflow's check reads a workspace record from whichever member holds it, and every value that leaves (read, listGlob) passes presentMemory/presentMemories with the node's reader for that member. resolveTeamKey answers the raw record; its callers present it (routes/workflows.ts pending-inputs, engine-human.ts re-stamps provenance of the reviewed bytes, engine-ai-step.ts uses only the key and holder). The third read is the workspace manifest, to know the declared namespaces."
     },
     "src/services/workflow/team-registry.ts": {
       "reads": {

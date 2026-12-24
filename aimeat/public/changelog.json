@@ -121,6 +121,32 @@
       }
     },
     {
+      "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-your-ai-reads-the-published-version-of-a-document",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Your AI reads the published version of a document",
+        "fi": "Tekoälysi lukee asiakirjan julkaistun version"
+      },
+      "body": {
+        "en": "Some older workspace documents were first saved before documents had versions. When you published a new version of one, your AI and the workspace's workflows could still read the old text, although the browser showed the new one. They now read the published version.",
+        "fi": "Osa vanhoista työtilan asiakirjoista on tallennettu ennen kuin asiakirjoilla oli versioita. Kun julkaisit sellaisesta uuden version, tekoälysi ja työtilan työnkulut saattoivat silti lukea vanhan tekstin, vaikka selain näytti uuden. Nyt ne lukevat julkaistun version."
+      },
+      "summary": {
+        "en": "When you publish an older workspace document again, your AI now sees the new text.",
+        "fi": "Kun julkaiset vanhan työtilan asiakirjan uudelleen, tekoälysi näkee uuden tekstin."
+      },
+      "impact": {
+        "en": "You do not have to do anything. Documents you have already published are read correctly too.",
+        "fi": "Sinun ei tarvitse tehdä mitään. Myös jo julkaisemasi asiakirjat luetaan oikein."
+      }
+    },
+    {
       "date": "2026-12-23",
       "kind": "feature",
       "id": "2026-12-23-turn-off-visit-measuring-per-app",

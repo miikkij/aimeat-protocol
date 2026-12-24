@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description What a workspace workflow's checks read (services/workflow/team-data.ts): a record of
  *   the workspace, whichever member holds it, by its name without the copy suffix; the published copy
- *   before the draft; one record per name in a glob; and nothing outside the workspace.
+ *   before a record from before versions, and that before the draft; one record per name in a glob;
+ *   and nothing outside the workspace.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-team-data.test.ts
  * @version-history
+ *   2026-12-24 — A record from before versions does not hide the published copy; a key that names a copy reads that copy.
  *   2026-12-05 — Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -42,6 +44,37 @@ describe('a workspace workflow reads the workspace, whichever member holds a rec
     expect((await resolveTeamKey(storage, `${root}laskut.l-2`))?.value).toEqual({ v: 'draft' });
     await put('carol', `${root}laskut.l-2.latest`, { v: 'published' }, '2026-12-05T11:00:00.000Z');
     expect((await resolveTeamKey(storage, `${root}laskut.l-2`))?.value).toEqual({ v: 'published' });
+  });
+
+  it('takes the published copy before a newer record from before versions', async () => {
+    await put('bob', `${root}laskut.l-3`, { v: 'old' }, '2026-12-05T12:00:00.000Z');
+    await put('bob', `${root}laskut.l-3.latest`, { v: 'published' }, '2026-12-05T11:00:00.000Z');
+    expect((await resolveTeamKey(storage, `${root}laskut.l-3`))?.value).toEqual({ v: 'published' });
+    const ctx = buildTeamEvalCtx(storage, config, `alice@${NODE}`, run, scope);
+    expect((await ctx.read(`${root}laskut.l-3`))?.value).toEqual({ v: 'published' });
+    expect(await ctx.listGlob(`${root}laskut.*`)).toEqual([{ key: `${root}laskut.l-3`, value: { v: 'published' } }]);
+  });
+
+  it('takes a record from before versions when nothing is published, before a newer draft', async () => {
+    await put('bob', `${root}laskut.l-4`, { v: 'old' }, '2026-12-05T11:00:00.000Z');
+    await put('bob', `${root}laskut.l-4.draft`, { v: 'draft' }, '2026-12-05T12:00:00.000Z');
+    expect((await resolveTeamKey(storage, `${root}laskut.l-4`))?.value).toEqual({ v: 'old' });
+    const ctx = buildTeamEvalCtx(storage, config, `alice@${NODE}`, run, scope);
+    expect(await ctx.listGlob(`${root}laskut.*`)).toEqual([{ key: `${root}laskut.l-4`, value: { v: 'old' } }]);
+  });
+
+  it('takes the copy a key names, when the key names one', async () => {
+    await put('bob', `${root}laskut.l-5.latest`, { v: 'published' });
+    await put('bob', `${root}laskut.l-5.draft`, { v: 'draft' });
+    expect((await resolveTeamKey(storage, `${root}laskut.l-5.draft`))?.value).toEqual({ v: 'draft' });
+    expect((await resolveTeamKey(storage, `${root}laskut.l-5.latest`))?.value).toEqual({ v: 'published' });
+  });
+
+  it('finds the published copy among many records whose names begin the same way', async () => {
+    await put('bob', `${root}laskut.lasku`, { v: 'old' });
+    await put('bob', `${root}laskut.lasku.latest`, { v: 'published' });
+    for (let i = 0; i < 70; i++) await put('bob', `${root}laskut.lasku-${i}.latest`, { n: i });
+    expect((await resolveTeamKey(storage, `${root}laskut.lasku`))?.value).toEqual({ v: 'published' });
   });
 
   it('does not take a record whose name only begins the same way', async () => {
