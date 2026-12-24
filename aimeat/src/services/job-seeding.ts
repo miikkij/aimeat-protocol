@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-24 — Seed core:reuse-daily (daily, 06:35).
  *   2026-12-23 — The two jobs that send mail are seeded on every node, because the operator may set the mail
  *     server while the node runs; each does nothing while mail is off (security review portion 50, C3).
  *   2026-12-22 — Seed core:capability-log-prune (nightly, 03:28): the capability call log past its retention.
@@ -146,6 +147,9 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     // Data packages whose producer missed three promised runs; each owner is told once per stale spell
     // (datapackage/freshness-sweep.ts). Hourly at :47; a node with no scheduled package reads one scan.
     { id: 'core:datapackage-freshness', name: 'Data Package Freshness', coreHandler: 'datapackage-freshness', cron: '47 * * * *' },
+    // Shared material (reuse/watches.ts): folders of computers away for a month go, and saved searches
+    // ask the open data catalogues once a day. 06:35; a node with neither reads two scans and stops.
+    { id: 'core:reuse-daily', name: 'Shared Material: Daily Round', coreHandler: 'reuse-daily', cron: '35 6 * * *' },
     // Unpaid invoices past their due date get their payment reminder proposal (payment-reminders/job.ts).
     // Daily at 07:40, before working hours; a node with no overdue invoice reads one query and stops.
     { id: 'core:payment-reminders', name: 'Payment Reminders', coreHandler: 'payment-reminders', cron: '40 7 * * *' },

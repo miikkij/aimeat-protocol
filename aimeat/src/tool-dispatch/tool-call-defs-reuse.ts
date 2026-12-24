@@ -7,6 +7,7 @@
  * @structure reuseCliTools
  * @usage imported by tool-dispatch/index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Saved searches and the folders of the person's own computer.
  *   v1.2.0 — 2026-12-24 — The actions `look` and `untake`.
  *   v1.1.0 — 2026-12-24 — The action `import`.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -17,7 +18,7 @@ import { requiredString } from './tool-call-helpers.js';
 
 export const reuseCliTools: ConnectCliToolDefinition[] = [
     {
-        // → GET /v1/reuse/find, /material, /uses, /users and /rule; POST /v1/reuse/uses, /imports, /wants, /share and /rule/ask; DELETE /v1/reuse/uses/{receipt}
+        // → GET /v1/reuse/find, /material, /uses, /users and /rule; POST /v1/reuse/uses, /imports, /wants, /share, /watches and /rule/ask; DELETE /v1/reuse/uses/{receipt} and /watches/{id}; GET /v1/home-folders and /v1/home-folders/{id}/files; PATCH, DELETE /v1/home-folders/{id}
         name: 'aimeat_reuse',
         handler: ({ client }, input) => {
             const action = requiredString(input, 'action');
@@ -38,6 +39,19 @@ export const reuseCliTools: ConnectCliToolDefinition[] = [
                 case 'uses': return client.get(`/v1/reuse/uses${query()}`);
                 case 'users': return client.get(`/v1/reuse/users${query()}`);
                 case 'want': return client.post('/v1/reuse/wants', body);
+                case 'watch': return client.post('/v1/reuse/watches', body);
+                case 'watches': return client.get('/v1/reuse/watches');
+                case 'unwatch': return client.delete(`/v1/reuse/watches/${encodeURIComponent(String(body.watch))}`);
+                case 'folders': {
+                    const { folder, ...ask } = body;
+                    const q = new URLSearchParams(Object.fromEntries(Object.entries(ask).map(([k, v]) => [k, String(v)])));
+                    return client.get(folder ? `/v1/home-folders/${encodeURIComponent(String(folder))}/files${q.size ? `?${q.toString()}` : ''}` : '/v1/home-folders');
+                }
+                case 'folder': {
+                    const { folder, stop, ...change } = body;
+                    const at = `/v1/home-folders/${encodeURIComponent(String(folder))}`;
+                    return stop ? client.delete(at) : client.patch(at, change);
+                }
                 case 'share': return client.post('/v1/reuse/share', body);
                 default: return Object.keys(body).length ? client.post('/v1/reuse/rule/ask', { uses: [], ...body }) : client.get('/v1/reuse/rule');
             }

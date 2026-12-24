@@ -16,6 +16,7 @@
  *   wordsOfCall(tool, rights, words) · homeAccountInput(tool, input)
  * @usage const right = rightOf(body.tool); if (right === null) refuse;
  * @version-history
+ *   2026-12-24 — aimeat_reuse: a search is reading, and taking material writes.
  *   v1.0.0 — 2026-12-24 — Initial (a home account connected to the person's account on the internet).
  */
 import { intersectScopes } from '../../auth/effective-scopes.js';
@@ -64,8 +65,12 @@ const WORDS: Record<HomeAccountRight, readonly string[]> = {
   messages: ['messages:read', 'messages:send', 'messages:read-as-owner', 'messages:send-as-owner'],
 };
 
-/** The right a tool is under, or null when a home computer never calls it. */
-export function rightOf(tool: string): HomeAccountRight | null {
+const REUSE_READS: ReadonlySet<string> = new Set(['find', 'look', 'uses', 'watches']);
+
+/** The right a call is under, or null when a home computer never makes it. */
+export function rightOf(tool: string, input?: Record<string, unknown>): HomeAccountRight | null {
+  // One tool with many actions: a search changes nothing, a receipt or a saved search is written.
+  if (tool === 'aimeat_reuse') return REUSE_READS.has(String(input?.action)) ? 'read' : 'write';
   return (Object.keys(TOOLS) as HomeAccountRight[]).find(right => TOOLS[right].includes(tool)) ?? null;
 }
 

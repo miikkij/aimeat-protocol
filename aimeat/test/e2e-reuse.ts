@@ -338,6 +338,13 @@ await test('R8 each endpoint refuses an agent without its word, and the permissi
     expectRefusal(asked, 403);
     const cleared = await json('/v1/reuse/rule', { method: 'DELETE', ...as(words.token) });
     expectRefusal(cleared, 403);
+    const watches = await json('/v1/reuse/watches', { method: 'GET', ...as(files.token) });
+    expectRefusal(watches, 403);
+    const watched = await json('/v1/reuse/watches', { method: 'POST', ...as(files.token, { q: `refused${stamp}` }) });
+    expectRefusal(watched, 403);
+    const unwatched = await json('/v1/reuse/watches/w-x', { method: 'DELETE', ...as(files.token) });
+    expectRefusal(unwatched, 403);
+    assert(!(await call('/v1/reuse/watches', { token: carol.token })).text.includes(`refused${stamp}`), 'a refusal left a saved search');
     const rule = await call('/v1/reuse/rule', { token: carol.token });
     assert(rule.body.data.rule.max.amount === EUR && rule.body.data.asked === null, `the permission is as it was: ${show(rule)}`);
     assert((await call('/v1/reuse/uses', { token: carol.token })).body.data.total === 0, 'a refusal left a receipt');

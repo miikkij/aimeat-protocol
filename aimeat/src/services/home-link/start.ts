@@ -7,10 +7,12 @@
  * @structure startHomeLinks(deps) · stopHomeLinks(nodeId) · homeHubOf(nodeId)
  * @usage await startHomeLinks({ config, storage, peers });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The watch over the folders shared from this computer.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import { runAsNode } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { startFolderWatch, stopFolderWatch } from '../folder-share/home.js';
 import { forgetLinkedAccount } from './home-account.js';
 import { HomeHub, type HubDeps } from './hub.js';
 import { leaveIfJoined, resumeHomeLink, stopHomeLink } from './join.js';
@@ -44,6 +46,7 @@ export async function startHomeLinks(deps: HubDeps): Promise<void> {
   });
   await settleHomePeers(deps).catch(err => logger.error('home-link: the home computers were not looked through at start; the next start tries again', { error: String(err) }));
   hub.start();
+  startFolderWatch(deps).catch(err => logger.error('home-link: the shared folders of this computer are not watched', { error: String(err) }));
   setTimeout(() => {
     runAsNode(nodeId, () => { resumeHomeLink(deps).catch(err => logger.error('home-link: the link to the joined AIMEAT was not opened at start', { error: String(err) })); });
   }, RESUME_AFTER_MS).unref();
@@ -53,4 +56,5 @@ export function stopHomeLinks(nodeId: string): void {
   hubs.get(nodeId)?.stop();
   hubs.delete(nodeId);
   stopHomeLink(nodeId);
+  stopFolderWatch(nodeId);
 }

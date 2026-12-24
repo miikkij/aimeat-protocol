@@ -47,6 +47,7 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-24 — The address of a shared folder's file, which has its own signed ticket.
  *   2026-12-24 — The page that connects a home account, and the home computer's signed question about it.
  *   2026-12-24 — The page that allows a home computer to join is open. Its socket is a WebSocket upgrade,
  *     which does not pass this gate and has its own signed credential (services/home-link/upgrade.ts).
@@ -178,6 +179,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: 'GET', path: /^\/v1\/home-computers\/approve$/, why: 'the page that allows a home computer to join; the approval itself needs a session' },
   { method: 'GET', path: /^\/v1\/home-computers\/account$/, why: 'the page that lets a home account use the person\'s account; the approval itself needs a session' },
   { method: 'POST', path: /^\/v1\/federation\/home-account$/, why: 'only a home computer that joined asks it, signed with its node key' },
+  { method: 'GET', path: /^\/v1\/federation\/shared-folders(\/[^/]+\/files(\/[^/]+)?)?$/, why: 'only the AIMEAT this home computer joined asks it, signed with its node key' },
   { method: 'GET', path: /^\/v1\/site\/header-nav$/, why: 'the operator\'s navigation' },
   { method: 'GET', path: /^\/v1\/portal\/(cookie-consent\.js|platforms|prompts|prompts\/[^/]+|prompt\/[^/]+)$/, why: 'the node\'s connect prompts and consent script' },
   { method: 'GET', path: /^\/(favicon\.(ico|svg)|sw\.js|app-frame(-core)?\.js|robots\.txt)$/, why: 'static files' },
@@ -209,6 +211,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: null, path: /^\/v1\/oauth-rounds\/[^/]+(\/approve)?$/, why: 'a sign-in round an agent started' },
   // ── Routes that carry their own credential ──
   { method: 'GET', path: /^\/v1\/download\/[^/]+$/, why: 'presigned download token' },
+  { method: 'GET', path: /^\/v1\/reuse\/files\/[^/]+(\/[^/]+)?$/, why: 'an address of a shared file, for the account that took it (services/folder-share/transfer.ts)' },
   { method: 'PUT', path: /^\/v1\/upload\/[^/]+$/, why: 'presigned upload token' },
   // A data export's link names one file of one ready export for an hour (services/owner-export/ops.ts
   // resolveDownload), and the browser that opens it sends no session header.

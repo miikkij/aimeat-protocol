@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:2337466a9e5157cdcae6cc82"
+      "digest": "sha256:dafa945cd3013a5af6a69c85"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-24",
@@ -67,7 +67,7 @@
         "aimeat/src/config/posture.ts",
         "aimeat/src/auth/node-keys.ts"
       ],
-      "digest": "sha256:e736d1c775505c487117c4af"
+      "digest": "sha256:4106f81973ab8648a721b43b"
     },
     "04-identity-access.md": {
       "reviewedOn": "2026-12-24",
@@ -220,7 +220,7 @@
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
         "aimeat/src/server-bootstrap/bus-relay-start.ts"
       ],
-      "digest": "sha256:ac179ab555f8f5de670943a7"
+      "digest": "sha256:0243ce7e27ba9e6ee440e7cc"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-24",
@@ -292,7 +292,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:4daaa2b916c14569fa6aabb9"
+      "digest": "sha256:e6da0fc69486daaa180b9b93"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-24",
@@ -442,7 +442,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "90c917f059782070",
+      "aimeat/src/services/job-seeding.ts": "763d2f4409f27ca5",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
       "aimeat/src/services/agent/identities.ts": "702614730fc0548a",
       "aimeat/src/services/federation/network/agreement-hub.ts": "786231816ee8fa04",
@@ -455,7 +455,7 @@
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "4376b600f7f09f67",
-      "aimeat/src/auth/node-keys.ts": "c847e43c096c9d28"
+      "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa"
     },
     "04-identity-access.md": {
       "aimeat/src/routes/federation-peer/network.ts": "1c96a6005ce26c72",
@@ -597,7 +597,7 @@
     },
     "11-backup-recovery.md": {
       "docs/operations/backup-and-restore.md": "74746663af9fae14",
-      "aimeat/src/auth/node-keys.ts": "c847e43c096c9d28",
+      "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "7343bad9bc41c61b",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "066e9039fff5b4c2",
@@ -653,7 +653,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "90c917f059782070"
+      "aimeat/src/services/job-seeding.ts": "763d2f4409f27ca5"
     },
     "17-exit-plan.md": {
       "docs/data-ownership.md": "49ad9d5d627ff11b",
@@ -699,7 +699,7 @@
       "aimeat/src/services/config/apply.ts": "aceb29044680efa7",
       "aimeat/src/services/operator/access-audit.ts": "294e11cb81c2b251",
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
-      "docs/operations/federation.md": "b1f953334636a4de",
+      "docs/operations/federation.md": "5952473a46026164",
       "docs/coding-guidelines/environment-configs.md": "ec9e482ed4765e61",
       "aimeat/security/process-local-baseline.json": "ef92502cd45cc47d",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",

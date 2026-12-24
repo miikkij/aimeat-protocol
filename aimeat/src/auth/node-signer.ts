@@ -54,6 +54,7 @@
  *   const token = await signFor('download', new SignJWT(claims).setSubject(sub).setExpirationTime('1h'), privateKey);
  *   const { payload } = await verifyFor('download', token, { privateKey, publicKey }, {});
  * @version-history
+ *   2026-12-24 — The key pair for the address of a shared folder's file.
  *   2026-12-16 — nodeMac(): a keyed digest only this node computes, for a token claim that must name a
  *     secret without revealing it: an app grant names the access code it was minted under (security
  *     review portion 23, F-a87dd6fd14).
@@ -76,6 +77,8 @@ export const TOKEN_PURPOSES = [
   // A mandate presentation (services/mandate/presentation.ts): the named agent attached its mandate
   // to one call, for one audience. It proves that to the check address and grants nothing.
   'mandate',
+  // The address of a file in a folder shared from a home computer (services/folder-share/transfer.ts).
+  'shared-file',
 ] as const;
 
 export type TokenPurpose = typeof TOKEN_PURPOSES[number];

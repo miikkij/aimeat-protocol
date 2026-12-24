@@ -17,6 +17,7 @@
  * @version-history
  *   2026-12-24 — An empty variable that the start drops no longer counts as set, so a limit it names follows
  *     rate_limits.global (security review, item 50.2; Jouni, 2026-12-24).
+ *   2026-12-24 — homeComputersFolders (AIMEAT_HOME_COMPUTERS_FOLDERS, default on), homeComputersTransferDailyMb (AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB, default 2048) and sharedFoldersDir (AIMEAT_SHARED_FOLDERS_DIR, set by the Desktop app).
  *   2026-12-24 — homeComputersAccountAccess (AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS, default on).
  *   2026-12-24 — homeComputersEnabled (AIMEAT_HOME_COMPUTERS_ENABLED, default on) and homeComputersMaxPerAccount (AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT, default 0, no limit).
  *   2026-12-24 — ftnProviderLevels (AIMEAT_FTN_PROVIDER_LEVELS, empty) and ftnTestProvider (AIMEAT_FTN_TEST_PROVIDER, off).
@@ -536,6 +537,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     testMoneyHandler: process.env.AIMEAT_TEST_MONEY_HANDLER === 'true',
     homeComputersEnabled: process.env.AIMEAT_HOME_COMPUTERS_ENABLED !== 'false',
     homeComputersAccountAccess: process.env.AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS !== 'false',
+    homeComputersFolders: process.env.AIMEAT_HOME_COMPUTERS_FOLDERS !== 'false',
+    homeComputersTransferDailyMb: Math.max(0, parseInt(process.env.AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB ?? '2048', 10) || 0),
+    sharedFoldersDir: process.env.AIMEAT_SHARED_FOLDERS_DIR?.trim() ?? '',
     homeComputersMaxPerAccount: Math.max(0, parseInt(process.env.AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT ?? '0', 10) || 0),
     personalNodesEnabled: process.env.AIMEAT_PERSONAL_NODES_ENABLED !== 'false',
     personalNodeMaxSlots: parseInt(process.env.AIMEAT_PERSONAL_NODE_MAX_SLOTS ?? '100', 10),

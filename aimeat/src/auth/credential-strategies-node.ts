@@ -28,10 +28,11 @@
  *   A HOME ATTESTATION. A visitor hands this node what their home node signed for it after they signed
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
- *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct · memberActReceipt · homeAccount ·
+ *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct · memberActReceipt · homeAccount · sharedFolders ·
  *   publicationHolder · PublicationNotice · publicationNotice ·
  *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-24 — 'shared-folders': the two ends of a home computer's link about its shared folders.
  *   2026-12-24 — 'home-account': a home computer's question about the permission of one of its accounts.
  *   2026-12-23 — 'federation-peer' takes `graceRequired`: a stopped peer's step of work passes only inside
  *     its grace (security review portion 46).
@@ -80,6 +81,7 @@ import type { HubMember, HubNetwork } from '../services/federation/network/store
 import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
 import { memberActRefusal, receiptQueryRefusal, type CheckedAct, type ReceiptQuery } from '../services/federation/member-act/act.js';
 import { accountAskRefusal, type CheckedAccountAsk } from '../services/home-link/account-access.js';
+import { folderRequestRefusal } from '../services/folder-share/wire.js';
 import type { AccountAsk } from '../services/home-link/account-contract.js';
 import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
 import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
@@ -299,6 +301,14 @@ export const homeAccount = ({ config, peers }: { config: AimeatConfig; peers: Ma
     const checked = await accountAskRefusal({ config, peers }, req.headers, req.body as AccountAsk);
     if (!checked.ok) return send(res, config, checked);
     return checked.asked;
+};
+
+/** A signed question about the shared folders of a home computer, or its word that they changed (folder-share/wire.ts, the one verifier). Never cached. */
+export const sharedFolders = ({ config, storage, peers, from }: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> | undefined; from: 'joined' | 'home' }) => async (req: Request, res: Response): Promise<Verdict<PeerInfo>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await folderRequestRefusal({ config, storage, peers }, req.headers, req.originalUrl, from);
+    if (!checked.ok) return send(res, config, checked);
+    return checked.peer;
 };
 
 /** An active peer's signed list of the organisms one of this node's people is a member of there. */

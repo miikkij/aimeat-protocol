@@ -1,0 +1,128 @@
+/**
+ * @file src/services/reuse/import-folder.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Bring one file of a folder on somebody's own computer into a workspace
+ *   (services/folder-share/): a table as a data package, as every other table, and any other file as a
+ *   stored file the workspace reads. Its document has the same source, licence and credit lines.
+ *
+ *   ONE FILE AT A TIME. A whole folder stays where it is and is downloaded with action take: a project
+ *   names what it uses, and this server does not fill with folders nobody opens.
+ *
+ *   THE PROJECT'S READERS ARE THE SHARER'S CHOICE. A folder shared with one organism goes into a
+ *   workspace of that organism only; one shared with every account here goes into any.
+ * @structure importFromFolder(deps, caller, id, input, space, opts)
+ * @usage return importFromFolder(deps, caller, id, input, space.data, opts);
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
+ */
+import { pubEmbedUrl } from '../doc-images.js';
+import type { CallerContext } from '../caller-context.js';
+import { kindOfBytes } from '../dataproduct/source-url.js';
+import { fileIdOf, type FileEntry } from '../folder-share/contract.js';
+import { folderFilesOf } from '../folder-share/lists.js';
+import { isTable, mediaTypeOf } from '../folder-share/rules.js';
+import { readFile } from '../folder-share/transfer.js';
+import { writeStorageFile } from '../stored-files/write.js';
+import { tableFileLimits } from '../table-file/contract.js';
+import { cut, refuse, type ItemId, type ReuseDeps, type ReuseResult } from './contract.js';
+import { folderFileOf, folderPage, folderTerms, openFolder } from './folders.js';
+import { documentId, finish, packageName, passed, sourceLines, wordsFor, writeDocument, type Imported, type ImportedFile, type ImportInput, type ImportOptions } from './import-steps.js';
+import { copyTable } from './import-table.js';
+import { takeMaterial, termsRefusal } from './take.js';
+
+const MB = 1024 * 1024;
+const NAMES = 12;
+
+/** A name a storage key takes: letters of the file's own name where the key's rules allow them. */
+const keyName = (path: string): string => {
+    const name = path.split('/').pop()!.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+/, '');
+    return name.length > 80 ? name.slice(-80).replace(/^[-.]+/, '') : name || 'file';
+};
+
+export async function importFromFolder(
+    deps: ReuseDeps, caller: CallerContext, id: ItemId & { kind: 'folder' }, input: ImportInput, space: { name: string; namespace: string }, opts: ImportOptions,
+): Promise<ReuseResult<Imported>> {
+    const row = await openFolder(deps, caller, id);
+    if (!row) return refuse(404, 'NOT_FOUND', `There is no material "${cut(input.id, 200)}" that you can open. Search again: it may not be shared with you any more.`);
+    const { audience } = row.card;
+    if (id.owner !== caller.owner && audience.kind === 'organisms' && !audience.ids.includes(input.organism_id)) {
+        return refuse(409, 'NOT_OPEN_TO_PROJECT', 'The folder is shared with another organism, so its files do not go into this project. Take it into your own use with action take, or ask the maker to share it with this organism.');
+    }
+    const files = await folderFilesOf(deps, row);
+    const named = id.file ?? input.file;
+    const entry = named ? folderFileOf(row, files, named) : files.length === 1 ? files[0]! : null;
+    if (!entry) {
+        const some = files.slice(0, NAMES).map(f => f.p).join('; ');
+        return refuse(named ? 404 : 400, named ? 'NOT_FOUND' : 'FILE_REQUIRED', `${named ? `The folder shares no file "${cut(named, 200)}".` : 'Name the file to bring in with file.'} Its files: ${some}${files.length > NAMES ? `; and ${files.length - NAMES} more, which action look lists` : ''}.`);
+    }
+    const terms = folderTerms(row);
+    const no = termsRefusal(terms, input.uses ?? []);
+    if (no) return no;
+
+    const asTable = isTable(entry.p);
+    const max = asTable ? tableFileLimits(deps.config).maxBytes : deps.config.storageMaxFileSizeMb * MB;
+    if (entry.s > max) {
+        return refuse(413, 'FILE_TOO_LARGE', `The file is ${Math.ceil(entry.s / MB)} MB, and a project takes at most ${Math.floor(max / MB)} MB of one file. Take it with action take and download it to your own computer.`);
+    }
+    const got = await readFile(deps, row, entry, caller.owner);
+    if (!got.ok) return refuse(got.status, got.code, got.message);
+
+    const fileId = fileIdOf(row.card.id, entry.p);
+    const itemId = `folder:${id.owner}/${row.card.id}/${fileId}`;
+    const page = folderPage(deps, row);
+    const item = { id: itemId, title: cut(`${row.card.title}: ${entry.p}`, 300), description: row.card.description, maker: id.owner, address: page, terms };
+    const file: ImportedFile = { title: entry.p, path: entry.p, format: entry.p.split('.').pop() ?? '', url: `${page}&file=${fileId}`, licence: row.card.licence };
+    const take = { id: itemId, purpose: input.purpose!, uses: input.uses, name_visible: input.name_visible, ...(input.work ? { work: input.work } : {}) };
+    const at = { title: file.title, url: file.url };
+
+    if (asTable) {
+        const kind = kindOfBytes(got.data);
+        const copied = typeof kind === 'string'
+            ? await copyTable(deps, caller, opts, input, item, file, terms, item.title, { bytes: got.data, kind, at: new Date().toISOString() })
+            : refuse(422, 'NOT_ROWS', `The file is ${kind.not}, not a table.`);
+        if (copied.ok) {
+            const taken = await takeMaterial(deps, caller, take);
+            if (!taken.ok) return taken;
+            const done = await finish(deps, caller, input, space, item, terms, taken.data.receipt, copied.data.table, file, [file]);
+            return done.ok ? { ok: true, data: { ...done.data, file: at, ...(copied.data.publish_request ? { publish_request: copied.data.publish_request } : {}) } } : done;
+        }
+        // A JSON file of settings has a table's name and no rows. It is brought in as the file it is, unless a part of a table was asked.
+        if (copied.code !== 'NOT_ROWS' || input.filter || input.sheet || input.columns?.length) return copied;
+    }
+    return storeFile(deps, caller, input, space, { item, entry, file, fileId, bytes: got.data, take });
+}
+
+async function storeFile(
+    deps: ReuseDeps, caller: CallerContext, input: ImportInput, space: { name: string; namespace: string },
+    f: { item: { id: string; title: string; description: string; maker: string; address: string; terms: ReturnType<typeof folderTerms> }; entry: FileEntry; file: ImportedFile; fileId: string; bytes: Buffer; take: Parameters<typeof takeMaterial>[2] },
+): Promise<ReuseResult<Imported>> {
+    const media = mediaTypeOf(f.entry.p);
+    // The person's own storage, as the receipt is theirs: an agent brought it in, and nobody's AI made it.
+    const key = `materials/${input.ws}/${f.fileId}/${keyName(f.entry.p)}`;
+    const stored = await writeStorageFile(deps, caller.ownerGhii, {
+        key, data: f.bytes, mimeType: media, visibility: 'workspace', workspaceRef: `${input.organism_id}/${input.ws}`,
+    });
+    if (!stored.ok) return passed(stored);
+    const taken = await takeMaterial(deps, caller, f.take);
+    if (!taken.ok) return taken;
+    const { receipt } = taken.data;
+    const url = pubEmbedUrl(caller.ownerGhii, key);
+    const w = wordsFor(input);
+    const name = f.entry.p.split('/').pop()!.replace(/[[\]\\]/g, ' ');
+    const markdown = [
+        ...sourceLines(input, f.item, f.item.terms, receipt.credit, f.file),
+        `## ${w('file')}`, '', `${media.startsWith('image/') ? '!' : ''}[${name}](${url})`,
+    ].join('\n');
+    const at = await documentId(deps, input, space.namespace, packageName(f.item.title, f.item.id), m => m.id === f.item.id);
+    const document = await writeDocument(deps, caller, input, space, at, {
+        title: cut(f.item.title, 200), markdown,
+        material: { id: f.item.id, receipt: receipt.id, file: f.file.url, stored: `${caller.ownerGhii}/${key}`, version: receipt.material.version, licence: f.item.terms.licence, credit: receipt.credit },
+    });
+    return { ok: true, data: {
+        title: f.item.title, stored: { owner: caller.ownerGhii, key, url: `${deps.config.baseUrl.replace(/\/+$/, '')}${url}`, media_type: media, size: f.bytes.length },
+        resource: null, rows: null, columns: [], readers: `organism:${input.organism_id}`, file: { title: f.file.title, url: f.file.url },
+        document, credit: receipt.credit, terms: f.item.terms, receipt,
+        read: { tool: 'aimeat_storage_download', input: { key, owner: caller.ownerGhii } },
+    } };
+}

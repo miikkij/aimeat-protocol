@@ -10,6 +10,7 @@
  * @structure DiscoverTab() — scope, query, view and the loads → the ctx bag → renderDiscoverView
  * @usage registered in profile.js TABS as id 'discover'
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A link inside the page and Back open the part of Material the address names.
  *   v1.2.0 — 2026-12-24 — The scope Material: what others offer for use (discover/reuse.js). ?reuse= opens it.
  *   v1.1.0 — 2026-11-27 — What changed last and a kind's rows leave out the node's built-in tools in
  *     the own and shared scopes: "access list" and "admin config set" stood there dated 1.1.1970.
@@ -47,11 +48,12 @@ export default function DiscoverTab() {
   useEffect(() => {
     const arrive = (e) => {
       const p = new URLSearchParams(window.location.search);
-      if (e.detail?.tabId !== 'discover' || !p.has('reuse')) return;
+      if ((e.detail?.tabId || p.get('tab')) !== 'discover' || !p.has('reuse')) return;
       setQ(p.get('q') || ''); setMaterial(p.toString());
     };
-    window.addEventListener('aimeat-open-tab', arrive);
-    return () => window.removeEventListener('aimeat-open-tab', arrive);
+    const events = ['aimeat-open-tab', 'aimeat-navigated', 'popstate'];
+    for (const name of events) window.addEventListener(name, arrive);
+    return () => { for (const name of events) window.removeEventListener(name, arrive); };
   }, []);
   const [query, setQuery] = useState('');          // the submitted query
   const [view, setView] = useState({ kind: 'cover' });

@@ -18,6 +18,7 @@
  *       · ./federation-peer/network.ts     — networks: hub, roles, codes with a role, members connecting
  *
  * @version-history
+ *   2026-12-24 — registerHomeFolderRoutes: folders shared from a home computer.
  *   2026-12-24 — registerHomeComputerRoutes: a person's own computer joined to this AIMEAT, and this one joined to another.
  *   2026-12-16 — registerDirectoryRoutes: the network's directory of capabilities (federation phase C.3).
  *   2026-12-16 — registerPublicationRoutes: a publication network, its credentials and feedback (federation phase E).
@@ -46,6 +47,7 @@ import { registerNetworkRoutes } from './federation-peer/network.js';
 import { registerAnchorRoutes } from './federation-peer/anchors.js';
 import { registerOwnNodeRoutes } from './federation-peer/own-nodes.js';
 import { registerHomeComputerRoutes } from './federation-peer/home-computers.js';
+import { registerHomeFolderRoutes } from './federation-peer/home-folders.js';
 import { registerPublicationRoutes } from './federation-peer/publications.js';
 import { registerDirectoryRoutes } from './federation-peer/directory.js';
 
@@ -61,6 +63,7 @@ export function federationPeerRouter(config: AimeatConfig, storage: Storage, pee
     registerNetworkRoutes(router, config, storage, peers);
     registerOwnNodeRoutes(router, config, storage, peers);
     registerHomeComputerRoutes(router, config, storage, peers);
+    registerHomeFolderRoutes(router, config, storage, peers);
     registerPublicationRoutes(router, config, storage);
     registerDirectoryRoutes(router, config, storage, peers);
     registerAnchorRoutes(router, config, storage, peers);

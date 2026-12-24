@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-25 — A shared folder's file by its address (its own signed ticket), and the signed questions of a home
+ *     computer's folders join the open list, with a case that a made-up address or an unsigned question gets nothing.
  *   2026-12-24 — GET /v1/home-computers/account (a page) and POST /v1/federation/home-account (signed by a joined home computer) join the open list.
  *   2026-12-24 — The page that allows a home computer to join is on the open list.
  *   2026-12-23 — POST /v1/federation/act/receipt joins the open list: it takes only a question the home node
@@ -187,6 +189,8 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/oauth-rounds/{}', 'POST /v1/oauth-rounds/{}/approve',
     // Routes that carry their own credential.
     'GET /v1/exports/download/{}',
+    // A file of a shared folder, by the address the account that took it was given (services/folder-share/transfer.ts).
+    'GET /v1/reuse/files/{}', 'GET /v1/reuse/files/{}/{}',
     'GET /v1/download/{}', 'PUT /v1/upload/{}', 'GET /v1/connections/media/{}/{}', 'GET /v1/outbound/unsubscribe', 'POST /v1/outbound/unsubscribe',
     'GET /v1/docsign/wallet', 'GET /v1/docsign/wallet/{}/document/{}', 'GET /v1/docsign/wallet/{}/request', 'POST /v1/docsign/wallet/response', 'POST /v1/docsign/wallet/{}/response', 'POST /',
     'POST /v1/commerce/webhooks/stripe/{}',
@@ -226,6 +230,9 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // member to hub ('network-member'), a request the member signed. A person's own-node code (phase C.1) sits
     // behind requireAuth, open in the gate as every federation POST is.
     'POST /v1/federation/networks/{}/held/ack', 'POST /v1/federation/networks/{}/directory', 'POST /v1/federation/networks/{}/own-nodes',
+    // A home computer's shared folders (credential 'shared-folders'): the AIMEAT it joined asks, and the computer says they changed.
+    'GET /v1/federation/shared-folders', 'GET /v1/federation/shared-folders/{}/files', 'GET /v1/federation/shared-folders/{}/files/{}',
+    'POST /v1/federation/shared-folders/changed',
     // A publication's holder at the publisher (phase E, credential 'publication-holder'): the chain from this node's own
     // signature and a request signed with the key its last link names. A publisher's notice at a following node
     // ('publication-notice'): signed with the keys read from the publisher's card.
@@ -330,6 +337,20 @@ async function main() {
             const gone = [...OPEN_CODE_ROUTES].filter(r => !openDeclared.includes(r));
             assert(unexpected.length === 0 && gone.length === 0,
                 `the open routes changed. Newly open:\n    ${unexpected.join('\n    ')}\n  No longer declared:\n    ${gone.join('\n    ')}`);
+        });
+
+        await test('a made-up address of a shared file, and an unsigned question about shared folders, get nothing', async () => {
+            // Signed by nobody: the shape of a real ticket, with this node's own account in it.
+            const claims = { typ: 'shared-file', sub: owner, owner, of: owner, folder: 'abcdef123456', licence: 'x', iat: Math.floor(Date.now() / 1000) };
+            const part = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+            for (const address of ['x', 'x/y', `${part({ alg: 'none' })}.${part(claims)}.`, `${part({ alg: 'EdDSA' })}.${part(claims)}.${Buffer.alloc(64).toString('base64url')}`]) {
+                const got = await json(`/v1/reuse/files/${address}`);
+                assert(got.status === 404 && got.body.error?.code === 'NOT_SHARED' && !got.body.data, `${address.slice(0, 20)}: ${got.status} ${JSON.stringify(got.body)}`);
+            }
+            for (const [method, path] of [['GET', ''], ['GET', '/abcdef123456/files'], ['GET', '/abcdef123456/files/x?size=1&modified=1'], ['POST', '/changed']] as const) {
+                const got = await json(`/v1/federation/shared-folders${path}`, { method, body: method === 'POST' ? '{}' : undefined });
+                assert((got.status === 401 || got.status === 403) && !got.body.data, `${method} ${path}: ${got.status} ${JSON.stringify(got.body)}`);
+            }
         });
 
         await test('an account reads the API; the same read without one is refused', async () => {

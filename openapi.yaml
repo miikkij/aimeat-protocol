@@ -14514,6 +14514,84 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /v1/federation/shared-folders:
+    get:
+      operationId: sharedFoldersList
+      summary: The folders a home computer shares, for the AIMEAT it joined (node to node)
+      tags: [Federation]
+      description: >
+        Answered by a home computer. Signed by the AIMEAT it joined with its node key (credential kind
+        `shared-folders`); nobody else is answered (403 NOT_YOUR_ASKER). `folders` has one card per
+        shared folder: its terms, its audience, how many files it has and its `version`.
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/federation/shared-folders/{folder}/files:
+    get:
+      operationId: sharedFolderFiles
+      summary: One part of the file list of a shared folder (node to node)
+      tags: [Federation]
+      description: Signed as GET /v1/federation/shared-folders. NOT_SHARED (404) when the computer shares no such folder now.
+      security: []
+      parameters:
+        - { name: folder, in: path, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: integer, minimum: 0, default: 0 }, description: The first file of the part }
+        - { name: version, in: query, schema: { type: string }, description: The version of the list that is being read }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/federation/shared-folders/{folder}/files/{file}:
+    get:
+      operationId: sharedFolderPiece
+      summary: One piece of a file in a shared folder (node to node)
+      tags: [Federation]
+      description: >
+        Signed as GET /v1/federation/shared-folders. `size` and `modified` name the state of the file
+        that is read, so a file that changed on the way is refused and never sent in mixed pieces.
+      security: []
+      parameters:
+        - { name: folder, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: integer, minimum: 0, default: 0 }, description: The first byte of the piece }
+        - { name: size, in: query, required: true, schema: { type: integer, minimum: 0 } }
+        - { name: modified, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: The bytes of the piece
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/federation/shared-folders/changed:
+    post:
+      operationId: sharedFoldersChanged
+      summary: A home computer says that its shared folders changed (node to node)
+      tags: [Federation]
+      description: >
+        Signed by a home computer that joined this AIMEAT (credential kind `shared-folders`). The message
+        says nothing more: this AIMEAT then reads the folders from the computer.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '202':
+          description: Heard
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /v1/home-link/account:
     post:
       operationId: homeAccountStart
@@ -14622,6 +14700,109 @@ paths:
         404 NOT_JOINED when there is no link. Removing the joined AIMEAT from the peers does the same.
       security:
         - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Folders shared from the person's own computer (services/folder-share/) ──
+  /v1/home-folders:
+    get:
+      operationId: homeFoldersList
+      summary: The folders of this computer the person picked to share
+      tags: [Federation]
+      description: >
+        On the person's own computer. `{ desktop, joined: { url, node_id, account } | null, organisms:
+        [{ id, name }] | null, folders: [{ id, folder, path?, state, title?, description?, license?,
+        visibility?, attribution?, shared_at, kept, files?, bytes?, left_out?, too_many? }], page, next? }`.
+        `state` is chosen, shared, missing, or the reason the folder can never be shared. `left_out` counts
+        the files that are never shared (secret, program, hidden, system, link, unreadable). `path` is given
+        to the person only. The person picks a folder in the AIMEAT Desktop app; no request names one. Whoever
+        runs the computer, or their agent with `storage:read`; anybody else gets 403 NOT_THIS_COMPUTER.
+        MCP: aimeat_reuse { action: folders }.
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/home-folders/{id}/files:
+    get:
+      operationId: homeFolderFiles
+      summary: The files of one folder of this computer
+      tags: [Federation]
+      description: >
+        `{ total, left_out, files: [{ path, size, modified, media_type, kept? }], next }`: what others would see, read
+        from the disk now. 409 FOLDER_NOT_READABLE when the disk is not connected. Needs `storage:read`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9]{12}$' } }
+        - { name: q, in: query, schema: { type: string }, description: Only the files whose path has every word. }
+        - { name: from, in: query, schema: { type: integer, minimum: 0 }, description: 'The first file to show, `next` of the answer before.' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/home-folders/{id}:
+    patch:
+      operationId: homeFolderChange
+      summary: Write a folder's words, share it, or change who finds it
+      tags: [Federation]
+      description: >
+        A field that is left out stays. `share: true` shares the folder on the AIMEAT this computer joined,
+        and needs a title, a licence and `visibility`; the first time only the person can (403
+        PERSON_SHARES_FIRST), so an agent prepares the words. The files stay on this computer and are
+        downloaded from it; `keep` stores the named ones on the joined AIMEAT too, in the person's own
+        storage there, and `release` removes them. Answers `{ folder }`. Refusals: INVALID_INPUT, TERMS_MISSING,
+        NOT_IN_FOLDER, NOT_YOUR_ORGANISM and TOO_MANY_KEPT (400), FOLDER_NOT_SHAREABLE and NOT_JOINED (409).
+        Needs `storage:write`. MCP: aimeat_reuse { action: folder }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9]{12}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 4000 }
+                license: { type: string, minLength: 1, maxLength: 200, description: 'An SPDX id, such as CC-BY-4.0.' }
+                attribution: { type: string, maxLength: 300, description: How the source is credited. An empty one uses the account's name. }
+                visibility: { type: string, minLength: 1, maxLength: 3000, description: '`members` (every account of the joined AIMEAT) or `organism:<id>`, several separated by commas.' }
+                share: { type: boolean, enum: [true] }
+                keep: { type: array, maxItems: 500, items: { type: string, minLength: 1, maxLength: 1024 }, description: Paths of files to keep on the joined AIMEAT too. }
+                release: { type: array, maxItems: 500, items: { type: string, minLength: 1, maxLength: 1024 }, description: Paths of files that are no longer kept there. }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: homeFolderEnd
+      summary: End a folder's share
+      tags: [Federation]
+      description: >
+        `{ ended, told, note? }`. The folder leaves the search and nobody gets files of it any more; the
+        copies kept on the joined AIMEAT are removed. The files on this computer stay. `told` is false when
+        the joined AIMEAT was not reached; it removes the folder when this computer connects next. Needs
+        `storage:write`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9]{12}$' } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -39004,8 +39185,8 @@ paths:
       operationId: reuseFind
       summary: Find material in every place at once
       description: |
-        Searches data packages, collections of works and paid data offers of this node, the other nodes
-        where the person has a member account (each answers for itself), and the open data catalogues the
+        Searches data packages, collections of works, paid data offers and the folders people share from
+        their own computers, on this node and on the other nodes where the person has a member account (each answers for itself), and the open data catalogues the
         operator allows (`AIMEAT_REUSE_CATALOGUES`: avoindata.suomi.fi, data.europa.eu). Only the search
         words and the country go to a catalogue. Any signed-in account; the shared anonymous principal is refused.
       tags: [Data Packages]
@@ -39016,11 +39197,12 @@ paths:
         - { name: free, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Only what costs nothing. }
         - { name: importable, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Only what POST /v1/reuse/imports can bring into a workspace as a table. }
         - { name: country, in: query, schema: { type: string, pattern: '^[A-Za-z]{2}$' }, description: 'The country the material is about, as two letters. The datasets of that country and of the whole of Europe come first.' }
+        - { name: maker, in: query, schema: { type: string }, description: 'Only what this person shares, by the `maker` of an item.' }
         - { name: where, in: query, schema: { type: string }, description: 'CSV of here, nodes, catalogues. All when left out.' }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
       responses:
         '200':
-          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, country?, own? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `importable` on an item: POST /v1/reuse/imports can bring it into a workspace (`yes` a table on this node, `probably` a file a catalogue lists as CSV, XLSX or JSON). `asked` names the places that answered and `unreached` the ones that did not. `country` on an item of a catalogue is two letters, `eu` for the whole of Europe.'
+          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, country?, own?, folder?: { files, bytes, matching, names }, connected? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `importable` on an item: POST /v1/reuse/imports can bring it into a workspace (`yes` a table on this node, `probably` a file a catalogue lists as CSV, XLSX or JSON). `asked` names the places that answered and `unreached` the ones that did not. `country` on an item of a catalogue is two letters, `eu` for the whole of Europe. `folder` marks a folder on its maker''s own computer: `names` are files that met the words, and `connected` says whether they can be downloaded now.'
         '400':
           description: INVALID_INPUT. A use or a place that does not exist, or a country that is not two letters
         '401':
@@ -39034,16 +39216,19 @@ paths:
         one table holds: the one `file` names, or the only one there is. The node fetches the file and
         reads it within `quota.table_file_max_mb`; the row limit does not apply, because no row is kept. For
         a larger file of avoindata.suomi.fi or Eurostat the columns and the number of rows come from the
-        publisher's own server. No receipt is written and the maker is told nothing. Needs `storage:read`.
+        publisher's own server. For a folder on somebody's own computer: its files, a part at a time, and what
+        one of its tables holds. No receipt is written and the maker is told nothing. Needs `storage:read`.
       tags: [Data Packages]
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: id, in: query, required: true, schema: { type: string, maxLength: 600 }, description: "The item's id from /v1/reuse/find." }
         - { name: file, in: query, schema: { type: string }, description: 'One file of a dataset by its address, its title, or its format when one file has it; or one table of a package.' }
         - { name: sheet, in: query, schema: { type: string }, description: 'The sheet of a workbook. Left out, the largest one.' }
+        - { name: q, in: query, schema: { type: string }, description: 'A folder: only the files whose path has every word.' }
+        - { name: from, in: query, schema: { type: integer, minimum: 0 }, description: 'A folder: the first file to show, `next` of the answer before.' }
       responses:
         '200':
-          description: '`{ id, title, description, maker, address?, terms, files?: [{ title, format, url, table }], tables?, table?: { file, rows, columns: [{ name, type, values? | from?, to? | examples?, totals? }], more_columns?, sample, sheet?, sheets?, note? }, table_error?, next }`. `values` is every value of a column that has at most 12; `totals` are its values that add up others. `table_error` says why a table could not be read.'
+          description: '`{ id, title, description, maker, address?, terms, files?: [{ title, format, url, table }], folder?: { files: [{ id, path, size, modified, media_type, table, kept_here? }], total, next, connected, last_seen }, tables?, table?: { file, rows, columns: [{ name, type, values? | from?, to? | examples?, totals? }], more_columns?, sample, sheet?, sheets?, note? }, table_error?, next }`. `values` is every value of a column that has at most 12; `totals` are its values that add up others. `table_error` says why a table could not be read.'
         '400':
           description: INVALID_INPUT
         '401':
@@ -39115,6 +39300,7 @@ paths:
         required: true
         content: { application/json: { schema: { type: object, required: [id, purpose], properties: {
           id: { type: string, maxLength: 600, description: "The item's id from /v1/reuse/find." },
+          file: { type: string, maxLength: 2000, description: 'A folder: the path of the one file to take. Left out, the whole folder.' },
           purpose: { type: string, maxLength: 500, description: What it is used for. The maker sees it. },
           work: { type: string, nullable: true, maxLength: 300, description: The finished thing it goes into. },
           uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
@@ -39125,7 +39311,7 @@ paths:
         '200':
           description: The same use had this receipt already. Same body as 201
         '201':
-          description: '`{ receipt, first, credit, terms, read }`. `read` is how the material is read: a tool call (`tool`, `input`), the works of a collection (`works: [{ title, media_type, url, credit, description }]`), or the files of a catalogue dataset (`files`).'
+          description: '`{ receipt, first, credit, terms, read }`. `read` is how the material is read: a tool call (`tool`, `input`), the works of a collection (`works: [{ title, media_type, url, credit, description }]`), or the files of a catalogue dataset or a folder (`files`; for a folder each has the address it is downloaded from for a day, /v1/reuse/files).'
         '400':
           description: INVALID_INPUT, or PURPOSE_REQUIRED
         '403':
@@ -39147,7 +39333,9 @@ paths:
         open data catalogue the node fetches one of its files, reads the whole table (CSV, XLSX or JSON,
         within `quota.table_file_max_mb`, an Excel sheet also `quota.table_file_max_rows`) and keeps it as a data product of
         the caller whose source is the file's address, published as a data package the members of the
-        organism read. A package of this node that they can read already is not copied. The workspace gets
+        organism read. A package of this node that they can read already is not copied. A file of a folder on
+        somebody's own computer is read the same way when it is a table, and is stored for the organism when
+        it is not (`stored` in the answer). The workspace gets
         one document with the source, the licence, the credit line and the first rows. The same file
         again brings its newest rows into the same package and document, and no other page is replaced. A
         table made from content that has its own readers is filed without its rows and description.
@@ -39171,7 +39359,7 @@ paths:
           name_visible: { type: boolean, default: false } } } } }
       responses:
         '201':
-          description: '`{ title, package, resource, rows, columns, readers, total_rows?: [{ column, value }], file?: { title, url }, other_files?: [{ title, format, url }], document: { space, id, published, note? } | null, credit, terms, receipt, read: { tool, input }, publish_request? }`. `document` is null when the table stands and the document could not be written; `published: false` when it waits for an approval.'
+          description: '`{ title, package, resource, rows, columns, readers, total_rows?: [{ column, value }], file?: { title, url }, other_files?: [{ title, format, url }], document: { space, id, published, note? } | null, credit, terms, receipt, read: { tool, input }, stored?: { owner, key, url, media_type, size }, publish_request? }`. `document` is null when the table stands and the document could not be written; `published: false` when it waits for an approval.'
         '400':
           description: 'INVALID_INPUT, PURPOSE_REQUIRED, NOT_A_DOCUMENT_SPACE, NOT_ROWS (the named file is no table), or BAD_FILTER, NO_SUCH_COLUMN and NOTHING_LEFT for a filter or a column that does not fit the table'
         '403':
@@ -39186,6 +39374,131 @@ paths:
           description: 'NO_TABLE. None of the dataset''s files reads as a table; `details.files` lists them'
         '502':
           description: CATALOGUE_UNREACHABLE, or SOURCE_UNREACHABLE when the file's address does not answer
+  /v1/reuse/watches:
+    get:
+      operationId: reuseWatches
+      summary: The account's saved searches
+      description: |
+        Only the account and its agents see them. Needs `memory:read`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: '`{ watches: [{ id, q, uses, free, country, created_at, until, asked_at, told, elsewhere }] }`, newest first. `told` is how many times it found something and `elsewhere` the other servers of the person that watch too.'
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED
+    post:
+      operationId: reuseWatch
+      summary: Tell the person when it is found
+      description: |
+        A private saved search. The person is notified when a data package, a collection, a folder or a paid
+        offer that meets the words and the terms is shared on this node or on their other servers, and once a
+        day about new datasets of the open data catalogues. It ends after 180 days; the same words again
+        start it again. At most 30 for one account. Needs `memory:write`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [q], properties: {
+          q: { type: string, minLength: 1, maxLength: 500 },
+          uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
+          free: { type: boolean },
+          country: { type: string, pattern: '^[A-Za-z]{2}$' },
+          where: { type: array, maxItems: 3, items: { type: string, enum: [here, nodes, catalogues] } } } } } }
+      responses:
+        '201':
+          description: '`{ watch, unreached, note }`. `unreached` names the other servers that did not take it.'
+        '400':
+          description: INVALID_INPUT
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED
+        '409':
+          description: TOO_MANY_WATCHES
+  /v1/reuse/watches/{id}:
+    delete:
+      operationId: reuseUnwatch
+      summary: End one saved search
+      description: |
+        Here and on the person's other servers. Needs `memory:write`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: '`{ ended, still_on }`. `still_on` names the servers that were not reached.'
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED
+        '404':
+          description: NOT_FOUND
+  /v1/reuse/files/{token}:
+    get:
+      operationId: reuseFile
+      summary: Download one file of a shared folder
+      description: |
+        The address POST /v1/reuse/uses answers in `read.files`; it holds for 24 hours, and only while the
+        folder is shared with the person who took it. The file comes from its maker's own computer through
+        this node, piece by piece, and is not stored here, unless the maker keeps it here. A range and
+        If-Range are answered. The bytes that pass through count to the reader's daily limit
+        (`AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB`).
+      tags: [Data Packages]
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, as an attachment
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        '206':
+          description: The asked range
+        '404':
+          description: NOT_SHARED. The address has ended, or the file is not shared with this person now
+        '409':
+          description: LICENCE_CHANGED since it was taken, or FILE_CHANGED while it was read
+        '413':
+          description: LARGER_THAN_DAILY_LIMIT. The file is larger than one account may take in a day
+        '429':
+          description: DAILY_TRANSFER_LIMIT
+        '502':
+          description: ENDED_EARLY
+        '503':
+          description: NOT_CONNECTED (the maker's computer is off), or BUSY
+  /v1/reuse/files/{token}/{file}:
+    get:
+      operationId: reuseFolderFile
+      summary: Download a file of a folder taken as a whole
+      description: |
+        As /v1/reuse/files/{token}, when the whole folder was taken: `file` is the last part of the file's id
+        in GET /v1/reuse/material.
+      tags: [Data Packages]
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{16}$' } }
+      responses:
+        '200':
+          description: The file, as an attachment
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        '206':
+          description: The asked range
+        '404':
+          description: NOT_SHARED
+        '409':
+          description: LICENCE_CHANGED, or FILE_CHANGED
+        '413':
+          description: LARGER_THAN_DAILY_LIMIT. The file is larger than one account may take in a day
+        '429':
+          description: DAILY_TRANSFER_LIMIT
+        '502':
+          description: ENDED_EARLY
+        '503':
+          description: NOT_CONNECTED, or BUSY
   /v1/reuse/users:
     get:
       operationId: reuseMyUsers

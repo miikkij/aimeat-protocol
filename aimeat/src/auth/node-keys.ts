@@ -14,6 +14,7 @@
  *   - initializeNode(config, storage): resolve/generate keys and init all token signers
  *
  * @version-history
+ *   v1.10.0 — 2026-12-24 — initSharedFileKeys: the address of a shared folder's file (services/folder-share/transfer.ts).
  *   v1.9.0 — 2026-12-24 — nodeKeyFiles: where the key file is, for the node backup.
  *   v1.8.0 — 2026-12-03 — initializeNode files the node's ML-DSA-65 key as the key its requests to
  *     peers are signed with, under its node id (auth/pq-request.ts).
@@ -92,6 +93,7 @@ import { initPartyTokenKeys } from '../services/parties/token.js';
 import { initPageFrameTokenKeys } from '../services/page/frame-token.js';
 import { initDesignBookPreviewTokenKeys } from '../services/design-book/preview-token.js';
 import { initDraftTokenKeys } from '../services/draft-token.js';
+import { initSharedFileKeys } from '../services/folder-share/transfer.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
 import {
@@ -563,6 +565,7 @@ export async function initializeNode(config: AimeatConfig, storage: Storage): Pr
     initPageFrameTokenKeys(privateKey, publicKey);
     initDesignBookPreviewTokenKeys(privateKey, publicKey);
     initDraftTokenKeys(privateKey, publicKey);
+    initSharedFileKeys(privateKey, publicKey);
     logger.info('Node keys initialized for JWT signing');
   } catch (err) {
     logger.error('Failed to initialize node keys', errorFields(err));

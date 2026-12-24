@@ -1,0 +1,242 @@
+/**
+ * @file src/services/folder-share/lists.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What an AIMEAT keeps of the folders its people's home computers share: the title, the
+ *   licence, the audience and the list of the files. The files themselves stay on the computers, but
+ *   for the ones the person chose to keep here too, which are in their own storage.
+ *
+ *   THE LIST IS FETCHED, never taken from a message: the computer says only that something changed, and
+ *   this AIMEAT asks it. A list that did not change is not fetched again (its version is a hash of it).
+ *
+ *   THE RECORDS ARE IN THE SHARER'S SERVICE NAMESPACE, which no app and no agent writes, so nobody
+ *   offers a folder in another person's name. They go when the person ends the share, when the computer
+ *   is removed, when it has not connected for a month, and with the account.
+ * @structure SharedFolder · syncFolders · sharedFolders · folderFilesOf · keptKeyOf · forgetFoldersOf · dropStaleFolders · onFolderNews
+ * @usage await syncFolders(deps, peer);
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
+ */
+import { gunzipSync, gzipSync } from 'node:zlib';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { logger } from '../../utils/logger.js';
+import { serialByKey } from '../../utils/serial-by-key.js';
+import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
+import { emitChange } from '../event-bus.js';
+import type { PeerInfo } from '../federation.js';
+import { homeComputerOfPeer } from '../home-link/store.js';
+import { serviceRecords } from '../service-records.js';
+import { removeStorageFile, writeStorageFile } from '../stored-files/write.js';
+import { fileIdOf, FilePageSchema, fileVersion, FOLDER_LIMITS, FolderCardSchema, FolderListSchema, FOLDERS_PATH, type FileEntry, type FolderCard } from './contract.js';
+import { mediaTypeOf } from './rules.js';
+import { askComputer, askComputerJson } from './wire.js';
+
+export interface ListDeps { config: AimeatConfig; storage: Storage }
+
+export interface SharedFolder {
+  card: FolderCard;
+  /** The computer: its id in the person's list of home computers, its AIMEAT and its name. */
+  computer: string;
+  node_id: string;
+  computer_name: string;
+  /** Records the list is in. */
+  pages: number;
+  taken_at: string;
+  /** File id → the state of the file that is kept here. */
+  kept: Record<string, string>;
+}
+export interface FolderRow extends SharedFolder { ownerGhii: string }
+
+const PREFIX = 'home.shared.';
+const parse = (v: unknown): SharedFolder | null => {
+  const r = v as Partial<SharedFolder> | null;
+  return r && typeof r === 'object' && typeof r.computer === 'string' && FolderCardSchema.safeParse(r.card).success ? r as SharedFolder : null;
+};
+const books = (storage: Storage) => serviceRecords<SharedFolder>(storage, PREFIX, { parse });
+// Packed into one word, so the text search of the store does not read a hundred thousand file names.
+const pageBooks = (storage: Storage) => serviceRecords<{ z: string }>(storage, 'home.sharedlist.');
+const pack = (files: FileEntry[]): { z: string } => ({ z: `z${gzipSync(JSON.stringify(files)).toString('hex')}` });
+const unpack = (r: { z: string } | null): FileEntry[] => (r ? JSON.parse(gunzipSync(Buffer.from(r.z.slice(1), 'hex')).toString('utf8')) as FileEntry[] : []);
+
+const keyOf = (computer: string, folder: string): string => `${computer}.${folder}`;
+const pageKey = (computer: string, card: Pick<FolderCard, 'id' | 'version'>, n: number): string => `${computer}.${card.id}.${card.version.slice(0, 16)}.${n}`;
+/** Where a file that is kept here too is in its sharer's storage. */
+export const keptKeyOf = (folder: string, file: string): string => `shared-folders/${folder}/${file}`;
+
+type News = (deps: ListDeps, row: FolderRow, fresh: readonly string[]) => Promise<void>;
+// module-level: the listeners of new material, registered at import; not per-process state.
+const news: News[] = [];
+/** Hear of a folder that was shared, or got files: `fresh` are the paths it did not have before. */
+export function onFolderNews(hear: News): void { news.push(hear); }
+
+const TRIES = 3;
+
+/** Bring what is kept of a computer's folders in line with what it shares now. */
+export async function syncFolders(deps: ListDeps, peer: PeerInfo): Promise<void> {
+  const { config, storage } = deps;
+  if (!config.homeComputersEnabled || !config.homeComputersFolders) return;
+  await serialByKey(`home-folders ${config.nodeId} ${peer.nodeId}`, async () => {
+    const at = await homeComputerOfPeer(storage, peer);
+    if (!at?.record) return;
+    for (let attempt = 0; attempt < TRIES; attempt++) {
+      const said = await askComputerJson(deps, peer, FOLDERS_PATH, FolderListSchema);
+      // An AIMEAT from before shared folders answers that it knows no such address.
+      if (!said.ok) { logger.debug('folder-share: a home computer gave no list of folders', { peer: peer.nodeId, code: said.code }); return; }
+      const held = (await books(storage).list(at.ownerGhii)).filter(r => r.value.computer === at.id);
+      const now = new Set(said.data.folders.map(f => f.id));
+      for (const h of held) if (!now.has(h.value.card.id)) await forget(deps, at.ownerGhii, h.value);
+      let again = false;
+      for (const card of said.data.folders) {
+        const was = held.find(h => h.value.card.id === card.id)?.value ?? null;
+        if (!await take(deps, peer, { ownerGhii: at.ownerGhii, computer: at.id, name: at.record.name }, card, was)) again = true;
+      }
+      emitChange('memory', at.ownerGhii);
+      if (!again) return;
+    }
+  });
+}
+
+/** Take in one folder. False when it changed while its list was read. */
+async function take(
+  deps: ListDeps, peer: PeerInfo, whose: { ownerGhii: string; computer: string; name: string }, card: FolderCard, was: SharedFolder | null,
+): Promise<boolean> {
+  const { storage } = deps;
+  const { ownerGhii, computer } = whose;
+  const row: SharedFolder = { card, computer, node_id: peer.nodeId, computer_name: whose.name, pages: was?.pages ?? 0, taken_at: new Date().toISOString(), kept: was?.kept ?? {} };
+  let files: FileEntry[] | null = null;
+  if (was?.card.version !== card.version) {
+    files = [];
+    for (let from: number | null = 0; from !== null;) {
+      const page: Awaited<ReturnType<typeof readPage>> = await readPage(deps, peer, card, from);
+      if (!page.ok) {
+        if (page.code !== 'LIST_CHANGED') logger.warn('folder-share: the list of a shared folder was not read', { peer: peer.nodeId, code: page.code });
+        return page.code !== 'LIST_CHANGED';
+      }
+      files.push(...page.data.files);
+      if (files.length > FOLDER_LIMITS.files || (page.data.next !== null && page.data.next <= from)) return true;
+      from = page.data.next;
+    }
+    row.pages = Math.ceil(files.length / FOLDER_LIMITS.page);
+    for (let n = 0; n < row.pages; n++) await pageBooks(storage).put(ownerGhii, pageKey(computer, card, n), pack(files.slice(n * FOLDER_LIMITS.page, (n + 1) * FOLDER_LIMITS.page)));
+  }
+  await books(storage).put(ownerGhii, keyOf(computer, card.id), row);
+  if (!files) {
+    // The same list: a file that could not be fetched the last time is tried again.
+    await keepChosen(deps, peer, ownerGhii, row, await folderFilesOf(deps, { ...row, ownerGhii }));
+    return true;
+  }
+  const before = was ? await folderFilesOf(deps, { ...was, ownerGhii }) : [];
+  if (was) for (let n = 0; n < was.pages; n++) await pageBooks(storage).delete(ownerGhii, pageKey(computer, was.card, n));
+  await keepChosen(deps, peer, ownerGhii, row, files);
+  const had = new Set(before.map(f => f.p));
+  const fresh = files.filter(f => !had.has(f.p)).map(f => f.p);
+  if (fresh.length) {
+    for (const hear of news) await hear(deps, { ...row, ownerGhii }, fresh).catch((err: unknown) => logger.warn('folder-share: the news of a folder was not told', { error: String(err) }));
+  }
+  return true;
+}
+
+const readPage = (deps: ListDeps, peer: PeerInfo, card: FolderCard, from: number) =>
+  askComputerJson(deps, peer, `${FOLDERS_PATH}/${card.id}/files?from=${from}&version=${card.version}`, FilePageSchema);
+
+/** The files the person keeps here too: fetch the new and changed ones, remove the ones no longer chosen. */
+async function keepChosen(deps: ListDeps, peer: PeerInfo, ownerGhii: string, row: SharedFolder, files: FileEntry[]): Promise<void> {
+  const chosen = new Map(files.filter(f => f.k).map(f => [fileIdOf(row.card.id, f.p), f]));
+  const kept: Record<string, string> = {};
+  for (const [id, state] of Object.entries(row.kept)) {
+    if (chosen.has(id)) kept[id] = state;
+    else await removeStorageFile(deps, ownerGhii, keptKeyOf(row.card.id, id));
+  }
+  for (const [id, f] of chosen) {
+    if (kept[id] === fileVersion(f)) continue;
+    delete kept[id];
+    const bytes = f.s <= deps.config.storageMaxFileSizeMb * 1024 * 1024 ? await wholeFile(deps, peer, row.card.id, f) : null;
+    if (!bytes) { logger.info('folder-share: a file could not be kept here', { peer: peer.nodeId, bytes: f.s }); continue; }
+    const wrote = await writeStorageFile(deps, ownerGhii, { key: keptKeyOf(row.card.id, id), data: bytes, mimeType: mediaTypeOf(f.p), visibility: 'private', tags: ['shared-folder'] });
+    if (wrote.ok) kept[id] = fileVersion(f);
+    else logger.info('folder-share: a file could not be kept here', { peer: peer.nodeId, code: wrote.code });
+  }
+  if (JSON.stringify(kept) === JSON.stringify(row.kept)) return;
+  row.kept = kept;
+  await books(deps.storage).put(ownerGhii, keyOf(row.computer, row.card.id), row);
+}
+
+/** The address of one piece of a file at its computer. */
+export const piecePath = (folder: string, f: FileEntry, from: number): string =>
+  `${FOLDERS_PATH}/${folder}/files/${fileIdOf(folder, f.p)}?from=${from}&size=${f.s}&modified=${f.m}`;
+
+/** One whole file from its computer, for a file small enough to be held in memory. Null when it was not given whole. */
+export async function wholeFile(deps: ListDeps, peer: { nodeId: string; url: string }, folder: string, f: FileEntry): Promise<Buffer | null> {
+  const parts: Buffer[] = [];
+  for (let from = 0; from < f.s;) {
+    const piece = await askComputer(deps, peer, piecePath(folder, f, from));
+    if (!piece.ok || !piece.data.length || from + piece.data.length > f.s) return null;
+    parts.push(piece.data);
+    from += piece.data.length;
+  }
+  return Buffer.concat(parts);
+}
+
+/** Every folder that is kept here, with the account that shares it. */
+export async function sharedFolders(deps: ListDeps): Promise<FolderRow[]> {
+  const { items } = await listAllMemoryPages(deps.storage, { prefix: PREFIX });
+  return items.flatMap((r) => {
+    // A record under this prefix in any other namespace is something else's.
+    const ownerGhii = ownerOfServiceNamespace(r.ownerGaii);
+    const row = ownerGhii ? parse(r.value) : null;
+    return row && ownerGhii ? [{ ...row, ownerGhii }] : [];
+  });
+}
+
+// process-local: lists that were read, by their version. The stored records are the source.
+const read = new Map<string, FileEntry[]>();
+const LISTS_KEPT = 50;
+
+/** The files of a folder, in the order of their paths. */
+export async function folderFilesOf(deps: ListDeps, row: FolderRow): Promise<FileEntry[]> {
+  const key = `${row.ownerGhii} ${row.computer} ${row.card.id} ${row.card.version}`;
+  const known = read.get(key);
+  if (known) return known;
+  const pages = await Promise.all(Array.from({ length: row.pages }, (_, n) => pageBooks(deps.storage).get(row.ownerGhii, pageKey(row.computer, row.card, n))));
+  const files = pages.flatMap(unpack);
+  // A list that is being replaced at this moment is not whole, and is not kept.
+  if (files.length !== row.card.files) return files;
+  if (read.size >= LISTS_KEPT) read.delete(read.keys().next().value!);
+  read.set(key, files);
+  return files;
+}
+
+async function forget(deps: ListDeps, ownerGhii: string, row: SharedFolder): Promise<void> {
+  // The row first: without it nothing finds the folder, whatever happens to the rest.
+  await books(deps.storage).delete(ownerGhii, keyOf(row.computer, row.card.id));
+  // Every page of the folder, so one that a stopped process left behind goes too.
+  for (const p of await pageBooks(deps.storage).list(ownerGhii)) if (p.key.startsWith(`${keyOf(row.computer, row.card.id)}.`)) await pageBooks(deps.storage).delete(ownerGhii, p.key);
+  for (const id of Object.keys(row.kept)) await removeStorageFile(deps, ownerGhii, keptKeyOf(row.card.id, id));
+}
+
+/** The computer is removed: its folders go, with what was kept of them. */
+export async function forgetFoldersOf(deps: ListDeps, ownerGhii: string, computer: string): Promise<number> {
+  const mine = (await books(deps.storage).list(ownerGhii)).filter(r => r.value.computer === computer);
+  for (const r of mine) await forget(deps, ownerGhii, r.value);
+  if (mine.length) emitChange('memory', ownerGhii);
+  return mine.length;
+}
+
+/** Is the computer connected, and has it been here within the month? */
+export function standing(peer: Pick<PeerInfo, 'status' | 'lastSeen'> | null | undefined, now = Date.now()): { connected: boolean; stale: boolean } {
+  const connected = peer?.status === 'active';
+  return { connected, stale: !peer || (!connected && now - Date.parse(peer.lastSeen) > FOLDER_LIMITS.staleDays * 86_400_000) };
+}
+
+/** Once a day: the folders of computers that have been away for a month go. They come back with the computer. */
+export async function dropStaleFolders(deps: ListDeps): Promise<number> {
+  let n = 0;
+  for (const row of await sharedFolders(deps)) {
+    if (!standing(await deps.storage.getFederationPeer(row.node_id)).stale) continue;
+    await forget(deps, row.ownerGhii, row);
+    n++;
+  }
+  return n;
+}

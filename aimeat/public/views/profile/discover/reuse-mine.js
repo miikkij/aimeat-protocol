@@ -8,6 +8,7 @@
  * @structure SecUses · SecUsers · SecRule
  * @usage html`<${SecUses} data=${uses} />`  // discover/reuse.js
  * @version-history
+ *   v1.1.1 — 2026-12-24 — A material that is gone or has another licence is marked in coral.
  *   v1.1.0 — 2026-12-24 — A free material that was not used after all is removed from the list.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -30,9 +31,9 @@ import { Facts } from '/components/Facts.js';
 import { useConfirm } from '/components/Modal.js';
 import { getNodeId } from '/js/services/auth.js';
 import { rel } from './frame.js';
+import { USES } from './reuse-terms.js';
 
 const m = (key, vars) => t('discover.material.' + key, vars);
-const USES = ['modify', 'publish', 'commercial', 'resell', 'ai_training'];
 const WORKS_SHOWN = 5;
 /** The server a result came from: this one by that name, another by its own. */
 export const placeWords = (where) => (where === getNodeId() ? m('here') : where);
@@ -71,7 +72,7 @@ export function SecUses({ data, onChanged }) {
               <${Desc} sub=${usesLine(u.uses)}>${u.purpose}<//>
               <${When}>${rel(u.at)}<//>
               <${Doors}>
-                ${u.now === 'gone' || u.now === 'licence_changed' ? html`<${Mark} kind="status" tone="warn">${m('now.' + u.now)}<//>` : null}
+                ${u.now === 'gone' || u.now === 'licence_changed' ? html`<${Mark} kind="status" tone="attention">${m('now.' + u.now)}<//>` : null}
                 ${u.paid ? html`<${Mark}>${fmtMoney(u.paid.price.amount, u.paid.price.currency)}<//>`
                   : html`<${Action} small row tone="danger" onClick=${() => remove(u)}>${m('untake')}<//>`}
               <//>

@@ -20,6 +20,7 @@
  * @structure FindInput · FindAnswer · findMaterial(deps, caller, input)
  * @usage const out = await findMaterial({ storage, config }, caller, { q: 'city prices, kaupunkien hinnat', uses: ['commercial'] });
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Folders shared from home computers, and `maker`: what one person shares.
  *   v1.2.0 — 2026-12-24 — `country`, and tables over Europe's cities for a question that names one; `importable` keeps the tables, and a catalogue's dataset that meets few of the
  *     words is left out when others meet more.
  *   v1.1.0 — 2026-12-24 — A project's own imported copy is not a search result.
@@ -38,6 +39,7 @@ import { forwardingDeps, forwardToolCall, type ForwardCaller, type ForwardDeps }
 import { memberNodes } from '../federation/member-act/memberships.js';
 import { CATALOGUE_LABELS, cataloguesOf, coversPlaces, searchCatalogue } from './catalogues.js';
 import { COPY_KEYWORD, cut, itemIdOn, REUSE_LIMITS, type ReuseDeps, type ReuseItem, type ReusePrice } from './contract.js';
+import { foldersFor } from './folders.js';
 import { offerItem, offersForData } from './offers.js';
 
 /** The one resource of a package that `share` made: its rows are works, not measurements. */
@@ -55,6 +57,8 @@ export interface FindInput {
     country?: string;
     /** Only what action import can bring into a project: a table. */
     importable?: boolean;
+    /** Only what this person shares, by account name. */
+    maker?: string;
 }
 
 export interface FindAnswer {
@@ -83,13 +87,14 @@ export function packageItem(config: ReuseDeps['config'], v: VisiblePackage, owne
 }
 
 /** What this node holds: the packages the caller may read, and what is on sale and not theirs to read. */
-async function here(deps: ReuseDeps, caller: CallerContext): Promise<ReuseItem[]> {
+async function here(deps: ReuseDeps, caller: CallerContext, input: FindInput): Promise<ReuseItem[]> {
     const viewer = viewerOf(deps.config, caller.auth);
     const reaches = ['own', ...(caller.has('organism:read') ? ['shared' as const] : []), 'public'] as const;
-    const [packages, offers, facts] = await Promise.all([
+    const [packages, offers, facts, folders] = await Promise.all([
         Promise.all(reaches.map(r => visiblePackages(deps, viewer, r))).then(x => x.flat()),
         offersForData(deps.storage),
         allDatasetFacts(deps.storage),
+        foldersFor(deps, caller, input.q, input.maker),
     ]);
     const licences = new Map(facts.map(f => [`pkg:${f.owner}/${f.name}`, f.license]));
     // A project's copy of an open dataset is in its workspace already, and the catalogue has the original.
@@ -100,7 +105,7 @@ async function here(deps: ReuseDeps, caller: CallerContext): Promise<ReuseItem[]
         // A package the caller already reads costs them nothing (services/datapackage/contract-read.ts).
         return !(s?.kind === 'datapackage' && seen.has(`pkg:${s.ownerName}/${s.packageName}`)) && localAccountName(o.providerGhii) !== caller.owner;
     });
-    return [...seen.values(), ...sold.map(o => {
+    return [...seen.values(), ...folders, ...sold.map(o => {
         const s = o.surface as { ownerName?: string; packageName?: string } | null;
         return offerItem(deps.config, o, licences.get(`pkg:${s?.ownerName}/${s?.packageName}`));
     })];
@@ -127,6 +132,16 @@ function cleanPrice(raw: unknown): ReusePrice | null {
     return { amount: p.amount, currency: cut(str(p.currency) || 'EUR', 8), per: cut(str(p.per) || 'call', 60), ...(str(p.plan_id) ? { plan_id: cut(str(p.plan_id), 100) } : {}) };
 }
 
+const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+function folderFrom(e: Record<string, unknown>): Pick<ReuseItem, 'folder' | 'connected'> {
+    if (!e.folder) return {};
+    const f = obj(e.folder);
+    return {
+        folder: { files: count(f.files), bytes: count(f.bytes), matching: count(f.matching), names: (Array.isArray(f.names) ? f.names : []).slice(0, 5).map(n => cut(str(n), 200)).filter(Boolean) },
+        connected: e.connected === true,
+    };
+}
+
 /** One item another node answered, under the id this node takes it by. Null when it names nothing there. */
 function itemFrom(node: string, raw: unknown): ReuseItem | null {
     const e = obj(raw);
@@ -139,7 +154,7 @@ function itemFrom(node: string, raw: unknown): ReuseItem | null {
         id, title: cut(str(e.title) || id, 300), description: cut(str(e.description), REUSE_LIMITS.description), kind, where: node,
         maker: cut(localAccountName(str(e.maker) || str(e.owner)), 200), terms: cleanTerms(e.terms ?? dataset.terms), price: cleanPrice(e.price),
         updated: str(e.updated) || str(e.updatedAt) || null, ...(/^https?:\/\/\S+$/.test(address) ? { address: cut(address, 1000) } : {}),
-        ...(e.own === true ? { own: true as const } : {}),
+        ...(e.own === true ? { own: true as const } : {}), ...folderFrom(e),
     };
 }
 
@@ -149,7 +164,7 @@ async function onNode(fd: ForwardDeps, who: ForwardCaller, node: string, input: 
     const ask = { node, timeoutMs: DISCOVER_NODE_MS };
     let out = await forwardToolCall(fd, who, {
         ...ask, tool: 'aimeat_reuse',
-        input: { action: 'find', where: ['here'], limit: REUSE_LIMITS.itemsMax, ...(input.q ? { q: input.q } : {}), ...(input.uses?.length ? { uses: input.uses } : {}), ...(input.free ? { free: true } : {}) },
+        input: { action: 'find', where: ['here'], limit: REUSE_LIMITS.itemsMax, ...(input.q ? { q: input.q } : {}), ...(input.uses?.length ? { uses: input.uses } : {}), ...(input.free ? { free: true } : {}), ...(input.maker ? { maker: input.maker } : {}) },
     });
     // A node from before this search existed refuses the tool by name; its packages are still found.
     if (!out.ok && out.code === 'NOT_FORWARDED') {
@@ -192,7 +207,7 @@ export function bestFirst(found: readonly ReuseItem[], q: string, country?: stri
         : (coversPlaces(i) ? BY_PLACE : 1) * (country && i.country && i.country !== country && i.country !== 'eu' ? ELSEWHERE : 1));
     for (const part of parts) {
         const query = purposeQuery(part)!;
-        const hits = rankByPurpose(found, query, i => ({ name: `${i.title} ${i.id}`, lead: i.description, ...(inCatalogue(i) ? {} : { body: i.maker }) }));
+        const hits = rankByPurpose(found, query, i => ({ name: `${i.title} ${i.id}`, lead: i.description, ...(inCatalogue(i) ? {} : { body: [i.maker, ...(i.folder?.names ?? [])].join(' ') }) }));
         const least = query.words.length >= 4 ? 2 : 1;
         const share = Math.max(least, Math.ceil(Math.max(0, ...hits.map(h => h.met)) * SHARE_OF_BEST));
         for (const { item, score, met } of hits) if (met >= (!inCatalogue(item) ? least : coversPlaces(item) ? Math.max(1, share - 1) : share)) best.set(item, Math.max(best.get(item) ?? 0, score));
@@ -219,7 +234,7 @@ export async function findMaterial(deps: ReuseDeps, caller: CallerContext, input
     const where = new Set(input.where?.length ? input.where : ['here', 'nodes', 'catalogues']);
     const query = purposeQuery(q);
     const places: Promise<Place>[] = [];
-    if (where.has('here')) places.push(here(deps, caller).then(items => ({ where: deps.config.nodeId, items })));
+    if (where.has('here')) places.push(here(deps, caller, input).then(items => ({ where: deps.config.nodeId, items })));
 
     // The person and their own agents only, as aimeat_discover: a call a home node forwarded asks no further.
     const fd = forwardingDeps(deps.config.nodeId);
@@ -228,7 +243,8 @@ export async function findMaterial(deps: ReuseDeps, caller: CallerContext, input
         const who: ForwardCaller = { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth) };
         for (const node of nodes) places.push(onNode(fd, who, node, { ...input, ...(q ? { q } : {}) }));
     }
-    if (where.has('catalogues') && query) {
+    // A catalogue has publishers and no accounts.
+    if (where.has('catalogues') && query && !input.maker) {
         for (const name of cataloguesOf(deps.config)) {
             places.push(searchCatalogue(name, query.words, input.country).then(
                 items => ({ where: CATALOGUE_LABELS[name], items }),
@@ -241,7 +257,8 @@ export async function findMaterial(deps: ReuseDeps, caller: CallerContext, input
     }
 
     const uses = input.uses ?? [];
-    const allowed = (i: ReuseItem): boolean => !usesNotGiven(i.terms, uses).length && (!input.free || !i.price) && (!input.importable || !!i.importable);
+    const maker = input.maker?.trim().toLowerCase();
+    const allowed = (i: ReuseItem): boolean => (!maker || i.maker.toLowerCase() === maker) && !usesNotGiven(i.terms, uses).length && (!input.free || !i.price) && (!input.importable || !!i.importable);
     const done = await Promise.all(places);
     const found = withoutCopies(done.flatMap(p => ('items' in p ? p.items.filter(allowed) : [])));
     const ranked = query

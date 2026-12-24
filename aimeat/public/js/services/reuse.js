@@ -6,13 +6,14 @@
  *   account's receipts, who uses its own material, a request for what is missing, and the permission of
  *   its agents. Each one is one REST call to the endpoint the MCP tool aimeat_reuse uses too. Errors
  *   throw with the node's code and message (js/api.js).
- * @structure findMaterial · takeMaterial · importMaterial · myPlaces · myUses · myUsers · wantMaterial · getRule · setRule · clearRule
+ * @structure lookAt · sharedBy · watches · addWatch · endWatch · myFolders · myFolderFiles · changeMyFolder · endMyFolder · findMaterial · takeMaterial · importMaterial · myPlaces · myUses · myUsers · wantMaterial · getRule · setRule · clearRule
  * @usage import * as reuse from '/js/services/reuse.js';
  * @version-history
+ *   v1.2.0 — 2026-12-24 — Saved searches, a shared folder, and the folders of this computer.
  *   v1.1.0 — 2026-12-24 — untakeMaterial.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
-import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
+import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { getRegion } from '/js/display-prefs.js';
 import { getLocale } from '/js/i18n.js';
@@ -49,13 +50,31 @@ export async function myPlaces() {
     return (d.mine || []).map((o) => ({ value: o.id, label: o.name || o.id }));
   } catch (err) { swallowed('reuse: places', err); return []; }
 }
-/** `{ uses, total, credits }`. */
 /** Remove the receipt of a free material that was not used after all. */
 export async function untakeMaterial(id) { return data(await apiDelete(`/v1/reuse/uses/${encodeURIComponent(id)}`)); }
+/** `{ uses, total, credits }`. */
 export async function myUses() { return data(await apiGet('/v1/reuse/uses?limit=200')); }
 /** `{ materials }`: each of the account's materials somebody used. */
 export async function myUsers() { return data(await apiGet('/v1/reuse/users')); }
 export async function wantMaterial(body) { return data(await apiPost('/v1/reuse/wants', body)); }
+const query = (ask) => { const p = new URLSearchParams(Object.entries(ask).map(([k, v]) => [k, String(v)])); return p.size ? `?${p.toString()}` : ''; };
+/** What one item holds, with nothing taken: a folder's files a part at a time (`q`, `from`). */
+export async function lookAt(ask) { return data(await apiGet(`/v1/reuse/material${query(ask)}`)); }
+/** What one person shares on this AIMEAT. */
+export async function sharedBy(maker) { return data(await apiGet(`/v1/reuse/find${query({ maker, where: 'here' })}`)); }
+/** `{ watches }`: the searches the person is told about. */
+export async function watches() { return data(await apiGet('/v1/reuse/watches')); }
+export async function addWatch({ q, uses = [], free = false }) {
+  const country = countryHere();
+  return data(await apiPost('/v1/reuse/watches', { q, ...(uses.length ? { uses } : {}), ...(free ? { free } : {}), ...(country ? { country } : {}) }));
+}
+export async function endWatch(id) { return data(await apiDelete(`/v1/reuse/watches/${encodeURIComponent(id)}`)); }
+const folderAt = (id) => `/v1/home-folders/${encodeURIComponent(id)}`;
+/** `{ desktop, joined, organisms, folders }`: the folders of this computer. */
+export async function myFolders() { return data(await apiGet('/v1/home-folders')); }
+export async function myFolderFiles(id, ask = {}) { return data(await apiGet(`${folderAt(id)}/files${query(ask)}`)); }
+export async function changeMyFolder(id, body) { return data(await apiPatch(folderAt(id), body)); }
+export async function endMyFolder(id) { return data(await apiDelete(folderAt(id))); }
 /** `{ rule, asked }`. */
 export async function getRule() { return data(await apiGet('/v1/reuse/rule')); }
 export async function setRule(body) { return data(await apiPut('/v1/reuse/rule', body)); }

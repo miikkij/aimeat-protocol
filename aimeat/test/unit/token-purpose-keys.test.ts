@@ -97,6 +97,7 @@ beforeAll(async () => {
   const appAccess = await import('../../src/services/app/access-token.js');
   const external = await import('../../src/services/external-login.js');
   const mandate = await import('../../src/services/mandate/presentation-token.js');
+  const sharedFile = await import('../../src/services/folder-share/transfer.js');
   PARTY_PREFIX = (await import('../../src/services/parties/contract.js')).PARTY_TOKEN_PREFIX;
   download.initDownloadTokenKeys(privateKey, publicKey);
   upload.initUploadTokenKeys(privateKey, publicKey);
@@ -106,6 +107,7 @@ beforeAll(async () => {
   party.initPartyTokenKeys(privateKey, publicKey);
   pageFrame.initPageFrameTokenKeys(privateKey, publicKey);
   preview.initDesignBookPreviewTokenKeys(privateKey, publicKey);
+  sharedFile.initSharedFileKeys(privateKey, publicKey);
 
   fresh.session = await jwt.issueJWT({ sub: OWNER, owner: OWNER, node: NODE, roles: ['owner'], scopes: [] }, 3600, 'sid-purpose');
   fresh.download = await download.generateDownloadToken({ sub: GHII, key: 'files/a.txt', mimeType: 'text/plain', size: 1, version: '2026-11-04T00:00:00.000Z' });
@@ -127,6 +129,8 @@ beforeAll(async () => {
     displayName: 'Alice', suggested: OWNER, redirect: '/', mode: 'new', existingHint: null,
   } as never);
   fresh.mandate = await mandate.mintPresentation('mnd-1', 'buyer#alice@node-id', 'shop.example', new Date(Date.now() + 3_600_000).toISOString());
+  const folder = { ownerGhii: GHII, card: { id: 'folder000001', licence: 'CC0-1.0' } } as never;
+  fresh['shared-file'] = (await sharedFile.fileAddress({ config: { baseUrl: 'https://a.example' } } as never, folder, { sub: GHII, owner: OWNER })).split('/').pop()!;
 
   for (const [kind, token] of Object.entries(fresh)) {
     legacy[kind] = await new SignJWT(decodeJwt(token)).setProtectedHeader({ alg: 'EdDSA', typ: 'JWT' }).sign(privateKey);
@@ -148,6 +152,7 @@ beforeAll(async () => {
   verifiers['page-access'] = async (t) => appAccess.pageAccessGranted(t, { kind: 'portfolio', owner: OWNER });
   verifiers['external-login-pending'] = async (t) => external.verifyPendingToken(t);
   verifiers.mandate = async (t) => mandate.readPresentation(t);
+  verifiers['shared-file'] = async (t) => sharedFile.readTicket(t);
 }, 120_000);
 
 describe('each token kind is signed with its purpose key', () => {

@@ -31,7 +31,7 @@ const NEED_STRINGS = {
     starting: 'Tämän koneen AIMEAT käynnistyy. Sivu avautuu itsestään, kun se on valmis.',
     stopping: 'Tämän koneen AIMEAT on pysähtymässä. Se käynnistyy sen jälkeen uudelleen, ja sivu avautuu itsestään.',
     opened: 'Sivu on auki selaimessasi.',
-    picked: 'Kansio on valittu. Sitä ei ole vielä jaettu: valitse lisenssi ja se, kuka kansion löytää, sivulla, joka avautui selaimeen.',
+    picked: 'Kansio on valittu, mutta sitä ei ole vielä jaettu. Valitse selaimeen avautuneella sivulla lisenssi ja se, kuka kansion löytää.',
     failed: 'Sivua ei voitu avata.', failedPick: 'Kansiota ei voitu valita.',
     own: 'Avaa oman AIMEATisi sivu', technical: 'Tekniset tiedot',
     noBackend: 'Tämä sivu on auki selaimessa. Avaa työpöytäsovellus, kun haluat etsiä tai jakaa kansion.',

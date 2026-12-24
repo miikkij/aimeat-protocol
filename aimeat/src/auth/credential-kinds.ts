@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-24 — 'shared-folders': the two ends of a home computer's shared folders ask each other, signed.
  *   2026-12-23 — 'publication-holder' names the ML-DSA-65 signature and 'publication-notice' its time limit (portion 47).
  *   2026-12-23 — 'network-member' names the member's signature over the whole request and the expired membership that
  *     may renew and leave (portion 47).
@@ -244,6 +245,13 @@ export const CREDENTIAL_KINDS = {
             + 'joining account stands, or ending it: a request signed with the node key this node pinned for that computer, over the '
             + 'question, the home account and when it was made (services/home-link/account-access.ts accountAskRefusal). It reads and '
             + 'ends only the permission given to that very computer, and gives none.',
+        admitsNoCredential: false,
+    },
+    'shared-folders': {
+        credential: 'One end of a home computer\'s link asking the other about shared folders: the AIMEAT the computer joined asks for the '
+            + 'list or a piece of a file, or the joined computer says that its folders changed. A request signed with the node key pinned '
+            + 'for that end, over the address with its query and when it was made (services/folder-share/wire.ts folderRequestRefusal). '
+            + 'A home computer answers only the AIMEAT it joined, and only what its person shares.',
         admitsNoCredential: false,
     },
     'person-move': {

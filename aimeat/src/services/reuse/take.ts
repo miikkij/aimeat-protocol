@@ -22,6 +22,7 @@
  * @structure TakeInput · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
  * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A folder on somebody's own computer, or one file of it.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { randomUUID } from 'node:crypto';
@@ -36,14 +37,17 @@ import { getOffering, type Offering } from '../exchange/market.js';
 import { forwardingDeps, forwardToolCall } from '../federation/member-act/forward.js';
 import { contractForOffer, type StatedPrice } from './buy.js';
 import { openCatalogueItem } from './catalogues.js';
-import { cut, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
+import { countedAs, cut, itemIdOn, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
 import { cleanTerms, WORKS_RESOURCE } from './find.js';
+import { folderSource, openFolder } from './folders.js';
 import { howToRead, offerItem, offersForData } from './offers.js';
 import { addReceipt, recordUse } from './receipts.js';
 import { worksOf, WORKS_MAX } from './share.js';
 
 export interface TakeInput {
     id: string;
+    /** One file of a folder, by its path. Left out, the whole folder. */
+    file?: string;
     purpose: string;
     work?: string | null;
     uses?: ReuseUse[];
@@ -142,7 +146,7 @@ async function onOtherNode(
     const out = await forwardToolCall(fd, { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth) }, {
         node, tool: 'aimeat_reuse',
         input: {
-            action: 'take', id: localItemId(id), purpose: input.purpose, ...(input.work ? { work: input.work } : {}),
+            action: 'take', id: localItemId(id), purpose: input.purpose, ...(input.file ? { file: input.file } : {}), ...(input.work ? { work: input.work } : {}),
             ...(input.uses?.length ? { uses: input.uses } : {}), ...(input.name_visible ? { name_visible: true } : {}),
         },
     });
@@ -165,11 +169,13 @@ async function onOtherNode(
     const web = (v: unknown): string => (/^https?:\/\/\S+$/.test(text(v, 2000)) ? text(v, 2000) : '');
     const works = (Array.isArray(theirs.works) ? theirs.works : []).slice(0, WORKS_MAX).map(part).filter(w => web(w.url))
         .map(w => ({ title: text(w.title, 300), media_type: text(w.media_type, 100), url: web(w.url), credit: text(w.credit, 300) || null, description: text(w.description, 1000) || null }));
+    const files = (Array.isArray(theirs.files) ? theirs.files : []).slice(0, WORKS_MAX).map(part).filter(f => web(f.url))
+        .map(f => ({ path: text(f.path, 1000), size: Number(f.size) || 0, media_type: text(f.media_type, 100), url: web(f.url) }));
     const source: Source = {
-        id: id.kind === 'pkg' ? `pkg:${id.owner}@${node}/${id.name}` : `offer:${id.offeringId}@${node}`,
-        title: text(m.title, 300) || localItemId(id), maker: localAccountName(text(m.maker, 200)) || (id.kind === 'pkg' ? id.owner : node), where: node,
+        id: id.kind === 'folder' ? itemIdOn(node, text(m.id, 600)) ?? itemIdOn(node, localItemId(id))! : id.kind === 'pkg' ? `pkg:${id.owner}@${node}/${id.name}` : `offer:${id.offeringId}@${node}`,
+        title: text(m.title, 300) || localItemId(id), maker: localAccountName(text(m.maker, 200)) || (id.kind === 'offer' ? node : id.owner), where: node,
         version: text(m.version, 200) || null, terms, owner: null, ...(/^https?:\/\/\S+$/.test(address) ? { address } : {}),
-        read: works.length ? { works } : /^aimeat_[a-z_]{3,60}$/.test(text(theirs.tool, 80)) ? { tool: text(theirs.tool, 80), input: { ...args, node } } : { page: address || null },
+        read: files.length ? { files, total: Number(theirs.total) || files.length, ...(web(theirs.files_base) ? { files_base: web(theirs.files_base) } : {}), ...(theirs.connected === false ? { connected: false } : {}) } : works.length ? { works } : /^aimeat_[a-z_]{3,60}$/.test(text(theirs.tool, 80)) ? { tool: text(theirs.tool, 80), input: { ...args, node } } : { page: address || null },
     };
     return { ok: true, data: { source, credit: text(receipt.credit, 1000) || creditLine(source) } };
 }
@@ -198,6 +204,11 @@ export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input
             const found = await fromCatalogue(deps, id);
             if (!found.ok) return found;
             source = found.data;
+        } else if (id.kind === 'folder') {
+            const row = await openFolder(deps, caller, id);
+            const found = row ? await folderSource(deps, caller, row, id.file ?? input.file) : null;
+            if (!found) return row && input.file ? refuse(404, 'NOT_FOUND', `The folder shares no file "${cut(input.file, 200)}". Action look lists its files.`) : notFound(input.id);
+            source = { ...found, maker: id.owner, owner: id.owner, where: deps.config.nodeId };
         } else {
             const offer = id.kind === 'offer' ? await getOffering(deps.storage, id.offeringId) : null;
             const found = id.kind === 'pkg' ? await localPackage(deps, caller, id) : offer?.state === 'listed' ? await localOffer(deps, offer) : null;
@@ -225,7 +236,7 @@ export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input
     const { receipt, first } = await addReceipt(deps.storage, caller.ownerGhii, draft);
     if (counts) {
         // By the receipt's id, so a retry after a failure here counts the use once.
-        await recordUse(deps, { owner: source.owner!, material: source.id, title: source.title, licence: source.terms.licence, version: source.version }, {
+        await recordUse(deps, { owner: source.owner!, material: countedAs(source.id), title: source.title, licence: source.terms.licence, version: source.version }, {
             id: receipt.id, who: caller.ownerGhii, at: receipt.at, version: source.version, purpose, work, uses, name_visible: receipt.name_visible, ...(receipt.paid ? { paid: true as const } : {}),
         });
     }

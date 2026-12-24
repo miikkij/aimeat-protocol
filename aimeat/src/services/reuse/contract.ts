@@ -10,12 +10,14 @@
  *     pkg:alice/prices             a data package of this node
  *     pkg:alice@other-node/prices  a data package of another node where the person has an account
  *     offer:of-123                 something on sale on this node (offer:of-123@other-node elsewhere)
+ *     folder:alice/ab12cd34ef56    a folder on alice's own computer; with /<16 hex> after it, one file of it
  *     avoindata:<name>             a dataset of avoindata.suomi.fi
  *     europa:<id>                  a dataset of data.europa.eu
  * @structure ReuseDeps · ReuseResult · ReuseItem · Receipt · UseEntry · MaterialUses · ReuseRule · ItemId ·
  *   parseItemId · itemIdOn · localItemId · REUSE_LIMITS · refuse
  * @usage const id = parseItemId('pkg:alice@other-node/prices', config.nodeId);  // { kind: 'pkg', node: 'other-node', ... }
  * @version-history
+ *   v1.2.0 — 2026-12-24 — `folder:` ids: a folder shared from a person's own computer.
  *   v1.1.0 — 2026-12-24 — `importable` and COPY_KEYWORD, for a table imported into a project.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -78,6 +80,10 @@ export interface ReuseItem {
     /** The caller's own. */
     own?: true;
     score?: number;
+    /** A folder on somebody's own computer: how many files it has, and the ones that met the search. */
+    folder?: { files: number; bytes: number; matching: number; names: string[] };
+    /** A folder: is its computer connected now? False: only the files its owner keeps here can be had. */
+    connected?: boolean;
 }
 
 /** One use, kept by the account that uses the material. */
@@ -145,6 +151,7 @@ export interface ReuseRuleRecord {
 export type ItemId =
     | { kind: 'pkg'; owner: string; name: string; version?: string; node: string | null }
     | { kind: 'offer'; offeringId: string; node: string | null }
+    | { kind: 'folder'; owner: string; folder: string; file?: string; node: string | null }
     | { kind: 'catalogue'; catalogue: CatalogueName; id: string };
 
 /** Read an item's id. `node` is null for this node. Null when it is no id of an item. */
@@ -156,6 +163,8 @@ export function parseItemId(raw: unknown, nodeId: string): ItemId | null {
     if (pkg) return { kind: 'pkg', owner: pkg[1]!, name: pkg[3]!, node: elsewhere(pkg[2]), ...(pkg[4] ? { version: pkg[4] } : {}) };
     const offer = /^offer:([A-Za-z0-9_-]{1,100})(?:@([a-z0-9][a-z0-9.-]*))?$/.exec(s);
     if (offer) return { kind: 'offer', offeringId: offer[1]!, node: elsewhere(offer[2]) };
+    const folder = /^folder:([a-z0-9][a-z0-9-]*)(?:@([a-z0-9][a-z0-9.-]*))?\/([a-z0-9]{12})(?:\/([a-f0-9]{16}))?$/.exec(s);
+    if (folder) return { kind: 'folder', owner: folder[1]!, folder: folder[3]!, node: elsewhere(folder[2]), ...(folder[4] ? { file: folder[4] } : {}) };
     const cat = /^(avoindata|europa):([A-Za-z0-9._~%-]{1,400})$/.exec(s);
     if (cat) return { kind: 'catalogue', catalogue: cat[1] as CatalogueName, id: cat[2]! };
     return null;
@@ -165,12 +174,17 @@ export function parseItemId(raw: unknown, nodeId: string): ItemId | null {
 export function itemIdOn(node: string, localId: string): string | null {
     const id = parseItemId(localId, node);
     if (!id || id.kind === 'catalogue' || id.node) return null;
+    if (id.kind === 'folder') return `folder:${id.owner}@${node}/${id.folder}${id.file ? `/${id.file}` : ''}`;
     return id.kind === 'pkg' ? `pkg:${id.owner}@${node}/${id.name}${id.version ? `@${id.version}` : ''}` : `offer:${id.offeringId}@${node}`;
 }
 
 /** The id as the node that holds the item reads it. */
 export function localItemId(id: Exclude<ItemId, { kind: 'catalogue' }>): string {
+    if (id.kind === 'folder') return `folder:${id.owner}/${id.folder}${id.file ? `/${id.file}` : ''}`;
     return id.kind === 'pkg' ? `pkg:${id.owner}/${id.name}${id.version ? `@${id.version}` : ''}` : `offer:${id.offeringId}`;
 }
+
+/** The material a use is counted for: a file of a folder counts for the folder. */
+export const countedAs = (materialId: string): string => materialId.replace(/^(folder:[^/]+\/[a-z0-9]{12})\/[a-f0-9]{16}$/, '$1');
 
 export const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);

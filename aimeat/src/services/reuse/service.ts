@@ -14,6 +14,7 @@
  * @structure reuseFind · reuseTake · reuseUses · reuseUsers · reuseWant · reuseShare · reuseRuleRead · reuseRuleAsk · reuseRuleSet · reuseRuleClear
  * @usage const out = await reuseFind({ storage, config }, callerOf(req, config.nodeId, storage), { q: 'weather forecast, sääennuste' });
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Saved searches (watches.ts) and the person's own folders.
  *   v1.2.0 — 2026-12-24 — look and untake.
  *   v1.1.0 — 2026-12-24 — importMaterial (import.ts).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -22,11 +23,13 @@ import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../../auth/an
 import { requiredScopeForAction } from '../../tool-catalog/action-scopes.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
+import { findFolder } from '../folder-share/transfer.js';
 import { getOffering } from '../exchange/market.js';
 import { postNeed } from '../exchange/need-bid.js';
 import { visiblePackages, viewerOf } from '../datapackage/visible.js';
 import { termsOfLicence, type ReuseUse } from '../datapackage/reuse-terms.js';
-import { parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseResult } from './contract.js';
+import { changeFolder, endFolder, folderFiles, folderShares, type FolderChange } from '../folder-share/home.js';
+import { countedAs, parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseResult } from './contract.js';
 import { findMaterial, type FindAnswer, type FindInput } from './find.js';
 import { lookAtMaterial, type Looked, type LookInput } from './look.js';
 import { listReceipts, removeReceipt, uncountUse, usesOfMine, type MaterialUsesView } from './receipts.js';
@@ -34,6 +37,7 @@ import { askRule, clearRule, readRule, ruleView, RULE_PAGE, setRule } from './ru
 import { importMaterial, type Imported, type ImportInput, type ImportOptions } from './import.js';
 import { shareWorks, type Shared, type ShareInput } from './share.js';
 import { takeMaterial, type Taken, type TakeInput } from './take.js';
+import { addWatch, endWatch, listWatches, type WatchInput, type WatchView } from './watches.js';
 import './notices.js';
 
 /** Null when this caller may do the action. */
@@ -87,7 +91,7 @@ export async function reuseUntake(deps: ReuseDeps, caller: CallerContext, input:
     if (!await removeReceipt(deps.storage, caller.ownerGhii, receipt.id)) return refuse(404, 'NOT_FOUND', 'The receipt is gone already.');
     // A maker on another server counted the use there, and this server cannot change that count.
     const here = receipt.maker_told && receipt.material.where === deps.config.nodeId;
-    if (here) await uncountUse(deps, { owner: receipt.material.maker, material: receipt.material.id }, receipt.id);
+    if (here) await uncountUse(deps, { owner: receipt.material.maker, material: countedAs(receipt.material.id) }, receipt.id);
     emitChange('memory');
     return { ok: true, data: { removed: receipt.id, title: receipt.material.title, maker_count: here ? 'lowered' : receipt.maker_told ? 'kept' : 'none' } };
 }
@@ -110,7 +114,8 @@ export async function reuseUses(deps: ReuseDeps, caller: CallerContext, input: {
     const limit = Math.min(Math.max(1, Math.floor(input.limit ?? 50)), 500);
     const shown = all.slice(0, limit);
     // As the person sees it: an agent's narrower reach would call a package gone that the person still opens.
-    const viewer = viewerOf(deps.config, { sub: caller.owner, owner: caller.owner, roles: ['owner'], scopes: ['*'] });
+    const person = { sub: caller.owner, owner: caller.owner, roles: ['owner'], scopes: ['*'] };
+    const viewer = viewerOf(deps.config, person);
     const mine = shown.some(r => r.material.id.startsWith('pkg:'))
         ? new Map((await Promise.all((['own', 'shared', 'public'] as const).map(r => visiblePackages(deps, viewer, r)))).flat()
             .map(v => [`pkg:${v.facts.owner}/${v.facts.name}`, termsOfLicence(v.facts.license).licence])) : new Map<string, string | null>();
@@ -118,6 +123,10 @@ export async function reuseUses(deps: ReuseDeps, caller: CallerContext, input: {
         const id = parseItemId(r.material.id, deps.config.nodeId);
         if (!id || id.kind === 'catalogue' || id.node) return null;
         if (id.kind === 'offer') return (await getOffering(deps.storage, id.offeringId))?.state === 'listed' ? 'available' : 'gone';
+        if (id.kind === 'folder') {
+            const row = await findFolder(deps, id.owner, id.folder, person);
+            return !row ? 'gone' : termsOfLicence(row.card.licence).licence !== r.terms.licence ? 'licence_changed' : 'available';
+        }
         // A bought package is not among the ones the person reads for free, so its listing is what stands.
         if (r.paid) return null;
         const key = `pkg:${id.owner}/${id.name}`;
@@ -153,6 +162,30 @@ export async function reuseWant(
     if (!out.ok) return refuse(out.status, out.code, out.message, out.details);
     emitChange('memory');
     return { ok: true, data: { need: out.need, matches: out.matches, note: 'The request is public under the account\'s name. The person is told when somebody publishes data that answers it here. Close it with POST /v1/exchange/needs/{id}/close.' } };
+}
+
+/** Tell the person when something that meets the words is shared. Private, unlike a request. */
+export async function reuseWatch(deps: ReuseDeps, caller: CallerContext, input: WatchInput): Promise<ReuseResult<{ watch: WatchView; unreached: string[]; note: string }>> {
+    return refusal(caller, 'watch') ?? addWatch(deps, caller, input);
+}
+
+export async function reuseWatches(deps: ReuseDeps, caller: CallerContext): Promise<ReuseResult<{ watches: WatchView[] }>> {
+    return refusal(caller, 'watches') ?? { ok: true, data: await listWatches(deps, caller) };
+}
+
+export async function reuseUnwatch(deps: ReuseDeps, caller: CallerContext, input: { watch: string }): Promise<ReuseResult<{ ended: string; still_on: string[] }>> {
+    return refusal(caller, 'unwatch') ?? endWatch(deps, caller, input.watch);
+}
+
+/** The folders of this computer, or the files of one. Only on the person's own computer. */
+export async function reuseFolders(deps: ReuseDeps, caller: CallerContext, input: { folder?: string; q?: string; from?: number }): Promise<ReuseResult<Record<string, unknown>>> {
+    return refusal(caller, 'folders') ?? (input.folder ? folderFiles(deps, caller, input.folder, { q: input.q, from: input.from }) : folderShares(deps, caller));
+}
+
+/** Say or change the terms of one folder of this computer, share it, or with `stop` end the share. */
+export async function reuseFolder(deps: ReuseDeps, caller: CallerContext, input: FolderChange & { folder: string; stop?: boolean }): Promise<ReuseResult<Record<string, unknown>>> {
+    const { folder, stop, ...change } = input;
+    return refusal(caller, 'folder') ?? (stop ? endFolder(deps, caller, folder) : changeFolder(deps, caller, folder, change));
 }
 
 export async function reuseShare(deps: ReuseDeps, caller: CallerContext, input: ShareInput, app?: string): Promise<ReuseResult<Shared>> {

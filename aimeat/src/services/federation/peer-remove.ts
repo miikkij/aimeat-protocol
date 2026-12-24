@@ -13,6 +13,7 @@
  *   that is only a waiting package registration is deleted as that.
  * @structure PeerRemoveResult · removePeer()
  * @version-history
+ *   2026-12-24 — The folders a removed home computer shared go with it.
  *   2026-12-24 — A person's home computer ends at once, with its connection and the record of its account
  *     (services/home-link/). One the operator stopped or bans keeps its peer row, `suspended` (keepStopped).
  *   v1.7.0 — 2026-12-23 — `automatic` for a cleanup that is not the operator's decision: such a removal does
@@ -61,6 +62,7 @@ import { noteSupportUpstreamChoice } from './support-upstream.js';
 import { isHomePeer } from './tiers.js';
 import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers } from '../home-link/store.js';
 import { homeLinksOf } from '../home-link/registry.js';
+import { forgetFoldersOf } from '../folder-share/lists.js';
 
 export type PeerRemoveResult =
     | { ok: false; status: number; code: string; message: string }
@@ -137,6 +139,8 @@ export async function removePeer(
         try {
             await storage.saveFederationPeer(parked);
             if (computer) {
+                // The list of its shared folders and the files kept of them, before the record that names them.
+                await forgetFoldersOf({ config, storage }, computer.ownerGhii, computer.id);
                 await homeComputers(storage).delete(computer.ownerGhii, computer.id);
                 emitChange(HOME_COMPUTERS_DOMAIN, computer.ownerGhii);
             }

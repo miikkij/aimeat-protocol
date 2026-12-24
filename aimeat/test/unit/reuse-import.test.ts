@@ -33,7 +33,8 @@ const { listReceipts } = await import('../../src/services/reuse/receipts.js');
 const { setThisNodeId } = await import('../../src/utils/gaii.js');
 const { forgetCatalogueAnswers } = await import('../../src/services/reuse/catalogues.js');
 const { findMaterial } = await import('../../src/services/reuse/find.js');
-const { importMaterial, partInWords } = await import('../../src/services/reuse/import.js');
+const { importMaterial } = await import('../../src/services/reuse/import.js');
+const { partInWords } = await import('../../src/services/reuse/import-steps.js');
 
 const CSV = 'https://files.example.org/rent.csv';
 const JSON_FILE = 'https://files.example.org/rent.json';

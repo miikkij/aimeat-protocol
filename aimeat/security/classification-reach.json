@@ -5016,7 +5016,31 @@
       },
       "why": "Reviewed 2026-12-24, the node's own read: the record of the AIMEAT this node joined as a home computer (its address, node id, public key and state) and the record of the account connected there (its name, rights and state), kept under the node's system owner. No person's content."
     },
-    "src/services/reuse/import.ts": {
+    "src/services/folder-share/home.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: what the person decided about a shared folder of this computer (its name, licence, audience and the files kept on the joined AIMEAT), kept under the node's system owner. The files themselves are read from the disk, not from storage."
+    },
+    "src/services/folder-share/lists.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the node's records of the folders that joined home computers share (name, licence, audience and a hash of the file list), in the owners' service namespaces. A caller sees a folder only after its audience admits them (transfer.ts folderFor)."
+    },
+    "src/services/folder-share/transfer.ts": {
+      "reads": {
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-12-24: the copy the person keeps here of a file they share, sent only to a reader the folder's audience admits on this request. It is the same file the reader gets from the person's own computer when no copy is here, and that one is in no store and has no label, so a label on the copy would close nothing."
+    },
+    "src/services/reuse/watches.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: people's saved searches (the words they search with), in their service namespaces, compared with new material. A person sees their own alone, and the maker of the material never sees who searches."
+    },
+    "src/services/reuse/import-steps.ts": {
       "reads": {
         "getStorageFileMeta": 1,
         "getMemoryByKeysAnyOwner": 1

@@ -144,7 +144,7 @@ export async function memberActRefusal(
   // A person's own computer has no member accounts: it acts in the account that joined it, when the
   // person let it (services/home-link/account-access.ts), and this node's own balance paces the call.
   if (isHomePeer(peer)) {
-    const at = await homeAccountFor(deps, peer, { ghii, created_at: body.ghii_created_at, tool: body.tool });
+    const at = await homeAccountFor(deps, peer, { ghii, created_at: body.ghii_created_at, tool: body.tool, input: body.input });
     if (!at.ok) return at;
     const { pacing_hold: _hold, money_room: _room, ...own } = body;
     void _hold; void _room;

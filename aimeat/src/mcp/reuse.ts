@@ -8,6 +8,7 @@
  * @structure registerReuseTool(mcp, config, storage, caller)
  * @usage registerReuseTool(mcp, config, storage, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Saved searches and the person's own folders.
  *   v1.2.0 — 2026-12-24 — The actions `look` and `untake`, and `filter` and `columns` for import.
  *   v1.1.0 — 2026-12-24 — The action `import`.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -18,7 +19,8 @@ import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
 import type { ReuseResult } from '../services/reuse/contract.js';
 import {
-    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleRead, reuseShare, reuseTake, reuseUntake, reuseUsers, reuseUses, reuseWant,
+    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleRead, reuseShare, reuseTake, reuseUntake, reuseUnwatch, reuseUsers, reuseUses, reuseWant, reuseWatch, reuseWatches,
+    reuseFolder, reuseFolders,
 } from '../services/reuse/service.js';
 import { REUSE_ACTIONS } from '../tool-catalog/definitions/reuse.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -48,11 +50,19 @@ export function registerReuseTool(mcp: McpServer, config: AimeatConfig, storage:
         const unread = Object.keys(a).filter(f => a[f as keyof typeof a] !== undefined && !known.has(f));
         if (unread.length) return toolError('INVALID_INPUT', `action "${action}" does not read ${unread.join(', ')}. It reads ${[...known].slice(1).join(', ') || 'nothing more'}.`);
         switch (action) {
-            case 'find': return answer(await reuseFind(deps, who, { q: a.q, uses: a.uses, free: a.free, importable: a.importable, country: a.country, where: a.where, limit: a.limit }));
-            case 'look': return answer(await reuseLook(deps, who, { id: a.id!, file: a.file, sheet: a.sheet }));
+            case 'find': return answer(await reuseFind(deps, who, { q: a.q, uses: a.uses, free: a.free, importable: a.importable, country: a.country, maker: a.maker, where: a.where, limit: a.limit }));
+            case 'watch': return answer(await reuseWatch(deps, who, { q: a.q!, uses: a.uses, free: a.free, country: a.country, where: a.where }));
+            case 'watches': return answer(await reuseWatches(deps, who));
+            case 'unwatch': return answer(await reuseUnwatch(deps, who, { watch: a.watch! }));
+            case 'folders': return answer(await reuseFolders(deps, who, { folder: a.folder, q: a.q, from: a.from }));
+            case 'folder': return answer(await reuseFolder(deps, who, {
+                folder: a.folder!, title: a.title, description: a.description, license: a.license, attribution: a.attribution, visibility: a.visibility,
+                share: a.share, keep: a.keep, release: a.release, stop: a.stop,
+            }));
+            case 'look': return answer(await reuseLook(deps, who, { id: a.id!, file: a.file, sheet: a.sheet, q: a.q, from: a.from }));
             case 'untake': return answer(await reuseUntake(deps, who, { receipt: a.receipt! }));
             case 'take': return answer(await reuseTake(deps, who, {
-                id: a.id!, purpose: a.purpose!, work: a.work, uses: a.uses, name_visible: a.name_visible, stated: { price: a.accept_price, currency: a.accept_currency },
+                id: a.id!, file: a.file, purpose: a.purpose!, work: a.work, uses: a.uses, name_visible: a.name_visible, stated: { price: a.accept_price, currency: a.accept_currency },
             }));
             case 'import': return answer(await reuseImport(deps, who, {
                 id: a.id!, organism_id: a.organism_id!, ws: a.ws!, purpose: a.purpose!, work: a.work, uses: a.uses, file: a.file, sheet: a.sheet, filter: a.filter, columns: a.columns,

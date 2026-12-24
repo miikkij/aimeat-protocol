@@ -99,6 +99,10 @@
     }
   },
   "readers": {
+    "src/services/folder-share/wire.ts": {
+      "count": 1,
+      "why": "askComputer builds the address of a request from the url of a peer its callers took from the stored row of a joined home computer: lists.ts and transfer.ts ask only one whose standing is active and connected. The url is an hc-<16 hex>.home.invalid name, reachable only through the connection that computer opened, and the request is signed by this node for that peer. folderRequestRefusal verifies a request against the key pinned for the peer, never against one the request brings (2026-12-24)."
+    },
     "src/services/home-link/account-access.ts": {
       "count": 1,
       "why": "approveHomeAccount verifies the signature of a home computer's request against the key this node pinned when the account holder let that computer join, and only when the peer is a home computer recorded on this very account; the url is not read and no request is sent (2026-12-24)."

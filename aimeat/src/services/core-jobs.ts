@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-24 — reuse-daily: saved searches in the open data catalogues, and folders of computers long away.
  *   2026-12-24 — federation-work-outbox also asks other servers to take an erased person's name out of finished
  *     work (Jouni, 2026-12-24).
  *   2026-12-23 — The dispute timeout moved to disputes/timeout.ts, which writes a dispute's log with the one
@@ -358,6 +359,13 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('datapackage-freshness', async () => {
     const { sweepStalePackages } = await import('./datapackage/freshness-sweep.js');
     await sweepStalePackages(storage, config);
+  });
+
+  // Material of others (services/reuse/): the folders of home computers away for a month leave the
+  // search, and saved searches ask the open data catalogues what is new.
+  scheduler.registerCoreHandler('reuse-daily', async () => {
+    const { runReuseDaily } = await import('./reuse/watches.js');
+    await runReuseDaily({ storage, config });
   });
 
   // The makers of apps that use AI and have left the EU AI Act questions open get a message with a

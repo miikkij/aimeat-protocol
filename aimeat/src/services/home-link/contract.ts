@@ -12,6 +12,7 @@
  * @structure addresses · join request · homeAnswers · REQUEST_HEADERS · limits · refusal and close codes
  * @usage if (!homeAnswers(method, path, headers)) answer 404;
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A home computer answers for its shared folders.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 
@@ -83,6 +84,8 @@ const ANSWERED: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', new RegExp(`^/v1/federation/publications/${SEG}/${SEG}/(query|feedback|ack|notify|revoke)$`)],
   ['POST', /^\/v1\/federation\/publication-notice$/],
   ['GET', new RegExp(`^/v1/federation/person/${SEG}/log$`)],
+  // The folders the person shares, a page of one's list, and a piece of one file (services/folder-share/).
+  ['GET', new RegExp(`^/v1/federation/shared-folders(/${SEG}/files(/${SEG})?)?$`)],
 ];
 /** What a person of the joined node may read here through a relayed call (POST /v1/federation/route). */
 const RELAYED: readonly RegExp[] = [/^\/v1\/(catalogue|actions|agents|apps)(\/[^?]*)?$/];

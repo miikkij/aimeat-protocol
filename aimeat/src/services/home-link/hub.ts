@@ -16,6 +16,7 @@
  * @structure HomeHub: standingOf · admit · attach · closeForNode · closeForOwner · beat · start · stop
  * @usage const hub = new HomeHub({ config, storage, peers }); hub.start();
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A computer that connects is asked for its shared folders.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import type { WebSocket } from 'ws';
@@ -27,6 +28,7 @@ import { setHomeTransport } from '../../utils/home-route.js';
 import { logger } from '../../utils/logger.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { emitChange } from '../event-bus.js';
+import { syncFolders } from '../folder-share/lists.js';
 import { LIVENESS_RECOVERABLE, notePeerRecovered, type PeerInfo } from '../federation.js';
 import { isHomePeer } from '../federation/tiers.js';
 import { checkNodeRequest, type NodeRequestCheck } from '../signed-node-request.js';
@@ -111,6 +113,9 @@ export class HomeHub {
     logger.info('A home computer connected', { peer: nodeId });
     // After the hello: what this starts (the key exchange, the catalogue) goes through the connection.
     if (cameBack) notePeerRecovered(nodeId);
+    // The folders its person shares may have changed while it was away.
+    const peer = this.deps.peers.get(nodeId);
+    if (peer) run(() => syncFolders(this.deps, peer));
   }
 
   isConnected(nodeId: string): boolean {

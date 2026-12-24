@@ -92,6 +92,17 @@ computer, signed in, on the page the computer gives them (`/v1/home-computers/ap
   with the computer and after 90 days without use. `home_computers.account_access`
   (`AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS`, on by default) turns it off for everyone at once: the permissions
   stay and work again when it is turned on.
+- **Shared folders.** A person can share folders of their home computer: they pick a folder in the AIMEAT
+  Desktop app, and choose its licence and who may find it, everybody with an account here or chosen
+  organisms. This node keeps the list (names, sizes and dates of the files) for its search. A file stays on
+  the computer: when somebody takes it, it passes through this node in pieces of 4 MB and is not stored here,
+  unless its owner keeps the file here, which counts to the owner's storage. Keys, passwords, programs and
+  hidden files are never listed. The two ends sign their requests with their node keys
+  (`/v1/federation/shared-folders`). A folder leaves the search when its owner ends it, when the computer is
+  removed, and when the computer has been away for 30 days. `home_computers.folders`
+  (`AIMEAT_HOME_COMPUTERS_FOLDERS`, on by default) turns it off for everyone, and
+  `home_computers.transfer_daily_mb` (`AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB`, 2048, 0 for no limit) limits
+  what one account downloads in a day.
 - **The proxy.** The path needs `Upgrade` and `Connection` passed and a long read timeout. The node pings
   each connection every 30 seconds.
 - **What the operator sees.** Each computer is a peer in the list, at tier `home`, `offline` while the

@@ -8,6 +8,7 @@
  * @structure FederationRole · FederationPeeringConfig
  * @usage export interface AimeatConfig extends FederationPeeringConfig { … }
  * @version-history
+ *   2026-12-24 — homeComputersFolders, homeComputersTransferDailyMb and sharedFoldersDir: folders shared from a home computer.
  *   2026-12-24 — homeComputersAccountAccess.
  *   2026-12-24 — homeComputersEnabled and homeComputersMaxPerAccount.
  *   2026-12-23 — federationPartnerTagNetworks (security review portion 47).
@@ -67,6 +68,12 @@ export interface FederationPeeringConfig {
    *  (services/home-link/account-access.ts)? Default on. Off: no new permission, and the calls stop;
    *  the permissions stay and work again when it is turned on. */
   homeComputersAccountAccess: boolean;
+  /** People may share folders of a joined home computer here: the list is kept here, the files stay on the computer. */
+  homeComputersFolders: boolean;
+  /** Megabytes one account may take from other people's home computers through this node in a day. 0 = no limit. */
+  homeComputersTransferDailyMb: number;
+  /** Where the Desktop app notes the folders the person picked to share; '' without that app. */
+  sharedFoldersDir: string;
   /** Peer availability window (days) over which heartbeat uptime % is computed. */
   federationAvailabilityWindowDays: number;
   /** Uptime % at/above which a peer is labelled 'permanent' (else 'temporary'). */

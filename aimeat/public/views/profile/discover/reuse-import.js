@@ -11,6 +11,7 @@
  *   PartPick({ part, disabled, onBring, children }) · ImportedPanel({ done, state, onAgain })
  * @usage <${ProjectPick} places=${places} project=${project} onChange=${setProject} />
  * @version-history
+ *   v1.2.0 — 2026-12-24 — ProjectPick's `hint`: a file of a folder is not always a table.
  *   v1.1.0 — 2026-12-24 — PartPick and useBring: a part of a large table. errWords moved here.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: material is taken into a project).
  */
@@ -66,7 +67,7 @@ export function usePlaces() {
   return places;
 }
 
-export function ProjectPick({ project, onChange, places }) {
+export function ProjectPick({ project, onChange, places, hint }) {
   const [list, setList] = useState([]);
   const org = project.organism_id;
   useEffect(() => {
@@ -87,7 +88,7 @@ export function ProjectPick({ project, onChange, places }) {
       <${Select} label=${m('place')} value=${org} placeholder=${m('pick')} options=${places || []} onChange=${(v) => onChange({ organism_id: v, ws: '' })} />
       <${Select} label=${m('ws')} value=${project.ws} placeholder=${m('pick')} disabled=${!org || !list.length} options=${list} onChange=${(v) => onChange({ organism_id: org, ws: v })} />
     <//>
-    <${Hint}>${m('importHint')}<//>`;
+    <${Hint}>${hint || m('importHint')}<//>`;
 }
 
 const isNumber = (c) => c?.type === 'integer' || c?.type === 'number';

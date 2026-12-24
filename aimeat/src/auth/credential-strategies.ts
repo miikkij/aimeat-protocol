@@ -31,6 +31,7 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-24 — 'shared-folders' (credential-strategies-node.ts): the two ends of a home computer's link about its shared folders.
  *   2026-12-24 — 'home-account' (credential-strategies-node.ts): a home computer's question about the permission of one of its accounts.
  *   2026-12-23 — 'dsp-participant' takes the storage, where the used token ids are kept (security review
  *     portion 48, F-74f9dbe1da).
@@ -103,7 +104,7 @@ import { recipientOfStopToken } from '../services/compliance/report-mail.js';
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
-    memberAct, memberActReceipt, homeAccount, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
+    memberAct, memberActReceipt, homeAccount, sharedFolders, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
     publicationHolder, publicationNotice, type PublicationNotice,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
@@ -158,6 +159,8 @@ export interface CredentialPrincipals {
     'member-act-receipt': ReceiptQuery;
     /** A home computer's question about the permission of one of its accounts. */
     'home-account': CheckedAccountAsk;
+    /** The other end of a home computer's link: the AIMEAT it joined, or the joined computer. */
+    'shared-folders': FederationPeer['peer'];
     /** A peer's list of one of this node's people's organisms there. */
     'membership-notice': MembershipNotice;
     /** A peer's message of a home move. */
@@ -227,6 +230,7 @@ export interface StrategyOptions {
     'member-act': { config: AimeatConfig; storage: Storage; peers: FederationPeerOptions['peers'] | undefined };
     'member-act-receipt': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'home-account': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
+    'shared-folders': { config: AimeatConfig; storage: Storage; peers: FederationPeerOptions['peers'] | undefined; from: 'joined' | 'home' };
     'membership-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'person-move': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'network-agreement': { config: AimeatConfig; storage: Storage };
@@ -516,6 +520,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'member-act': memberAct,
     'member-act-receipt': memberActReceipt,
     'home-account': homeAccount,
+    'shared-folders': sharedFolders,
     'membership-notice': membershipNotice,
     'person-move': personMove,
     'network-agreement': networkAgreement,

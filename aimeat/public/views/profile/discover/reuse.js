@@ -5,15 +5,19 @@
  * @description The Discover page's fourth scope, Material: the same search field asks this AIMEAT, the
  *   other AIMEATs where the person has an account and the open data catalogues, and each result says in
  *   words what its licence allows. A press takes one into use and shows how to read it and the line that
- *   credits its maker; a table is brought into a workspace with its source and licence (reuse-import.js). A search with no result can become a request. Below: what the person has used,
+ *   credits its maker; a table is brought into a workspace with its source and licence (reuse-import.js).
+ *   A folder on somebody's own computer has a page of its own (reuse-folder.js), and so have the folders
+ *   of this computer (reuse-folders.js). A search can be saved, or become a request (reuse-watch.js). Below: what the person has used,
  *   who uses their own material, and what their agents may buy (reuse-mine.js).
  *
- *   The address says where the page opens: ?tab=discover&reuse=find&q=…, &reuse=uses, &reuse=rule.
- * @structure ReuseView(ctx) · ResultRow · TakePanel · DonePanel · TakenPanel · termsWords
+ *   The address says where the page opens: ?tab=discover&reuse=find&q=…, &reuse=uses, &reuse=rule,
+ *   &reuse=watches, &reuse=folder&folder=…, &reuse=folders.
+ * @structure ReuseView(ctx) · Material · ResultRow · TakePanel · DonePanel · TakenPanel
  * @usage html`<${ReuseView} ctx=${ctx} />`  // discover-tab.js, while the scope is material
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  *   v1.1.0 — 2026-12-24 — An item that is a table is brought into a workspace.
+ *   v1.2.0 — 2026-12-24 — Folders on people's own computers, and saved searches.
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
@@ -21,6 +25,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t, getLocale } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
+import { getNodeId } from '/js/services/auth.js';
 import { fmtMoney } from '/js/utils.js';
 import * as reuse from '/js/services/reuse.js';
 import { SettingsPage } from '/components/SettingsPage.js';
@@ -38,26 +43,15 @@ import { Facts } from '/components/Facts.js';
 import { Hint } from '/components/Hint.js';
 import { deskScopes, crumb, rel } from './frame.js';
 import { ImportedPanel, PartPick, ProjectPick, errWords, useBring, usePlaces } from './reuse-import.js';
+import { FolderPage, folderHref } from './reuse-folder.js';
+import { FoldersPage } from './reuse-folders.js';
+import { USES, termsWords } from './reuse-terms.js';
+import { NotFound, SecWatches } from './reuse-watch.js';
 import { SecRule, SecUsers, SecUses, licenceWords, makerWords, placeWords } from './reuse-mine.js';
 
-export const m = (key, vars) => t('discover.material.' + key, vars);
+const m = (key, vars) => t('discover.material.' + key, vars);
 const ROWS_SHOWN = 10;
 const cutWords = (s) => (s && s.length > 180 ? s.slice(0, 180).replace(/\s+\S*$/, '') + '…' : s || '');
-/** The uses a person asks for, in the order the page shows them. */
-export const USES = ['modify', 'publish', 'commercial', 'resell', 'ai_training'];
-
-/** What the terms allow and do not, as one line of words. */
-export function termsWords(terms) {
-  const uses = terms?.uses || {};
-  const list = (answer) => USES.filter((u) => uses[u] === answer).map((u) => m('can.' + u)).join(', ');
-  const parts = [];
-  if (list('yes')) parts.push(m('allows', { list: list('yes') }));
-  if (list('no')) parts.push(m('forbids', { list: list('no') }));
-  if (!list('yes') && !list('no')) parts.push(m('unstated'));
-  if (terms?.attribution) parts.push(m('creditNeeded'));
-  return parts.join(' ');
-}
-
 const priceWords = (p) => (p ? m('priceOf', { price: fmtMoney(p.amount, p.currency) }) : m('free'));
 /** An open data catalogue is told nothing about a use, so its maker sees neither the purpose nor a name. */
 const makerIsTold = (item) => /^(pkg|offer):/.test(item.id);
@@ -125,8 +119,24 @@ function DonePanel({ taken, onTaken }) {
   return html`<${ImportedPanel} done=${taken} state=${state} onAgain=${again} />`;
 }
 
+/** A folder on its maker's own computer: what of it met the words, and whether it can be had now. */
+function FolderRow({ item, facts }) {
+  const here = item.where === getNodeId();
+  const { names, files, matching } = item.folder;
+  return html`
+    <${Row}>
+      <${Name} clip=${2} meta=${facts} desc=${cutWords(item.description)}>${item.title}<//>
+      <${Desc} sub=${termsWords(item.terms)}><b>${m(item.connected ? 'folder.rowOn' : 'folder.rowOff')}</b> ${m('folder.rowFiles', { n: matching || files, list: names.map((n) => n.split('/').pop()).slice(0, 3).join(', ') })}<//>
+      <${Doors}>
+        ${here ? html`<${Action} small row href=${folderHref(item.id)}>${m('folder.open')}<//>`
+          : web(item.address) ? html`<${Action} small row href=${web(item.address)} newTab>${m('folder.open')}<//>` : null}
+      <//>
+    <//>`;
+}
+
 function ResultRow({ item, uses, open, onToggle, taken, onTaken, ...pick }) {
   const facts = [licenceWords(item), makerWords(item.maker, item.where), item.updated ? rel(item.updated) : ''].filter(Boolean).join(' · ');
+  if (item.folder) return html`<${FolderRow} item=${item} facts=${facts} />`;
   return html`
     <${Row} open=${open} panel=${taken ? html`<${DonePanel} taken=${taken} onTaken=${onTaken} />` : html`<${TakePanel} item=${item} uses=${uses} onTaken=${onTaken} onImported=${onTaken} ...${pick} />`}>
       <${Name} clip=${2} meta=${facts} desc=${cutWords(item.description)}>${item.title}<//>
@@ -138,22 +148,15 @@ function ResultRow({ item, uses, open, onToggle, taken, onTaken, ...pick }) {
     <//>`;
 }
 
-/** The offer to ask for what the search did not find. */
-function Want({ q, uses }) {
-  const [state, setState] = useState({ busy: false, done: false, error: '' });
-  const ask = async () => {
-    setState({ busy: true, done: false, error: '' });
-    try { await reuse.wantMaterial({ q, uses }); setState({ busy: false, done: true, error: '' }); }
-    catch (err) { setState({ busy: false, done: false, error: errWords(err) }); }
-  };
-  if (state.done) return html`<${Note} kind="lead">${m('wantDone')}<//>`;
-  return html`
-    <${Hint}>${m('wantHint')}<//>
-    <${Actions}><${Action} small disabled=${state.busy} onClick=${ask}>${m('want', { q })}<//><//>
-    ${state.error ? html`<${Note} kind="message" error>${state.error}<//>` : null}`;
+/** The part of the page the address names. The Discover tab draws it anew when the address changes. */
+export function ReuseView({ ctx }) {
+  const p = new URLSearchParams(window.location.search);
+  if (p.get('reuse') === 'folder' && p.get('folder')) return html`<${FolderPage} key=${p.get('folder')} ctx=${ctx} id=${p.get('folder')} />`;
+  if (p.get('reuse') === 'folders') return html`<${FoldersPage} ctx=${ctx} />`;
+  return html`<${Material} ctx=${ctx} />`;
 }
 
-export function ReuseView({ ctx }) {
+function Material({ ctx }) {
   const params = new URLSearchParams(window.location.search);
   const [query, setQuery] = useState(() => ctx.q.trim());
   const [uses, setUses] = useState([]);
@@ -165,13 +168,18 @@ export function ReuseView({ ctx }) {
   const [taken, setTaken] = useState({});           // item id → what the take or the import answered
   const [project, setProject] = useState({ organism_id: '', ws: '' });   // stays for the next item
   const orgs = usePlaces();
-  const [mine, setMine] = useState({ uses: null, users: null, rule: null });
+  const [mine, setMine] = useState({ uses: null, users: null, rule: null, watches: null });
+  // Null where no folder can be shared: the server is not a person's own computer, or the reader does not run it.
+  const [computer, setComputer] = useState(null);
 
+  const loadWatches = useCallback(() => reuse.watches().then((d) => setMine((prev) => ({ ...prev, watches: d }))).catch((err) => swallowed('discover reuse: watches', err)), []);
+  useEffect(() => { reuse.myFolders().then((d) => setComputer(d?.desktop ? d : null)).catch((err) => swallowed('discover reuse: folders', err)); }, []);
   const loadMine = useCallback(() => {
+    loadWatches();
     reuse.myUses().then((d) => setMine((prev) => ({ ...prev, uses: d }))).catch((err) => swallowed('discover reuse: uses', err));
     reuse.myUsers().then((d) => setMine((prev) => ({ ...prev, users: d }))).catch((err) => swallowed('discover reuse: users', err));
     reuse.getRule().then((d) => setMine((prev) => ({ ...prev, rule: d }))).catch((err) => swallowed('discover reuse: rule', err));
-  }, []);
+  }, [loadWatches]);
   useEffect(() => { loadMine(); }, [loadMine]);
   // Only what is stored here is read again on an event; a search asks other servers and waits for a press.
   useEffect(() => {
@@ -180,9 +188,9 @@ export function ReuseView({ ctx }) {
   }, [loadMine]);
 
   // The address names a section: go there once, when its data stands.
-  const target = useRef({ uses: 'dm-uses', rule: 'dm-rule', users: 'dm-users' }[params.get('reuse')] || '');
+  const target = useRef({ uses: 'dm-uses', rule: 'dm-rule', users: 'dm-users', watches: 'dm-watches' }[params.get('reuse')] || '');
   useEffect(() => {
-    if (!target.current || !mine.uses || !mine.users || !mine.rule) return;
+    if (!target.current || !mine.uses || !mine.users || !mine.rule || !mine.watches) return;
     document.getElementById(target.current)?.scrollIntoView({ block: 'start' });
     target.current = '';
   }, [mine]);
@@ -208,12 +216,14 @@ export function ReuseView({ ctx }) {
     { id: 'dm-uses', label: m('secUses'), count: mine.uses?.total ?? '' },
     { id: 'dm-users', label: m('secUsers'), count: mine.users?.materials?.length ?? '' },
     { id: 'dm-rule', label: m('secRule'), count: '' },
+    { id: 'dm-watches', label: m('secWatches'), count: mine.watches?.watches?.length ?? '' },
   ].map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
 
   return html`
     <${SettingsPage} name="dv"
       crumb=${crumb({ ...ctx, pickView: () => ctx.setScope('own') }, [t('discover.scope.material')])}
       title=${m('title')} help="concept.reuse" desc=${m('desc')}
+      actions=${computer ? html`<${Actions}><${Action} href="/v1/profile?tab=discover&reuse=folders">${m('folder.mine')}<//><//>` : null}
       start=${html`<${PageStart} id="reuse" />`}
       strip=${html`<${QuestionDesk} value=${ctx.q} placeholder=${m('ask')} onInput=${(v) => ctx.setQ(v)} onEnter=${() => setQuery(ctx.q.trim())}
         scopes=${deskScopes(ctx)} scope="material" onScope=${(s) => ctx.setScope(s)} hint=${m('hint')} />`}
@@ -233,10 +243,11 @@ export function ReuseView({ ctx }) {
               ${items.length > ROWS_SHOWN ? html`<${More} onMore=${() => setAll((v) => !v)} label=${all ? t('discover.cover.showFewer') : t('discover.cover.showMore', { n: items.length - ROWS_SHOWN })} />` : null}
               ${found.asked?.length ? html`<${Hint}>${m('askedPlaces', { list: places(found.asked) })}${found.unreached?.length ? ` ${m('unreachedPlaces', { list: places(found.unreached) })}` : ''}<//>` : null}
               ${toAllow.length ? html`<${Actions}>${toAllow.map((p) => html`<${Action} key=${p.where} small soft href=${p.allow_url} newTab>${m('allowPlace', { where: p.where })}<//>`)}<//>` : null}
-              ${error ? null : html`<${Want} key=${query} q=${query} uses=${uses} />`}`}
+              ${error ? null : html`<${NotFound} key=${query} q=${query} uses=${uses} free=${free} watches=${mine.watches?.watches} onWatched=${loadWatches} />`}`}
       <//>
       <${SecUses} data=${mine.uses} onChanged=${loadMine} />
       <${SecUsers} data=${mine.users} />
       <${SecRule} data=${mine.rule} onSaved=${(d) => setMine((prev) => ({ ...prev, rule: d }))} />
+      <${SecWatches} data=${mine.watches} onChanged=${loadWatches} />
     <//>`;
 }

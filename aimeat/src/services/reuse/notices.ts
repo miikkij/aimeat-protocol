@@ -3,10 +3,11 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What a person hears afterwards about material: the maker withdrew something they use, its
- *   licence changed, or somebody published what they asked for.
+ *   licence changed, or somebody shared what they asked for or saved a search for (./watches.ts).
  *
- *   ALL THREE COME FROM ONE EVENT, a new or withdrawn `latest.json` of a data package
- *   (services/datapackage/latest-hooks.ts), so nothing is polled. Each is told once: a withdrawal and a
+ *   ALL COME FROM TWO EVENTS, a new or withdrawn `latest.json` of a data package
+ *   (services/datapackage/latest-hooks.ts) and new files in a folder shared from somebody's own computer
+ *   (services/folder-share/lists.ts), so nothing is polled. Each is told once: a withdrawal and a
  *   licence are marked in the material's own use record in the same write that decides to tell, and a
  *   match in the asker's record.
  *
@@ -15,12 +16,12 @@
  *
  *   A MATCH is a public package that meets a third of the telling words of an open request, and at least
  *   two of them, so one everyday word in common tells nobody.
- * @structure MY_USES_PAGE · tellAboutPackage (registered as an onLatestWritten hook)
+ * @structure MY_USES_PAGE · tellAboutPackage (an onLatestWritten hook) · tellAboutFolder (an onFolderNews hook)
  * @usage import './notices.js';   // from ./service.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Folders shared from a home computer, and saved searches (./watches.ts).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
-import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -29,13 +30,16 @@ import { onLatestWritten } from '../datapackage/latest-hooks.js';
 import { termsOfLicence } from '../datapackage/reuse-terms.js';
 import { trustedAudienceOf } from '../datapackage/audience-record.js';
 import { licenseOf } from '../datapackage/version-audience.js';
-import { purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
+import { audienceAllows, parseAudience } from '../audience.js';
 import { packageDescriptor } from '../exchange/datapackage.js';
 import { listNeeds } from '../exchange/market.js';
 import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
-import { cut } from './contract.js';
+import { onFolderNews, type FolderRow } from '../folder-share/lists.js';
+import { folderFor } from '../folder-share/transfer.js';
+import { COPY_KEYWORD, cut, type ReuseDeps } from './contract.js';
 import { changeMaterialUses } from './receipts.js';
+import { metBy, tellWatchers, type News } from './watches.js';
 
 export const MY_USES_PAGE = '/v1/profile?tab=discover&reuse=uses';
 /** The packages one request is told about; after that the asker knows where to search. */
@@ -78,17 +82,15 @@ async function tellHolders(storage: Storage, nodeId: string, owner: string, mate
     }
 }
 
-async function tellAskers(storage: Storage, nodeId: string, owner: string, material: string, text: { title: string; description: string; keywords: string[]; columns: string }): Promise<void> {
-    const mark = createHash('sha256').update(material).digest('hex').slice(0, 12);
+async function tellAskers(storage: Storage, nodeId: string, news: News): Promise<void> {
+    const { owner } = news;
     const open = (await listNeeds(storage, { openOnly: true })).filter(n => n.requesterOwner !== owner);
     for (const need of open) {
-        const query = purposeQuery(need.description);
-        if (!query) continue;
-        const [hit] = rankByPurpose([material], query, () => ({ name: text.title, tags: text.keywords, lead: text.description, body: text.columns }));
-        const words = query.words.length;
-        if (!hit || hit.met < Math.max(Math.min(2, words), Math.ceil(words * 0.3))) continue;
+        const hit = metBy([need.description], news);
+        if (!hit) continue;
+        const { mark } = hit;
         const ghii = `${need.requesterOwner}@${nodeId}`;
-        if (!await storage.getOwner(need.requesterOwner)) continue;
+        if (!await storage.getOwner(need.requesterOwner) || !await news.mayHave(need.requesterOwner)) continue;
         const state = { tell: false };
         const stillOpen = new Set(open.filter(n => n.requesterOwner === need.requesterOwner).map(n => n.needId));
         await serviceRecords<Told>(storage, 'reuse.told.').update(ghii, 'needs', live => {
@@ -98,7 +100,7 @@ async function tellAskers(storage: Storage, nodeId: string, owner: string, mater
             return { needs: state.tell ? { ...needs, [need.needId]: [...told, mark] } : needs };
         });
         if (!state.tell) continue;
-        const vars = { title: cut(text.title, 120), maker: owner, asked: cut(need.description, 160) };
+        const vars = { title: cut(hit.title, 120), maker: owner, asked: cut(need.description, 160) };
         await notify(storage, ghii, {
             type: 'reuse_found', title: `Somebody published what you asked for: ${vars.title}`,
             body: `You asked for: ${vars.asked}. ${owner} published "${vars.title}". Look at its licence and take it into use on the Discover page.`,
@@ -117,14 +119,39 @@ export async function tellAboutPackage(storage: Storage, ownerGhii: string, name
     if (!d && !withdrawn) return;
     await tellHolders(storage, nodeId, owner, material, { withdrawn, licence: d ? termsOfLicence(licenseOf(d), d.licenses?.[0]?.path).licence : null, version: pointer.contentHash || null });
     if (withdrawn || !d) return;
-    // The audience the service recorded, not the pointer's: only what everybody may read is told to an asker.
+    // The audience the service recorded, not the pointer's.
     const { visibility } = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
-    if ((visibility ?? 'public') !== 'public') return;
-    await tellAskers(storage, nodeId, owner, material, {
-        title: d.title ?? d.name, description: d.description ?? '', keywords: d.keywords ?? [],
-        columns: d.resources.flatMap(r => [r.title ?? r.name, ...r.schema.fields.map(f => f.name)]).join(' '),
-    });
+    const level = visibility ?? 'public';
+    // A project's own copy of a dataset is news to nobody: its maker is somebody else.
+    if (level !== 'public' && (d.keywords ?? []).includes(COPY_KEYWORD)) return;
+    const audience = parseAudience(level);
+    const news: News = {
+        owner, material, terms: termsOfLicence(licenseOf(d), d.licenses?.[0]?.path),
+        text: {
+            title: d.title ?? d.name, description: d.description ?? '', keywords: d.keywords ?? [],
+            body: d.resources.flatMap(r => [r.title ?? r.name, ...r.schema.fields.map(f => f.name)]).join(' '),
+        },
+        mayHave: async who => level === 'public' || (!!audience && audienceAllows(storage, audience, { sub: who, owner: who })),
+    };
+    if (level === 'public') await tellAskers(storage, nodeId, news);
+    await tellWatchers({ storage }, news);
 }
+
+/** A folder was shared, or got new files. */
+export async function tellAboutFolder(deps: ReuseDeps, row: FolderRow, fresh: readonly string[]): Promise<void> {
+    const news: News = {
+        owner: localAccountName(row.ownerGhii), material: `folder:${localAccountName(row.ownerGhii)}/${row.card.id}`, terms: termsOfLicence(row.card.licence), fresh,
+        text: { title: row.card.title, description: row.card.description, keywords: [], body: '' },
+        mayHave: who => folderFor(deps, row, { sub: who, owner: who }),
+    };
+    await tellAskers(deps.storage, deps.config.nodeId, news);
+    await tellWatchers(deps, news);
+}
+
+onFolderNews(async (deps, row, fresh) => {
+    void tellAboutFolder(deps, row, fresh)
+        .catch((err: unknown) => logger.warn('reuse: the notices of a shared folder failed', { folder: row.card.id, error: String(err) }));
+});
 
 // In the background: a maker with many users does not wait for the notices to publish or to withdraw.
 onLatestWritten(async (storage, ownerGhii, name, pointer) => {

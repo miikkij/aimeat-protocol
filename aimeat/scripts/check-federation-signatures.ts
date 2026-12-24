@@ -33,6 +33,8 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-25 — 'shared-folders' is a signature strategy: folderRequestRefusal calls checkNodeRequest with the key
+ *     pinned for the other end of a home computer's link.
  *   2026-12-24 — 'home-account' is a signature strategy: accountAskRefusal calls checkNodeRequest with the key
  *     pinned for the home computer that asks, with no option to skip it.
  *   2026-12-16 — 'publication-holder' and 'publication-notice' are signature strategies (federation phase E).
@@ -138,6 +140,9 @@ const SIGNATURE_STRATEGIES = [
     // verifies it with checkNodeRequest against the key pinned for that computer, and refuses an account of
     // another node, before the handler (credential-strategies-node.ts homeAccount; services/home-link/account-access.ts).
     'home-account',
+    // The two ends of a home computer's link about its shared folders, the same check over the asked address
+    // (credential-strategies-node.ts sharedFolders; services/folder-share/wire.ts).
+    'shared-folders',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */

@@ -11,6 +11,7 @@
  * @structure LookInput · Looked · lookAtMaterial(deps, caller, input)
  * @usage const out = await lookAtMaterial(deps, caller, { id: 'avoindata:hinnat', file: 'data.csv' });
  * @version-history
+ *   2026-12-24 — A folder on somebody's own computer: its files, and what one of its tables holds.
  *   2026-12-24 — Only an Excel sheet is told that it is past the row limit; CSV and JSON have none.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -21,18 +22,27 @@ import { openPackage, readAllRows } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
 import { surveyDatastore } from '../dataproduct/datastore.js';
 import { DataProductError } from '../dataproduct/definition.js';
-import { columnsOf, fetchTableFile } from '../dataproduct/source-url.js';
+import { columnsOf, fetchTableFile, kindOfBytes } from '../dataproduct/source-url.js';
+import type { FileEntry } from '../folder-share/contract.js';
+import { folderFilesOf, type FolderRow } from '../folder-share/lists.js';
+import { isTable } from '../folder-share/rules.js';
+import { readFile } from '../folder-share/transfer.js';
 import { TableFileError, tableFileLimits, type TableSurvey } from '../table-file/contract.js';
 import { surveyTable } from '../table-file/read-bounded.js';
 import { surveyRows } from '../table-file/survey.js';
 import { fileNamed, openCatalogueItem, tableFormat, type CatalogueFile } from './catalogues.js';
-import { cut, localItemId, parseItemId, refuse, type ReuseDeps, type ReuseResult } from './contract.js';
+import { cut, localItemId, parseItemId, refuse, type ItemId, type ReuseDeps, type ReuseResult } from './contract.js';
+import { computerNow, folderFileOf, folderPage, folderTerms, listFolder, openFolder, type FolderFile } from './folders.js';
 
 export interface LookInput {
     id: string;
     /** One file of a dataset by its address or title, or one table of a package. */
     file?: string;
     sheet?: string;
+    /** A folder: only the files whose path has every word of this. */
+    q?: string;
+    /** A folder: the first file of the list to show, for the next part of a long one. */
+    from?: number;
 }
 
 export interface Looked {
@@ -44,6 +54,8 @@ export interface Looked {
     terms: ReuseTerms;
     /** The dataset's files; `table` marks the ones that may be read as a table. */
     files?: Array<{ title: string; format: string; url: string; table: boolean }>;
+    /** A folder on somebody's own computer: one part of its list, and whether the computer is connected now. */
+    folder?: { files: FolderFile[]; total: number; next: number | null; connected: boolean; last_seen: string | null };
     /** The tables of a package of this node. */
     tables?: string[];
     /** What one table holds: the one `file` names, or the only one there is. */
@@ -58,7 +70,7 @@ const NEXT = 'Nothing was taken. Bring a table in with action import; `filter` a
 export async function lookAtMaterial(deps: ReuseDeps, caller: CallerContext, input: LookInput): Promise<ReuseResult<Looked>> {
     const id = parseItemId(input.id, deps.config.nodeId);
     if (!id) return refuse(400, 'INVALID_INPUT', 'id is the id of an item a search found, e.g. "avoindata:city-prices".');
-    if (id.kind === 'offer' || (id.kind === 'pkg' && id.node)) {
+    if (id.kind === 'offer' || (id.kind !== 'catalogue' && id.node)) {
         return refuse(409, 'NOT_HERE', 'This material is on another server or is something on sale, so its rows cannot be shown from here. The search result has its terms and its address.');
     }
     if (id.kind === 'pkg') {
@@ -77,6 +89,7 @@ export async function lookAtMaterial(deps: ReuseDeps, caller: CallerContext, inp
             next: NEXT,
         } };
     }
+    if (id.kind === 'folder') return lookInFolder(deps, caller, id, input);
     const found = await openCatalogueItem(deps, id);
     if (!found.ok) return found;
     const { item, files } = found.data;
@@ -91,6 +104,44 @@ export async function lookAtMaterial(deps: ReuseDeps, caller: CallerContext, inp
     } };
 }
 
+async function lookInFolder(deps: ReuseDeps, caller: CallerContext, id: ItemId & { kind: 'folder' }, input: LookInput): Promise<ReuseResult<Looked>> {
+    const row = await openFolder(deps, caller, id);
+    if (!row) return refuse(404, 'NOT_FOUND', `There is no material "${cut(input.id, 200)}" that you can open. Search again: it may not be shared with you any more.`);
+    const named = id.file ?? input.file;
+    const entry = named ? folderFileOf(row, await folderFilesOf(deps, row), named) : null;
+    const [list, now] = await Promise.all([
+        listFolder(deps, row, { ...(entry ? { only: entry } : {}), ...(input.q ? { q: input.q } : {}), ...(input.from ? { from: input.from } : {}) }),
+        computerNow(deps, row),
+    ]);
+    return { ok: true, data: {
+        id: localItemId(id), title: cut(row.card.title, 300), description: cut(row.card.description, 1000), maker: id.owner, address: folderPage(deps, row), terms: folderTerms(row),
+        folder: { ...list, ...now },
+        ...(named && !entry ? { table_error: `The folder shares no file "${cut(named, 200)}". Name one of \`folder.files\` by its path.` } : {}),
+        ...(entry && isTable(entry.p) ? await tableOfFolder(deps, caller, row, entry, input.sheet) : {}),
+        next: `Nothing was taken. Action take answers with the addresses the files are downloaded from; action import brings one file into a project.${list.next === null ? '' : ` The list goes on: ask again with from ${list.next}, or with q for the files whose path has those words.`}`,
+    } };
+}
+
+async function tableOfFolder(deps: ReuseDeps, caller: CallerContext, row: FolderRow, entry: FileEntry, sheet?: string): Promise<Pick<Looked, 'table' | 'table_error'>> {
+    const limits = tableFileLimits(deps.config);
+    if (entry.s > limits.maxBytes) return { table_error: `The file is past the ${Math.floor(limits.maxBytes / 1024 / 1024)} MB that is read here. Take it and open it on your own computer.` };
+    const got = await readFile(deps, row, entry, caller.owner);
+    if (!got.ok) return { table_error: got.message };
+    const kind = kindOfBytes(got.data);
+    if (typeof kind !== 'string') return { table_error: `The file is ${kind.not}, not a table.` };
+    try {
+        const table = await surveyTable(got.data, { kind, header: 'auto', ...(sheet ? { sheet } : { pick: 'largest' as const }) }, limits);
+        return { table: { ...table, file: entry.p, ...pastRows(kind, table.rows, limits.maxRows) } };
+    } catch (err) {
+        if (err instanceof TableFileError) return { table_error: err.what };
+        logger.warn('reuse: a file of a folder could not be looked at', { error: String(err) });
+        return { table_error: 'The file could not be read as a table.' };
+    }
+}
+
+const pastRows = (kind: string, rows: number, max: number): { note?: string } =>
+    (kind === 'xlsx' && rows > max ? { note: `Import takes at most ${max} rows of an Excel sheet, so give it a filter.` } : {});
+
 async function tableOf(deps: ReuseDeps, file: CatalogueFile, sheet?: string): Promise<Pick<Looked, 'table' | 'table_error'>> {
     const limits = tableFileLimits(deps.config);
     const name = file.title || file.url;
@@ -100,7 +151,7 @@ async function tableOf(deps: ReuseDeps, file: CatalogueFile, sheet?: string): Pr
         const telling = columnsOf(file.url, got.bytes);
         if (telling) table.columns = table.columns.filter(c => telling.includes(c.name));
         if (telling) table.sample = table.sample.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => telling.includes(k))));
-        return { table: { ...table, file: name, ...(got.kind === 'xlsx' && table.rows > limits.maxRows ? { note: `Import takes at most ${limits.maxRows} rows of an Excel sheet, so give it a filter.` } : {}) } };
+        return { table: { ...table, file: name, ...pastRows(got.kind, table.rows, limits.maxRows) } };
     } catch (err) {
         if (err instanceof TableFileError && err.code === 'FILE_TOO_LARGE' && file.datastore) {
             try {

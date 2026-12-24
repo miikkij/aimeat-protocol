@@ -51,7 +51,7 @@ export interface HomeAccount { id: string; name: string; ownerGhii: string; righ
 
 /** The account the home computer `peer` may act in for the home account `ghii`, or the refusal. */
 export async function homeAccountFor(
-  deps: Pick<HubDeps, 'config' | 'storage'>, peer: PeerInfo, call: { ghii: string; created_at?: string; tool: string },
+  deps: Pick<HubDeps, 'config' | 'storage'>, peer: PeerInfo, call: { ghii: string; created_at?: string; tool: string; input?: Record<string, unknown> },
 ): Promise<{ ok: true; home: HomeAccount } | Refusal> {
   const { config, storage } = deps;
   if (!config.homeComputersEnabled || !config.homeComputersAccountAccess) {
@@ -65,7 +65,7 @@ export async function homeAccountFor(
   if (ownerRefuses(await storage.getOwner(localAccountName(at.ownerGhii)), recordIssuedAt(access.allowed_at))) {
     return refuse(403, 'ACCOUNT_DISABLED', `The account on ${config.nodeId} is not active, so nothing runs in its name.`);
   }
-  const right = rightOf(call.tool);
+  const right = rightOf(call.tool, call.input);
   if (!right) return refuse(403, 'HOME_ACCOUNT_NEVER', `A home computer does not call ${call.tool} in the person's account on ${config.nodeId}. The person uses it there themselves, or with an AI connected there.`);
   if (right !== 'read' && !access.rights[right]) {
     return refuse(403, 'HOME_ACCOUNT_RIGHT_OFF', `The person has not let their home computer do this on ${config.nodeId} (${RIGHT_TEXT[right]}). They turn it on in the Data Wallet there: ${config.baseUrl.replace(/\/+$/, '')}${WALLET_PAGE}`);

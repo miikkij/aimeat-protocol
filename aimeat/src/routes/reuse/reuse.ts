@@ -14,6 +14,8 @@
  *   - GET    /v1/reuse/uses       the account's receipts and credit lines (memory:read)
  *   - GET    /v1/reuse/users      who uses the account's own material (storage:read)
  *   - POST   /v1/reuse/wants      ask for material nobody offers (exchange:write)
+ *   - GET, POST /v1/reuse/watches, DELETE /v1/reuse/watches/:id   saved searches (memory:read, memory:write)
+ *   - GET    /v1/reuse/files/:token[/:file]   a file of a shared folder, by its address (./files.ts)
  *   - POST   /v1/reuse/share      publish or change a collection of works (storage:write, memory:write)
  *   - GET    /v1/reuse/rule       the permission for the account's agents (memory:read)
  *   - PUT    /v1/reuse/rule       give or change it (the person, signed in)
@@ -21,6 +23,7 @@
  *   - POST   /v1/reuse/rule/ask   an agent asks for it (memory:read, memory:write)
  * @usage app.use(reuseRouter(config, storage))
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Saved searches; `maker` in the search; `file` when one file of a folder is taken.
  *   v1.2.0 — 2026-12-24 — GET /v1/reuse/material and DELETE /v1/reuse/uses/:receipt.
  *   v1.1.0 — 2026-12-24 — POST /v1/reuse/imports.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -34,16 +37,18 @@ import type { AimeatConfig } from '../../config.js';
 import { callerOf } from '../../middleware/caller.js';
 import { error, success } from '../../middleware/envelope.js';
 import {
-    ReuseCountrySchema, ReuseImportBodySchema, ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema,
+    ReuseCountrySchema, ReuseImportBodySchema, ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema, ReuseWatchBodySchema,
 } from '../../models/reuse-schemas.js';
 import { validateBody } from '../../models/schemas.js';
 import { readUses, unknownUsesText } from '../../services/datapackage/reuse-terms.js';
 import type { ReuseResult } from '../../services/reuse/contract.js';
 import {
-    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUntake, reuseUsers, reuseUses, reuseWant,
+    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUntake, reuseUsers, reuseUnwatch, reuseUses, reuseWant, reuseWatch, reuseWatches,
     type RuleInput,
 } from '../../services/reuse/service.js';
 import type { ImportInput } from '../../services/reuse/import.js';
+import type { WatchInput } from '../../services/reuse/watches.js';
+import { reuseFilesRouter } from './files.js';
 import type { ShareInput } from '../../services/reuse/share.js';
 import type { TakeInput } from '../../services/reuse/take.js';
 import type { Storage } from '../../storage/interface.js';
@@ -70,14 +75,14 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
         if (country && !country.success) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'country is two letters, e.g. fi.')); return; }
         const where = str(req.query.where)?.split(',').map(w => w.trim()).filter(Boolean);
         render(req, res, await reuseFind(deps, who(req), {
-            q: str(req.query.q), uses, free: yes(req.query.free), importable: yes(req.query.importable), country: country?.data, where, limit: num(req.query.limit),
+            q: str(req.query.q), uses, free: yes(req.query.free), importable: yes(req.query.importable), country: country?.data, where, limit: num(req.query.limit), maker: str(req.query.maker),
         }), 200, [{ description: 'Take an item into use', method: 'POST', url: '/v1/reuse/uses' }]);
     });
 
     router.get('/v1/reuse/material', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:read'), async (req, res) => {
         const id = str(req.query.id);
         if (!id) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'id is the id of an item a search found.')); return; }
-        render(req, res, await reuseLook(deps, who(req), { id, file: str(req.query.file), sheet: str(req.query.sheet) }), 200,
+        render(req, res, await reuseLook(deps, who(req), { id, file: str(req.query.file), sheet: str(req.query.sheet), q: str(req.query.q), from: num(req.query.from) }), 200,
             [{ description: 'Bring it into a workspace', method: 'POST', url: '/v1/reuse/imports' }]);
     });
 
@@ -86,8 +91,8 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
     router.post('/v1/reuse/uses', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), validateBody(ReuseTakeBodySchema, config.nodeId), async (req, res) => {
-        const { id, purpose, work, uses, name_visible, accept_price: price, accept_currency: currency } = req.body as TakeInput & { accept_price?: number; accept_currency?: string };
-        const out = await reuseTake(deps, who(req), { id, purpose, work, uses, name_visible, stated: { price, currency } });
+        const { id, file, purpose, work, uses, name_visible, accept_price: price, accept_currency: currency } = req.body as TakeInput & { accept_price?: number; accept_currency?: string };
+        const out = await reuseTake(deps, who(req), { id, file, purpose, work, uses, name_visible, stated: { price, currency } });
         render(req, res, out, out.ok && out.data.first ? 201 : 200, [{ description: 'Your receipts and credit lines', method: 'GET', url: '/v1/reuse/uses' }]);
     });
 
@@ -107,6 +112,18 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
 
     router.post('/v1/reuse/wants', requireAuth(), refuseAnonymousPrincipal(), requireScope('exchange:write'), validateBody(ReuseWantBodySchema, config.nodeId), async (req, res) => {
         render(req, res, await reuseWant(deps, who(req), req.body as Parameters<typeof reuseWant>[2]), 201);
+    });
+
+    router.get('/v1/reuse/watches', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:read'), async (req, res) => {
+        render(req, res, await reuseWatches(deps, who(req)));
+    });
+
+    router.post('/v1/reuse/watches', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), validateBody(ReuseWatchBodySchema, config.nodeId), async (req, res) => {
+        render(req, res, await reuseWatch(deps, who(req), req.body as WatchInput), 201);
+    });
+
+    router.delete('/v1/reuse/watches/:id', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), async (req, res) => {
+        render(req, res, await reuseUnwatch(deps, who(req), { watch: req.params.id as string }));
     });
 
     router.post('/v1/reuse/share', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:write', 'memory:write'), validateBody(ReuseShareBodySchema, config.nodeId), async (req, res) => {
@@ -131,6 +148,8 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
     router.post('/v1/reuse/rule/ask', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:read', 'memory:write'), validateBody(ReuseRuleAskBodySchema, config.nodeId), async (req, res) => {
         render(req, res, await reuseRuleAsk(deps, who(req), req.body as RuleInput & { why: string }), 202);
     });
+
+    router.use(reuseFilesRouter(config, storage));
 
     return router;
 }
