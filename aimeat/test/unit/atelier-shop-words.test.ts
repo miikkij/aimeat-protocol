@@ -319,3 +319,24 @@ describe('the dropzone refusal', () => {
     z.destroy();
   });
 });
+
+describe('the filters over a list', () => {
+  it('count no pick of the option "all", and show it pressed while nothing else of its facet is', () => {
+    const h = document.createElement('div');
+    const said: any[] = [];
+    const data = { facets: [{ id: 'kind', label: 'Kind', options: [{ id: 'all', label: 'All' }, { id: 'tool', label: 'Tools' }] }] };
+    flow.facets({ target: h, data, selected: { kind: ['all'] }, onChange: (x: any) => said.push(x) });
+    const chips = byClass(h, 'ak-facets__chip');
+    const pressed = () => chips.map((c: any) => c.getAttribute('aria-pressed'));
+    const tally = () => byClass(h, 'ak-facets__tally')[0].textContent;
+    const none = tally();
+    expect(pressed()).toEqual(['true', 'false']);
+    expect(byClass(h, 'ak-facets__clear')).toHaveLength(0);
+    click(chips[1]);
+    expect(pressed()).toEqual(['false', 'true']);
+    expect(tally()).not.toBe(none);
+    click(byClass(h, 'ak-facets__clear')[0]);
+    expect(pressed()).toEqual(['true', 'false']);
+    expect(said).toEqual([{ kind: ['tool'] }, {}]);
+  });
+});

@@ -126,7 +126,8 @@ function oneOf(v, allowed, what) {
  *   `id` is the field that identifies a record ('id'); `data` names the kind of record for
  *   uses(). A field is a name, a dotted path, `{ from, label, show }` or a function of the record;
  *   `fields.picture` also takes `load(value, rec)`, a URL or a promise of one, for a picture that
- *   needs a sign-in. `mark` is what stands first: 'due' counts the days to the end day; a function
+ *   needs a sign-in, and `fields.state` takes `{ show, tone }`, where `tone(rec)` answers 'ok', 'warn',
+ *   'err' or 'quiet'. `mark` is what stands first: 'due' counts the days to the end day; a function
  *   answers `{ text, unit, tone, word }`, or undefined to leave a record to 'due'. With `onPick: 'open'`
  *   the actions 'edit' and 'remove' by name stand in the opened record and not on the row. `today`
  *   (YYYY-MM-DD) fixes the day for a test or a picture

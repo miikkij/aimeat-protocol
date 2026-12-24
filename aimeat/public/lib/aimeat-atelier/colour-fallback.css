@@ -81,6 +81,7 @@
   .ak-schedule__event--err { background: var(--color-base-300, #d7dce4) }
   .ak-steps__step--done .ak-steps__dot { background: var(--color-base-300, #d7dce4) }
   .ak-table[data-ak-variant='lined'] td { border-inline-end: var(--ak-line-w) solid var(--ak-line) }
+  :where(.ak-records[data-ak-look], [data-ak-look] .ak-records) { --ak-ok-text: var(--ak-ink); --ak-warn-text: var(--ak-ink); --ak-err-text: var(--ak-ink) }
   .ak-com-sample { border: 1px dashed var(--ak-line) }
   .ak-com__aside { background: var(--color-base-300, #d7dce4) }
   .ak-com-legal__row.is-missing { border-color: var(--ak-line) }

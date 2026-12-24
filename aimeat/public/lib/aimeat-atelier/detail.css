@@ -53,7 +53,7 @@
 .ak-days .ak-days__day { width: 100%; min-height: var(--ak-days-size); align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .ak-days .ak-days__day[aria-disabled='true'] { background: transparent; color: var(--ak-ink-dim); cursor: not-allowed; }
 .ak-days .ak-days__day--taken { text-decoration: line-through; border-style: dashed; }
-.ak-days .ak-days__day--mine { background: var(--ak-accent); color: var(--ak-accent-ink); border-color: var(--ak-accent); font-weight: 700; }
+.ak-days .ak-days__day--mine, .ak-days .ak-days__day--mine:hover { background: var(--ak-accent); color: var(--ak-accent-ink); border-color: var(--ak-accent); font-weight: 700; }
 .ak-days__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 2.75rem; }
 .ak-days__said { margin: 0; color: var(--ak-ink); font-size: var(--ak-text-fine); }
 .ak-days__clear[hidden] { display: none; }

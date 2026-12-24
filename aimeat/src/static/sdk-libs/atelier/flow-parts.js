@@ -23,6 +23,8 @@
  *   AIMEAT.atelier.notices({ target, data: { items }, onOpen(item) {}, onRead(ids) {} });
  *   AIMEAT.atelier.facets({ target, data: { facets }, onChange(selection) {} });
  * @version-history
+ *   v0.78.0 — 2026-12-24 — facets: an option with the id `all` is no filter. It is not counted, and it
+ *     stands pressed while its facet has no other pick.
  *   v0.62.1 — 2026-10-01 — cart moved to ./cart.js by pure extraction (this file was at its line
  *     limit). The words of sortable, notices and facets come from the kit dictionary (en/fi/es,
  *     overridable with i18n.use()); the English text is unchanged.
@@ -421,7 +423,8 @@ export function notices(spec) {
  * pick. Chips are `<button aria-pressed>`, so the keyboard and the screen reader get the state
  * for free. A count that changes through `set({ data })` ROLLS to its new figure rather than
  * blinking, because the same chip node stays in place across a repaint. Every change reports the
- * WHOLE selection, so the app never has to reassemble it.
+ * WHOLE selection, so the app never has to reassemble it. An option with the id `all` stands for no
+ * filter: it is not counted, and it is the pressed one while nothing else of its facet is.
  *
  * @param {{ target?: string|Element, title?: string,
  *   data?: { facets: Array<{ id: string, label: string, multi?: boolean,
@@ -471,10 +474,11 @@ export function facets(spec) {
 
   function paint() {
     chips.forEach(function (rec) {
-      const on = (picked[rec.facet.id] || []).indexOf(rec.option.id) >= 0;
+      const mine = picked[rec.facet.id] || [];
+      const on = mine.indexOf(rec.option.id) >= 0 || (rec.option.id === 'all' && !mine.length);
       rec.chip.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    const n = Object.keys(picked).reduce(function (sum, key) { return sum + picked[key].length; }, 0);
+    const n = Object.keys(picked).reduce(function (sum, key) { return sum + picked[key].filter(function (id) { return id !== 'all'; }).length; }, 0);
     clear(summary);
     tally.textContent = n === 0 ? t('facetsNone') : n === 1 ? t('facets1') : t('facetsN', { n: n });
     summary.appendChild(tally);

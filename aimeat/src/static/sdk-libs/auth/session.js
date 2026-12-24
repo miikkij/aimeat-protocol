@@ -14,6 +14,7 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
+ *   v1.13.0 — 2026-12-24 — session.notify takes a link into the app itself (notify-link.js).
  *   v1.12.0 — 2026-12-22 — A press on Sign In on an app origin always shows something: the node's window or
  *     a bar that says why there is none (sign-in-notice.js). It did nothing when the silent bridge gave no
  *     answer, and when the page's own silent restore was still running.
@@ -93,6 +94,7 @@ import { generatedPassword } from './generated-password.js';
 import { refreshFailure, sessionRefused, RENEW_RETRY_MS } from './refresh-failure.js';
 import { noteConsentAsk, clearConsentAsk, pendingConsent } from './consent-ask.js';
 import { visibleGrant } from './sign-in-notice.js';
+import { notifyLink } from './notify-link.js';
 
 // The app-origin helpers moved to ./app-origin.js on 2026-09-04 (pure extraction, 800-line ceiling).
 // Re-exported from here because pill.js and the SDK's consumers import them from './session.js'.
@@ -315,7 +317,7 @@ export function createSession(data) {
     async notify(title, opts = {}) {
       return session.fetch('/v1/notifications', {
         method: 'POST',
-        body: JSON.stringify({ title, body: opts.body, link: opts.link, type: opts.type }),
+        body: JSON.stringify({ title, body: opts.body, link: notifyLink(opts.link, session), type: opts.type }),
       });
     },
 
@@ -837,7 +839,7 @@ export const auth = {
           async notify(title, opts = {}) {
             return session.fetch('/v1/notifications', {
               method: 'POST',
-              body: JSON.stringify({ title, body: opts.body, link: opts.link, type: opts.type }),
+              body: JSON.stringify({ title, body: opts.body, link: notifyLink(opts.link, session), type: opts.type }),
             });
           },
         });

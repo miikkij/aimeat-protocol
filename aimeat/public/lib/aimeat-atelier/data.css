@@ -13,6 +13,8 @@
  *   ak-input/ak-input--range/ak-check/ak-toggle · ak-table · ak-search
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.78.0 — 2026-12-24 — .ak-search is as wide as its field: the clear button stood at the far edge of
+ *     a wide window, away from the field that stops at 48rem.
  *   v0.72.0 — 2026-11-22 — .ak-input stops at 48rem (max-inline-size): a field the page stretched
  *     across a desktop window ran 1300px wide although the desktop rules say nothing typed into spans
  *     the screen. A field in a narrower column is as before.
@@ -195,7 +197,7 @@
 /* The table's three shapes: custom.css, with the rest of the customisation model. */
 
 /* ── Search ───────────────────────────────────────────────────────────────────────────────── */
-.ak-search { position: relative; display: flex; min-width: 0; }
+.ak-search { position: relative; display: flex; min-width: 0; max-inline-size: 48rem; }
 .ak-search__input { padding-right: 48px; }
 .ak-search__input::-webkit-search-cancel-button { display: none; }
 .ak-search__clear {
