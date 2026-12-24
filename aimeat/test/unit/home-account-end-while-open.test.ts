@@ -104,7 +104,7 @@ describe.each(names)('the end while an answer is on its way (%s)', (provider) =>
     await refreshAccountLink(deps);
     await erased;
     await register(s, name);
-    expect(JSON.stringify((await readMemberships(s, ghii)).nodes)).toBe('{}');
+    expect((await readMemberships(s, ghii)).nodes).toEqual({});
     // Nothing waits in the bin either: a restore finds no record.
     expect(await s.restoreMemory(`system@${HOME}`, 'home.account'), 'the connection is not in the bin').toBe(false);
     expect(await s.restoreMemory(ghii, MEMBERSHIPS_KEY), 'the map is not in the bin').toBe(false);

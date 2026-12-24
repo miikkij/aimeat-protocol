@@ -33,6 +33,8 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-24 — 'home-account' is a signature strategy: accountAskRefusal calls checkNodeRequest with the key
+ *     pinned for the home computer that asks, with no option to skip it.
  *   2026-12-16 — 'publication-holder' and 'publication-notice' are signature strategies (federation phase E).
  *   2026-12-15 — 'network-relay' is a signature strategy (federation phase 5.1: the hub hands a member an envelope).
  *   2026-12-14 — 'person-move', 'network-agreement' and 'network-handover' are signature strategies (federation
@@ -132,6 +134,10 @@ const SIGNATURE_STRATEGIES = [
     // publicationHolder; services/federation/publications/holder-ops.ts). A publisher's notice: noticeRefusal
     // verifies it with the keys read from the publisher's card (services/federation/publications/follower.ts).
     'publication-holder', 'publication-notice',
+    // A home computer asking how the permission of one of its accounts stands, or ending it: accountAskRefusal
+    // verifies it with checkNodeRequest against the key pinned for that computer, and refuses an account of
+    // another node, before the handler (credential-strategies-node.ts homeAccount; services/home-link/account-access.ts).
+    'home-account',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */
