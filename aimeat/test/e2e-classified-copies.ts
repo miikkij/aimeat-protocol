@@ -12,6 +12,7 @@
  *   Phase 2: a memory copy · Phase 3: the hash lookup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=classified-copies
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A file an agent may not read is absent for a shared collection too (content reuse).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 51).
  */
 import { createHash } from 'node:crypto';
@@ -87,17 +88,17 @@ async function run(): Promise<void> {
         assert(tool.isError && /NOT_FOUND|not found/i.test(tool.text), `tool: ${tool.text.slice(0, 300)}`);
         assert(await fileStatus(agent.token, 'cc/leak.png') === 404, 'nothing was written');
     });
-    await test('2b. a file the agent may not read is absent for a shared collection too, on REST and MCP, and nothing is shared', async () => {
+    await test('3. designed use: a file with no limit in its way is marked as before', async () => {
+        await store('cc/plain.png');
+        const r = await call('POST', '/v1/provenance/embed', agent.token, { storage_key: 'cc/plain.png', provenance_ids: [record] });
+        assert(r.status === 200 && await fileStatus(agent.token, 'cc/plain.marked.png') === 200, `embed: ${show(r)}`);
+    });
+    await test('3b. a file the agent may not read is absent for a shared collection too, on REST and MCP, and nothing is shared', async () => {
         const works = [{ title: 'Page', file: 'cc/one.png' }];
         expectRefusal(await call('POST', '/v1/reuse/share', agent.token, { name: `leak-${stamp}`, license: 'CC0-1.0', visibility: 'private', works }), 404, 'FILE_NOT_FOUND');
         const tool = await callTool(session, 'aimeat_reuse', { action: 'share', name: `leak-${stamp}`, license: 'CC0-1.0', visibility: 'private', works });
         assert(tool.isError && tool.text.includes('FILE_NOT_FOUND'), `tool: ${tool.text.slice(0, 300)}`);
         assert((await call('GET', `/v1/datapackages/${alice.name}/leak-${stamp}`, alice.token)).status === 404, 'nothing was shared');
-    });
-    await test('3. designed use: a file with no limit in its way is marked as before', async () => {
-        await store('cc/plain.png');
-        const r = await call('POST', '/v1/provenance/embed', agent.token, { storage_key: 'cc/plain.png', provenance_ids: [record] });
-        assert(r.status === 200 && await fileStatus(agent.token, 'cc/plain.marked.png') === 200, `embed: ${show(r)}`);
     });
 
     console.log('Phase 2: a memory copy');

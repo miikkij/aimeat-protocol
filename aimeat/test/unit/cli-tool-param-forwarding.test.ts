@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-24 — aimeat_reuse is probed on 'share'; the fields of its other actions are measured in reuse-dispatch.test.ts.
  *   2026-12-23 — aimeat_matter is probed on 'add' and aimeat_learned_rule on 'propose'; the fields of their
  *     other actions are measured in shared-work-dispatch.test.ts.
  *   2026-12-23 — aimeat_federation_network's digest and rejoin, and aimeat_network_agreement's ask_handover, ride on
@@ -233,6 +234,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // POST /v1/publications/:id/credentials; action='feedback' carries publisher and publication in the path
     // of POST /v1/publications/following/:publisher/:id/ask (federation phase E).
     aimeat_publication: { always: { action: 'issue', id: 'zqxidzqx' } },
+    // action='share' carries nine fields in the body of POST /v1/reuse/share (content reuse).
+    aimeat_reuse: { always: { action: 'share', name: 'zqxnamezqx' } },
     aimeat_publication_follow: { always: { action: 'feedback', publisher: 'zqxpublisherzqx', publication: 'zqxpublicationzqx' } },
     // `account` names whose request an operator reads or answers, so it rides on one request (request_id);
     // the list is always the caller's own account.
@@ -396,6 +399,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
  * first; that is the move that would have hidden every defect this file exists to catch.
  */
 const UNREACHABLE: Record<string, Record<string, string>> = {
+    aimeat_reuse: Object.fromEntries(['q', 'uses', 'free', 'where', 'limit', 'id', 'purpose', 'work', 'name_visible', 'accept_price', 'accept_currency', 'material', 'max_month', 'currency', 'why']
+        .map(p => [p, "Conditional, not dropped: it rides on another action than 'share', where the probe holds `action`. Every action is measured with every parameter in test/unit/reuse-dispatch.test.ts."])),
     aimeat_matter: {
         with: "Conditional, not dropped: it rides only on action='start', in the body of POST /v1/matters, and the probe holds `action` at 'add'. Measured in test/unit/shared-work-dispatch.test.ts.",
         title: "Same condition (action 'start') and the same test.",
