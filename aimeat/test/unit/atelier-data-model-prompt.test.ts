@@ -35,5 +35,10 @@ describe('the data model section', () => {
     expect(atelierPiece(full, 'patterns', config.baseUrl)!.text).toContain('## The data model comes before the code');
     expect(ATELIER_PARTS.find((p) => p.id === 'patterns')!.what).toContain('REQUIRED before any code');
     for (const c of ATELIER_RECORD_COMPONENTS) expect(KIT_REFERENCE).toHaveProperty(c.id);
+    const called = [...ATELIER_DATA_MODEL_SECTION.matchAll(/AIMEAT\.atelier\.(\w+)\(/g)].map((m) => m[1]!);
+    expect(called).toEqual(expect.arrayContaining(['records', 'calendar', 'plan']));
+    for (const name of called) expect(KIT_REFERENCE).toHaveProperty(name);
+    // What a component takes from the model is in its reference, beside what it takes without one.
+    for (const name of ['form', 'calendar', 'plan']) expect(KIT_REFERENCE[name]!.doc).toContain('With `from`, a collection of AIMEAT.data.model()');
   });
 });

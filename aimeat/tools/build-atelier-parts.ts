@@ -39,6 +39,8 @@
  * @usage cd aimeat && pnpm exec tsx tools/build-atelier-parts.ts [--check]
  *   (or: pnpm build:atelier-parts / pnpm check:atelier-parts)
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A public member written as a method (`calendar(spec) { … }`) is in the reference too,
+ *     and form(), calendar() and plan() also carry what they take with `from`.
  *   v1.2.0 — 2026-11-28 — readReference() and the second generated file: each component's call and
  *     options, for the specification's sections `kit` and `kit-<name>`.
  *   v1.1.0 — 2026-11-27 — `@use`, held to the closed list USES; the generated record carries
@@ -173,8 +175,15 @@ export function readReference(records: Record_[]): Reference[] {
     ...publicNames(text.get('index.js') ?? '').filter((n) => !known.has(n))
       .map((id) => ({ id, parts: [], slots: [], variants: [], tokens: [], use: [], fork: '', file: '' })),
   ].sort((a, b) => a.id.localeCompare(b.id));
+  const blockOf = (name: string) => new RegExp(String.raw`/\*\*((?:(?!\*/)[\s\S])*?)\*/\s*(?:export\s+)?(?:async\s+)?function\s+` + name.replace(/\$/g, String.raw`\$`) + String.raw`\s*\(([^)]*)\)`);
+  // form(), calendar() and plan() take a collection of the data model too: `boundForm` and the like document it.
+  const boundDoc = (id: string): string => {
+    const fn = blockOf('bound' + id[0].toUpperCase() + id.slice(1));
+    for (const source of text.values()) { const m = fn.exec(source); if (m) return '\n\nWith `from`, a collection of AIMEAT.data.model():\n' + unframe(m[1]).replace(/\n@param [^\n]*\bdraw\b[^\n]*/, ''); }
+    return '';
+  };
   return all.map((r) => {
-    const fn = new RegExp(String.raw`/\*\*((?:(?!\*/)[\s\S])*?)\*/\s*(?:export\s+)?(?:async\s+)?function\s+` + r.id.replace(/\$/g, String.raw`\$`) + String.raw`\s*\(([^)]*)\)`);
+    const fn = blockOf(r.id);
     for (const file of [...(r.file ? [r.file] : []), ...files.filter((f) => f !== r.file)]) {
       const m = fn.exec(text.get(file) ?? '');
       if (!m || !/@param|@returns/.test(m[1])) continue;
@@ -183,7 +192,7 @@ export function readReference(records: Record_[]): Reference[] {
       for (const [, block, name] of typedefs) {
         if (new RegExp(String.raw`\b${name}\b`).test(doc)) doc += '\n\n' + unframe(block);
       }
-      return { ...r, file: r.file || file, call: `${r.id}(${m[2].replace(/\s+/g, ' ').trim()})`, doc };
+      return { ...r, file: r.file || file, call: `${r.id}(${m[2].replace(/\s+/g, ' ').trim()})`, doc: doc + boundDoc(r.id) };
     }
     return { ...r, call: '', doc: '' };
     // A public name with no documented function and no parts has nothing to say: it is left out.
@@ -192,13 +201,16 @@ export function readReference(records: Record_[]): Reference[] {
 
 /**
  * The functions the kit's public object carries: the names its object literal lists in shorthand
- * (`app, section, tabs, bottomNav,`), below the `version` member. Constants in capitals are data.
+ * (`app, section, tabs, bottomNav,`) or as a method that only passes its spec on (`calendar(spec) { … }`),
+ * below the `version` member. Constants in capitals are data.
  */
 function publicNames(index: string): string[] {
   const names = new Set<string>();
   const from = index.indexOf("version: '");
   if (from < 0) throw new Error('index.js: the public object\'s `version` member was not found; publicNames() reads the members below it');
   for (const line of index.slice(from).split(/\r?\n/)) {
+    const method = /^\s{2}([A-Za-z_$][\w$]*)\(spec\) \{/.exec(line);
+    if (method) names.add(method[1]);
     if (!/^\s{2}(?:[A-Za-z_$][\w$]*\s*,\s*)+$/.test(line)) continue;
     for (const n of line.split(',').map((s) => s.trim()).filter(Boolean)) if (!/^[A-Z0-9_]+$/.test(n)) names.add(n);
   }

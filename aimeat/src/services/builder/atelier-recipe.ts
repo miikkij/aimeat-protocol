@@ -25,7 +25,7 @@
  *   body += renderCustomisation() + renderLiving(base) + renderPatterns();
  * @version-history
  *   v1.10.5 — 2026-12-24 — The variants line names `records` and `detail`, and the token count says
- *     eighty-eight: their nine (kit 0.78.0).
+ *     ninety: their nine and the two of the choice of days (kit 0.78.0).
  *   v1.10.4 — 2026-11-28 — renderCustomisation names the platform sections `kit` and `kit-<name>`
  *     for a builder with no browser to call describe() in (atelier-kit.ts).
  *   v1.10.3 — 2026-11-27 — The token count says seventy-nine: the moments' two (kit 0.73.0, shared
