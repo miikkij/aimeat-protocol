@@ -37,7 +37,8 @@
  * @version-history
  *   2026-12-24 -- An agent already served that gets a new key (a move to a key) presents it on its open
  *     socket and keeps its channel. It was left on the credential the node had just ended, and read
- *     auth_failed until a restart. And the REST proxy sends `?agent=` on when the header named the agent.
+ *     auth_failed until a restart. A call refused during the enrolment waits for it, and enrolments run one
+ *     at a time. And the REST proxy sends `?agent=` on when the header named the agent.
  *   2026-12-21 -- v2 turns and tasks and a mark on the agent's message go to GET /local/notices/next
  *     (local-notices.ts), and a delivery kind with no handler is logged once per kind; both were dropped.
  *   2026-12-20 -- GET /local/wake/next answers `wake` beside `woke`: the kinds and counts of the
@@ -168,6 +169,7 @@ import { refusedCredential, noteCredentialAnswer } from '../refused-credentials.
 import { type AimeatPerAgentConfig } from '../config.js';
 import { AimeatClient } from '../api-client.js';
 import { handleEnrolOffer, ENROL_CAPABILITY } from '../enrolment.js';
+import { EnrolmentHold, ENROLMENT_TURN_MAX_MS } from '../tunnel-enrolment-hold.js';
 import { reportPrograms } from '../program-report.js';
 import { AgentRegistry, type RegisteredAgent } from '../agent-registry.js';
 import { displayName } from '../agent-registry.js';
@@ -248,6 +250,7 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
   // runtime is the failure that keying prevents.
   const channels = new Map<string, AgentChannel>();
   const invokeChannels = new Map<string, InvokeChannel>();
+  const enrolments = new EnrolmentHold();
   const stats = new DaemonStats();   // GET /local/stats, read by `aimeat connect tui`
 
   /**
@@ -304,18 +307,19 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
         // to add a tunnel — and queueing it would answer NO_HANDLER to an owner pressing a button.
         if (frame.capability === ENROL_CAPABILITY) {
           const id = frame.id;
-          const enrolment = handleEnrolOffer(frame.input, {
+          // One at a time: this one may be carried by an agent whose credential a running one replaces.
+          const enrolment = enrolments.inTurn(() => handleEnrolOffer(frame.input, {
             // The identity whose socket carried this offer: the offer is checked against it (A9-2).
             receiver: entry,
             // Never `tunnel` directly: see the note above. A refusal naming the missing wire beats
             // a TDZ ReferenceError, which reaches the owner's button as a stack-trace phrase.
             forward: (m, p, o) => {
               if (!ch.forward) throw new Error('This agent has no connection to the node yet.');
-              return ch.forward(m, p, o ?? {});
+              return ch.forward(m, p, { ...o, enrolment: true });
             },
             attach: (a) => attachNewAgent(a),
             version: freshness.stamp?.version ?? undefined,
-          });
+          }), ENROLMENT_TURN_MAX_MS);
           // The agent this enrols may be served here already (a move to a key), on this socket or another.
           for (const t of new Set([...channels.values()].map(c => c.tunnel))) t?.holdVerdictsDuring(enrolment);
           void enrolment.then(r => { if (id) ch.tunnel?.replyInvoke(id, r.ok, r.result, entry.gaii); });

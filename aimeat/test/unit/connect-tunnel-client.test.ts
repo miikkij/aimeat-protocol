@@ -8,6 +8,7 @@
  *   classification, forwarded-401 stop, proactive pre-expiry token reconnect,
  *   and the no-hot-loop guarantee on auth failure.
  * @version-history
+ *   v1.5.1 — 2026-12-24 — A call refused while an enrolment runs is answered on the new credential.
  *   v1.5.0 — 2026-12-24 — A new key's credential is presented on the open socket, and a refusal of the old
  *     one waits for the enrolment that replaces it.
  *   v1.4.1 — 2026-12-14 — No millisecond bounds: each fast path is proved by its answer (503 against 504,
@@ -887,17 +888,21 @@ describe('an identity whose key was just replaced', () => {
     for (const [refusal, replaced] of [['call', true], ['call', false], ['revoked', true], ['revoked', false]] as const) {
       const server = await startServer({
         welcome: { multiplex: true },
-        onRequest: (f, ws) => ws.send(JSON.stringify({ type: 'response', id: f.id, agent: CRM, status: 401, body: { ok: false, error: { code: 'INVALID_TOKEN' } } })),
+        // The node judges a call on the credential the last attach pinned.
+        onRequest: (f, ws) => ws.send(JSON.stringify(server.framesOfType('attach').at(-1)?.token === 'crm-new'
+          ? { type: 'response', id: f.id, agent: CRM, status: 200, body: { ok: true } }
+          : { type: 'response', id: f.id, agent: CRM, status: 401, body: { ok: false, error: { code: 'INVALID_TOKEN' } } })),
       });
       let crm = 'crm-old';
       const failures: string[] = [];
       const connects: number[] = [];
+      let call: Promise<{ status: number }> | null = null;
       const { client } = makeClient(server, { gaii: OPENER });
       await client.start();
       await client.attachIdentity({ gaii: CRM, getToken: async () => crm, forgetToken: () => { /* a stored bearer */ }, onAuthFailure: (m) => failures.push(m), onConnect: (n) => connects.push(n) });
       let end!: () => void;
       client.holdVerdictsDuring(new Promise<void>(r => { end = r; }));
-      if (refusal === 'call') expect((await client.forward('GET', '/v1/memory', {}, CRM)).status).toBe(401);
+      if (refusal === 'call') call = client.forward('GET', '/v1/memory', {}, CRM);
       else server.send({ type: 'auth_revoked', agent: CRM, message: 'Token revoked' });
       await sleep(40);
       expect(failures).toEqual([]);
@@ -907,8 +912,34 @@ describe('an identity whose key was just replaced', () => {
       expect(failures.length).toBe(replaced ? 0 : 1);
       // A revocation ended its subscriptions on the node, so it subscribes again.
       expect(connects.length).toBe(refusal === 'revoked' && replaced ? 1 : 0);
+      // The caller is answered on the new credential, or told of the refusal when none came.
+      if (call) expect((await call).status).toBe(replaced ? 200 : 401);
       expect(client.isOnline()).toBe(true);
     }
+  });
+
+  it('the enrolment\'s own refused call is answered at once, and a call waits no longer than the request timeout', async () => {
+    const server = await startServer({
+      welcome: { multiplex: true, request_timeout_ms: 300 },
+      onRequest: (f, ws) => ws.send(JSON.stringify({ type: 'response', id: f.id, status: 401, body: { ok: false, error: { code: 'INVALID_TOKEN' } } })),
+    });
+    const { client } = makeClient(server, { gaii: OPENER, getToken: async () => 'own-old' });
+    await client.start();
+    let ended = false;
+    // The enrolment ends only when its own call is answered: held, the two would wait for each other.
+    const enrolment = client.forward('POST', '/v1/agents/v2/enrol', { enrolment: true }).then((r) => { ended = true; return r; });
+    client.holdVerdictsDuring(enrolment);
+    expect((await enrolment).status).toBe(401);
+    expect(ended).toBe(true);
+
+    const other = await startServer({
+      welcome: { multiplex: true, request_timeout_ms: 300 },
+      onRequest: (f, ws) => ws.send(JSON.stringify({ type: 'response', id: f.id, status: 401, body: { ok: false, error: { code: 'INVALID_TOKEN' } } })),
+    });
+    const { client: second } = makeClient(other, { gaii: OPENER, getToken: async () => 'own-old' });
+    await second.start();
+    second.holdVerdictsDuring(new Promise<void>(() => { /* an enrolment that never ends */ }));
+    expect((await second.forward('GET', '/v1/memory')).status).toBe(401);
   });
 
   it('a moved or deleted agent is let go at once, enrolment or not', async () => {

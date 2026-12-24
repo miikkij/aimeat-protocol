@@ -550,7 +550,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:ec543ff12a3a2e658d0e9fb7"
+      "digest": "sha256:08ccb32ef31f6616e12c5288"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-22",
@@ -1124,7 +1124,7 @@
     },
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
-      "aimeat/src/cli/connect/mcp/local-server.ts": "2b5f2896aa6cdb2d",
+      "aimeat/src/cli/connect/mcp/local-server.ts": "6ecc3c695ff520c8",
       "aimeat/src/routes/organisms/workspace-ops.ts": "4a9cc23e70f3d02b",
       "aimeat/src/routes/organisms/workspace-access.ts": "5dc007352ccf36e9",
       "aimeat/src/services/agent/profile-write.ts": "7c5bc9584887c3e9",

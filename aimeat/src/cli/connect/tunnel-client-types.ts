@@ -13,6 +13,7 @@
  *   decide whether a failure is a verdict or a hiccup, and the one pure function. What does not:
  *   anything that reads `this`. That line is what keeps the split a move rather than a rewrite.
  * @version-history
+ *   v1.7.1 -- 2026-12-24 -- ForwardOptions.enrolment: the enrolment's own call does not wait for the enrolment.
  *   v1.7.0 -- 2026-12-24 -- PendingForward.credential: the credential a call was sent on.
  *   v1.6.0 -- 2026-12-01 -- ForwardOptions.timeoutMs and the request frame's `timeout_ms`: a model call may wait for the LLM route's turn limit.
  *   v1.5.0 -- 2026-10-31 -- upgradeVerdict: an upgrade answered 429 or 5xx is 'unreachable', a wait.
@@ -45,6 +46,8 @@ export interface ForwardOptions {
    * path it keeps its setting and answers 504 at that time, which ends the wait here too.
    */
   timeoutMs?: number;
+  /** This call belongs to an enrolment: refused, it is answered at once (./tunnel-enrolment-hold.ts). Not sent. */
+  enrolment?: boolean;
 }
 
 export type TunnelStatus = 'idle' | 'connecting' | 'online' | 'offline' | 'stopped';

@@ -30,6 +30,7 @@
  *     - an agent approved while the connector is stopped comes up on it when it starts again, with
  *       its own key, and nobody presses Attach.
  * @version-history
+ *   v1.2.1 — 2026-12-24 — No call the two make while they are moved is refused, and both are moved at once.
  *   v1.2.0 — 2026-12-24 — Two agents on a stored bearer are moved to a key and are still served after it.
  *   v1.1.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.1.0 — 2026-10-08 — An agent approved while the connector is down is taken on at its next start.
@@ -286,18 +287,25 @@ await test('each is moved to its own key, one press each, and the press says so'
   await sleep(300);
   // And it is at work: calls sent on the old credential are answered after the new one is in place.
   let moving = true;
+  const refused: string[] = [];
   const work = movers.flatMap(name => Array.from({ length: 8 }, async () => {
-    while (moving) await json(daemonBase, '/v1/memory?limit=1', { headers: { 'X-Aimeat-Agent': name } });
+    while (moving) {
+      const r = await json(daemonBase, '/v1/memory?limit=1', { headers: { 'X-Aimeat-Agent': name } });
+      if (r.status === 401) refused.push(`${name} ${r.body?.error?.code}`);
+    }
   }));
-  for (const name of movers) {
+  // Both presses at the same moment: the node sends each offer to one of the two agents, so one move is
+  // carried by an agent whose own credential the other one is replacing.
+  await Promise.all(movers.map(async (name) => {
     const r = await json(BASE, '/v1/agents/v2/migrate', { method: 'POST', headers: authMover(), body: JSON.stringify({ agents: [name] }) });
     assert(r.status === 200 && (r.body?.data?.moved ?? []).includes(name),
       `move ${name}: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}\n${daemonOut.slice(-2000)}`);
     assert(existsSync(join(home, 'keys', `${name}@${moverOwner}.key`)), `${name} should hold its own key`);
-  }
+  }));
   await sleep(500);
   moving = false;
   await Promise.all(work);
+  assert(refused.length === 0, `no call made during the move is refused, got ${refused.length}: ${refused.slice(0, 5).join(', ')}`);
 });
 
 await test('after the node has checked the credentials it holds, both are still served and get their task', async () => {

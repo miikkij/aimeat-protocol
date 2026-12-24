@@ -30,6 +30,10 @@
  *   if (outcome === 'online') { const { status, body } = await client.forward('GET', '/v1/memory'); }
  *   await client.close();
  * @version-history
+ *   v1.18.1 -- 2026-12-24 -- A call refused while an enrolment runs waits for the new credential and is sent
+ *     again; it was answered 401 when the refusal came first (./tunnel-enrolment-hold.ts, extracted). And a
+ *     socket that must connect again for the new credential counts as standing on the old one until it has:
+ *     a refusal in that second was read against the new credential and stopped the client.
  *   v1.18.0 -- 2026-12-24 -- renewCredential(): an identity whose key was just replaced presents its new
  *     credential on this socket, the socket's own identity included. holdVerdictsDuring(): a refusal of
  *     an old credential on this socket waits for the enrolment that replaces it. The node ends the old
@@ -108,6 +112,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from '../../utils/logger.js';
 import { installHeaders } from './install-id.js';
 import { runtimeHeaders } from './run-modes.js';
+import { EnrolmentHold } from './tunnel-enrolment-hold.js';
 import { onScopesChanged } from './tunnel-scopes-changed.js';
 import { TunnelTraffic, type TrafficSnapshot } from './tunnel-traffic.js';
 
@@ -177,8 +182,8 @@ export class ConnectTunnelClient {
   /** The credential THIS socket is riding on, as handed over at connect. Kept so a permission change
    *  can ask whether a reconnect would actually produce a different one before paying for it. */
   private socketToken: string | null = null;
-  /** The enrolment running over this socket, while it may replace the socket's own credential. */
-  private replacing: Promise<void> | null = null;
+  /** The enrolments running over this socket, which may replace a credential it holds. */
+  private readonly enrolments = new EnrolmentHold();
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private tokenTimer: ReturnType<typeof setTimeout> | null = null;
@@ -308,32 +313,25 @@ export class ConnectTunnelClient {
     if (!token || token === this.socketToken) return false;
     const ws = this.ws;
     const renewed = await this.sendAttach({ gaii, getToken: this.opts.getToken }, token);
-    // Set in both cases: a held refusal of the old credential (credentialRefused) is answered by it.
-    this.socketToken = token;
     if (renewed) {
+      this.socketToken = token;
       this.tokenExpiresAt = tokenExpiry(token) ?? this.tokenExpiresAt;
       this.scheduleTokenRefresh();
-      return true;
     }
+    // Renewed, or the socket was lost meanwhile and is up again on this credential.
+    if (token === this.socketToken) return true;
     // A node without `attach`, or one that refused it: the credential is presented at a new upgrade. Closed
-    // a moment later, so the answer this enrolment owes the node leaves first.
+    // a moment later, so the answer this enrolment owes the node leaves first. Until then the socket stands
+    // on the old credential, and what the node refuses on it waits for the new socket.
+    this.enrolments.reopening(this.socketToken);
     setTimeout(() => {
       try { ws?.close(1000, 'credential_renewed'); } catch (err) { logger.warn('renewCredential: ignore', { error: String(err) }); }
     }, RENEWAL_CLOSE_DELAY_MS).unref();
     return true;
   }
 
-  /**
-   * An enrolment runs over this socket. Between the node's write of a new key and renewCredential above,
-   * the node refuses the old credential of the agent it replaced. Acting on that refusal would lose the
-   * agent, and with the socket's own identity the enrolment's answer too, so it waits until `work` ends,
-   * and every other enrolment that runs at the same time.
-   */
-  holdVerdictsDuring(work: Promise<unknown>): void {
-    const done = () => { if (this.replacing === held) this.replacing = null; };
-    const held: Promise<void> = Promise.allSettled([this.replacing, work]).then(done);
-    this.replacing = held;
-  }
+  /** An enrolment runs over this socket until `work` settles: a refused credential waits for it (./tunnel-enrolment-hold.ts). */
+  holdVerdictsDuring(work: Promise<unknown>): void { this.enrolments.during(work); }
 
   /** The credential this identity's calls stand on now: its own attach, or the socket's. Null when it is not here. */
   private credentialOf(gaii?: string): string | null {
@@ -348,10 +346,11 @@ export class ConnectTunnelClient {
    * use now. `renewed` runs when a newer one stands.
    */
   private credentialRefused(att: TunnelIdentity | undefined, refused: string | null, giveUp: () => void, renewed?: () => void): void {
-    if (att && this.identities.get(att.gaii) !== att) return;
+    if (this.stopped || (att && this.identities.get(att.gaii) !== att)) return;
     if (refused !== this.credentialOf(att?.gaii)) { renewed?.(); return; }
-    if (!this.replacing) { giveUp(); return; }
-    void this.replacing.then(() => this.credentialRefused(att, refused, giveUp, renewed));
+    const enrolment = this.enrolments.running();
+    if (!enrolment) { giveUp(); return; }
+    void enrolment.then(() => this.credentialRefused(att, refused, giveUp, renewed));
   }
 
   /** What ./tunnel-scopes-changed.ts borrows, built per frame: those arrive rarely. */
@@ -389,6 +388,8 @@ export class ConnectTunnelClient {
     // that renewCredential replaced while the call was out: the same call once more, on the new one. The
     // refusal came from requireAuth before any handler ran, so sending it again does nothing twice.
     if (agent) await this.recovery.pending(agent);
+    // The new key can be on the node before its credential is here: the enrolment that brings it is waited for.
+    if (!opts.enrolment) await this.enrolments.until(() => this.credentialOf(agent) !== sentOn, this.opts.requestTimeoutMs);
     const now = this.credentialOf(agent);
     return now && now !== sentOn && this.isOnline() ? this.forwardOnce(method, path, opts, agent) : first;
   }
@@ -471,6 +472,7 @@ export class ConnectTunnelClient {
   private setStatus(s: TunnelStatus): void {
     if (this.status === s) return;
     this.status = s;
+    if (s === 'online' || s === 'stopped') this.enrolments.opened(s === 'online' ? this.socketToken : null);
     try { this.opts.onStatusChange?.(s); } catch (err) { logger.warn('close: listener error — ignore', { error: String(err) }); }
   }
 
