@@ -16,6 +16,8 @@
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
  *   v1.19.5 — 2026-12-24 — An opened row's grey tag takes the colour of the row's words: in dark mode it read 1.8:1.
+ *   v1.19.5 — 2026-12-24 — A stacked figure's label stands over its figure at the left: the figure cell's
+ *     justify-items: end moved the label alone to the right edge in a browser that applies it to blocks.
  *   v1.19.4 — 2026-12-23 — An opened row's words and arrow are dark on the sun: in dark mode its number read 2.3:1.
  *   v1.19.3 — 2026-12-22 — A faded row's own buttons are not faded: they looked disabled.
  *   v1.19.2 — 2026-12-20 — A faded row's meta cells start from the text colour, as its name's small line does: from the dim grey they read 2.74:1.
@@ -323,7 +325,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
    the value on the same line (page group G8; main's admin tables). */
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) { --list-label-w: 10rem; }
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) {
-  display: flow-root; align-content: start; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
+  display: flow-root; align-content: start; justify-items: normal; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
 }
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) > :first-child { margin-top: 0; }
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child)::before {
@@ -367,7 +369,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
   .list--stack-wide > .listing-row > .listing-doors { justify-content: flex-start; padding-top: .1rem; flex-wrap: wrap; }
   .list--stack-wide.list--labels { --list-label-w: 10rem; }
   .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child) {
-    display: flow-root; align-content: start; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
+    display: flow-root; align-content: start; justify-items: normal; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
   }
   .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child) > :first-child { margin-top: 0; }
   .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child)::before {

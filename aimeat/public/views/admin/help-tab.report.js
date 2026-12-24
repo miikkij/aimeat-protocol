@@ -11,6 +11,8 @@
  * @structure Figures · TopicRows · Suggestions · HelpReport · HelpStatus
  * @usage html`<${HelpReport} showOk=${showOk} showErr=${showErr} />` · html`<${HelpStatus} />` (views/admin/help-tab.js)
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The topics' figures stand in columns: the two lists named cuts the listing does
+ *     not have, so each figure took a line of its own.
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { h } from 'preact';
@@ -34,6 +36,8 @@ import { Stack } from '/components/Layout.js';
 
 const html = htm.bind(h);
 const x = (key, vars) => t(`admin.help.${key}`, vars);
+/** A figure column's heading, over its figures at the right. */
+const num = (key) => ({ label: x(key), num: true });
 const pct = (v) => (v === null || v === undefined ? '–' : `${Math.round(v * 100)} %`);
 
 function Figures({ f }) {
@@ -50,12 +54,12 @@ function Figures({ f }) {
 
 function TopicRows({ report }) {
   return html`
-    <${List} cols="name-num-num-num" head=${[x('colTopic'), x('colAsked'), x('colSolved'), x('colExpired')]} empty=${x('topicsEmpty')}
+    <${List} cols="name-n-n-n" labels head=${[x('colTopic'), num('colAsked'), num('colSolved'), num('colExpired')]} empty=${x('topicsEmpty')}
       rows=${report.topics}
       render=${(r) => html`<${Row} key=${r.topic}><${Name}>${r.topic}<//><${Num}>${r.asked}<//><${Num}>${r.solved}<//><${Num}>${r.expired}<//><//>`} />
     ${report.topics_without_helper?.length ? html`
       <${Note} kind="hint">${x('noHelperTopics')}<//>
-      <${List} cols="name-num" head=${[x('colTopic'), x('colAsked')]}
+      <${List} cols="name-n" labels head=${[x('colTopic'), num('colAsked')]}
         rows=${report.topics_without_helper}
         render=${(r) => html`<${Row} key=${r.topic}><${Name} tag=${x('noHelper')}>${r.topic}<//><${Num}>${r.asked}<//><//>`} />` : null}`;
 }

@@ -13,6 +13,11 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.45.1 — 2026-12-24 — name-when-amount-doors, narrow: the amount stands beside the name at the right
+ *     edge. It took a line of its own in the first column, with a short rule under it (Jouni, 2026-12-24).
+ *   v1.45.0 — 2026-12-24 — name-code-desc, name-code-desc-doors (Federation's networks, agreements and
+ *     anchors) and name-desc (Access, "Your home"): pages named these cuts and no rule existed, so every
+ *     cell took a line of its own in any window. test/unit/list-cuts-defined.test.ts holds the rest.
  *   v1.44.1 — 2026-12-23 — name-kind-runs-access-last-doors: every column has a least width, and
  *     a state word beside a name breaks only between words: at 1280px it broke letter by letter.
  *   v1.44.0 — 2026-12-22 — A row's actions wrap in a narrow list that keeps its columns, as they do in one
@@ -184,6 +189,8 @@
 .listing-open-doors { margin-top: 1rem; }
 
 /* The cuts: which columns a listing has, named by what they hold. */
+/* A name and its value, side by side at every width (Access, "Your home"). */
+.listing--name-desc { grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); }
 .listing--name-desc-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) auto; }
 /* cuts: group 1 */
 .listing--name-desc-who-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(9rem, .9fr) auto; }
@@ -227,7 +234,9 @@
 :where(.listing--narrow).listing--name-n-n-cap-n > .listing-row--head { display: contents; }
 :where(.listing--narrow).listing--name-n-n-cap-n > .listing-row > :nth-child(3), :where(.listing--narrow).listing--name-n-n-cap-n > .listing-row > :nth-child(5) { display: none; }
 .listing--name-when-amount-doors { grid-template-columns: minmax(0, 1.6fr) minmax(0, .9fr) 6.5rem auto; }
-:where(.listing--narrow).listing--name-when-amount-doors { grid-template-columns: minmax(0, 1fr) minmax(6rem, max-content); }
+/* Dense: the second cell takes the whole width, and the amount after it goes back up beside the name. */
+:where(.listing--narrow).listing--name-when-amount-doors { grid-template-columns: minmax(0, 1fr) minmax(6rem, max-content); grid-auto-flow: row dense; }
+:where(.listing--narrow).listing--name-when-amount-doors > .listing-row > :nth-child(3) { border-bottom: 0; padding-bottom: .1rem; align-content: start; }
 :where(.listing--narrow).listing--name-when-amount-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
 :where(.listing--narrow).listing--name-when-amount-doors > .listing-row > :nth-child(2) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
 :where(.listing--narrow).listing--name-when-amount-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
@@ -669,6 +678,12 @@
 .listing--name-who-code-desc-desc { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 8rem) minmax(0, 1fr) minmax(0, 1fr); }
 .listing--state-name-code-desc { grid-template-columns: 6rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 10rem); }
 .listing--name-code-state-when-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 8rem) 9rem auto; }
+/* Federation's networks, their agreements, withdrawn members and anchors: the thing with its line, its
+   role or state, a date or what it covers, and the actions, which wrap instead of taking the name's room. */
+.listing--name-code-desc { grid-template-columns: minmax(0, 1.6fr) minmax(0, 11rem) minmax(0, 1fr); }
+.listing--name-code-desc-doors { grid-template-columns: minmax(0, 1.6fr) minmax(0, 8.5rem) minmax(0, 1fr) fit-content(15rem); }
+.listing--name-code-desc-doors > .listing-row > .listing-doors { flex-wrap: wrap; }
+.listing--name-code-desc-doors > .listing-row > :nth-child(2) > .poster-status { justify-self: start; }
 /* Federation's peers: eight columns, the policy switches a fixed 13rem (a minimum let the longest
    line widen the column past the page). Main turned the table into one block per peer at 1100px,
    not at the phone's 860px: at 1024 the row's own actions stood past the edge of the page. */
