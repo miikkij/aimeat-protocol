@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-24 — chat_tool_copy says until when the chat tool keeps its copy.
  *   2026-12-23 — publication_notices, the messages an erasure writes to other servers (security review portion 47).
  *   2026-12-23 — signing_requests, the document signing requests of the person and their agents
  *     (services/docsign/erasure.ts; security review portion 51, C1).
@@ -62,7 +63,7 @@ const CREDENTIAL = 'A credential: it never leaves the node.';
 
 export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExport>> = Object.freeze({
   publish_pending_updates: { sections: ['publish_pending_content'] },
-  chat_tool_copy: { out: 'The step deletes nothing: it says that the chat tool keeps its own copy of the conversations, which are in memories.' },
+  chat_tool_copy: { out: 'The step deletes nothing: it says that the chat tool keeps its own copy of the conversations, which are in memories, until its process ends.' },
   ghii_memory: { sections: ['memories'] },
   matters: { sections: ['memories'] },
   service_records: { sections: ['memories'] },

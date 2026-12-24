@@ -4,13 +4,15 @@
  *   (helpers/fake-goose-acp.ts): one turn per conversation, Stop and a new message after it, a
  *   conversation deleted while it is answered, the size of a message, the account's memory quota, the
  *   turns an account may start on the operator's shared chat key, a file as data, whom a change in the
- *   chat session list is told to, and what an erased account is told about goose's own copy.
+ *   chat session list is told to, the folder each agent process has until it ends, and what an erased
+ *   account is told about goose's own copy.
  *
  *   Security review portion 42: F-3e156d3403, F-9a53dc25c2, F-6a77494eb4, F-5572626f9b, F-72c0139285,
  *   F-dd36ce8ad1, F-9b1c5fd172. Each test was run on the source before the fix, and the step that failed
  *   is named in it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-chat-turn-limits
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Each agent process has a folder of its own, deleted when the process ends; the conversation stays.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -315,6 +317,26 @@ async function run(): Promise<void> {
         assert(fits.status === 201, `a name that fits ${fits.status}`);
         const list = await call(alice.token, 'GET', '/v1/chat-instances');
         assert(list.body.data.total === 1 && list.body.data.chat_instances[0].app_name.length === 200, `the list: ${JSON.stringify(list.body.data).slice(0, 200)}`);
+    });
+
+    await test('the folder of an agent process that ended is deleted, the running one keeps its own, and the conversation goes on', async () => {
+        const alice = await person();
+        const id = await newThread(alice.token);
+        const folders = () => peer().filter((e) => e.kind === 'started').map((e) => String(e.env.GOOSE_PATH_ROOT));
+        await say(alice.token, id, { text: 'hello' });
+        const ended = folders().at(-1)!;
+        assert(existsSync(ended), `the running process has its folder: ${ended}`);
+        await say(alice.token, id, { text: 'DIENOW: fall over please' });
+        const back = await say(alice.token, id, { text: 'are you back?' });
+        assert(back.events.at(-1)?.kind === 'done', `answered by a new process: ${JSON.stringify(back.events.at(-1) ?? back.body)}`);
+        const all = folders();
+        assert(all.at(-1) !== ended && new Set(all).size === all.length, `each process has a folder of its own: ${JSON.stringify(all)}`);
+        for (let i = 0; i < 50 && existsSync(ended); i++) await sleep(200);
+        assert(!existsSync(ended), 'the folder of the ended process is gone');
+        assert(existsSync(all.at(-1)!), 'the running process still has its own');
+        assert(texts(await readThread(alice.token, id), 'user').includes('hello'), 'the conversation is still in AIMEAT');
+        const next = await say(alice.token, id, { text: 'and one more' });
+        assert(next.events.at(-1)?.kind === 'done' && folders().length === all.length, 'and goes on in the same process');
     });
 
     await test('an erased account is told that the chat tool keeps its own copy, and one that never chatted is not', async () => {

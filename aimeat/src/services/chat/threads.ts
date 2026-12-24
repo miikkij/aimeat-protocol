@@ -24,6 +24,7 @@
  *   await appendTurn(storage, gaii, thread.id, { role: 'user', text: 'build me pong' }, { maxKb: config.memoryMaxValueSizeKb });
  *   const shown = await showThreads(storage, readerFor({ storage, config }, req.auth));
  * @version-history
+ *   v1.4.1 — 2026-12-24 — The notes say that goose's copy goes when its process ends (goose/process-store.ts).
  *   v1.4.0 — 2026-12-23 — Security review portion 42. A turn and a goose session are written on the
  *     version that was read, and never into a conversation that was deleted (F-6a77494eb4). A
  *     conversation keeps the bytes one memory value may hold, its newest turns, and a month's archive
@@ -229,20 +230,21 @@ export async function deleteThread(storage: Storage, gaii: string, id: string): 
 }
 
 /**
- * Whether the chat tool (goose) keeps its own copy of a conversation after the node deletes it.
+ * Whether the chat tool (goose) can still have its own copy of a conversation when the node deletes it.
  *
- * goose stores its sessions and logs under its own root (services/goose/chat-config.ts), in a format
- * that is goose's and that this node has no call to delete from. A thread only knows its current
- * goose session, not the ones a reset or a restart left behind, and goose's logs carry what was sent.
- * So the node cannot find and delete that copy with certainty, and says so: `kept` for a conversation
- * the chat tool has seen (a turn, or a goose session), `none` for one it never saw.
+ * A goose process keeps its sessions and logs in a folder of its own, in a format that is goose's and
+ * that this node has no call to delete one conversation from. The node deletes the whole folder when
+ * the process ends (services/goose/process-store.ts), which can be after this delete. A thread only
+ * knows its current goose session, not the ones a reset left behind, and goose's logs carry what was
+ * sent. So the answer is `kept` for a conversation the chat tool has seen (a turn, or a goose session),
+ * with the note that says when the copy goes, and `none` for one it never saw.
  */
 export function chatToolCopy(thread: Pick<ChatThread, 'turns' | 'gooseSessionId'>): 'kept' | 'none' {
     return thread.turns.length > 0 || !!thread.gooseSessionId ? 'kept' : 'none';
 }
 
-/** What the delete answer says when the chat tool keeps its copy. */
-export const CHAT_TOOL_COPY_NOTE = 'The conversation is deleted from your AIMEAT. The chat tool that answered in it keeps its own copy of the conversation text in its own store on this server, which AIMEAT cannot delete; the operator of this server can remove it there.';
+/** What the delete answer says when the chat tool can still have its copy. */
+export const CHAT_TOOL_COPY_NOTE = 'The conversation is deleted from your AIMEAT. The chat tool that answered in it keeps its own copy of the conversation text in a temporary folder on this server while it runs; AIMEAT deletes that folder when the chat tool stops, which is some time after the last chat message or when the server restarts.';
 
 /** The deletion log line of an account erasure (services/owner/erasure.ts) whose conversations left such a copy. */
 const COPY_LOG_LINE = 'chat_tool_copy:kept';
@@ -256,7 +258,7 @@ export async function accountChatToolCopy(storage: Storage, gaii: string): Promi
 /** The `note` of an erasure's answer when the chat tool keeps its copy, else nothing. */
 export function erasedChatNote(deletionLog: readonly string[]): { note?: string } {
     return deletionLog.includes(COPY_LOG_LINE)
-        ? { note: 'The account is erased from this AIMEAT. The chat tool that answered in its conversations keeps its own copy of their text in its own store on this server, which AIMEAT cannot delete; the operator of this server can remove it there.' }
+        ? { note: 'The account is erased from this AIMEAT. The chat tool that answered in its conversations keeps its own copy of their text in a temporary folder on this server while it runs; AIMEAT deletes that folder when the chat tool stops, which is some time after the last chat message or when the server restarts.' }
         : {};
 }
 

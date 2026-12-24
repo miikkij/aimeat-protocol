@@ -15,6 +15,7 @@
  *   - chatRouter(config, storage) — GET/POST/DELETE threads, POST .../turn (SSE), GET /v1/chat/status
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-24 — The note of DELETE /v1/chat/threads/:id says that the chat tool's copy goes when its process ends.
  *   2026-12-23 — Security review portion 42. A conversation has one turn at a time (409 TURN_RUNNING), a
  *     turn on the shared chat key counts as an AI call of the account (429), a message has a longest
  *     size (413 MESSAGE_TOO_LARGE) and a new conversation asks the memory quota (413 QUOTA_EXCEEDED):
@@ -251,8 +252,8 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         stopTurn(gaii, id);
         await deleteThread(storage, gaii, id);
         await endChatSession({ storage, config }, gaii, id);
-        // The chat tool's own copy (goose's store) cannot be found and deleted with certainty, so the
-        // answer says whether one stays (chat-threads.ts chatToolCopy; secaudit2026oct26 round 8c).
+        // The chat tool's own copy goes when its process ends, which can be later than this answer, so the
+        // answer says whether one can still be there (chat/threads.ts chatToolCopy; secaudit2026oct26 round 8c).
         const copy = chatToolCopy(thread);
         res.json(success(config.nodeId, { deleted: true, chat_tool_copy: copy, ...(copy === 'kept' ? { note: CHAT_TOOL_COPY_NOTE } : {}) }));
     });

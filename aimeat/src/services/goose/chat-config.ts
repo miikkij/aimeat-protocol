@@ -26,10 +26,15 @@
  *   one warning, because an operator who wrote their own goose config for the chat meant it. The
  *   node's default root is used only when it is this account's own directory (privateDefaultRoot),
  *   so a file in it was written by this account.
- * @structure CHAT_GOOSE_EXTENSIONS · chatGooseRoot · chatWorkDir · chatGooseConfigYaml · ensureChatGooseConfig
+ *
+ *   A PROCESS DOES NOT WRITE HERE. Each `goose acp` runs with a folder of its own under this root,
+ *   which starts with a copy of config/ and is deleted when the process ends (services/goose/process-store.ts).
+ * @structure CHAT_GOOSE_EXTENSIONS · defaultChatRootPath · chatGooseRoot · chatWorkDir · chatGooseConfigYaml ·
+ *   ensureChatGooseConfig
  * @usage
- *   const { root, cwd } = ensureChatGooseConfig(config);   // before `goose acp` starts
+ *   const { root } = ensureChatGooseConfig(config);   // before a process's own folder is made
  * @version-history
+ *   v1.2.0 — 2026-12-24 — defaultChatRootPath(); a process runs in a folder of its own under the root.
  *   v1.1.1 -- 2026-10-27 -- config/ and work/ are created 0700 under an operator-set root too (secaudit2026oct26).
  *   v1.1.0 — 2026-10-25 — The default root under the temp directory is created 0700 and used only when
  *     this account owns it; otherwise a private directory beside it is used (secaudit2026oct22).
@@ -66,10 +71,15 @@ export const CHAT_GOOSE_EXTENSIONS: Readonly<Record<string, boolean>> = {
 
 type RootConfig = Pick<AimeatConfig, 'goosePathRoot' | 'nodeId'>;
 
+/** Where the node's own chat root is when the operator set none. Only the path: nothing is made or checked. */
+export function defaultChatRootPath(config: Pick<RootConfig, 'nodeId'>): string {
+  return join(tmpdir(), `aimeat-goose-${config.nodeId.replace(/[^a-zA-Z0-9-]/g, '_')}`);
+}
+
 /** The chat agent's goose root: the operator's AIMEAT_GOOSE_PATH_ROOT, or one of the node's own. */
 export function chatGooseRoot(config: RootConfig): string {
   if (config.goosePathRoot) return config.goosePathRoot;
-  return privateDefaultRoot(join(tmpdir(), `aimeat-goose-${config.nodeId.replace(/[^a-zA-Z0-9-]/g, '_')}`));
+  return privateDefaultRoot(defaultChatRootPath(config));
 }
 
 /** The default roots already checked in this process, and the directory each one resolved to. */

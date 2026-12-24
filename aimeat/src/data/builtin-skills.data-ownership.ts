@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-24 — Section 6: the server deletes the chat program's own copy of the conversations when that
+ *     program stops (services/goose/process-store.ts).
  *   2026-12-24 — Section 6: a home account's permission ends with the erasure too.
  *   2026-12-24 — Section 6: erasure ends the join of the person's home computers (services/home-link/ops.ts).
  *   2026-12-24 — A suspicion is kept at least as long as the customer card it names (Jouni, 2026-12-24).
@@ -683,9 +685,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   the pseudonym where they said who changed, answered, approved or confirmed something, so a place they
   had confirmed waits for somebody else's confirmation; reports the operator stored before the erasure stay as they were. One line stays in the node's list of data subject requests too: the
   account name and when the erasure was done, as the proof that it was. When they used this node's own
-  chat, the program that answers in it keeps a copy of those conversations in its own store on the
-  server. The erasure cannot delete that copy: its answer says so in \`note\`, and the people who run
-  the node remove it, so tell the person to ask them (\`support@operators\`) before they erase. When they signed in on
+  chat, the program that answers in it keeps a copy of those conversations in a temporary folder on the
+  server while it runs. The erasure does not wait for that: its answer says so in \`note\`, and the
+  server deletes the folder when that program stops, some time after the last chat message or when the
+  server restarts. When they signed in on
   other AIMEAT servers through this one and got an account of their own there (a member account),
   this server tells those servers, and each erases that account as it erases its own; a server that
   is down at that moment is told again until it has taken the message, or until the operator here

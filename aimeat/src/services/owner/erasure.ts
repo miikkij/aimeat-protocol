@@ -30,6 +30,7 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-24 — The step chat_tool_copy: goose's copy goes when its process ends (goose/process-store.ts); no change here.
  *   2026-12-24 — The account's home computers go with it: their peers and the record of who allowed each.
  *   2026-12-24 — Step compliance_docs also takes the person out of the use-case register and the reminder
  *     dates (compliance/account-erasure.ts; security review portion 52, F-52535c6294).
@@ -492,7 +493,7 @@ export async function eraseOwner(
       const n = await dropHeldContentOfOwner({ storage, config: { nodeId } }, ghii);
       return n > 0 ? `publish_pending_updates:${n}` : null;
     }, deletionLog, storage, failed);
-    // goose keeps its own copy of the conversations, out of the node's reach (services/chat/threads.ts).
+    // goose keeps its own copy of the conversations until its process ends (services/chat/threads.ts).
     await step('chat_tool_copy', () => accountChatToolCopy(storage, ghii), deletionLog, storage, failed);
     await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage, failed);
     // Shared matters, before the next step deletes the records that name them: what the person started

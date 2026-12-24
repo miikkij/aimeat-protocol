@@ -32,6 +32,7 @@
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   v1.22.1 -- 2026-12-24 -- A goose session runs in its process's own folder, which ends with the process (goose/process-store.ts).
  *   v1.22.0 -- 2026-12-23 -- Security review portion 42. Only a program that does not start marks the chat out
  *     of use; a full pool answers CHAT_BUSY and another fault CHAT_NOT_STARTED, to that person alone
  *     (F-d8f3ff89d5). The attachments are read when nothing refuses the turn (F-959638f7da), and the prompt
@@ -124,7 +125,6 @@ import { CHAT_AGENT_NAME, ensureChatAgent, mintChatAgentToken } from './agent.js
 import { AgentPool, AgentPoolFullError, type AgentLease, type PoolStart } from './agent-pool.js';
 import { NameNotReadyError } from '../agents/free-name.js';
 import { chatUsesSharedKey } from '../goose/env.js';
-import { ensureChatGooseConfig } from '../goose/chat-config.js';
 import { prepareAiCall } from '../ai/completion.js';
 import { AiCompletionError } from '../ai/errors.js';
 import type { BalanceChoice } from '../ai/ai-fix-words.js';
@@ -409,9 +409,6 @@ async function sessionFor(
     try {
         sessionId = await lease.client.newSession({
             mcpServers: [aimeatMcpServer(config.baseUrl, token)],
-            // An empty directory: in the node's own, goose read the repository's AGENTS.md into every
-            // round as project hints (services/goose/chat-config.ts).
-            cwd: ensureChatGooseConfig(config).cwd,
             // A turn without the person's own tools is not this chat: it is refused here, and the
             // person reads why, rather than watching a model pretend to call them.
             required: ['aimeat'],

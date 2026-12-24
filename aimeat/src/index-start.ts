@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — The start removes the folders an earlier run's chat agent processes left (goose/process-store.ts).
  *   2026-12-24 — Before the restarted process starts, this one closes its storage: on Windows a restore could not
  *     replace a database file this process still held open.
  *   2026-12-24 — The upgrade of a home computer (/v1/home-computers/socket), and its connections close at the stop.
@@ -691,6 +692,10 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     if (realtimeManager) logger.info('WebSocket upgrade handler registered for /v1/realtime/ws');
     if (connectTunnelManager) logger.info('WebSocket upgrade handler registered for /v1/connect/tunnel');
   }
+
+  // The folders of chat agent processes that a run of this node could not delete, because it was killed.
+  const { removeLeftoverStores } = await import('./services/goose/process-store.js');
+  void removeLeftoverStores(config);
 
   // Graceful shutdown: drain first, then stop the background work, write the buffers and exit 0.
   const { getStats: getStatsInstance } = await import('./services/stats.js');

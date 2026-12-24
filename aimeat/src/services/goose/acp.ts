@@ -26,6 +26,8 @@
  *   const sessionId = await acp.newSession({ mcpServers: [aimeatMcpServer(base, token)] });
  *   for await (const u of acp.prompt(sessionId, 'build me a pong game')) { … }
  * @version-history
+ *   v2.12.0 — 2026-12-24 — Each process runs with a folder of its own as its goose root, working and temp
+ *     directory, deleted when the process ends (services/goose/process-store.ts).
  *   v2.11.1 — 2026-11-01 — The shared key's region is decided for a call with tools, so an endpoint without tool calling is passed over.
  *   v2.11.0 — 2026-10-31 — On the shared key the child's OpenRouter host is the node's region for the
  *     chat model (services/ai/openrouter-region.ts); before, it was always openrouter.ai.
@@ -90,7 +92,7 @@ async function sharedKeyOpenRouterHost(config: AimeatConfig): Promise<string | u
     const base = decided?.ok ? decided.baseUrl : regionBaseUrl(config, choice.region);
     return base.endsWith('/api/v1') ? base.slice(0, -'/api/v1'.length) : undefined;
 }
-import { ensureChatGooseConfig } from './chat-config.js';
+import { openProcessStore, type ProcessStore } from './process-store.js';
 
 /** An MCP server handed to one session. `http` is the transport goose reports as supported. */
 /** One picture handed to the model with a turn: the bytes, and what they are. */
@@ -154,7 +156,7 @@ export class GooseAcpClient {
     /** True once the process has exited or failed to start; every later call is refused. */
     get isClosed(): boolean { return this.closed; }
 
-    private constructor(private readonly child: ChildProcessWithoutNullStreams) {
+    private constructor(private readonly child: ChildProcessWithoutNullStreams, private readonly store: ProcessStore) {
         // One listener per in-flight turn; the default of 10 is too few once a handful of people are
         // talking at once, and the warning it prints is not a real leak.
         this.bus.setMaxListeners(256);
@@ -170,6 +172,8 @@ export class GooseAcpClient {
             this.closed = true;
             this.failAllPending(new Error(`goose exited (code ${code}, signal ${signal})`));
             logger.warn(`[goose] agent process exited: code ${code}, signal ${signal}`);
+            // Here and not in close(): until the process has ended it can still write to its folder.
+            void store.remove();
         });
         // A child process that cannot be spawned at all — a path that names no binary — emits `error`
         // rather than `exit`, and an `error` nobody listens for is thrown. Without this line one
@@ -179,6 +183,8 @@ export class GooseAcpClient {
             this.closed = true;
             this.failAllPending(new Error(`goose could not be started: ${err.message}`));
             logger.warn(`[goose] agent process could not be started: ${err.message}`);
+            // No process means no `exit` event; `error` also reports a failed signal to one that runs.
+            if (child.pid === undefined) void store.remove();
         });
     }
 
@@ -198,12 +204,17 @@ export class GooseAcpClient {
         // Only what the agent needs, never the node's whole environment (services/goose/env.ts): the
         // agent talks to people and can run the tools goose's own config switches on.
         const env = gooseChildEnv(config, process.env, personal, await sharedKeyOpenRouterHost(config));
-        // The config that switches off the goose extensions the chat does not use, written before goose
-        // reads it (services/goose/chat-config.ts).
-        ensureChatGooseConfig(config);
-
-        const child = spawn(bin, ['acp'], { stdio: ['pipe', 'pipe', 'pipe'], env });
-        const client = new GooseAcpClient(child);
+        // The process's own folder, with the config that switches off the goose extensions the chat does
+        // not use. It is deleted when the process has ended (services/goose/process-store.ts).
+        const store = openProcessStore(config);
+        let child: ChildProcessWithoutNullStreams;
+        try {
+            child = spawn(bin, ['acp'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...env, ...store.env } });
+        } catch (err) {
+            await store.remove();
+            throw err;
+        }
+        const client = new GooseAcpClient(child, store);
 
         let info: { agentInfo?: { name?: string; version?: string } };
         try {
@@ -317,13 +328,14 @@ export class GooseAcpClient {
     }
 
     /**
-     * Start a session with its own MCP servers. `cwd` is required by the protocol and unused here.
+     * Start a session with its own MCP servers. It runs in the process's own empty directory unless
+     * `cwd` names another: in the node's own, goose read the repository's AGENTS.md into every round.
      * A server named in `required` that failed to load throws McpServerNotLoadedError: the session
      * exists, but a turn on it would run with none of that server's tools.
      */
     async newSession(opts: { mcpServers: AcpMcpServer[]; cwd?: string; required?: string[] }): Promise<string> {
         const result = await this.call('session/new', {
-            cwd: opts.cwd ?? process.cwd(),
+            cwd: opts.cwd ?? this.store.cwd,
             mcpServers: opts.mcpServers,
         }) as { sessionId?: string; extensionLoadResults?: Array<{ name: string; success: boolean; error?: string }> };
 

@@ -15332,8 +15332,9 @@ paths:
         person gives that confirmation: with export-and-consent such an erasure answers the 409. It
         also answers 409 CONFLICT when the account is the only active operator of the node.
         The chat tool that answered in the account's conversations keeps its own
-        copy of their text in its own store on the server, which the node cannot delete: `deletion_log`
-        then has `chat_tool_copy:kept` and the answer a `note` that says so.
+        copy of their text in a temporary folder on the server while its process runs; the node deletes
+        the folder when the process ends. `deletion_log` then has `chat_tool_copy:kept` and the answer a
+        `note` that says so.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -20368,11 +20369,11 @@ paths:
       description: |
         Delete one conversation and its turns. The conversation is looked up first, so a caller who
         cannot see it is told nothing exists rather than being told a deletion happened. Owner
-        sessions only. The chat tool that answered in the conversation (goose) keeps its own copy in
-        its own store on the server, which the node cannot delete with certainty: `chat_tool_copy` is
-        `kept` for a conversation the chat tool has seen, with a `note` saying so, and `none` for one
-        it never saw. The conversation's session credential ends with the delete, and a turn it is
-        answering is stopped.
+        sessions only. The chat tool that answered in the conversation (goose) keeps its own copy in a
+        temporary folder on the server while its process runs, and the node deletes the folder when the
+        process ends: `chat_tool_copy` is `kept` for a conversation the chat tool has seen, with a
+        `note` saying so, and `none` for one it never saw. The conversation's session credential ends
+        with the delete, and a turn it is answering is stopped.
       responses:
         '200':
           description: '`{ deleted: true, chat_tool_copy: "kept" | "none", note? }`'
