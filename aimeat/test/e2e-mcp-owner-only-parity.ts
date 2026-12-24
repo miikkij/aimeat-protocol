@@ -30,6 +30,7 @@
  *   - Phase 5: payout status and the payment secret · Phase 6: the AI budget · Phase 7: scope narrowing
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-owner-only-parity
  * @version-history
+ *   2026-12-24 — Phase 3: bob's capability is a published one, because a private one is a 404 to alice's agent (F-d22a50e729).
  *   2026-12-22 — 6c: a budget that is no number from 0 to 1000 is refused on both surfaces (F-205c85a6da).
  *   2026-12-15 — Rule 2b: 3d reads bob's capability after the unvouch, and 7 reads the agent's scope list after the
  *     owner widens it.
@@ -177,7 +178,7 @@ await test('3a. capabilities create: the agent holding capability:write creates 
     assert(viaRest.status === 201, `REST: ${viaRest.status} ${short(viaRest.body.error)}`);
     assert(viaRest.body.data.ownerGhii === worker.gaii, `REST owner: ${viaRest.body.data.ownerGhii}`);
     capRest = viaRest.body.data.id;
-    const made = await rest('POST', '/v1/capabilities', bob.token, { name: `parity-bob-${stamp}`, summary: 'bob\'s own', visibility: 'private' });
+    const made = await rest('POST', '/v1/capabilities', bob.token, { name: `parity-bob-${stamp}`, summary: 'bob\'s own', visibility: 'owner', status: 'active' });
     assert(made.status === 201, `bob's capability: ${made.status} ${short(made.body.error)}`);
     bobCap = made.body.data.id;
 });

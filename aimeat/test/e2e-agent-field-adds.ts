@@ -19,6 +19,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-24 — capabilities_update on another account's private capability answers 404, as a missing id does (F-d22a50e729).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — storage_upload: the federate mark is read back from GET /v1/storage (the agent) and
  *     GET /v1/memory/files (the owner), which list it since 2026-12-15.
@@ -281,9 +282,9 @@ console.log('\naimeat_capabilities_create, aimeat_capabilities_update');
     await test('capabilities_update: another owner\'s agent is refused through the tool as through REST, and the record stays', async () => {
         const bobs = await agentOf(bob, bobAgents, 'cap', ['capability:write', 'work:request']);
         const rest = await put(`/v1/capabilities/${capId}`, bobs.agent.token, { deprecationMessage: 'hijacked' });
-        assert(rest.status === 403 && rest.body.error?.code === 'FORBIDDEN', `REST: ${rest.status} ${rest.body.error?.code}`);
+        assert(rest.status === 404 && rest.body.error?.code === 'NOT_FOUND', `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_capabilities_update', { id: capId, deprecationMessage: 'hijacked' });
-        assert(tool.isError && toolCode(tool) === 'FORBIDDEN', `tool: ${tool.text}`);
+        assert(tool.isError && toolCode(tool) === 'NOT_FOUND', `tool: ${tool.text}`);
         const c = (await get(`/v1/capabilities/${capId}`, alice.token)).body.data;
         assert(c.deprecationMessage !== 'hijacked', 'the record is unchanged');
     });

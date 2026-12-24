@@ -27,6 +27,7 @@
  *     8  removal: record and row together, and the name free again
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions.ts
  * @version-history
+ *   2026-12-24 — 5a: PUT and DELETE on another account's private function answer 404, as GET does (F-d22a50e729).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused duplicate, older and renamed versions read back on GET as the kept
  *     version; the runner's refused create is not there; refused jobs left no job on either owner's list;
@@ -279,15 +280,15 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
         });
 
         // ── 5. who ─────────────────────────────────────────────────────────────
-        await test('5a. Another owner reaches a private function nowhere: GET and invoke answer as for no id, PUT and DELETE 403 as for any capability not theirs', async () => {
+        await test('5a. Another owner reaches a private function nowhere: GET, invoke, PUT and DELETE answer as for no id', async () => {
             const get = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { headers: auth(bob.token) });
             assert(get.status === 404, `get ${get.status}`);
             const run = await invoke(bob.token, id, { offer_text: 'x' });
             assert(run.status === 404, `invoke ${run.status}`);
             const put = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { method: 'PUT', headers: auth(bob.token), body: JSON.stringify({ visibility: 'owner' }) });
-            assert(put.status === 403, `put ${put.status}`);
+            assert(put.status === 404, `put ${put.status}`);
             const del = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { method: 'DELETE', headers: auth(bob.token) });
-            assert(del.status === 403, `delete ${del.status}`);
+            assert(del.status === 404, `delete ${del.status}`);
         });
 
         await test('5b. Shared with visibility owner, another owner runs it on HIS OWN AI: his model, and his request is the one the stub sees', async () => {
