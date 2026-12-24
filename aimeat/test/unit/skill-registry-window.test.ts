@@ -126,7 +126,7 @@ describe('skill registry reads see every row past the old 2000-row window', () =
   it('the publish gate does not ask for a bound skill the app has', async () => {
     for (const { name, storage: s } of provs) {
       const missing = await owedMissing(s, config, {
-        ownerName: OWNER, ownerGhii: GHII, filename: APP, html: '<!doctype html><title>Late</title>', hasDesignSpec: true, roadmapLine: 'x',
+        ownerName: OWNER, ownerGhii: GHII, filename: APP, html: '<!doctype html><title>Late</title>', hasDesignSpec: true, hasDataModel: false, roadmapLine: 'x',
       });
       expect({ provider: name, items: missing.map(m => m.item).filter(i => i === 'bound_skill') }).toEqual({ provider: name, items: [] });
     }

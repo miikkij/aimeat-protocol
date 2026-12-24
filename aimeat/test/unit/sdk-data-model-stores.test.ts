@@ -74,6 +74,7 @@ async function device(kinds: unknown): Promise<any> {
         },
         __AIMEAT_SDK_CFG__: { nodeId: 'node-1', baseUrl: 'https://node.test' }, addEventListener() {}, dispatchEvent() {}, location: g.location,
     };
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     await import('../../src/static/sdk-libs/data/index.js');
     return g.window.AIMEAT.data.model();
 }

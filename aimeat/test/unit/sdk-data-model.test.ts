@@ -41,6 +41,7 @@ async function model(kinds: unknown, opts?: any): Promise<any> {
     g.document = { querySelector: () => null, getElementById: (id: string) => (id === 'aimeat-model' ? { textContent: JSON.stringify(block) } : null), addEventListener() {}, documentElement: { lang: 'en', getAttribute: () => 'en' } };
     g.location = { origin: 'https://node.test', href: 'https://node.test/', protocol: 'https:', pathname: '/', search: '?lang=en', hash: '' };
     g.window = { AIMEAT: { auth: { getSession: () => session, getLang: () => 'en' } }, __AIMEAT_SDK_CFG__: { nodeId: 'node-1', baseUrl: 'https://node.test' }, addEventListener() {}, dispatchEvent() {}, location: g.location };
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     await import('../../src/static/sdk-libs/data/index.js');
     return g.window.AIMEAT.data.model(opts);
 }

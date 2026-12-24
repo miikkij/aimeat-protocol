@@ -35,6 +35,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ now: new Date('2026-10-14T12:00:00Z'), toFake: ['Date'] });
   restore = installGlobals({ motion: 'less' });
   doc = restore.document;
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   fmt = await import('../../src/static/sdk-libs/_core/format.js');
   kit = await import('../../src/static/sdk-libs/atelier/i18n.js');
   anime = await import('../../src/static/sdk-libs/atelier/anime-parts.js');
