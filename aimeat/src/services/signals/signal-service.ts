@@ -753,7 +753,7 @@ function sumMonths(
     totals, days,
     geo: stream.geo ?? 'off',
     places, placesTruncated,
-    subjects: includeSubjects ?subjects : undefined,
+    subjects: includeSubjects ? subjects : undefined,
     subjectsTruncated: truncated,
     reading: {
       opens: 'An estimate. Mail apps fetch images on the reader\'s behalf (Apple Mail always, and it cannot be told apart from a person), so treat opens as a minimum with machine noise in it. A reader whose browser or mail app asks not to be followed is in the total only, never in opens.',

@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:4dd296067bd92041c08bcd91"
+      "digest": "sha256:167f48b0c6f5a48b7cecb90d"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-24",
@@ -703,7 +703,7 @@
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/public/css/theme.css",
         "aimeat/public/css/poster.css",
@@ -713,7 +713,7 @@
         "aimeat/src/services/themes/tiilitaivas.ts",
         "aimeat/src/services/themes/selkea.ts"
       ],
-      "digest": "sha256:30a82788b7e7f729a785ac77",
+      "digest": "sha256:af2df20ee86c6e79a9901785",
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
@@ -1038,13 +1038,13 @@
       "aimeat/src/services/builder/data-map-step.ts": "481b3d008d189fcd"
     },
     "project:aimeat-design-language": {
-      "aimeat/public/css/theme.css": "8c25be59bb8074af",
+      "aimeat/public/css/theme.css": "61deb9b794739014",
       "aimeat/public/css/poster.css": "e74574e2dd1a54dc",
       "aimeat/public/lib/aimeat-fonts.css": "8e1826590b7d1bc9",
       "aimeat/src/services/themes/tokens.ts": "7178b915f0c271ee",
       "aimeat/src/services/app-ui/signature-tokens.ts": "3e2b6b25cc6e44d8",
       "aimeat/src/services/themes/tiilitaivas.ts": "2557f8d7789ba782",
-      "aimeat/src/services/themes/selkea.ts": "cfa7210a87d01b6e"
+      "aimeat/src/services/themes/selkea.ts": "20e8011b4ba93897"
     },
     "project:aimeat-frontend-verify": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
@@ -1241,8 +1241,8 @@
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "4b058eeddd2ff0f2",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
-      "aimeat/src/services/usage/usage-read.ts": "3682653ab19eb564",
-      "aimeat/public/views/appcat.js": "8337eec431cdebcc"
+      "aimeat/src/services/usage/usage-read.ts": "7779d77d14b8eb81",
+      "aimeat/public/views/appcat.js": "f3782e1f53d0aa2b"
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "1d98a92eb9b51a47",

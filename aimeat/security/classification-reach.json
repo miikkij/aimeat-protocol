@@ -4411,10 +4411,11 @@
     "src/services/signals/signal-service.ts": {
       "reads": {
         "getMemory": 3,
+        "getMemoryByKeys": 1,
         "listMemory": 1,
         "listMemoryMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4) and again 2026-12-23, the node's own read: Signal stream config and monthly counters, of the one owner whose streams they are."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), 2026-12-23 and 2026-12-24, the node's own read: Signal stream config and monthly counters, of the one owner whose streams they are. getMemoryByKeys reads the monthly counters of several of that owner's streams at once."
     },
     "src/services/site-tags.ts": {
       "reads": {
