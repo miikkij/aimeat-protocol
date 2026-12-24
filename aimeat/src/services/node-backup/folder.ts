@@ -17,6 +17,8 @@
  *   writeRestoreNote / readRestoreNote
  * @usage const list = await listBackups(config);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The path of a backup or an upload is built from the name in the folder's own listing,
+ *     never from the text of the request (code scanning alerts 1937 to 1949).
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -65,9 +67,15 @@ export function backupFileName(kind: BackupKind, nodeId: string, at: Date): stri
 
 /** The path of a backup in the folder, or null when the id is not one or the file is not there. */
 export function backupPath(config: DirConfig, id: string): string | null {
-  if (!ID_RE.test(id)) return null;
-  const path = join(backupDir(config), id);
-  return existsSync(path) ? path : null;
+  return fileNamed(config, id, ID_RE);
+}
+
+/** The path of the file `id` names, built from the folder's own listing, so no part of it is the caller's text. */
+function fileNamed(config: DirConfig, id: string, form: RegExp): string | null {
+  if (!form.test(id)) return null;
+  const dir = backupDir(config);
+  const name = readdirSync(dir).find(n => n === id);
+  return name === undefined ? null : join(dir, name);
 }
 
 const kindOf = (id: string): BackupKind => (id.startsWith('before-restore-') ? 'before-restore' : id.startsWith('uploaded-') ? 'uploaded' : 'made');
@@ -145,8 +153,8 @@ export type UploadProblem = 'NO_SUCH_UPLOAD' | 'WRONG_OFFSET';
 
 /** Append a part. `offset` is what the sender believes is here; a part sent twice is answered, not doubled. */
 export async function addUploadPart(config: DirConfig, id: string, offset: number, part: Buffer): Promise<{ size: number } | { problem: UploadProblem; size: number }> {
-  const path = UPLOAD_RE.test(id) ? join(backupDir(config), id) : '';
-  if (!path || !existsSync(path)) return { problem: 'NO_SUCH_UPLOAD', size: 0 };
+  const path = fileNamed(config, id, UPLOAD_RE);
+  if (!path) return { problem: 'NO_SUCH_UPLOAD', size: 0 };
   const size = statSync(path).size;
   if (offset + part.length === size) return { size };
   if (offset !== size) return { problem: 'WRONG_OFFSET', size };
@@ -159,14 +167,13 @@ export async function addUploadPart(config: DirConfig, id: string, offset: numbe
 
 /** The upload is complete: check that it is a backup and give it its name. Null when there is no such upload. */
 export async function finishUpload(config: DirConfig, id: string): Promise<string | null> {
-  const dir = backupDir(config);
-  const path = UPLOAD_RE.test(id) ? join(dir, id) : '';
-  if (!path || !existsSync(path)) return null;
+  const path = fileNamed(config, id, UPLOAD_RE);
+  if (!path) return null;
   try {
     const { header } = await readBackupHeader(path);
     const made = new Date(header.created_at);
     const name = backupFileName('uploaded', header.node_id, Number.isNaN(made.getTime()) ? new Date() : made);
-    renameSync(path, join(dir, name));
+    renameSync(path, join(backupDir(config), name));
     return name;
   } catch (err) {
     rmSync(path, { force: true });
