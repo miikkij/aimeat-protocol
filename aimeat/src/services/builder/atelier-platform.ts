@@ -24,6 +24,8 @@
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
+ *   v1.13.0 — 2026-12-24 — The section `source-material` (atelier-source-material.ts): data and content
+ *     from others, found by its terms, read in the app and shown with its source.
  *   v1.12.0 — 2026-12-20 — The section `reuse` (atelier-reuse.ts): when a part of an app becomes a
  *     genre, a cortex library or a component, the look contract of a library that draws, and pinned
  *     versions.
@@ -67,6 +69,7 @@ import { kitComponent, kitIndex } from './atelier-kit.js';
 import { libIndex, libPage } from './lib-reference.js';
 import { ATELIER_CULTIVAR_PLATFORM_SECTION } from './atelier-cultivar.js';
 import { REUSE_SECTION } from './atelier-reuse.js';
+import { SOURCE_MATERIAL_SECTION } from './atelier-source-material.js';
 
 /** The cut sections that end with the pointer to `other-owners`: the two a shared app is built from. */
 const POINTS_TO_OTHER_OWNERS = new Set(['group', 'row-spaces']);
@@ -113,6 +116,7 @@ export const ATELIER_PLATFORM: Array<{ id: string; from?: string; when: string }
   { id: 'agent-face', when: 'Other AI agents should be able to read or operate the published app.' },
   { id: 'cultivar', when: 'The app holds a Cultivar part and a newer version is offered, or the owner said the app turned out well: taking an update with the part\'s promises and the app\'s own, the app\'s sign, and the offer of a harvest reading.' },
   { id: 'reuse', when: 'Before any part of an app is made reusable, or when the owner wants others to start from it or use a part of it: a genre, a cortex library or a component, the look contract of a library that draws, and pinned versions.' },
+  { id: 'source-material', when: 'The app needs data or content the person does not have (prices, statistics, places, pictures, texts): find material whose terms allow the use, read it in the app and show its source, in place of invented example data.' },
   { id: 'install', when: 'The app is installed on a phone: the home-screen icon.' },
   { id: 'dates-numbers', when: 'The app shows a date, a time, a number, money or morsels: they follow the person\'s own format and clock, never the app\'s language.' },
   { id: 'kit', when: 'Before you call a kit component: every component in one line, and `kit-<name>` (for example `kit-form`, `kit-list`, `kit-mosaic`) answers one whole, with every option it takes, what it returns, and its parts, slots and variants. Read it in place of searching the library\'s source or starting a browser to ask `describe()`.' },
@@ -225,6 +229,7 @@ export function atelierPlatformPiece(id: string, baseUrl: string): { id: string;
   if (id === 'payments') return { id, text: PAYMENTS_SECTION };
   if (id === 'cultivar') return { id, text: ATELIER_CULTIVAR_PLATFORM_SECTION };
   if (id === 'reuse') return { id, text: REUSE_SECTION };
+  if (id === 'source-material') return { id, text: SOURCE_MATERIAL_SECTION };
   // The kit's reference, from the components' own source (atelier-kit.ts): the index, and one
   // component whole under `kit-<name>`.
   if (id === 'kit') return { id, text: kitIndex() };
