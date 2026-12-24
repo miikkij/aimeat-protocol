@@ -15,6 +15,7 @@
  *   with expectHiddenFromOther and the 403 comes from the agent.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-apps-2
  * @version-history
+ *   2026-12-24 — The capability is a published one: a private one is a 404 to another owner.
  *   2026-12-15 — Rule 2b: the owner's cancel of a tracked response reads back as cancelled.
  *   v1.0.0 — 2026-12-15 — Initial
  */
@@ -100,7 +101,7 @@ await test('capabilities: test is the owner\'s, telemetry needs work:request, un
     const made = await json('/v1/capabilities', {
         method: 'POST', headers: bearer(alice.token),
         body: JSON.stringify({
-            id: CAP, name: 'Refusal capability', summary: 'A manual capability', visibility: 'private',
+            id: CAP, name: 'Refusal capability', summary: 'A manual capability', visibility: 'owner', status: 'active',
             source: { type: 'manual', ref: 'manual', version: '1.0.0' }, callable: true, authRequired: 'registered',
             inputSchema: { type: 'object', properties: { q: { type: 'string' } } },
         }),

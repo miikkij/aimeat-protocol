@@ -9,7 +9,8 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
- *   2026-12-24 — Telemetry answers 204 again for a capability the caller may not read, and counts nothing.
+ *   2026-12-24 — Telemetry and the test call answer 404 for a capability the caller may not read, as the read
+ *     does and as a missing id does (F-d22a50e729).
  *   2026-12-22 — Another owner's row comes in its public form on the list and the read (public-view.ts); a list
  *     without an account names published statuses only and holds at most 100 rows a page (500 with an
  *     account); telemetry counts nothing for a capability the caller may not read; the owner's
@@ -92,7 +93,7 @@ import { remoteFunctionRef, remoteCallerOf, runRemoteFunction, localFunctionId }
 import { FunctionRunError } from '../services/ai-functions/run-error.js';
 import { resolveIdentity, callerPrincipal } from '../utils/gaii.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
-import { capabilityFor } from '../services/capabilities/capability-for.js';
+import { capabilityFor, capabilityUnknownTo } from '../services/capabilities/capability-for.js';
 import { isCapabilityOwnersSide, isPublishedStatus } from '../services/capabilities/reach.js';
 import { capabilityForReader, listPage, listPageSize, LIST_MAX, LIST_MAX_ANONYMOUS } from '../services/capabilities/public-view.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
@@ -335,11 +336,10 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   router.post('/v1/capabilities/:id/telemetry', requireAuth(), requireScope('work:request'), async (req, res) => {
     const capId = req.params.id as string;
     // A capability this caller may not read keeps its counters: the caller cannot have called it. The answer
-    // is the 204 of any other report, which e2e-refusals-apps-2 states; only a missing id is a 404.
+    // is the one of a missing id, so a report does not tell that a private id is in use.
     const viaApp = req.auth?.roles?.includes('app') && typeof req.auth.app === 'string' ? req.auth.app : null;
     const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth, app: viaApp }, capId, 'read');
     if (!found.ok) {
-      if (await storage.getCapability(capId)) { res.status(204).end(); return; }
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
       return;
     }
@@ -391,6 +391,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     if (!cap) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
     if (!isCapabilityOwnersSide(cap, resolve(req)) && !(await operatorOverride(storage, config, req.auth,
       { ownerOf: cap.ownerGhii, area: 'capability', action: 'test', subject: cap.name }))) {
+      if (await capabilityUnknownTo(storage, config, cap, resolve(req))) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
       return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Not the owner'));
     }
     if (!cap.callable || cap.source.type !== 'manual') {

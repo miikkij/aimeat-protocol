@@ -17,13 +17,15 @@
  *   green E2E run: the E2E suite drives the HTTP door, and three of the four drifted on the other.
  * @usage pnpm exec vitest run test/unit/capability-write.test.ts
  * @version-history
+ *   2026-12-24 — A capability the caller may not read answers 404 to a change, a delete and a vouch
+ *     (F-d22a50e729); a failed input is redacted as a successful one is (F-b158fa16bf).
  *   v1.0.0 — 2026-08-11 — Written with the extraction into services/capability-record.ts.
  *   2026-10-25 — A visibility change to public meets the moderated and self_only policy (secaudit2026oct22).
  *   2026-12-23 — And the disabled one (security review portion 33, coherence remark 2).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    createCapability, updateCapability, deleteCapability, vouchCapability, recordCapabilityInvocation,
+    createCapability, updateCapability, deleteCapability, vouchCapability, unvouchCapability, recordCapabilityInvocation,
 } from '../../src/services/capabilities/record.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
@@ -210,10 +212,23 @@ describe('updateCapability — the review a PUT used to walk past', () => {
     });
 
     it('refuses a stranger and answers 404 for a capability that is not there', async () => {
-        const cap = await seed();
+        const cap = await seed({ visibility: 'public' });
         const stranger = await updateCapability({ storage, config: configWith('open') }, { gaii: STRANGER, isOperator: false }, cap.id, { summary: 'mine now' });
         expect(stranger.ok).toBe(false);
         if (!stranger.ok) expect(stranger.code).toBe('FORBIDDEN');
+
+        // A private one answers the stranger exactly as an id that does not exist.
+        const hidden = await seed();
+        for (const id of [hidden.id, 'no-such-cap']) {
+            const deps = { storage, config: configWith('open') };
+            const by = { gaii: STRANGER, isOperator: false };
+            const expected = { ok: false, status: 404, code: 'NOT_FOUND', message: 'Capability not found' };
+            expect(await updateCapability(deps, by, id, { summary: 'mine now' })).toEqual(expected);
+            expect(await deleteCapability(deps, by, id)).toEqual(expected);
+            expect(await vouchCapability(deps, by, id)).toEqual(expected);
+            expect(await unvouchCapability(deps, by, id)).toEqual(expected);
+        }
+        expect((await storage.getCapability(hidden.id))?.summary).toBe('already here');
 
         const missing = await updateCapability({ storage, config: configWith('open') }, owner, 'no-such-cap', { summary: 'x' });
         expect(missing.ok).toBe(false);
@@ -302,7 +317,7 @@ describe('deleteCapability and vouchCapability', () => {
     });
 
     it('refuses a vouch for your own capability and counts anybody else\'s', async () => {
-        const cap = await seed();
+        const cap = await seed({ visibility: 'public' });
         const own = await vouchCapability({ storage, config: configWith('open') }, owner, cap.id);
         expect(own.ok).toBe(false);
         if (!own.ok) expect(own.code).toBe('CANNOT_VOUCH_OWN');
@@ -330,10 +345,10 @@ describe('recordCapabilityInvocation — the log the tool door never wrote', () 
         expect(logs[0].input).toEqual({ q: 'hello', secret: '[REDACTED]' });
     });
 
-    it('keeps a failed input in full, because a redacted one cannot be debugged', async () => {
+    it('keeps a failed input without the fields the owner marked, and its error text', async () => {
         const cap = await seed({ redactedFields: ['secret'] });
         await recordCapabilityInvocation({ storage }, { ...cap, redactedFields: ['secret'] }, STRANGER,
-            { q: 'hello', secret: 'kept' }, { ok: false, message: 'Webhook URL not configured' });
+            { q: 'hello', secret: 'do-not-store' }, { ok: false, message: 'Webhook URL not configured' });
 
         const after = await storage.getCapability(cap.id);
         expect(after!.stats.errorCount).toBe(1);
@@ -341,7 +356,7 @@ describe('recordCapabilityInvocation — the log the tool door never wrote', () 
 
         const { logs } = await storage.listCapabilityLogs(cap.id, { status: 'error' });
         expect(logs).toHaveLength(1);
-        expect(logs[0].input).toEqual({ q: 'hello', secret: 'kept' });
+        expect(logs[0].input).toEqual({ q: 'hello', secret: '[REDACTED]' });
         expect(logs[0].error).toBe('Webhook URL not configured');
     });
 

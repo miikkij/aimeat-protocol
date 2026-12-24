@@ -35,6 +35,10 @@
  *   const out = await createCapability({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   v1.9.0 — 2026-12-24 — The owner's agents holding capability:write change and delete every capability of
+ *     the account. A change, a delete, a vouch and an unvouch on a capability the caller may not read answer
+ *     404 as a missing id does (F-d22a50e729). A failed input is logged through the owner's redaction rules
+ *     as a successful one is (F-b158fa16bf; security review portion 33).
  *   v1.8.0 — 2026-12-22 — Security review portion 33: redaction rules are checked and walked in
  *     redaction.ts; an id the scan writes itself is refused at create, and the source of an entry the scan
  *     made cannot be changed.
@@ -86,7 +90,8 @@ import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeCapabilityCost } from '../toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
-import { capabilityVisibilityRefusal } from './reach.js';
+import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from './reach.js';
+import { capabilityUnknownTo } from './capability-for.js';
 import { redactInput, redactedFieldsRefusal } from './redaction.js';
 import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
 import { isNetworkVisibility } from '../federation/network/visibility-reach.js';
@@ -473,7 +478,7 @@ export async function updateCapability(
     const { storage, config } = deps;
 
     const cap = await storage.getCapability(id);
-    if (!cap) return refuse(404, 'NOT_FOUND', 'Capability not found');
+    if (!cap || await unknownTo(deps, cap, caller)) return refuse(404, 'NOT_FOUND', 'Capability not found');
     // An AI function's row follows its record, and its owner is the account, so the owner's side
     // (the owner and the owner's agents) changes it; the same visibility words and publishing
     // policy as below, read on the patch before anything is written.
@@ -632,7 +637,7 @@ export async function deleteCapability(
     const { storage } = deps;
 
     const cap = await storage.getCapability(id);
-    if (!cap) return refuse(404, 'NOT_FOUND', 'Capability not found');
+    if (!cap || await unknownTo(deps, cap, caller)) return refuse(404, 'NOT_FOUND', 'Capability not found');
     // An AI function is removed with its record, by the owner's side or the operator.
     if (cap.source.type === 'ai-function') {
         const removed = await deleteFunctionCapability(deps, caller, cap);
@@ -650,16 +655,17 @@ export async function deleteCapability(
 }
 
 /**
- * Who may change or delete a capability: the identity that registered it, the person whose agent
- * registered it, and the operator. ONE DIRECTION, as everywhere a person meets what their own agents
- * hold: an agent does not manage what the person or a sibling agent registered. The MCP tool stores
- * the agent's GAII as the registrant, so until 2026-12-23 the person was refused their own agent's
- * capability.
+ * Who may change or delete a capability: everyone on its owner's side (the person, and each agent the
+ * person gave capability:write, which the route and the MCP tool ask first), whichever of them
+ * registered it, and the operator. An AI function has the same rule (ai-functions/ops.ts mayChange).
  */
 function mayManageCapability(cap: Pick<CapabilityRecord, 'ownerGhii'>, caller: CapabilityCaller): boolean {
-    if (cap.ownerGhii === caller.gaii || caller.isOperator) return true;
-    const callerIsPerson = caller.gaii.includes('@') && !caller.gaii.includes('#');
-    return callerIsPerson && voucherGhiiOf(cap.ownerGhii) === caller.gaii;
+    return caller.isOperator || isCapabilityOwnersSide(cap, caller.gaii);
+}
+
+/** True when the caller may not read the capability, so the answer is the one of an id that does not exist. */
+async function unknownTo(deps: CapabilityDeps, cap: CapabilityRecord, caller: CapabilityCaller): Promise<boolean> {
+    return !caller.isOperator && await capabilityUnknownTo(deps.storage, deps.config, cap, caller.gaii);
 }
 
 /** The human behind a principal: an agent's vouch is its owner's vouch — one person, one vote. */
@@ -683,7 +689,7 @@ export async function vouchCapability(
     const { storage } = deps;
 
     const cap = await storage.getCapability(id);
-    if (!cap) return refuse(404, 'NOT_FOUND', 'Capability not found');
+    if (!cap || await unknownTo(deps, cap, caller)) return refuse(404, 'NOT_FOUND', 'Capability not found');
     const voucher = voucherGhiiOf(caller.gaii);
     if (voucherGhiiOf(cap.ownerGhii) === voucher) {
         return refuse(400, 'CANNOT_VOUCH_OWN', 'Cannot vouch for your own capability');
@@ -694,7 +700,11 @@ export async function vouchCapability(
     return { ok: true, value: { vouchCount: count, already: !added } };
 }
 
-/** Take YOUR vouch back — and only yours: whose vouch is removed is decided by who is asking. */
+/**
+ * Take YOUR vouch back — and only yours: whose vouch is removed is decided by who is asking. A vouch
+ * given while the capability was published comes back after it was hidden; a caller with no vouch on a
+ * capability they may not read gets the answer of a missing id.
+ */
 export async function unvouchCapability(
     deps: CapabilityDeps,
     caller: CapabilityCaller,
@@ -706,6 +716,7 @@ export async function unvouchCapability(
     if (!cap) return refuse(404, 'NOT_FOUND', 'Capability not found');
 
     const removed = await storage.removeCapabilityVouch(id, voucherGhiiOf(caller.gaii));
+    if (!removed && await unknownTo(deps, cap, caller)) return refuse(404, 'NOT_FOUND', 'Capability not found');
     const count = await storage.countCapabilityVouches(id);
     return { ok: true, value: { vouchCount: count, removed } };
 }
@@ -734,9 +745,10 @@ export async function countCapabilityCall(
  * What an invocation leaves behind: the counters, and one line in the capability's call log. The
  * tool surface wrote the counters and no log at all, so the log was missing the agent traffic.
  *
- * A failed input is logged in full, because a redacted argument list cannot be debugged. The log is
- * read through the operator's route only (routes/admin/capabilities.ts) and goes with the caller's
- * account. A successful input is logged through the owner's redaction rules (redaction.ts).
+ * The input is logged through the owner's redaction rules (redaction.ts), whether the call succeeded or
+ * failed: the owner marked those fields as not to be kept. The rest of a failed input and its error text
+ * are what a failure is read from. The log is read through the operator's route only
+ * (routes/admin/capabilities.ts) and goes with the caller's account.
  *
  * Never throws: the call already happened and its answer is owed to the caller either way.
  */
@@ -762,7 +774,7 @@ export async function recordCapabilityInvocation(
             id: randomUUID(),
             capabilityId: cap.id,
             callerGhii,
-            input: outcome.ok ? redactInput(input, cap.redactedFields) : input,
+            input: redactInput(input, cap.redactedFields),
             status: outcome.ok ? 'success' : 'error',
             durationMs: outcome.ok ? outcome.durationMs : 0,
             error: outcome.ok ? null : outcome.message,

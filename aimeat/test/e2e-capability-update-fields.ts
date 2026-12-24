@@ -18,6 +18,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-capability-update-fields
  * @version-history
+ *   2026-12-24 — The second owner's refusal is held on a published record (403) and on a private one (404).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-13 — Initial.
  */
@@ -239,10 +240,13 @@ await test('A key that is no field of a capability is dropped: 200, and the othe
 });
 
 await test('A second owner is refused with 403 whatever keys the body holds, and the record stays', async () => {
-    const id = await create(cast.alice, {});
+    const id = await create(cast.alice, { visibility: 'owner', status: 'active' });
+    const hidden = await create(cast.alice, {});
     for (const patch of [{ sourceType: 'extension', sourceRef: 'ext:..:memory' }, { source: EXTENSION }, { notACapabilityField: 1 }]) {
         const res = await put(cast.bob, id, patch);
         assert(res.status === 403 && res.body.error?.code === 'FORBIDDEN', `${JSON.stringify(patch)}: expected 403 FORBIDDEN, got ${res.status} ${res.body.error?.code}`);
+        const none = await put(cast.bob, hidden, patch);
+        assert(none.status === 404 && none.body.error?.code === 'NOT_FOUND', `${JSON.stringify(patch)} on a private one: expected 404 NOT_FOUND, got ${none.status} ${none.body.error?.code}`);
     }
     assert(same((await read(cast.alice, id)).source, MANUAL), 'the stored source stays manual');
 });

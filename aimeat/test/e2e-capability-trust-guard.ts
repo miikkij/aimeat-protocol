@@ -19,6 +19,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-capability-trust-guard
  * @version-history
+ *   2026-12-24 — The subject is a published capability: a private one is a 404 to every stranger, which
+ *     e2e-capability-reader-view holds.
  *   2026-12-15 — Rule 2b: the stats the PUT tried to set are read back from the stored capability.
  *   v1.1.2 — 2026-11-15 — Audit M067: a third owner's unvouch removes nothing and the vouch stands.
  *   v1.1.1 — 2026-10-23 — The operator comes from setupOperator (a password and the password sign-in);
@@ -87,7 +89,7 @@ await test('The owner registers a capability, unreviewed and uncounted', async (
         body: JSON.stringify({
             id: capId, name: 'Trust guard subject', summary: 'A capability nobody has reviewed',
             source: { type: 'manual', ref: 'manual', version: '1.0.0' },
-            callable: false, visibility: 'private', status: 'active',
+            callable: false, visibility: 'owner', status: 'active',
             inputSchema: { type: 'object', properties: { q: { type: 'string' } } },
         }),
     });

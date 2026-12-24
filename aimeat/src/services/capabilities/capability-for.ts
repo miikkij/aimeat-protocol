@@ -15,11 +15,18 @@
  *   THE RULE. A private capability, an unknown visibility word and a capability never published
  *   reach the owner's side and the operator only, and answer everyone else as a missing id does. The
  *   operator's pass writes the trail with `action` (read, invoke).
- * @structure CapabilityReach · capabilityFor(storage, config, reader, id, action)
+ *
+ *   A WRITE ON A CAPABILITY SOMEBODY MAY NOT READ (change, delete, vouch, a statistics report) answers as
+ *   a missing id too, so the answer tells nobody that a private id is in use: capabilityUnknownTo() is the
+ *   same rule without the operator's pass, for the service functions of record.ts.
+ * @structure CapabilityReach · capabilityFor(storage, config, reader, id, action) ·
+ *   capabilityUnknownTo(storage, config, capability, identity)
  * @usage
  *   const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth }, id, 'read');
  *   if (!found.ok) return notFound();
  * @version-history
+ *   2026-12-24 — capabilityUnknownTo(): the writes on a capability the caller may not read answer as a
+ *     missing id does (security review portion 33, F-d22a50e729).
  *   2026-12-23 — The reach takes the operator's list of other networks whose tags count here (portion 47).
  *   2026-12-16 — A capability for the network or a tag opens to a caller who reaches it from the network (federation phase C.2).
  *   v1.1.0 — 2026-12-12 — An AI function's row answers by its own rule (ai-functions/reach.ts): grants, a bound app
@@ -35,6 +42,31 @@ import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 
 export type CapabilityReach = { ok: true; capability: CapabilityRecord } | { ok: false; reason?: 'BOUND_USE_ONLY' };
 
+type Reader = { identity: string | null; app?: string | null };
+
+/** How `reader` reaches the capability by its own rule, before any operator's pass; null when it does not. */
+async function admits(
+    storage: Storage, config: ReachConfig, capability: CapabilityRecord, reader: Reader, action: 'read' | 'invoke',
+): Promise<'open' | 'bound-only' | null> {
+    // An AI function's own rule (ai-functions/reach.ts): its grants, the app it is bound to, and a
+    // closed function that runs only through its binding.
+    if (capability.source.type === 'ai-function') {
+        const admit = await functionAdmits(storage, capability, { identity: reader.identity, app: reader.app ?? null }, action);
+        return admit === null || admit === 'bound-only' ? admit : 'open';
+    }
+    // A capability for the network opens to a caller whose home node shares a network with this one
+    // (federation phase C.2); the lookup runs only for such a capability.
+    const words = isNetworkVisibility(capability.visibility) ? await networkWordsFor(storage, config, reader.identity) : undefined;
+    return capabilityHiddenFrom(capability, reader.identity, words) ? null : 'open';
+}
+
+/** True when `identity` may not read the capability, so a write on it answers as a missing id does. The operator is the caller's own check. */
+export async function capabilityUnknownTo(
+    storage: Storage, config: ReachConfig, capability: CapabilityRecord, identity: string | null,
+): Promise<boolean> {
+    return await admits(storage, config, capability, { identity }, 'read') === null;
+}
+
 /**
  * The capability `id` when `reader` may reach it: open to others, on the owner's side of
  * `reader.identity`, or the operator's pass (which writes the trail). `identity` is null and `auth`
@@ -47,18 +79,9 @@ export async function capabilityFor(
 ): Promise<CapabilityReach> {
     const capability = await storage.getCapability(id);
     if (!capability) return { ok: false };
-    // An AI function's own rule (ai-functions/reach.ts): its grants, the app it is bound to, and a
-    // closed function that runs only through its binding. The operator's pass still applies below.
-    if (capability.source.type === 'ai-function') {
-        const admit = await functionAdmits(storage, capability, { identity: reader.identity, app: reader.app ?? null }, action);
-        if (admit === 'owner' || admit === 'binding' || admit === 'open' || admit === 'grant') return { ok: true, capability };
-        if (admit === 'bound-only') return { ok: false, reason: 'BOUND_USE_ONLY' };
-    } else {
-        // A capability for the network opens to a caller whose home node shares a network with this one
-        // (federation phase C.2); the lookup runs only for such a capability.
-        const words = isNetworkVisibility(capability.visibility) ? await networkWordsFor(storage, config, reader.identity) : undefined;
-        if (!capabilityHiddenFrom(capability, reader.identity, words)) return { ok: true, capability };
-    }
+    const admit = await admits(storage, config, capability, reader, action);
+    if (admit === 'open') return { ok: true, capability };
+    if (admit === 'bound-only') return { ok: false, reason: 'BOUND_USE_ONLY' };
     const admitted = !!reader.auth && await operatorOverride(storage, config, reader.auth,
         { ownerOf: capability.ownerGhii, area: 'capability', action, subject: capability.name });
     return admitted ? { ok: true, capability } : { ok: false };

@@ -123,7 +123,7 @@ describe('an entry the caller may not read', () => {
   it('keeps its counters when somebody else sends a telemetry ping', async () => {
     await create('alice', { id: 'hidden', visibility: 'private' });
     for (const status of ['error', 'success']) {
-      expect((await ask('bob', 'POST', '/v1/capabilities/hidden/telemetry', { status, error: 'x' })).status).toBe(204);
+      expect(await ask('bob', 'POST', '/v1/capabilities/hidden/telemetry', { status, error: 'x' })).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     }
     expect(await ask('bob', 'POST', '/v1/capabilities/no-such-entry/telemetry', { status: 'error' })).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect((await ask('alice', 'GET', '/v1/capabilities/hidden')).data).toMatchObject({ stats: { totalInvocations: 0, errorCount: 0, successCount: 0, lastError: null } });
@@ -137,6 +137,35 @@ describe('an entry the caller may not read', () => {
     expect((await ask('alice', 'PUT', '/v1/capabilities/shown', { visibility: 'private' })).status).toBe(200);
     expect((await ask('bob', 'DELETE', '/v1/capabilities/shown/vouch')).status).toBe(200);
     expect((await ask('alice', 'GET', '/v1/capabilities/shown')).data).toMatchObject({ trust: { vouchCount: 0 } });
+  });
+});
+
+describe('a write on an entry the caller may not read', () => {
+  const WRITES = [['PUT', '', { summary: 'mine' }], ['DELETE', '', undefined], ['POST', '/vouch', {}], ['DELETE', '/vouch', undefined],
+    ['POST', '/telemetry', { status: 'success' }], ['POST', '/test', { input: {} }]] as const;
+
+  it('ATTACK: the answer is the one of an id that does not exist, so it tells nobody that the id is in use', async () => {
+    await create('alice', { id: 'secret-plan', visibility: 'private', callable: true });
+    await create('alice', { id: 'unfinished', status: 'draft' });
+    for (const [method, tail, body] of WRITES) {
+      for (const id of ['secret-plan', 'unfinished', 'no-such-entry']) {
+        expect(await ask('bob', method, `/v1/capabilities/${id}${tail}`, body), `${method} ${id}${tail}`).toEqual({ status: 404, data: undefined, code: 'NOT_FOUND' });
+      }
+    }
+    for (const id of ['secret-plan', 'unfinished']) {
+      expect((await ask('alice', 'GET', `/v1/capabilities/${id}`)).data).toMatchObject({ summary: 's', trust: { vouchCount: 0 }, stats: { totalInvocations: 0 } });
+    }
+  });
+
+  it('KEPT: a published one says 403 to another person\'s change, the owner\'s side writes a private one, and the operator passes', async () => {
+    await create('alice', { id: 'known' });
+    for (const [method, tail, body] of [WRITES[0], WRITES[1], WRITES[5]]) {
+      expect(await ask('bob', method, `/v1/capabilities/known${tail}`, body), method + tail).toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    }
+    await create('alice', { id: 'mine', visibility: 'private' });
+    expect((await ask('alice', 'POST', '/v1/capabilities/mine/telemetry', { status: 'success' })).status).toBe(204);
+    expect((await ask('operator', 'PUT', '/v1/capabilities/mine', { summary: 'looked at' })).status).toBe(200);
+    expect((await ask('alice', 'DELETE', '/v1/capabilities/mine')).status).toBe(200);
   });
 });
 
@@ -163,16 +192,23 @@ describe('what the node keeps for itself', () => {
 });
 
 describe('an entry an agent made', () => {
-  it('is managed by its owner, and by nobody else; the agent does not manage the owner\'s', async () => {
+  it('is managed by its owner\'s side, and by nobody else; the agent with the permission manages the owner\'s too', async () => {
     const made = await create('bot', { id: 'by-bot', visibility: 'private' });
     expect(made.ownerGhii).toBe(`bot#${ALICE}`);
-    expect((await ask('bob', 'PUT', '/v1/capabilities/by-bot', { summary: 'mine now' })).status).toBe(403);
-    expect((await ask('bob', 'DELETE', '/v1/capabilities/by-bot')).status).toBe(403);
+    expect((await ask('bob', 'PUT', '/v1/capabilities/by-bot', { summary: 'mine now' })).status).toBe(404);
+    expect((await ask('bob', 'DELETE', '/v1/capabilities/by-bot')).status).toBe(404);
+    expect((await ask('alice', 'GET', '/v1/capabilities/by-bot')).status).toBe(200);
     expect(await ask('alice', 'PUT', '/v1/capabilities/by-bot', { summary: 'the owner says' })).toMatchObject({ status: 200, data: { summary: 'the owner says' } });
     expect((await ask('alice', 'DELETE', '/v1/capabilities/by-bot')).status).toBe(200);
     expect((await ask('alice', 'GET', '/v1/capabilities/by-bot')).status).toBe(404);
     await create('alice', { id: 'by-alice', visibility: 'private' });
-    expect((await ask('bot', 'PUT', '/v1/capabilities/by-alice', { summary: 'the agent says' })).status).toBe(403);
-    expect((await ask('alice', 'GET', '/v1/capabilities/by-alice')).data).not.toMatchObject({ summary: 'the agent says' });
+    expect((await ask('bot', 'PUT', '/v1/capabilities/by-alice', { summary: 'the agent says' })).status).toBe(200);
+    expect((await ask('alice', 'GET', '/v1/capabilities/by-alice')).data).toMatchObject({ summary: 'the agent says', ownerGhii: ALICE });
+    expect((await ask('bot', 'DELETE', '/v1/capabilities/by-alice')).status).toBe(200);
+    expect((await ask('alice', 'GET', '/v1/capabilities/by-alice')).status).toBe(404);
+    // One another agent of the same person registered.
+    await create('bot', { id: 'by-sibling', visibility: 'private' });
+    await storage.updateCapability('by-sibling', { ownerGhii: `helper#${ALICE}` } as never);
+    expect((await ask('bot', 'PUT', '/v1/capabilities/by-sibling', { summary: 'and here' })).status).toBe(200);
   });
 });

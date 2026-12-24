@@ -5,6 +5,8 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-24 — aimeat_capabilities_update and _delete name whose capabilities an agent manages: every one of
+ *     its owner's account.
  *   2026-12-22 — aimeat_capabilities_invoke says that an extension action has no dry run, and
  *     aimeat_capabilities_create names the ids the node keeps for its own entries (security review portion 33).
  *   2026-12-19 — aimeat_appdev_overview takes `needs` (what the app must do) and answers library_matches
@@ -189,7 +191,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_capabilities_update',
-        description: 'Update fields (name, summary, tags, visibility, usage, when-to-use, when-not-to-use) on a capability you own. Only the owner may update, and in practice only manual capabilities are editable. On an AI function, `function` publishes a new version (a higher version number, the same name), and visibility, status, deprecationMessage and replacedBy change its row; its schemas and usage follow the version. Discover the id via aimeat_capabilities_list; create new ones with aimeat_capabilities_create.',
+        description: 'Update fields (name, summary, tags, visibility, usage, when-to-use, when-not-to-use) on a capability of your owner\'s account: the owner\'s own, yours, or one another agent of the same owner registered. In practice only manual capabilities are editable. On an AI function, `function` publishes a new version (a higher version number, the same name), and visibility, status, deprecationMessage and replacedBy change its row; its schemas and usage follow the version. Discover the id via aimeat_capabilities_list; create new ones with aimeat_capabilities_create.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Update Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -218,7 +220,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_capabilities_delete',
-        description: 'Delete a manual capability that you own. Only manual capabilities can be deleted; auto-aggregated capabilities are removed when their source (extension/cortex) is removed.',
+        description: 'Delete a manual capability of your owner\'s account: the owner\'s own, yours, or one another agent of the same owner registered. Only manual capabilities can be deleted; auto-aggregated capabilities are removed when their source (extension/cortex) is removed.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Capability', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

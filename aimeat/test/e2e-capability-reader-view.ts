@@ -16,6 +16,8 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-capability-reader-view
  * @version-history
+ *   2026-12-24 — A write on a hidden entry is a 404 on REST and MCP, and the owner's agent changes and
+ *     removes an entry the owner made with no approval.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33).
  */
 import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -94,12 +96,21 @@ await test('a list without an account holds published entries only, at most 100 
     assert(page.status === 200 && page.body.data.capabilities.length <= 100, `a page of ${page.body.data?.capabilities?.length}`);
 });
 
-await test('a telemetry ping on a hidden entry is not counted', async () => {
+await test('a write on a hidden entry answers as a missing id does, on REST and MCP, and changes nothing', async () => {
     const ping = await send('POST', `/v1/capabilities/${draftId}/telemetry`, bob.token, { status: 'success' });
-    assert(ping.status === 204, `the ping: ${ping.status}`);
+    expectRefusal(ping, 404, 'NOT_FOUND');
+    expectRefusal(await send('PUT', `/v1/capabilities/${draftId}`, bob.token, { summary: 'taken' }), 404, 'NOT_FOUND');
+    expectRefusal(await send('DELETE', `/v1/capabilities/${draftId}`, bob.token), 404, 'NOT_FOUND');
+    expectRefusal(await send('POST', `/v1/capabilities/${draftId}/vouch`, bob.token, {}), 404, 'NOT_FOUND');
+    expectRefusal(await send('DELETE', `/v1/capabilities/${draftId}/vouch`, bob.token), 404, 'NOT_FOUND');
+    for (const [tool, args] of [['update', { summary: 'taken' }], ['delete', {}], ['vouch', {}]] as const) {
+        const hidden = await callTool(bobAgent, `aimeat_capabilities_${tool}`, { id: draftId, ...args });
+        const missing = await callTool(bobAgent, `aimeat_capabilities_${tool}`, { id: `no-such-${suffix}`, ...args });
+        assert(hidden.isError && missing.isError && hidden.text === missing.text && /NOT_FOUND/.test(hidden.text), `MCP ${tool}: ${hidden.text.slice(0, 200)} / ${missing.text.slice(0, 200)}`);
+    }
     expectRefusal(await send('POST', `/v1/capabilities/no-such-${suffix}/telemetry`, bob.token, { status: 'success' }), 404, 'NOT_FOUND');
     const own = await read(draftId, alice.token);
-    assert(own.status === 200 && own.body.data.stats.totalInvocations === 0, `the draft is untouched: ${own.text.slice(0, 300)}`);
+    assert(own.status === 200 && own.body.data.stats.totalInvocations === 0 && own.body.data.summary !== 'taken' && own.body.data.trust.vouchCount === 0, `the draft is untouched: ${own.text.slice(0, 300)}`);
 });
 
 await test('an id the node keeps for its own entries is refused on REST and MCP, and nothing is stored', async () => {
@@ -126,6 +137,25 @@ await test('an entry an agent made is changed and removed by its owner, and not 
     assert(again.status === 200, `the agent still manages it: ${again.status}`);
     const gone = await send('DELETE', `/v1/capabilities/${byAgentId}`, alice.token);
     assert(gone.status === 200 && (await read(byAgentId, alice.token)).status === 404, `the owner removes it: ${gone.status}`);
+});
+
+await test('the owner\'s agent changes and removes an entry the owner made, on REST and MCP, with no approval', async () => {
+    for (const [id, over] of [[`capview-own-a-${suffix}`, 'rest'], [`capview-own-b-${suffix}`, 'mcp']] as const) {
+        const made = await send('POST', '/v1/capabilities', alice.token, { id, name: id, summary: 'made by the owner', visibility: 'private' });
+        assert(made.status === 201, `create: ${made.status} ${JSON.stringify(made.body.error)}`);
+        if (over === 'rest') {
+            const put = await send('PUT', `/v1/capabilities/${id}`, aliceAgentToken, { summary: 'the agent says' });
+            assert(put.status === 200, `the agent's change: ${put.status} ${JSON.stringify(put.body.error)}`);
+        } else {
+            const put = await callTool(aliceAgent, 'aimeat_capabilities_update', { id, summary: 'the agent says' });
+            assert(!put.isError, `the agent's change over MCP: ${put.text.slice(0, 200)}`);
+        }
+        const own = await read(id, alice.token);
+        assert(own.body.data?.summary === 'the agent says' && !String(own.body.data?.ownerGhii).includes('#'), `the owner reads it, still theirs: ${own.text.slice(0, 300)}`);
+        if (over === 'rest') assert((await send('DELETE', `/v1/capabilities/${id}`, aliceAgentToken)).status === 200, 'the agent removes it');
+        else assert(!(await callTool(aliceAgent, 'aimeat_capabilities_delete', { id })).isError, 'the agent removes it over MCP');
+        assert((await read(id, alice.token)).status === 404, 'the entry is still there');
+    }
 });
 
 await test('a vouch and a call are in the person\'s export, and leave with the account', async () => {
