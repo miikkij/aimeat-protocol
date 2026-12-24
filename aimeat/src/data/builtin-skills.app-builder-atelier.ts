@@ -14,7 +14,8 @@
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
  *   2026-12-24 -- Step 3 starts from the data model (aimeat-model): the kit's list, form and record view
- *     read it, and the draft write says what a changed field reaches. Additive.
+ *     read it, and the draft write says what a changed field reaches. Additive, in one line, because
+ *     SKILL.md stays under the standard's 500.
  *   2026-12-21 -- Step 7: the keyboard walk's findings become the accessibility statement (format
  *     statement, services/app/accessibility-statement.ts). Additive.
  *   2026-12-21 -- Step 3 names the sign-in card's own Sign in button and signInWhy (kit 0.77.0).
@@ -426,15 +427,7 @@ changed after you fetched it says so.
    look at that genre running and approve it, and only then fork the app from it. An app built
    straight from a drawing drifts from it screen by screen, and the owner is the one who finds each
    difference (a mail intake app, 2026-09-28: three rounds of corrections).
-3. **Build** — THE DATA MODEL IS WRITTEN FIRST, on every level: the \`aimeat-model\` block in the page's head
-   says which kinds of record the app keeps, their fields and where each is stored (the specification's
-   part \`patterns\`, "The data model comes before the code"). Then compose: \`AIMEAT.data.model()\` reads,
-   stores and follows the records, and \`records\`, \`form\` and \`detail\` take a kind as \`from\`, so
-   the list with its buttons, the forms, the record view, Undo and the empty states need no code of
-   yours. A component of your own comes only when none of these can do the job, never for a look, and
-   it takes its records from the same model. Each draft write answers \`data_model\`: what a changed
-   field reaches and what to fix.
-   Then on the level \`fine\` (and on a page that states no level), start from a GENRE, never
+3. **Build** — THE DATA MODEL IS WRITTEN FIRST, on every level: the \`aimeat-model\` block in the page's head says which kinds of record the app keeps, their fields and where each is stored (the specification's part \`patterns\`, "The data model comes before the code"). Then compose: \`AIMEAT.data.model()\` reads, stores and follows the records, and \`records\`, \`form\` and \`detail\` take a kind as \`from\`, so the list with its buttons, the forms, the record view, Undo and the empty states need no code of yours. A component of your own comes only when none of these can do the job, never for a look, and it takes its records from the same model. Each draft write answers \`data_model\`: what a changed field reaches and what to fix. Then on the level \`fine\` (and on a page that states no level), start from a GENRE, never
    from the bare shell; a \`proto\` or \`plain\` page starts from the shell \`shell-atelier\` and skips
    the genre and the register. A signed-out visitor sees only the sign-in card and its Sign in button (\`signInWhy\`
    says why the app needs an account): an app used without signing in passes \`requireLogin: false\` to \`app()\`. On \`fine\`: pick the register the page belongs
