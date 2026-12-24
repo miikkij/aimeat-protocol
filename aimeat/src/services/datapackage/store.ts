@@ -28,6 +28,7 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-24 — A publish hands its producer to the pointer write, which records its schedule and time zone.
  *   2026-12-23 — A version states what its rows are (`content`, ./content.ts) and each table's period, and
  *     readAllRows answers the time column. readRows moved to ./search.ts, which searches.
@@ -217,7 +218,7 @@ export async function publishPackage(
     /** dryRun: check and build the version, store nothing (services/dataproduct preview). labelSource:
      *  the source items whose labels the version keeps (./source-labels.ts), recorded before any write. */
     opts: { dryRun?: boolean; labelSource?: readonly ContentLabelTarget[] | null;
-        /** The version these rows were built on (a data product's history): another one there refuses with VERSION_MOVED. */
+        /** The version these rows were built on (a data product's history): another one there refuses with VERSION_MOVED. '' says there was none. */
         expectCurrent?: string;
         /** What the version's collected history was made of; null from a data product that collects none (./audience-record.ts). */
         history?: HistoryOrigin | null } = {},
@@ -475,7 +476,7 @@ export async function publishPackage(
             // Asked again inside the record's compare-and-swap: a withdrawal made since the ask above
             // holds against a publish that may not restore it (change-prover, secaudit m11).
             restore: restoresWithdrawn(producedBy), producer: producedBy,
-            ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
+            ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}),
             ...(opts.history !== undefined ? { history: opts.history } : {}),
         });
         if (!moved.ok) {
@@ -544,7 +545,7 @@ export async function publishPackage(
         facts: versionFactsOf(descriptor, descriptorUrl),
         // Asked again inside the record's compare-and-swap (change-prover, secaudit m11).
         restore: restoresWithdrawn(producedBy), producer: producedBy,
-        ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
+        ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}),
         ...(opts.history !== undefined ? { history: opts.history } : {}),
     });
     if (!pointed.ok && pointed.movedTo !== undefined) {

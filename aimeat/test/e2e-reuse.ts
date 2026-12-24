@@ -18,7 +18,11 @@
  *   R6 A search with no result becomes an open request, and its account is told when it is answered.
  *   R7 A withdrawal and a changed licence reach the people who used the material, and show in `now`.
  *   R8 Every endpoint refuses an agent without its word, and only the person changes the permission.
+ *   R9 The defects the change prover found: a price set after the listing asks the permission; one charge
+ *      bought by two agents at once counts once; an ended contract is bought again with a budget; a name that
+ *      holds something the agent may not read is not replaced; shares at the same moment keep all works and files.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — R9.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=reuse
@@ -318,6 +322,139 @@ await test('R8 each endpoint refuses an agent without its word, and the permissi
     assert((await call('/v1/reuse/uses', { token: carol.token })).body.data.total === 0, 'a refusal left a receipt');
     assert(!(await call('/v1/exchange/needs')).text.includes(`refused${stamp}`), 'a refusal left a request');
     assert((await call(`/v1/datapackages/${carol.name}/refused-${stamp}`, { token: carol.token })).status === 404, 'a refusal left a collection');
+});
+
+console.log('\nR9 money and collections, when things happen at once');
+const EVERY = ['memory:read', 'memory:write', 'storage:read', 'storage:write', 'exchange:write', 'exchange:read', 'ext:invoke'];
+const contractsOf = async (who: Person, part: string): Promise<Body[]> =>
+    ((await call('/v1/exchange/entitlements', { token: who.token })).body.data?.entitlements ?? []).filter((e: Body) => JSON.stringify([e.ext, e.surface]).includes(part));
+const spentBy = async (who: Person): Promise<number> => (await call('/v1/reuse/rule', { token: who.token })).body.data.rule?.spent_this_month ?? 0;
+const permit = async (who: Person, max: number) => {
+    const set = await call('/v1/reuse/rule', { token: who.token, method: 'PUT', body: { uses: [], max_month: max } });
+    assert(set.status === 200, `permission: ${show(set)}`);
+};
+const sell = async (name: string) => {
+    assert((await publish(alice, name, name, null, 'private')).status === 201, `publish ${name}`);
+    const sale = await call(`/v1/datapackages/${alice.name}/${name}/exchange`, { token: alice.token, method: 'PUT', body: { model: 'per_read', prices_money: [{ amount: 2 * EUR, currency: 'EUR' }], usage_terms: { publish: true } } });
+    assert(sale.status === 200, `sell ${name}: ${show(sale)}`);
+};
+const share = (token: string, body: Body) => call('/v1/reuse/share', { token, body });
+/** The titles of a collection, each opened at its address, as the person reads it. */
+const opened = async (who: Person, name: string): Promise<string> => {
+    const t = await take(who.token, { id: `pkg:${who.name}/${name}`, purpose: 'look' });
+    assert(t.status < 300, `take ${name}: ${show(t)}`);
+    const works = t.body.data.read.works as Body[];
+    for (const w of works) {
+        const file = await call(new URL(w.url).pathname, { token: who.token });
+        assert(file.status === 200, `the file of "${w.title}" in ${name} answers ${file.status}`);
+    }
+    return works.map(w => w.title).sort().join();
+};
+
+await test('R9 a price set after a free listing asks the permission, and the contract has the cap that was counted', async () => {
+    const ext = `rain${stamp}`;
+    const source = (terms: Body, version: string) => ({
+        manifest: JSON.stringify({ metadata: { name: ext, version, description: 'rain', author: 'e2e' }, actions: [{ id: 'rows', method: 'POST', path: '/rows', script: 'echo', input: { type: 'object', properties: { q: { type: 'string' } } }, output: { type: 'object', properties: { echo: {} } }, ...terms }], config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 } }),
+        scripts: { echo: 'export default async function(ctx, input){ return { echo: input }; }' },
+    });
+    assert((await call('/v1/extensions', { token: alice.token, body: source({ tollMorsels: 1 }, '1.0.0') })).status === 201, 'install');
+    assert((await call(`/v1/extensions/${ext}/activate`, { token: alice.token, method: 'POST' })).status === 200, 'activate');
+    const listed = await call('/v1/exchange/offerings', { token: alice.token, body: { ext, action: 'rows', usage_terms: { derivatives: true }, delivers_data: true } });
+    assert(listed.status === 201, `list: ${show(listed)}`);
+    const id = `offer:${listed.body.data.offering.offeringId}`;
+    const up = await call(`/v1/extensions/${ext}`, { token: alice.token, method: 'PUT', body: source({ commercial: { payMoney: { amount: 5 * EUR, currency: 'EUR' } } }, '1.1.0') });
+    assert(up.status === 200, `reprice: ${show(up)}`);
+    const buyer = await makeAgent(BASE, dave, EVERY);
+    const no = await take(buyer.token, { id, purpose: 'Rain' });
+    assert(no.status === 403 && codeOf(no) === 'PERMISSION_NEEDED', `no permission: ${show(no)}`);
+    assert((await contractsOf(dave, ext)).length === 0, 'a refusal signed a contract');
+    await permit(dave, 7 * EUR);
+    const yes = await take(buyer.token, { id, purpose: 'Rain' });
+    assert(yes.status === 201 && yes.body.data.receipt.paid.price.amount === 5 * EUR, `within it: ${show(yes)}`);
+    const [made] = await contractsOf(dave, ext);
+    assert(made?.budget.cap_units === 5 * EUR && await spentBy(dave) === 5 * EUR, `the contract: ${JSON.stringify(made?.budget)}`);
+});
+
+await test('R9 one thing bought by two agents at the same moment costs the month one price', async () => {
+    const two = await Promise.all([1, 2].map(() => makeAgent(BASE, dave, EVERY)));
+    for (let i = 0; i < 4; i++) {
+        const name = `race-sold-${i}-${stamp}`;
+        await sell(name);
+        await call('/v1/reuse/rule', { token: dave.token, method: 'DELETE' });
+        await permit(dave, 100 * EUR);
+        const all = await Promise.all(two.map((a, k) => take(a.token, { id: `pkg:${alice.name}/${name}`, purpose: `Rain ${k}` })));
+        assert(all.every(a => a.status === 201), all.map(show).join(' | '));
+        const [made] = await contractsOf(dave, name);
+        assert(await spentBy(dave) === 2 * EUR && made?.budget.cap_units === 2 * EUR, `round ${i}: the month ${await spentBy(dave)}, the contract ${JSON.stringify(made?.budget)}`);
+        assert(all.filter(a => a.body.data.receipt.paid).length === 1, `round ${i}: receipts that say paid`);
+    }
+});
+
+await test('R9 a contract that was used and ended is bought again, and the new one can be read', async () => {
+    const name = `again-${stamp}`;
+    await sell(name);
+    const buyer = await makeAgent(BASE, dave, EVERY);
+    const session = await openSession(BASE, buyer.token);
+    const readIt = async (t: Answer) => callTool(session, t.body.data.read.tool, t.body.data.read.input);
+    const first = await take(buyer.token, { id: `pkg:${alice.name}/${name}`, purpose: 'Rain' });
+    assert(first.status === 201 && !(await readIt(first)).isError, `first: ${show(first)}`);
+    const [made] = await contractsOf(dave, name);
+    const end = await call('/v1/exchange/entitlements/off', { token: dave.token, body: { ext: made!.ext, action: made!.action, mode: 'revoke' } });
+    assert(end.status === 200, `end: ${show(end)}`);
+    const before = await spentBy(dave);
+    const second = await take(buyer.token, { id: `pkg:${alice.name}/${name}`, purpose: 'Rain again' });
+    assert(second.status === 201 && second.body.data.receipt.paid, `second: ${show(second)}`);
+    const read = await readIt(second);
+    assert(!read.isError && read.text.includes('Turku'), `the second one is readable: ${read.text.slice(0, 300)}`);
+    assert(await spentBy(dave) === before + 2 * EUR, 'the month counts the second price');
+});
+
+await test('R9 an agent that may not read a collection or a data package does not replace it', async () => {
+    const blind = await makeAgent(BASE, bob, ['memory:write', 'storage:write']);
+    const album = `diary-${stamp}`, tables = `tables-${stamp}`;
+    assert((await share(bob.token, { name: album, license: 'CC-BY-4.0', visibility: 'private', works: [{ title: 'One', text: '1' }, { title: 'Two', text: '2' }] })).status === 201, 'album');
+    for (const v of [1, 2, 3]) assert((await publish(bob, tables, 'T', null, 'private', [{ v }])).status === 201, 'tables');
+    for (const name of [album, tables]) {
+        const no = await share(blind.token, { name, license: 'CC0-1.0', visibility: 'private', works: [{ title: 'Three', text: '3' }] });
+        assert(no.status === 409 && codeOf(no) === 'NAME_TAKEN', `${name}: ${show(no)}`);
+    }
+    assert(await opened(bob, album) === 'One,Two', 'the works stay');
+    const versions = await call(`/v1/datapackages/${bob.name}/${tables}/versions`, { token: bob.token });
+    assert(versions.body.data.versions.length === 3, `the versions stay: ${show(versions)}`);
+    const free = await share(blind.token, { name: `own-${stamp}`, license: 'CC0-1.0', visibility: 'private', works: [{ title: 'Three', text: '3' }] });
+    assert(free.status === 201, `a free name: ${show(free)}`);
+});
+
+await test('R9 a withdrawn or deleted collection comes back under its name; withdrawn tables are not replaced', async () => {
+    const album = `back-${stamp}`, gone = `gone-${stamp}`, tables = `oldtables-${stamp}`;
+    for (const name of [album, gone]) assert((await share(bob.token, { name, license: 'CC-BY-4.0', visibility: 'private', works: [{ title: 'Old', text: 'o' }] })).status === 201, name);
+    assert((await publish(bob, tables, 'T', null, 'private')).status === 201, 'tables');
+    for (const [name, query] of [[album, ''], [gone, '?purge=true'], [tables, '']] as const) {
+        const w = await call(`/v1/datapackages/${bob.name}/${name}${query}`, { token: bob.token, method: 'DELETE' });
+        assert(w.status === 200, `withdraw ${name}: ${show(w)}`);
+    }
+    for (const name of [album, gone]) {
+        const back = await share(bob.token, { name, license: 'CC-BY-4.0', visibility: 'private', works: [{ title: 'New', text: 'n' }] });
+        assert(back.status === 201, `${name} comes back: ${show(back)}`);
+        assert(await opened(bob, name) === 'New', `${name} has the new work`);
+    }
+    const no = await share(bob.token, { name: tables, license: 'CC0-1.0', works: [{ title: 'x', text: 'y' }] });
+    assert(no.status === 409 && codeOf(no) === 'NAME_TAKEN', `tables: ${show(no)}`);
+});
+
+await test('R9 shares sent at the same moment keep every work, and every file opens', async () => {
+    for (let i = 0; i < 4; i++) {
+        const same = `same-${i}-${stamp}`, many = `many-${i}-${stamp}`;
+        assert((await share(bob.token, { name: same, license: 'CC-BY-4.0', visibility: 'private', works: [{ title: 'Base', text: `b${i}` }] })).status === 201, 'base');
+        const twice = await Promise.all([1, 2, 3, 4].map(() => share(bob.token, { name: same, works: [{ title: 'Added', text: `new ${i} ${stamp}` }] })));
+        assert(twice.every(a => a.status < 300), `round ${i}, the same share: ${twice.map(show).join(' | ')}`);
+        assert(await opened(bob, same) === 'Added,Base', `round ${i}: the works of the same share`);
+        // Nobody has made this one yet, so four first versions meet.
+        const each = await Promise.all(['A', 'B', 'C', 'D'].map(title => share(bob.token, { name: many, license: 'CC-BY-4.0', visibility: 'private', works: [{ title, text: `${title}${i}` }] })));
+        assert(each.every(a => a.status < 300), `round ${i}, four works: ${each.map(show).join(' | ')}`);
+        assert(await opened(bob, many) === 'A,B,C,D', `round ${i}: a work of a first share is gone`);
+        assert((await share(bob.token, { name: many, works: [{ title: 'Later', text: 'l' }] })).status < 300, 'a later share');
+    }
 });
 
 finish();

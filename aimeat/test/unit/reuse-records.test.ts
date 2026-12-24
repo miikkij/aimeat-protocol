@@ -9,6 +9,7 @@
  *   backends when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/reuse-records.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Two callers of one charge are counted once, and it is given back when neither signs.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -20,7 +21,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { termsOfLicence } from '../../src/services/datapackage/reuse-terms.js';
 import { REUSE_LIMITS, type Receipt, type ReuseDeps, type ReuseItem } from '../../src/services/reuse/contract.js';
 import { addReceipt, forgetReuseOf, listReceipts, readMaterialUses, recordUse, usesOfMine } from '../../src/services/reuse/receipts.js';
-import { askRule, clearRule, readRule, releaseSpending, reserveSpending, ruleView, setRule } from '../../src/services/reuse/rule.js';
+import { askRule, clearRule, readRule, reserveSpending, ruleView, setRule, settleSpending } from '../../src/services/reuse/rule.js';
 import { bestFirst } from '../../src/services/reuse/find.js';
 
 requirePostgresWhenAsked('reuse-records');
@@ -36,6 +37,8 @@ let n = 0;
 const who = (name: string): string => `${name}${process.pid}x${++n}@${N}`;
 const local = (ghii: string): string => ghii.split('@')[0]!;
 const ccBy = termsOfLicence('CC-BY-4.0');
+/** A charge of its own per call, so no case joins another's. */
+const charge = () => ({ key: `of-${++n}`, id: `buyer-${n}` });
 const nc = termsOfLicence('CC-BY-NC-4.0');
 
 const receipt = (id: string, over: Partial<Receipt> = {}): Receipt => ({
@@ -58,7 +61,7 @@ const each = async (run: (storage: Storage, deps: ReuseDeps) => Promise<void>): 
 describe('the month\'s money', () => {
     it('without a permission, and with one for free material only, nothing may be bought', () => each(async storage => {
         const bob = who('bob');
-        const buy = { amount: EUR, currency: 'EUR', terms: ccBy };
+        const buy = { amount: EUR, currency: 'EUR', terms: ccBy, ...charge() };
         expect(await reserveSpending(storage, bob, buy)).toMatchObject({ ok: false, code: 'PERMISSION_NEEDED' });
         await setRule(storage, bob, [], null);
         expect(await reserveSpending(storage, bob, buy)).toMatchObject({ ok: false, code: 'PERMISSION_NEEDED' });
@@ -67,7 +70,7 @@ describe('the month\'s money', () => {
     it('ten purchases at the same moment never pass the limit', () => each(async storage => {
         const bob = who('bob');
         await setRule(storage, bob, [], { amount: 3 * EUR, currency: 'EUR' });
-        const all = await Promise.all(Array.from({ length: 10 }, () => reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: ccBy })));
+        const all = await Promise.all(Array.from({ length: 10 }, () => reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: ccBy, ...charge() })));
         expect(all.filter(r => r.ok)).toHaveLength(3);
         expect(ruleView(await readRule(storage, bob))).toMatchObject({ rule: { spent_this_month: 3 * EUR, left_this_month: 0 } });
     }));
@@ -75,18 +78,57 @@ describe('the month\'s money', () => {
     it('a purchase that did not happen gives its money back, and a refused one takes none', () => each(async storage => {
         const bob = who('bob');
         await setRule(storage, bob, ['commercial'], { amount: 2 * EUR, currency: 'EUR' });
-        expect(await reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: nc })).toMatchObject({ ok: false });
-        expect(await reserveSpending(storage, bob, { amount: EUR, currency: 'USD', terms: ccBy })).toMatchObject({ ok: false });
-        const held = await reserveSpending(storage, bob, { amount: 2 * EUR, currency: 'EUR', terms: ccBy });
+        expect(await reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: nc, ...charge() })).toMatchObject({ ok: false });
+        expect(await reserveSpending(storage, bob, { amount: EUR, currency: 'USD', terms: ccBy, ...charge() })).toMatchObject({ ok: false });
+        const mine = charge();
+        const held = await reserveSpending(storage, bob, { amount: 2 * EUR, currency: 'EUR', terms: ccBy, ...mine });
         expect(held.ok).toBe(true);
-        if (held.ok) await releaseSpending(storage, bob, 2 * EUR, held.data.month);
-        expect(ruleView(await readRule(storage, bob))).toMatchObject({ rule: { spent_this_month: 0 } });
+        expect(await settleSpending(storage, bob, mine.key, mine.id, false)).toBe(false);
+        const after = await readRule(storage, bob);
+        expect(ruleView(after)).toMatchObject({ rule: { spent_this_month: 0 } });
+        expect(after?.open).toBeUndefined();
+    }));
+
+    it('ten callers of one charge are counted once, and one of them has paid it', () => each(async storage => {
+        const bob = who('bob');
+        await setRule(storage, bob, [], { amount: 5 * EUR, currency: 'EUR' });
+        const key = charge().key;
+        const buyers = Array.from({ length: 10 }, (_, i) => `b${i}`);
+        const all = await Promise.all(buyers.map(id => reserveSpending(storage, bob, { amount: 2 * EUR, currency: 'EUR', terms: ccBy, key, id })));
+        expect(all.every(r => r.ok)).toBe(true);
+        expect(ruleView(await readRule(storage, bob))).toMatchObject({ rule: { spent_this_month: 2 * EUR } });
+        // Three sign and seven do not, in whatever order they end.
+        const paid = await Promise.all(buyers.map((id, i) => settleSpending(storage, bob, key, id, i % 3 === 1)));
+        expect(paid.filter(Boolean)).toHaveLength(1);
+        const after = await readRule(storage, bob);
+        expect(ruleView(after)).toMatchObject({ rule: { spent_this_month: 2 * EUR } });
+        expect(after?.open).toBeUndefined();
+    }));
+
+    it('one charge that none of its callers signs is given back once', () => each(async storage => {
+        const bob = who('bob');
+        await setRule(storage, bob, [], { amount: 5 * EUR, currency: 'EUR' });
+        await reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: ccBy, ...charge() });
+        const key = charge().key;
+        for (const id of ['a', 'b']) await reserveSpending(storage, bob, { amount: 2 * EUR, currency: 'EUR', terms: ccBy, key, id });
+        await Promise.all(['a', 'b'].map(id => settleSpending(storage, bob, key, id, false)));
+        expect(ruleView(await readRule(storage, bob))).toMatchObject({ rule: { spent_this_month: EUR } });
+    }));
+
+    it('a permission taken away during a purchase stays away', () => each(async storage => {
+        const bob = who('bob');
+        await setRule(storage, bob, [], { amount: 5 * EUR, currency: 'EUR' });
+        const mine = charge();
+        await reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: ccBy, ...mine });
+        await clearRule(storage, bob);
+        await settleSpending(storage, bob, mine.key, mine.id, false);
+        expect(await readRule(storage, bob)).toBeNull();
     }));
 
     it('raising the limit keeps what the month has cost, and an ask changes no permission', () => each(async storage => {
         const bob = who('bob');
         await setRule(storage, bob, [], { amount: 2 * EUR, currency: 'EUR' });
-        await reserveSpending(storage, bob, { amount: 2 * EUR, currency: 'EUR', terms: ccBy });
+        await reserveSpending(storage, bob, { amount: 2 * EUR, currency: 'EUR', terms: ccBy, ...charge() });
         await setRule(storage, bob, [], { amount: 5 * EUR, currency: 'EUR' });
         expect(ruleView(await readRule(storage, bob))).toMatchObject({ rule: { spent_this_month: 2 * EUR, left_this_month: 3 * EUR } });
         await askRule(storage, bob, { uses: [], max: { amount: 100 * EUR, currency: 'EUR' }, why: 'more', by: `bot#${bob}` });
@@ -94,7 +136,7 @@ describe('the month\'s money', () => {
         expect(after?.rule?.max?.amount).toBe(5 * EUR);
         expect(after?.asked?.max?.amount).toBe(100 * EUR);
         await clearRule(storage, bob);
-        expect(await reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: ccBy })).toMatchObject({ ok: false });
+        expect(await reserveSpending(storage, bob, { amount: EUR, currency: 'EUR', terms: ccBy, ...charge() })).toMatchObject({ ok: false });
     }));
 });
 

@@ -16,6 +16,7 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-24 — The pointer names the producer too, so a read can ask it for the schedule it has now.
  *   2026-12-24 — A publish records its producer's schedule with the time zone on the pointer (./producer-zone.ts);
  *     a change of audience alone keeps the one recorded.
@@ -184,7 +185,7 @@ export async function writeLatest(
     // The withdrawal is asked again inside the record's compare-and-swap: the owner may have withdrawn
     // the package while this publish wrote its files. Refused, the pointer does not move.
     const recorded = await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts, {
-        restore: opts.restore, ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}), ...(opts.history !== undefined ? { history: opts.history } : {}),
+        restore: opts.restore, ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}), ...(opts.history !== undefined ? { history: opts.history } : {}),
     });
     if (!recorded.ok) return recorded;
     await writeStorageFile(deps, ownerGhii, {
@@ -355,7 +356,7 @@ export async function setVersionAudience(
         facts: versionFactsOf(descriptor, descriptorUrl),
         restore: !!opts.restore,
         ...(opts.producer ? { producer: opts.producer } : {}),
-        ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
+        ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}),
         ...(opts.history !== undefined ? { history: opts.history } : {}),
     });
     if (!pointed.ok) {

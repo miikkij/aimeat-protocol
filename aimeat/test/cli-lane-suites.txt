@@ -208,11 +208,14 @@ e2e-publish-gate-shared
 e2e-publish-gate-updates
 e2e-purpose-access-request
 e2e-purpose-owner-reach
+e2e-purpose-reuse
 e2e-quota-full
 e2e-quote-to-payment
 e2e-receivers
 e2e-redirect-app-deleted
 e2e-regulated-ai-modes
+e2e-reuse
+e2e-reuse-nodes
 e2e-row-labels
 e2e-rows-schema
 e2e-schedule-ai-input-reach

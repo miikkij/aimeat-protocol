@@ -55,6 +55,7 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-23 — `history`: what a data product's collected history was made of (the audience of its days and
  *     its personal columns), written with the version, so it outlives the product's definition.
  *   2026-12-23 — recordPackageAudience's `movedTo` refusal also says whether the record knows the version
@@ -228,7 +229,7 @@ export async function recordPackageAudience(
         refused = undefined;
         // An approval decided on the version the package stood on when it read it: a version the owner
         // published since then stays the current one, and the approval writes nothing.
-        if (opts?.expectCurrent && bare(cur?.current ?? '') !== bare(opts.expectCurrent)) { movedTo = cur?.current ?? ''; return UNCHANGED; }
+        if (opts.expectCurrent !== undefined && bare(cur?.current ?? '') !== bare(opts.expectCurrent)) { movedTo = cur?.current ?? ''; return UNCHANGED; }
         movedTo = undefined;
         const keep = confirmed ?? cur?.personalPublicConfirmed;
         const history = opts.history === undefined ? cur?.history : opts.history ? { ...opts.history, version: contentHash } : undefined;

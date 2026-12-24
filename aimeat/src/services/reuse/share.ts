@@ -19,6 +19,8 @@
  * @structure WorkInput · ShareInput · shareWorks(deps, caller, input) · worksOf(descriptor, rows)
  * @usage const out = await shareWorks(deps, caller, { name: 'winter-photos', license: 'CC-BY-4.0', works: [{ title: 'Harbour', file: 'images/harbour.png' }] });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A name that holds something the caller may not read is refused: it was taken for a free
+ *     one, and the person's own collection was replaced. Shares sent at the same moment keep each other's works and files.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { createHash } from 'node:crypto';
@@ -27,13 +29,13 @@ import { authorizeRead } from '../access-guard.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { fileVisibilityOf } from '../datapackage/audience.js';
-import { trustedAudienceOf } from '../datapackage/audience-record.js';
-import { bare, packageKeyRoot, type PublishInput, type TableSchema } from '../datapackage/contract.js';
+import { trustedAudienceOf, trustedPackageOf } from '../datapackage/audience-record.js';
+import { bare, descriptorKey, packageKeyRoot, type Descriptor, type PublishInput, type TableSchema } from '../datapackage/contract.js';
 import { askAfterPublish, datapackagePublishGate } from '../datapackage/publish-ask.js';
 import { termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
 import { readRows } from '../datapackage/search.js';
 import { fileCopyTargets, readStoredFileShownTo, versionLabelSources, versionSourceTargets } from '../datapackage/source-labels.js';
-import { openPackage, publishPackage } from '../datapackage/store.js';
+import { openPackage, publishPackage, VERSION_MOVED } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
 import { emitChange } from '../event-bus.js';
 import { requesterOf } from '../publish-requests/ask.js';
@@ -119,8 +121,39 @@ export interface Shared {
     [extra: string]: unknown;
 }
 
-/** Publish the collection: the works it has, without the removed ones, and the new ones. */
+const TRIES = 8;
+
+/**
+ * Publish the collection: the works it has, without the removed ones, and the new ones. When somebody else
+ * published it meanwhile, it is built again on that version, so the works of both are in it.
+ */
 export async function shareWorks(deps: ReuseDeps, caller: CallerContext, input: ShareInput, app?: string): Promise<ReuseResult<Shared>> {
+    for (let i = 1; ; i++) {
+        const out = await shareOnce(deps, caller, input, app);
+        if (out.ok || out.code !== VERSION_MOVED || i === TRIES) return out;
+        await new Promise<void>(resolve => { setTimeout(resolve, Math.floor(Math.random() * 40 * i)); });
+    }
+}
+
+/**
+ * The version a collection the caller cannot open is built on: '' when the name is free, the withdrawn one when a
+ * person brings a collection back. A name that holds something else is refused, so nothing is replaced unseen.
+ */
+async function versionUnseen(deps: ReuseDeps, caller: CallerContext, name: string): Promise<ReuseResult<string>> {
+    // A deleted package has no pointer file left, and its record still says which version it stood on.
+    const { current, withdrawnAt } = (await trustedPackageOf(deps.storage, deps.config.nodeId, caller.ownerGhii, name))?.trusted
+        ?? await trustedAudienceOf(deps.storage, deps.config.nodeId, caller.ownerGhii, name, undefined);
+    if (!current) return { ok: true, data: '' };
+    if (!withdrawnAt) {
+        return refuse(409, 'NAME_TAKEN', `The name "${name}" is in use by something you may not read, so nothing was changed. Choose another name, or ask the person for "storage:read".`);
+    }
+    const file = await deps.storage.getStorageFile(caller.ownerGhii, descriptorKey(name, current));
+    const first = file ? (JSON.parse(file.data.toString('utf8')) as Descriptor).resources[0]?.name : WORKS_RESOURCE;
+    return first === WORKS_RESOURCE ? { ok: true, data: current }
+        : refuse(409, 'NAME_TAKEN', `"${name}" is a withdrawn data package with tables, not a collection of works. Choose another name.`);
+}
+
+async function shareOnce(deps: ReuseDeps, caller: CallerContext, input: ShareInput, app?: string): Promise<ReuseResult<Shared>> {
     const { storage, config } = deps;
     if (!caller.has('storage:write') || !caller.has('memory:write')) return refuse(403, 'SCOPE_DENIED', 'Sharing a collection needs "storage:write" and "memory:write".');
     const name = (input.name ?? '').trim();
@@ -128,6 +161,9 @@ export async function shareWorks(deps: ReuseDeps, caller: CallerContext, input: 
     const ref = `pkg:${caller.owner}/${name}`;
     const before = await openPackage(deps, ref, config.nodeId, caller.auth);
     if (before && before.descriptor.resources[0]?.name !== WORKS_RESOURCE) return refuse(409, 'NAME_TAKEN', `${ref} is a data package with tables, not a collection of works. Choose another name.`);
+    const unseen = before ? null : await versionUnseen(deps, caller, name);
+    if (unseen && !unseen.ok) return unseen;
+    const builtOn = before ? before.descriptor.aimeat.contentHash : unseen!.data;
 
     const license = input.license?.trim() || (before && licenseOf(before.descriptor));
     if (!license) return refuse(400, 'LICENCE_REQUIRED', 'Say which licence the works have, e.g. CC-BY-4.0 (use freely, credit the maker), CC-BY-NC-4.0 (no commercial use) or CC0-1.0 (no conditions). Without one nobody may use them.');
@@ -189,27 +225,43 @@ export async function shareWorks(deps: ReuseDeps, caller: CallerContext, input: 
         ...(gate.visibility !== undefined ? { visibility: gate.visibility } : {}),
     };
     const producedBy = { gaii: caller.principal, kind: caller.kind === 'agent' ? 'agent' as const : 'manual' as const };
-    const problem = (o: { code: string; message: string; issues: unknown[] }) => refuse(400, o.code, o.message, { issues: o.issues.slice(0, 20) });
+    const problem = (o: { code: string; message: string; issues: unknown[] }) => refuse(o.code === VERSION_MOVED ? 409 : 400, o.code, o.message, { issues: o.issues.slice(0, 20) });
     // The dry run gives the version's address and every refusal, before a file is stored.
     const dry = await publishPackage(deps, caller.ownerGhii, publish, producedBy, { dryRun: true });
     if (!dry.ok) return problem(dry);
 
     const root = `${packageKeyRoot(name)}/${bare(dry.contentHash)}/`;
-    const wrote: string[] = [];
-    const undo = async () => { for (const key of wrote) await storage.deleteStorageFile(caller.ownerGhii, key); };
+    const versionThere = async () => !!(await storage.getStorageFileMeta(caller.ownerGhii, descriptorKey(name, dry.contentHash)));
     const writer = { storage, config, emitResourceUpdated, emitResourceListChanged };
-    for (const file of named) {
-        const key = `${root}${file}`;
-        if (await storage.getStorageFileMeta(caller.ownerGhii, key)) continue;
-        const body = files.get(file)!;
-        const stored = await writeStorageFile(writer, caller.ownerGhii, {
-            key, data: body.data, mimeType: body.mime, visibility: fileVisibilityOf(gate.visibility ?? 'private'), ...(body.provenance ? { aiProvenanceId: body.provenance } : {}),
-        });
-        if (!stored.ok) { await undo(); return refuse(stored.status, stored.code, stored.message); }
-        wrote.push(key);
-    }
-    const out = await publishPackage(deps, caller.ownerGhii, publish, producedBy, { labelSource: await versionSourceTargets(deps, labels), ...(before ? { expectCurrent: before.descriptor.aimeat.contentHash } : {}) });
+    const wrote: string[] = [];
+    /** Store the files of this version that are not there. */
+    const putFiles = async (): Promise<ReuseResult<null>> => {
+        for (const file of named) {
+            const key = `${root}${file}`;
+            if (await storage.getStorageFileMeta(caller.ownerGhii, key)) continue;
+            const body = files.get(file)!;
+            const stored = await writeStorageFile(writer, caller.ownerGhii, {
+                key, data: body.data, mimeType: body.mime, visibility: fileVisibilityOf(gate.visibility ?? 'private'), ...(body.provenance ? { aiProvenanceId: body.provenance } : {}),
+            });
+            if (!stored.ok) return refuse(stored.status, stored.code, stored.message);
+            wrote.push(key);
+        }
+        return { ok: true, data: null };
+    };
+    // The address comes from the contents, so the same share sent twice has the same files. A refused one takes its files
+    // away only while no version has them. It looks again after that, and the one that published looks after its
+    // descriptor is stored, so in either order one of the two puts back what is missing.
+    const undo = async () => {
+        if (await versionThere()) return;
+        for (const key of wrote) await storage.deleteStorageFile(caller.ownerGhii, key);
+        if (await versionThere()) await putFiles();
+    };
+    const put = await putFiles();
+    if (!put.ok) { await undo(); return put; }
+    const out = await publishPackage(deps, caller.ownerGhii, publish, producedBy, { labelSource: await versionSourceTargets(deps, labels), expectCurrent: builtOn });
     if (!out.ok) { await undo(); return problem(out); }
+    const whole = await putFiles();
+    if (!whole.ok) return whole;
     emitChange('files');
     const asked = await askAfterPublish(deps, caller.owner, caller.ownerGhii, name, out, gate, () => requesterOf(deps, caller));
     return { ok: true, data: { id: ref, version: out.contentHash, unchanged: out.unchanged, works: list.length, terms: termsOfLicence(license), address: out.descriptorUrl, ...(asked ?? {}) } };

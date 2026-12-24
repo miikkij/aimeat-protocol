@@ -5006,10 +5006,10 @@
     },
     "src/services/reuse/share.ts": {
       "reads": {
-        "getStorageFile": 1,
-        "getStorageFileMeta": 1
+        "getStorageFile": 2,
+        "getStorageFileMeta": 2
       },
-      "why": "Reviewed 2026-12-24: a file a caller adds to a collection is read through readStoredFileShownTo with the caller's classification reader. The two reads here are of the collection's own files: the bytes of a work that stays go into the new version, after readRows passed the caller's reader, and the new version keeps the labels of what it was made from; the metadata read asks only whether a file is stored already."
+      "why": "Reviewed 2026-12-24: a file a caller adds to a collection is read through readStoredFileShownTo with the caller's classification reader. The other reads are of the collection's own files: the bytes of a work that stays go into the new version, after readRows passed the caller's reader, and the new version keeps the labels of what it was made from; the descriptor of a withdrawn package is read for the name of its first table, which says whether it was a collection, and nothing of it is answered; the metadata reads ask only whether a file or a version is stored already."
     },
     "src/services/write-guards.ts": {
       "reads": {

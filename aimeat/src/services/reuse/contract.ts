@@ -130,6 +130,8 @@ export interface ReuseRuleRecord {
     rule: ReuseRule | null;
     /** What an agent asked the person for, until the person answers. */
     asked?: { uses: ReuseUse[]; max: { amount: number; currency: string } | null; why: string; by: string; at: string };
+    /** Charges that are being bought now: the month they are counted in, who is buying, and whether one of them has signed. */
+    open?: Record<string, { month: string; amount: number; by: string[]; signed?: true }>;
 }
 
 export type ItemId =

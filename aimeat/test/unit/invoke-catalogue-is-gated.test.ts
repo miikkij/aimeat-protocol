@@ -16,6 +16,7 @@
  *   absent from the tables, or the reverse — this is the one that says so.
  *
  * @version-history
+ *   2026-12-24 — The exemption bound is 23, for aimeat_reuse (each action asks its own word).
  *   2026-10-04 — The exemption bound is 20, for aimeat_task_decline (an agent declines its own task).
  *   2026-10-02 — The exemption bound is 19, for aimeat_agent_runtime_report (its own report needs no word).
  *   2026-10-02 — The exemption bound is 18, for aimeat_agent_tags_set (own tags need no word).
@@ -103,7 +104,10 @@ describe('the invoke catalogue is a gated surface', () => {
         // 22 since 2026-12-23: aimeat_work_dispute. Its read takes any of the three work words and a move
         // takes work:request or work:accept, as its routes do; the handler checks the word of the action
         // on the node (tool-catalog/action-scopes.ts), and through invoke the REST endpoint does.
-        expect(exempt.length).toBeLessThanOrEqual(22);
+        // 23 since 2026-12-24: aimeat_reuse. Each action needs a word of its own and find needs none, so the
+        // tool carries none: the handler checks the action's word on the node (mcp/reuse.ts), and through
+        // invoke each /v1/reuse route asks its own, with the purchase permission set by the owner in person.
+        expect(exempt.length).toBeLessThanOrEqual(23);
         expect(mutating.length).toBeGreaterThan(100);
     });
 });

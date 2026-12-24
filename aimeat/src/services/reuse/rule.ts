@@ -11,14 +11,16 @@
  *   (services/service-records.ts), so no app or agent that writes the owner's memory reaches it.
  *
  *   MONEY IS COUNTED BEFORE IT IS SPENT. reserve() adds the price to the month in the same write that
- *   checks the limit, so two agents buying at once cannot both pass on the last euro; release() gives it
- *   back when the purchase did not happen. The limit is in one currency, and a price in another one is
+ *   checks the limit, so two agents buying at once cannot both pass on the last euro; settle() gives it
+ *   back when the purchase did not happen. Two callers that buy the same charge at once share one count. The limit is in one currency, and a price in another one is
  *   refused rather than converted.
  *
  *   Free material needs no rule: its licence says what may be done with it, and the use is recorded.
- * @structure readRule · setRule · clearRule · askRule · reserveSpending · releaseSpending · ruleView · RULE_PAGE
- * @usage const held = await reserveSpending(storage, ownerGhii, { amount, currency, terms }); if (!held.ok) return held;
+ * @structure readRule · setRule · clearRule · askRule · reserveSpending · settleSpending · ruleView · RULE_PAGE
+ * @usage const held = await reserveSpending(storage, ownerGhii, { amount, currency, terms, key, id }); if (!held.ok) return held;
+ *   await settleSpending(storage, ownerGhii, key, id, signed);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A charge is counted once however many callers buy it at the same moment.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -58,7 +60,8 @@ export function setRule(storage: Storage, ownerGhii: string, uses: ReuseUse[], m
     return books(storage).update(ownerGhii, KEY, live => {
         const before = live?.rule?.spent;
         const same = before?.month === month && live?.rule?.max?.currency === max?.currency;
-        return { rule: { uses, max, set_at: new Date().toISOString(), spent: same ? before! : { month, amount: 0 } } };
+        // A purchase that is being made now is settled against the month it was counted in.
+        return { rule: { uses, max, set_at: new Date().toISOString(), spent: same ? before! : { month, amount: 0 } }, ...(same && live?.open ? { open: live.open } : {}) };
     });
 }
 
@@ -73,7 +76,7 @@ export async function askRule(
     const state = { told: false };
     const rec = await books(storage).update(ownerGhii, KEY, live => {
         state.told = same(live?.asked);
-        return state.told ? live! : { rule: live?.rule ?? null, asked: { ...ask, at: new Date().toISOString() } };
+        return state.told ? live! : { ...(live ?? { rule: null }), asked: { ...ask, at: new Date().toISOString() } };
     });
     if (!state.told) {
         const who = ask.by.split('#')[0]!;
@@ -89,9 +92,13 @@ export async function askRule(
 const PERMISSION = (message: string, details: Record<string, unknown> = {}) =>
     refuse(403, 'PERMISSION_NEEDED', `${message} Give the person this address, where they decide it: ${RULE_PAGE}`, { ...details, page: RULE_PAGE });
 
-/** Count one purchase of an agent against the person's rule, or refuse it. Nothing is counted when it refuses. */
+/**
+ * Count one purchase of an agent against the person's rule, or refuse it. Nothing is counted when it refuses.
+ * `key` names the charge (the offering and the cap that pays for it) and `id` this caller: a second caller of
+ * the same charge joins the first, and the month is counted once. Every ok answer is ended by settleSpending.
+ */
 export async function reserveSpending(
-    storage: Storage, ownerGhii: string, buy: { amount: number; currency: string; terms: ReuseTerms },
+    storage: Storage, ownerGhii: string, buy: { amount: number; currency: string; terms: ReuseTerms; key: string; id: string },
 ): Promise<ReuseResult<{ month: string }>> {
     const month = monthOf();
     const price = `${formatMoneyMajor(buy.amount)} ${buy.currency}`;
@@ -108,22 +115,46 @@ export async function reserveSpending(
             return keep;
         }
         if (r.max.currency !== buy.currency) { state.no = PERMISSION(`This costs ${price}, and the person's limit is in ${r.max.currency}.`, { price: buy.amount, currency: buy.currency }); return keep; }
+        // A purchase whose process stopped leaves its mark, and the month that counted it is over.
+        const open = Object.fromEntries(Object.entries(keep.open ?? {}).filter(([, o]) => o.month === month));
+        const same = open[buy.key];
+        if (same) return { ...keep, open: { ...open, [buy.key]: { ...same, by: [...same.by, buy.id] } } };
         const spent = r.spent.month === month ? r.spent.amount : 0;
         if (spent + buy.amount > r.max.amount) {
             state.no = PERMISSION(`This costs ${price}. The person allows ${formatMoneyMajor(r.max.amount)} ${r.max.currency} in a month, and ${formatMoneyMajor(spent)} is used.`,
                 { price: buy.amount, currency: buy.currency, limit: r.max.amount, spent });
             return keep;
         }
-        return { ...keep, rule: { ...r, spent: { month, amount: spent + buy.amount } } satisfies ReuseRule };
+        return {
+            ...keep, rule: { ...r, spent: { month, amount: spent + buy.amount } } satisfies ReuseRule,
+            open: { ...open, [buy.key]: { month, amount: buy.amount, by: [buy.id] } },
+        };
     });
     return state.no ?? { ok: true, data: { month } };
 }
 
-/** The purchase did not happen: what it took from the month comes back. */
-export async function releaseSpending(storage: Storage, ownerGhii: string, amount: number, month: string): Promise<void> {
+/**
+ * One caller of a reserved charge has ended, with the contract signed or not. When the last one has, and none of
+ * them signed, the month gets its money back. True for the caller whose signature the charge paid for.
+ */
+export async function settleSpending(storage: Storage, ownerGhii: string, key: string, id: string, signed: boolean): Promise<boolean> {
+    // The person took the permission away meanwhile: there is no month to correct.
+    if (!await readRule(storage, ownerGhii)) return signed;
+    const state = { first: signed };
     await books(storage).update(ownerGhii, KEY, live => {
-        const r = live?.rule;
-        if (!live || !r || r.spent.month !== month) return live ?? { rule: null };
-        return { ...live, rule: { ...r, spent: { month, amount: Math.max(0, r.spent.amount - amount) } } };
+        state.first = signed;
+        const mark = live?.open?.[key];
+        if (!live || !mark) return live ?? { rule: null };
+        state.first = signed && !mark.signed;
+        const by = mark.by.filter(b => b !== id);
+        const others = Object.fromEntries(Object.entries(live.open!).filter(([k]) => k !== key));
+        if (by.length) return { ...live, open: { ...others, [key]: { ...mark, by, ...(signed ? { signed: true as const } : {}) } } };
+        const r = live.rule;
+        const back = !signed && !mark.signed && r?.spent.month === mark.month;
+        return {
+            rule: back ? { ...r, spent: { month: mark.month, amount: Math.max(0, r.spent.amount - mark.amount) } } : live.rule,
+            ...(live.asked ? { asked: live.asked } : {}), ...(Object.keys(others).length ? { open: others } : {}),
+        };
     });
+    return state.first;
 }
