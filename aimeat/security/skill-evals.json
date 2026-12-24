@@ -8,10 +8,10 @@
       "note": "opus, 3 runs per arm. Before the label rule: commit-message 1.00/1.00, finnish-ui-copy 1.00/1.00, operator-help-line 1.00/0.92, ui-row-labels 1.00/1.00 (graders widened, rerun), ui-row-labels-fi 0.78/0.67. After: commit-message 1.00/0.93, finnish-ui-copy 1.00/1.00, operator-help-line 1.00/1.00, ui-row-labels 1.00/1.00, ui-row-labels-fi 1.00/0.67 (+0.33). Developer approved the run 2026-12-12."
     },
     "aimeat-ai-capabilities": {
-      "digest": "sha256:3c34c107a2cd1f0ae96669fa",
-      "decision": "ran",
+      "digest": "sha256:4966de6c3407f06a5182531e",
+      "decision": "skipped",
       "on": "2026-12-24",
-      "note": "2026-12-24 opus, 6 cases x3, with skill only (--ablation none): 1.00 on all six with the old text and with the new; no regression"
+      "note": "one sentence that names memory:read beside the other scopes, no step of the skill changes; Jouni, 2026-12-25"
     }
   }
 }

@@ -18,6 +18,8 @@
  * @structure AI_CAPABILITIES_SKILL_ENTRY
  * @usage import { AI_CAPABILITIES_SKILL_ENTRY } from './builtin-skills.ai-capabilities.js';
  * @version-history
+ *   v1.7.3 — 2026-12-25 — Section 0: memory:read is the scope for giving a record to a model (security review
+ *     portion 33). One sentence.
  *   v1.7.2 — 2026-12-23 — APP_NOT_ALLOWED: the tool and the page that change the owner's app list (security
  *     review portion 31, decision D3). One table row. Measured with the eval suite.
  *   v1.7.1 — 2026-12-22 — Section 0: what ai:use alone covers, and the scope an app declares beside it to
@@ -101,9 +103,11 @@ No provider key ever reaches the app: it gets the answer, the usage and the cost
 \`ai:use\` alone covers the call, a prompt or a \`data:\` URL you send, a new \`storage_key\` or
 \`result_key\`, and the pictures and answers the app made itself. Content the person already has asks
 its own scope as well: \`storage:read\` to give a stored file to a model (\`files\`, \`reference_images\`,
-\`transcribe\`, a job's \`audio_key\`), \`storage:write\` to store a picture over another file, and
-\`memory:write\` to store a job's answer over another record. Without it the call is refused with
-SCOPE_DENIED, which names the scope in \`details.required_scopes\`.
+\`transcribe\`, a job's \`audio_key\`), \`memory:read\` to give a record to a model (a job's
+\`prompt_key\` and \`input_keys\`, an AI schedule's input keys, a decision run's \`keys\` and
+\`prefix\`), \`storage:write\` to store a picture over another file, and \`memory:write\` to store a
+job's answer over another record. Without it the call is refused with SCOPE_DENIED, which names the
+scope in \`details.required_scopes\`.
 
 ## 1. Check first
 
