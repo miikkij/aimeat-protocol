@@ -10,6 +10,8 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.15.0 — 2026-12-24 — On a phone the account button, Sign in and their panel's controls are at
+ *     least 44px (theme.js); the bundle version moves.
  *   v1.14.0 — 2026-12-22 — A press on Sign In in an app never ends with nothing on the screen
  *     (sign-in-notice.js); the bundle version moves.
  *   v1.13.0 — 2026-12-21 — On a node that refuses sign-in from an app's address, the password,
@@ -229,4 +231,4 @@ if (typeof document !== 'undefined' && document.readyState === 'loading' && docu
 }
 
 const ns = attach('auth', auth);
-ns.version = '2026-12-21-001';
+ns.version = '2026-12-24-001';

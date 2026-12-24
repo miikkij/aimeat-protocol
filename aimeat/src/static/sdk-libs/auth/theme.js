@@ -9,6 +9,9 @@
  *   modeSwitchHtml/wireModeSwitch · ensureAuthPillStyles · pillInitials.
  * @usage import { escHtml, modeSwitchHtml, wireModeSwitch } from './theme.js';
  * @version-history
+ *   v2.3.0 — 2026-12-24 — On a phone the account button, Sign in and every control in the panel they
+ *     open are at least 44px high and wide, the size a finger needs and the size of the Atelier
+ *     bar's own buttons; they were 26 to 33px. The button's arrow is 11px everywhere.
  *   v2.2.1 — 2026-12-20 — The account name reads --accent-text before --accent: on the node it is #C13A2E (5.1:1),
  *     where the coral measured 3.4:1 at 13px; an app that sets only --accent keeps its own colour.
  *   v2.2.0 — 2026-11-30 — On a phone the account panel is as wide as the screen allows, up to 360px; it
@@ -332,11 +335,16 @@ export function ensureAuthPillStyles() {
       'font-family:' + font + ';font-size:13px}',
     '.aimeat-auth-compact .cdot{width:8px;height:8px;flex:0 0 auto;background:var(--aimeat-pill-live,var(--success,#10B981))}',
     '.aimeat-auth-compact .cini{font-weight:800;letter-spacing:.3px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '.aimeat-auth-compact .ccar{font-size:9px;opacity:.75;transition:transform .18s}',
+    '.aimeat-auth-compact .ccar{font-size:11px;opacity:.75;transition:transform .18s}',
     '.aimeat-auth-wrap.aimeat-open .aimeat-auth-compact .ccar{transform:rotate(180deg)}',
     '.aimeat-auth-compact .cico{display:block;flex:0 0 auto}',
     '@media (max-width:600px){',
       '.aimeat-auth-compact{display:inline-flex}',
+      /* A finger's target: 44px, on the two buttons in the bar and on what their panel holds. */
+      '.aimeat-auth-compact,.aimeat-sign-btn{min-height:44px;min-width:44px;box-sizing:border-box;justify-content:center}',
+      '.aimeat-auth-wrap .aimeat-icon-btn{width:44px;height:44px}',
+      '.aimeat-auth-wrap .aimeat-seg{height:44px}',
+      '.aimeat-auth-wrap .aimeat-seg button,.aimeat-auth-wrap .aimeat-pop-btn,.aimeat-auth-wrap .aimeat-auth-gear{min-width:44px;min-height:44px;box-sizing:border-box;justify-content:center}',
       /* The panel is as wide as a phone allows, up to 360px: sized to its content it shrank to the
          compact button's width and broke every line of the AI detail in two (2026-11-30). */
       '.aimeat-auth-wrap>.aimeat-auth-pill{position:absolute;top:calc(100% + 8px);right:0;z-index:1000;',
