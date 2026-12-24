@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:aab7f0be5110407281dc1f31"
+      "digest": "sha256:b52f0c14e49751087172c222"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-24",
