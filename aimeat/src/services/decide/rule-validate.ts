@@ -17,6 +17,7 @@
  *     2. Otherwise the RESULT is the weakest certainty among the answers the thresholds name (the
  *        probability of a yes/no, the confidence of a choice or a score), and the BANDS cut it: at
  *        or over `act` the caller may act, at or over `ask` a person is asked, under it: stop.
+ *        When one of those answers came without a certainty, the outcome is at most `ask`.
  *   So a question is worded so that a high value means "go ahead", which is how the library's
  *   gate() has always compared. There are no default numbers: TypeSafe's agreement forbids
  *   presenting thresholds as defaults, and a threshold nobody tuned is a guess with a decimal point.
@@ -29,6 +30,8 @@
  *   const v = validateRule(body, limits);           // { rule } or { problems }
  *   const e = evaluateRule(rule, answers);          // { outcome, result, passed }
  * @version-history
+ *   v1.3.0 — 2026-12-24 — One thresholded answer without a certainty holds the outcome at `ask`; before,
+ *     the bands cut the certainties of the others and could answer `act` (F-0f0d847988).
  *   v1.2.0 — 2026-09-23 — A rule may name its decision provider (`provider`).
  *   v1.1.0 — 2026-09-20 — A missing confidence is unknown, not zero: `result` is null when the model
  *     gave no certainty at all and the outcome is then `ask`. A rule whose thresholds name only
@@ -234,19 +237,23 @@ export function evaluateRule(
 ): RuleEvaluation {
   const passed: Record<string, boolean> = {};
   const known: number[] = [];
+  /** A thresholded question was answered without a certainty. */
+  let unmeasured = false;
   for (const [qid, floor] of Object.entries(rule.thresholds)) {
     const a = answers[qid];
     passed[qid] = !!a && floorValue(a) >= floor;
     const c = a ? certainty(a) : null;
     if (typeof c === 'number' && Number.isFinite(c)) known.push(Math.max(0, Math.min(1, c)));
+    else if (a) unmeasured = true;
   }
   const result = known.length ? Math.min(...known) : null;
   const allPassed = Object.values(passed).every(Boolean);
-  // A thresholded question that failed decides on its own. Otherwise the bands need a number, and
-  // when the model gave none the rule cannot band: that is a person's to look at, not a refusal.
+  // A thresholded question that failed decides on its own. Otherwise the bands need a number for every
+  // thresholded answer. The certainties that are there can still stop the caller; with one missing, they
+  // cannot let it act, because the result says nothing about that answer.
   const outcome: AiDecisionOutcome = !allPassed
     ? 'stop'
     : result === null ? 'ask'
-      : result >= rule.bands.act ? 'act' : result >= rule.bands.ask ? 'ask' : 'stop';
+      : result >= rule.bands.act ? (unmeasured ? 'ask' : 'act') : result >= rule.bands.ask ? 'ask' : 'stop';
   return { outcome, result, passed };
 }

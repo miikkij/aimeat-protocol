@@ -512,7 +512,7 @@ class Decision:
 @dataclass(frozen=True)
 class RuleEvaluation:
     outcome: str
-    #: The weakest certainty among the thresholded answers, or None when the model gave none at all.
+    #: The weakest certainty among the thresholded answers that have one, or None when none has.
     result: float | None
     passed: dict[str, bool]
 
@@ -547,7 +547,8 @@ def evaluate_rule(rule: dict[str, Any], answers: dict[str, Any]) -> RuleEvaluati
     A threshold is a FLOOR for one answer in that question's own units. An answer under its floor
     means the thing the rule tests for is not there, and the outcome is 'stop' whatever the rest
     said. Otherwise the result is the WEAKEST certainty among the thresholded answers, and the bands
-    cut it: at or over ``act`` act, at or over ``ask`` ask a person, under it stop.
+    cut it: at or over ``act`` act, at or over ``ask`` ask a person, under it stop. While one of them
+    came without a certainty, the outcome is at most 'ask', because nothing says how sure it is.
 
     A thresholded question the model did not answer fails -- and a level of 0 or a probability of
     0.0 is an ANSWER, not a missing one. That distinction is the whole difference between "the model
@@ -557,6 +558,7 @@ def evaluate_rule(rule: dict[str, Any], answers: dict[str, Any]) -> RuleEvaluati
     thresholds: dict[str, Any] = dict(rule.get("thresholds") or {})
     passed: dict[str, bool] = {}
     known: list[float] = []
+    unsaid = False
     for qid, floor in thresholds.items():
         a = answers.get(qid)
         answered = isinstance(a, dict)
@@ -564,6 +566,8 @@ def evaluate_rule(rule: dict[str, Any], answers: dict[str, Any]) -> RuleEvaluati
         c = _certainty(a) if answered else None
         if c is not None:
             known.append(max(0.0, min(1.0, c)))
+        elif answered:
+            unsaid = True
     result = min(known) if known else None
     bands = rule.get("bands") or {}
     act = float(bands.get("act", 1.0))
@@ -574,7 +578,7 @@ def evaluate_rule(rule: dict[str, Any], answers: dict[str, Any]) -> RuleEvaluati
         # Nothing to cut: the model gave no certainty anywhere, so it is a person's call.
         outcome = "ask"
     elif result >= act:
-        outcome = "act"
+        outcome = "ask" if unsaid else "act"
     elif result >= ask:
         outcome = "ask"
     else:

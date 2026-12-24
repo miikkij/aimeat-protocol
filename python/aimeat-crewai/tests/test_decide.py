@@ -265,15 +265,19 @@ def test_no_certainty_anywhere_asks_a_person_rather_than_stopping() -> None:
     assert e.outcome == "ask"
 
 
-def test_a_certainty_that_is_there_is_read_and_the_rest_ignored() -> None:
+def test_an_answer_without_a_certainty_holds_the_outcome_at_ask() -> None:
     r = _rule(
         questions={"a": yes_no("a"), "b": scale("b", ["low", "high"])},
         thresholds={"a": 0.1, "b": 0},
         bands={"act": 0.6, "ask": 0.2},
     )
     e = evaluate_rule(r, {"a": _noul(0.9), "b": {"type": "score", "value": 1}})
-    assert e.result == pytest.approx(0.9)
-    assert e.outcome == "act"
+    assert e.result == pytest.approx(0.9), "the certainty that is there is still told"
+    assert e.outcome == "ask"
+    sure = evaluate_rule(r, {"a": _noul(0.9), "b": {"type": "score", "value": 1, "confidence": 0.8}})
+    assert sure.outcome == "act", "with every certainty there the crew acts, as before"
+    weak = evaluate_rule(r, {"a": _noul(0.15), "b": {"type": "score", "value": 1}})
+    assert weak.outcome == "stop", "a weak certainty still stops"
 
 
 def test_the_result_is_the_weakest_certainty_among_the_thresholded_answers() -> None:

@@ -6,6 +6,7 @@
  *   is refused and with which message, and how thresholds and bands turn answers into act, ask or
  *   stop. Pure functions, no storage.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A thresholded answer without a certainty: the outcome is at most `ask`.
  *   v1.0.0 — 2026-09-20 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -139,12 +140,30 @@ describe('evaluateRule', () => {
     expect(evaluateRule(r, { tone: { type: 'score', value: 1 } }).outcome).toBe('stop');
   });
 
-  it('reads the certainties it does have, and ignores the answers that carry none', () => {
+  // An answer without a certainty holds the outcome at `ask` (decided 2026-12-24, F-0f0d847988).
+  it('reads the certainties it does have, and asks a person when a thresholded answer carries none', () => {
     const r = { thresholds: { good: 0.5, tone: 1 }, bands: { act: 0.85, ask: 0.5 } };
     const e = evaluateRule(r, {
       good: { type: 'noul', value: 0.9 },
       tone: { type: 'score', value: 2 },
     });
-    expect(e).toEqual({ outcome: 'act', result: 0.9, passed: { good: true, tone: true } });
+    expect(e).toEqual({ outcome: 'ask', result: 0.9, passed: { good: true, tone: true } });
+  });
+
+  it('a missing certainty never raises the outcome: a weak or a failed answer beside it still stops', () => {
+    const r = { thresholds: { good: 0.2, tone: 1 }, bands: { act: 0.85, ask: 0.5 } };
+    expect(evaluateRule(r, { good: { type: 'noul', value: 0.3 }, tone: { type: 'score', value: 2 } }).outcome).toBe('stop');
+    expect(evaluateRule(r, { good: { type: 'noul', value: 0.9 }, tone: { type: 'score', value: 0 } }).outcome).toBe('stop');
+  });
+
+  it('a question without a threshold does not hold the outcome, whether or not it has a certainty', () => {
+    const r = { thresholds: { good: 0.5 }, bands: { act: 0.85, ask: 0.5 } };
+    expect(evaluateRule(r, { good: { type: 'noul', value: 0.9 }, tone: { type: 'score', value: 2 } }))
+      .toEqual({ outcome: 'act', result: 0.9, passed: { good: true } });
+  });
+
+  it('a rule with no thresholds asks a person, as before', () => {
+    expect(evaluateRule({ thresholds: {}, bands: { act: 0.85, ask: 0.5 } }, { good: { type: 'noul', value: 0.9 } }))
+      .toEqual({ outcome: 'ask', result: null, passed: {} });
   });
 });

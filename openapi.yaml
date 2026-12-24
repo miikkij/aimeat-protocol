@@ -1432,7 +1432,8 @@ components:
           description: >
             `0 <= ask <= act <= 1`. The result is the weakest certainty among the thresholded
             answers (a noul's probability, a choice's or a score's confidence). At or over `act`
-            the outcome is `act`, at or over `ask` it is `ask`, under it `stop`.
+            the outcome is `act`, at or over `ask` it is `ask`, under it `stop`. When the model
+            answers a thresholded question without a certainty, the outcome is at most `ask`.
         use: { type: string, enum: [agent, app, both], description: Who may run it. Enforced on every endpoint and MCP tool; the owner in person may always run their own rule. }
         gate: { type: boolean, default: false, description: What the gate switch starts at for an agent whose owner never set it. }
         sample: { description: A state to try the rule on. }

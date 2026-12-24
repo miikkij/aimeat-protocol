@@ -24,6 +24,7 @@
  * @structure DECIDE_SKILL_ENTRY
  * @usage import { DECIDE_SKILL_ENTRY } from './builtin-skills.decide.js';
  * @version-history
+ *   v1.4.7 -- 2026-12-24 -- One thresholded answer without a certainty holds the outcome at \`ask\`.
  *   v1.4.6 -- 2026-12-24 -- An outside app declares the provider in a data map of its own, and an app's run
  *     over stored records asks memory:read beside ai:use (security review portion 33).
  *   v1.4.5 -- 2026-12-23 -- An app does not record the review of a decision it asked for itself
@@ -242,9 +243,9 @@ floor is \`stop\`. Otherwise the result is the weakest certainty among the thres
 bands cut it: at or over \`act\` act, at or over \`ask\` ask a person, under it stop. So word every
 thresholded question so that a high value means "go ahead". Branch on \`outcome\`, and when
 \`proceed\` is false do not take the action. A yesNo's probability IS its certainty; a pickOne and a
-scale have \`confidence\`, and the model may omit it. When no thresholded answer had one,
-\`result\` is null and the outcome is \`ask\`: nothing was measured, so it is a person's call rather
-than a refusal.
+scale have \`confidence\`, and the model may omit it. When a thresholded answer has none, the outcome is
+at most \`ask\`: that answer was not measured, so it is a person's call and never an automatic yes.
+\`result\` is then the weakest of the certainties that are there, or null when there is none.
 
 **What a caller may not do.** Send \`questions\`, \`thresholds\` or \`bands\` beside \`rule\`, or a state
 field the rule does not list under \`sends\`: both are refused before anything is sent. A proposal never

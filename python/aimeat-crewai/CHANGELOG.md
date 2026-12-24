@@ -3,6 +3,12 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## Unreleased
+
+- **A rule you judge offline asks a person when one answer came without a certainty.** `evaluate_rule`
+  could say `act` when only some of the answers that have a threshold told how sure the model was.
+  It now says `ask`, as the node does. Rules whose answers all have a certainty act as before.
+
 ## 0.45.3 - 2026-12-21
 
 Works with the nodes 0.45.2 worked with.

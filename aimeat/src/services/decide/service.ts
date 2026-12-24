@@ -254,7 +254,8 @@ export interface DecideResult {
   /** What the rule's thresholds and bands made of the answers. */
   outcome?: AiDecisionOutcome;
   /** The weakest certainty among the thresholded answers, which the bands cut. Null when the model
-   *  gave no certainty at all: the bands have nothing to cut, so the outcome is `ask`. */
+   *  gave no certainty at all: the bands have nothing to cut, so the outcome is `ask`. When only some
+   *  of them had one, this is the weakest of those, and the outcome is at most `ask`. */
   result?: number | null;
   /** Per thresholded question: did its answer reach its floor. */
   passed?: Record<string, boolean>;
