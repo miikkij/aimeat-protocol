@@ -31,9 +31,13 @@
 // aimeat_memory_read's output schema gained pending_publish_request (dc0606bd1).
 // 2026-12-20: held under 26 800 (Jouni, 2026-12-20). Red in the nightly sweep at 26 505, then 26 602:
 // aimeat_agents_list names crew_runtime and the app tools state the display name rule.
+// 2026-12-24: the limit is CHAT_LIST_MAX_CHARS (src/mcp/chat-tool-text.ts), which
+// test/unit/chat-start-list-size.test.ts holds before a change reaches main. Red in the nightly sweep
+// at 26 834 when aimeat_discover's text grew.
 // Run: cd aimeat && pnpm exec tsx test/e2e-mcp-v2.ts
 
 import { MCP_SURFACES } from '../src/tool-catalog/surfaces.js';
+import { CHAT_LIST_MAX_CHARS } from '../src/mcp/chat-tool-text.js';
 import { NOT_IN_WILDCARD } from '../public/views/profile/agents/scope-model.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -262,7 +266,7 @@ await test('chat lists its start tools in short words, and a bad call is still r
     // the chat's start set). 26 400 since 2026-12-13: memory_read's output names pending_publish_request.
     // 26 800 since 2026-12-20 (Jouni, 2026-12-20): agents_list names crew_runtime, and the app tools
     // state the display name rule.
-    assert(size < 26_800, `the start set is listed in under 26 800 characters (45 769 before): ${size}; largest: ${largest}`);
+    assert(size < CHAT_LIST_MAX_CHARS, `the start set is listed in under ${CHAT_LIST_MAX_CHARS} characters (45 769 before): ${size}; largest: ${largest}`);
     // The answer size a tool declares to a client (mcp/declared-answer-size.ts) is 52 characters a
     // tool; the chat list leaves it out, and the full surface carries it (checked below).
     const declaring = listed.filter((t: any) => t._meta?.['anthropic/maxResultSizeChars'] !== undefined).map((t: any) => t.name);

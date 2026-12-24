@@ -15,9 +15,10 @@
  *   registered schema itself: the listed JSON is wrapped, the validator is not. Every other surface,
  *   /v1/mcp included, keeps the full text, and the full text of a tool stays one call away in the
  *   handbook and the skills.
- * @structure CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
+ * @structure CHAT_LIST_MAX_CHARS · CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
  * @usage in createMcpServer, for role 'chat', after keepOnly(): shortenChatTools(mcp, toolsForSurface('chat'))
  * @version-history
+ *   2026-12-24 — CHAT_LIST_MAX_CHARS: the limit is read by a unit test too, not by the E2E suite alone.
  *   2026-12-24 — aimeat_discover's short text says it finds by what should get done and names scope
  *     "all", as its full text does since 2026-12-23. That longer full text took the start set to
  *     26 834 characters, over 26 800, so its parameters get few words of their own.
@@ -61,6 +62,14 @@ export interface ChatToolText {
     /** A parameter listed in a simpler shape than it validates against, when the description says the rest. */
     plain?: Record<string, Record<string, unknown>>;
 }
+
+/**
+ * The size the start tools' list stays under, in characters of JSON: 26 000 when it was cut, raised
+ * three times to 26 800 (Jouni, 2026-12-20; test/e2e-mcp-v2.ts has the reasons). A tool that grows
+ * past it gets short words below. Measured by test/unit/chat-start-list-size.test.ts and by
+ * test/e2e-mcp-v2.ts on a running node.
+ */
+export const CHAT_LIST_MAX_CHARS = 26_800;
 
 /** `ai_provenance` as the chat needs it: the two fields its short text names. */
 const PROVENANCE_FIELDS = { ai_provenance: ['level', 'model'] };
