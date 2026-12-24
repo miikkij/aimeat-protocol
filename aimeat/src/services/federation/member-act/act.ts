@@ -31,6 +31,7 @@
  * @structure memberActRefusal() · takeForwardedCall() · runMemberAct() · receiptQueryRefusal()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-24 — A home computer's call runs in the account that joined it, within the rights the person gave (home-link/account-access.ts).
  *   2026-12-23 — The usage row of a money charge has the time the receipt signs (security review portion 47, prover round 2).
  *   2026-12-23 — A call that can pace or charge runs once per request id and its receipt is kept for the home to ask
  *     (act-ledger.ts, receiptQueryRefusal); the call's token is made when its turn comes, and a call whose home waits no
@@ -57,10 +58,10 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { checkNodeRequest } from '../../signed-node-request.js';
-import { buildGAII, isValidGHII, ownerGhiiOf } from '../../../utils/gaii.js';
+import { buildGAII, isValidGHII, localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
 import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
 import { roleCallsFor } from '../network/role-calls.js';
-import { coerceTier, tierCeiling } from '../tiers.js';
+import { coerceTier, isHomePeer, tierCeiling } from '../tiers.js';
 import { followMemberAccount, memberAccountsAllowed, sameTime } from '../member-account/account.js';
 import { findMemberAccount, findMemberAccountByPerson, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
 import { vouchedPerson } from '../../identity/person-vouch.js';
@@ -82,6 +83,8 @@ import { withMemberMoney } from './money.js';
 import { recordUsesFrom } from './use-from.js';
 import { networkRelations } from '../network/relations.js';
 import { addMoneyUse, utcDayOf } from './use-counter.js';
+import { homeAccountFor, noteHomeAccountUse, type HomeAccount } from '../../home-link/account-access.js';
+import { homeAccountInput, homeAccountWords, wordsOfCall } from '../../home-link/account-rights.js';
 import { memberOrganisms, noticeDepsOf, sendMembershipNotice, type MemberOrganism } from './memberships.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string; details?: unknown };
@@ -95,6 +98,8 @@ export interface CheckedAct {
   homeSignature: string;
   /** Epoch ms when the home stops waiting for the answer: a call still in the queue then is not run. */
   deadline?: number;
+  /** A home computer's call: `account` is the person's own account here, within the rights they gave. */
+  home?: HomeAccount;
 }
 
 interface ActDeps { config: AimeatConfig; storage: Storage; peers: ReadonlyMap<string, PeerInfo> | undefined }
@@ -111,6 +116,8 @@ export async function memberActRefusal(
   deps: ActDeps, headers: Record<string, string | string[] | undefined>, body: ActBody,
 ): Promise<{ ok: true; act: CheckedAct } | Refusal> {
   const received = Date.now();
+  const given = headers['x-signature'];
+  const homeSignature = Array.isArray(given) ? given[0] ?? '' : given ?? '';
   const ghii = body.ghii.trim().toLowerCase();
   if (!isValidGHII(ghii)) return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'ghii is a person of the node that sends the call: <account>@<node id>.' };
   const homeNode = ghii.slice(ghii.lastIndexOf('@') + 1);
@@ -133,6 +140,18 @@ export async function memberActRefusal(
   // The acting agent is the person's own: their GAII at home, or the person in person.
   if (ownerGhiiOf(body.agent) !== ghii) {
     return { ok: false, status: 403, code: 'NOT_THEIR_AGENT', message: 'The acting agent is not an agent of the person the call names.' };
+  }
+  // A person's own computer has no member accounts: it acts in the account that joined it, when the
+  // person let it (services/home-link/account-access.ts), and this node's own balance paces the call.
+  if (isHomePeer(peer)) {
+    const at = await homeAccountFor(deps, peer, { ghii, created_at: body.ghii_created_at, tool: body.tool });
+    if (!at.ok) return at;
+    const { pacing_hold: _hold, money_room: _room, ...own } = body;
+    void _hold; void _room;
+    return { ok: true, act: {
+      body: { ...own, ghii, input: homeAccountInput(body.tool, body.input) }, peer, home: at.home,
+      account: { name: localAccountName(at.home.ownerGhii), ghii: at.home.ownerGhii }, homeSignature, deadline: received + actWaitMs(headers),
+    } };
   }
   if (!memberAccountsAllowed(deps.config, peer) || !signInsOpenFor(deps.config, peer)) {
     return { ok: false, status: 403, code: 'FORWARDING_CLOSED', message: `${deps.config.nodeId} does not run calls for the people of ${peer.nodeId}. Its operator allows member accounts and sign-ins for that server on the Federation page.` };
@@ -181,11 +200,10 @@ export async function memberActRefusal(
   if (owner.disabledAt) {
     return { ok: false, status: 403, code: 'ACCOUNT_DISABLED', message: `The member account of ${ghii} on ${deps.config.nodeId} is closed, so nothing runs in its name.` };
   }
-  const signature = headers['x-signature'];
   return {
     ok: true,
     act: {
-      body: { ...body, ghii }, peer, account: { name: owner.name, ghii: found.ghii }, homeSignature: Array.isArray(signature) ? signature[0] ?? '' : signature ?? '',
+      body: { ...body, ghii }, peer, account: { name: owner.name, ghii: found.ghii }, homeSignature,
       deadline: received + actWaitMs(headers),
     },
   };
@@ -226,16 +244,17 @@ const ACT_TOKEN_SECONDS = 60;
 /** Run the checked call as the member account's relay agent, and sign the receipt. */
 export async function runMemberAct(deps: { config: AimeatConfig; storage: Storage }, act: CheckedAct): Promise<ActAnswer> {
   const { config, storage } = deps;
-  const { body, peer, account } = act;
+  const { body, peer, account, home } = act;
   const started = Date.now();
-  const scopes = narrowedScopes(body, peer);
+  const scopes = home ? homeAccountWords(home.rights, body.scopes) : narrowedScopes(body, peer);
   const relay = { name: relayAgentName(body.agent), gaii: buildGAII(relayAgentName(body.agent), account.name, config.nodeId) };
   // A removed relay agent that is not all cleared makes no new one yet: the call is refused, and goes home signed.
-  const waits = await ensureRelayAgent(storage, config, { account: account.name, homeAgent: body.agent, homeNode: peer.nodeId, scopes })
+  const waits = await ensureRelayAgent(storage, config, { account: account.name, homeAgent: body.agent, homeNode: peer.nodeId, scopes,
+    ...(home ? { description: `Acts here for ${body.agent}, from your home computer "${home.name}". To stop it, end the permission of that computer in the Data Wallet; removed here, it comes back with that agent's next request.` } : {}) })
     .then(() => null, (err: unknown) => { if (err instanceof NameNotReadyError) return err; throw err; });
   // Made when the call's turn comes, so a call that waited in the queue has its whole minute.
   const tokenFor = () => issueJWT({
-    sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes, relay: peer.nodeId,
+    sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes: home ? wordsOfCall(body.tool, home.rights, scopes) : scopes, relay: peer.nodeId,
   }, ACT_TOKEN_SECONDS);
   // A hold the home sent is lent to the member account for the call, within the room the settlement
   // ceiling leaves that home today; what the call used goes in the receipt (federation phase A.2).
@@ -244,7 +263,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   const ran = waits
     ? { refused: true as const, status: waits.status, code: waits.code, message: waits.message }
     : await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id, ...(act.deadline !== undefined ? { deadline: act.deadline } : {}) },
-      () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
+      () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null, noMoney: !!home },
         async () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: await tokenFor(), agentName: relay.name, owner: account.name })));
   const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
     ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
@@ -294,7 +313,8 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
     await addMoneyUse(storage, { peer: peer.nodeId, day: utcDayOf(), direction: 'in', currency: c.currency, amount: c.amount });
   }
   // The providers whose offerings the call used learn which server and networks it came from (phase A.4).
-  if (uses.length) {
+  // A home computer is the person's own, so the use is the account's.
+  if (uses.length && !home) {
     try {
       const networks = (await networkRelations(storage, config, peer.nodeId)).map(p => p.ref.network);
       await recordUsesFrom(storage, peer.nodeId, networks, uses);
@@ -302,7 +322,10 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
       logger.warn('Where a forwarded call came from could not be recorded', { home: peer.nodeId, error: (err as Error).message });
     }
   }
-  logger.info('A forwarded call ran for a member account', { home: peer.nodeId, tool: body.tool, ok: out.ok, status });
+  if (home) {
+    await noteHomeAccountUse({ storage }, home).catch(err => logger.warn('home-link: the last use of a home account could not be written', { error: (err as Error).message }));
+  }
+  logger.info(home ? 'A home computer\'s call ran in its person\'s account' : 'A forwarded call ran for a member account', { home: peer.nodeId, tool: body.tool, ok: out.ok, status });
   const memberships = await memberOrganisms(storage, account.name);
   return out.ok
     ? { ok: true, status, result, memberships, receipt }

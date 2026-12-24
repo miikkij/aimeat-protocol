@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:1ba728db39d4c52364013e46"
+      "digest": "sha256:453aa3a3aeaed90bc153a779"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-24",
@@ -1367,13 +1367,13 @@
       "aimeat/src/routes/federation-peer/agreements.ts": "2c4a064e4d57cc74",
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
       "aimeat/src/routes/federation-peer/directory.ts": "955fd1d1e66efebd",
-      "aimeat/src/routes/federation-peer/home-computers.ts": "31fe6eefc1baecf2",
+      "aimeat/src/routes/federation-peer/home-computers.ts": "caf1feb0f314a791",
       "aimeat/src/routes/federation-peer/introduce.ts": "f0835b53dcd1aae7",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "3b9194401ebd9f03",
       "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
       "aimeat/src/routes/federation-peer/network.ts": "1c96a6005ce26c72",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
-      "aimeat/src/routes/federation-peer/own-nodes.ts": "c5f00de858f9671a",
+      "aimeat/src/routes/federation-peer/own-nodes.ts": "80d5b08da4e976cf",
       "aimeat/src/routes/federation-peer/peers.ts": "c0ae330b638959ae",
       "aimeat/src/routes/federation-peer/policy-book.ts": "64bbb78a5382880e",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",

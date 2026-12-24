@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-24 — Section 6: a home account's permission ends with the erasure too.
  *   2026-12-24 — Section 6: erasure ends the join of the person's home computers (services/home-link/ops.ts).
  *   2026-12-24 — Section 6: erasure takes the person out of the compliance records
  *     (services/compliance/account-erasure.ts; security review portion 52, F-52535c6294), and the names in
@@ -664,7 +665,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   erase, and that they can ask that server's operator. Their packages stay for the people and nodes that
   got or bought them, with a pseudonym as the author, so nobody can publish a new version of one or
   change who may pull it. The home computers they joined to this node (the AIMEATs on their own computers) are
-  disconnected and removed, and what is on those computers stays there; a purchase they made stays in the
+  disconnected and removed, with the permission an account on them had to use this one, and what is on those
+  computers stays there, notes read from here included; a purchase they made stays in the
   seller's sales under a pseudonym. A buyer
   who paid them on EXCHANGE for a month or a block of calls that is not used up is told what was left,
   without the deleted name, and the operator gets one message that lists those buyers. Their

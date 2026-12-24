@@ -27,6 +27,7 @@
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-24 — A membership notice about a connected home account makes this node ask how the permission stands (home-link/home-account.ts).
  *   v1.3.0 — 2026-12-23 — POST /v1/federation/act/receipt, and a request id that ran once answers 409 CALL_TAKEN
  *     (security review portion 46, F-e8f42fc428).
  *   v1.2.0 — 2026-12-16 — POST /v1/federation/forward answers `paced`, what the call paced on the other server
@@ -58,9 +59,10 @@ import { actBodySchema, receiptQuerySchema } from '../../services/federation/mem
 import { runMemberAct, takeForwardedCall } from '../../services/federation/member-act/act.js';
 import { receiptOf } from '../../services/federation/member-act/act-ledger.js';
 import { forwardToolCall, nodeForCall } from '../../services/federation/member-act/forward.js';
-import { isMemberNodeTool } from '../../tool-catalog/member-node.js';
+import { isForwardedTool } from '../../tool-catalog/member-node.js';
 import { discoverOnMemberNodes } from '../../services/federation/member-act/discover.js';
 import { recordMemberships, MAX_ORGANISMS_PER_NODE } from '../../services/federation/member-act/memberships.js';
+import { accountLinkAsks, refreshAccountLink } from '../../services/home-link/home-account.js';
 import { hasNodeAuthConsent } from '../../services/federation/auth-consent.js';
 
 const ForwardBody = z.object({
@@ -93,7 +95,7 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
     // the map places its organism elsewhere (change-prover, m16).
     const node = named
       ? (named !== config.nodeId ? named : null)
-      : (mayForward && isMemberNodeTool(tool) ? await nodeForCall({ storage, config }, caller.ownerGhii, input) : null);
+      : (mayForward && isForwardedTool(tool) ? await nodeForCall({ storage, config }, caller.ownerGhii, input) : null);
     if (!node) {
       // aimeat_discover also asks the person's other nodes, as the node MCP adds them under
       // `other_servers` (member-act/discover.ts); the caller adds them to its own answer here.
@@ -142,6 +144,12 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
     const person = await storage.getGHII(notice.ghii);
     if (!person) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `${notice.ghii} is not a person of ${config.nodeId}.`));
+      return;
+    }
+    // The AIMEAT this computer joined, about the account connected there: this node asks it how that stands.
+    if (await accountLinkAsks({ storage, config }, notice.ghii, notice.node)) {
+      await refreshAccountLink({ storage, config });
+      res.json(success(config.nodeId, { taken: true, organisms: notice.organisms.length }));
       return;
     }
     // A member account is made only at a sign-in the person let that node do, so a node the person

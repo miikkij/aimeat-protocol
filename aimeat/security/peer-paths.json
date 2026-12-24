@@ -95,6 +95,10 @@
     }
   },
   "readers": {
+    "src/services/home-link/account-access.ts": {
+      "count": 1,
+      "why": "approveHomeAccount verifies the signature of a home computer's request against the key this node pinned when the account holder let that computer join, and only when the peer is a home computer recorded on this very account; the url is not read and no request is sent (2026-12-24)."
+    },
     "src/services/home-link/ops.ts": {
       "count": 2,
       "why": "again answers a second allow of a computer already joined only when the held key equals the key that signed the request and the record is the same account's; removal compares the peer's url with the one made for that record, so another peer of the same id is never removed. No request is sent to either (2026-12-24)."

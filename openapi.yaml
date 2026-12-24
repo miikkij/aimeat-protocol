@@ -1869,6 +1869,45 @@ components:
         approved_at: { type: string, format: date-time }
         connected: { type: boolean }
         last_seen_at: { type: string, format: date-time, description: "Left out until it has connected once" }
+        account:
+          nullable: true
+          description: The account on that computer the person lets act in their account here, or null.
+          allOf: [{ $ref: '#/components/schemas/HomeAccount' }]
+    HomeAccountRights:
+      type: object
+      description: >
+        What a home account may do in the person's account. Reading the shared places, workspaces and apps
+        is always part of the permission; payments, agreements, agents, the account and deletions never are.
+      additionalProperties: false
+      required: [write, notes, messages]
+      properties:
+        write: { type: boolean, description: "Write in the workspaces, boards and apps it reads" }
+        notes: { type: boolean, description: "Read the person's own notes, one at a time" }
+        messages: { type: boolean, description: "Read and send the person's messages" }
+    HomeAccount:
+      type: object
+      description: A home account's permission in the person's account (services/home-link/account-access.ts).
+      properties:
+        ghii: { type: string, description: "The account on the computer, as name@node-id" }
+        rights: { $ref: '#/components/schemas/HomeAccountRights' }
+        allowed_at: { type: string, format: date-time }
+        used_at: { type: string, format: date-time, description: "Left out until it was used" }
+        ends_at: { type: string, format: date-time, description: "It ends by itself then, unless it is used" }
+    HomeAccountLink:
+      type: object
+      description: At the home computer, how the operator's own account is connected to their account at the joined AIMEAT.
+      properties:
+        state: { type: string, enum: [none, waiting, expired, linked, ended] }
+        ghii: { type: string, description: "The account on this computer" }
+        node_id: { type: string }
+        asked_at: { type: string, format: date-time }
+        approve_url: { type: string, description: "Where the person allows it, while it waits" }
+        expires_at: { type: string, format: date-time }
+        account: { type: string, description: "The account it acts in, as name@node-id" }
+        rights: { $ref: '#/components/schemas/HomeAccountRights' }
+        linked_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+        ended_why: { type: string, enum: [stopped, ended_there, computer_left] }
     HomeLink:
       type: object
       description: The AIMEAT this one joined, or waits to join, as a home computer.
@@ -1886,6 +1925,7 @@ components:
         problem: { type: string, enum: [replaced, paused, disconnected, unreachable, "off", refused] }
         ended_at: { type: string, format: date-time }
         ended_why: { type: string, enum: [expired, removed, left] }
+        account_link: { $ref: '#/components/schemas/HomeAccountLink' }
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -14168,6 +14208,7 @@ paths:
                         properties:
                           enabled: { type: boolean, description: "False when the operator turned home computers off" }
                           max: { type: integer }
+                          account_access: { type: boolean, description: "False when the operator does not let home computers use people's accounts" }
                           computers: { type: array, items: { $ref: '#/components/schemas/HomeComputer' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -14222,6 +14263,148 @@ paths:
         - BearerAuth: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/home-computers/account:
+    post:
+      operationId: homeAccountAllow
+      summary: Let the account on a home computer use the person's account here
+      tags: [Federation]
+      description: >
+        The account holder, in a session of their own; an agent, an app and an access token are refused.
+        The page GET /v1/home-computers/account calls it with the `r` of its address: the request the home
+        computer signed with its node key, for this AIMEAT, for one account on that computer and for 15
+        minutes. The computer must be joined to this very account. The answer is the computer with its
+        `account`. Allowing again replaces the earlier permission of that computer. Refusals:
+        ACCOUNT_REQUEST_INVALID and ACCOUNT_REQUEST_ELSEWHERE (400), OWNER_IN_PERSON and HOME_ACCOUNT_OFF
+        (403), NOT_YOUR_HOME_COMPUTER (404), ACCOUNT_REQUEST_EXPIRED (410).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request, rights]
+              properties:
+                request: { type: string, minLength: 1, maxLength: 2000 }
+                rights: { $ref: '#/components/schemas/HomeAccountRights' }
+      responses:
+        '201': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/home-computers/{id}/account:
+    patch:
+      operationId: homeAccountSetRights
+      summary: Change what a home account may do in the person's account
+      tags: [Federation]
+      description: >
+        The account holder in a session of their own. The change holds from the next call. 404 NOT_FOUND when
+        the computer is not theirs or has no live permission.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rights]
+              properties:
+                rights: { $ref: '#/components/schemas/HomeAccountRights' }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: homeAccountEnd
+      summary: End a home account's permission
+      tags: [Federation]
+      description: >
+        The account holder or their agent (tunnel:connect). The next call from the computer is refused; the
+        computer stays joined. MCP: aimeat_own_node { action: end_account, node_id }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/federation/home-account:
+    post:
+      operationId: homeAccountAsk
+      summary: A home computer asks how the permission of its account stands, or ends it (node to node)
+      tags: [Federation]
+      description: >
+        Signed by the home computer with the node key this AIMEAT pinned for it (credential kind
+        `home-account`). `ask: status` answers `{ enabled, account, organisms }` for the home account it
+        names: `account` is null when there is no permission. `ask: end` ends it. It answers only a home
+        computer, about an account of its own: NOT_A_HOME_COMPUTER and NOT_THEIR_PERSON (403) otherwise.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ask, ghii, created_at]
+              properties:
+                ask: { type: string, enum: [status, end] }
+                ghii: { type: string, minLength: 3, maxLength: 320 }
+                created_at: { type: string, description: "When the home account was made" }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/home-link/account:
+    post:
+      operationId: homeAccountStart
+      summary: Ask to connect the operator's own account here to their account at the joined AIMEAT
+      tags: [Federation]
+      description: >
+        Operator only, at the home computer, once it has joined. Answers `account` with `approve_url`, where
+        the person signs in and chooses what this computer may do, within 15 minutes. After that the calls
+        of the forwarded tools with `node` set to the joined AIMEAT run in the person's account there. One
+        account of a computer at a time. MCP: aimeat_admin_federation_join with tier `home_account`.
+        Refusals: NOT_JOINED, HOME_ACCOUNT_TAKEN, HOME_ACCOUNT_OFF and HOME_ACCOUNT_UNSUPPORTED (409),
+        NODE_UNREACHABLE (502).
+      security:
+        - BearerAuth: []
+      responses:
+        '201': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/AimeatError' }
+    delete:
+      operationId: homeAccountStop
+      summary: End the connection of the account, or stop asking
+      tags: [Federation]
+      description: >
+        Operator only, at the home computer. `{ account, told, note? }`: `told` is false when the joined
+        AIMEAT was not reached, and then the person ends the permission on their Data Wallet page there.
+        404 NOT_CONNECTED when no account is connected.
+      security:
+        - BearerAuth: []
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -47870,7 +48053,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: SCOPE_DENIED — the caller may not use the tool here; CONSENT_REQUIRED — the person has not let this node act for them on `node` (`details.allow_url`); NOT_FORWARDED — a visitor, an app or an ecosystem app; or the other node's own 403 with its code
+          description: SCOPE_DENIED — the caller may not use the tool here; HOME_ACCOUNT_NOT_CONNECTED — `node` is the AIMEAT this home computer joined, and the caller's account is not connected to one there (POST /v1/home-link/account); HOME_ACCOUNT_OFF, HOME_ACCOUNT_RIGHT_OFF and HOME_ACCOUNT_NEVER — the joined AIMEAT refuses, because the operator turned it off, the person did not allow it, or no home computer may do it; CONSENT_REQUIRED — the person has not let this node act for them on `node` (`details.allow_url`); NOT_FORWARDED — a visitor, an app or an ecosystem app; or the other node's own 403 with its code
         '404':
           description: NOT_A_PEER — no active link to `node`; NO_MEMBER_ACCOUNT — the other node holds no member account for the person (the node leaves the person's membership map); or the other node's own 404
         '413':
@@ -106652,6 +106835,8 @@ paths:
         Tier `home` is for an AIMEAT on a person's own computer with no public address, and joins as
         POST /v1/home-link does: the answer has `approve_url`, which the person opens signed in on the
         other AIMEAT, and no operator approves anything there. Its refusals are named on that endpoint.
+        Tier `home_account` connects the operator's own account here to their account at the AIMEAT this
+        one joined that way, as POST /v1/home-link/account does, with no `url`; `end: true` ends it.
       security:
         - BearerAuth: []
       requestBody:
@@ -106665,8 +106850,9 @@ paths:
                 genesis_url: { type: string, description: "The same as url, its older name; url wins when both are sent" }
                 tier:
                   type: string
-                  enum: [contact, visiting, member, home]
-                  description: The tier this node gives the target once it accepts; member when left out. home joins as a person's home computer
+                  enum: [contact, visiting, member, home, home_account]
+                  description: The tier this node gives the target once it accepts; member when left out. home joins as a person's home computer; home_account connects the operator's own account to their account at the joined AIMEAT
+                end: { type: boolean, description: "For tier home_account: end the connection of the account" }
                 name: { type: string, minLength: 1, maxLength: 80, description: "For tier home: the computer's name as the person sees it there" }
                 role:
                   type: string
@@ -106689,7 +106875,7 @@ paths:
                           target_url: { type: string }
                           request_id: { type: string }
                           status: { type: string }
-                          tier: { type: string, enum: [contact, visiting, member, home] }
+                          tier: { type: string, enum: [contact, visiting, member, home, home_account] }
                           message: { type: string, description: "This node's own words" }
                           their_message: { type: string, description: "What the other node said, at most 300 characters of it, named as that node's words. Absent when it said nothing." }
                           approve_url: { type: string, description: "Tier home: where the person allows this computer" }

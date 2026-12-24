@@ -239,6 +239,13 @@ export const CREDENTIAL_KINDS = {
             + 'and changes nothing.',
         admitsNoCredential: false,
     },
+    'home-account': {
+        credential: 'A person\'s home computer (a peer of tier home), asking how the permission of one of its own accounts to act in the '
+            + 'joining account stands, or ending it: a request signed with the node key this node pinned for that computer, over the '
+            + 'question, the home account and when it was made (services/home-link/account-access.ts accountAskRefusal). It reads and '
+            + 'ends only the permission given to that very computer, and gives none.',
+        admitsNoCredential: false,
+    },
     'person-move': {
         credential: 'An active peer of this node sending a message of a home move: a request signed with the node key this node pinned '
             + 'for that peer, over the message kind, its request id and the SHA-256 of its body (services/identity/move-wire.ts '

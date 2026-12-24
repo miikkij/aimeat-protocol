@@ -33,6 +33,7 @@ describe('the return address on the front page', () => {
   it('takes the page that allows a home computer to join, with its request', () => {
     const r = 'A'.repeat(700);
     expect(target(`/v1/home-computers/approve?r=${r}`)).toBe(`/v1/home-computers/approve?r=${r}`);
+    expect(target(`/v1/home-computers/account?r=${r}`)).toBe(`/v1/home-computers/account?r=${r}`);
     expect(target('/v1/home-computers')).toBeNull();
   });
 

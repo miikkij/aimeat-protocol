@@ -8,6 +8,7 @@
  * @structure FederationRole · FederationPeeringConfig
  * @usage export interface AimeatConfig extends FederationPeeringConfig { … }
  * @version-history
+ *   2026-12-24 — homeComputersAccountAccess.
  *   2026-12-24 — homeComputersEnabled and homeComputersMaxPerAccount.
  *   2026-12-23 — federationPartnerTagNetworks (security review portion 47).
  *   v1.1.0 — 2026-12-15 — federationUnvouchedNetworkTier (federation phase 5.5, anchors).
@@ -62,6 +63,10 @@ export interface FederationPeeringConfig {
   /** Home computers one account may have joined at a time. 0, the default, is no limit. The ones that
    *  are joined stay when it is lowered; it decides only the next one. */
   homeComputersMaxPerAccount: number;
+  /** May a person let their home account act in their account here, from a home computer they joined
+   *  (services/home-link/account-access.ts)? Default on. Off: no new permission, and the calls stop;
+   *  the permissions stay and work again when it is turned on. */
+  homeComputersAccountAccess: boolean;
   /** Peer availability window (days) over which heartbeat uptime % is computed. */
   federationAvailabilityWindowDays: number;
   /** Uptime % at/above which a peer is labelled 'permanent' (else 'temporary'). */

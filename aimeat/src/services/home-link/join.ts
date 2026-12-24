@@ -14,18 +14,17 @@
  *   notices to everyone and its sign-ins off. Requests to it leave as to any peer; its requests to this
  *   node arrive through the connection (./client.ts).
  *
- *   ONE LINK. This node holds one link record (`home.link`), so it joins one AIMEAT at a time.
+ *   ONE LINK. This node holds one link record (`home.link`, ./link-store.ts), so it joins one AIMEAT at a time.
  *   Several processes of one node each run the loop; the node it joined keeps one connection, and the
  *   process whose connection was replaced waits before it tries again.
  * @structure homeLinkStatus · homeLinkView · startHomeLink · leaveHomeLink · leaveIfJoined · resumeHomeLink · stopHomeLink
  * @usage const out = await startHomeLink(deps, { url: 'https://aimeat.io', name: 'Alice\'s laptop' });
  * @version-history
+ *   2026-12-24 — The record moved to link-store.ts; the connected account (home-account.ts) is in the view and ends with the link.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import { hostname } from 'node:os';
-import type { AimeatConfig } from '../../config.js';
 import { sign } from '../../auth/keypair.js';
-import type { Storage } from '../../storage/interface.js';
 import { runAsNode } from '../../utils/gaii.js';
 import { homeHostOf, setOwnHomeLink } from '../../utils/home-route.js';
 import { logger } from '../../utils/logger.js';
@@ -37,64 +36,19 @@ import { removePeer } from '../federation/peer-remove.js';
 import { deriveTierFlags } from '../federation/tiers.js';
 import { readNodeCard } from '../node/card.js';
 import { listPeerOrigins, recordPeerOrigin } from '../peer/origin.js';
-import { UNCHANGED, updateRecord } from '../record-cas.js';
+import { accountLeftWithComputer, accountLinkView, refreshAccountLink } from './home-account.js';
 import { openHomeConnection, type Hello, type HomeConnectionEnd, type OpenConnection } from './client.js';
 import { CLOSE, computerNameOk, encodeJoinRequest, HOME_APPROVE_PATH, JOIN_WINDOW_MS, joinRequestText, SOCKET_REFUSAL } from './contract.js';
+import { changeLink, HOME_LINK_DOMAIN, readLink, systemOf, type EndedWhy, type HomeLink, type HomeLinkDeps } from './link-store.js';
 
-export interface HomeLinkDeps { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }
 type Out = { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Out => ({ ok: false, status, code, message });
-
-const KEY = 'home.link';
-/** The change event of the join panel. */
-export const HOME_LINK_DOMAIN = 'home-link';
-
-/** Why a link ended: nobody allowed it in time, the other AIMEAT removed it, or this one left. */
-type EndedWhy = 'expired' | 'removed' | 'left';
-
-interface HomeLink {
-  /** Tells one join from the next, so a loop that is still ending never writes on a newer link. */
-  try_id: string;
-  state: 'waiting' | 'joined' | 'ended';
-  url: string;
-  node_id: string;
-  public_key: string;
-  name: string;
-  asked_at: string;
-  /** While waiting: where the person allows this computer, and until when. */
-  approve_url?: string;
-  expires_at?: string;
-  /** Since it joined: its id there, and the account that allowed it. */
-  id?: string;
-  account?: string;
-  joined_at?: string;
-  ended_at?: string;
-  ended_why?: EndedWhy;
-}
 
 const WAITING_MS = 3_000;
 const PAUSED_MS = 120_000;
 /** Another copy of this AIMEAT holds the connection. */
 const REPLACED_MS = 10 * 60_000;
 const BACKOFF_MAX_MS = 60_000;
-
-const systemOf = (config: AimeatConfig): string => `system@${config.nodeId}`;
-
-async function readLink(deps: Pick<HomeLinkDeps, 'config' | 'storage'>): Promise<HomeLink | null> {
-  const v = (await deps.storage.getMemory(systemOf(deps.config), KEY))?.value as HomeLink | undefined;
-  return v && typeof v === 'object' && typeof v.state === 'string' ? v : null;
-}
-
-/** Change the link when it is still the one `tryId` names (null: whatever is there). Null when it is not. */
-async function changeLink(deps: HomeLinkDeps, tryId: string | null, change: (l: HomeLink | null) => HomeLink | null): Promise<HomeLink | null> {
-  let written: HomeLink | null = null;
-  await updateRecord<HomeLink | null>(deps.storage, systemOf(deps.config), KEY, v => (v as HomeLink | undefined) ?? null, (l) => {
-    written = tryId !== null && l?.try_id !== tryId ? null : change(l);
-    return written ?? UNCHANGED;
-  }, { tag: 'home-link' });
-  if (written) emitChange(HOME_LINK_DOMAIN);
-  return written;
-}
 
 /** One node's running link in this process. */
 interface Runner { tryId: string; connection: OpenConnection | null; connected: boolean; note: string | null; stopped: boolean; wake: () => void }
@@ -121,7 +75,7 @@ export async function homeLinkStatus(deps: HomeLinkDeps): Promise<Out> {
 
 /** The link alone, as the Federation page's one read carries it. */
 export async function homeLinkView(deps: Pick<HomeLinkDeps, 'config' | 'storage'>): Promise<Record<string, unknown>> {
-  return viewOf(await readLink(deps), runners.get(deps.config.nodeId));
+  return { ...viewOf(await readLink(deps), runners.get(deps.config.nodeId)), account_link: await accountLinkView(deps) };
 }
 
 function suggestedName(): string {
@@ -238,6 +192,7 @@ async function end(deps: HomeLinkDeps, tryId: string, why: EndedWhy): Promise<vo
   const link = await changeLink(deps, tryId, l => l && { ...l, state: 'ended', approve_url: undefined, expires_at: undefined, ended_at: new Date().toISOString(), ended_why: why });
   if (!link) return;
   setOwnHomeLink(deps.config.nodeId, null);
+  await accountLeftWithComputer(deps);
   await dropPeerOf(deps, link);
 }
 
@@ -322,6 +277,8 @@ async function once(deps: HomeLinkDeps, r: Runner, link: HomeLink, opened: () =>
         r.connected = true;
         r.note = null;
         emitChange(HOME_LINK_DOMAIN);
+        // What changed there while this computer was away.
+        void refreshAccountLink(deps);
       },
     });
   } catch (err) {

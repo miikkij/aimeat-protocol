@@ -18,6 +18,7 @@
  * @structure relayAgentName() · ensureRelayAgent()
  * @usage const relay = await ensureRelayAgent(storage, config, { account, homeAgent, homeNode, scopes });
  * @version-history
+ *   2026-12-24 — ensureRelayAgent takes the description, which a home computer's relay agent has of its own.
  *   2026-12-22 — A removed relay agent is made again when it is all cleared; ensureRelayAgent throws
  *     NameNotReadyError until then (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
@@ -44,7 +45,7 @@ function sameScopes(a: readonly string[] | undefined, b: readonly string[]): boo
 /** The agent of `account` that acts for `homeAgent`, made on its first call; its scopes follow the call. */
 export async function ensureRelayAgent(
   storage: Storage, config: AimeatConfig,
-  args: { account: string; homeAgent: string; homeNode: string; scopes: string[] },
+  args: { account: string; homeAgent: string; homeNode: string; scopes: string[]; description?: string },
 ): Promise<AgentRecord> {
   const name = relayAgentName(args.homeAgent);
   const gaii = buildGAII(name, args.account, config.nodeId);
@@ -62,7 +63,7 @@ export async function ensureRelayAgent(
       owner: args.account,
       gaii,
       displayName: `${label} from ${args.homeNode}`.slice(0, 120),
-      description: `Acts here for ${args.homeAgent}, through your home server ${args.homeNode}. To stop it, take back the leave for this server on the Access page of your profile at ${args.homeNode}; removed here, it comes back with that agent's next request.`,
+      description: args.description ?? `Acts here for ${args.homeAgent}, through your home server ${args.homeNode}. To stop it, take back the leave for this server on the Access page of your profile at ${args.homeNode}; removed here, it comes back with that agent's next request.`,
       capabilities: [],
       publicKey: '',
       defaultScopes: [...args.scopes],

@@ -21,9 +21,10 @@
  *   member account there is taken off it (forgetMemberNode).
  * @structure MEMBERSHIPS_KEY · MembershipMap · readMemberships() · nodeOfOrganism() · memberNodes() ·
  *   recordMemberships() · forgetMemberNode() · memberOrganisms() · membershipNoticeRefusal() ·
- *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf()
+ *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf() · tellHomeOf()
  * @usage const node = await nodeOfOrganism(storage, ownerGhii, organismId);
  * @version-history
+ *   2026-12-24 — The home computers that act in an account hear its changes too (home-link/account-access.ts).
  *   2026-12-23 — An organism stays with the node that holds it on the map when a second node names it too; the
  *     second one's word is a claim, and the person is told (security review portion 46).
  *   2026-12-17 — recordMemberships and forgetMemberNode read the map as an own entry of the node id: a node
@@ -42,6 +43,8 @@ import { logger } from '../../../utils/logger.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { notify } from '../../notify.js';
 import { FEDERATION_PROVIDER } from '../member-account/lookup.js';
+import { homeComputers, liveAccess } from '../../home-link/store.js';
+import { isHomePeer } from '../tiers.js';
 
 /** The person's own record on their home node. */
 export const MEMBERSHIPS_KEY = 'federation.memberships';
@@ -225,7 +228,7 @@ export async function membershipNoticeRefusal(
 
 // ── The node with the member account: telling the home node ───────────────────────────────────────
 
-interface NoticeDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'federationTimeoutMs' | 'federationMemberAccounts'>; peers: ReadonlyMap<string, PeerInfo> }
+interface NoticeDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'federationTimeoutMs' | 'federationMemberAccounts' | 'homeComputersEnabled' | 'homeComputersAccountAccess'>; peers: ReadonlyMap<string, PeerInfo> }
 
 /** Each node's storage, config and peers, by its storage object (the hook is handed the storage). */
 const byStorage = new WeakMap<object, NoticeDeps>();
@@ -239,13 +242,16 @@ export function noticeDepsOf(storage: object): NoticeDeps | undefined {
   return byStorage.get(storage);
 }
 
+const hasHomeAccounts = (d: NoticeDeps): boolean =>
+  d.config.homeComputersEnabled && d.config.homeComputersAccountAccess && [...d.peers.values()].some(isHomePeer);
+
 /** File a node, so its membership changes reach the home nodes of its member accounts. */
 export function registerMembershipNotices(deps: NoticeDeps): void {
   byStorage.set(deps.storage, deps);
   setMembershipChangeHook((storage, ghii) => {
     const d = byStorage.get(storage);
-    // A node that holds no member accounts has nobody to tell.
-    if (!d || d.config.federationMemberAccounts !== true) return;
+    // A node that holds no member accounts, and whose people have no home computers, has nobody to tell.
+    if (!d || (d.config.federationMemberAccounts !== true && !hasHomeAccounts(d))) return;
     const key = `${d.config.nodeId}\u0000${ghii}`;
     const earlier = pending.get(key);
     if (earlier) clearTimeout(earlier);
@@ -258,22 +264,53 @@ export function registerMembershipNotices(deps: NoticeDeps): void {
   });
 }
 
+/** The nodes that hold a map for the account `name`: the home of a member account, or the home computers that act in it. */
+async function mapHoldersOf(deps: NoticeDeps, name: string): Promise<Array<{ peer: PeerInfo; ghii: string }>> {
+  const owner = await deps.storage.getOwner(name);
+  if (!owner || owner.disabledAt) return [];
+  const ghii = `${name}@${deps.config.nodeId}`;
+  const out: Array<{ peer: PeerInfo; ghii: string }> = [];
+  const add = (node: string, person: unknown): void => {
+    const peer = deps.peers.get(node);
+    if (peer?.status === 'active' && typeof person === 'string') out.push({ peer, ghii: person });
+  };
+  // A member account names its manager.
+  if (owner.managedBy?.startsWith('federation:')) {
+    add(owner.managedBy.slice('federation:'.length), (await deps.storage.getGHII(ghii))?.externalIdentities?.[FEDERATION_PROVIDER]);
+  }
+  if (hasHomeAccounts(deps)) {
+    for (const { value } of await homeComputers(deps.storage).list(ghii)) add(value.node_id, liveAccess(value)?.ghii);
+  }
+  return out;
+}
+
+/** The permission of a home account of `owner` changed or ended (`ended`): its computer hears it, and asks how it stands. */
+export function tellHomeOf(storage: Storage, owner: string, ended?: { node: string; ghii: string }): void {
+  const deps = byStorage.get(storage);
+  if (!deps) return;
+  const peer = ended ? deps.peers.get(ended.node) : undefined;
+  if (!ended) void sendMembershipNotice(deps, owner);
+  else if (peer?.status === 'active') void sendList(deps, peer, ended.ghii, []);
+}
+
 /**
- * Send the home node of the member account `member` (its name here, or its GHII) its list. Nothing
- * for any other account. Never throws.
+ * Send the nodes that hold a map for the account `member` (its name here, or its GHII) its list. Nothing
+ * for an account no other node holds one for. Never throws.
  */
 export async function sendMembershipNotice(deps: NoticeDeps, member: string): Promise<void> {
   try {
     const name = accountNameOf(member);
-    const owner = await deps.storage.getOwner(name);
-    // A member account names its manager; every other account is passed by before anything else is read.
-    const home = owner?.managedBy?.startsWith('federation:') ? owner.managedBy.slice('federation:'.length) : null;
-    const peer = home ? deps.peers.get(home) : undefined;
-    if (!peer || peer.status !== 'active' || owner?.disabledAt) return;
-    const record = await deps.storage.getGHII(`${name}@${deps.config.nodeId}`);
-    const homeGhii = record?.externalIdentities?.[FEDERATION_PROVIDER];
-    if (typeof homeGhii !== 'string') return;
+    const holders = await mapHoldersOf(deps, name);
+    if (!holders.length) return;
     const organisms = await memberOrganisms(deps.storage, name);
+    await Promise.all(holders.map(h => sendList(deps, h.peer, h.ghii, organisms)));
+  } catch (err) {
+    logger.warn('The membership notices of an account could not be sent', { member, error: (err as Error).message });
+  }
+}
+
+async function sendList(deps: NoticeDeps, peer: PeerInfo, homeGhii: string, organisms: MemberOrganism[]): Promise<void> {
+  try {
     const body = { ghii: homeGhii, organisms };
     const headers = await signNodeRequest(deps.storage, deps.config, peer.nodeId, { ghii: homeGhii, organisms_hash: organismsHash(organisms) });
     const answer = await peerFetch(`${peer.url.replace(/\/+$/, '')}/v1/federation/membership-notice`, {
@@ -283,6 +320,6 @@ export async function sendMembershipNotice(deps: NoticeDeps, member: string): Pr
       logger.warn('The home node did not take a membership notice', { home: peer.nodeId, status: answer.ok ? answer.status : answer.reason });
     }
   } catch (err) {
-    logger.warn('A membership notice could not be sent', { member, error: (err as Error).message });
+    logger.warn('A membership notice could not be sent', { home: peer.nodeId, error: (err as Error).message });
   }
 }

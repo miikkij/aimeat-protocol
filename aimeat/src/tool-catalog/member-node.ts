@@ -22,9 +22,10 @@
  *   The field is added to each tool's catalog entry here, in one place (tool-catalog/definitions.ts),
  *   so the node MCP, the connector MCP and the CLI dispatch all take it, and `check:mcp-schemas`
  *   holds the three to one schema.
- * @structure MEMBER_NODE_TOOLS · NODE_FIELD · isMemberNodeTool() · withMemberNodeField()
+ * @structure MEMBER_NODE_TOOLS · HOME_ACCOUNT_TOOLS · NODE_FIELD · HOME_NODE_FIELD · isMemberNodeTool() · isForwardedTool() · withMemberNodeField()
  * @usage const def = withMemberNodeField(definition);
  * @version-history
+ *   2026-12-24 — HOME_ACCOUNT_TOOLS: a person's notes and messages at the AIMEAT their home computer joined.
  *   v1.5.0 — 2026-12-16 — aimeat_own_node is forwarded: a person asks the hub for an own node's code as their member account (federation phase C.1).
  *   v1.4.0 — 2026-12-16 — The message and group tools are forwarded: the member account writes in its groups there (federation phase B.3).
  *   v1.3.0 — 2026-12-16 — The board tools are forwarded: the member account reads, posts and subscribes (federation phase B.1).
@@ -70,6 +71,16 @@ export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
   'aimeat_own_node',
 ]);
 
+/**
+ * The tools beside those that reach the person's own account at the AIMEAT their home computer joined
+ * (services/home-link/account-rights.ts): their notes and their own messages. A member account has
+ * neither of its person's, so these are forwarded nowhere else.
+ */
+export const HOME_ACCOUNT_TOOLS: ReadonlySet<string> = new Set([
+  'aimeat_memory_read', 'aimeat_memory_list',
+  'aimeat_dm_inbox_as_owner', 'aimeat_dm_thread_as_owner', 'aimeat_dm_send_as_owner',
+]);
+
 /** A node id as nodes name themselves: lowercase letters, digits and hyphens. */
 export const NODE_ID_SCHEMA = z.string().min(3).max(128).regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
 
@@ -81,12 +92,24 @@ export const NODE_FIELD: ToolInputField = {
     + 'Leave it out for this server. An organism on another server is found without it once the person is a member there.',
 };
 
+/** The `node` field of a HOME_ACCOUNT_TOOLS tool. */
+export const HOME_NODE_FIELD: ToolInputField = {
+  type: 'string',
+  zod: NODE_ID_SCHEMA,
+  description: 'On a home computer whose person connected their account here to their account at an AIMEAT on the internet: that AIMEAT\'s node id, to use the person\'s own notes or messages there. Leave it out for this server.',
+};
+
+/** May a call of this tool be sent to another node at all? Where to is decided by services/federation/member-act/forward.ts. */
+export function isForwardedTool(name: string): boolean {
+  return MEMBER_NODE_TOOLS.has(name) || HOME_ACCOUNT_TOOLS.has(name);
+}
+
 export function isMemberNodeTool(name: string): boolean {
   return MEMBER_NODE_TOOLS.has(name);
 }
 
 /** The definition with `node` among its inputs when it is a forwarded tool; otherwise unchanged. */
 export function withMemberNodeField(def: AimeatToolDefinition): AimeatToolDefinition {
-  if (!MEMBER_NODE_TOOLS.has(def.name) || def.input.node) return def;
-  return { ...def, input: { ...def.input, node: NODE_FIELD } };
+  if (!isForwardedTool(def.name) || def.input.node) return def;
+  return { ...def, input: { ...def.input, node: HOME_ACCOUNT_TOOLS.has(def.name) ? HOME_NODE_FIELD : NODE_FIELD } };
 }

@@ -446,6 +446,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
 
   // ── Personal Nodes (mutable) ──
   { key: 'homeComputersEnabled', dotPath: 'home_computers.enabled', envVar: 'AIMEAT_HOME_COMPUTERS_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'People with an account here may join their own computer\'s AIMEAT to this one' },
+  { key: 'homeComputersAccountAccess', dotPath: 'home_computers.account_access', envVar: 'AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'People may connect the account on their home computer to their account here' },
   { key: 'homeComputersMaxPerAccount', dotPath: 'home_computers.max_per_account', envVar: 'AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Home computers one account may have joined at a time. 0 = no limit. Computers that are joined already stay', range: '0-10000' },
   { key: 'personalNodesEnabled', dotPath: 'personal_nodes.enabled', envVar: 'AIMEAT_PERSONAL_NODES_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Personal node hosting enabled' },
   { key: 'personalNodeMaxSlots', dotPath: 'personal_nodes.max_slots', envVar: 'AIMEAT_PERSONAL_NODE_MAX_SLOTS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max personal node slots', range: '1-10000' },

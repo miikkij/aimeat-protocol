@@ -26,6 +26,7 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, five writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-24 — aimeat_admin_federation_join: tier home_account and end.
  *   2026-12-24 — aimeat_admin_federation_join takes tier home: this AIMEAT joins another as a person's home computer.
  *   2026-12-23 — aimeat_admin_federation_request_decide: approve or reject a waiting peering request, through
  *     the service PUT /v1/admin/peering/requests/:id calls (security review portion 47).
@@ -159,9 +160,9 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_admin_federation_join', { description: descriptionFor('aimeat_admin_federation_join'),
     inputSchema: zodShapeFor('aimeat_admin_federation_join'),
     annotations: annotationsFor('aimeat_admin_federation_join') },
-    async ({ url, tier, role, name }) => {
+    async ({ url, tier, role, name, end }) => {
       if (!(await resolveOperatorAgentName(storage, agentGaii, scopes))) return refuse(OPERATOR_AGENT_REFUSAL);
-      const out = await joinAnyTier({ config, storage, peers }, { url, tier, role, name });
+      const out = await joinAnyTier({ config, storage, peers }, { url, tier, role, name, end }, agentGaii);
       if (!out.ok) return toolError(out.code, out.message);
       recordFederationJoin(agentGaii, out.body);
       return text(out.body);

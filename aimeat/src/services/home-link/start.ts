@@ -11,6 +11,7 @@
  */
 import { runAsNode } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { forgetLinkedAccount } from './home-account.js';
 import { HomeHub, type HubDeps } from './hub.js';
 import { leaveIfJoined, resumeHomeLink, stopHomeLink } from './join.js';
 import { endHomeComputer, forgetHomeComputersOf, settleHomePeers } from './ops.js';
@@ -35,7 +36,10 @@ export async function startHomeLinks(deps: HubDeps): Promise<void> {
   registerHomeLinks(nodeId, {
     closeForNode: (peerId, why) => hub.closeForNode(peerId, why),
     closeForOwner: owner => hub.closeForOwner(owner),
-    forgetAccount: ownerGhii => forgetHomeComputersOf(deps, ownerGhii),
+    forgetAccount: async (ownerGhii) => {
+      await forgetHomeComputersOf(deps, ownerGhii);
+      await forgetLinkedAccount(deps, ownerGhii);
+    },
     leaveJoined: peerId => leaveIfJoined(deps, peerId),
   });
   await settleHomePeers(deps).catch(err => logger.error('home-link: the home computers were not looked through at start; the next start tries again', { error: String(err) }));

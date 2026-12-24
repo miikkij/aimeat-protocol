@@ -13,6 +13,7 @@
  * @structure withMemberNodeForwarding(tool)
  * @usage CONNECT_CLI_TOOLS = [...].map(withMemberNodeForwarding)
  * @version-history
+ *   2026-12-24 — The notes and message tools of a connected home account take `node` too.
  *   v1.1.0 — 2026-12-15 — A call with an `organism_id` and no `node` asks the route, which picks the node from
  *     the membership map as the node MCP does. The CLI answered NOT_FOUND for an organism on the person's
  *     other node where the node MCP forwarded the call. aimeat_discover without `node` asks the route too
@@ -20,11 +21,11 @@
  *     predates the field refuses the body with VALIDATION_ERROR, and the call then runs here as before.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
-import { isMemberNodeTool } from '../tool-catalog/member-node.js';
+import { isForwardedTool } from '../tool-catalog/member-node.js';
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
 
 export function withMemberNodeForwarding(tool: ConnectCliToolDefinition): ConnectCliToolDefinition {
-    if (!isMemberNodeTool(tool.name)) return tool;
+    if (!isForwardedTool(tool.name)) return tool;
     return {
         ...tool,
         handler: async (ctx, input) => {

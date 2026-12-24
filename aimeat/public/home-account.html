@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<!--
+  @file home-account.html
+  @description The page where a person lets their account on their home computer use their account
+    here, and chooses what it may do. The AIMEAT on that computer makes the address: `r` is its
+    request, signed with its own key (services/home-link/account-contract.ts). The page shows the
+    computer as the person's own list names it and the account the request names; Allow sends the
+    request and the rights to POST /v1/home-computers/account, which checks the signature, the time,
+    and that the computer is joined to this very account. Nothing goes back to the computer from here:
+    it asks. A person with no session signs in on the front page first and returns
+    (js/sign-in-return.js). Standalone, like home-computer.html.
+  @version-history
+    v1.0.0 — 2026-12-24 — Initial (a home account connected to the person's account on the internet).
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home account · AIMEAT</title>
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('aimeat-theme');
+        document.documentElement.dataset.theme = (stored === 'light' || stored === 'dark')
+          ? stored
+          : (stored === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --bg:#FAFAF8; --card:#FFFFFF; --border:#E5E7EB; --text:#1A1A2E; --muted:#6B7280;
+      --accent:#7C5CD6; --success:#0B7A55; --danger:#DC2626; --approve-fg:#FFFFFF; --surface:rgba(0,0,0,.03);
+    }
+    [data-theme="dark"] {
+      --bg:#0d0d12; --card:#16161f; --border:#2a2a3a; --text:#e8e8f0; --muted:#8888aa;
+      --accent:#a78bfa; --success:#4ade80; --danger:#ff6b6b; --approve-fg:#000000; --surface:rgba(255,255,255,.03);
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif;
+      min-height:100vh; display:flex; align-items:center; justify-content:center; padding:1rem; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:1rem;
+      padding:2rem; max-width:520px; width:100%; line-height:1.5; }
+    h1 { font-size:1.4rem; line-height:1.3; margin-bottom:.75rem; }
+    h2 { font-size:.95rem; margin:1.1rem 0 .35rem; }
+    p + p { margin-top:.6rem; }
+    ul { padding-left:1.1rem; font-size:.95rem; }
+    li { margin-bottom:.25rem; }
+    .computer { background:var(--surface); border:1px solid var(--border); border-radius:.5rem;
+      padding:.6rem .75rem; margin:.9rem 0; font-weight:600; overflow-wrap:anywhere; }
+    .computer span { display:block; font-weight:400; font-size:.85rem; color:var(--muted); }
+    .choice { display:flex; gap:.6rem; align-items:flex-start; padding:.55rem 0; cursor:pointer; }
+    .choice input { width:1.15rem; height:1.15rem; margin-top:.2rem; flex:none; accent-color:var(--accent); }
+    .choice small { display:block; font-size:.85rem; color:var(--muted); }
+    .muted { color:var(--muted); font-size:.9rem; margin-top:.9rem; }
+    .buttons { display:flex; gap:.75rem; margin-top:1.25rem; flex-wrap:wrap; }
+    .btn { flex:1; min-height:2.75rem; padding:.65rem 1rem; border:1px solid var(--border); border-radius:.5rem;
+      background:transparent; color:var(--text); font:inherit; font-weight:600; cursor:pointer; }
+    .btn-allow { background:var(--success); border-color:var(--success); color:var(--approve-fg); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .btn:focus-visible, .switch:focus-visible, .choice input:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    a { color:var(--accent); }
+    .error { color:var(--danger); font-size:.9rem; margin-top:.75rem; min-height:1.2em; }
+    .switch { background:none; border:0; padding:0; font:inherit; color:var(--accent); text-decoration:underline; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <main class="card" id="app" aria-live="polite"></main>
+
+  <script type="module">
+    import { loadTranslations, t as translate } from '/js/i18n.js';
+    import { signInAddress, refreshedSession, useAnotherAccount } from '/js/sign-in-return.js';
+
+    const app = document.getElementById('app');
+    await loadTranslations();
+    const t = (key, vars) => translate(key.includes('.') ? key : `homeAccount.${key}`, vars);
+    document.title = `${t('tab')} · AIMEAT`;
+
+    /** One element. Text always goes in as text, never as markup: the name comes from the address. */
+    function el(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'onclick') node.addEventListener('click', v);
+        else node.setAttribute(k, v);
+      }
+      node.append(...children);
+      return node;
+    }
+    const show = (...nodes) => app.replaceChildren(...nodes);
+    const wallet = () => el('p', { class: 'muted' }, el('a', { href: '/v1/profile#dataWallet' }, t('openWallet')));
+
+    const request = new URLSearchParams(location.search).get('r') || '';
+    const here = () => location.pathname + location.search;
+
+    /** The computer and the account the request states, to show them. The server checks the request itself. */
+    function askedBy(text) {
+      try {
+        const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+        const parts = JSON.parse(new TextDecoder().decode(bytes));
+        if (Array.isArray(parts) && parts.length === 6 && parts.every((p) => typeof p === 'string' && p)) {
+          return { node: parts[1].slice(0, 100), ghii: parts[2].slice(0, 320) };
+        }
+      } catch (err) {
+        console.warn('[aimeat] the address carries no request of a home account:', err);
+      }
+      return null;
+    }
+    const asked = askedBy(request);
+
+    /** The refusals said in the person's words; any other says to try again. */
+    const REFUSED = {
+      HOME_ACCOUNT_OFF: 'off', ACCOUNT_REQUEST_EXPIRED: 'expired', ACCOUNT_REQUEST_ELSEWHERE: 'elsewhere',
+      ACCOUNT_REQUEST_INVALID: 'badLink',
+    };
+
+    const signedInAs = (session) => el('p', { class: 'muted' }, t('oauthConsent.signedInAs', { name: session.owner }), ' ',
+      el('button', { type: 'button', class: 'switch', onclick: () => void useAnotherAccount(session.jwt, here()) }, t('oauthConsent.useAnotherAccount')));
+    const notYours = (session) => show(el('h1', {}, t('stoppedTitle')), el('p', {}, t('notYours', { name: session.owner })), signedInAs(session));
+
+    async function allow(boxes, buttons, error) {
+      const rights = Object.fromEntries(Object.entries(boxes).map(([k, box]) => [k, box.checked]));
+      for (const b of buttons) b.disabled = true;
+      error.textContent = '';
+      // The session is read again at the press: the page may have stayed open longer than a token lasts.
+      const session = await refreshedSession();
+      if (!session) { location.replace(signInAddress(here())); return; }
+      try {
+        const r = await fetch('/v1/home-computers/account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.jwt}` },
+          body: JSON.stringify({ request, rights }),
+        });
+        const d = await r.json();
+        if (d.ok) {
+          show(el('h1', {}, t('doneTitle')), el('p', {}, t('doneText')), wallet());
+          return;
+        }
+        if (d.error?.code === 'NOT_YOUR_HOME_COMPUTER') { notYours(session); return; }
+        error.textContent = t(REFUSED[d.error?.code] || 'failed');
+      } catch (err) {
+        console.warn('[aimeat] the permission could not be given:', err);
+        error.textContent = t('failed');
+      }
+      for (const b of buttons) b.disabled = false;
+    }
+
+    function ask(session, name) {
+      const error = el('p', { class: 'error', role: 'alert' });
+      const boxes = {};
+      const choice = (key, on) => {
+        boxes[key] = el('input', { type: 'checkbox', id: `right-${key}`, ...(on ? { checked: '' } : {}) });
+        return el('label', { class: 'choice' }, boxes[key], el('span', {}, t(key), el('small', {}, t(`${key}Hint`))));
+      };
+      const yes = el('button', { type: 'button', class: 'btn btn-allow', id: 'allow', onclick: () => void allow(boxes, [yes, no], error) }, t('allow'));
+      const no = el('button', { type: 'button', class: 'btn', id: 'deny', onclick: () => show(el('h1', {}, t('deniedTitle')), el('p', {}, t('deniedText'))) }, t('deny'));
+      const list = (...keys) => el('ul', {}, ...keys.map((k) => el('li', {}, t(k))));
+      show(
+        el('h1', {}, t('title')),
+        el('p', {}, t('lead', { name })),
+        el('p', { class: 'computer' }, asked.ghii),
+        el('h2', {}, t('alwaysTitle')),
+        list('always'),
+        el('h2', {}, t('chooseTitle')),
+        choice('write', true), choice('notes', true), choice('messages', false),
+        el('h2', {}, t('neverTitle')),
+        list('never1', 'never2'),
+        el('h2', {}, t('seesTitle')),
+        el('p', {}, t('sees')),
+        el('p', { class: 'muted' }, t('onlyIf')),
+        el('p', { class: 'muted' }, t('until')),
+        signedInAs(session),
+        el('div', { class: 'buttons' }, yes, no),
+        error,
+      );
+    }
+
+    /** The computer's name as the person's own list has it, or null when it is not on their list. */
+    async function nameOf(session) {
+      const r = await fetch('/v1/home-computers', { headers: { Authorization: `Bearer ${session.jwt}` } });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error?.code || String(r.status));
+      return (d.data.computers || []).find((c) => c.node_id === asked.node)?.name ?? null;
+    }
+
+    async function start(session) {
+      let name;
+      try {
+        name = await nameOf(session);
+      } catch (err) {
+        console.warn('[aimeat] the home computers could not be read:', err);
+        show(el('h1', {}, t('stoppedTitle')), el('p', {}, t('failed')));
+        return;
+      }
+      if (name === null) notYours(session);
+      else ask(session, name);
+    }
+
+    if (!asked) show(el('h1', {}, t('stoppedTitle')), el('p', {}, t('badLink')));
+    else {
+      const session = await refreshedSession();
+      if (session) await start(session);
+      else location.replace(signInAddress(here()));
+    }
+  </script>
+</body>
+</html>

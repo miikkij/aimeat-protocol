@@ -28,10 +28,11 @@
  *   A HOME ATTESTATION. A visitor hands this node what their home node signed for it after they signed
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
- *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct · memberActReceipt ·
+ *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct · memberActReceipt · homeAccount ·
  *   publicationHolder · PublicationNotice · publicationNotice ·
  *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-24 — 'home-account': a home computer's question about the permission of one of its accounts.
  *   2026-12-23 — 'federation-peer' takes `graceRequired`: a stopped peer's step of work passes only inside
  *     its grace (security review portion 46).
  *   2026-12-23 — 'member-act-receipt': a home's question how its forwarded call ended (security review portion 46).
@@ -78,6 +79,8 @@ import { crossConnectRefusal } from '../services/federation/network/agreement-me
 import type { HubMember, HubNetwork } from '../services/federation/network/store.js';
 import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
 import { memberActRefusal, receiptQueryRefusal, type CheckedAct, type ReceiptQuery } from '../services/federation/member-act/act.js';
+import { accountAskRefusal, type CheckedAccountAsk } from '../services/home-link/account-access.js';
+import type { AccountAsk } from '../services/home-link/account-contract.js';
 import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
 import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
 import { agreementMessageRefusal, type AgreementMessage } from '../services/federation/network/agreement-hub.js';
@@ -288,6 +291,14 @@ export const memberActReceipt = ({ config, peers }: { config: AimeatConfig; peer
     const checked = await receiptQueryRefusal({ config, peers }, req.headers, req.body as { request_id: string });
     if (!checked.ok) return send(res, config, checked);
     return checked.query;
+};
+
+/** A home computer's signed question about the permission of one of its accounts (home-link/account-access.ts, the one verifier). Never cached. */
+export const homeAccount = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<CheckedAccountAsk>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await accountAskRefusal({ config, peers }, req.headers, req.body as AccountAsk);
+    if (!checked.ok) return send(res, config, checked);
+    return checked.asked;
 };
 
 /** An active peer's signed list of the organisms one of this node's people is a member of there. */

@@ -45,7 +45,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { registeredTools } from './sdk-seams.js';
 import { logger } from '../utils/logger.js';
-import { isMemberNodeTool } from '../tool-catalog/member-node.js';
+import { isForwardedTool } from '../tool-catalog/member-node.js';
 
 /**
  * A tool's short description on the chat surface, the parameters that get words of their own, and
@@ -236,7 +236,7 @@ export function shortenChatTools(mcp: McpServer, names: Iterable<string>): numbe
         if (!tool || !tool.enabled) continue;
         const text = CHAT_TOOL_TEXT[name];
         // `node` (another server's id) stays off the listing: an organism there is found without it.
-        const unlisted = [...(text?.unlisted ?? []), ...(isMemberNodeTool(name) ? ['node'] : [])];
+        const unlisted = [...(text?.unlisted ?? []), ...(isForwardedTool(name) ? ['node'] : [])];
         const schema = tool.inputSchema;
         const std = schema?.['~standard'];
         try {

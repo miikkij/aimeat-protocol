@@ -4990,11 +4990,11 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the second reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing. 2026-12-06: workspaceInstanceHasRows reads keys only (no value) to know a delete has something to remove before the team approval gate. 2026-12-13 (F-73eae25fb9): deleteWorkspaceInstance reads the instance's keys only (no value), every one of them, where a 5000-row value read missed rows."
     },
-    "src/services/home-link/join.ts": {
+    "src/services/home-link/link-store.ts": {
       "reads": {
         "getMemory": 1
       },
-      "why": "Reviewed 2026-12-24, the node's own read: the record of the AIMEAT this node joined as a home computer (its address, node id, public key and state), kept under the node's system owner. No person's content."
+      "why": "Reviewed 2026-12-24, the node's own read: the record of the AIMEAT this node joined as a home computer (its address, node id, public key and state) and the record of the account connected there (its name, rights and state), kept under the node's system owner. No person's content."
     },
     "src/services/write-guards.ts": {
       "reads": {

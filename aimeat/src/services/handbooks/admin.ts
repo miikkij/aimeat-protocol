@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-24 — Federation: tier home_account, the account here connected to the account at the joined AIMEAT.
  *   2026-12-24 -- Federation: tier home, this AIMEAT as a person's home computer.
  *   2026-12-23 -- Federation: a waiting peering request is decided with aimeat_admin_federation_request_decide (security review portion 47).
  *   2026-12-23 -- Federation: the member accounts of a removed peer's people, and close_member_accounts (security review portion 46).
@@ -278,7 +279,10 @@ server; only the operator's approval or code lets it back). When this AIMEAT is 
 they have an account on the other one, use tier \`home\`: the answer's \`approve_url\` is where they sign in
 and allow this computer within 15 minutes, nobody else approves it, and \`home_link\` in
 \`aimeat_admin_federation\` says when it is connected. Tell them first that the messages and the work go
-through the other AIMEAT, whose operator can see them. \`aimeat_admin_federation_peer_remove\` with \`emergency: true\` removes a peer
+through the other AIMEAT, whose operator can see them. Once it is joined, tier \`home_account\` (no \`url\`)
+connects their own account here to their account there: at its \`approve_url\` they choose what this computer
+may do, and then a forwarded tool called with \`node\` set to that AIMEAT reads and writes in their account
+there. \`end: true\` ends it. \`aimeat_admin_federation_peer_remove\` with \`emergency: true\` removes a peer
 at once and frees its node id, which is what to do when the Security page says a node id is held
 under another key and the operator confirms the held peer is not the real node. A removed peer keeps its
 place in the networks this node runs: the answer names them (\`networks_still_member\`), and

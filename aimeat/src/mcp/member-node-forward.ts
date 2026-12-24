@@ -22,12 +22,13 @@
  * @structure withMemberNodeForward(register, deps)
  * @usage const forwarded = withMemberNodeForward(gated, { principal: () => agentGaii, scopes: () => scopes, config });
  * @version-history
+ *   2026-12-24 — The notes and message tools of a connected home account; a tool with an output schema answers its own fields and `node`.
  *   v1.1.0 — 2026-12-16 — The answer names what the call paced on the other server (`paced`, federation phase A.2), and the
  *     money it was charged there (`money`, phase A.3).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import type { AimeatConfig } from '../config.js';
-import { isMemberNodeTool } from '../tool-catalog/member-node.js';
+import { isForwardedTool } from '../tool-catalog/member-node.js';
 import { forwardingDeps, forwardToolCall, nodeForCall } from '../services/federation/member-act/forward.js';
 import { discoverOnMemberNodes } from '../services/federation/member-act/discover.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
@@ -46,6 +47,11 @@ export interface MemberNodeForwardDeps {
 /** The forwarded answer as the tool's result: text, and structured content when the tool declares an output schema. */
 function forwardedResult(node: string, result: unknown, structured: boolean, paced?: number, money?: unknown[]): TextResult {
   // `paced`: the morsels of the person's balance the call paced there (phase A.2); `money`: what it was charged (A.3).
+  // A tool with an output schema answers its own fields, with the node beside them.
+  if (structured && result && typeof result === 'object' && !Array.isArray(result)) {
+    const own = { ...result, node };
+    return { content: [{ type: 'text', text: JSON.stringify(own) }], structuredContent: own };
+  }
   const payload = { node, result, ...(paced !== undefined ? { paced } : {}), ...(money?.length ? { money } : {}) };
   return {
     content: [{ type: 'text', text: JSON.stringify(payload) }],
@@ -73,7 +79,7 @@ export function withMemberNodeForward(register: AnyFn, deps: MemberNodeForwardDe
     const name = args[0] as string;
     const last = args.length - 1;
     const handler = args[last];
-    if (typeof handler !== 'function' || !isMemberNodeTool(name)) return register(...args);
+    if (typeof handler !== 'function' || !isForwardedTool(name)) return register(...args);
     const structured = !!(args[1] && typeof args[1] === 'object' && (args[1] as { outputSchema?: unknown }).outputSchema);
 
     const wrapped = async (...handlerArgs: unknown[]): Promise<unknown> => {

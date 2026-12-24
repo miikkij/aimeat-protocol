@@ -699,7 +699,7 @@
       "aimeat/src/services/config/apply.ts": "2cea14ba89fd460c",
       "aimeat/src/services/operator/access-audit.ts": "294e11cb81c2b251",
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
-      "docs/operations/federation.md": "1f3b2bc4c483df6a",
+      "docs/operations/federation.md": "762db41eca763ba0",
       "docs/coding-guidelines/environment-configs.md": "3eab6a5ef23ee375",
       "aimeat/security/process-local-baseline.json": "394508e83e91f6bb",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",

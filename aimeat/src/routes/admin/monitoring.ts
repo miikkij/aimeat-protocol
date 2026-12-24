@@ -13,6 +13,7 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2026-12-24 — POST /v1/admin/federation/join: tier home_account and end.
  *   2026-12-24 — POST /v1/admin/federation/join takes tier home and name.
  *   2026-12-23 — A join of another node and a trust advisory write the operator's usage line with the
  *     principal that asked (security review portion 45, F-8c3448485b).
@@ -174,10 +175,11 @@ export function adminMonitoringRouter(
     // POST /v1/admin/federation/join — ask another node to become this node's peer (operator only).
     // The same as the MCP tool aimeat_admin_federation_join (services/federation/join.ts; tier home: services/home-link/join.ts).
     router.post('/v1/admin/federation/join', requireAuth(), requireOperator(storage), async (req, res) => {
-        const { genesis_url, url, role, tier, name } = req.body ?? {};
-        const out = await joinAnyTier({ config, storage, peers: peers ?? new Map<string, PeerInfo>() }, { url: url ?? genesis_url, role, tier, name });
+        const { genesis_url, url, role, tier, name, end } = req.body ?? {};
+        const principal = resolveIdentity(req.auth!, config.nodeId);
+        const out = await joinAnyTier({ config, storage, peers: peers ?? new Map<string, PeerInfo>() }, { url: url ?? genesis_url, role, tier, name, end }, principal);
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
-        recordFederationJoin(resolveIdentity(req.auth!, config.nodeId), out.body);
+        recordFederationJoin(principal, out.body);
         res.json(success(config.nodeId, out.body));
     });
 

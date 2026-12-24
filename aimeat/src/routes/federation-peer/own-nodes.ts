@@ -14,6 +14,7 @@
  * @structure registerOwnNodeRoutes()
  * @usage registerOwnNodeRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   2026-12-24 — The list says whether home accounts may be connected here (home_account_access).
  *   2026-12-24 — GET /v1/federation/own-nodes lists the person's home computers too.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
@@ -54,7 +55,7 @@ export function registerOwnNodeRoutes(router: Router, config: AimeatConfig, stor
   router.get('/v1/federation/own-nodes', ...person, async (req, res) => {
     const own = await listOwnNodes(deps, req.auth!.owner);
     const home = await listHomeComputers(deps, callerOf(req, config.nodeId, storage));
-    answer(res, own.ok && home.ok ? { ...own, home_computers: home.data.computers } : own);
+    answer(res, own.ok && home.ok ? { ...own, home_computers: home.data.computers, home_account_access: home.data.account_access } : own);
   });
 
   router.post('/v1/federation/networks/:id/own-nodes', ...person, validateBody(CodeBody, config.nodeId), async (req, res) => {

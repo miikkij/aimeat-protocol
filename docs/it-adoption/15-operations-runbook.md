@@ -58,6 +58,7 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 | `AIMEAT_AI_SUPERVISORY_NAME`, `AIMEAT_AI_SUPERVISORY_URL` | empty (reported as unstated) | The AI Act market-surveillance authority | `aimeat/.env.example` |
 | `AIMEAT_FEDERATION_ROLE` | `standalone` | `standalone` unless the node joins a federation | [running federation](../operations/federation.md#the-settings-that-decide-it) |
 | `AIMEAT_HOME_COMPUTERS_ENABLED`, `AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT` | `true`, `0` (no limit) | `false` when people may not join an AIMEAT on a computer of their own to this node | [people's home computers](../operations/federation.md#peoples-home-computers) |
+| `AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS` | `true` | `false` when a home computer may not read or write in its person's account on this node | [people's home computers](../operations/federation.md#peoples-home-computers) |
 | `AIMEAT_UPDATE_CHECK` | on (asks the npm registry) | Off on a node without internet egress | `aimeat/src/config/update-check.ts` |
 | `AIMEAT_SEALED_CONFIG_KEYS` | empty | The paths the hosting party fixes, when host and operator differ | [environment examples, host-sealed settings](../coding-guidelines/environment-configs.md#host-sealed-settings) |
 | `AIMEAT_LOG_LEVEL` | `info` | `info` or `warn` | `aimeat/src/config/runtime.ts` |

@@ -25,7 +25,7 @@
  * @structure norm · contractPairs · codePairs · NOT_API · DECLARED_ELSEWHERE · main
  * @usage pnpm check:openapi-routes   (add --list to print every pair the code declares)
  * @version-history
- *   2026-12-24 — GET /v1/home-computers/approve is a page (the approval of a home computer).
+ *   2026-12-24 — GET /v1/home-computers/approve is a page (the approval of a home computer), and GET /v1/home-computers/account.
  *   2026-12-23 — GET /v1/backup-computers/approve is a page (the approval of a computer that backs up an account).
  *   2026-12-20 — GET /v1/libs/aimeat-datafile.js and aimeat-picture.js answered by the libs family route.
  *   2026-12-12 — GET /v1/feedback/{}/{}: an app's feedback page.
@@ -71,6 +71,7 @@ const NOT_API: Record<string, string> = {
     'GET /v1/agents/verify': PAGE,
     'GET /v1/backup-computers/approve': PAGE,
     'GET /v1/home-computers/approve': PAGE,
+    'GET /v1/home-computers/account': PAGE,
     'GET /v1/connect': PAGE,
     'GET /v1/connect/{}': PAGE,
     'GET /v1/echat': PAGE,

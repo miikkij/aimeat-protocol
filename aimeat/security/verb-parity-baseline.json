@@ -1,6 +1,20 @@
 {
   "note": "scripts/check-verb-parity.ts: per route path whose writing verbs name different guards, each verb's guards as the script reads them and why the difference is right. Seeded 2026-11-04 (codebase analysis 2026-11-03, B4); UNTRIAGED is the seeding's placeholder for a difference nobody has decided yet. requireRole('agent') admits an agent, the owner and the operator; requireRole('owner') admits the owner and the operator, not an agent (auth/middleware.ts). The list only shrinks.",
   "paths": {
+    "/v1/home-computers/:/account": {
+      "verbs": {
+        "DELETE": [
+          "requireAuth()",
+          "requireLocalSession()",
+          "requireScope('tunnel:connect')"
+        ],
+        "PATCH": [
+          "requireAuth()",
+          "requireRole('owner')"
+        ]
+      },
+      "why": "Designed: only the account holder in person gives a home account more or fewer rights in their account; ending the permission only takes rights away, so their agent with tunnel:connect may do it too, as it may remove the computer (2026-12-24)."
+    },
     "/v1/apps/:": {
       "verbs": {
         "DELETE": [

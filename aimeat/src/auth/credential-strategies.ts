@@ -31,6 +31,7 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-24 — 'home-account' (credential-strategies-node.ts): a home computer's question about the permission of one of its accounts.
  *   2026-12-23 — 'dsp-participant' takes the storage, where the used token ids are kept (security review
  *     portion 48, F-74f9dbe1da).
  *   2026-12-23 — 'member-act-receipt' (credential-strategies-node.ts): a home's question how its forwarded call ended
@@ -102,12 +103,13 @@ import { recipientOfStopToken } from '../services/compliance/report-mail.js';
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
-    memberAct, memberActReceipt, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
+    memberAct, memberActReceipt, homeAccount, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
     publicationHolder, publicationNotice, type PublicationNotice,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
 import type { CheckedAct, ReceiptQuery } from '../services/federation/member-act/act.js';
+import type { CheckedAccountAsk } from '../services/home-link/account-access.js';
 import type { HolderCtx } from '../services/federation/publications/holder-ops.js';
 import type { MoveMessage } from '../services/identity/move-wire.js';
 import type { AgreementMessage } from '../services/federation/network/agreement-hub.js';
@@ -154,6 +156,8 @@ export interface CredentialPrincipals {
     'member-act': CheckedAct;
     /** The home that asks how a call it forwarded here ended, and the call's request id. */
     'member-act-receipt': ReceiptQuery;
+    /** A home computer's question about the permission of one of its accounts. */
+    'home-account': CheckedAccountAsk;
     /** A peer's list of one of this node's people's organisms there. */
     'membership-notice': MembershipNotice;
     /** A peer's message of a home move. */
@@ -222,6 +226,7 @@ export interface StrategyOptions {
     'account-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'member-act': { config: AimeatConfig; storage: Storage; peers: FederationPeerOptions['peers'] | undefined };
     'member-act-receipt': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
+    'home-account': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'membership-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'person-move': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'network-agreement': { config: AimeatConfig; storage: Storage };
@@ -510,6 +515,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'account-notice': accountNotice,
     'member-act': memberAct,
     'member-act-receipt': memberActReceipt,
+    'home-account': homeAccount,
     'membership-notice': membershipNotice,
     'person-move': personMove,
     'network-agreement': networkAgreement,

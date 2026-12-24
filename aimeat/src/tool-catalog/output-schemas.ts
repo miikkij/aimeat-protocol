@@ -11,6 +11,7 @@
  *   import { memoryEntryOutput } from './output-schemas.js';
  *   mcp.registerTool('aimeat_memory_read', { description, inputSchema, outputSchema: memoryEntryOutput, annotations }, handler)
  * @version-history
+ *   2026-12-24 — `node` on the memory read and list: the AIMEAT they came from, when the call named another one.
  *   v1.6.0 -- 2026-12-15 -- memoryListOutput declares omitted (records an owner_scope listing left out).
  *   v1.5.0 -- 2026-12-13 -- memoryEntryOutput declares pending_publish_request.
  *   v1.4.0 -- 2026-11-21 -- contentRiskOutput, and memoryEntryOutput declares content_risk and
@@ -75,6 +76,8 @@ export const memoryEntryOutput = {
     content_risk: contentRiskOutput,
     /** The reader's own change of this public record waits for the owner in this request (publish-requests/public-update.ts). */
     pending_publish_request: z.string().optional(),
+    /** The AIMEAT the record was read on, when the call named another one (member-node.ts HOME_ACCOUNT_TOOLS). */
+    node: z.string().optional(),
 };
 
 /** aimeat_memory_list — { items, count } plus the Phase 2 truncation markers and the
@@ -93,6 +96,8 @@ export const memoryListOutput = {
     omitted: z.number().optional(),
     /** With `cursor`: the cursor of the next page, or null when the listing ended. */
     next_cursor: z.string().nullable().optional(),
+    /** The AIMEAT the list is from, when the call named another one. */
+    node: z.string().optional(),
 };
 
 /** Generic { items, count } list output (work inbox, etc.). */

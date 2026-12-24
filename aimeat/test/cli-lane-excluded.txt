@@ -81,3 +81,4 @@ e2e-workflows-mcp-tools  MCP-only or answer shape; first difference: over MCP: v
 e2e-workflows-team  MCP-only or answer shape; first difference: a member's agent reads the workspace workflow, lists its owner's consents, and is refused a publish: the workflow the agent reads: {}
 e2e-workspace-grant-invite  MCP-only or answer shape; first difference: 8. The MCP grant tool gives the same answer and sends the invitation: answer: {"grantee":"wgidmxo6ztdk","role":"viewer","granted":1,"total":
 e2e-workspace-read-bounded  MCP-only or answer shape; first difference: The usage report names the tool with the size of its largest answer, and none over the budget: no row for aimeat_workspace_read: ["POST /v1/
+e2e-home-account  starts two nodes of its own and calls their MCP surfaces, not the lane's node; its CLI step runs the handler itself

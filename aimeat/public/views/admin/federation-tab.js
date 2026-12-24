@@ -23,6 +23,7 @@
  *   - FederationTab (default) — one read, six sections, and the actions
  * @usage Mounted by the admin dashboard tab router.
  * @version-history
+ *   2026-12-24 — The operator's own account is connected from the home computer's box.
  *   v3.5.0 — 2026-12-24 — This AIMEAT as a person's home computer: its box under the standing
  *     (federation-tab.home-link.js), and ?join=home opens the join form at that tier.
  *   2026-12-23 — Approving a request that would replace a held peer asks for that by name (security review portion 47).
@@ -275,6 +276,17 @@ export default function FederationTab({ data, reload }) {
     else go();
   }, [confirm, run, homeLink, showErr, showOk]);
 
+  const onConnectAccount = useCallback(() => run(() => api.connectHomeAccount()), [run]);
+  const onEndAccount = useCallback(() => {
+    const a = homeLink?.account_link;
+    const go = () => run(async () => {
+      const r = await api.endHomeAccount();
+      if (r.data?.note) showErr(r.data.note); else showOk(S('homeLink.account.done'));
+    });
+    if (a?.state === 'linked') confirm(S('homeLink.account.confirmEnd', { ghii: a.ghii, url: homeLink.url }), go, { danger: true });
+    else go();
+  }, [confirm, run, homeLink, showErr, showOk]);
+
   const onRebuildBook = useCallback(() =>
     run(() => api.rebuildFederationBook(), S('done.bookRebuilt')), [run]);
   const onMirrorBook = useCallback(() =>
@@ -293,7 +305,7 @@ export default function FederationTab({ data, reload }) {
   const history = requests.filter(r => r.status !== 'pending');
   // First on the page for a person who came through AIMEAT Desktop's link, who came for this alone.
   const homePart = html`
-    <${HomeLinkBox} link=${homeLink} busy=${busy} onLeave=${onLeaveHome} />
+    <${HomeLinkBox} link=${homeLink} busy=${busy} onLeave=${onLeaveHome} onConnect=${onConnectAccount} onEnd=${onEndAccount} />
     ${homeForm && html`
       <${JoinForm} home busy=${busy} result=${joinResult} onJoin=${onJoin}
         onClose=${() => { setJoining(false); setJoinResult(null); }} />`}`;

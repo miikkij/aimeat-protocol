@@ -18,6 +18,7 @@
  * @structure approveHomeComputer · listHomeComputers · removeHomeComputer · endHomeComputer · forgetHomeComputersOf · settleHomePeers
  * @usage const out = await approveHomeComputer(deps, callerOf(req, …), body.request);
  * @version-history
+ *   2026-12-24 — A computer in the list carries the permission of its home account (`account`).
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import { randomBytes } from 'node:crypto';
@@ -37,7 +38,7 @@ import { listPeerOrigins, readPendingPeer, recordPeerOrigin } from '../peer/orig
 import { computerNameOk, decodeJoinRequest, JOIN_WINDOW_MS, joinRequestText, type JoinRequest } from './contract.js';
 import type { HubDeps } from './hub.js';
 import { nameKnownElsewhere } from './known-names.js';
-import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers, type HomeComputer } from './store.js';
+import { accessView, HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers, type HomeComputer } from './store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 type Outcome = { ok: true; status?: number; data: Record<string, unknown> } | Refusal;
@@ -157,6 +158,8 @@ function view(deps: HubDeps, c: HomeComputer): Record<string, unknown> {
     id: c.id, name: c.name, node_id: c.node_id, approved_at: c.approved_at, connected,
     // A computer that has not connected yet has the moment it was allowed there, which says nothing.
     ...(peer && Date.parse(peer.lastSeen) > Date.parse(c.approved_at) ? { last_seen_at: peer.lastSeen } : {}),
+    // Which home account may act in this account, and what it may do; null when none may.
+    account: accessView(c),
   };
 }
 
@@ -167,7 +170,7 @@ export async function listHomeComputers(deps: HubDeps, c: CallerContext): Promis
   const all = (await homeComputers(deps.storage).list(c.ownerGhii)).map(r => r.value);
   return { ok: true, data: {
     computers: all.sort((a, b) => b.approved_at.localeCompare(a.approved_at)).map(v => view(deps, v)),
-    enabled: deps.config.homeComputersEnabled, max: deps.config.homeComputersMaxPerAccount,
+    enabled: deps.config.homeComputersEnabled, account_access: deps.config.homeComputersAccountAccess, max: deps.config.homeComputersMaxPerAccount,
   } };
 }
 

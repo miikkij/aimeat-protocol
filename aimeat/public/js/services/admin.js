@@ -226,6 +226,9 @@ export const joinGenesisNetwork = (genesisUrl, role) => apiPost('/v1/admin/feder
 export const joinServer = (url, tier) => apiPost('/v1/admin/federation/join', { url, tier });
 // Leave the AIMEAT this one joined as a home computer, or stop asking (services/home-link/join.ts).
 export const leaveHomeLink = () => apiDelete('/v1/home-link');
+// Connect the operator's own account here to their account at the joined AIMEAT, or end that (services/home-link/home-account.ts).
+export const connectHomeAccount = () => apiPost('/v1/home-link/account', {});
+export const endHomeAccount = () => apiDelete('/v1/home-link/account');
 
 // ── Hooks ──
 // One read for the whole page: the eleven moments, which of them decide rather than notify, what is

@@ -20,6 +20,7 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-24 — GET /v1/home-computers/account (a page) and POST /v1/federation/home-account (signed by a joined home computer) join the open list.
  *   2026-12-24 — The page that allows a home computer to join is on the open list.
  *   2026-12-23 — POST /v1/federation/act/receipt joins the open list: it takes only a question the home node
  *     signed (credential 'member-act-receipt'); e2e-federation-member-act holds the refusal of a forged one.
@@ -155,7 +156,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/portfolio/{}', 'GET /v1/use-with-ai/{}/{}', 'GET /v1/dataset/{}/{}', 'GET /v1/connect', 'GET /v1/connect/{}', 'GET /v1/connect/install', 'GET /v1/connect/mcp.json',
     'GET /v1/privacy', 'GET /v1/privacy/{}', 'GET /v1/terms', 'GET /v1/terms/{}', 'GET /v1/admin/ui', 'GET /v1/admin/setup', 'GET /v1/agents/verify', 'GET /v1/oauth/consent',
     // The pages that approve a backup computer and a home computer: the approval itself needs a session.
-    'GET /v1/backup-computers/approve', 'GET /v1/home-computers/approve',
+    'GET /v1/backup-computers/approve', 'GET /v1/home-computers/approve', 'GET /v1/home-computers/account',
     'GET /v1/site/header-nav', 'GET /v1/portal/cookie-consent.js', 'GET /v1/portal/platforms', 'GET /v1/portal/prompt/{}', 'GET /v1/portal/prompts', 'GET /v1/portal/prompts/{}',
     'GET /favicon.ico', 'GET /favicon.svg', 'GET /sw.js', 'GET /app-frame.js', 'GET /app-frame-core.js', 'GET /robots.txt', 'GET /{}.txt', 'GET /docs/specs/{}',
     // Sign-in, registration, recovery, invitations, setup.
@@ -202,7 +203,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // routes/identity/person-move.ts), open in the gate as every federation POST is.
     'POST /v1/federation/person/move-request', 'POST /v1/federation/person/move-confirmed', 'POST /v1/federation/person/move-records',
     'POST /v1/federation/person/move-files', 'POST /v1/federation/person/move-done', 'POST /v1/federation/person/moved',
-    'POST /v1/federation/account-notice', 'POST /v1/federation/act', 'POST /v1/federation/act/receipt', 'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
+    'POST /v1/federation/account-notice', 'POST /v1/federation/act', 'POST /v1/federation/act/receipt', 'POST /v1/federation/home-account', 'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
     'POST /v1/federation/cross-node/work', 'POST /v1/federation/forward', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
     'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/membership-notice', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',
     'POST /v1/federation/message/receipt', 'POST /v1/federation/message/reaction','POST /v1/federation/network-policy/pull', 'POST /v1/federation/package-claims/{}', 'POST /v1/federation/packages/pull',

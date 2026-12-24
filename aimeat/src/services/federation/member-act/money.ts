@@ -31,6 +31,7 @@
  *   reserveMoneyRoom() · settleMoneyRoom()
  * @usage const out = await withMemberMoney(account, home, requestId, room, () => run());
  * @version-history
+ *   2026-12-24 — `noMoney`: a home computer's call in the person's account charges no money.
  *   v1.4.0 — 2026-12-23 — settleMoneyRoom takes the day the room was reserved on (security review portion 46, F-e8f42fc428).
  *   v1.3.0 — 2026-12-22 — isForwardedCall: the agent's daily purchase limit on a contract call does not ask a
  *     forwarded call, whose limit is the room its home sends (security review portion 36, F-987ece5bd2).
@@ -51,6 +52,8 @@ export type MoneyRoom = Record<string, number>;
 
 interface Collector {
   home: string; requestId: string; room: MoneyRoom | null; charges: MoneyCharge[];
+  /** A home computer's call: it charges no money at all. */
+  noMoney: boolean;
   /** The offerings the call used, for the provider's view of where its users came from (use-from.ts, phase A.4). */
   uses: Array<{ provider: string; coordinate: string }>;
 }
@@ -65,9 +68,9 @@ const open = new Map<string, Collector>();
 
 /** Run `call` with a collector open for `accountGhii`; answers its result and the charges it booked. */
 export async function withMemberMoney<T>(
-  a: { relayGaii: string; home: string; requestId: string; room: MoneyRoom | null }, call: () => Promise<T>,
+  a: { relayGaii: string; home: string; requestId: string; room: MoneyRoom | null; noMoney?: boolean }, call: () => Promise<T>,
 ): Promise<{ result: T; charges: MoneyCharge[]; uses: Collector['uses'] }> {
-  const c: Collector = { home: a.home, requestId: a.requestId, room: a.room, charges: [], uses: [] };
+  const c: Collector = { home: a.home, requestId: a.requestId, room: a.room, charges: [], uses: [], noMoney: a.noMoney === true };
   open.set(a.relayGaii, c);
   try {
     return { result: await call(), charges: c.charges, uses: c.uses };
@@ -84,6 +87,7 @@ export function isForwardedCall(caller: string): boolean {
 /** Why a charge of `amount` `currency` to `caller` is past its person's room at home, or null. */
 export function memberMoneyRefusal(caller: string, amount: number, currency: string): string | null {
   const c = open.get(caller);
+  if (c?.noMoney && amount > 0) return 'home_computer_no_money';
   if (!c || !c.room || c.room[currency] === undefined) return null;
   const used = c.charges.filter(x => x.currency === currency).reduce((n, x) => n + x.amount, 0);
   return used + amount > c.room[currency]! ? 'home_money_limit' : null;

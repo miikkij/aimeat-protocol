@@ -19,7 +19,7 @@ export interface HomeLinks {
   closeForNode(peerId: string, why: keyof typeof CLOSE): void;
   /** Close the connections of the home computers of account `owner`. */
   closeForOwner(owner: string): void;
-  /** Account `ownerGhii` is erased: its home computers go, with their peers. */
+  /** Account `ownerGhii` is erased: its home computers go, with their peers, and its connection to an account elsewhere. */
   forgetAccount(ownerGhii: string): Promise<void>;
   /** `peerId` is removed here: when it is the AIMEAT this computer joined, leave it. True when it was. */
   leaveJoined(peerId: string): Promise<boolean>;

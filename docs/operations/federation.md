@@ -83,6 +83,15 @@ computer, signed in, on the page the computer gives them (`/v1/home-computers/ap
   (`AIMEAT_HOME_COMPUTERS_ENABLED`, on by default) and `home_computers.max_per_account`
   (`AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT`, 0 for no limit). Turned off, no computer joins and the open
   connections close within a minute; the computers stay on their lists and connect again when it is turned on.
+- **The person's account.** A person can let their own account on the home computer act in their account here,
+  on a page they open signed in (`/v1/home-computers/account`). It reads their shared places, workspaces and
+  apps; writing in them and reading their notes are on from the start, their messages are off, and the person
+  changes each in the Data Wallet. It never pays, makes agreements, manages agents, changes the account or
+  deletes, and content whose classification keeps it in its organism does not go to the computer. Each call runs
+  as an agent of the account, with the computer's name in its description. The permission ends from either side,
+  with the computer and after 90 days without use. `home_computers.account_access`
+  (`AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS`, on by default) turns it off for everyone at once: the permissions
+  stay and work again when it is turned on.
 - **The proxy.** The path needs `Upgrade` and `Connection` passed and a long read timeout. The node pings
   each connection every 30 seconds.
 - **What the operator sees.** Each computer is a peer in the list, at tier `home`, `offline` while the

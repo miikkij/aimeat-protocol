@@ -26,6 +26,7 @@
  * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-24 — A connected home account's calls to the AIMEAT the computer joined run in its person's account there (home-link/home-account.ts).
  *   2026-12-23 — A receipt needs the server's ML-DSA-65 signature too once it has sent one (receipt-pq.ts; security
  *     review portion 46).
  *   2026-12-23 — A receipt may charge only what the call allowed; a call with no answer keeps its hold and room until
@@ -45,7 +46,7 @@ import type { PeerInfo } from '../../federation.js';
 import { signNodeRequest } from '../../signed-node-request.js';
 import { PerNode } from '../../../auth/node-auth.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
-import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
+import { HOME_ACCOUNT_TOOLS, isForwardedTool } from '../../../tool-catalog/member-node.js';
 import { scopeAllowsTool } from '../../../tool-catalog/scopes.js';
 import { recordUsageCall } from '../../usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../../caller-facts.js';
@@ -53,6 +54,8 @@ import { logger } from '../../../utils/logger.js';
 import { ACT_INPUT_MAX_BYTES, ACT_WAIT_HEADER, DEFAULT_FORWARD_MS, actSignedFields, receiptSchema, receiptValid, type ActBody } from './wire.js';
 import { receiptPqValid } from './receipt-pq.js';
 import { actConsentRefusal, hasActConsent, withoutPress } from './consent.js';
+import { accountEndedThere, linkedAccount, notConnectedRefusal } from '../../home-link/home-account.js';
+import { hiddenOwnerRecordRefusal, READ_AS_OWNER_REQUIRED } from '../../owner/scope-read.js';
 import { homeLogOf } from '../../identity/person-store.js';
 import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
 import { holdForForward, PACED_TOOLS } from './pacing.js';
@@ -116,7 +119,7 @@ export async function forwardToolCall(
   const { node, tool } = call;
   const { node: _drop, ...input } = call.input;
   void _drop;
-  if (!isMemberNodeTool(tool)) {
+  if (!isForwardedTool(tool)) {
     return refusal(node, 400, 'NOT_FORWARDED', `${tool} works on this server only; it is not sent to another one.`);
   }
   if (node === config.nodeId) return refusal(node, 400, 'SAME_NODE', `${node} is this server; call ${tool} without node.`);
@@ -127,7 +130,15 @@ export async function forwardToolCall(
   if (!peer || peer.status !== 'active') {
     return refusal(node, 404, 'NOT_A_PEER', `${config.nodeId} has no active link to ${node}, so it cannot send the call there.`);
   }
-  if (!await hasActConsent(storage, caller.ownerGhii, node)) {
+  // The AIMEAT this computer joined: the account connected there acts in its person's own account, whose
+  // balance paces the call there, and which charges no money for it (services/home-link/).
+  const own = await linkedAccount(deps, caller.ownerGhii, node);
+  if (!own) {
+    const r = await notConnectedRefusal(deps, caller.ownerGhii, node);
+    if (r) return refusal(node, r.status, r.code, r.message);
+    if (HOME_ACCOUNT_TOOLS.has(tool)) return refusal(node, 400, 'NOT_FORWARDED', `${tool} works on this server only; it is not sent to ${node}.`);
+  }
+  if (!own && !await hasActConsent(storage, caller.ownerGhii, node)) {
     const r = actConsentRefusal(config, node);
     return refusal(node, r.status, r.code, r.message, r.details);
   }
@@ -147,14 +158,14 @@ export async function forwardToolCall(
   // A call that can pace takes a hold of the person's balance with it (phase A.2). The receipt settles
   // it: what it says the call used stays out, the rest comes back.
   const day = utcDayOf();
-  const hold = await holdForForward({ storage }, {
+  const hold = own ? 0 : await holdForForward({ storage }, {
     ownerGhii: caller.ownerGhii, tool, requestId: body.request_id, node,
     workSpent: () => workSpentToday(storage, caller.ownerGhii),
   });
   if (hold > 0) body.pacing_hold = hold;
   // The money the person's limit leaves today travels with a call that can charge money (phase A.3).
   // Reserved at once, so a second call at the same moment finds it taken; settled on the receipt.
-  const moneyRoom = PACED_TOOLS.has(tool) ? await reserveMoneyRoom(storage, caller.ownerGhii) : null;
+  const moneyRoom = !own && PACED_TOOLS.has(tool) ? await reserveMoneyRoom(storage, caller.ownerGhii) : null;
   if (moneyRoom) body.money_room = moneyRoom;
   const text = JSON.stringify(body);
   const started = Date.now();
@@ -210,6 +221,7 @@ export async function forwardToolCall(
     record(answer.status === 403 || answer.status === 401 ? 'refused' : 'error', code);
     // The node said the person has no member account there: it leaves the person's map.
     if (code === 'NO_MEMBER_ACCOUNT') await forgetMemberNode(storage, caller.ownerGhii, node).catch(err => logger.warn('The membership map could not be updated', { node, error: (err as Error).message }));
+    if (own && code === 'HOME_ACCOUNT_NOT_CONNECTED') await accountEndedThere(deps, caller.ownerGhii, node).catch(err => logger.warn('home-link: the end of the connected account could not be written', { node, error: (err as Error).message }));
     return refusal(node, answer.status >= 400 ? answer.status : 502, code, envelope.error?.message ?? `${node} did not run the call.`);
   }
   const data = envelope.data;
@@ -234,6 +246,10 @@ export async function forwardToolCall(
   if (!ok) {
     const e = (data.error ?? {}) as { code?: string; message?: string; details?: unknown };
     record(status === 403 || status === 401 ? 'refused' : 'error', e.code ?? 'FORWARD_REFUSED', receipt.data.signature, paced);
+    // The permission that is missing is this agent's own, here: the person allows it on this server.
+    const ask = own && e.code === READ_AS_OWNER_REQUIRED
+      ? hiddenOwnerRecordRefusal({ key: String(input.key ?? ''), visibility: 'private' }, caller.principal, config.baseUrl) : null;
+    if (ask) return refusal(node, status, ask.error, `${ask.message} ${ask.how_to_fix}`, { ...(ask.allow_url ? { allow_url: ask.allow_url } : {}), one_press: ask.one_press });
     return refusal(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, withoutPress(e.details));
   }
   record('ok', '', receipt.data.signature, paced);
