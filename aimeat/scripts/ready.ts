@@ -94,6 +94,7 @@
  *   changed since it was green on this machine, in this run or in a session's own
  *   (scripts/lib/unit-green.ts; Jouni, 2026-12-23). --fresh and --full skip none, and CI runs them all.
  * @version-history
+ *   v3.8.1 — 2026-12-24 — A batch keeps the machine while its process lives, also past eight hours.
  *   v3.8.0 — 2026-12-24 — At most 50 unit files beside the change's own, the closest ones; CI runs the rest.
  *   v3.7.0 — 2026-12-23 — Unit files green on the same code are skipped, and a refused run is continued
  *     after an amended commit too, not only after an added one.
@@ -140,7 +141,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { releaseMachineLock, tryMachineLock, WHOLE_RUN_LOCK, WHOLE_RUN_WAIT_MS } from './lib/machine-lock.js';
+import { releaseMachineLock, tryWholeRunLock } from './lib/machine-lock.js';
 import { MAX_BATCH, runBatch } from './lib/ready-batch.js';
 import { postgresLaneNote, postgresLanes, postgresMaxConnections, sweepLanes } from './lib/ready-lanes.js';
 import { rebaseKeepingDerived, scriptRunners } from './lib/ready-derived.js';
@@ -284,7 +285,7 @@ async function main(): Promise<void> {
             console.error('[ready] a newer pnpm ready of this session took its place in the queue; this one stops. That run gives the verdict.');
             process.exit(1);
         }
-        const { held, holder } = tryMachineLock(WHOLE_RUN_LOCK, owner, { staleMs: WHOLE_RUN_WAIT_MS });
+        const { held, holder } = tryWholeRunLock(owner);
         if (held) {
             try {
                 // Answered while the lock was changing hands: the batch before this one took it.
