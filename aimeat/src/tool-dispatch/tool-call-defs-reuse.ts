@@ -24,7 +24,7 @@ export const reuseCliTools: ConnectCliToolDefinition[] = [
             for (const f of spec.required) requiredString(input, f);
             const body: JsonObject = Object.fromEntries([...spec.required, ...spec.optional].filter(f => input[f] !== undefined).map(f => [f, input[f]]));
             const query = (): string => {
-                const q = new URLSearchParams(Object.entries(body).map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : String(v)]));
+                const q = new URLSearchParams(Object.fromEntries(Object.entries(body).map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : String(v)])));
                 return q.size ? `?${q.toString()}` : '';
             };
             switch (action) {
