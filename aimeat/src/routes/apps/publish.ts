@@ -83,6 +83,7 @@ import { resolveIdentity, localAccountName } from '../../utils/gaii.js';
 import { publishFilename } from '../../services/app/app-ref.js';
 import { publishApp } from '../../services/app/publish.js';
 import { servedMarksResponse } from '../../services/app/serve-marks-strip.js';
+import { modelResponse } from '../../services/app/data-model-report.js';
 import { isSharedApp } from '../../services/app/dev-grant.js';
 import { roadmapGate } from '../../services/app/roadmap.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
@@ -392,6 +393,7 @@ export function registerPublishRoutes(
             ...(out.artifactWarnings.length ? { app_hints: out.artifactWarnings } : {}),
             // A served copy was stored as its source: which of the node's marks came out, and why.
             ...servedMarksResponse(out),
+            ...modelResponse(out),
             ...(out.nextSteps ? { next_steps: out.nextSteps } : {}),
         }, [
             { description: 'View all versions', method: 'GET', url: `${out.downloadUrl}/versions` },

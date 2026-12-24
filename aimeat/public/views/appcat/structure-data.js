@@ -13,6 +13,7 @@
  *   momentIds(value) · momentName(id) · aiPrompt(structure, picks, wish) · appRefFromAddress()
  * @usage const s = await readStructure('alice', 'talkoot.html');
  * @version-history
+ *   v1.4.0 — 2026-12-24 — The data step reads the app's data model before the first publish.
  *   v1.3.0 — 2026-11-27 — The frames from the catalogue, the moments' names, and a frame and a moments
  *     choice in the prompt (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.2.0 — 2026-10-30 — The layouts the AI drew (proposalsOf, optionName), and a person's change to a choice.
@@ -117,6 +118,7 @@ export function stepLine(step) {
       return step.state === 'fine' ? (d.text || x('structure.line.purposeSpec')) : x('structure.line.purposeMissing');
     case 'data':
       if (d.source === 'map') return x('structure.line.dataMap', { rows: d.rows, personal: d.personal });
+      if (d.source === 'model') return x('structure.line.dataModel', { kinds: d.kinds });
       if (d.source === 'plan') return d.summary;
       return x('structure.line.dataMissing');
     case 'layout':

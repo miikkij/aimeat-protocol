@@ -6447,6 +6447,44 @@ components:
         bytes: { type: integer, description: How many bytes of the upload this mark accounted for. }
       required: [mark, marker, bytes]
 
+    AppDataModelReport:
+      type: object
+      description: >-
+        What a write of an app's HTML says about the data model the page declares in its
+        `<script type="application/json" id="aimeat-model">` block. Absent when the page declares none.
+        A draft write compares with the draft it replaces, else with the published app. A publish of a
+        model that cannot be read is refused with 422 `APP_MODEL_INVALID`.
+      properties:
+        kinds:
+          type: object
+          description: Kind of record to how many fields it has and how many component calls use it.
+          additionalProperties:
+            type: object
+            properties:
+              fields: { type: integer }
+              components: { type: integer }
+        changes:
+          type: array
+          description: What this write changed in the model, field by field, and what each change reaches.
+          items:
+            type: object
+            properties:
+              what: { type: string, description: 'The kind, or kind.field.', example: loan.due }
+              change: { type: string, enum: [added, removed, renamed, type, required, options, label, store] }
+              from: { type: string }
+              to: { type: string }
+              reaches:
+                type: object
+                properties:
+                  components: { type: array, items: { type: string }, description: 'Component calls that show or ask the field.', example: ['records, line 812: title, when'] }
+                  code:
+                    type: array
+                    description: Lines of the app's own code that read a field of this name, at most 12.
+                    items: { type: object, properties: { line: { type: integer }, code: { type: string } } }
+                  more_code_lines: { type: integer }
+        problems: { type: array, items: { type: string }, description: What no longer fits together, one sentence each. }
+        note: { type: string }
+
     AppSummary:
       type: object
       description: Catalogue/publish view of an app (latest version), as returned by the apps endpoints.
@@ -38221,7 +38259,7 @@ paths:
             decided against these bytes (400 PROVENANCE_HASH_MISMATCH when an attached record names
             other bytes; a declaration refused for scope is refused at the mint already).
             An app upload answers with the publish fields, including `listing` (listed, community or
-            unlisted), and `served_marks_removed` and
+            unlisted), `data_model` (AppDataModelReport) when the page declares one, and `served_marks_removed` and
             `served_marks_note` when the body was a served copy. A cortex ZIP under the name of a
             cortex the uploader installed replaces it the way PUT /v1/cortex/{name} does: an active
             one is taken down and activated again from the new manifest, and `status` says it is
@@ -51831,6 +51869,7 @@ paths:
                                   Non-blocking artifact findings, each naming the curated pitfall
                                   that explains it (GET /v1/appdev/pitfalls/{pitfall}).
                                 items: { $ref: '#/components/schemas/AppArtifactFinding' }
+                              data_model: { $ref: '#/components/schemas/AppDataModelReport' }
                               served_marks_removed:
                                 type: array
                                 description: The node's serve marks this upload contained and the publish removed before storing. Absent when there were none.
@@ -51867,6 +51906,8 @@ paths:
             `<meta name="aimeat-scopes">` scope no app grant can hold (finding id
             `app-meta-declarations`, severity `critical`), because one such word refuses the whole
             sign-in. `error.details.findings` lists them. A staged draft is left in place.
+            APP_MODEL_INVALID — the page declares a data model (the `aimeat-model` block) that cannot be
+            read; the message names the part and what it should be, and nothing was written.
           content:
             application/json:
               schema:
@@ -51877,7 +51918,7 @@ paths:
                       error:
                         type: object
                         properties:
-                          code: { type: string, enum: [APP_ARTIFACT_BROKEN] }
+                          code: { type: string, enum: [APP_ARTIFACT_BROKEN, APP_MODEL_INVALID] }
                           message: { type: string }
                           details:
                             type: object
@@ -58557,8 +58598,11 @@ paths:
         optional, not_needed, missing or later, `detail` gives the facts, and `said` says the same
         in one sentence for an AI. Before a publish the steps read the app's plan and its draft; after
         it, the design spec, the data map, the listing, the development rights, the legal pages and
-        the EU AI Act questions. Returns `{ app, name, published, has_draft, plan, steps, fine, total,
-        next, page_url, values }`: `plan` holds the choices made on the structure page (layout, nav, look,
+        the EU AI Act questions. Returns `{ app, name, published, has_draft, plan, model, steps, fine, total,
+        next, page_url, values }`: `model` is the data model the draft, or else the published app,
+        declares (`kinds`, each with `name`, `label`, `store`, `why` and `fields`, each field with its
+        `type` and `shown_in`, the component calls that show it; `problems`), null when it declares none;
+        `plan` holds the choices made on the structure page (layout, nav, look,
         genre, visibility, frame, moments), each with who chose it and whether it is built, and the layouts the AI
         drew in `proposals`; `page_url` is the page that shows all of it; `values` lists the ids each
         choice takes. 404 when there is no app, draft or plan by that name. For the owner, the
@@ -59093,6 +59137,7 @@ paths:
                           live_version_number: { type: integer }
                           version: { type: string, description: "The display version publish-draft will publish with, the one stated in this request or else the live app's." }
                           note: { type: string }
+                          data_model: { $ref: '#/components/schemas/AppDataModelReport' }
                           served_marks_removed:
                             type: array
                             description: The node's serve marks this upload contained and the save removed before writing the draft slot. Absent when there were none.
@@ -59251,6 +59296,7 @@ paths:
                           updated_at: { type: string, format: date-time }
                           has_live_version: { type: boolean }
                           live_version_number: { type: integer }
+                          data_model: { $ref: '#/components/schemas/AppDataModelReport' }
                           served_marks_removed:
                             type: array
                             description: >-
@@ -59317,6 +59363,7 @@ paths:
                           replacements: { type: integer }
                           size: { type: integer }
                           updated_at: { type: string, format: date-time }
+                          data_model: { $ref: '#/components/schemas/AppDataModelReport' }
                           served_marks_removed:
                             type: array
                             description: The node's serve marks the draft contained after the replacement, removed before the slot was stored. Absent when there were none.
@@ -59445,6 +59492,7 @@ paths:
                           seeded_version: { type: integer }
                           size: { type: integer }
                           updated_at: { type: string, format: date-time }
+                          data_model: { $ref: '#/components/schemas/AppDataModelReport' }
                           served_marks_removed:
                             type: array
                             description: The node's serve marks the published version contained in its stored bytes, removed before the slot was written. Absent when there were none.
@@ -59624,6 +59672,7 @@ paths:
                             type: array
                             description: Non-blocking data-map findings. Never a reason to reject a publish.
                             items: { type: string }
+                          data_model: { $ref: '#/components/schemas/AppDataModelReport' }
                           served_marks_removed:
                             type: array
                             description: The node's serve marks this upload contained and the publish removed before storing. Absent when there were none.

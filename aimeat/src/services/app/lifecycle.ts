@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-24 — A saved draft answers what it changed in the app's data model and what the change
+ *     reaches (data-model-report.ts).
  *   2026-12-23 — A private app's fork takes its statement from services/ai/provenance-copy.ts, which also
  *     keeps the provider, the medium and the rules (security review portion 38, coherence C3).
  *   2026-12-23 — forkApp names the new app "<name> (copy)" in its owner's language; it said "(fork)"
@@ -134,6 +136,7 @@ import { isAnnounceable, recordAppActivity } from './announce.js';
 import { appQuotaRefusal } from '../install/quotas.js';
 import { lintAppAiDisclosure } from './ai-posture.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
+import { modelReport, type ModelReport } from './data-model-report.js';
 import { displayPrefsFor } from '../display-prefs.js';
 import { publishApp, type PublishAppRefusal, type PublishAppResult } from './publish.js';
 import { decideBundledCrews } from './bundled-crews.js';
@@ -248,6 +251,8 @@ export interface StagedAppDraft {
   liveVersionNumber: number;
   /** The node's serve marks a served copy carried, removed before the slot was written. */
   servedMarksRemoved: ServedMarkRemoval[];
+  /** What this write did to the app's data model (data-model-report.ts); null when it declares none. */
+  dataModel: ModelReport | null;
 }
 
 /**
@@ -314,9 +319,8 @@ export async function stageAppDraft(
     if (draftCrews.length > 0) manifest.cortex = { agents: draftCrews };
   } else if (base?.cortex?.agents?.length) manifest.cortex = base.cortex;
   // What the draft is changing stays with the slot until somebody states a new one or clears it.
-  const notice = requested.draftNotice !== undefined
-    ? requested.draftNotice
-    : (await storage.getAppDraft(ownerGhii, filename))?.manifest.draftNotice;
+  const priorDraft = await storage.getAppDraft(ownerGhii, filename);
+  const notice = requested.draftNotice !== undefined ? requested.draftNotice : priorDraft?.manifest.draftNotice;
   if (notice) manifest.draftNotice = notice;
 
   const mimeType = requested.mimeType ?? live?.mimeType ?? 'text/html';
@@ -344,6 +348,7 @@ export async function stageAppDraft(
     hasLiveVersion: !!live,
     liveVersionNumber: live?.versionNumber ?? 0,
     servedMarksRemoved,
+    dataModel: /html/i.test(mimeType) ? modelReport((priorDraft ?? live)?.data.toString('utf8') ?? null, data.toString('utf8')) : null,
   };
 }
 

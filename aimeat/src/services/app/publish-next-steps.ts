@@ -132,6 +132,8 @@ import { publishStep } from '../cultivar/copies.js';
  * there is none.
  */
 export interface DocumentsBesideApp {
+  /** The publish made the map from the app's data model (data-map/data-map-from-model.ts). */
+  dataMapFromModel?: boolean;
   dataMapMissing: boolean;
   dataMapRowsWithoutWhy: number;
   designSpecVersion: number | undefined;
@@ -143,7 +145,9 @@ export interface DocumentsBesideApp {
 /** What the answer says about the data map and the design spec, present or not, every time. */
 export function documentSteps(ownerName: string, filename: string, d: DocumentsBesideApp): Record<string, unknown> {
   const app = `${ownerName}/${filename}`;
-  const dataMap = d.dataMapMissing
+  const dataMap = d.dataMapFromModel
+    ? `The data map was made from the app's data model and follows it at every publish. When the app also keeps something the model does not name (files, another account's data, what it sends out), read the map with aimeat_datamap_get { app: "${app}" }, add that and write the whole map with aimeat_datamap_set; from then on it is yours to keep current.`
+    : d.dataMapMissing
     ? `No data map yet. Write one with aimeat_datamap_set { app: "${app}", data_map }: what the app is for and, for each family of keys or files, where it is stored, who owns and reads it, and ONE sentence on why there. You are the only one who knows where you put things; the next builder has no other way to find out.`
     : d.dataMapRowsWithoutWhy > 0
       ? `This app has a data map, and ${d.dataMapRowsWithoutWhy} row(s) in it say no \`why\` yet. Read it with aimeat_datamap_get { app: "${app}" }, fill what you know, and update it if this change moved or added data.`

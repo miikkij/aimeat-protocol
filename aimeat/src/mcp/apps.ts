@@ -160,6 +160,7 @@ import { requirementsOf, appRef as depAppRef } from '../services/dependency-map.
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { publishApp } from '../services/app/publish.js';
 import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
+import { modelResponse } from '../services/app/data-model-report.js';
 import {
     appFilenameRefusal, resolveAppOwnerScope, resolveAppTargetScope, stageAppDraft, discardAppDraft,
     publishAppDraft, deleteOwnedApp, operatorDeleteApp,
@@ -406,6 +407,7 @@ export function registerAppsTools(
                             spec_check: out.specCheck,
                             ...(out.artifactWarnings.length ? { app_hints: out.artifactWarnings } : {}),
                             ...servedMarksResponse(out),
+                            ...modelResponse(out),
                             next_steps: out.nextSteps,
                             // Published unlisted, not public yet: the owner approves (its next_step says what to tell them).
                             ...publishAskedFields(out.publishAsked),
@@ -476,6 +478,7 @@ export function registerAppsTools(
                             preview_expires_in_seconds: preview.expires_in_seconds,
                             note: 'Draft saved — the LIVE app is unchanged. Open preview_url in a browser to test this next version on a real origin (mic/camera prompts work). When it is good, call aimeat_app_draft_publish to make it live; to throw it away call aimeat_app_draft_discard. To ship straight to live without staging, use aimeat_app_publish instead.',
                             ...servedMarksResponse(staged),
+                            ...modelResponse(staged),
                         }),
                     }],
                 };
@@ -553,6 +556,7 @@ export function registerAppsTools(
                             spec_check: out.specCheck,
                             ...(out.artifactWarnings.length ? { app_hints: out.artifactWarnings } : {}),
                             ...servedMarksResponse(out),
+                            ...modelResponse(out),
                             next_steps: out.nextSteps,
                             ...publishAskedFields(out.publishAsked),
                         }),

@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-24 -- Step 3 starts from the data model (aimeat-model): the kit's list, form and record view
+ *     read it, and the draft write says what a changed field reaches. Additive.
  *   2026-12-21 -- Step 7: the keyboard walk's findings become the accessibility statement (format
  *     statement, services/app/accessibility-statement.ts). Additive.
  *   2026-12-21 -- Step 3 names the sign-in card's own Sign in button and signInWhy (kit 0.77.0).
@@ -424,7 +426,15 @@ changed after you fetched it says so.
    look at that genre running and approve it, and only then fork the app from it. An app built
    straight from a drawing drifts from it screen by screen, and the owner is the one who finds each
    difference (a mail intake app, 2026-09-28: three rounds of corrections).
-3. **Build** — on the level \`fine\` (and on a page that states no level), start from a GENRE, never
+3. **Build** — THE DATA MODEL IS WRITTEN FIRST, on every level: the \`aimeat-model\` block in the page's head
+   says which kinds of record the app keeps, their fields and where each is stored (the specification's
+   part \`patterns\`, "The data model comes before the code"). Then compose: \`AIMEAT.data.model()\` reads,
+   stores and follows the records, and \`records\`, \`form\` and \`detail\` take a kind as \`from\`, so
+   the list with its buttons, the forms, the record view, Undo and the empty states need no code of
+   yours. A component of your own comes only when none of these can do the job, never for a look, and
+   it takes its records from the same model. Each draft write answers \`data_model\`: what a changed
+   field reaches and what to fix.
+   Then on the level \`fine\` (and on a page that states no level), start from a GENRE, never
    from the bare shell; a \`proto\` or \`plain\` page starts from the shell \`shell-atelier\` and skips
    the genre and the register. A signed-out visitor sees only the sign-in card and its Sign in button (\`signInWhy\`
    says why the app needs an account): an app used without signing in passes \`requireLogin: false\` to \`app()\`. On \`fine\`: pick the register the page belongs
@@ -614,7 +624,7 @@ changed after you fetched it says so.
    words. Read \`next_steps\` in the answer: it is the node's list of what this app still owes.
    Read the WHOLE answer and keep it whole. Four of its lines are owed, by level ${OWED_BY_LEVEL}, and THE NEXT PUBLISH IS REFUSED until they exist (\`APP_OWES_ITEMS\` names each; an update also needs a \`roadmap\` line, a draft's notice counts): the **agent face** (\`agent_face_present\`: \`aimeat_app_manage { action: "face_set", filename, markdown }\`), the **bound
    skill** (\`bound_skills_count\` above zero; written for the person who operates the app through
-   their AI, and \`ai_path\` says what it holds and when an app tool is owed), the **data map** (\`data_map_present\`: write it
+   their AI, and \`ai_path\` says what it holds and when an app tool is owed), the **data map** (\`data_map_present\`: the publish wrote it when the page has a data model, so check it says the truth; without one, write it
    with \`aimeat_datamap_set\` \`{ app: "{owner}/{filename}", data_map }\`, what the app is for and,
    for each family of keys or files, where it is stored, who owns and reads it and one sentence on why
    there) and the **design spec** (\`design_spec_present\`: \`aimeat_app_manage\`

@@ -84,6 +84,7 @@ import { decodeStrictBase64 } from '../../utils/base64.js';
 import { sanitizeProtection } from '../../utils/app-protect.js';
 import { stageAppDraft, discardAppDraft, publishAppDraft } from '../../services/app/lifecycle.js';
 import { servedMarksResponse } from '../../services/app/serve-marks-strip.js';
+import { modelResponse } from '../../services/app/data-model-report.js';
 import {
     writeAppDraft, replaceInAppDraft, readAppDraft, seedAppDraft,
 } from '../../services/app/draft-edit.js';
@@ -211,6 +212,7 @@ export function registerDraftRoutes(
             // promotion takes them out regardless (publish-draft below), so nothing reaches the
             // live app with them either way.
             ...servedMarksResponse(staged),
+            ...modelResponse(staged),
         }, [
             { description: 'Get a preview URL', method: 'POST', url: `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}/draft/preview-token` },
             { description: 'Publish the draft', method: 'POST', url: `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}/publish-draft` },
@@ -269,6 +271,7 @@ export function registerDraftRoutes(
             has_live_version: out.hasLiveVersion,
             live_version_number: out.liveVersionNumber,
             ...servedMarksResponse(out),
+            ...modelResponse(out),
         }, [
             { description: 'Publish the draft', method: 'POST', url: `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}/publish-draft` },
         ]));
@@ -303,6 +306,7 @@ export function registerDraftRoutes(
             size: out.size,
             updated_at: out.updatedAt,
             ...servedMarksResponse(out),
+            ...modelResponse(out),
         }, [
             { description: 'Publish the draft', method: 'POST', url: `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}/publish-draft` },
         ]));
@@ -381,6 +385,7 @@ export function registerDraftRoutes(
             size: out.size,
             updated_at: out.updatedAt,
             ...servedMarksResponse(out),
+            ...modelResponse(out),
         }, [
             { description: 'Read a range to edit', method: 'GET', url: `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}/draft/lines` },
         ]));
@@ -601,6 +606,7 @@ export function registerDraftRoutes(
             ...(out.artifactWarnings.length ? { app_hints: out.artifactWarnings } : {}),
             // A draft staged from a served copy is stored live as its source; what came out, and why.
             ...servedMarksResponse(out),
+            ...modelResponse(out),
             ...(out.nextSteps ? { next_steps: out.nextSteps } : {}),
         }, [
             { description: 'View all versions', method: 'GET', url: `${out.downloadUrl}/versions` },

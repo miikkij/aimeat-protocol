@@ -1,0 +1,75 @@
+/**
+ * @file src/services/data-map/data-map-from-model.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The data map of an app that declares its data model (services/app/data-model.ts), so the
+ *   map exists from the first publish and follows the model.
+ *
+ *   NOTHING IS GUESSED. What the app is, what it is for, and why each kind is stored where it is are
+ *   sentences the builder wrote in the model; the closed columns follow from the kind's `store`. What
+ *   the model cannot say stays `unstated`, which the map's own check names.
+ *
+ *   A MAP SOMEBODY WROTE IS NEVER REPLACED. A map made here is marked `fromModel`; the marker goes when
+ *   aimeat_datamap_set writes the map, and from then on a publish leaves it alone.
+ * @structure mapFromModel(model, at) · followsModel(map)
+ * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
+ */
+import type { AppModel, ModelKind, ModelStore, ModelText } from '../app/data-model.js';
+import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow } from './data-map-types.js';
+
+const wordsOf = (t: ModelText): string => (typeof t === 'string' ? t : t.en ?? Object.values(t)[0] ?? '');
+
+/** The columns that follow from where a kind is stored (sdk-libs/data/model-stores.js writes it so). */
+const BY_STORE: Record<ModelStore, Pick<DataMapRow, 'where' | 'owner' | 'readers' | 'writers' | 'shape'>> = {
+  mine: { where: 'owner-memory-private', owner: 'person', readers: 'owner-only', writers: ['person-in-the-ui'], shape: 'collection-under-one-key' },
+  public: { where: 'owner-memory-public', owner: 'person', readers: 'anyone', writers: ['person-in-the-ui'], shape: 'collection-under-one-key' },
+  team: { where: 'organism-workspace', owner: 'organism', readers: 'organism-members', writers: ['person-in-the-ui'], shape: 'one-per-thing' },
+  app: { where: 'extension-namespace', owner: 'extension', readers: 'the-app-itself', writers: ['an-extension-server-side'], shape: 'one-record' },
+};
+
+function rowOf(model: AppModel, name: string, kind: ModelKind): DataMapRow {
+  return {
+    what: kind.store === 'team' ? name : `${model.app}.${name}`,
+    holds: `${wordsOf(kind.label)}: ${Object.values(kind.fields).map((f) => wordsOf(f.label)).join(', ')}`,
+    kind: 'register',
+    usedFor: 'app-cannot-run-without',
+    ...BY_STORE[kind.store],
+    keptFor: 'until-deleted',
+    lossRisk: 'only-copy',
+    personalData: kind.personal === undefined ? 'unstated' : kind.personal ? 'yes' : 'no',
+    ...(kind.domains ? { domains: kind.domains } : {}),
+    why: kind.why,
+  };
+}
+
+/** Who the app is for, as far as its stores say it; what only code decides stays unstated. */
+function formOf(model: AppModel): DataMapForm {
+  if (model.form) return model.form;
+  const stores = new Set(Object.values(model.kinds).map((k) => k.store));
+  if (stores.has('app')) return 'unstated';
+  if (stores.has('team')) return 'organism-workspace';
+  return stores.has('public') ? 'public-service' : 'private';
+}
+
+export function mapFromModel(model: AppModel, at: string): DataMap {
+  const kinds = Object.entries(model.kinds);
+  return {
+    spec: DATA_MAP_SPEC,
+    what: model.what,
+    usedFor: model.usedFor,
+    form: formOf(model),
+    arrangement: kinds.map(([, k]) => `${wordsOf(k.label)}: ${k.why}`).join(' '),
+    machinery: kinds.some(([, k]) => k.store === 'app') ? ['extensions'] : [],
+    leaves: [],
+    held: kinds.map(([name, k]) => rowOf(model, name, k)),
+    elsewhere: [],
+    source: 'declared',
+    fromModel: true,
+    at,
+  };
+}
+
+/** Whether a publish may write the map from the model: there is none, or the last one was made so. */
+export const followsModel = (map: DataMap | null): boolean => !map || map.source === 'none' || map.fromModel === true;

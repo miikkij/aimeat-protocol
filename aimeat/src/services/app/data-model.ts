@@ -1,0 +1,253 @@
+/**
+ * @file src/services/app/data-model.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The data model an app declares in its own page: which kinds of record it keeps, the
+ *   fields of each, where they are stored and why.
+ *
+ *   THE DECLARATION LIVES IN THE APP'S HTML, as `<script type="application/json" id="aimeat-model">`,
+ *   beside `aimeat-config` and `aimeat-workspace` and for the same reason: every publish endpoint, the
+ *   backup, the fork and the package ZIP carry the HTML unchanged, and the model versions with the
+ *   code that reads it.
+ *
+ *   ONE STATEMENT, FOUR READERS. In the browser AIMEAT.data.model() (sdk-libs/data/model.js) makes a
+ *   collection of each kind, and the Atelier components draw and edit it. On the node this file reads
+ *   the block, data-model-use.ts says which component shows which field, every draft write answers
+ *   what a change of the model reaches (data-model-report.ts), and a publish writes the data map from
+ *   it when the app has none (data-map/data-map-from-model.ts).
+ *
+ *   A change is reported, never refused: `was` on a field names what it was called before, and the
+ *   browser reads a stored record's old name through it.
+ * @structure
+ *   - MODEL_BLOCK_ID · MODEL_STORES · FIELD_TYPES — the vocabulary
+ *   - parseAppModel(html) — the declaration, checked for shape; null when the page has none
+ *   - diffModels(before, after) — what changed, field by field
+ * @usage
+ *   const out = parseAppModel(html);
+ *   if (out && 'error' in out) refuse(out.error);
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
+ */
+import { scriptBlockById } from '../../utils/html-blocks.js';
+import { DATA_MAP_FORMS, type DataMapForm } from '../data-map/data-map-types.js';
+
+/** The id of the declaring script element. */
+export const MODEL_BLOCK_ID = 'aimeat-model';
+
+/** Where a kind's records are kept: the person's own memory, a shared workspace, public, or the app's own code. */
+export const MODEL_STORES = ['mine', 'team', 'public', 'app'] as const;
+export type ModelStore = typeof MODEL_STORES[number];
+
+export const FIELD_TYPES = [
+    'text', 'longtext', 'number', 'money', 'date', 'datetime', 'yesno', 'choice',
+    'person', 'picture', 'email', 'url', 'phone', 'list', 'ref',
+] as const;
+export type ModelFieldType = typeof FIELD_TYPES[number];
+
+/** One text, or one per language. */
+export type ModelText = string | Record<string, string>;
+
+export interface ModelField {
+    type: ModelFieldType;
+    label: ModelText;
+    required?: boolean;
+    /** Set by the app's own code: shown, never asked in a form. */
+    readonly?: boolean;
+    /** The values of a `choice`, in order. */
+    options?: string[];
+    /** The kind a `ref` points at. */
+    to?: string;
+    /** The currency of a `money` field, ISO 4217; the browser takes EUR when it is left out. */
+    currency?: string;
+    /** The field's earlier name, so a stored record still reads. */
+    was?: string;
+}
+
+export interface ModelKind {
+    label: ModelText;
+    store: ModelStore;
+    /** One sentence: why the records are kept there. */
+    why: string;
+    /** Whether the records are about people; absent when the builder has not said. */
+    personal?: boolean;
+    /** The regulated data domains of the personal data (data/compliance-domains.ts); [] says none. */
+    domains?: string[];
+    /** The field that names a record. */
+    title: string;
+    fields: Record<string, ModelField>;
+}
+
+export interface AppModel {
+    /** The app's short name; the prefix of its memory keys. */
+    app: string;
+    /** What the app is, and what it is used for: the two sentences of the data map nothing derives. */
+    what: string;
+    usedFor: string;
+    /** Who the app is for, in the data map's words, when its stores do not say it. */
+    form?: DataMapForm;
+    kinds: Record<string, ModelKind>;
+}
+
+const MAX_BLOCK_BYTES = 64 * 1024;
+const MAX_KINDS = 30;
+const MAX_FIELDS = 80;
+const APP_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
+const NAME_RE = /^[a-z][A-Za-z0-9_]{0,39}$/;
+/** Words a collection or a record already uses for itself, so no kind or field may take them. */
+const RESERVED_KINDS = new Set(['kinds', 'app', 'problems', 'then']);
+const RESERVED_FIELDS = new Set(['id']);
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
+
+/** A label: one non-empty text, or one per language. */
+function textOf(v: unknown): ModelText | null {
+    if (typeof v === 'string') return v.trim() && v.length <= 200 ? v.trim() : null;
+    if (!isObject(v)) return null;
+    const rows = Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim() && e[1].length <= 200);
+    return rows.length ? Object.fromEntries(rows) : null;
+}
+
+/** The values of a choice: a list of values, or an object of value: label. */
+function optionsOf(v: unknown): string[] | null {
+    const list = Array.isArray(v) ? v : isObject(v) ? Object.keys(v) : null;
+    if (!list || !list.length || list.length > 200 || list.some((o) => typeof o !== 'string' || !o)) return null;
+    return list as string[];
+}
+
+function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | string {
+    if (!isObject(raw)) return `${at} is an object such as { "type": "text", "label": "Name" }`;
+    if (!oneOf(FIELD_TYPES, raw.type)) return `${at}.type is one of ${FIELD_TYPES.join(', ')}`;
+    const label = textOf(raw.label);
+    if (!label) return `${at}.label is the words a person sees: a text, or one per language ({ "en": "Due", "fi": "Palautus" })`;
+    const out: ModelField = { type: raw.type, label };
+    if (raw.required === true) out.required = true;
+    if (raw.readonly === true) out.readonly = true;
+    if (raw.type === 'choice') {
+        const options = optionsOf(raw.options);
+        if (!options) return `${at}.options lists the choices: { "out": "Lent", "back": "Returned" }`;
+        out.options = options;
+    }
+    if (raw.type === 'ref') {
+        if (typeof raw.to !== 'string' || !kinds.has(raw.to)) return `${at}.to names the kind it points at, one of ${[...kinds].join(', ')}`;
+        out.to = raw.to;
+    }
+    if (raw.currency !== undefined) {
+        if (raw.type !== 'money' || typeof raw.currency !== 'string' || !/^[A-Z]{3}$/.test(raw.currency)) return `${at}.currency is a money field's three-letter code, such as "EUR"`;
+        out.currency = raw.currency;
+    }
+    if (raw.was !== undefined) {
+        if (typeof raw.was !== 'string' || !NAME_RE.test(raw.was)) return `${at}.was is the field's earlier name`;
+        out.was = raw.was;
+    }
+    return out;
+}
+
+function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | string {
+    const at = `kinds.${name}`;
+    if (!isObject(raw)) return `${at} is an object with label, store, why and fields`;
+    const label = textOf(raw.label);
+    if (!label) return `${at}.label is what one record is called`;
+    if (!oneOf(MODEL_STORES, raw.store)) return `${at}.store is one of ${MODEL_STORES.join(', ')}`;
+    if (typeof raw.why !== 'string' || !raw.why.trim() || raw.why.length > 500) return `${at}.why is one sentence saying why the records are kept there`;
+    if (!isObject(raw.fields) || !Object.keys(raw.fields).length) return `${at}.fields names at least one field`;
+    const names = Object.keys(raw.fields);
+    if (names.length > MAX_FIELDS) return `${at} has over ${MAX_FIELDS} fields`;
+    const fields: Record<string, ModelField> = {};
+    for (const f of names) {
+        if (!NAME_RE.test(f) || RESERVED_FIELDS.has(f)) return `${at}.fields."${f}" is not a usable name: a small letter first, then letters, digits or _, and not "id", which every record has`;
+        const field = fieldOf(`${at}.fields.${f}`, raw.fields[f], kinds);
+        if (typeof field === 'string') return field;
+        fields[f] = field;
+    }
+    for (const [f, d] of Object.entries(fields)) if (d.was && fields[d.was]) return `${at}.fields.${f}.was names "${d.was}", which is still a field`;
+    const title = raw.title === undefined ? names[0]! : raw.title;
+    if (typeof title !== 'string' || !fields[title]) return `${at}.title names the field that names a record, one of ${names.join(', ')}`;
+    if (raw.personal !== undefined && typeof raw.personal !== 'boolean') return `${at}.personal is true when the records are about people, else false`;
+    if (raw.domains !== undefined && !(Array.isArray(raw.domains) && raw.domains.every((d) => typeof d === 'string'))) return `${at}.domains is a list, [] when none applies`;
+    return {
+        label, store: raw.store, why: raw.why.trim(), title, fields,
+        ...(raw.personal !== undefined ? { personal: raw.personal } : {}), ...(raw.domains ? { domains: raw.domains as string[] } : {}),
+    };
+}
+
+/**
+ * The model a page declares, checked for shape. Null when the page has none; `{ error }` names what
+ * is wrong in words the builder can act on.
+ */
+export function parseAppModel(html: string): { model: AppModel } | { error: string } | null {
+    const block = scriptBlockById(html, MODEL_BLOCK_ID, { json: true });
+    if (block === undefined) return null;
+    const text = block.trim();
+    if (Buffer.byteLength(text, 'utf8') > MAX_BLOCK_BYTES) return { error: `the ${MODEL_BLOCK_ID} block is over ${MAX_BLOCK_BYTES / 1024} kB` };
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch (err) {
+        return { error: `the ${MODEL_BLOCK_ID} block is not JSON: ${(err as Error).message}` };
+    }
+    if (!isObject(raw)) return { error: `the ${MODEL_BLOCK_ID} block is one JSON object` };
+    if (typeof raw.app !== 'string' || !APP_RE.test(raw.app)) return { error: 'app is the app\'s short name, small letters, digits and dashes, such as "lent-items"' };
+    for (const key of ['what', 'usedFor'] as const) {
+        const v = raw[key];
+        if (typeof v !== 'string' || !v.trim() || v.length > 1000) return { error: `${key} is ${key === 'what' ? 'what the app is' : 'what a person gets done with it'}, in one or two sentences` };
+    }
+    if (raw.form !== undefined && !oneOf(DATA_MAP_FORMS, raw.form)) return { error: `form is one of ${DATA_MAP_FORMS.join(', ')}` };
+    if (!isObject(raw.kinds) || !Object.keys(raw.kinds).length) return { error: 'kinds names at least one kind of record the app keeps' };
+    const names = Object.keys(raw.kinds);
+    if (names.length > MAX_KINDS) return { error: `a model has at most ${MAX_KINDS} kinds` };
+    const known = new Set(names);
+    const kinds: Record<string, ModelKind> = {};
+    for (const name of names) {
+        if (!NAME_RE.test(name) || RESERVED_KINDS.has(name)) return { error: `kinds."${name}" is not a usable name: a small letter first, then letters, digits or _` };
+        const kind = kindOf(name, raw.kinds[name], known);
+        if (typeof kind === 'string') return { error: kind };
+        kinds[name] = kind;
+    }
+    return { model: { app: raw.app, what: (raw.what as string).trim(), usedFor: (raw.usedFor as string).trim(), ...(raw.form ? { form: raw.form as DataMapForm } : {}), kinds } };
+}
+
+export interface ModelChange {
+    /** `loan.due`, or `loan` for a whole kind. */
+    what: string;
+    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'label' | 'store';
+    /** The old and the new value where the change has one. */
+    from?: string;
+    to?: string;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function diffField(what: string, a: ModelField, b: ModelField, out: ModelChange[]): void {
+    if (a.type !== b.type || a.to !== b.to) out.push({ what, change: 'type', from: a.to ? `${a.type} ${a.to}` : a.type, to: b.to ? `${b.type} ${b.to}` : b.type });
+    if (!!a.required !== !!b.required) out.push({ what, change: 'required', from: String(!!a.required), to: String(!!b.required) });
+    if (!same(a.options, b.options) && a.type === b.type) out.push({ what, change: 'options', from: (a.options ?? []).join(', '), to: (b.options ?? []).join(', ') });
+    if (!same(a.label, b.label)) out.push({ what, change: 'label' });
+}
+
+/** What the new model changes, in the order a builder deals with it: what went away first. */
+export function diffModels(before: AppModel | null, after: AppModel | null): ModelChange[] {
+    const out: ModelChange[] = [];
+    const a = before?.kinds ?? {};
+    const b = after?.kinds ?? {};
+    for (const kind of Object.keys(a)) if (!b[kind]) out.push({ what: kind, change: 'removed' });
+    for (const [kind, now] of Object.entries(b)) {
+        const old = a[kind];
+        if (!old) { out.push({ what: kind, change: 'added' }); continue; }
+        if (old.store !== now.store) out.push({ what: kind, change: 'store', from: old.store, to: now.store });
+        const moved = new Set<string>();
+        for (const [name, f] of Object.entries(now.fields)) {
+            const was = f.was;
+            if (!old.fields[name] && was && old.fields[was]) {
+                moved.add(was);
+                out.push({ what: `${kind}.${was}`, change: 'renamed', from: was, to: name });
+                diffField(`${kind}.${name}`, old.fields[was]!, f, out);
+            }
+        }
+        for (const name of Object.keys(old.fields)) if (!now.fields[name] && !moved.has(name)) out.push({ what: `${kind}.${name}`, change: 'removed' });
+        for (const [name, f] of Object.entries(now.fields)) {
+            if (old.fields[name]) diffField(`${kind}.${name}`, old.fields[name]!, f, out);
+            else if (!f.was || !moved.has(f.was)) out.push({ what: `${kind}.${name}`, change: 'added' });
+        }
+    }
+    return out;
+}

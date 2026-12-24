@@ -24,6 +24,9 @@
  * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · clearPlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   v1.6.0 — 2026-12-24 — The answer has `model`: the data model the draft, or else the published app,
+ *     declares, each field with the components that show it (data-model-report.ts), and the data step
+ *     reads it before the first publish.
  *   2026-12-16 — The target asks dev-grant.ts buildTargetFor, the preamble three services repeated
  *     (security review portion 23, remark 2).
  *   v1.5.1 — 2026-12-14 — The name is resolved to the published app's (`shop` → `shop.html`) on every
@@ -57,6 +60,7 @@ import { legalReadiness } from './legal.js';
 import { readAppPlan, writeAppPlan, deleteAppPlan, adoptBarePlan, readPlanPatch, listAppPlansOf, allowedChoiceValues, PLAN_CHOICE_KEYS, type AppPlan, type AppPlanChoice, type PlanProposal } from './plan.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
 import { newAppNameRefusal } from './new-app-name.js';
+import { modelView } from './data-model-report.js';
 import { appDisplayName, resolveAppFilename } from './app-ref.js';
 
 
@@ -101,6 +105,8 @@ export function computeStructure(input: {
   map: { declared: boolean; rows: number; personal: number; aiUnanswered: number; usesAi: boolean } | null;
   builders: number;
   legalMissing: string[];
+  /** How many kinds of record the app's data model names; absent when it declares none. */
+  modelKinds?: number;
 }): StructureStep[] {
   const { plan, app, hasDraft, specWritten, map, builders, legalMissing } = input;
   const c = plan?.choices ?? {};
@@ -113,6 +119,8 @@ export function computeStructure(input: {
 
   if (map?.declared) {
     steps.push({ id: 'data', state: 'fine', detail: { source: 'map', rows: map.rows, personal: map.personal }, said: `The data map is stated: ${map.rows} kinds of data, ${map.personal} with personal data.` });
+  } else if (input.modelKinds) {
+    steps.push({ id: 'data', state: 'fine', detail: { source: 'model', kinds: input.modelKinds }, said: `The app declares its data model: ${input.modelKinds} kinds of record. The first publish makes the data map from it.` });
   } else if (plan?.data) {
     steps.push({ id: 'data', state: 'fine', detail: { source: 'plan', summary: plan.data.summary, personalData: plan.data.personalData }, said: 'The data is stated in the plan; the data map follows at the first publish.' });
   } else {
@@ -192,7 +200,10 @@ type Target = Exclude<Awaited<ReturnType<typeof target>>, AppOpRefusal>;
 
 async function structureOf(storage: Storage, config: AimeatConfig, t: Target, plan: AppPlan | null) {
   const { app } = t;
-  const hasDraft = !!(await storage.getAppDraft(t.ownerGhii, app?.filename ?? t.appId.slice(t.appId.indexOf('/') + 1)));
+  const draft = await storage.getAppDraft(t.ownerGhii, app?.filename ?? t.appId.slice(t.appId.indexOf('/') + 1));
+  const hasDraft = !!draft;
+  const page = draft ?? app;
+  const model = page && /html/i.test(page.mimeType) ? modelView(Buffer.from(page.data).toString('utf8')) : null;
   let map: Parameters<typeof computeStructure>[0]['map'] = null;
   let specWritten = false;
   let builders = 0;
@@ -214,13 +225,14 @@ async function structureOf(storage: Storage, config: AimeatConfig, t: Target, pl
     // By who the app is offered to, and without a privacy page when the data map says it keeps no personal data.
     legalMissing = legalReadiness(app, map ? { personalData: map.personal > 0 } : undefined).missing;
   }
-  const steps = computeStructure({ plan, app, hasDraft, specWritten, map, builders, legalMissing });
+  const steps = computeStructure({ plan, app, hasDraft, specWritten, map, builders, legalMissing, ...(model?.kinds.length ? { modelKinds: model.kinds.length } : {}) });
   return {
     app: t.appId,
     name: app?.manifest?.name || plan?.name || t.appId.slice(t.appId.indexOf('/') + 1),
     published: !!app,
     has_draft: hasDraft,
     plan,
+    model,
     steps,
     fine: steps.filter((s) => s.state === 'fine' || s.state === 'not_needed').length,
     total: steps.length,

@@ -40,6 +40,9 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-24 — An app's data model (services/app/data-model.ts) is read: one that does not parse is
+ *     refused (APP_MODEL_INVALID), the answer says what the version changed in it, and the data map is
+ *     made from it when nobody wrote one (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  *   2026-12-20 — After a publish, the versions past the operator's keep count or age limit are removed
  *     (services/app/version-retention.ts).
  *   2026-12-17 — The row read at the write is getAppForWrite, which on PostgreSQL holds the app's write
@@ -200,6 +203,9 @@ import { functionUseHints } from './function-use.js';
 import { unknownModelHints, provenanceModelFindings } from './ai-model-hints.js';
 import { lintAppArtifact, loadsAtelierKit, type AppArtifactFinding } from './artifact-lint.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
+import { parseAppModel } from './data-model.js';
+import { modelReport, type ModelReport } from './data-model-report.js';
+import { mapFromModel, followsModel } from '../data-map/data-map-from-model.js';
 import { evaluateSpecCheck, type AppSpecCheck } from './spec-gate.js';
 import { buildAtelierSpecToken } from '../builder/atelier-prompt.js';
 import { trackDriftFindings } from './track-drift.js';
@@ -213,10 +219,11 @@ import { recordBookParts } from './book-parts.js';
 import { buildPublishNextSteps } from './publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './version-label.js';
-import { readAppDataMap } from '../data-map/data-map-store.js';
+import { readAppDataMap, writeAppDataMap } from '../data-map/data-map-store.js';
+import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
 import { parseAppScopes } from '../protected-resource.js';
-import type { DataMapStamp } from '../data-map/data-map-types.js';
+import type { DataMap, DataMapStamp } from '../data-map/data-map-types.js';
 import { gridTrackFindings, lintAppHtmlForMobile } from '../../utils/app-mobile-lint.js';
 import { invalidateProtectionCache } from '../../utils/app-protect.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
@@ -278,6 +285,8 @@ export interface PublishAppResult {
    * servedMarksResponse().
    */
   servedMarksRemoved: ServedMarkRemoval[];
+  /** What this version changed in the app's data model against the live one; null when it declares none. */
+  dataModel: ModelReport | null;
   /** Agent face + bound skill, and what to do about each. Best-effort, so it can be undefined. */
   nextSteps?: Record<string, unknown>;
   /** The publish request the gate filed (or the warning that it could not be): the app is unlisted. */
@@ -390,6 +399,12 @@ export async function publishApp(
   const tourDecl = isHtml ? parseAppTour(html) : null;
   if (tourDecl && 'error' in tourDecl) {
     return { refusal: { status: 422, code: 'APP_TOUR_INVALID', message: `The app's guided tour (the aimeat-tour block) cannot be used: ${tourDecl.error}.` } };
+  }
+  // The data model the app declares (services/app/data-model.ts): its collections, the components
+  // bound to them and the data map below are made from it, so one that does not parse is refused.
+  const modelDecl = isHtml ? parseAppModel(html) : null;
+  if (modelDecl && 'error' in modelDecl) {
+    return { refusal: { status: 422, code: 'APP_MODEL_INVALID', message: `The app's data model (the aimeat-model block) cannot be used: ${modelDecl.error}.` } };
   }
   // The app's own answer to ?format=md (services/app/format-md.ts): an action of the owner's own
   // extension. Refused here, before anything is written, when it names an extension the owner did
@@ -591,12 +606,20 @@ export async function publishApp(
   //
   // Never refuses. A map is a statement about storage rather than a property of the bytes, and the
   // one blocking check on this path refuses things that are broken, not things that are unfinished.
+  //
+  // An app that declares its data model has stated the map already, in the builder's own words, so the
+  // map is made from the model (data-map/data-map-from-model.ts) and stored once the version is.
   let dataMap: DataMapStamp | null = null;
+  let modelMap: DataMap | null = null;
+  /** The stamp without the model's map, for the case that the map could not be stored. */
+  let stampWithoutModel: DataMapStamp | null = null;
   if (isHtml) {
     const at = new Date().toISOString();
     const appId = appDataMapId(filename);
     const existing = await readAppDataMap(storage, ownerGhii, appId);
-    dataMap = stampFor(existing, appId, at, parseAppScopes(html));
+    if (modelDecl && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at);
+    stampWithoutModel = stampFor(existing, appId, at, parseAppScopes(html));
+    dataMap = modelMap ? stampFor(modelMap, appId, at, parseAppScopes(html)) : stampWithoutModel;
     manifest.dataMap = dataMap;
   }
 
@@ -697,6 +720,23 @@ export async function publishApp(
   });
   if (gone) {
     return { refusal: { status: 409, code: 'APP_CHANGED', message: `${filename} left ${ownerName}'s apps (moved to another owner or deleted) while this version was being published, so nothing was stored. Read the app again before publishing.` } };
+  }
+
+  if (modelMap) {
+    // The map is a part of the app that was just published, so the permission to publish covers it: an
+    // agent that may publish and not write memory still leaves the map its version declares.
+    const put = await writeAppDataMap({ storage, config }, { principal: callerGaii, targetGaii: ownerGhii, roles: [], scopes: ['app:write'] },
+      appDataMapId(filename), modelMap, { keepPrivate: exposure.parked || !!exposure.accessCode, authorisingScope: 'app:write' })
+      // The version is already stored, so a failure here is told and never ends the publish.
+      .catch((err: unknown) => ({ ok: false, code: String(err) }));
+    if (put.ok) forgetOwnerAppKeyPrefixes(ownerGhii);
+    else {
+      // The version is in; its stamp must not name a map that is not there.
+      logger.warn('publishApp: the data map made from the model was not stored', { filename, owner: ownerName, code: put.code });
+      modelMap = null;
+      dataMap = stampWithoutModel;
+      if (dataMap) { manifest.dataMap = dataMap; await storage.updateAppMeta(ownerGhii, filename, { dataMap }); }
+    }
   }
 
   // The detection rules written for apps read its name and description (plan doc-mvdipuyqraas, L1.6).
@@ -836,7 +876,7 @@ export async function publishApp(
     storage, config, ownerName, filename, data.length, track, declaredRegister, isHtml ? html : undefined,
     // The data map and the design spec, as this publish found them (HTML apps only: both describe an app).
     isHtml && dataMap ? {
-      dataMapMissing: dataMap.missing, dataMapRowsWithoutWhy: dataMap.rowsWithoutWhy,
+      dataMapFromModel: !!modelMap, dataMapMissing: dataMap.missing, dataMapRowsWithoutWhy: dataMap.rowsWithoutWhy,
       designSpecVersion: designSpec?.version, newVersion, criteria: specRecord?.criteria,
     } : undefined,
     // The Cultivar parts this version holds, and what it removed from the one before (cultivar/copies.ts).
@@ -886,6 +926,7 @@ export async function publishApp(
       // A display version carried over changed bytes, or a page meta that names an unusable one.
       ...versionFindings],
     servedMarksRemoved,
+    dataModel: isHtml ? modelReport(live && /html/i.test(live.mimeType) ? Buffer.from(live.data).toString('utf8') : null, html) : null,
     // Every door returns this now. It used to exist only on the MCP inline branch, so the two
     // things an app most often lacks went unmentioned on the door most apps come through.
     nextSteps: withOwnerOwes(bookParts ? { ...(steps ?? {}), design_book_parts: bookParts } : steps, ownerOwes),

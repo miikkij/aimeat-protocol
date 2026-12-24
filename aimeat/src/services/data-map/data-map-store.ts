@@ -15,6 +15,8 @@
  * @structure readAppDataMap · writeAppDataMap · stampForApp
  * @usage import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
  * @version-history
+ *   v2.2.0 — 2026-12-24 — `keepPrivate`: the map a publish makes for an app that is parked or behind an
+ *     access code is stored private.
  *   v2.1.0 — 2026-12-22 — A map with `reads` is stored private.
  *   v2.0.0 — 2026-08-25 — Follows the spec/2 shape; the derivation collector is gone with the
  *     guessing it fed.
@@ -50,14 +52,16 @@ export async function readAppDataMap(
  */
 export async function writeAppDataMap(
   deps: MemoryWriteFanout, caller: MemoryWriteCaller, appId: string, map: DataMap,
+  opts: { keepPrivate?: boolean; authorisingScope?: string } = {},
 ): Promise<{ ok: boolean; status: number; code?: string; message?: string }> {
   const result = await writeMemoryRecord(deps, caller, {
     key: appDataMapKey(appId),
     value: publicDataMap(map),
-    visibility: map.reads?.length ? 'private' : 'public',
+    visibility: map.reads?.length || opts.keepPrivate ? 'private' : 'public',
     tags: ['datamap', `app:${appId}`],
     pipeline: 'rest.datamap',
     ownerScoped: true,
+    ...(opts.authorisingScope ? { authorisingScope: opts.authorisingScope } : {}),
   });
   return result.ok
     ? { ok: true, status: 200 }

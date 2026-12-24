@@ -24,6 +24,8 @@
  * @structure DataMap · DataMapRow · ElsewhereRow · InvitesStatement · DataMapStamp · publicDataMap()
  * @usage import type { DataMap } from './data-map-types.js';
  * @version-history
+ *   v2.13.0 — 2026-12-24 — The optional app-level `fromModel`: the map a publish made from the app's
+ *     data model. Additive, so the spec stays /2.
  *   v2.12.0 — 2026-12-22 — The optional app-level `reads`: the data packages the app reads, so the
  *     package's owner sees whom a change of its shape reaches. Additive, so the spec stays /2.
  *   v2.11.1 — 2026-12-20 — The machinery words are a list the code can read (MACHINERY_WORDS), so the
@@ -376,6 +378,11 @@ export interface DataMap {
 
   /** Who wrote this map. 'declared' = a person or the app's builder. 'none' = there is no map. */
   source: 'declared' | 'none';
+  /**
+   * True while the map is the one a publish made from the app's data model (data-map-from-model.ts),
+   * which the next publish makes again. Gone once somebody writes the map themselves.
+   */
+  fromModel?: boolean;
   at: string;
   /** Owner-only. Never stored on the public record; stripped on the way in. */
   gap?: DataMapGap;

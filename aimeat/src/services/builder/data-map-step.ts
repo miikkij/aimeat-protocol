@@ -24,6 +24,7 @@
  * @usage import { buildDataMapStep } from './data-map-step.js';
  *   full += buildDataMapStep('classic');
  * @version-history
+ *   v1.1.0 — 2026-12-24 — ADDITIVE: the proposal's line says the map becomes the data model, written first.
  *   v1.0.1 — 2026-10-18 — One sentence shorter, so part `start` stays under 24 000 characters.
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V7).
  */
@@ -80,4 +81,4 @@ export const ATELIER_DATA_MAP_STEER = '**How the data map answers steer the buil
   + dataMapSteer('atelier');
 
 /** One bullet of the Atelier proposal (build-atelier-people.ts): the map is shown before code. */
-export const ATELIER_DATA_MAP_PROPOSAL_LINE = '- **The data map, and the confirmed scenario.** For each kind of data: personal, shared by the team or public, who may change the shared data, and who opens the app. Repeat the scenario they said yes to; without that yes, ask it now.\n';
+export const ATELIER_DATA_MAP_PROPOSAL_LINE = '- **The data map, and the confirmed scenario.** For each kind of data: personal, shared by the team or public, who may change the shared data, and who opens the app. Repeat the scenario they said yes to; without that yes, ask it now. It becomes the app\'s data model, the first thing you write (part `patterns`).\n';

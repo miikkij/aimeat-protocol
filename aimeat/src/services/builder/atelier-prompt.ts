@@ -28,6 +28,8 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.53.0 — 2026-12-24 — ADDITIVE: the section "The data model comes before the code" (part `patterns`),
+ *     its line in "Data, in short", and records and detail in the catalogue (atelier-data-model.ts).
  *   v1.60.0 — 2026-12-21 — ADDITIVE: Finishing gains "The accessibility statement": the keyboard
  *     walk's findings set as format statement (services/app/accessibility-statement.ts).
  *   v1.59.1 — 2026-12-21 — The app component's summary names the sign-in card's own button and
@@ -244,6 +246,7 @@ import { atelierLayoutRules, ATELIER_WORKBENCH_COMPONENTS } from './atelier-layo
 import { atelierMotionParts } from './atelier-motion-parts.js';
 import { ATELIER_DATA_MAP_STEER, buildDataMapStep } from './data-map-step.js';
 import { INTRODUCTION_QUESTION, ATELIER_INTRODUCTION_SECTION } from '../app-build/build-introduction-step.js';
+import { ATELIER_DATA_MODEL_LINE, ATELIER_DATA_MODEL_SECTION, ATELIER_RECORD_COMPONENTS } from './atelier-data-model.js';
 import { ATELIER_STRUCTURE_STEP } from './structure-step.js';
 import { ATELIER_REVIEW_SECTION } from './atelier-review.js';
 import { ornamentsPromptPart } from '../../data/atelier-ornaments.js';
@@ -279,6 +282,7 @@ export const ATELIER_COMPONENTS: ReadonlyArray<{ id: string; summary: string; ex
     summary: 'The KPI strip. On set(), a changed figure counts up — the state-change motion arrives with the data.',
     example: "var kpis = AIMEAT.atelier.statRow({ target: a.main, tiles: [{ id: 'open', label: 'Open', value: 3 }] }); kpis.set({ tiles: [{ id: 'open', label: 'Open', value: 4 }] });",
   },
+  ...ATELIER_RECORD_COMPONENTS,
   {
     id: 'list',
     summary: 'Rows keyed by id: set() adds (slides in), removes and updates (flashes) instead of rebuilding. Rows are real buttons when onPick exists; an empty list renders the designed empty state.',
@@ -838,7 +842,8 @@ function composeBody(config: AimeatConfig): string {
     + 'applies THIS VIEWER\'S own arrangement over the owner\'s page — store it in the viewer\'s '
     + 'own memory (`atelier.overlay.<filename>`), never in the owner\'s layout.\n\n';
 
-  body += '## Data, in short\n\n';
+  body += ATELIER_DATA_MODEL_SECTION;
+  body += '## Data, in short\n\n' + ATELIER_DATA_MODEL_LINE;
   body += 'Login and data come from `aimeat-auth` and `aimeat-data` exactly as on the rest of the '
     + 'platform: the shell gives you the session in `onReady`; private data is '
     + '`AIMEAT.data.set/get` with a `<app-name>.`-prefixed key; one key holds one record a user '
@@ -862,7 +867,7 @@ function composeBody(config: AimeatConfig): string {
     + 'app is not finished while one of the things it owes at its level is missing, and a '
     + 'successful publish does not mean they are there. They are the agent face '
     + '(`agent_face_present`), a skill bound to the app (`bound_skills_count` above zero), the '
-    + 'data map (`data_map_present`, written with `aimeat_datamap_set`) and the design spec '
+    + 'data map (`data_map_present`; the publish writes it from the data model, and `aimeat_datamap_set` for an app without one) and the design spec '
     + '(`design_spec_present`, written with `aimeat_app_manage { action: "spec_set" }`); step 9 '
     + 'of the skill `node:aimeat-app-builder-atelier` says what each holds, by level. These sizes '
     + 'are the one size matrix for every check, the skill\'s included; on the level `fine`, the '

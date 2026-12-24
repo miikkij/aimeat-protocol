@@ -53,7 +53,7 @@ An app is not done when it is published and works. It is done when these six exi
 |---|---|---|---|
 | **Agent face** | what the app does, for an agent that opens its address | `aimeat_app_manage { action: "face_set", filename, markdown }`, or `AIMEATAgentFace.publish` in the app | `next_steps.agent_face_present` |
 | **Bound skill** | how to USE the app through the person's own AI: where the data lives, the record shape, the rules, what the person confirms, the app tools | `aimeat_skill_publish`, `metadata.binding: app:{owner}/{file}` (Atelier section `ai-path`; an app that enforces a rule also gets app tools, section `app-tools`) | `next_steps.bound_skills_count`, `next_steps.ai_path` |
-| **Data map** | what the app is for, and per family of keys or files where it lives, who owns and reads it, and why there | `aimeat_datamap_set { app, data_map }` | `next_steps.data_map_present` |
+| **Data map** | what the app is for, and per family of keys or files where it lives, who owns and reads it, and why there | the page's data model (the `aimeat-model` block, written before the code): the publish makes the map from it. Without a model, `aimeat_datamap_set { app, data_map }` | `next_steps.data_map_present` |
 | **Design spec** | purpose, screens, data, decisions and why, AI and agents, open questions, traps | `aimeat_app_manage { action: "spec_set", filename, markdown }` (`spec` answers the outline) | `next_steps.design_spec_present` |
 | **Text about the app** | for a person who finds the app: what it does, for whom, how it is used; 150 to 400 words of checkable facts, no instructions to an AI | `aimeat_app_manage { action: "settings", filename, about, about_lang }` | `own_words` in the `seo` answer |
 | **App Development Note** | how it was built: commits, prod ids, what broke, what is open | a document in `ws-mslr8u99kzk` (the note-writer role, `.claude/agents/note-writer.md`: a subagent in Claude Code, instructions you follow yourself in another tool) | not in the answer: it is ours, not the node's |
@@ -65,7 +65,7 @@ The text about the app is what its page and its App Catalog page show under the 
 Three habits keep them from being forgotten:
 
 - **Read the whole publish answer and keep it whole.** Never pipe it through `head` or cut it to its first characters. `next_steps` is the node's list of what the app still owes, and the four booleans above are in it. On 2026-10-10 a signing app reached version 4 with a face and a skill and with neither a data map nor a design spec: the answer was cut to 200 characters on every publish, and until that day `next_steps` did not name those two at all.
-- **Write the data map and the design spec straight after the first publish**, while you still know why each thing is where it is. Leave a `why` you do not know empty.
+- **Write the design spec straight after the first publish, and the data map too when the page has no data model**, while you still know why each thing is where it is. With a data model, read the map the publish made and check it. Leave a `why` you do not know empty.
 - **Write them again after a publish that changed the screens, a decision, or where data lives.** A design that is reversed mid-build (a request that kept only a hash, then kept the PDF) is exactly what the next builder cannot work out from the code.
 
 ## The app-building prompt system

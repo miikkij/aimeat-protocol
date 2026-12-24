@@ -1,0 +1,157 @@
+/**
+ * @file test/unit/app-data-model.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The data model an app declares in its page: what is refused, what a change is called,
+ *   and which component and code line a change reaches (services/app/data-model*.ts).
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial.
+ */
+import { describe, it, expect } from 'vitest';
+import { parseAppModel, diffModels, type AppModel } from '../../src/services/app/data-model.js';
+import { modelUse, scanScript } from '../../src/services/app/data-model-use.js';
+import { modelReport, fieldUse } from '../../src/services/app/data-model-report.js';
+
+const loan = {
+    label: { en: 'Loan', fi: 'Laina' }, store: 'mine', why: 'Each person keeps their own loans.', personal: true, title: 'thing',
+    fields: {
+        thing: { type: 'text', label: 'Thing', required: true },
+        who: { type: 'person', label: 'Borrower' },
+        due: { type: 'date', label: 'Due' },
+        state: { type: 'choice', label: 'State', options: { out: 'Lent', back: 'Returned' } },
+    } as Record<string, unknown>,
+};
+const block = (kinds: unknown = { loan }) => ({ app: 'lent-items', what: 'A list of lent things.', usedFor: 'Getting them back.', kinds });
+const CODE = `
+const model = AIMEAT.data.model();
+const loans = model.loan;
+AIMEAT.atelier.records({
+  target: '#list', from: loans, // due is not read here
+  fields: { title: 'thing', person: { from: 'who', label: 'due soon' }, end: 'due' },
+  actions: [{ id: 'back', label: 'Back', when: (r) => r.state === 'out' }],
+});
+AIMEAT.atelier.form({ from: model.loan, fields: ['thing', 'due'] });
+function late(l) { return l.due < today(); } /* l.due */
+const s = \`due \${late(x) ? x.due : ''} .due\`;
+`;
+const page = (model: unknown, code = CODE) =>
+    `<!doctype html>\n<script type="application/json" id="aimeat-model">\n${JSON.stringify(model)}\n</script>\n<script src="/x.js"></script>\n<script>${code}</script>`;
+const modelOf = (raw: unknown): AppModel => {
+    const out = parseAppModel(page(raw));
+    if (!out || 'error' in out) throw new Error(out ? out.error : 'none');
+    return out.model;
+};
+const changed = (fields: Record<string, unknown>) => block({ loan: { ...loan, fields } });
+
+describe('the declaration', () => {
+    it('is null without a block and names what is wrong in a bad one', () => {
+        expect(parseAppModel('<p>x</p>')).toBeNull();
+        const error = (raw: unknown) => { const o = parseAppModel(page(raw)); return o && 'error' in o ? o.error : ''; };
+        expect(error({ ...block(), app: 'Lent items' })).toContain('app is');
+        expect(error({ ...block(), usedFor: '' })).toContain('usedFor');
+        expect(error(block({ loan: { ...loan, why: '' } }))).toContain('kinds.loan.why');
+        expect(error(changed({ thing: { type: 'string', label: 'x' } }))).toContain('fields.thing.type');
+        expect(error(changed({ thing: loan.fields.thing, item: { type: 'ref', label: 'x', to: 'nothing' } }))).toContain('.to names');
+        expect(error(block({ loan: { ...loan, title: 'nope' } }))).toContain('title');
+        expect(error(changed({ ...loan.fields, id: { type: 'text', label: 'x' } }))).toContain('"id"');
+        expect(modelOf(block()).kinds.loan!.fields.state!.options).toEqual(['out', 'back']);
+    });
+});
+
+describe('a change', () => {
+    it('tells a rename from a removal by `was`', () => {
+        const { due, ...rest } = loan.fields;
+        const next = modelOf(changed({ ...rest, back: { type: 'datetime', label: 'Due', was: 'due' }, note: { type: 'text', label: 'Note' } }));
+        expect(diffModels(modelOf(block()), next)).toEqual([
+            { what: 'loan.due', change: 'renamed', from: 'due', to: 'back' },
+            { what: 'loan.back', change: 'type', from: 'date', to: 'datetime' },
+            { what: 'loan.note', change: 'added' },
+        ]);
+        expect(diffModels(modelOf(block()), modelOf(changed(rest)))).toEqual([{ what: 'loan.due', change: 'removed' }]);
+        expect(due).toBeTruthy();
+    });
+});
+
+describe('where the model is used', () => {
+    const use = modelUse(page(block()), modelOf(block()));
+    it('finds each bound component, its places and their fields', () => {
+        expect(use.components.map((c) => [c.component, c.kind, c.places])).toEqual([
+            ['records', 'loan', { title: ['thing'], person: ['who'], end: ['due'], actions: ['state'] }],
+            ['form', 'loan', { fields: ['thing', 'due'] }],
+        ]);
+    });
+    it('finds the app\'s own reads, and none in a comment or a text', () => {
+        expect(use.readsOf('due').map((r) => r.code)).toEqual([
+            'function late(l) { return l.due < today(); } /* l.due */',
+            'const s = `due ${late(x) ? x.due : \'\'} .due`;',
+        ]);
+        const text = page(block());
+        expect(text.split('\n')[use.readsOf('due')[0]!.line - 1]).toContain('function late');
+    });
+    it('names a field a component asks for and the model lacks', () => {
+        const code = CODE.replace("title: 'thing'", "title: 'thingy'");
+        const out = modelReport(null, page(block(), code));
+        expect(out!.problems).toEqual([expect.stringContaining('"title" asks for "thingy", which loan does not have')]);
+    });
+    it('follows destructuring, and a component without fields uses them all', () => {
+        const code = 'const { loan: l } = AIMEAT.data.model();\nA.records({ target: x, from: l });\nA.records({ from: other });';
+        const out = modelUse(page(block(), code), modelOf(block()));
+        expect(out.components.map((c) => c.places)).toEqual([{ '*': ['thing', 'who', 'due', 'state'] }]);
+        expect(fieldUse(page(block(), code), modelOf(block())).loan!.due).toEqual([{ component: 'records', line: expect.any(Number), places: ['*'] }]);
+    });
+});
+
+describe('a model that the page hands on', () => {
+    it('is followed through a second name, and a record found in a kind is not the kind', () => {
+        const kinds = { loan, item: { ...loan, label: 'Item' } };
+        const code = "var model = null;\nfunction start() { var mine = AIMEAT.data.model(); model = mine; }\n"
+            + "function show(l) { var item = find(model.item, l.item), i = l.item && item; keep(K.records({ target: b, from: model.loan, fields: { title: 'thing' } })); K.list({ items: rows(item, i) }); }";
+        expect(modelUse(page(block(kinds), code), modelOf(block(kinds))).components.map((c) => [c.component, c.kind])).toEqual([['records', 'loan']]);
+    });
+});
+
+describe('the views a list opens', () => {
+    it('counts the form and the record view, and the form leaves out what only code sets', () => {
+        const kinds = { loan: { ...loan, fields: { ...loan.fields, state: { ...(loan.fields.state as object), readonly: true } } } };
+        const code = "const { loan } = AIMEAT.data.model();\nA.records({ from: loan, fields: { title: 'thing' }, onPick: 'open', actions: ['edit'] });\nA.editRecord(loan, null);";
+        const shown = fieldUse(page(block(kinds), code), modelOf(block(kinds))).loan!;
+        expect(shown.due!.map((u) => u.component)).toEqual(['editRecord', 'openRecord', 'editRecord']);
+        expect(shown.state!.map((u) => u.component)).toEqual(['openRecord']);
+    });
+});
+
+describe('the answer of a draft write', () => {
+    it('says which component and which line a change reaches', () => {
+        const { due: _due, ...rest } = loan.fields;
+        void _due;
+        const out = modelReport(page(block()), page(changed({ ...rest, back: { type: 'date', label: 'Due', was: 'due' } })))!;
+        expect(out.changes).toHaveLength(1);
+        expect(out.changes[0]!.reaches.components).toEqual([
+            expect.stringMatching(/^records, line \d+: end$/), expect.stringMatching(/^form, line \d+/),
+        ]);
+        expect(out.changes[0]!.reaches.code.map((c) => c.code)).toContainEqual(expect.stringContaining('l.due'));
+        expect(out.problems[0]).toContain('"end" asks for "due"');
+    });
+    it('is nothing for an app with no model, and warns when a model goes away', () => {
+        expect(modelReport('<p></p>', '<p></p>')).toBeNull();
+        expect(modelReport(page(block()), '<p></p>')!.problems[0]).toContain('no longer declares');
+        expect(modelReport(page(block()), page(block()))!.changes).toEqual([]);
+    });
+});
+
+describe('the scan', () => {
+    it('keeps the length and pairs the brackets around texts, comments and regular expressions', () => {
+        const code = "f({ a: ')', b: /[)/]\\/}/g, c: `x${g({ d: 1 })}y)` /* } */ }); // )";
+        const { bare, closeOf } = scanScript(code);
+        expect(bare).toHaveLength(code.length);
+        expect(code[closeOf.get(1)!]).toBe(')');
+        expect(closeOf.get(1)).toBe(code.indexOf('); //') );
+    });
+    it('reads a large hostile page in linear time', () => {
+        for (const junk of ['a'.repeat(900_000), '.f({'.repeat(200_000), '{a,'.repeat(250_000), 'a = '.repeat(200_000), '/'.repeat(400_000), '`${'.repeat(250_000)]) {
+            const t = Date.now();
+            modelReport(null, page(block(), junk));
+            expect(Date.now() - t).toBeLessThan(4000);
+        }
+    });
+});

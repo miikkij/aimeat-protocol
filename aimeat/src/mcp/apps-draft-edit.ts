@@ -43,6 +43,7 @@ import { resolveAppTargetScope } from '../services/app/lifecycle.js';
 import { writeAppDraft, replaceInAppDraft, readAppDraft, seedAppDraft } from '../services/app/draft-edit.js';
 import { draftNoticeFrom } from '../services/app/news.js';
 import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
+import { modelResponse } from '../services/app/data-model-report.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
 /** MCP has one error channel, plain text, so the refusal code travels in the sentence. */
@@ -102,6 +103,7 @@ export function registerAppDraftEditTools(
                         + 'aimeat_app_draft_publish. Pass this size_bytes back as expected_size_bytes on '
                         + 'the next append if you want the write refused should anything else touch the draft.',
                     ...servedMarksResponse(out),
+                    ...modelResponse(out),
                 });
             } catch (err) {
                 return withCaughtError(fail(`Failed to write draft: ${(err as Error).message}`), err);
@@ -140,6 +142,7 @@ export function registerAppDraftEditTools(
                     size_bytes: out.size,
                     note: 'The LIVE app is unchanged until aimeat_app_draft_publish.',
                     ...servedMarksResponse(out),
+                    ...modelResponse(out),
                 });
             } catch (err) {
                 return withCaughtError(fail(`Failed to edit draft: ${(err as Error).message}`), err);
@@ -219,6 +222,7 @@ export function registerAppDraftEditTools(
                         + 'with aimeat_app_draft_read, change it with aimeat_app_draft_replace, then '
                         + 'aimeat_app_draft_publish. The LIVE app is unchanged until you do.',
                     ...servedMarksResponse(out),
+                    ...modelResponse(out),
                 });
             } catch (err) {
                 return withCaughtError(fail(`Failed to seed draft: ${(err as Error).message}`), err);

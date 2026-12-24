@@ -22,6 +22,8 @@
  * @structure AppStructure (default) · StepsSection · SidePanel · LiveLine
  * @usage routed at /v1/appcat/structure by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   v1.4.0 — 2026-12-24 — The app's data model under the steps: each kind of record, its fields, and the
+ *     components that show each field (structure-model.js).
  *   v1.3.1 — 2026-11-28 — The live box is drawn only when the AI has left a line: alone, "The page
  *     updates itself as the work goes on" stood in a near-empty box. The page sets its own tab title
  *     ("Your app's structure: <app> · AIMEAT") in the page language, where the tab read "AIMEAT".
@@ -61,6 +63,7 @@ import { swallowed } from '/js/swallowed.js';
 import { time } from '/js/format.js';
 import { x } from '/views/appcat/i18n.js';
 import { appRefFromAddress, readStructure, writePlan, stepLine, choiceName } from '/views/appcat/structure-data.js';
+import { StructureModel } from '/views/appcat/structure-model.js';
 import { StructurePick } from '/views/appcat/structure-pick.js';
 import { openPublished, appUrl } from '/views/appcat/dialogs/app-io.js';
 import { findApp } from '/views/appcat/store.js';
@@ -278,6 +281,7 @@ export default function AppStructure({ navigate }) {
       <${LiveLine} s=${s} />
       <${Beside} narrow side=${html`<${SidePanel} s=${s} appRef=${ref} navigate=${navigate} />`} above="section">
         <${StepsSection} s=${s} appRef=${ref} navigate=${navigate} onSaved=${saved} />
+        <${StructureModel} model=${s.model} />
       <//>
     <//>
   <//>`;

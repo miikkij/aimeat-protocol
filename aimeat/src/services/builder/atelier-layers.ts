@@ -70,7 +70,7 @@ export const ATELIER_PARTS: Array<{ id: AtelierPartId; what: string }> = [
   { id: 'genre', what: 'REQUIRED before any code: on the level `fine` (and on a page that states no level) an app starts from a genre, a complete page in a committed register, and the publish refuses it without a register; a `proto` or `plain` app starts from the shell `shell-atelier`. Also the one top bar, the Design Book and the signature.' },
   { id: 'libraries', what: 'REQUIRED before any code: every library this node serves, with what it is for, AI inside the app, data (personal, team and public) and what the review always catches. Speech, audio, files, live updates, notifications, printing, calendars and decisions are already written. An address that is not in it does not exist. It also says how to start the app\'s structure page, the link you give the person first, and how an introduction is built when the owner asked for one. And how to finish and publish: the size matrix, the spec token and the four things every app owes.' },
   { id: 'book', what: 'REQUIRED before any code on `fine`: the Design Book. How a proven part reaches a page forked from a genre (the working screen is a mosaic), the components other apps made, how a kit component that is nearly right is customised instead of copied, writing down why you took, passed over and made each thing, and the whole Book on one page, every part on a line.' },
-  { id: 'patterns', what: 'How the code is written: six patterns to copy, the living record, and the mosaic that arranges a screen from outside the file.' },
+  { id: 'patterns', what: 'REQUIRED before any code: the data model, which you write first and the kit\'s list, form and record view read. Then how the code is written: six patterns to copy, the living record, and the mosaic that arranges a screen from outside the file.' },
   { id: 'screens', what: 'REQUIRED before any code on `plain` and `fine`: the phone and the desktop as two layouts decided from the person\'s tasks, and the desktop rules.' },
   { id: 'look', what: 'The look presets, the pattern list (backgrounds), the one ambient layer, effects and imagery. Read it before you change anything the genre did not decide for you.' },
   { id: 'motion', what: 'What already moves, the attention gesture, and the controls that respond to input. Read it before you make anything move.' },
@@ -132,6 +132,8 @@ export const ATELIER_HEADING_PART: Record<string, AtelierPartId> = {
 
   'A LIVING DOCUMENT: A SHEET WHOSE NUMBERS DEPEND ON EACH OTHER IS A RECORD': 'patterns',
   'Six patterns to copy': 'patterns',
+  // Since 2026-12-24 (atelier-data-model.ts): how the code is written starts from what the app keeps.
+  'The data model comes before the code': 'patterns',
   'The mosaic: the arrangement is stored outside your file': 'patterns',
   // Since 2026-11-20 (atelier-screens.ts): a part of its own, because the desktop is where builds fail.
   'The phone and the desktop: two layouts of one app': 'screens',

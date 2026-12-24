@@ -61,6 +61,7 @@ in two lines, without anyone opening the source.
 | `held` | list of rows | The key families the app keeps (section below). |
 | `elsewhere` | list of `{ what, status, where, controlledBy, deletion }` | What is not ours or not resolved: `status` is `work-in-progress`, `copy-of-anothers-record`, `already-left` or `account-in-a-foreign-system`; `where` names the real one, `controlledBy` who decides about it, `deletion` what deleting our side does. |
 | `source` | `"declared"` or `"none"` | Who wrote it. The node writes `declared` for every stated map; `none` means there is no map. |
+| `fromModel` | `true`, optional | The publish made this map from the app's data model, the `aimeat-model` block of its page (`src/services/data-map/data-map-from-model.ts`). The sentences are the ones the builder wrote in the block; what the block does not say is `unstated`. The next publish makes it again from the block. A map written with `aimeat_datamap_set` or `PUT` has no such mark, and no publish changes it. |
 | `at` | ISO 8601 | When it was written. |
 
 `what` and `usedFor` are the two fields that get dropped, and the two that matter most. With the

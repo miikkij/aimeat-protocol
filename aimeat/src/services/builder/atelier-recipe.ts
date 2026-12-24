@@ -24,6 +24,8 @@
  *   import { renderCustomisation, renderLiving, renderPatterns } from './atelier-recipe.js';
  *   body += renderCustomisation() + renderLiving(base) + renderPatterns();
  * @version-history
+ *   v1.10.5 — 2026-12-24 — The variants line names `records` and `detail`, and the token count says
+ *     eighty-eight: their nine (kit 0.78.0).
  *   v1.10.4 — 2026-11-28 — renderCustomisation names the platform sections `kit` and `kit-<name>`
  *     for a builder with no browser to call describe() in (atelier-kit.ts).
  *   v1.10.3 — 2026-11-27 — The token count says seventy-nine: the moments' two (kit 0.73.0, shared
@@ -89,17 +91,17 @@ export function renderCustomisation(): string {
     + 'timeline, `card` on kanban) replaces the whole row, and it is still keyed, entered and '
     + 'picked.\n'
     + '3. **Variants.** `variant: "dense"` stamps `data-ak-variant` and the stylesheet reads it, '
-    + 'so you PICK a legitimate shape: `dense` and `plain` on list, listDetail, table, timeline, '
+    + 'so you PICK a legitimate shape: `dense` and `plain` on records, list, listDetail, table, timeline, '
     + 'cardGrid, mediaCard, queue, health, kanban, section, searchBar and shelf; `numbered` on list and '
     + 'listDetail; `wide` on cardGrid; `lined` on table; `tall`, `compact` and `center` on hero; '
     + '`compact`, `trend` and `plain` on statRow; `compact` and `center` on figure; `compact` on '
-    + 'rating, aiTask, aiChat and requestPanel; `plain` on doc and board; `fill` on board; '
+    + 'rating, aiTask, aiChat and requestPanel; `plain` on detail, doc and board; `fill` on board; '
     + '`dense` on tabs, bottomNav, segmented, members, workspacePicker, workflowInput and handbook; '
     + '`dense` and `plain` on fingerprint; `inline` on ask, propose and handoff; `pill` on tabs; '
     + '`quiet` on section; `ghost` on stateButton; `table` on members and workspaceTeam. An unknown name '
     + 'is refused with a console line naming the real ones.\n'
     + '4. **Per-component tokens.** `--ak-list-aside-size`, `--ak-stat-figure-size`, '
-    + '`--ak-card-aspect`, `--ak-hero-title-size` and seventy-nine more, each defaulting to the '
+    + '`--ak-card-aspect`, `--ak-hero-title-size` and eighty-eight more, each defaulting to the '
     + 'value the component already had. Set one on YOUR OWN element and exactly that part '
     + 'changes, in every look and both modes.\n\n'
     + 'A statRow tile and a figure also take `unit` (what the number is measured in) and '

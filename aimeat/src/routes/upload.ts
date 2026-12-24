@@ -194,6 +194,7 @@ import { operatorName } from '../services/operator/principal.js';
 import { publishApp } from '../services/app/publish.js';
 import { publishAskFromMeta, publishAskedFields, askedStatus } from '../services/app/publish-gate.js';
 import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
+import { modelResponse } from '../services/app/data-model-report.js';
 import { validateCortexAgents } from '../models/crew-def-schemas.js';
 import { effectiveDevLevel, mayAct } from '../services/app/dev-grant.js';
 import { accountOf } from '../services/app/members.js';
@@ -448,6 +449,7 @@ async function handleAppUpload(
         ...(out.artifactWarnings.length ? { app_hints: out.artifactWarnings } : {}),
         // The same two fields POST /v1/apps renders, from the same function.
         ...servedMarksResponse(out),
+        ...modelResponse(out),
         ...(out.nextSteps ? { next_steps: out.nextSteps } : {}),
     });
 }
