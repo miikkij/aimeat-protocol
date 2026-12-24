@@ -5014,6 +5014,13 @@
       },
       "why": "Reviewed 2026-12-24, the node's own read: the record of the AIMEAT this node joined as a home computer (its address, node id, public key and state) and the record of the account connected there (its name, rights and state), kept under the node's system owner. No person's content."
     },
+    "src/services/reuse/import.ts": {
+      "reads": {
+        "getStorageFileMeta": 1,
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the page that already has the id an import would use is read for its `material` mark alone, so that the import leaves another page as it is; nothing of it is answered. The metadata read gives the address a table's own label is asked by. The table's rows come from readAllRows with the caller's reader, and a table made from content with its own readers is filed without them."
+    },
     "src/services/reuse/receipts.ts": {
       "reads": {
         "listMemory": 1,

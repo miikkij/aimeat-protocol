@@ -533,6 +533,12 @@ await test('R10 another account, a package the members may not read, and somethi
     assert(still.status === 409 && codeOf(still) === 'NOT_OPEN_TO_PROJECT', `a rewritten pointer: ${show(still)}`);
     const weak = await call('/v1/reuse/imports', { token: reader.token, body });
     assert(weak.status === 403, `an agent without the word: ${show(weak)}`);
+    // It publishes in the workspace, so it asks the word the workspace's own publish asks, on both surfaces.
+    const noOrg = await makeAgent(BASE, bob, ['memory:read', 'memory:write', 'storage:read', 'storage:write']);
+    const unscoped = await call('/v1/reuse/imports', { token: noOrg.token, body });
+    assert(unscoped.status === 403 && codeOf(unscoped) === 'SCOPE_DENIED', `an agent without organism:write: ${show(unscoped)}`);
+    const overMcp = await callTool(await openSession(BASE, noOrg.token), 'aimeat_reuse', { action: 'import', ...body });
+    assert(overMcp.isError && overMcp.text.includes('organism:write'), `the same over MCP: ${overMcp.text.slice(0, 400)}`);
     assert(await materialsIn() === before, 'a refusal changed the workspace');
 });
 

@@ -26,6 +26,10 @@
  *   counts what stays. A file past the size limit is asked from its publisher's own server a part at a
  *   time when the catalogue has one (dataproduct/datastore.ts). A refusal says what the table holds,
  *   which other files there are, and what to send next, in its message: over MCP that is all there is.
+ *   THE DOCUMENT REPLACES ONLY ITSELF: its id holds a mark of the package's whole address, and an id that
+ *   another page has already is left to it. It shows no rows and no description of a table made from
+ *   content with its own readers (a label, a regulated register), because everybody in the workspace
+ *   reads the document; the table itself still answers each reader by those rules.
  * @structure ImportInput · Imported · importMaterial(deps, caller, input, opts)
  * @usage const out = await importMaterial(deps, caller, { id: 'avoindata:hinnat', organism_id, ws, purpose: 'City newsletter' }, {});
  * @version-history
@@ -38,7 +42,11 @@ import { createT, toLocale } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
 import type { CallerContext } from '../caller-context.js';
 import { creditLine, termsOfLicence, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
+import { hiddenByLabelSources, versionLabelSources } from '../datapackage/source-labels.js';
 import { trustedPackageOf } from '../datapackage/audience-record.js';
+import { resourceKey } from '../datapackage/contract.js';
+import { fileTarget } from '../classification/labels.js';
+import { readerForAgent } from '../classification/reader.js';
 import { openPackage, parseRef, readAllRows } from '../datapackage/store.js';
 import { defineProduct, deleteProduct, getProduct, runStored, type DataProductCtx } from '../dataproduct/service.js';
 import { datastorePart, surveyDatastore } from '../dataproduct/datastore.js';
@@ -116,6 +124,12 @@ function packageName(title: string, identity: string): string {
     return `${slug || 'material'}-${createHash('sha256').update(identity).digest('hex').slice(0, 6)}`;
 }
 
+type Space = { name: string; namespace: string; mode?: string; kind?: string };
+async function spacesOf(deps: ReuseDeps, orgId: string, ws: string): Promise<Space[]> {
+    const manifest = (await readWorkspaceMetaRecord(deps.storage, orgId, ws, 'meta.manifest', deps.config.nodeId))?.value as { objectTypes?: Array<Partial<Space>> } | undefined;
+    return (manifest?.objectTypes ?? []).filter((s): s is Space => !!s.name && !!s.namespace);
+}
+
 /** The document space the material goes in, made when the workspace has none that fits. */
 async function spaceFor(deps: ReuseDeps, caller: CallerContext, orgId: string, ws: string, wanted?: string, language?: string): Promise<ReuseResult<{ name: string; namespace: string }>> {
     const who = { principal: caller.principal, owner: caller.owner, roles: [...caller.roles], scopes: caller.scopes };
@@ -123,9 +137,7 @@ async function spaceFor(deps: ReuseDeps, caller: CallerContext, orgId: string, w
     if (isRefusal(standing)) return passed(standing);
     const denied = refuseUnlessMayChange(standing);
     if (denied) return passed(denied);
-    const manifest = (await readWorkspaceMetaRecord(deps.storage, orgId, ws, 'meta.manifest', deps.config.nodeId))?.value as
-        { objectTypes?: Array<{ name?: string; namespace?: string; mode?: string; kind?: string }> } | undefined;
-    const spaces = (manifest?.objectTypes ?? []).filter(s => s.name && s.namespace) as Array<{ name: string; namespace: string; mode?: string; kind?: string }>;
+    const spaces = await spacesOf(deps, orgId, ws);
     const documents = spaces.filter(s => s.mode === 'document' || (!s.mode && s.kind === 'document'));
     const name = wanted?.trim() ? cut(wanted.trim(), 100) : '';
     if (name) {
@@ -141,20 +153,27 @@ async function spaceFor(deps: ReuseDeps, caller: CallerContext, orgId: string, w
     if (made.status === 'pending_approval') {
         return refuse(409, 'SPACE_WAITS_FOR_APPROVAL', `The workspace has no space for material yet. Its creator has to approve the new space "${add.name}" first. Nothing was imported.`, { suggestion: made.suggestion });
     }
-    return { ok: true, data: add };
+    // Another import may have added the space first, under a name of its own.
+    return { ok: true, data: (await spacesOf(deps, orgId, ws)).find(s => s.namespace === NAMESPACE) ?? add };
 }
 
-interface Table { ref: string; version: string | null; resource: string | null; rows: number | null; columns: string[]; preview: Array<Record<string, unknown>>; totals: Array<{ column: string; value: string }>; readers: string }
+interface Table { ref: string; version: string | null; resource: string | null; rows: number | null; columns: string[]; preview: Array<Record<string, unknown>>; totals: Array<{ column: string; value: string }>; readers: string;
+    /** True when the table is made from content with its own readers, so its rows stay out of the document. */
+    closed: boolean }
 
 async function tableOfPackage(deps: ReuseDeps, caller: CallerContext, ref: string, readers: string): Promise<Table | null> {
     const opened = await openPackage(deps, ref, deps.config.nodeId, caller.auth);
     const first = opened?.descriptor.resources[0];
     if (!opened || !first) return null;
     const read = await readAllRows(deps, ref, deps.config.nodeId, first.name, caller.auth);
+    const { ownerGhii, name } = parseRef(ref, deps.config.nodeId)!;
+    const file = resourceKey(name, opened.descriptor.aimeat.contentHash, first.name);
+    const closed = (await versionLabelSources(deps.storage, ownerGhii, name, opened.descriptor.aimeat.contentHash)).length > 0
+        || await hiddenByLabelSources(deps, readerForAgent(deps, `reader#${ownerGhii}`), [fileTarget(ownerGhii, file, (await deps.storage.getStorageFileMeta(ownerGhii, file))?.workspaceRef)]);
     return {
         ref, version: opened.descriptor.aimeat.contentHash, resource: first.name, rows: read?.total ?? null,
         columns: (read?.schema.fields ?? []).map(f => f.name), preview: (read?.rows ?? []).slice(0, PREVIEW_ROWS),
-        totals: read && first.name !== WORKS_RESOURCE ? totalsIn(read.schema.fields.map(f => f.name), read.rows) : [], readers,
+        totals: read && first.name !== WORKS_RESOURCE ? totalsIn(read.schema.fields.map(f => f.name), read.rows) : [], readers, closed,
     };
 }
 
@@ -249,7 +268,7 @@ function documentText(input: ImportInput, item: { title: string; description: st
     const shown = table.columns.slice(0, PREVIEW_COLUMNS);
     const uses = (answer: string) => Object.entries(terms.uses).filter(([, a]) => a === answer).map(([u]) => t(`discover.material.can.${u}`)).join(', ');
     return [
-        ...(item.description ? [plain(cut(item.description, 1000)), ''] : []),
+        ...(item.description && !table.closed ? [plain(cut(item.description, 1000)), ''] : []),
         `- **${w('maker')}:** ${plain(item.maker)}`,
         ...(item.address ? [`- **${w('source')}:** ${link(item.address)}`] : []),
         ...(file ? [`- **${w('file')}:** ${link(file.url)}`] : []),
@@ -263,8 +282,9 @@ function documentText(input: ImportInput, item: { title: string; description: st
         `## ${w('table')}`, '',
         table.rows === null ? w('works') : w('size', { rows: table.rows, columns: table.columns.length }), '',
         w('read', { ref: table.ref, resource: table.resource ?? '' }), '',
-        ...(table.totals.length ? [w('totals', { list: table.totals.map(x => `${plain(x.column)}: ${plain(x.value)}`).join('; ') }), ''] : []),
-        ...(shown.length && table.preview.length ? [
+        ...(table.closed ? [w('closed')] : []),
+        ...(table.totals.length && !table.closed ? [w('totals', { list: table.totals.map(x => `${plain(x.column)}: ${plain(x.value)}`).join('; ') }), ''] : []),
+        ...(shown.length && table.preview.length && !table.closed ? [
             `| ${shown.map(inCell).join(' | ')} |`, `|${shown.map(() => ' --- |').join('')}`,
             ...table.preview.map(r => `| ${shown.map(c => inCell(r[c])).join(' | ')} |`), '',
             ...(table.rows !== null && (table.rows > table.preview.length || table.columns.length > shown.length) ? [w('firstRows', { n: table.preview.length })] : []),
@@ -384,13 +404,26 @@ function titleOf(item: { title: string }, file: CatalogueFile, files: CatalogueF
     return input.filter?.trim() ? `${cut(base, 80)} (${cut(partInWords(input.filter.trim()), 100)})` : base;
 }
 
+/** The id of the material's document in the space: the one it has, or the first that no other page has. */
+async function documentId(deps: ReuseDeps, input: ImportInput, namespace: string, base: string, isOurs: (material: { id?: string; package?: string }) => boolean): Promise<string> {
+    for (let n = 1; ; n++) {
+        const id = n === 1 ? base : `${base}-${n}`;
+        const key = `organism.${input.organism_id}.w.${input.ws}.${namespace}.${id}`;
+        const there = await deps.storage.getMemoryByKeysAnyOwner([key, `${key}.latest`, `${key}.draft`]);
+        if (there.every(r => isOurs((r.value as { material?: { id?: string; package?: string } } | null)?.material ?? {}))) return id;
+    }
+}
+
 async function finish(
     deps: ReuseDeps, caller: CallerContext, input: ImportInput, space: { name: string; namespace: string },
     item: { title: string; description: string; maker: string; address?: string }, terms: ReuseTerms, receipt: Receipt, table: Table, file?: CatalogueFile, files: CatalogueFile[] = [],
 ): Promise<ReuseResult<Imported>> {
     const named = file ? titleOf(item, file, files, input) : item.title;
     const markdown = documentText(input, item, terms, receipt.credit, table, file);
-    const document = await writeDocument(deps, caller, input, space, table.ref.split('/').pop()!, {
+    // A copy's name is one of a kind already; two makers may give their packages the same one.
+    const name = table.ref.split('/').pop()!;
+    const at = await documentId(deps, input, space.namespace, file ? name : packageName(name, table.ref), m => m.package === table.ref || (!!m.id && m.id === receipt.material.id));
+    const document = await writeDocument(deps, caller, input, space, at, {
         title: cut(named, 200), markdown,
         material: { id: receipt.material.id, receipt: receipt.id, package: table.ref, version: table.version, licence: terms.licence, credit: receipt.credit, ...(file ? { file: file.url } : {}) },
     });

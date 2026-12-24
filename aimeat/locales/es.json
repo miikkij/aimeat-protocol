@@ -44360,6 +44360,7 @@
   "reuseDocument.size": "Filas: {{rows}}. Columnas: {{columns}}.",
   "reuseDocument.works": "Una colección de obras.",
   "reuseDocument.read": "Una IA lee todas las filas con `aimeat_datapackage_export`: ref `{{ref}}`, resource `{{resource}}`.",
+  "reuseDocument.closed": "Las filas no se muestran aquí, porque la tabla se hizo con contenido que tiene sus propios permisos de lectura. Las ves en la tabla misma.",
   "reuseDocument.firstRows": "Aquí se muestran las primeras {{n}} filas.",
   "reuseDocument.totals": "Algunos valores suman otros ({{list}}). Para sumar por una columna, no incluyas sus totales y elige el total en las demás columnas.",
   "discover.material.wantHint": "¿No encontraste lo que necesitas? Pídelo. La solicitud es pública y muestra el nombre de tu cuenta, y recibes un aviso cuando alguien publica aquí algo que coincide.",

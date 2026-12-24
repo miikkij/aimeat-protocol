@@ -43420,6 +43420,7 @@
   "reuseDocument.size": "Rows: {{rows}}. Columns: {{columns}}.",
   "reuseDocument.works": "A collection of works.",
   "reuseDocument.read": "An AI reads every row with `aimeat_datapackage_export`: ref `{{ref}}`, resource `{{resource}}`.",
+  "reuseDocument.closed": "The rows are not shown here, because the table is made from content that has its own readers. You see them in the table itself.",
   "reuseDocument.firstRows": "The first {{n}} rows are shown here.",
   "reuseDocument.totals": "Some values add up others ({{list}}). For a sum over one column, leave out its totals and choose the total in the other columns.",
   "discover.material.wantHint": "Did you not find what you need? Ask for it. The request is public and shows your account name, and you get a notification when somebody publishes a match here.",

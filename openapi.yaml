@@ -39010,8 +39010,9 @@ paths:
         the caller whose source is the file's address, published as a data package the members of the
         organism read. A package of this node that they can read already is not copied. The workspace gets
         one document with the source, the licence, the credit line and the first rows. The same file
-        again brings its newest rows into the same package and document. Needs `storage:write` and
-        `memory:write`, and the right to write in the workspace.
+        again brings its newest rows into the same package and document, and no other page is replaced. A
+        table made from content that has its own readers is filed without its rows and description.
+        Needs `storage:write`, `memory:write` and `organism:write`, and the right to write in the workspace.
       tags: [Data Packages]
       security: [{ BearerAuth: [] }]
       requestBody:

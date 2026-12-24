@@ -91,7 +91,7 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
         render(req, res, out, out.ok && out.data.first ? 201 : 200, [{ description: 'Your receipts and credit lines', method: 'GET', url: '/v1/reuse/uses' }]);
     });
 
-    router.post('/v1/reuse/imports', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:write', 'memory:write'), validateBody(ReuseImportBodySchema, config.nodeId), async (req, res) => {
+    router.post('/v1/reuse/imports', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:write', 'memory:write', 'organism:write'), validateBody(ReuseImportBodySchema, config.nodeId), async (req, res) => {
         const isApp = req.auth!.roles.includes('app');
         const out = await reuseImport(deps, who(req), req.body as ImportInput, isApp ? { app: req.auth!.app, appGrant: req.auth!.app_grant } : {});
         render(req, res, out, 201, [{ description: 'Your receipts and credit lines', method: 'GET', url: '/v1/reuse/uses' }]);

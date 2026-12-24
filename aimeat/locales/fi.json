@@ -44360,6 +44360,7 @@
   "reuseDocument.size": "Rivejä: {{rows}}. Sarakkeita: {{columns}}.",
   "reuseDocument.works": "Kokoelma teoksia.",
   "reuseDocument.read": "Tekoäly lukee kaikki rivit työkalulla `aimeat_datapackage_export`: ref `{{ref}}`, resource `{{resource}}`.",
+  "reuseDocument.closed": "Rivejä ei näytetä tässä, koska taulukko on koottu sisällöstä, jolla on omat lukuoikeutensa. Näet rivit itse taulukosta.",
   "reuseDocument.firstRows": "Tässä näkyy {{n}} ensimmäistä riviä.",
   "reuseDocument.totals": "Osa arvoista on muiden arvojen summia ({{list}}). Kun lasket yhteen yhden sarakkeen mukaan, jätä pois sen summat ja valitse muista sarakkeista summa.",
   "discover.material.wantHint": "Etkö löytänyt, mitä tarvitset? Pyydä sitä. Pyyntö on julkinen ja siinä näkyy tilisi nimi. Saat ilmoituksen, kun joku julkaisee täällä sopivan aineiston.",

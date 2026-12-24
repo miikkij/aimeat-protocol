@@ -64,6 +64,9 @@ export async function reuseTake(deps: ReuseDeps, caller: CallerContext, input: T
 export async function reuseImport(deps: ReuseDeps, caller: CallerContext, input: ImportInput, opts: ImportOptions = {}): Promise<ReuseResult<Imported>> {
     const no = refusal(caller, 'import');
     if (no) return no;
+    // It publishes in the workspace and may add a space to it, which their own endpoints ask this word for.
+    const missing = ['organism:write', 'memory:write'].filter(word => !caller.has(word));
+    if (missing.length) return refuse(403, 'SCOPE_DENIED', `action "import" needs ${missing.map(m => `"${m}"`).join(' and ')}: it files a document in the workspace and publishes it.`);
     const out = await importMaterial(deps, caller, input, opts);
     if (out.ok) emitChange('memory');
     return out;
