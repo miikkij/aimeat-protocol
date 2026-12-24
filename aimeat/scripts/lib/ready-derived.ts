@@ -12,8 +12,10 @@
  *   `pnpm check:skill-reviews --record <name>`) and public/data/everything.html, .json and .md (written
  *   by `pnpm build:everything` from docs/AIMEAT-Feature-List.md); and the appended records MERGED
  *   (security/feature-list-reviews.json, security/it-adoption-reviews.json, public/changelog.json),
- *   merged three ways so both sides' entries stay. Nothing else: a conflict in any other file stops
- *   the rebase as before, and the caller refuses with that file's name.
+ *   merged three ways so both sides' entries stay. Beside them one thing in a file somebody wrote: a
+ *   conflict that is only two sessions' new @version-history entries keeps both (scripts/lib/
+ *   history-merge.ts). A conflict in anything else stops the rebase as before, and the caller refuses
+ *   with that file's name.
  *
  *   HOW A STOP IS RESOLVED, and why it stays honest.
  *   - The reviews: main's file is kept, and the skills the replayed commit itself stamped are stamped
@@ -29,12 +31,16 @@
  *   const notes = rebaseKeepingDerived({ git, ...scriptRunners(runScript) }, ['rebase', '-q', tip, sha]);
  *   // throws as git did when a file that is not computed stops it; the rebase is then left open for the caller to abort
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A conflict of only new @version-history entries keeps both sides' entries
+ *     (scripts/lib/history-merge.ts; security review, item 45.7). The appended records are named from the root too,
+ *     so the rebase of a session's own worktree, which runs in aimeat/, merges them as the batch does.
  *   v1.1.0 — 2026-12-20 — The feature list's and the IT package's review records and the change log are
  *     merged three ways (MERGED, scripts/lib/record-merge.ts): two sessions' entries both kept.
  *   v1.0.0 — 2026-12-20 — Initial (wish-pnpm-ready-ei-hylk-ty-t-laskettujen-tiedostojen-ristiriidast).
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { HISTORY_FILES, mergeHistoryConflicts } from './history-merge.js';
 import { mergeRecordFile } from './record-merge.js';
 
 /** The review stamps (scripts/check-skill-reviews.ts). Paths are from the repository's root, as git names them. */
@@ -94,8 +100,28 @@ const show = (git: DerivedDeps['git'], rev: string, file: string): string | null
     try { return git('show', `${rev}:${file}`); } catch { return null; } // the file is not in that commit
 };
 
-/** Resolve one stop whose every conflicted file is computed. Returns what it did, for the log. */
-function resolveStop(deps: DerivedDeps, conflicted: string[]): string {
+/**
+ * The conflicted files somebody wrote, each with both sides' history entries kept; null when one of
+ * them conflicts in anything but its @version-history. Reads the index and the marked files only.
+ */
+function historyOnly(deps: DerivedDeps, written: string[]): Map<string, string> | null {
+    const merged = new Map<string, string>();
+    if (written.length === 0) return merged;
+    const root = deps.git('rev-parse', '--show-toplevel');
+    for (const f of written) {
+        // A side that deleted the file has no stage of its own, and there is nothing to merge line by line.
+        const stages = deps.git('ls-files', '-u', '--', top(f));
+        if (!HISTORY_FILES.test(f) || ![1, 2, 3].every(n => new RegExp(`\\s${n}\\t`).test(stages))) return null;
+        deps.git('checkout', '--conflict=diff3', '--', top(f));
+        const text = mergeHistoryConflicts(readFileSync(join(root, f), 'utf-8'));
+        if (text === null) return null;
+        merged.set(f, text);
+    }
+    return merged;
+}
+
+/** Resolve one stop whose every conflicted file is computed or conflicts in its history only. Returns what it did, for the log. */
+function resolveStop(deps: DerivedDeps, conflicted: string[], history: Map<string, string>): string {
     const commit = deps.git('rev-parse', 'REBASE_HEAD');
     const did: string[] = [];
     if (conflicted.includes(REVIEWS)) {
@@ -122,22 +148,31 @@ function resolveStop(deps: DerivedDeps, conflicted: string[]): string {
     if (merged.length) {
         const root = deps.git('rev-parse', '--show-toplevel');
         for (const f of merged) {
-            const stages = deps.git('ls-files', '-u', '--', f);
+            const stages = deps.git('ls-files', '-u', '--', top(f));
             const side = (n: number): string => (new RegExp(`\\s${n}\\t`).test(stages) ? deps.git('show', `:${n}:${f}`) : '');
             const text = mergeRecordFile(f, side(1), side(2), side(3));
             if (text === null) throw new Error(`${f} does not merge: one side does not parse`);
             writeFileSync(join(root, f), text, 'utf-8');
-            deps.git('add', '--', f);
+            deps.git('add', '--', top(f));
         }
         did.push(`merged both sides' entries in ${merged.join(', ')}`);
+    }
+    if (history.size) {
+        const root = deps.git('rev-parse', '--show-toplevel');
+        for (const [f, text] of history) {
+            writeFileSync(join(root, f), text, 'utf-8');
+            deps.git('add', '--', top(f));
+        }
+        did.push(`kept both sides' version history in ${[...history.keys()].join(', ')}`);
     }
     return `commit ${commit.slice(0, 9)}: ${did.join('; ')}`;
 }
 
 /**
- * Run `args` (a git rebase), and when it stops only on computed files, resolve them and go on, as
- * often as it stops. Returns one line per stop it resolved. Throws the stopping error when a file
- * that is not computed stops it, with the rebase left open: the caller aborts it, as it did before.
+ * Run `args` (a git rebase), and when it stops only on computed files or on two sessions' version
+ * history, resolve them and go on, as often as it stops. Returns one line per stop it resolved.
+ * Throws the stopping error when anything else stops it, with the rebase left open: the caller
+ * aborts it, as it did before.
  */
 export function rebaseKeepingDerived(deps: DerivedDeps, args: string[]): string[] {
     const notes: string[] = [];
@@ -149,8 +184,10 @@ export function rebaseKeepingDerived(deps: DerivedDeps, args: string[]): string[
         for (let i = 0; i < MAX_STOPS; i++) {
             const conflicted = unmerged(deps.git);
             // Stopped for another reason (no conflict to read), or on a file somebody wrote: the caller's.
-            if (conflicted.length === 0 || !conflicted.every(isDerived)) throw stop;
-            notes.push(resolveStop(deps, conflicted));
+            if (conflicted.length === 0) throw stop;
+            const history = historyOnly(deps, conflicted.filter(f => !isDerived(f)));
+            if (history === null) throw stop;
+            notes.push(resolveStop(deps, conflicted, history));
             // Nothing left to commit: the commit's whole change was already on the other side.
             const staged = deps.git('diff', '--cached', '--name-only');
             try {

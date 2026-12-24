@@ -14,6 +14,8 @@
  *   of the module ("git checkout --ours -- aimeat/security/skill-reviews.json" failed from aimeat/),
  *   which is how the first real pnpm ready that used it left the session's worktree off main.
  * @version-history
+ *   2026-12-24 — Two sessions' new @version-history entries in one file both stay (security review, item 45.7);
+ *     the case was refused with "conflict in aimeat/src/h.ts" on the code before.
  *   2026-12-20 — Initial (wish-pnpm-ready-ei-hylk-ty-t-laskettujen-tiedostojen-ristiriidast).
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -207,6 +209,63 @@ describe('a batch goes through a stop on a computed file', { timeout: 120_000 },
         const notes = rebaseKeepingDerived({ git: fromPackage, recordReviews: () => undefined, buildEverything: () => undefined }, ['rebase', '-q', 'origin/main']);
         expect(notes).toHaveLength(1);
         expect(l.git('log', '--format=%s')).toBe('work of cc-bob-b\nwork of cc-alice-a\nbase');
+    });
+
+    /** A source file with a header, its history entries newest first, and two functions apart from each other. */
+    const source = (entries: string[], first = '1', last = '2'): string => `/**\n * @file h.ts\n * @version-history\n${entries.map(e => ` *   ${e}\n`).join('')} */\nexport const first = ${first};\n\n\n\n\n\nexport const last = ${last};\n`;
+    /** Two sessions on main where h.ts already has one entry, run as one batch. */
+    const both = async (a: string, b: string) => {
+        const l = lab();
+        const seed = l.session('cc-seed-s', { 'aimeat/src/h.ts': source(['v1.0.0 — 2026-12-01 — Initial.']) });
+        l.git('push', '-q', 'origin', `${seed.sha}:main`);
+        const from = (name: string, text: string): QueueEntry => {
+            const e = l.session(name);
+            l.git('checkout', '-q', '-f', '--detach', seed.sha);
+            writeFileSync(join(l.repo, 'aimeat/src/h.ts'), text);
+            l.git('commit', '-q', '-am', `work of ${name}`);
+            return { ...e, sha: l.git('rev-parse', 'HEAD') };
+        };
+        const alice = from('cc-alice-a', a);
+        const bob = from('cc-bob-b', b);
+        return { l, alice, bob, v: await runBatch(l.deps(), [alice, bob], 'batch-h') };
+    };
+
+    it('two sessions that each add a version history entry to one file both land, and both entries and both changes stay', async () => {
+        const { l, alice, bob, v } = await both(
+            source(['v1.1.0 — 2026-12-23 — Alice, on', '  two lines.', 'v1.0.0 — 2026-12-01 — Initial.'], '10'),
+            source(['2026-12-24 — Bob.', 'v1.0.0 — 2026-12-01 — Initial.'], '1', '20'),
+        );
+        expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
+        expect(l.read('origin/main', 'aimeat/src/h.ts').trim()).toBe(
+            source(['2026-12-24 — Bob.', 'v1.1.0 — 2026-12-23 — Alice, on', '  two lines.', 'v1.0.0 — 2026-12-01 — Initial.'], '10', '20').trim());
+    });
+
+    it('kept: a conflict in the code, or in an entry that was there before, still refuses the second session', async () => {
+        const code = await both(
+            source(['v1.1.0 — 2026-12-23 — Alice.', 'v1.0.0 — 2026-12-01 — Initial.'], '10'),
+            source(['v1.1.0 — 2026-12-24 — Bob.', 'v1.0.0 — 2026-12-01 — Initial.'], '20'),
+        );
+        expect([statusOf(code.v, code.alice), statusOf(code.v, code.bob)]).toEqual(['landed', 'refused']);
+        expect(reasonOf(code.v, code.bob)).toContain('aimeat/src/h.ts');
+        const edited = await both(source(['v1.0.0 — 2026-12-01 — Alice words.']), source(['v1.0.0 — 2026-12-01 — Bob words.']));
+        expect([statusOf(edited.v, edited.alice), statusOf(edited.v, edited.bob)]).toEqual(['landed', 'refused']);
+        expect(edited.l.read('origin/main', 'aimeat/src/h.ts')).toContain('Alice words');
+    });
+
+    it('two change log entries merge from the package folder too', () => {
+        const l = lab();
+        const log = (...v: string[]): string => `${JSON.stringify({ _format: 'f', entries: v.map(id => ({ id, date: '2026-12-24', title: id })) }, null, 2)}\n`;
+        const file = MERGED[2];
+        const alice = l.session('cc-alice-a', { [file]: log('alice') });
+        l.git('push', '-q', 'origin', `${alice.sha}:main`);
+        const bob = l.session('cc-bob-b', { [file]: log('bob') });
+        l.git('checkout', '-q', '-f', '--detach', bob.sha);
+        l.git('fetch', '-q', 'origin', 'main');
+        const inPackage = (...args: string[]): string => run(join(l.repo, 'aimeat'), ...args);
+        rebaseKeepingDerived({ git: inPackage, recordReviews: () => undefined, buildEverything: () => undefined }, ['rebase', '-q', 'origin/main']);
+        const text = readFileSync(join(l.repo, file), 'utf-8');
+        expect(text).toContain('alice');
+        expect(text).toContain('bob');
     });
 
     it('kept: a stop on a file somebody wrote still refuses, names that file, and leaves main as it was', async () => {
