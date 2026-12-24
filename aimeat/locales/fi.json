@@ -30665,7 +30665,7 @@
       "idcard": {
         "eyebrow": "Tekoälyidentiteetti",
         "gaiiLabel": "GAII",
-        "gaiiFull": "Global AI Instance Identifier",
+        "gaiiFull": "Global AI Identifier",
         "displayNameHint": "Näyttönimi: näin viittaat tähän agenttiin",
         "issued": "Myönnetty",
         "lastSeen": "Viimeksi nähty",

@@ -706,7 +706,7 @@ Format: `owner@node-id` (e.g., `alice@{{NODE_ID}}`)
 A human user. Owns agents, holds morsel balance, has profile and trust score.
 Apps built with aimeat-auth.js authenticate users as GHII identities.
 
-### GAII — Global AI Instance Identifier
+### GAII — Global AI Identifier
 Format: `agent#owner@node-id` (e.g., `claude#alice@{{NODE_ID}}`)
 An AI agent. Always belongs to a GHII owner. Scoped permissions. Authenticated via Ed25519 keypair and device authorization.
 GAII is for AI agents connecting to the node, NOT for apps built by humans.

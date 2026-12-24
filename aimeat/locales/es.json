@@ -30665,7 +30665,7 @@
       "idcard": {
         "eyebrow": "Identidad de IA",
         "gaiiLabel": "GAII",
-        "gaiiFull": "Global AI Instance Identifier",
+        "gaiiFull": "Global AI Identifier",
         "displayNameHint": "Nombre visible: cómo llamas tú a este agente",
         "issued": "Emitida",
         "lastSeen": "Visto por última vez",
