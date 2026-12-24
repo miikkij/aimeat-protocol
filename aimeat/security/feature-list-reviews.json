@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:2440adb9414a04e8bd2e0316"
+      "digest": "sha256:8fb1acbbc491684bcd81650e"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-24",
@@ -382,7 +382,7 @@
       "digest": "sha256:62fd83b8850189f10278f79f"
     },
     "20. Security": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/middleware/app-origin-sign-in.ts",
         "aimeat/src/middleware/rate-limit.ts",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:f65fd2378673237669c05a23"
+      "digest": "sha256:55a84bf586cf483db7a7609b"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-24",
@@ -1389,10 +1389,10 @@
       "aimeat/src/routes/federation-genesis.ts": "dd0dd3d3f5a1ba49",
       "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645",
       "aimeat/src/services/federation/network/admission.ts": "a3aec024f5af512f",
-      "aimeat/src/services/federation/network/agreement-handover.ts": "10b5efc8d8e33f57",
+      "aimeat/src/services/federation/network/agreement-handover.ts": "64665ed89a43cb72",
       "aimeat/src/services/federation/network/agreement-hub.ts": "786231816ee8fa04",
-      "aimeat/src/services/federation/network/agreement-member.ts": "b5caba783437df38",
-      "aimeat/src/services/federation/network/agreement-send.ts": "75d9b06dd229ee13",
+      "aimeat/src/services/federation/network/agreement-member.ts": "3ec7a742236edd2a",
+      "aimeat/src/services/federation/network/agreement-send.ts": "a13a778b89f630a9",
       "aimeat/src/services/federation/network/agreement-usable.ts": "c75a5038e3a738ce",
       "aimeat/src/services/federation/network/agreement.ts": "19ce9d2ed1ee79e5",
       "aimeat/src/services/federation/network/directory.ts": "2a981465f6d7db03",
@@ -1404,18 +1404,18 @@
       "aimeat/src/services/federation/network/links.ts": "bdca5f4f03d613a0",
       "aimeat/src/services/federation/network/member-request.ts": "42c3312b98b13b7d",
       "aimeat/src/services/federation/network/member-status.ts": "51fc9f8ee264fc37",
-      "aimeat/src/services/federation/network/member.ts": "d3ab9812f70532d3",
+      "aimeat/src/services/federation/network/member.ts": "812fe3a0b4ec09e5",
       "aimeat/src/services/federation/network/node-keys.ts": "2df3c5ebe7848eb6",
       "aimeat/src/services/federation/network/open-join-count.ts": "c405e8df2f0c859a",
       "aimeat/src/services/federation/network/operations.ts": "b8a06a36dce57db1",
       "aimeat/src/services/federation/network/own-nodes-rule.ts": "a5b86a40b8a7dc5a",
       "aimeat/src/services/federation/network/own-nodes.ts": "6ca8efca9314c693",
       "aimeat/src/services/federation/network/relations.ts": "1aca87b6ba69aea4",
-      "aimeat/src/services/federation/network/relay-agreement.ts": "68b9c7d5dd3a7b60",
-      "aimeat/src/services/federation/network/relay-attachments.ts": "a4fdc0ccbe9454b3",
+      "aimeat/src/services/federation/network/relay-agreement.ts": "b1d4ba0cc1f719c7",
+      "aimeat/src/services/federation/network/relay-attachments.ts": "8a4703bacd180fc9",
       "aimeat/src/services/federation/network/relay-envelope.ts": "a004a2e14ad02551",
       "aimeat/src/services/federation/network/relay-hold.ts": "6d99cf11eae60213",
-      "aimeat/src/services/federation/network/relay-hub.ts": "95704d88710c77fc",
+      "aimeat/src/services/federation/network/relay-hub.ts": "8ec2556f6280c5bf",
       "aimeat/src/services/federation/network/relay-receive.ts": "7e9124c4cf69aa8e",
       "aimeat/src/services/federation/network/relay-send.ts": "80b01fd0009ac630",
       "aimeat/src/services/federation/network/role-calls.ts": "75658733d9d50123",
@@ -1461,7 +1461,7 @@
       "aimeat/src/middleware/app-origin-sign-in.ts": "9944dc1e844669c7",
       "aimeat/src/middleware/rate-limit.ts": "579dc239e97dc93d",
       "aimeat/src/config/posture.ts": "4376b600f7f09f67",
-      "aimeat/src/utils/url-validator.ts": "1e407c2796ca010b",
+      "aimeat/src/utils/url-validator.ts": "0abb78af684cc31a",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",
       "aimeat/src/services/rate-buckets.ts": "a96ec2b08aff5e50",
       "aimeat/src/services/web-bot-auth.ts": "5930a27c7093fe02",
