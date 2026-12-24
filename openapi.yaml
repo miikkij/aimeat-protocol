@@ -38206,8 +38206,9 @@ paths:
             computed when it is read. `state` is fresh (the last successful run is within one promised
             interval plus grace), late (within three), stale (past three, or a workflow or extension
             producer with no schedule silent for 30 days) or unscheduled (nothing is promised; never
-            called fresh). `promise` names the cron (a data product's schedule wins over the producer's)
-            and its interval, `last_success_at` the last run that succeeded (a new version or the same
+            called fresh). `promise` names the cron (a data product's schedule wins over the producer's),
+            the `timezone` the cron is read in when the schedule names one (the server's when it does
+            not) and its interval, `last_success_at` the last run that succeeded (a new version or the same
             bytes again), `due_at` and `stale_at` the next deadlines, `last_error` a newer failed run,
             and for a data product built from other packages `sources` with each one's state and
             `limited_by` the least fresh one, which the product's state follows. With format=schemaorg

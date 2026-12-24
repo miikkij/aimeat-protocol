@@ -1326,6 +1326,8 @@ const ALL_SUITES = [
     // The OData v4 feed: the three documents a native connector fetches, the query subset, and
     // above all the refusals — an ignored query option returns the wrong rows and looks like data.
     'test/e2e-datapackage-odata.ts',
+    // A scheduled package is promised in its schedule's own time zone, not in the server's.
+    'test/e2e-datapackage-schedule-zone.ts',
     // The gates the August 2026 audit added around extensions: what a manifest may declare,
     // and who may read an action's source. Each test names the thing that used to be possible.
     'test/e2e-ext-hardening.ts',

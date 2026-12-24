@@ -16,6 +16,8 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-24 — A publish records its producer's schedule with the time zone on the pointer (./producer-zone.ts);
+ *     a change of audience alone keeps the one recorded.
  *   2026-12-23 — A write whose `expectCurrent` no longer holds is refused with the code VERSION_MOVED, so a
  *     data product that collects a history can build again on the newer version. The hooks on a new pointer
  *     moved to ./latest-hooks.ts, so the order the modules load in does not matter.
@@ -74,6 +76,7 @@ import { saleTermsOf } from './sale-terms-record.js';
 import { invalidateDatasetFacts, catalogueKeyRoot } from './catalogue-facts.js';
 import { announcePublicDataset } from './announce.js';
 import { runLatestHooks } from './latest-hooks.js';
+import { producerSchedule, scheduleOf } from './producer-zone.js';
 
 /**
  * The storage, the config and, from ./store.ts, the MCP resource notifications a file write sends. A
@@ -81,6 +84,9 @@ import { runLatestHooks } from './latest-hooks.js';
  * files are written and no MCP resource notice goes out.
  */
 type StoreDeps = StorageWriteDeps;
+
+/** The producer of the publish that moves the pointer: its schedule goes on the pointer. */
+type Producer = Parameters<typeof producerSchedule>[2];
 
 /** The pointer as stored, or null when there is none or it does not parse. A failure-only pointer is returned too. */
 export async function readPointer(deps: Pick<StoreDeps, 'storage'>, ownerGhii: string, name: string): Promise<LatestPointer | null> {
@@ -140,7 +146,7 @@ export function versionFactsOf(descriptor: Pick<Descriptor, 'resources'>, descri
  *  by the time the record is written, nothing is written and the answer names the withdrawal. */
 export async function writeLatest(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, descriptorUrl: string, at: string,
-    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null },
+    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: Producer },
 ): Promise<Awaited<ReturnType<typeof recordPackageAudience>>> {
     // The owner's confirmation of a public package from personal data stays with the package
     // (./personal-guard.ts): the one this publish carried, else the one the service recorded
@@ -152,9 +158,12 @@ export async function writeLatest(
     const confirmed = opts.personalPublicConfirmed
         ?? (await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, before)).personalPublicConfirmed;
     const sold = await saleTermsOf(deps.storage, deps.config.nodeId, ownerGhii, name, before);
+    // The run's own schedule; a caller that names no producer changes the audience alone.
+    const schedule = opts.producer ? await producerSchedule(deps.storage, ownerGhii, opts.producer) : scheduleOf(before?.schedule);
     const pointer: LatestPointer = {
         packageId: packageId(localAccountName(ownerGhii), name),
         name, contentHash, descriptorUrl, updatedAt: at, visibility,
+        ...(schedule ? { schedule } : {}),
         ...(confirmed ? { personalPublicConfirmed: confirmed } : {}),
         ...(sold ? { exchange: sold } : {}),
     };
@@ -298,7 +307,7 @@ export function licenseOf(descriptor: Descriptor): string | undefined {
  */
 export async function setVersionAudience(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string; history?: HistoryOrigin | null },
+    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: Producer },
 ): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN | 'VERSION_MOVED'; withdrawnAt?: string }> {
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);
@@ -334,6 +343,7 @@ export async function setVersionAudience(
         ...(opts.personalPublicConfirmed ? { personalPublicConfirmed: opts.personalPublicConfirmed } : {}),
         facts: versionFactsOf(descriptor, descriptorUrl),
         restore: !!opts.restore,
+        ...(opts.producer ? { producer: opts.producer } : {}),
         ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
         ...(opts.history !== undefined ? { history: opts.history } : {}),
     });

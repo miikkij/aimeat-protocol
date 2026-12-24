@@ -28,6 +28,7 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-24 — A publish hands its producer to the pointer write, which records its schedule and time zone.
  *   2026-12-23 — A version states what its rows are (`content`, ./content.ts) and each table's period, and
  *     readAllRows answers the time column. readRows moved to ./search.ts, which searches.
  *   2026-12-15 — writeLatest's refusal can also name a newer version (an approval's `expectCurrent`); a
@@ -473,7 +474,7 @@ export async function publishPackage(
             ...(personalPublicConfirmed ? { personalPublicConfirmed } : {}),
             // Asked again inside the record's compare-and-swap: a withdrawal made since the ask above
             // holds against a publish that may not restore it (change-prover, secaudit m11).
-            restore: restoresWithdrawn(producedBy),
+            restore: restoresWithdrawn(producedBy), producer: producedBy,
             ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
             ...(opts.history !== undefined ? { history: opts.history } : {}),
         });
@@ -542,7 +543,7 @@ export async function publishPackage(
         ...(personalPublicConfirmed ? { personalPublicConfirmed } : {}),
         facts: versionFactsOf(descriptor, descriptorUrl),
         // Asked again inside the record's compare-and-swap (change-prover, secaudit m11).
-        restore: restoresWithdrawn(producedBy),
+        restore: restoresWithdrawn(producedBy), producer: producedBy,
         ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
         ...(opts.history !== undefined ? { history: opts.history } : {}),
     });

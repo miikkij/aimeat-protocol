@@ -34,6 +34,7 @@
  * @structure descriptorToOdps · odpsVisibilityOf
  * @usage const doc = descriptorToOdps({ descriptor, ownerGhii, baseUrl, resourceUrls, audience });
  * @version-history
+ *   2026-12-24 — The cadence names the time zone its cron is read in.
  *   v1.5.0 -- 2026-11-18 -- ODPS v4.2: the SLA `declarative` block is a named mapping with `default`, and
  *     `dataHolder` is keyed by the sheet's language (`dataHolder.en.legalName`).
  *   v1.4.0 -- 2026-11-01 -- `details` carries one block per language the package states its title and
@@ -197,6 +198,7 @@ export function descriptorToOdps(input: OdpsProjectionInput): Record<string, unk
 
     // The promise the freshness was computed against: a data product's schedule, else the producer's.
     const promised = input.freshness?.promise?.cron ?? a.producer.schedule;
+    const promisedZone = input.freshness?.promise?.timezone ? ` (${input.freshness.promise.timezone})` : '';
     const promisedBy = input.freshness?.promise?.source === 'dataproduct' ? 'dataproduct' : a.producer.kind;
     const freq = updateFrequencyFrom(promised);
     // v4.2: `declarative` is a mapping of named definitions, `default` first.
@@ -206,7 +208,7 @@ export function descriptorToOdps(input: OdpsProjectionInput): Record<string, unk
                 default: {
                     name: { [lang]: 'Producer cadence' },
                     description: {
-                        [lang]: `Refreshed by a ${promisedBy} producer on the schedule "${promised}". `
+                        [lang]: `Refreshed by a ${promisedBy} producer on the schedule "${promised}"${promisedZone}. `
                             + 'A run that fails writes no version: the package stays on its previous one and the '
                             + 'failure is recorded on the package pointer.',
                     },

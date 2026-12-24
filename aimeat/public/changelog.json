@@ -26,6 +26,33 @@
     {
       "date": "2026-12-24",
       "kind": "fix",
+      "id": "2026-12-24-data-package-freshness-uses-the-right-time-zone",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Data package freshness uses the right time zone",
+        "fi": "Datapaketin tuoreus lasketaan oikeassa ajassa"
+      },
+      "body": {
+        "en": "A scheduled data package could show as late although it was published on time, when its schedule had a time zone of its own. Its freshness and the time of its next version now follow the schedule's own time zone.",
+        "fi": "Ajastettu datapaketti näytti olevan myöhässä, vaikka se oli julkaistu ajallaan, jos ajastuksella oli oma aikavyöhyke. Nyt tuoreus ja seuraavan version aika lasketaan ajastuksen omassa aikavyöhykkeessä."
+      },
+      "summary": {
+        "en": "A data package published on time no longer shows as late.",
+        "fi": "Ajallaan julkaistu datapaketti ei enää näytä olevan myöhässä."
+      },
+      "impact": {
+        "en": "You do not need to do anything.",
+        "fi": "Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "fix",
       "id": "2026-12-24-a-moved-agent-stays-connected",
       "highlight": false,
       "audience": [

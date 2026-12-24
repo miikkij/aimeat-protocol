@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The inputs of freshnessOf() (./freshness.ts) for one stored package, read once: the
  *   pointer's last successful run and recorded failure, the data product definition's schedule and
- *   last run when a product builds the package, the producer's schedule on the descriptor otherwise,
+ *   last run when a product builds the package, the producer's schedule on the pointer otherwise,
  *   and the freshness of each source package of a product (plan doc-mvwxcas3dom3, D6.1, D9.9).
  *
  *   A SOURCE IS READ ONLY WHEN ITS STATE TELLS NOTHING NEW. A source package of the same owner, or a
@@ -13,6 +13,8 @@
  * @structure packageFreshness · PackageFreshnessOpts · FreshnessDeps
  * @usage const f = await packageFreshness({ storage, config }, ownerGhii, name, { pointer });
  * @version-history
+ *   2026-12-24 — A producer's cron is read in the time zone the producer runs in (./producer-zone.ts), not in
+ *     the server's, which called a package published on time late.
  *   2026-12-23 — A product with a history and no clock of its own promises its daily run, so a reader sees
  *     when the collecting has stopped.
  *   2026-12-22 — A product's failed run is told with its code, never with the error's own words, which
@@ -27,6 +29,7 @@
 import type { StoreDeps } from './store.js';
 import { descriptorKey, type Descriptor, type LatestPointer } from './contract.js';
 import { readPointer } from './version-audience.js';
+import { producerSchedule, scheduleOf } from './producer-zone.js';
 import { trustedAudienceOf } from './audience-record.js';
 import { freshnessOf, type Freshness, type FreshnessPromise } from './freshness.js';
 import { asDefinition, dataProductKey, failureForReaders, runsOnChange } from '../dataproduct/definition.js';
@@ -70,13 +73,15 @@ export async function packageFreshness(
         // A history runs once a day when nothing else is said, and its readers are told when it stops.
         else if (def.history && !onChange) promise = { cron: dailyCron(name), timezone: await zoneOf(deps, ownerGhii, def), source: 'dataproduct' };
     } else {
-        let schedule = opts.schedule;
-        if (schedule === undefined || producerKind === undefined) {
-            const d = await descriptorOf(deps, ownerGhii, name, pointer.contentHash);
-            schedule = schedule ?? d?.aimeat.producer?.schedule;
-            producerKind = producerKind ?? d?.aimeat.producer?.kind;
+        let schedule = scheduleOf(pointer.schedule);
+        // A pointer with no schedule: nothing was promised, which a manifest's empty schedule says, or it
+        // was written before the pointer kept one, and the version's own producer is asked.
+        if (producerKind === undefined || (!schedule && opts.schedule !== '')) {
+            const producer = (await descriptorOf(deps, ownerGhii, name, pointer.contentHash))?.aimeat.producer;
+            schedule ??= await producerSchedule(deps.storage, ownerGhii, producer);
+            producerKind ??= producer?.kind;
         }
-        if (schedule) promise = { cron: schedule, source: 'producer' };
+        if (schedule) promise = { ...schedule, source: 'producer' };
     }
 
     // The newest success is the pointer's: every successful run writes it, a new version or the same

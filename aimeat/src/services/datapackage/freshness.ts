@@ -8,8 +8,8 @@
  *   sheet, the exposure report, the party's share view and the stale check (./freshness-sweep.ts).
  *
  *   THE PROMISE is a cron: a data product definition's `schedule` when a product builds the package,
- *   else the producer's schedule recorded on the descriptor (`aimeat.producer.schedule`). `@activate`
- *   promises nothing.
+ *   else the producer's own schedule with its time zone (./producer-zone.ts). `@activate` promises
+ *   nothing.
  *
  *   THE STATES, computed at read time from the last successful run (a new version or a run whose bytes
  *   were already published, which writes the pointer as well):
@@ -51,7 +51,7 @@ export type FreshnessState = typeof FRESHNESS_STATES[number];
 export interface FreshnessPromise {
     cron: string;
     timezone?: string;
-    /** `dataproduct`: the product definition's schedule. `producer`: the descriptor's producer schedule. */
+    /** `dataproduct`: the product definition's schedule. `producer`: the producer's own (./producer-zone.ts). */
     source: 'dataproduct' | 'producer';
 }
 

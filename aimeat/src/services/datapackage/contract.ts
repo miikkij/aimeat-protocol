@@ -34,6 +34,7 @@
  * @usage
  *   import { buildDescriptor, contentHashOf, descriptorKey } from './contract.js';
  * @version-history
+ *   2026-12-24 — The pointer keeps the producer's schedule with its time zone (`schedule`, ./producer-zone.ts).
  *   2026-12-23 — `content` (what the rows are, the time column, collected history) and a table's `period`.
  *   v1.8.0 -- 2026-12-22 -- emitPackageChange: a change of a package is told on its own live domain too,
  *     which an app with datapackage:read:<name> hears. The name rule moved to utils/package-read-scope.ts.
@@ -361,6 +362,9 @@ export interface LatestPointer {
     /** The last run that FAILED, if the newest attempt did. The package stays on the version below,
      *  and this is how a consumer learns the difference between "unchanged" and "broken". */
     lastError?: { at: string; message: string };
+    /** When the producer of the newest run publishes: its cron and the zone the cron is read in
+     *  (./producer-zone.ts). Absent when nothing was promised, and on a pointer written before 2026-12-24. */
+    schedule?: { cron: string; timezone?: string };
     /** Who reads the package (./audience.ts). Absent on a pointer written before 2026-10-17: public. */
     visibility?: string;
     /** 'withdrawn' once the owner withdrew the package (./withdraw.ts); every read then refuses. A new
