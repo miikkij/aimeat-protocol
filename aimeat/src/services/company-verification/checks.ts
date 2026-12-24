@@ -20,6 +20,10 @@
  * @structure readFields · confirmedSignatories · withCompanyLock · verifyCompany · namesMatch
  * @usage const view = await verifyCompany({ storage, config }, ownerGhii, companyId);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A check that confirms the company tells the owner once that the confirmed
+ *     signatories are shown by the business id (signatory-lookup.ts). namesMatch moved to register-name.ts.
+ *   v1.1.1 — 2026-12-24 — A check keeps the name it compared, so a later rename is seen
+ *     (finance/shared-einvoice-account.ts).
  *   v1.1.0 — 2026-12-10 — The number of checks is a setting (rate_limits.company_register), read on every check.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
@@ -33,6 +37,10 @@ import { CompanyError, requireOwnCompany } from '../company/company-service.js';
 import { finnishBusinessId, euVatNumber } from '../../utils/business-id.js';
 import { lookupBusinessId, lookupVatNumber, type RegisterAnswer } from './registers.js';
 import { usageLimitOf } from '../../config/usage-limits.js';
+import { namesMatch } from './register-name.js';
+import { tellSignatoriesShown } from './signatory-lookup.js';
+
+export { namesMatch } from './register-name.js';
 
 export interface VerificationDeps { storage: Storage; config: AimeatConfig }
 
@@ -81,15 +89,6 @@ export async function withCompanyLock<T>(companyId: string, fn: () => Promise<T>
   }
 }
 
-const norm = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
-
-/** Whether one of the register's names is the company's name here, compared without case, spacing and marks. */
-export function namesMatch(name: string, registerNames: readonly string[]): boolean | null {
-  if (!registerNames.length) return null;
-  const mine = norm(name);
-  return !!mine && registerNames.some(n => norm(n) === mine);
-}
-
 function unchecked(source: CompanyCheckSource, value: string, reason: CompanyCheckReason, now: string, earlier?: CompanyCheck): CompanyCheck {
   // An earlier answer about the same value stays, with its own day; only the try is new.
   if (earlier && earlier.value === value && earlier.checkedAt) return { ...earlier, attemptedAt: now };
@@ -106,7 +105,7 @@ function fromAnswer(source: CompanyCheckSource, value: string, company: CompanyR
   }
   return {
     source, value, state: 'verified', checkedAt: now, attemptedAt: now,
-    registeredName: a.registeredName, nameMatches: namesMatch(company.name, a.names),
+    registeredName: a.registeredName, nameMatches: namesMatch(company.name, a.names), checkedName: company.name,
     ...(a.registerStatus !== undefined ? { registerStatus: a.registerStatus } : {}),
     ...(a.tradeRegister !== undefined ? { tradeRegister: a.tradeRegister } : {}),
     ...(a.companyForm !== undefined ? { companyForm: a.companyForm } : {}),
@@ -161,5 +160,6 @@ export async function verifyCompany(deps: VerificationDeps, ownerGhii: string, c
     await deps.storage.setCompanyVerification(companyId, { verification: next });
     return next;
   });
+  await tellSignatoriesShown(deps.storage, company);
   return { company, verification };
 }

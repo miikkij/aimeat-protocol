@@ -11,6 +11,8 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-24: operator_acted for a verification level the operator changed by hand names the level before
+ *     and after (Jouni, 2026-12-24).
  *   2026-12-22: ai_key_changed says what happened to which provider's key, for which agent, and who did
  *     it; it always said "You set your AI key", a removal included (security review portion 31, C8). A
  *     decision provider's key is named as one, and a row with no provider keeps the old sentence. The
@@ -216,6 +218,13 @@ export function line(item) {
       // The operator's stop of every agent, and its real drill (services/agent/stop-all.ts).
       if (d.area === 'agents' && d.action === 'stop-all') return tr('home.feed.operatorStoppedAgents', 'The operator stopped every agent on this service, yours too. Your agents start no new work until the operator starts them again. Your Agent status page shows it.');
       if (d.area === 'agents' && d.action === 'stop-drill') return tr('home.feed.operatorDrilledAgents', 'The operator ran a drill: every agent on this service, yours too, was stopped for a short time and started again by itself.');
+      if (d.area === 'identity' && d.action === 'verification-level') {
+        const level = (n) => tr(`kyc.accountLevel.${n}`, n);
+        // An event from before 2026-12-24 has no earlier level.
+        if (!d.previous) return tr('home.feed.operatorLevelSet', 'The operator of this server set the verification level of your account. Now: {to}.').replace('{to}', level(d.level));
+        return tr('home.feed.operatorLevelChanged', 'The operator of this server changed the verification level of your account. Before: {from}. Now: {to}.')
+          .replace('{from}', level(d.previous)).replace('{to}', level(d.level));
+      }
       if (d.area === 'notice' && d.action === 'send') return tr('home.feed.operatorSentNotice', 'The operator of this server sent you a notice: {title}').replace('{title}', d.title || d.code || '');
       if (d.area === 'capability' && d.action === 'read-calls') return tr('home.feed.operatorReadCapabilityCalls', 'The operator of this server read what you sent to the capability {name}. Calls read: {count}.').replace('{name}', d.name || '').replace('{count}', d.count || '0');
       return tr('home.feed.operatorActed', 'An operator made a change in your account ({area}: {action}).')

@@ -19,6 +19,7 @@
  *   CompanySignatories · CompanyVerificationFields
  * @usage import type { CompanyVerification } from '../models/company-verification-schemas.js';
  * @version-history
+ *   v1.2.0 — 2026-12-24 — CompanyCheck.checkedName: the name the register's names were compared with.
  *   v1.1.0 — 2026-12-06 — CompanyVerification.disclosures and DisclosedSignatory: the names a statement
  *     discloses are kept on the company, the signed statement holds their digests.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
@@ -58,6 +59,8 @@ export interface CompanyCheck {
   registeredName?: string | null;
   /** Whether the register's name is the company's name here, compared without case and spacing. */
   nameMatches?: boolean | null;
+  /** The company's name here that `nameMatches` was asked about; absent on a check from before 2026-12-24. */
+  checkedName?: string;
   /** YTJ only: 'active', 'pending', 'invalidated' (the business id's status there). */
   registerStatus?: string | null;
   /** YTJ only: 'registered', 'unregistered', 'removed', 'ceased', 'not-started' (trade register). */

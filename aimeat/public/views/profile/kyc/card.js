@@ -12,6 +12,10 @@
  * @structure useCard · secCard · cardFacts
  * @usage const card = useCard({ org, role, toast, onChanged }); ... secCard(card, num)
  * @version-history
+ *   v1.5.0 — 2026-12-24 — oldCards: on a server that stopped customer due diligence the card is read, and its one
+ *     action is ending the relationship, or keeping an ended card longer (Jouni, 2026-12-24).
+ *   v1.4.1 — 2026-12-24 — The risk reasons stack on a phone, each cell saying its column: with the columns
+ *     kept, the legal reference broke letter by letter at 390px.
  *   v1.4.0 — 2026-12-23 — What a screening could not do is said above the hits (gaps, moreHits). The identity
  *     says whether this server verified it or the firm wrote it, and which name it proved; a name
  *     difference is decided here, in person (security review portion 44).
@@ -50,9 +54,10 @@ const part = (words) => html`<${SubHeading} level=${3} rule>${words}<//>`;
 
 /**
  * The state of the open card and what can be done to it.
- * @param {{ org: string, role: string, toast: (m: string, err?: boolean) => void, onChanged: () => void }} p
+ * @param {{ org: string, role: string, oldCards?: boolean, toast: (m: string, err?: boolean) => void, onChanged: () => void }} p
+ *   oldCards: the server stopped customer due diligence, so the card is read, ended and kept longer, and nothing else
  */
-export function useCard({ org, role, toast, onChanged }) {
+export function useCard({ org, role, oldCards = false, toast, onChanged }) {
   const [id, setId] = useState('');
   const [read, setRead] = useState(null);
   const [err, setErr] = useState('');
@@ -122,7 +127,7 @@ export function useCard({ org, role, toast, onChanged }) {
   // The prompt path: the person's own AI fills the card from their documents (fill.js).
   const fill = useFill({ org, id, card: read?.card, reload: async () => { await load(id); onChanged(); } });
 
-  return { org, role, id, read, err, day, setDay, asOf, setAsOf, loadAsOf, dlg, setDlg, busy, msg, open, close, load, act, makeLink, fill };
+  return { org, role, oldCards, id, read, err, day, setDay, asOf, setAsOf, loadAsOf, dlg, setDlg, busy, msg, open, close, load, act, makeLink, fill };
 }
 
 /**
@@ -191,7 +196,7 @@ export function cardFacts(v) {
 function riskPart(c) {
   const r = c.read.card.risk;
   if (!r) return html`<${Note} kind="quiet">${x('risk.notRated')}<//>`;
-  const canApprove = r.needsSeniorApproval && !r.approvedAt && (c.role === 'officer' || c.role === 'manager');
+  const canApprove = !c.oldCards && r.needsSeniorApproval && !r.approvedAt && (c.role === 'officer' || c.role === 'manager');
   return html`
     <${Facts} wide rows=${[
       { k: x('risk.level'), v: mark('risk', r.level), sub: x('risk.score', { n: r.score }) },
@@ -204,7 +209,7 @@ function riskPart(c) {
       },
     ]} />
     ${part(x('part.reasons'))}
-    <${List} cols="name-n-desc" keepCols dense apart head=${[x('col.reason'), { label: x('col.points'), num: true }, x('col.ref')]} empty=${x('risk.noReasons')}>
+    <${List} cols="name-n-desc" labels dense apart head=${[x('col.reason'), { label: x('col.points'), num: true }, x('col.ref')]} empty=${x('risk.noReasons')}>
       ${r.reasons.map((rs, i) => html`
         <${Row} key=${i}>
           <${Name} meta=${reasonDetail(rs.code, rs.text) || undefined}>${reasonWords(rs.code, rs.text)}<//>
@@ -236,7 +241,7 @@ function hitsPart(c) {
             ${x('hits.matchedScore', { name: hit.matchedName, score: Math.round(hit.score * 100) })}
           <//>
           <${Cell}>${mark('verdict', hit.verdict)}<//>
-          <${Doors}>${hit.verdict === 'open' && !ended ? html`<${Action} small row onClick=${() => c.setDlg({ kind: 'hit', hit, verdict: 'false-positive', note: '' })}>${x('act.decide')}<//>` : null}<//>
+          <${Doors}>${hit.verdict === 'open' && !ended && !c.oldCards ? html`<${Action} small row onClick=${() => c.setDlg({ kind: 'hit', hit, verdict: 'false-positive', note: '' })}>${x('act.decide')}<//>` : null}<//>
         <//>`)}
     <//>`;
 }
@@ -246,6 +251,14 @@ function actionsPart(c) {
   const v = c.read.card;
   const ended = v.status === 'ended';
   const b = c.busy;
+  const said = c.msg ? html`<${Note} kind="message" error=${!!c.msg.error}>${c.msg.text}<//>` : null;
+  const hold = ended && c.role === 'officer' ? html`<${Action} small onClick=${() => c.setDlg({ kind: 'hold', until: '', basis: '' })}>${x('act.hold')}<//>` : null;
+  if (c.oldCards) {
+    return html`
+      ${part(x('part.actions'))}
+      <${Actions}>${ended ? hold : html`<${Action} small tone="danger" onClick=${() => c.setDlg({ kind: 'end', note: '' })}>${x('act.end')}<//>`}<//>
+      ${said}`;
+  }
   return html`
     ${part(x('part.actions'))}
     <${Actions}>
@@ -256,9 +269,9 @@ function actionsPart(c) {
         <${Action} small disabled=${b === 'screen'} onClick=${() => c.act('screen', {}, x('card.screened'))}>${b === 'screen' ? x('act.screening') : x('act.screen')}<//>
         <${Action} small onClick=${() => c.setDlg({ kind: 'review', note: '' })}>${x('act.review')}<//>
         <${Action} small tone="danger" onClick=${() => c.setDlg({ kind: 'end', note: '' })}>${x('act.end')}<//>` : null}
-      ${ended && c.role === 'officer' ? html`<${Action} small onClick=${() => c.setDlg({ kind: 'hold', until: '', basis: '' })}>${x('act.hold')}<//>` : null}
+      ${hold}
     <//>
-    ${c.msg ? html`<${Note} kind="message" error=${!!c.msg.error}>${c.msg.text}<//>` : null}`;
+    ${said}`;
 }
 
 /** The versions, newest first: when, what changed, the note, who wrote it. */
@@ -315,7 +328,7 @@ export function secCard(c, num) {
         ${riskPart(c)}
         ${hitsPart(c)}
         ${actionsPart(c)}
-        ${fillPart(c.fill)}
+        ${c.oldCards ? null : fillPart(c.fill)}
         ${part(x('part.versions'))}
         <${Note} kind="lead">${x('card.timelineLead')}<//>
         ${timelinePart(c)}

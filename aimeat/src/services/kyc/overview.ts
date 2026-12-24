@@ -12,6 +12,8 @@
  *   even as a number (AMLR art. 73: their existence is not disclosed outside the firm).
  * @structure kycMine · kycOrganismsOf · kycOperatorView · kycRefreshLists
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The organism list says when only the old records are open (`oldRecordsOnly`) and whether an
+ *     officer would read a suspicion marked now (`officerInForce`) (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The operator's view says which list is missing or too old, a shorter list is accepted by
  *     choice, and the role comes from people.ts (security review portion 44). A person's own view gives
  *     no hash of their identity code (F-6f5e6dafa4) and the level the provider stated.
@@ -20,7 +22,7 @@
 import type { CallerContext } from '../caller-context.js';
 import { amlMode, readAmlDeclarations } from '../aml/gate.js';
 import { assuranceOf, readDisclosures, readVerificationHistory, withoutHash } from '../account/verification-history.js';
-import { KycError, type KycDeps } from './access.js';
+import { KycError, reachesOldRecords, serverDoesKyc, type KycDeps } from './access.js';
 import { DEFAULT_MAX_AGE_DAYS, listGaps, listMetas, sanctionsSources } from './screening/store.js';
 import { kycRoleOf, officersNow } from './people.js';
 import { runKycLists } from './jobs.js';
@@ -36,12 +38,17 @@ export async function kycMine(deps: KycDeps, caller: CallerContext) {
   };
 }
 
-/** The obliged organisms the caller belongs to, with the caller's KYC role in each. */
+/**
+ * The obliged organisms the caller belongs to, with the caller's KYC role in each. `oldRecordsOnly`: the server has
+ * stopped customer due diligence and this caller finishes what is on record (access.ts reachesOldRecords).
+ * `officerInForce`, for a caller with a role: whether anybody would read a suspicion marked now.
+ */
 export async function kycOrganismsOf(deps: KycDeps, caller: CallerContext) {
   if (caller.visitor) return { mode: amlMode(deps.config), organisms: [] };
   const declared = new Set((await readAmlDeclarations(deps.storage, deps.config.nodeId))
     .filter(d => d.scope.kind === 'organism').map(d => (d.scope as { organismId: string }).organismId));
-  const out: Array<{ id: string; name: string; role: string; declared: boolean }> = [];
+  const out: Array<{ id: string; name: string; role: string; declared: boolean; oldRecordsOnly?: true; officerInForce?: boolean }> = [];
+  const open = serverDoesKyc(deps.config);
   for (const m of await deps.storage.listMembershipsByGhii(caller.owner)) {
     if (m.status !== 'active') continue;
     const org = await deps.storage.getOrganism(m.organismId);
@@ -49,7 +56,11 @@ export async function kycOrganismsOf(deps: KycDeps, caller: CallerContext) {
     const settings = await readSettings(deps.storage, deps.config.nodeId, org.id);
     const role = await kycRoleOf(deps.storage, org.id, settings, caller.ownerGhii);
     if (role === 'none' && !declared.has(org.id)) continue;
-    out.push({ id: org.id, name: org.name, role, declared: declared.has(org.id) });
+    out.push({
+      id: org.id, name: org.name, role, declared: declared.has(org.id),
+      ...(!open && await reachesOldRecords(deps, caller, org.id, role) ? { oldRecordsOnly: true as const } : {}),
+      ...(open && role !== 'none' ? { officerInForce: (await officersNow(deps.storage, org.id, settings)).length > 0 } : {}),
+    });
   }
   return { mode: amlMode(deps.config), organisms: out };
 }

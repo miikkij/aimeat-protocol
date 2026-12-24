@@ -12,6 +12,10 @@
  * @structure useSuspicions · secSuspicions · draftOf
  * @usage const su = useSuspicions({ org, role, customers }); ... secSuspicions(su, num)
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A decided case says how long it is really kept (as long as the customer's card). With
+ *     no compliance officer in force the form says before the press that nobody handles a mark yet, and the
+ *     press saves it all the same. On a server that stopped customer due diligence (`closed`) the officer reads
+ *     the cases and decides them, with no mark form, no edit of the draft and no AI help (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-11-27 — A marked case, then a draft, comes first in the officer's list (a stable
  *     sort), and the page's figure counts them (openCases). "Send to the compliance officers" and
  *     "Save the draft" are ordinary actions in the control size: the page has one loud action, "Open
@@ -65,10 +69,16 @@ function txBody(rows) {
 
 /**
  * The mark form for everyone, and the officer's list and draft.
- * @param {{ org: string, role: string, active: boolean }} p
+ * @param {{ org: string, role: string, active: boolean, closed?: boolean, noOfficer?: boolean }} p noOfficer: no
+ *   compliance officer's role is in force, so the form says before it is sent that nobody handles a mark yet;
+ *   closed: the server stopped customer due diligence, so a case is read and decided and nothing else
  */
-export function useSuspicions({ org, role, active }) {
+export function useSuspicions({ org, role, active, closed = false, noOfficer = false }) {
   const officer = role === 'officer';
+  // The last officer left while the page was open: the server said so at the first press.
+  const [refused, setRefused] = useState(false);
+  useEffect(() => { setRefused(false); }, [org, noOfficer]);
+  const alone = noOfficer || refused;
   const [mark, setMarkState] = useState({ customerId: '', observation: '' });
   const [markMsg, setMarkMsg] = useState(null);
   const [list, setList] = useState(null);
@@ -88,11 +98,14 @@ export function useSuspicions({ org, role, active }) {
   const sendMark = async () => {
     setBusy('mark');
     try {
-      await kycApi.mark(org, { observation: mark.observation.trim(), ...(mark.customerId ? { customer_id: mark.customerId } : {}) });
+      await kycApi.mark(org, { observation: mark.observation.trim(), ...(mark.customerId ? { customer_id: mark.customerId } : {}), ...(alone ? { without_officer: true } : {}) });
       setMarkState({ customerId: '', observation: '' });
       setMarkMsg({ text: x('sus.received') });
       load();
-    } catch (e) { setMarkMsg({ text: errWords(e), error: true }); }
+    } catch (e) {
+      if (e?.code === 'KYC_NO_OFFICER') setRefused(true);
+      setMarkMsg({ text: errWords(e), error: true });
+    }
     setBusy('');
   };
 
@@ -128,18 +141,19 @@ export function useSuspicions({ org, role, active }) {
     setMsg({ text: x('sus.assisted', { model: r.model }) });
   });
   const submit = () => run('submit', async () => {
-    await save(true);
+    // After the server stopped, the draft does not change, so there is nothing to save first.
+    if (!closed) await save(true);
     await kycApi.report(org, openId, 'submit', { goaml_ref: draft.goamlRef.trim(), ...(draft.decision.trim() ? { decision: draft.decision.trim() } : {}) });
     await load();
     setMsg({ text: x('sus.submitted') });
   });
-  const close = () => run('close', async () => {
+  const decline = () => run('close', async () => {
     await kycApi.report(org, openId, 'close', { decision: draft.closeDecision.trim() });
     await load();
     setMsg({ text: x('sus.closed') });
   });
 
-  return { org, officer, active, mark, setMark, sendMark, markMsg, list, err, load, openId, open, report, draft, setDraft, setTx, addTx, dropTx, saveDraft, assist, submit, close, busy, msg };
+  return { org, officer, active, closed, alone, mark, setMark, sendMark, markMsg, list, err, load, openId, open, report, draft, setDraft, setTx, addTx, dropTx, saveDraft, assist, submit, decline, busy, msg };
 }
 
 const status = (s) => html`<${Mark} kind="status" tone=${tone('report', s)}>${word('report', s)}<//>`;
@@ -158,12 +172,13 @@ function markForm(su, customers) {
   const ready = m.observation.trim().length >= 10;
   return html`
     <${Note} kind="lead">${x('sus.markLead')}<//>
+    ${su.alone ? html`<${Note} kind="state" tone="attention">${x('sus.noOfficer')}<//>` : null}
     <${Fields}>
       <${Select} label=${x('sus.customer')} value=${m.customerId} placeholder=${x('sus.noCustomer')}
         options=${(customers || []).map((c) => [c.id, c.name])} onChange=${(v) => su.setMark({ customerId: v })} />
       <${TextArea} label=${x('sus.observation')} hint=${x('sus.observationHint')} rows=${4} value=${m.observation} onInput=${(v) => su.setMark({ observation: v })} />
       <${FormActions}>
-        <${Action} control disabled=${!ready || su.busy === 'mark'} onClick=${su.sendMark}>${su.busy === 'mark' ? x('saving') : x('sus.markSave')}<//>
+        <${Action} control disabled=${!ready || su.busy === 'mark'} onClick=${su.sendMark}>${su.busy === 'mark' ? x('saving') : x(su.alone ? 'sus.saveNoOfficer' : 'sus.markSave')}<//>
         ${su.markMsg ? html`<${Note} kind="message" error=${!!su.markMsg.error}>${su.markMsg.text}<//>` : null}
       <//>
     <//>`;
@@ -190,7 +205,10 @@ function draftPanel(su, names) {
   const r = su.report;
   const d = su.draft;
   if (!r || !d) return null;
-  const locked = r.status === 'submitted' || r.status === 'not-reported';
+  const decided = r.status === 'submitted' || r.status === 'not-reported';
+  const locked = decided || su.closed;
+  // A case only marked when the server stopped has no draft to read.
+  const drafted = !su.closed || r.status !== 'marked';
   const b = su.busy;
   return html`
     <${Box} name=${x('sus.caseTitle', { when: dateWord(r.markedAt) })} marks=${status(r.status)}>
@@ -199,31 +217,34 @@ function draftPanel(su, names) {
         r.customerId && { k: x('sus.customer'), v: names[r.customerId] || r.customerId, mono: !names[r.customerId] },
         r.goamlRef && { k: x('sus.goamlRef'), v: r.goamlRef, mono: true, sub: r.submittedAt ? timeWord(r.submittedAt) : undefined },
         r.decision && { k: x('sus.decision'), v: r.decision, pre: true },
-        r.retainUntil && { k: x('f.retainUntil'), v: dateWord(r.retainUntil) },
+        // keptUntil is the server's answer: as long as the customer's card, null while that relationship is open.
+        decided && { k: x('f.retainUntil'), v: r.keptUntil === null ? x('sus.keptWithCard') : dateWord(r.keptUntil || r.retainUntil) },
       ]} />
-      <${Fields}>
-        <${Choice} label=${x('sus.reportType')} help="kyc.reportType" value=${d.reportType} disabled=${locked} onChange=${(v) => su.setDraft({ reportType: v })}
-          options=${[['STR', x('sus.str')], ['SAR', x('sus.sar')]]} />
-        <${TagInput} label=${x('sus.indicators')} hint=${x('sus.indicatorsHint')} tags=${d.indicators} disabled=${locked} onChange=${(tags) => su.setDraft({ indicators: tags })} />
-      <//>
-      ${part(x('part.transactions'))}
-      <${Note} kind="lead">${x('sus.txLead')}<//>
-      ${d.transactions.length ? d.transactions.map((tx, i) => txFields(su, tx, i, locked)) : html`<${Note} kind="quiet">${x('sus.noTx')}<//>`}
-      ${locked ? null : html`<${Actions} apart><${Action} small onClick=${su.addTx}>${x('sus.txAdd')}<//><//>`}
-      ${part(x('part.narrative'))}
-      <${TextArea} label=${x('sus.narrative')} hint=${x('sus.narrativeHint')} rows=${8} grow value=${d.narrative} readOnly=${locked} onInput=${(v) => su.setDraft({ narrative: v })} />
+      ${drafted ? html`
+        <${Fields}>
+          <${Choice} label=${x('sus.reportType')} help="kyc.reportType" value=${d.reportType} disabled=${locked} onChange=${(v) => su.setDraft({ reportType: v })}
+            options=${[['STR', x('sus.str')], ['SAR', x('sus.sar')]]} />
+          <${TagInput} label=${x('sus.indicators')} hint=${x('sus.indicatorsHint')} tags=${d.indicators} disabled=${locked} onChange=${(tags) => su.setDraft({ indicators: tags })} />
+        <//>
+        ${part(x('part.transactions'))}
+        <${Note} kind="lead">${x('sus.txLead')}<//>
+        ${d.transactions.length ? d.transactions.map((tx, i) => txFields(su, tx, i, locked)) : html`<${Note} kind="quiet">${x('sus.noTx')}<//>`}
+        ${locked ? null : html`<${Actions} apart><${Action} small onClick=${su.addTx}>${x('sus.txAdd')}<//><//>`}
+        ${part(x('part.narrative'))}
+        <${TextArea} label=${x('sus.narrative')} hint=${x('sus.narrativeHint')} rows=${8} grow value=${d.narrative} readOnly=${locked} onInput=${(v) => su.setDraft({ narrative: v })} />` : null}
       ${locked ? null : html`
         <${FormActions}>
           <${Action} control disabled=${!!b} onClick=${su.saveDraft}>${b === 'save' ? x('saving') : x('sus.save')}<//>
           <${Action} small disabled=${!!b} onClick=${su.assist}>${b === 'assist' ? x('sus.assisting') : x('sus.assist')}<//>
         <//>
-        <${Note} kind="hint">${x('sus.assistHint')}<//>
+        <${Note} kind="hint">${x('sus.assistHint')}<//>`}
+      ${decided ? null : html`
         ${part(x('part.decision'))}
         <${Fields}>
           <${TextField} label=${x('sus.goamlRef')} hint=${x('sus.goamlRefHint')} code value=${d.goamlRef} onInput=${(v) => su.setDraft({ goamlRef: v })}
             actions=${html`<${Action} small disabled=${!d.goamlRef.trim() || !!b} onClick=${su.submit}>${x('sus.submit')}<//>`} />
           <${TextArea} label=${x('sus.notReportedWhy')} hint=${x('sus.notReportedHint')} rows=${2} value=${d.closeDecision} onInput=${(v) => su.setDraft({ closeDecision: v })} />
-          <${Actions}><${Action} small tone="danger" disabled=${!d.closeDecision.trim() || !!b} onClick=${su.close}>${x('sus.notReported')}<//><//>
+          <${Actions}><${Action} small tone="danger" disabled=${!d.closeDecision.trim() || !!b} onClick=${su.decline}>${x('sus.notReported')}<//><//>
         <//>`}
       ${su.msg ? html`<${Note} kind="message" error=${!!su.msg.error}>${su.msg.text}<//>` : null}
     <//>`;
@@ -260,7 +281,7 @@ export function secSuspicions(su, cu, num) {
   if (!su.active) return null;
   return html`
     <${Section} id="kyc-suspicions" num=${num} title=${x('secSuspicions')} count=${su.officer && su.list ? String(su.list.length) : ''}>
-      ${markForm(su, cu.list)}
+      ${su.closed ? null : markForm(su, cu.list)}
       ${su.officer ? officerList(su, cu.names || {}) : html`<${Note} kind="hint">${x('sus.notOfficer')}<//>`}
     <//>`;
 }

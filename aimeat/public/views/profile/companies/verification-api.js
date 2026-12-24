@@ -10,14 +10,15 @@
  *   by a presigned PUT, the way a signed copy of an agreement does (js/services/agreements.js), and
  *   POST …/signatories/proposal names it.
  * @structure checkCompany · issueStatement · proposeFromExtract · discardProposal · confirmSignatories ·
- *   setSignatoryAccount · removeSignatory
+ *   setSignatoryAccount · setSignatoriesShown · removeSignatory
  * @usage import { checkCompany } from './verification-api.js';
  * @version-history
+ *   v1.1.0 — 2026-12-24 — setSignatoriesShown.
  *   v1.0.2 — 2026-12-22 — An extract refused for full storage is said in the reader's language (refusal-words.js).
  *   v1.0.1 — 2026-12-06 — The route file is named at its new path (routes/company/company-verification.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #17).
  */
-import { api, apiPost, apiPatch, apiDelete } from '/js/api.js';
+import { api, apiPost, apiPut, apiPatch, apiDelete } from '/js/api.js';
 import { uploadRefusalText } from '/js/refusal-words.js';
 
 const at = (id) => `/v1/companies/${encodeURIComponent(id)}`;
@@ -63,4 +64,7 @@ export const confirmSignatories = (id, proposalId, rows) =>
 export const setSignatoryAccount = (id, signatoryId, account) =>
   apiPatch(`${at(id)}/signatories/${encodeURIComponent(signatoryId)}`, { account: account || null }).then(view);
 
-export const removeSignatory = (id, signatoryId) => apiDelete(`${at(id)}/signatories/${encodeURIComponent(signatoryId)}`).then(view);
+/** Whether an organisation that must identify the company and knows its business id sees the signatories. */
+export const setSignatoriesShown = (id, shown) => apiPut(`${at(id)}/signatories/visibility`, { shown }).then(view);
+
+export const removeSignatory =(id, signatoryId) => apiDelete(`${at(id)}/signatories/${encodeURIComponent(signatoryId)}`).then(view);

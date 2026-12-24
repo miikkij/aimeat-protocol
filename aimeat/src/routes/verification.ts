@@ -5,6 +5,9 @@
  * @description Routes for identity verification (EUDIW, FTN), W3C VC issuance,
  *   MyData consent receipts, and trusted issuer management.
  * @version-history
+ *   2026-12-24 — A bank that states no level of assurance has the operator's setting for that provider
+ *     (eudiw.ftn_provider_levels), and a level of its test service is refused with 400 IDENTITY_TEST_SERVICE
+ *     unless the operator allows it (eudiw.ftn_test_provider; Jouni, 2026-12-24).
  *   2026-12-23 — Security review portion 44: a bank round writes at the callback only in the browser that
  *     opened it; every other finish, and every wallet callback, waits for POST /v1/ghii/verify/finish from
  *     the account that opened the round. The bank's stated level is read, a weak one and an answer that
@@ -76,7 +79,7 @@ import { emitChange } from '../services/event-bus.js';
 import { isAdultByClaims } from '../services/adult-assurance.js';
 import { verifiedNameOfClaims } from '../services/verified-name.js';
 import {
-  assuranceOfAcr, finishPendingProof, identityHash, keepPendingProof, levelOfProof, openedByThisAccount, writeIdentityProof,
+  assuranceOfBank, finishPendingProof, identityHash, isTestAcr, keepPendingProof, levelOfProof, openedByThisAccount, writeIdentityProof,
   type IdentityProof,
 } from '../services/account/identity-proof.js';
 import { roundBindingHeld, type RoundBindCookie } from '../services/oauth/round-secrets.js';
@@ -432,9 +435,16 @@ export function verificationRouter(
       const pidClaim = config.nationalEidPidClaim;
       const pid = typeof claims[pidClaim] === 'string' ? (claims[pidClaim] as string).trim() : '';
       const name = verifiedNameOfClaims(claims);
-      const assurance = assuranceOfAcr(claims.acr);
-      if (assurance === 'low') {
-        res.status(400).json(error(config.nodeId, 'IDENTITY_LEVEL_TOO_LOW', 'The bank answered with a weak sign-in, which does not identify you strongly enough. Start again and sign in with your full bank credentials.'));
+      if (!config.ftnTestProvider && isTestAcr(claims.acr)) {
+        res.status(400).json(error(config.nodeId, 'IDENTITY_TEST_SERVICE',
+          'You signed in with the test service of a bank, which does not prove who you are, so nothing was saved. Start again and sign in with your own bank credentials. If you did that, tell the operator of this server.'));
+        return;
+      }
+      const level = assuranceOfBank(config, claims.acr);
+      if (level.assurance === 'low') {
+        res.status(400).json(error(config.nodeId, 'IDENTITY_LEVEL_TOO_LOW', level.assuranceFrom === 'setting'
+          ? 'The operator of this server does not accept this identification service as strong enough, so nothing was saved. Ask the operator for another way to identify yourself.'
+          : 'The bank answered with a weak sign-in, which does not identify you strongly enough. Start again and sign in with your full bank credentials.'));
         return;
       }
       if (!pid && !name) {
@@ -447,7 +457,7 @@ export function verificationRouter(
         // Adult or not, from the bank's birth date or the identity code it carries; neither is kept.
         adult: isAdultByClaims({ ...claims, pid: pid || undefined }),
         ...(pid ? { credentialHash: await identityHash(storage, config, pid) } : {}),
-        ...(assurance ? { assurance } : {}),
+        ...level,
         ...(typeof claims.acr === 'string' ? { acr: claims.acr.slice(0, 200) } : {}),
       };
       const back = FTN_RETURN.test(nonceRecord.redirectUri ?? '') ? nonceRecord.redirectUri : '';

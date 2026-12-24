@@ -13,6 +13,7 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — Deleting a company removes its switch for showing the signatories.
  *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
  *     company in seven days (security review portion 52, F-ff371686bb).
  *   2026-12-23 — PUT /v1/companies/:id/smtp answers password_needed and note when the host changed without a
@@ -103,6 +104,7 @@ import { AccessRequestBody } from '../models/write-body-schemas.js';
 import { companyPublicRouter } from './company/public.js';
 import { removeCompanyPublicData } from '../services/company-public/manage.js';
 import { verificationWire } from '../services/company-verification/view.js';
+import { forgetSignatoryLookup } from '../services/company-verification/signatory-lookup.js';
 import { companyAiActForCaller, inviteMissingToOnboarding } from '../services/compliance/ai-act-status.js';
 
 const IdentitySchema = {
@@ -511,8 +513,10 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       await removeCompanyPublicData(storage, company);
       // Then what is kept beside the company row under its id and has no foreign key to it: its own
       // sending identity (host, user name and encrypted password or client secret, and the token kept
-      // in memory for it), the page its address served and the record of who may change that page.
+      // in memory for it), the page its address served, the record of who may change that page and the
+      // switch for showing its signatories (services/company-verification/signatory-lookup.ts).
       await deleteCompanySmtp(storage, resolve(req), company.id);
+      await forgetSignatoryLookup(storage, company);
       await deleteCompanyPortfolio(storage, resolve(req), company.id);
       await storage.deleteMemory(company.ownerGhii, `${COMPANY_PAGE_WRITERS_PREFIX}${company.id}`);
       await deleteCompany(storage, resolve(req), company.id);

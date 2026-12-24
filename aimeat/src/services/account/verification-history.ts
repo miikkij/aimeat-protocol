@@ -24,6 +24,9 @@
  *   latestStrongVerification · recordDisclosure · readDisclosures · eidasLevelOf · assuranceOf · withoutHash ·
  *   historyForExport
  * @version-history
+ *   v1.3.0 — 2026-12-24 — An operator's entry carries the level before it (`previousLevel`), and the removal of
+ *     the e-mail address is an entry too when it lowers the level (`cause`); that one ends no strong
+ *     identification (Jouni, 2026-12-24). `assuranceFrom` says when the level is the operator's setting.
  *   v1.2.0 — 2026-12-23 — Security review portion 44: an entry carries the level the provider stated
  *     (`assurance`, `acr`), read with assuranceOf; an operator's entry below level 3 ends the strong ones
  *     before it and the verified name; an entry is added on the record's version, so two at the same
@@ -61,8 +64,14 @@ export interface VerificationEntry {
   /** The level of assurance the provider stated, and its own word for it. Absent when it stated none. */
   assurance?: AssuranceLevel;
   acr?: string;
+  /** The level is the operator's setting for this provider, which stated none (eudiw.ftn_provider_levels). */
+  assuranceFrom?: 'setting';
   /** Who recorded it: the person's own flow, or the operator who confirmed them. */
   by?: string;
+  /** An operator's change by hand: the account's level just before it. Absent on entries from before 2026-12-24. */
+  previousLevel?: 0 | 1 | 2 | 3;
+  /** The level changed because the operator removed the e-mail address, not because a verification was judged. */
+  cause?: 'email-cleared';
 }
 
 export interface Disclosure { at: string; organism: string; organismName: string; card: string; what: string[] }
@@ -101,8 +110,11 @@ export function historyForExport(key: string, value: unknown): unknown {
   return key === `${HISTORY_PREFIX}${KEY}` ? { entries: parseList<VerificationEntry>(value).entries.map(withoutHash) } : value;
 }
 
-/** Whether an entry ends the identity before it: the operator set the account below a strong identification. */
-const ends = (e: Pick<VerificationEntry, 'method' | 'level'>): boolean => e.method === 'operator' && e.level < 3;
+/**
+ * Whether an entry ends the identity before it: the operator set the account below a strong identification. A
+ * removed e-mail address says nothing about a bank identification, so that entry ends none.
+ */
+const ends = (e: Pick<VerificationEntry, 'method' | 'level' | 'cause'>): boolean => e.method === 'operator' && e.level < 3 && e.cause === undefined;
 
 export async function recordVerification(storage: Storage, ghii: string, entry: Omit<VerificationEntry, 'at'> & { at?: string }): Promise<void> {
   const e: VerificationEntry = { ...entry, at: entry.at ?? new Date().toISOString() };

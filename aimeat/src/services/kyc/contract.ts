@@ -20,6 +20,7 @@
  *   does, after AMLR art. 77's five years.
  * @structure CustomerVersion · CustomerHead · KycSettings · SuspicionReport · PurgeReceipt · the zod schemas
  * @version-history
+ *   v1.2.0 — 2026-12-24 — KycSettings.selfNamed: the log of administrators who named themselves an officer (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — A screening says what it could not do (gaps), how old its lists were (listDates)
  *     and how many hits it did not store (moreHits); a hit says whom its verdict is about (person). An
  *     identity says who made the verification and which name it proved (IdentityInputSchema is what a
@@ -247,6 +248,8 @@ export const KycSettingsSchema = z.object({
     .default({ low: 60, medium: 36, high: 12 }),
   /** When each officer and staff member was named (people.ts): the role holds for the membership and the account of that time. */
   namedAt: z.record(z.string().max(200), z.string().max(40)).optional(),
+  /** Each time an administrator named themselves a compliance officer. The server writes it (cards.ts updateSettings); a caller cannot. */
+  selfNamed: z.array(z.object({ ghii: z.string().max(200), at: z.string().max(40) })).max(200).optional(),
   updatedAt: z.string().max(40).optional(),
   updatedBy: z.string().max(INPUT_LIMITS.id).optional(),
 });

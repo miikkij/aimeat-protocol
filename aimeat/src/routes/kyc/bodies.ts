@@ -8,6 +8,7 @@
  * @structure EmptyBody · RefreshBody · NoteBody · CustomerBody · IdentityBody · IdentityConfirmBody · HitBody · EndBody · HoldBody · SettingsBody ·
  *   MarkBody · SuspicionDraftBody · SubmitBody · CloseBody · RiskAssessmentRecordedBody
  * @version-history
+ *   v1.3.0 — 2026-12-24 — MarkBody takes without_officer (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — RefreshBody (accept_shorter); HitBody takes the hit's person; IdentityBody takes only
  *     what a person of the firm states, IdentityConfirmBody (security review portion 44).
  *   v1.1.1 — 2026-11-20 — SettingsBody and SuspicionDraftBody are patchOf() schemas (utils/zod-patch.ts).
@@ -43,7 +44,8 @@ export const HitBody = z.object({
 export const EndBody = z.object({ note, ended_at: date.optional() }).optional();
 export const HoldBody = z.object({ until: date, basis: z.string().min(1).max(500) });
 export const SettingsBody = patchOf(KycSettingsSchema.pick({ staff: true, officers: true, highRiskCountries: true, reviewMonths: true }));
-export const MarkBody = z.object({ customer_id: z.string().max(64).optional(), observation: z.string().min(1).max(4000) });
+/** `without_officer` saves a mark nobody handles yet; without it such a mark answers 409 KYC_NO_OFFICER first. */
+export const MarkBody = z.object({ customer_id: z.string().max(64).optional(), observation: z.string().min(1).max(4000), without_officer: z.boolean().optional() });
 export const SuspicionDraftBody = patchOf(SuspicionReportSchema.pick({ reportType: true, indicators: true, transactions: true, narrative: true }));
 export const SubmitBody = z.object({ goaml_ref: z.string().min(1).max(120), submitted_at: date.optional(), decision: z.string().max(2000).optional() });
 export const CloseBody = z.object({ decision: z.string().min(1).max(2000) });

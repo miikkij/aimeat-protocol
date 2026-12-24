@@ -27,6 +27,7 @@
  *   this server enforces in code (the module named beside it).
  * @structure riskAssessmentDraft · recordRiskAssessment · dpiaDraft · RiskAssessmentFacts · RiskAssessmentSection
  * @version-history
+ *   v1.1.1 — 2026-12-24 — The DPIA draft says how long a suspicion is kept (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The DPIA draft is saved on the records' version and does not replace an
  *     assessment the firm has written in (F-4ac85d127c). Countries are counted by their code
  *     (F-71dc9fbd03), a card that cannot be read is counted as not read, and an overdue review is the
@@ -322,7 +323,7 @@ export async function dpiaDraft(deps: KycDeps, caller: CallerContext, org: strin
       'A high-risk or PEP customer stays blocked until the compliance officer or an admin approves the customer in person.',
       'Only the named compliance officers read and write suspicion reports, in person. The person who marks a suspicion learns only that it was received.',
       'Every change of a card is a new version, and no version is overwritten, so the firm can show what it knew on a given day.',
-      'An ended card is kept five years and then deleted, leaving a receipt with no personal data. Before that, no member\'s delete and no organism delete removes it.',
+      'An ended card is kept five years and then deleted, leaving a receipt with no personal data. Before that, no member\'s delete and no organism delete removes it. A suspicion is kept at least five years after the decision, and as long as the card it names.',
       'The server\'s operator sees counts only, never a customer and never a suspicion.',
       'Screening runs on this server against lists it fetched, so no customer data leaves the server for screening.',
       `The server's AI and customer due diligence data: ${aiText} (operator setting AIMEAT_KYC_AI, now "${ai}").`,

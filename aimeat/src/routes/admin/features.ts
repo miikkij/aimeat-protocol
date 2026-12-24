@@ -12,6 +12,10 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2026-12-24 — The genesis view asks for the operator's network statistics (Jouni, 2026-12-24).
+ *   2026-12-24 — A change of a person's verification level writes the level before it, in their verification
+ *     history and on their account feed; the removal of the e-mail writes a history entry when it lowers the
+ *     level (Jouni, 2026-12-24).
  *   2026-12-23 — The email status answers what the mail service itself says (security review portion 50, C3).
  *   2026-12-23 — DELETE /v1/admin/ghii/:ghii refuses the caller's own profile (security review portion
  *     45, F-9e3ba591e4). An MSM or an origin list changed in another person's account writes the operator
@@ -53,7 +57,6 @@
 import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { GHIIRecord } from '../../storage/types/identity.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -73,6 +76,7 @@ import type { TemplateId } from '../../services/notifications/templates.js';
 import { LOCALES } from '../../i18n.js';
 import { msmHosts, msmActionIds } from '../../services/msm-parser.js';
 import { operatorTrail } from './operator-trail.js';
+import { adminGhiiRow } from './ghii-row.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { deleteCsmAs } from '../../services/csm-service.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -107,33 +111,6 @@ export function adminFeaturesRouter(
 
     // ── GHII Users ──────────────────────────────────────────
 
-    // The one shape an admin answer gives a person's identity: an allowlist, so a credential the
-    // stored row carries (password hash, TOTP secret and backup codes, the plain address) never
-    // reaches the operator or an operator agent (secaudit2026oct22).
-    const adminGhiiRow = (u: GHIIRecord) => {
-        let maskedEmail: string | null = null;
-        if (u.notificationEmail) {
-            const [local, domain] = u.notificationEmail.split('@');
-            maskedEmail = (local?.[0] ?? '') + '***@' + (domain ?? '');
-        }
-        return {
-            ghii: u.ghii,
-            username: u.username,
-            display_name: u.displayName,
-            verification_level: u.verificationLevel,
-            totp_enabled: u.totpEnabled,
-            email_hash: u.emailHash ?? null,
-            email_verified: !!u.emailVerifiedAt,
-            masked_email: maskedEmail,
-            owner_name: u.ownerName,
-            allowed_origins: u.allowedOrigins ?? null,
-            last_login_at: u.lastLoginAt ?? null,
-            login_count: u.loginCount ?? 0,
-            created_at: u.createdAt,
-            updated_at: u.updatedAt,
-        };
-    };
-
     router.get('/v1/admin/ghii', ...auth, handle(async (_req, res) => {
         const users = await storage.listGHIIs();
         res.json(success(config.nodeId, {
@@ -159,20 +136,23 @@ export function adminFeaturesRouter(
         }
 
         // The level is recorded as the operator's: verificationMethod 'operator'.
+        const previousLevel = (await storage.getGHII(ghii))?.verificationLevel ?? 0;
         const updated = await storage.updateGHII(ghii, { verificationLevel: verificationLevel as 0 | 1 | 2 | 3, verificationMethod: 'operator' });
         if (!updated) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII not found: ${ghii}`));
             return;
         }
 
-        await identityTrail(req, ghii, 'verification-level', { level: String(verificationLevel) });
-        await recordVerification(storage, ghii, { level: verificationLevel as 0 | 1 | 2, method: 'operator', by: resolveIdentity(req.auth!, config.nodeId) });
+        // The person reads both lines: no reason is asked or written, so none can tell of a suspicion.
+        await identityTrail(req, ghii, 'verification-level', { level: String(verificationLevel), previous: String(previousLevel) });
+        await recordVerification(storage, ghii, { level: verificationLevel as 0 | 1 | 2, previousLevel, method: 'operator', by: resolveIdentity(req.auth!, config.nodeId) });
         res.json(success(config.nodeId, { ghii_user: adminGhiiRow(updated) }));
         emitChange('features');
     }));
 
     router.delete('/v1/admin/ghii/:ghii/email', ...auth, handle(async (req, res) => {
         const ghii = param(req.params.ghii);
+        const previousLevel = (await storage.getGHII(ghii))?.verificationLevel ?? 0;
         const updated = await storage.updateGHII(ghii, {
             emailHash: null as unknown as string,
             emailVerifiedAt: null as unknown as string,
@@ -184,6 +164,9 @@ export function adminFeaturesRouter(
             return;
         }
         await identityTrail(req, ghii, 'email-clear');
+        if (previousLevel > 0) {
+            await recordVerification(storage, ghii, { level: 0, previousLevel, method: 'operator', cause: 'email-cleared', by: resolveIdentity(req.auth!, config.nodeId) });
+        }
         res.json(success(config.nodeId, { deleted: true, ghii }));
         emitChange('features');
     }));
@@ -794,7 +777,7 @@ export function adminFeaturesRouter(
 
     router.get('/v1/admin/genesis-peers', ...auth, handle(async (_req, res) => {
         const peers = await storage.listGenesisPeers();
-        const networkStats = await services.genesisPeeringService.getNetworkStats();
+        const networkStats = await services.genesisPeeringService.getNetworkStats('operator');
         res.json(success(config.nodeId, {
             peers: peers.map(p => ({
                 id: p.id,

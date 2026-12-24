@@ -9,12 +9,15 @@
  *   (routes/company/company-verification.ts).
  *
  *   WHAT AN AI CAN DO HERE: ask for the register check, bring a trade register extract and get the
- *   proposal read from it, discard a proposal, and ask for the company statement. WHAT IT CANNOT:
+ *   proposal read from it, discard a proposal, show or hide the confirmed signatories, and ask for the
+ *   company statement. WHAT IT CANNOT:
  *   confirm a signatory, remove one, or say which account a signatory uses. Those are the owner's own
  *   acts on the Companies page, and the answer to a proposal gives the page's address to hand over.
  * @structure COMPANY_ACTIONS · runCompanyAction · companyVerificationBlock
  * @usage const result = await runCompanyAction({ storage, config }, caller(), companyId, { action: 'verify' });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — signatories_show and signatories_hide: the owner's switch for showing the confirmed
+ *     signatories to an obliged organisation that knows the business id.
  *   v1.0.1 — 2026-12-06 — The REST routes' file is named at its new path (routes/company/).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
@@ -24,11 +27,11 @@ import type { CompanyRecord } from '../models/company-schemas.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { CompanyError } from '../services/company/company-service.js';
 import { verifyCompany } from '../services/company-verification/checks.js';
-import { proposeSignatories, discardProposal } from '../services/company-verification/signatories.js';
+import { proposeSignatories, discardProposal, setSignatoriesShown } from '../services/company-verification/signatories.js';
 import { issueCompanyStatement } from '../services/company-verification/statement.js';
 import { verificationWire } from '../services/company-verification/view.js';
 
-export const COMPANY_ACTIONS = ['verify', 'signatories_propose', 'signatories_discard', 'statement'] as const;
+export const COMPANY_ACTIONS = ['verify', 'signatories_propose', 'signatories_discard', 'signatories_show', 'signatories_hide', 'statement'] as const;
 export type CompanyAction = typeof COMPANY_ACTIONS[number];
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -66,6 +69,14 @@ export async function runCompanyAction(
     case 'signatories_discard': {
       const { company } = await discardProposal(deps, caller, companyId);
       return { action: 'signatories_discard', verification: await verificationWire(deps, company) };
+    }
+    case 'signatories_show':
+    case 'signatories_hide': {
+      const { company } = await setSignatoriesShown(deps, caller, companyId, input.action === 'signatories_show');
+      return {
+        action: input.action, verification: await verificationWire(deps, company),
+        next: 'verification.signatories.visibility says whether they are shown now and what they wait for. The signatory list itself did not change.',
+      };
     }
     case 'statement': {
       const statement = await issueCompanyStatement(deps, caller.ownerGhii, companyId, { includeSignatories: input.include_signatories === true });

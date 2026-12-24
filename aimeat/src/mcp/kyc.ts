@@ -11,6 +11,7 @@
  * @structure registerKycTools(mcp, storage, config, caller)
  * @usage registerKycTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.2.0 — 2026-12-24 — aimeat_kyc_suspicion_mark passes without_officer on (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-11-19 — aimeat_kyc_settings: risk_assessment and dpia_draft (services/kyc/assessment.ts).
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
@@ -104,7 +105,7 @@ export function registerKycTools(mcp: McpServer, storage: Storage, config: Aimea
     const refusal = denied('aimeat_kyc_suspicion_mark', c, COMPLIANCE_WRITE_SCOPE);
     if (refusal) return refusal;
     try {
-      return ok(await markSuspicion(deps, c, str(a.organism), { customerId: str(a.customer_id) || undefined, observation: str(a.observation) }));
+      return ok(await markSuspicion(deps, c, str(a.organism), { customerId: str(a.customer_id) || undefined, observation: str(a.observation), withoutOfficer: a.without_officer === true }));
     } catch (err) {
       return failed(err);
     }

@@ -36,7 +36,13 @@ their flow state. The wallet callback changes no account: it answers `redirect_u
 where the account that opened the round saves the check, and the check waits there for 15 minutes.
 A bank sign-in is saved at once in the browser that opened it, and in any other browser it waits
 in the same way, so that nobody can lead another person to give their identity to an account that
-is not theirs. A bank answer that states a low level of assurance is refused. FTN is a separate, optional integration; a configured provider and
+is not theirs. A bank answer that states a low level of assurance is refused, and so is a level of the
+provider's test service (`loatest2`, `loatest3`), unless the operator allows it on a test server
+(`AIMEAT_FTN_TEST_PROVIDER`). When the answer states
+no level, the level is the one the operator set for that provider (`AIMEAT_FTN_PROVIDER_LEVELS`), and
+substantial when there is none; Traficom's
+[register of identification services](https://www.kyberturvallisuuskeskus.fi/en/electronic-identification)
+says the level of each service. FTN is a separate, optional integration; a configured provider and
 successful provider verification are required before treating it as operational.
 
 ## What the node checks in a presentation
@@ -84,6 +90,8 @@ See [config.ts](../aimeat/src/config.ts) and
 | `AIMEAT_EUDIW_REDIRECT_URI` | Wallet callback address |
 | `AIMEAT_FTN_ENABLED` | Enable the separate FTN integration |
 | `AIMEAT_FTN_PROVIDER_URL` | FTN OIDC provider address |
+| `AIMEAT_FTN_PROVIDER_LEVELS` | Level of assurance of a provider that states none: `address=low`, `substantial` or `high`, pairs separated by commas; a provider with no pair counts as substantial |
+| `AIMEAT_FTN_TEST_PROVIDER` | Defaults to false: a sign-in with the test credentials of a provider's test service is refused. True accepts it, on a test server only |
 | `AIMEAT_FTN_CLIENT_ID` | Provider client identifier |
 | `AIMEAT_FTN_CLIENT_SECRET` | Provider client secret |
 | `AIMEAT_NATIONAL_EID_PID_CLAIM` | Claim containing the national identifier |

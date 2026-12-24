@@ -9,6 +9,8 @@
  * @structure useMine · mineHas · secMine · sharedWords
  * @usage const me = useMine(); ... mineHas(me) && secMine(me, num, first)
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A change of the level by the operator's hand is a row that says so, with the level
+ *     before and after (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-11-27 — mineHas: the page draws the section once there is a verification or a
  *     disclosure; secMine takes `first` (the page's first section has no rule on top). The lists,
  *     their order and the note on what a firm keeps are unchanged.
@@ -36,6 +38,18 @@ export function sharedWords(what) {
     const v = key ? t(key) : '';
     return v && v !== key ? v : w;
   }).join(', ');
+}
+
+/** What a row says happened: a verification by its method, or the operator's change of the level by hand. */
+const howWord = (v) => (v.method !== 'operator' ? word('method', v.method) : v.cause === 'email-cleared' ? x('mine.emailCleared') : x('mine.byOperator'));
+
+/** The line under it: the level before and after for the operator's change, the eIDAS level for a verification. */
+function howMeta(v) {
+  if (v.method !== 'operator') return x('mine.eidas', { level: word('level', v.eidasLevel) });
+  const to = word('accountLevel', v.level);
+  // An entry from before 2026-12-24 has no earlier level.
+  if (v.previousLevel === undefined) return x('mine.nowLevel', { to });
+  return x('mine.fromTo', { from: word('accountLevel', v.previousLevel), to });
 }
 
 /** The person's own verification history and disclosures. */
@@ -74,7 +88,7 @@ export function secMine(m, num, first = false) {
           ${ver.map((v, i) => html`
             <${Row} key=${i}>
               <${When}>${timeWord(v.at)}<//>
-              <${Name} meta=${x('mine.eidas', { level: word('level', v.eidasLevel) })}>${word('method', v.method)}<//>
+              <${Name} meta=${howMeta(v)}>${howWord(v)}<//>
               <${Who}>${v.issuer || '–'}<//>
             <//>`)}
         <//>

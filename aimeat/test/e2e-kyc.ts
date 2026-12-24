@@ -12,6 +12,10 @@
  *
  *   Each refusal is the one a second principal gets (security.md: cross-owner and cross-scope 403).
  * @version-history
+ *   v1.4.0 — 2026-12-24 — An administrator who names themselves officer, a suspicion while no officer is in force
+ *     (REST, MCP, CLI), and the old cards the officer still reads and ends in mode none, which the last test
+ *     asserted as refused until this date. In mode none the officer also decides the open suspicions and
+ *     records a longer hold, in an organism with no card too (Jouni, 2026-12-24).
  *   v1.3.0 — 2026-12-23 — What a screening says (a name part missing, a name that cannot be compared, an empty
  *     list), an identity the firm states, and a delete refusal without counts (security review portion 44).
  *   v1.2.0 — 2026-12-14 — aimeat_kyc_suspicion_mark read back by the officer in person (the list and the observation);
@@ -27,6 +31,9 @@ import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harne
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { kycCliTools } from '../src/tool-dispatch/tool-call-defs-kyc.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 type Body = Record<string, any>;
@@ -435,14 +442,171 @@ await test('The refusal to delete the organism says until when, and nothing abou
   assert(!/suspicion/i.test(JSON.stringify(r.body.error)), `no word of a suspicion: ${JSON.stringify(r.body.error)}`);
 });
 
+/** The kyc.officer notices of one person. */
+const officerNotices = async (token: string): Promise<Body[]> => {
+  const r = await call('/v1/notifications?limit=200', token);
+  assert(r.status === 200, `notifications: ${show(r)}`);
+  return (r.body.data.notifications as Body[]).filter(n => n.type === 'kyc.officer');
+};
+
+await test('An administrator names themselves compliance officer: the officer in force is told who did it, and the settings show it', async () => {
+  const adm = await call(`/v1/organisms/${org}/admins`, A.token, { body: { target_ghii: C.name } });
+  assert(adm.status === 200, `C is an administrator: ${show(adm)}`);
+  expectRefusal(await call(K('/settings'), B.token, { method: 'PUT', body: { officers: [A.ghii, B.ghii] } }), 403, 'KYC_NOT_MANAGER');
+  const w = await call(K('/settings'), C.token, { method: 'PUT', body: { officers: [A.ghii, C.ghii] } });
+  assert(w.status === 200, `C names themselves: ${show(w)}`);
+  const told = await officerNotices(A.token);
+  assert(told.length === 1 && told[0]!.i18n?.key === 'kyc_officer_self_named' && JSON.stringify(told[0]).includes(C.name), `A is told: ${JSON.stringify(told)}`);
+  assert(!/suspic|report/i.test(JSON.stringify([told[0]!.title, told[0]!.body])), `no word of a suspicion: ${JSON.stringify(told[0])}`);
+  assert((await officerNotices(B.token)).length === 0 && (await officerNotices(C.token)).length === 0, 'the staff and the one who did it get no notice');
+  // A named themselves too, in the Settings test: there was no officer to tell then, and the log has it all the same.
+  const both = JSON.stringify([A.ghii, C.ghii]);
+  const seen = await call(K('/settings'), A.token);
+  const log = (seen.body.data?.settings?.selfNamed ?? []) as Body[];
+  assert(JSON.stringify(log.map(l => l.ghii)) === both && log.every(l => Number.isFinite(Date.parse(l.at))), `the settings show it: ${JSON.stringify(log)}`);
+  const s = await openSession(BASE, agentA, 'e2e-kyc-settings');
+  const over = await callTool(s, 'aimeat_kyc_settings', { organism: org, action: 'read' });
+  assert(!over.isError && JSON.stringify((over.data?.settings?.selfNamed ?? []).map((l: Body) => l.ghii)) === both, `the settings over MCP show it: ${over.text.slice(0, 400)}`);
+});
+
+await test('A suspicion while no officer is in force is not saved until the marker has been told so: REST, MCP and the CLI', async () => {
+  assert((await call(K('/settings'), A.token, { method: 'PUT', body: { officers: [] } })).status === 200, 'no officer');
+  const mcp = await openSession(BASE, agentA, 'e2e-kyc-mark');
+  const cli = (input: Body) => kycCliTools.find(t => t.name === 'aimeat_kyc_suspicion_mark')!.handler({ client: new AimeatClient(BASE, agentA), config: {} as never, agentPath: 'e2e' } as never, input as never) as Promise<Body>;
+  const cliText = (input: Body) => cli(input).then(r => JSON.stringify(r), (e: Error & { code?: string }) => `${e.code ?? ''} ${e.message} ${JSON.stringify(e)}`);
+  const seen = (how: string) => `Nobody in charge yet, seen over ${how}.`;
+
+  const first = await call(K('/suspicions'), B.token, { body: { observation: seen('REST, first') } });
+  expectRefusal(first, 409, 'KYC_NO_OFFICER');
+  assert(/nothing was saved/i.test(JSON.stringify(first.body)), `it says that nothing was saved: ${show(first)}`);
+  const m1 = await callTool(mcp, 'aimeat_kyc_suspicion_mark', { organism: org, observation: seen('MCP, first') });
+  assert(m1.isError && /KYC_NO_OFFICER/.test(m1.text), `MCP is told: ${m1.text.slice(0, 300)}`);
+  const c1 = await cliText({ organism: org, observation: seen('CLI, first') });
+  assert(/KYC_NO_OFFICER/.test(c1), `the CLI is told: ${c1.slice(0, 300)}`);
+
+  const r2 = await call(K('/suspicions'), B.token, { body: { observation: seen('REST, again'), without_officer: true } });
+  assert(r2.status === 200 && Object.keys(r2.body.data).sort().join(',') === 'id,received', `saved over REST: ${show(r2)}`);
+  const m2 = await callTool(mcp, 'aimeat_kyc_suspicion_mark', { organism: org, observation: seen('MCP, again'), without_officer: true });
+  assert(!m2.isError && m2.data?.received === true, `saved over MCP: ${m2.text.slice(0, 300)}`);
+  const c2 = await cliText({ organism: org, observation: seen('CLI, again'), without_officer: true });
+  assert(/"received":true/.test(c2), `saved over the CLI: ${c2.slice(0, 300)}`);
+
+  // The officer who is named later reads the three, and none of the first calls.
+  assert((await call(K('/settings'), A.token, { method: 'PUT', body: { officers: [A.ghii] } })).status === 200, 'A is the officer again');
+  const list = JSON.stringify((await call(K('/suspicions'), A.token)).body.data);
+  for (const how of ['REST', 'MCP', 'CLI']) {
+    assert(list.includes(seen(`${how}, again`)), `the officer reads the mark over ${how}`);
+    assert(!list.includes(seen(`${how}, first`)), `the refused call over ${how} left nothing`);
+  }
+  assert((await call(K('/suspicions'), B.token, { body: { observation: 'With an officer in force one call is enough.' } })).status === 200, 'one call saves it when there is an officer');
+});
+
 await test('Mode none again: the door closes, and the records stay', async () => {
   assert((await setConfig('compliance.aml_mode', 'none')).status === 200, 'mode none');
-  expectRefusal(await call(K('/customers'), A.token), 403, 'KYC_NOT_ENABLED');
+  // The compliance officer in person still reads the old cards and ends them; everything else is refused, and
+  // nobody else is told that cards exist (Jouni, 2026-12-24).
+  const old = await call(K('/customers'), A.token);
+  assert(old.status === 200 && (old.body.data as Body[]).some(h => h.id === dark && h.status !== 'ended'), `the officer reads the list: ${show(old)}`);
+  const one = await call(K(`/customers/${dark}`), A.token);
+  assert(one.status === 200 && one.body.data.card.name === 'Darkwater Shipping Oy', `the officer reads a card: ${show(one)}`);
+  expectRefusal(await call(K('/customers'), A.token, { body: { kind: 'person', name: 'Gina Example', country: 'FI', pep: 'no' } }), 403, 'KYC_NOT_ENABLED');
+  expectRefusal(await call(K(`/customers/${dark}/screen`), A.token, { body: {} }), 403, 'KYC_NOT_ENABLED');
+  expectRefusal(await call(K(`/customers/${dark}/link`), A.token, { body: {} }), 403, 'KYC_NOT_ENABLED');
+  expectRefusal(await call(K(`/customers/${dark}`), A.token, { method: 'PATCH', body: { purpose: 'Other' } }), 403, 'KYC_NOT_ENABLED');
+  const answers = new Set<string>();
+  for (const token of [B.token, C.token, agentA, D.token]) {
+    for (const r of [await call(K('/customers'), token), await call(K(`/customers/${dark}`), token), await call(K(`/customers/${dark}/end`), token, { body: { note: 'x' } })]) {
+      expectRefusal(r, 403, 'KYC_NOT_ENABLED');
+      answers.add(r.body.error.message);
+    }
+  }
+  assert(answers.size === 1 && !/card/i.test([...answers][0]!), `one answer that names no card: ${JSON.stringify([...answers])}`);
+  const ended = await call(K(`/customers/${dark}/end`), A.token, { body: { note: 'The service stopped' } });
+  assert(ended.status === 200, `the officer ends an old card: ${show(ended)}`);
+  const after = (await call(K(`/customers/${dark}`), A.token)).body.data.card as Body;
+  assert(after.status === 'ended' && after.purpose === 'Payroll and pensions' && typeof after.retainUntil === 'string', `read back as ended: ${JSON.stringify(after).slice(0, 400)}`);
   assert((await setConfig('compliance.aml_mode', 'owners')).status === 200, 'mode owners');
   const l = await call(K('/customers'), A.token);
   assert(l.status === 200 && (l.body.data as Body[]).length >= 3, 'the records stayed');
   await setConfig('compliance.aml_mode', 'report');
   await setConfig('compliance.kyc_sanctions_sources', '');
+});
+
+await test('Mode none: the officer in person decides the open suspicions and records a longer hold, and nobody else learns of them', async () => {
+  assert((await setConfig('compliance.aml_mode', 'owners')).status === 200, 'mode owners');
+  // A second organism of A holds one suspicion and no card at all.
+  const o2 = await call('/v1/organisms', A.token, { body: { name: `Kyc Second ${stamp}`, type: 'cooperative', join_policy: 'approval_required', visibility: 'private' } });
+  const second = o2.body.data?.organism?.id as string;
+  assert(!!second, `second organism: ${show(o2)}`);
+  const S = (p: string) => `/v1/kyc/${second}${p}`;
+  const member = await call(`/v1/organisms/${second}/members`, A.token, { body: { ghii: B.name, role: 'member' } });
+  assert(member.status === 201, `B is a member there: ${show(member)}`);
+  const d = await call(`/v1/compliance/docs/aml?scope=organism&organism_id=${second}`, A.token, { method: 'PUT', body: { items: [{ id: 'decl', type: 'declaration', legalName: 'Kyc Toinen Oy', businessId: '7654321-0', sector: 'accounting', complianceOfficer: A.name, scope: 'Bookkeeping' }] } });
+  assert(d.status === 200, `declaration: ${show(d)}`);
+  assert((await call(S('/settings'), A.token, { method: 'PUT', body: { officers: [A.ghii], staff: [B.ghii] } })).status === 200, 'the second organism names its people');
+  const noCard = await call(S('/suspicions'), B.token, { body: { observation: 'A caller asked how much cash needs no papers.' } });
+  assert(noCard.status === 200, `marked with no card: ${show(noCard)}`);
+
+  assert((await setConfig('compliance.aml_mode', 'none')).status === 200, 'mode none');
+  const bells = async (token: string) => JSON.stringify((await call('/v1/notifications?limit=200', token)).body.data.notifications.map((n: Body) => n.id));
+  const before = await Promise.all([bells(B.token), bells(C.token), bells(D.token)]);
+
+  // The officer reads the list and one case, reports one and closes another.
+  const l = await call(K('/suspicions'), A.token);
+  const waiting = (l.body.data as Body[] ?? []).filter(r => r.status === 'marked');
+  assert(l.status === 200 && waiting.length >= 2, `the officer reads the open cases: ${show(l)}`);
+  const [one, two] = waiting as [Body, Body];
+  assert((await call(K(`/suspicions/${one.id}`), A.token)).body.data?.observation === one.observation, 'the officer reads one case');
+  assert((await call(K(`/suspicions/${one.id}/submit`), A.token, { body: { goaml_ref: 'GOAML-2026-0002' } })).status === 200, 'recorded as sent');
+  assert((await call(K(`/suspicions/${two.id}/close`), A.token, { body: { decision: 'Explained by the season.' } })).status === 200, 'closed with its ground');
+  const read = async (id: string) => (await call(K(`/suspicions/${id}`), A.token)).body.data as Body;
+  const sent = await read(one.id), closed = await read(two.id);
+  assert(sent.status === 'submitted' && sent.goamlRef === 'GOAML-2026-0002' && sent.updatedBy === A.ghii && !!sent.retainUntil, `read back as sent: ${JSON.stringify(sent)}`);
+  assert(closed.status === 'not-reported' && closed.decision === 'Explained by the season.', `read back as not reported: ${JSON.stringify(closed)}`);
+
+  // Nothing new is marked or drafted, by the officer either.
+  const count = (l.body.data as Body[]).length;
+  expectRefusal(await call(K('/suspicions'), A.token, { body: { observation: 'Marked after the server stopped.' } }), 403, 'KYC_NOT_ENABLED');
+  expectRefusal(await call(K(`/suspicions/${two.id}`), A.token, { method: 'PATCH', body: { narrative: 'x' } }), 403, 'KYC_NOT_ENABLED');
+  expectRefusal(await call(K(`/suspicions/${two.id}/assist`), A.token, { body: {} }), 403, 'KYC_NOT_ENABLED');
+  assert(((await call(K('/suspicions'), A.token)).body.data as Body[]).length === count, 'no case was added');
+
+  // The organism with no card: its officer gets in, and decides.
+  const s2 = await call(S('/suspicions'), A.token);
+  assert(s2.status === 200 && s2.body.data.length === 1 && s2.body.data[0].status === 'marked', `reached with no card: ${show(s2)}`);
+  const page = await call('/v1/kyc/organisms', A.token);
+  assert((page.body.data.organisms as Body[]).find(o => o.id === second)?.oldRecordsOnly === true, `the page opens for the officer: ${show(page)}`);
+  assert((await call(S(`/suspicions/${noCard.body.data.id}/close`), A.token, { body: { decision: 'A general question.' } })).status === 200, 'closed there too');
+
+  // A longer hold on an ended card, within the limits of the normal mode.
+  const year = new Date().getUTCFullYear();
+  expectRefusal(await call(K(`/customers/${dark}/hold`), A.token, { body: { until: `${year + 11}-12-31`, basis: 'Police request' } }), 400, 'INVALID_HOLD');
+  const until = `${year + 8}-01-01`;
+  const held = await call(K(`/customers/${dark}/hold`), A.token, { body: { until, basis: 'Request of the Financial Intelligence Unit' } });
+  assert(held.status === 200, `held: ${show(held)}`);
+  const card = (await call(K(`/customers/${dark}`), A.token)).body.data.card as Body;
+  assert(card.retainUntil === until && card.holdBasis === 'Request of the Financial Intelligence Unit', `read back: ${JSON.stringify(card).slice(0, 400)}`);
+
+  // Everybody else: one refusal, the one of an organism that has nothing, for a case that exists and one that does not.
+  const plain = await call(K('/settings'), D.token);
+  expectRefusal(plain, 403, 'KYC_NOT_ENABLED');
+  assert(!/suspic|card/i.test(plain.body.error.message), `it names neither: ${plain.body.error.message}`);
+  for (const [who, token] of [['B', B.token], ['C', C.token], ['agentA', agentA], ['D', D.token]] as const) {
+    for (const at of [K, S]) {
+      for (const [path, body] of [['/suspicions', undefined], [`/suspicions/${one.id}`, undefined], ['/suspicions/r-none', undefined],
+        [`/suspicions/${one.id}/submit`, { goaml_ref: 'X' }], [`/suspicions/${one.id}/close`, { decision: 'x' }], [`/customers/${dark}/hold`, { until, basis: 'x' }]] as const) {
+        const r = await call(at(path), token, { body });
+        expectRefusal(r, 403, 'KYC_NOT_ENABLED');
+        assert(r.body.error.message === plain.body.error.message, `${who} on ${path}: ${r.body.error.message}`);
+      }
+    }
+    const orgs = (await call('/v1/kyc/organisms', token)).body.data?.organisms as Body[] | undefined;
+    assert(!(orgs ?? []).some(o => 'oldRecordsOnly' in o), `${who}'s organism list says nothing: ${JSON.stringify(orgs)}`);
+  }
+  assert(sameJson(await Promise.all([bells(B.token), bells(C.token), bells(D.token)]), before), 'nobody else got a notice');
+  const operator = JSON.stringify((await call('/v1/admin/kyc', OP.token)).body);
+  assert(!/suspicion|r-[0-9a-f]{8}/i.test(operator), 'the operator\'s view names no suspicion');
+  await setConfig('compliance.aml_mode', 'report');
 });
 
 far.close();

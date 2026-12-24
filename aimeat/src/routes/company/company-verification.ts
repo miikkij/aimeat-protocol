@@ -16,6 +16,8 @@
  * @structure companyVerificationRouter
  * @usage app.use(companyVerificationRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — PUT /v1/companies/:id/signatories/visibility: the owner's switch for showing the confirmed
+ *     signatories to an obliged organisation that knows the business id.
  *   2026-12-16 — The proposal and statement limits are named ('companies.signatories-proposal',
  *     'companies.statement'), so aimeat_company_update counts those actions in them over MCP (security review
  *     portion 17, F-9a84c76d70). The register check keeps its service count, which both surfaces take.
@@ -37,7 +39,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { CompanyError, requireOwnCompany } from '../../services/company/company-service.js';
 import { verifyCompany } from '../../services/company-verification/checks.js';
 import {
-  proposeSignatories, confirmSignatories, discardProposal, removeSignatory, linkSignatoryAccount,
+  proposeSignatories, confirmSignatories, discardProposal, removeSignatory, linkSignatoryAccount, setSignatoriesShown,
 } from '../../services/company-verification/signatories.js';
 import { issueCompanyStatement } from '../../services/company-verification/statement.js';
 import { verificationWire } from '../../services/company-verification/view.js';
@@ -53,7 +55,8 @@ const ConfirmBody = z.object({
   }).strict()).min(1).max(20),
 }).strict();
 const AccountBody = z.object({ account: z.string().max(200).nullable() }).strict();
-const StatementBody = z.object({ include_signatories: z.boolean().optional() }).strict();
+const VisibilityBody = z.object({ shown: z.boolean() }).strict();
+const StatementBody =z.object({ include_signatories: z.boolean().optional() }).strict();
 
 export function companyVerificationRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -119,6 +122,16 @@ export function companyVerificationRouter(config: AimeatConfig, storage: Storage
     if (!parsed.success) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.message)); return; }
     try {
       const { company } = await confirmSignatories(deps, callerOf(req, config.nodeId, storage), id(req), parsed.data);
+      await answer(req, res, company);
+    } catch (e) { sendErr(res, e); }
+  });
+
+  // Whether an obliged organisation that knows the business id sees the confirmed signatories.
+  router.put('/v1/companies/:id/signatories/visibility', ...W, async (req, res) => {
+    const parsed = VisibilityBody.safeParse(req.body);
+    if (!parsed.success) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.message)); return; }
+    try {
+      const { company } = await setSignatoriesShown(deps, callerOf(req, config.nodeId, storage), id(req), parsed.data.shown);
       await answer(req, res, company);
     } catch (e) { sendErr(res, e); }
   });

@@ -24,6 +24,7 @@
  *   transfersOf() · frameworkVerdicts() · EEA
  * @usage const draft = await appRegisterDraft(storage, 'alice', 'crm.html');
  * @version-history
+ *   v1.7.2 — 2026-12-24 — The due diligence register says how long a suspicion is kept (Jouni, 2026-12-24).
  *   v1.7.1 — 2026-12-24 — A data map with a field of another type gives a register from what it does
  *     say, and stops no other app's (F-69c6e23fb5); a place that names a country outside the EU and the
  *     EEA beside a member state is outside (F-3499dd1bb4); the personal-data mark is read by
@@ -212,7 +213,7 @@ function kycRegisterDraft(organismId: string): ComplianceRegister {
       'suspicions and reports to the FIU (officers only)',
     ],
     retentionMonths: 60,
-    retentionText: 'Five years after the relationship ends (AMLR art. 77), longer only with the compliance officer\'s recorded ground (at most ten years); then purged by the server.',
+    retentionText: 'Five years after the relationship ends (AMLR art. 77), longer only with the compliance officer\'s recorded ground (at most ten years); a suspicion at least five years and as long as the customer\'s card; then purged by the server.',
     source: 'The customer, public registers, the EU and UN sanctions lists.',
     recipients: ['Financial Intelligence Unit (Rahanpesun selvittelykeskus), when a suspicion is reported'],
     containers: [{ kind: 'organism', organism_id: organismId }], reviewEveryMonths: 12,

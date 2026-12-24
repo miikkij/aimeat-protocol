@@ -13,9 +13,10 @@
  *
  *   The facts are the company's `verification.signatories` (GET /v1/companies, re-read by the page on
  *   the `companies` live event). Made of the component kit: it passes data and writes no class.
- * @structure SignatoriesSection · ProposalBox · ruleWords
+ * @structure SignatoriesSection · ProposalBox · visibilityRow · ruleWords
  * @usage html`<${SignatoriesSection} company=${co} num="06" showToast=${toast} confirm=${confirm} />`
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The row Visibility: who sees the signatories with the business id, and the switch.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import { h } from 'preact';
@@ -36,9 +37,11 @@ import { Action, Actions, Loud } from '/components/Action.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
 import { Select } from '/components/Select.js';
+import { Switch } from '/components/Switch.js';
+import { HelpLabel } from '/components/HelpTip.js';
 import { Stack, Split } from '/components/Layout.js';
 import {
-  proposeFromExtract, discardProposal, confirmSignatories, setSignatoryAccount, removeSignatory,
+  proposeFromExtract, discardProposal, confirmSignatories, setSignatoryAccount, setSignatoriesShown, removeSignatory,
 } from './verification-api.js';
 import { V } from './verification-section.js';
 
@@ -59,6 +62,18 @@ function summary(rule, n) {
   if (rule.alone) return V('sumAlone', { alone: rule.alone });
   if (rule.together >= 2) return V('sumTogether', { together: rule.together });
   return V('sumCannot');
+}
+
+/** Who sees the signatories with the business id, as it is now, and the switch. */
+function visibilityRow(v, busy, onToggle) {
+  const state = !v.on ? 'off' : v.visible_now ? 'now' : 'waits';
+  const sub = !v.on ? 'offSub' : v.visible_now ? 'nowSub' : v.waits_for === 'signatories' ? 'listSub' : 'checkSub';
+  return {
+    key: 'visibility', k: html`<${HelpLabel} term="company.signatoryLookup" label=${V('visible.name')}>${V('visible.name')}<//>`,
+    v: V('visible.' + state), missing: state === 'waits',
+    sub: v.changed_at ? `${V('visible.' + sub)} ${V('visible.changed', { day: date(v.changed_at) })}` : V('visible.' + sub),
+    action: html`<${Switch} on=${v.on} label=${V(v.on ? 'visible.switchOn' : 'visible.switchOff')} ariaLabel=${V('visible.switchLabel')} disabled=${busy} onToggle=${onToggle} />`,
+  };
 }
 
 /** The proposal an AI read from the extract, with every row open to correction, and the owner's yes. */
@@ -166,6 +181,8 @@ export function SignatoriesSection({ company, num, showToast, confirm }) {
           <//>`)}
       <//>
       ${list.length > 0 && !(s.rule || {}).can_sign ? html`<${Note} kind="state" tone="attention">${V('needSecond')}<//>` : null}
+      ${s.visibility ? html`<${Facts} rows=${[visibilityRow(s.visibility, busy, () => run(
+        () => setSignatoriesShown(company.id, !s.visibility.on), V(s.visibility.on ? 'visible.toastOff' : 'visible.toastOn')))]} />` : null}
      <//>
       <${Hint}>${V('signHint')}<//>
     <//>`;

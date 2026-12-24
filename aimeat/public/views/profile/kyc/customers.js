@@ -10,6 +10,8 @@
  * @structure useCustomers · secCustomers · customerDialog · bodyOf
  * @usage const cu = useCustomers({ org, active, onOpened }); ... secCustomers(cu, card, num)
  * @version-history
+ *   v1.3.0 — 2026-12-24 — oldCards: the list of a server that stopped customer due diligence, with no new card
+ *     and no filter (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-11-27 — The hook keeps the whole list from its last read without the "due" filter
  *     (`all`), for the page's figures; a customer with a possible sanctions match comes first in the
  *     list, then one due for review (a stable sort); the filter is drawn once there is a customer, and
@@ -70,9 +72,10 @@ export function bodyOf(f) {
 
 /**
  * The list, its filter and the new-card dialog.
- * @param {{ org: string, active: boolean, onOpened: (id: string) => void }} p active: the caller reaches the cards
+ * @param {{ org: string, active: boolean, oldCards?: boolean, onOpened: (id: string) => void }} p active: the caller
+ *   reaches the cards; oldCards: only the cards from before the server stopped, to read and to end
  */
-export function useCustomers({ org, active, onOpened }) {
+export function useCustomers({ org, active, oldCards = false, onOpened }) {
   const [list, setList] = useState(null);
   // The list as last read without the "due" filter: the page's figures count from it.
   const [all, setAll] = useState(null);
@@ -113,7 +116,7 @@ export function useCustomers({ org, active, onOpened }) {
     } catch (e) { setFormState((f) => ({ ...f, error: errWords(e) })); }
     setBusy(false);
   };
-  return { org, list, all, names, err, code, due, setDue, load, form, startForm, setForm, setOwner, addOwner, dropOwner, closeForm: () => setFormState(null), submit, busy };
+  return { org, oldCards, list, all, names, err, code, due, setDue, load, form, startForm, setForm, setOwner, addOwner, dropOwner, closeForm: () => setFormState(null), submit, busy };
 }
 
 const mark = (group, code) => html`<${Mark} kind="status" tone=${tone(group, code)}>${word(group, code)}<//>`;
@@ -144,16 +147,16 @@ export function secCustomers(cu, card, num) {
   const now = today();
   return html`
     <${Section} id="kyc-customers" num=${num} title=${x('secCustomers')} count=${list ? String(list.length) : ''} first=${true}
-      doors=${html`<${Loud} control onClick=${cu.startForm}>${x('openCustomer')}<//>`}>
-      <${Note} kind="lead">${x('customersLead')}<//>
+      doors=${cu.oldCards ? null : html`<${Loud} control onClick=${cu.startForm}>${x('openCustomer')}<//>`}>
+      <${Note} kind="lead">${x(cu.oldCards ? 'closed.lead' : 'customersLead')}<//>
       ${/* The filter once there is a customer to filter (or while it is on, so it can be turned off). */''}
-      ${cu.due || (cu.all && cu.all.length) ? html`
+      ${!cu.oldCards && (cu.due || (cu.all && cu.all.length)) ? html`
         <${Tabs} tone="filter" value=${cu.due ? 'due' : 'all'} onSelect=${(v) => cu.setDue(v === 'due')}
           items=${[{ value: 'all', label: x('filter.all') }, { value: 'due', label: x('filter.due') }]} />` : null}
       ${cu.err ? html`<${Note} kind="quiet">${cu.err}<//>` : html`
         <${List} cols="name-when-who-state-when-doors" labels stackWide loading=${list === null ? x('loading') : false}
           head=${[x('col.name'), x('col.sanctions'), x('col.risk'), x('col.pep'), x('col.nextReview'), x('col.status')]}
-          empty=${cu.due ? x('emptyDue') : x('emptyFirst')}>
+          empty=${x(cu.oldCards ? 'closed.empty' : cu.due ? 'emptyDue' : 'emptyFirst')}>
           ${byAttention(list || [], now).map((c) => html`
             <${Row} key=${c.id} selected=${card.id === c.id} faded=${c.status === 'ended'} rail=${c.sanctions === 'possible' ? 'warn' : undefined}>
               <${Name} onOpen=${() => card.open(c.id)} openLabel=${x('openCard', { name: c.name })} meta=${`${word('kind', c.kind)} · ${x('updated', { when: dateWord(c.updatedAt) })}`}>${c.name}<//>

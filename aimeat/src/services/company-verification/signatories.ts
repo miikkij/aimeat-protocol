@@ -20,9 +20,11 @@
  *
  *   A new extract replaces the list: the newest extract a person confirmed is what the list says.
  * @structure isPersonAtPage · proposeSignatories · confirmSignatories · discardProposal ·
- *   removeSignatory · linkSignatoryAccount
+ *   removeSignatory · linkSignatoryAccount · setSignatoriesShown
  * @usage const p = await proposeSignatories(deps, caller, companyId, { storage_key });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — setSignatoriesShown: the owner's switch for showing the list by the business id;
+ *     the first confirmation tells the owner that it is shown (signatory-lookup.ts).
  *   v1.0.3 — 2026-12-23 — A model reads an extract that is shared into a workspace only when the label the
  *     organism gave it allows it (security review portion 41, u004's lead).
  *   v1.0.2 — 2026-12-22 — An account erased while the model reads the extract ends the proposal with
@@ -46,6 +48,7 @@ import { jsonObjectIn } from '../llm-strip.js';
 import { finnishBusinessId } from '../../utils/business-id.js';
 import { logger } from '../../utils/logger.js';
 import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
+import { switchSignatoryLookup, tellSignatoriesShown } from './signatory-lookup.js';
 
 const MAX_SIGNATORIES = 20;
 const EMPTY: CompanySignatories = { list: [], proposal: null };
@@ -216,6 +219,7 @@ export async function confirmSignatories(deps: VerificationDeps, caller: CallerC
     await deps.storage.setCompanyVerification(companyId, { signatories: next });
     return next;
   });
+  await tellSignatoriesShown(deps.storage, company);
   return { company, signatories };
 }
 
@@ -260,4 +264,14 @@ export async function linkSignatoryAccount(deps: VerificationDeps, caller: Calle
     return next;
   });
   return { company, signatories };
+}
+
+/**
+ * Show the confirmed signatories to an obliged organisation that looks the company up by its business id, or
+ * stop showing them (signatory-lookup.ts). The owner, or an agent with company:write. The list stays as it is.
+ */
+export async function setSignatoriesShown(deps: VerificationDeps, caller: CallerContext, companyId: string, shown: boolean): Promise<{ company: CompanyRecord }> {
+  const company = await requireOwnCompany(deps.storage, caller.ownerGhii, companyId);
+  await switchSignatoryLookup(deps.storage, company, caller.principal, shown);
+  return { company };
 }

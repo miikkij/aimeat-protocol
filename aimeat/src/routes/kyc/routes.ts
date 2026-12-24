@@ -12,6 +12,7 @@
  *   organism's cards (the operator is not the firm).
  * @structure kycRouter(config, storage)
  * @version-history
+ *   v1.4.0 — 2026-12-24 — Marking a suspicion takes without_officer (Jouni, 2026-12-24).
  *   v1.3.0 — 2026-12-23 — The list refresh takes accept_shorter, a hit decision the hit's person, and
  *     POST .../identity/confirm records a person's decision on a name difference (security review portion 44).
  *   v1.2.0 — 2026-11-19 — The risk assessment draft and its record (AMLR art. 10) and the DPIA draft
@@ -122,7 +123,7 @@ export function kycRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── Suspicions and the goAML draft (officers in person; marking is open to the staff and their agents) ──
   router.post('/v1/kyc/:org/suspicions', ...W, validateBody(MarkBody, config.nodeId), answer((req, _res) => markSuspicion(deps, caller(req), p(req, 'org'), {
-    customerId: str(body(req).customer_id) || undefined, observation: str(body(req).observation),
+    customerId: str(body(req).customer_id) || undefined, observation: str(body(req).observation), withoutOfficer: body(req).without_officer === true,
   })));
   router.get('/v1/kyc/:org/suspicions', ...R, answer((req, _res) => listSuspicions(deps, caller(req), p(req, 'org'))));
   router.get('/v1/kyc/:org/suspicions/:id', ...R, answer((req, _res) => readSuspicion(deps, caller(req), p(req, 'org'), p(req, 'id'))));

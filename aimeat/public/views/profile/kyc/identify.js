@@ -15,6 +15,7 @@
  * @structure IdentifyTab() · param · refusal
  * @usage registered in profile.js TABS as id 'identify' (hidden)
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A link on a server that stopped customer due diligence says so (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The step that saves a check finished elsewhere, with the warning not to save one
  *     that somebody else asked for; the verified name is shown before it is given (security review
  *     portion 44).
@@ -43,7 +44,7 @@ const html = htm.bind(h);
 
 /** The refusals the link answers, each with its own sentence. */
 const REFUSALS = new Set(['LINK_USED', 'LINK_EXPIRED', 'LINK_NOT_FOUND', 'IN_PERSON_ONLY', 'NOT_VERIFIED',
-  'IDENTITY_CHECK_NOT_FOUND', 'IDENTITY_CHECK_OTHER_ACCOUNT']);
+  'IDENTITY_CHECK_NOT_FOUND', 'IDENTITY_CHECK_OTHER_ACCOUNT', 'KYC_NOT_ENABLED']);
 
 /** One value of the address, or ''. */
 const param = (name) => new URLSearchParams(window.location.search).get(name) || '';

@@ -9,6 +9,7 @@
  * @structure useSettings · secSettings · formOf
  * @usage const st = useSettings({ org, role }); ... secSettings(st, num)
  * @version-history
+ *   v1.4.0 — 2026-12-24 — The administrators who named themselves a compliance officer, with the time (Jouni, 2026-12-24).
  *   v1.3.0 — 2026-12-23 — Names whose role has ended (the person left the organism, or the account is
  *     another person's now) are shown with what to do: an admin names them again (security review
  *     portion 44, F-fe820234d8).
@@ -25,7 +26,7 @@ import { useState, useCallback, useEffect } from 'preact/hooks';
 import htm from 'htm';
 import { Section } from '/components/Section.js';
 import { Note } from '/components/Note.js';
-import { Facts } from '/components/Facts.js';
+import { Facts, FactLine } from '/components/Facts.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
 import { TagInput } from '/components/TagInput.js';
@@ -107,6 +108,7 @@ function readView(st) {
       { k: x('set.officers'), v: list(s.officers), missing: !s.officers?.length, warn: !s.officers?.length && st.editor },
       { k: x('set.staff'), v: list(s.staff), missing: !s.staff?.length },
       st.lapsed.length && { k: x('set.lapsed'), v: st.lapsed.join(', '), sub: x('set.lapsedWhy'), warn: true },
+      s.selfNamed?.length && { k: x('set.selfNamed'), v: [...s.selfNamed].reverse().map((l) => html`<${FactLine} key=${l.at} sub=${timeWord(l.at)}>${l.ghii}<//>`), sub: x('set.selfNamedWhy') },
       { k: x('set.countries'), v: s.highRiskCountries?.length ? s.highRiskCountries.join(' ') : x('set.noCountries'), mono: !!s.highRiskCountries?.length, missing: !s.highRiskCountries?.length },
       { k: x('set.months'), v: LEVELS.map((l) => x('set.monthsOf', { level: word('risk', l), n: m[l] })).join(' · ') },
       s.updatedAt && { k: x('set.updated'), v: timeWord(s.updatedAt), sub: s.updatedBy },

@@ -20,6 +20,7 @@
  *   The token is stored only as its sha256, so a stored record cannot be turned back into a link.
  * @structure createLink · describeLink · acceptLink
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A link opened after the server stopped customer due diligence gives nothing (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — Security review portion 44: the proven name is compared with the card's and shown to
  *     the giver, it is taken only from the verification that is given, the level is what the provider
  *     stated, a spend that fails gives nothing, and a link whose card write failed can be used again.
@@ -32,7 +33,7 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { nameOfVerification, readVerifiedName } from '../verified-name.js';
 import { assuranceOf, latestStrongVerification, recordDisclosure } from '../account/verification-history.js';
 import { logger } from '../../utils/logger.js';
-import { KycError, kycContext, requireCards, type KycContext, type KycDeps } from './access.js';
+import { KycError, kycContext, requireCards, serverDoesKyc, type KycContext, type KycDeps } from './access.js';
 import { readHead, readSettings } from './store.js';
 import { writeNodeIdentity } from './cards.js';
 
@@ -76,6 +77,13 @@ async function readLink(deps: KycDeps, token: string): Promise<LinkRecord> {
   return rec;
 }
 
+/** A link made before the server stopped customer due diligence gives nothing: no new identity goes to an old card. */
+function requireOpenServer(deps: KycDeps): void {
+  if (!serverDoesKyc(deps.config)) {
+    throw new KycError(403, 'KYC_NOT_ENABLED', 'This server does not take customer identifications for firms now, so this link cannot be used. Nothing was given to the firm. Ask the firm how it wants to identify you.');
+  }
+}
+
 function requirePerson(caller: CallerContext): void {
   if (caller.visitor || !caller.isPerson) throw new KycError(403, 'IN_PERSON_ONLY', 'Open the link signed in to your own account, in person.');
 }
@@ -90,6 +98,7 @@ export interface LinkView {
 export async function describeLink(deps: KycDeps, caller: CallerContext, token: string): Promise<LinkView> {
   requirePerson(caller);
   const rec = await readLink(deps, token);
+  requireOpenServer(deps);
   const organism = await deps.storage.getOrganism(rec.org);
   if (!organism) throw new KycError(404, 'LINK_NOT_FOUND', 'This link is not valid.');
   const strong = await latestStrongVerification(deps.storage, caller.ownerGhii);
@@ -109,6 +118,7 @@ export async function describeLink(deps: KycDeps, caller: CallerContext, token: 
 export async function acceptLink(deps: KycDeps, caller: CallerContext, token: string): Promise<{ organism: string; given: readonly string[] }> {
   requirePerson(caller);
   const rec = await readLink(deps, token);
+  requireOpenServer(deps);
   const strong = await latestStrongVerification(deps.storage, caller.ownerGhii);
   if (!strong) throw new KycError(409, 'NOT_VERIFIED', 'Verify your identity with your bank ID first, then give it.');
   const name = nameOfVerification(await readVerifiedName(deps.storage, caller.ownerGhii), strong);

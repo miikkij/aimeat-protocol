@@ -22,6 +22,9 @@
  *   the approval also goes when the risk gets a ground the approver did not see. The earlier version
  *   keeps both. A screening decision is bound to its person in card-screening.ts.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — After the server stopped customer due diligence, the officer still lists, reads and ends
+ *     the old cards and extends the hold of an ended one. An administrator who names themselves an officer is
+ *     in the settings' log and the other officers are told (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — The screening moved to card-screening.ts. A changed person or a new risk ground asks
  *     for the identity and the approval again; the rescreening writes on the version it read, one card
  *     that fails stops no other, and every card not yet screened against the current lists is taken
@@ -49,7 +52,10 @@ import {
 } from './contract.js';
 import { identityAfterEdit, identityAsStated, nameUndecided, nodeIdentity, provenNameOf } from './card-identity.js';
 import { logger } from '../../utils/logger.js';
-import { lapsedNames, namedAt } from './people.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { emitChange } from '../event-bus.js';
+import { notify } from '../notify.js';
+import { lapsedNames, namedAt, officersNow } from './people.js';
 import { rateRisk, retentionUntil, type RiskFacts } from './risk.js';
 import { sameOutcome, samePerson, screenCard, statusOf } from './card-screening.js';
 import { currentLists, type CurrentLists } from './screening/store.js';
@@ -60,6 +66,8 @@ import { patchOf } from '../../utils/zod-patch.js';
 import { cardView } from '../company-verification/view.js';
 
 const MAX_HOLD_YEARS = 10;
+/** Lines the settings keep of administrators who named themselves an officer. */
+const MAX_SELF_NAMED = 100;
 /** How long before the card's last recorded fact a relationship may be said to have ended. */
 const END_BEFORE_FACTS_MS = 366 * 86_400_000;
 const SettingsPatchSchema = patchOf(KycSettingsSchema.pick({ staff: true, officers: true, highRiskCountries: true, reviewMonths: true }));
@@ -159,8 +167,9 @@ async function assessed(deps: KycDeps, ctx: KycContext, v: CustomerVersion, prev
   return rated({ ...v, screening: s }, prev, ctx.settings, ctx.by, v.at);
 }
 
-async function cardsContext(deps: KycDeps, caller: CallerContext, org: string): Promise<KycContext> {
-  const ctx = await kycContext(deps, caller, org);
+/** `oldRecords`: the reads of a card and its end, open to the officer after the server stopped (access.ts kycContext). */
+async function cardsContext(deps: KycDeps, caller: CallerContext, org: string, opts: { oldRecords?: boolean } = {}): Promise<KycContext> {
+  const ctx = await kycContext(deps, caller, org, opts);
   requireCards(ctx);
   return ctx;
 }
@@ -319,7 +328,7 @@ export async function reviewCustomer(deps: KycDeps, caller: CallerContext, org: 
 
 /** The relationship ends: the card stops changing and is kept five years (AMLR art. 77), then purged. */
 export async function endCustomer(deps: KycDeps, caller: CallerContext, org: string, id: string, note?: string, endedAt?: string): Promise<CustomerVersion> {
-  const ctx = await cardsContext(deps, caller, org);
+  const ctx = await cardsContext(deps, caller, org, { oldRecords: true });
   const end = endedAt ? knownDay(endedAt, 'ended_at') : now();
   const opened = (await readHead(deps.storage, deps.config.nodeId, org, id))?.openedAt;
   return change(deps, ctx, id, 'ended', note, (prev) => {
@@ -337,7 +346,7 @@ export async function endCustomer(deps: KycDeps, caller: CallerContext, org: str
 
 /** Keep an ended card longer: an authority's request, a proceeding (at most 10 years from the end). */
 export async function extendHold(deps: KycDeps, caller: CallerContext, org: string, id: string, until: string, basis: string): Promise<CustomerVersion> {
-  const ctx = await kycContext(deps, caller, org);
+  const ctx = await kycContext(deps, caller, org, { oldRecords: true });
   requireOfficer(ctx);
   if (!basis?.trim()) throw new KycError(400, 'INVALID_INPUT', 'Name the ground of the longer hold (an authority\'s request, a proceeding).');
   const prev = await current(deps, org, id);
@@ -361,20 +370,21 @@ export interface CustomerRead {
 }
 
 export async function readCustomer(deps: KycDeps, caller: CallerContext, org: string, id: string): Promise<CustomerRead> {
-  await cardsContext(deps, caller, org);
+  const ctx = await cardsContext(deps, caller, org, { oldRecords: true });
   const versions = await readVersions(deps.storage, deps.config.nodeId, org, id);
   const newest = versions.at(-1);
   if (!newest) throw new KycError(404, 'CUSTOMER_NOT_FOUND', 'No such customer card in this organism.');
   const card = lastScreened(newest, await readHead(deps.storage, deps.config.nodeId, org, id));
   return {
     card, versions: versions.map(v => ({ n: v.n, at: v.at, by: v.by, change: v.change, note: v.note })),
-    register: card.kind === 'entity' ? await cardView(deps, card.businessId) : null,
+    // An old card on a server that has stopped shows what the firm recorded, and looks nothing new up.
+    register: card.kind === 'entity' && !ctx.closed ? await cardView(deps, card.businessId) : null,
   };
 }
 
 /** The card as it stood at `at`: what the firm knew that day, who wrote it and why. */
 export async function customerAsOf(deps: KycDeps, caller: CallerContext, org: string, id: string, at: string): Promise<{ asOf: string; card: CustomerVersion | null; newer: number }> {
-  await cardsContext(deps, caller, org);
+  await cardsContext(deps, caller, org, { oldRecords: true });
   if (!Number.isFinite(Date.parse(at))) throw new KycError(400, 'INVALID_INPUT', 'as_of must be a date or a time (ISO 8601).');
   // A bare date means the end of that day: what was known on it.
   const when = /^\d{4}-\d{2}-\d{2}$/.test(at) ? `${at}T23:59:59.999Z` : new Date(at).toISOString();
@@ -385,7 +395,7 @@ export async function customerAsOf(deps: KycDeps, caller: CallerContext, org: st
 }
 
 export async function listCustomers(deps: KycDeps, caller: CallerContext, org: string, opts: { due?: boolean; status?: string } = {}): Promise<CustomerHead[]> {
-  await cardsContext(deps, caller, org);
+  await cardsContext(deps, caller, org, { oldRecords: true });
   let heads = await listHeads(deps.storage, deps.config.nodeId, org);
   if (opts.status) heads = heads.filter(h => h.status === opts.status);
   if (opts.due) {
@@ -405,9 +415,14 @@ export async function updateSettings(deps: KycDeps, caller: CallerContext, org: 
   const parsed = SettingsPatchSchema.safeParse(stripUndefined((patch ?? {}) as Record<string, unknown>));
   if (!parsed.success) throw new KycError(400, 'INVALID_INPUT', parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
   const lapsed = new Set(await lapsedNames(deps.storage, org, ctx.settings));
-  return writeSettings(deps.storage, deps.config.nodeId, org, (cur) => {
+  // The officers before the change, the ones it takes off included: they are the ones to tell.
+  const before = await officersNow(deps.storage, org, ctx.settings);
+  let selfNamed = false;
+  const saved = await writeSettings(deps.storage, deps.config.nodeId, org, (cur) => {
     const at = now();
     const next = { ...cur, ...parsed.data, updatedAt: at, updatedBy: ctx.by } as KycSettings;
+    selfNamed = !!parsed.data.officers?.includes(ctx.by) && (!cur.officers.includes(ctx.by) || lapsed.has(ctx.by));
+    if (selfNamed) next.selfNamed = [...(cur.selfNamed ?? []), { ghii: ctx.by, at }].slice(-MAX_SELF_NAMED);
     // A name that was on the list keeps the time it was named; a new one, and one named again after the
     // role lapsed, is named now (people.ts).
     const sent = new Set([...(parsed.data.officers ?? []), ...(parsed.data.staff ?? [])]);
@@ -419,6 +434,27 @@ export async function updateSettings(deps: KycDeps, caller: CallerContext, org: 
     }
     return { ...next, namedAt: times };
   });
+  if (selfNamed) await tellSelfNamed(deps, ctx, before.filter(g => g !== ctx.by));
+  return saved;
+}
+
+/**
+ * An administrator who names themselves a compliance officer may do it, and reads every suspicion from then on.
+ * The other officers are told in the bell, and the settings keep who and when (`selfNamed`), also when there
+ * is no other officer (Jouni, 2026-12-24). The notice says who was named and no word of a suspicion.
+ */
+async function tellSelfNamed(deps: KycDeps, ctx: KycContext, officers: string[]): Promise<void> {
+  logger.info('[kyc] an administrator named themselves a compliance officer', { org: ctx.org, by: ctx.by, told: officers.length });
+  const name = localAccountOf(ctx.by) ?? ctx.by;
+  for (const officer of officers) {
+    await notify(deps.storage, officer, {
+      type: 'kyc.officer', title: `${name} is now a compliance officer`,
+      body: `${name} named themselves a compliance officer of ${ctx.organism.name}. If this is not right, open the settings of the customer due diligence page or talk to the organism's admins.`,
+      link: `/v1/profile?tab=kyc&org=${encodeURIComponent(ctx.org)}`,
+      i18n: { key: 'kyc_officer_self_named', vars: { name }, orgVars: { organism: ctx.org } },
+    }).catch((err) => logger.warn('[kyc] the notice of a self-named officer was not stored', { org: ctx.org, error: String(err) }));
+    emitChange('notifications', officer);
+  }
 }
 
 /** The settings as they hold now: the officers and staff whose role is in force, and in `lapsed` the names that must be named again. */

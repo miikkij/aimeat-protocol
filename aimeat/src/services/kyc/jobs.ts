@@ -15,11 +15,14 @@
  *
  *   kyc-daily (core:kyc-daily, 06:20): tell each organism's officers and staff how many cards are due for
  *   review (AMLR art. 26), and purge what has passed its retention (art. 77): an ended card after its
- *   retainUntil, and a decided suspicion after its own, each leave a receipt with no personal data.
+ *   retainUntil, and a decided suspicion after its own day and never before that card, each leave a receipt
+ *   with no personal data.
  *   This is how the knowledge goes stale: each card carries its next review and its purge day. One
  *   record that fails stops no other. The settings forget an officer or staff member whose account is gone.
  * @structure runKycLists · runKycDaily
  * @version-history
+ *   v1.2.0 — 2026-12-24 — No notice of due reviews on a server that has stopped customer due diligence, and the log
+ *     of self-named officers forgets an account that is gone (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The operators hear of a list or a card that failed; the cards are screened every day;
  *     one failure stops no other record; notices go only to people whose role is in force
  *     (security review portion 44: F-1737fe346c, F-e038a3bbda, F-dd539c5c20, F-f33e4acd15, F-a0ce6253f3).
@@ -33,7 +36,8 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { listOperatorGhiis } from '../operators.js';
 import { heldSince } from '../account/instance.js';
-import { amlMode, readAmlDeclarations } from '../aml/gate.js';
+import { readAmlDeclarations } from '../aml/gate.js';
+import { serverDoesKyc } from './access.js';
 import { rescreenAll } from './cards.js';
 import type { KycSettings } from './contract.js';
 import { cardPeople, namedAt } from './people.js';
@@ -69,9 +73,7 @@ async function tellOperators(storage: Storage, config: AimeatConfig, key: string
  * obliged, and one of them has declared itself. A node that does none never calls the list sources.
  */
 async function kycInUse(storage: Storage, config: AimeatConfig): Promise<boolean> {
-  const mode = amlMode(config);
-  if (mode !== 'owners' && mode !== 'node') return false;
-  return (await readAmlDeclarations(storage, config.nodeId)).length > 0;
+  return serverDoesKyc(config) && (await readAmlDeclarations(storage, config.nodeId)).length > 0;
 }
 
 export interface KycListsRun {
@@ -132,13 +134,16 @@ async function forgetGoneNames(storage: Storage, nodeId: string, org: string): P
   for (const ghii of new Set([...settings.officers, ...settings.staff])) {
     if (localAccountOf(ghii) && !await heldSince(storage, ghii, namedAt(settings, ghii))) gone.add(ghii);
   }
-  if (gone.size === 0) return;
+  const lines = new Set<string>();
+  for (const l of settings.selfNamed ?? []) if (!await heldSince(storage, l.ghii, l.at)) lines.add(`${l.ghii}|${l.at}`);
+  if (gone.size === 0 && lines.size === 0) return;
   await writeSettings(storage, nodeId, org, (cur): KycSettings => {
     // A name an admin gave again in the meantime has a new time, and stays.
     const drop = (g: string) => gone.has(g) && namedAt(cur, g) === namedAt(settings, g);
     const officers = cur.officers.filter(g => !drop(g)); const staff = cur.staff.filter(g => !drop(g));
     const left = new Set([...officers, ...staff]);
-    return { ...cur, officers, staff, ...(cur.namedAt ? { namedAt: Object.fromEntries(Object.entries(cur.namedAt).filter(([g]) => left.has(g))) } : {}) };
+    const selfNamed = cur.selfNamed?.filter(l => !lines.has(`${l.ghii}|${l.at}`));
+    return { ...cur, officers, staff, ...(selfNamed ? { selfNamed } : {}), ...(cur.namedAt ? { namedAt: Object.fromEntries(Object.entries(cur.namedAt).filter(([g]) => left.has(g))) } : {}) };
   });
   logger.info('[kyc] names of accounts that are gone were taken off the settings', { org, count: gone.size });
 }
@@ -151,7 +156,8 @@ export async function runKycDaily(storage: Storage, config: AimeatConfig): Promi
     const heads = await listHeads(storage, config.nodeId, org);
     const dueHere = heads.filter(h => reviewIsDue(h, today)).length;
     due += dueHere;
-    if (dueHere > 0) {
+    // On a server that has stopped, nobody can do a review, so nobody is asked for one (access.ts).
+    if (dueHere > 0 && serverDoesKyc(config)) {
       await apart('the notice of due reviews', org, () => tell(storage, config.nodeId, org, 'kyc.reviews', 'kyc_reviews_due', { count: dueHere }, `${dueHere} customer(s) are due for review`));
     }
     for (const h of heads) {

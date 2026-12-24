@@ -18,9 +18,11 @@
  *   between the two leaves a version the head does not point to yet; the next write finds that key
  *   taken and builds on it, so nothing is lost and nothing is written twice.
  * @structure keys · readSettings · writeSettings · readHead · listHeads · reviewIsDue · retainedUntil ·
- *   organismsWithKyc · deleteKycSettings · appendVersion · readVersion · newestVersion · readVersions ·
- *   versionAsOf · readReport · writeReport · listReports · purgeCustomer · purgeReport
+ *   organismsWithKyc · holdsRecords · deleteKycSettings · appendVersion · readVersion · newestVersion · readVersions ·
+ *   versionAsOf · readReport · writeReport · listReports · reportKeptUntil · purgeCustomer · purgeReport
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A decided suspicion report is kept at least as long as the customer card it names,
+ *     with or without a hold (reportKeptUntil; Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — The purge reads the retention day again; a report leaves a receipt; an event about a
  *     report reaches the officers alone; retainedUntil gives no count; the lists read keys first and then
  *     only the heads; noteScreened (security review portion 44).
@@ -189,6 +191,11 @@ async function holdsAny(storage: Storage, nodeId: string, prefix: string): Promi
   return (await storage.listMemoryMeta(systemGhiiFor(nodeId), { prefix, limit: 1 })).length > 0;
 }
 
+/** Whether an organism has any customer card or suspicion report that is not deleted yet. For an officer's access only: it says that a report exists. */
+export async function holdsRecords(storage: Storage, nodeId: string, org: string): Promise<boolean> {
+  return safeKeyPart(org) && (await holdsAny(storage, nodeId, keys.customers(org)) || await holdsAny(storage, nodeId, keys.reports(org)));
+}
+
 /**
  * Remove an organism's KYC settings when the organism is deleted: they name its officers and staff. The
  * purge receipts stay, they hold no personal data. Cards and reports refuse the delete before this
@@ -314,22 +321,37 @@ export async function listReports(storage: Storage, nodeId: string, org: string)
 }
 
 /**
- * Delete a decided suspicion report whose retention day has passed, and leave a receipt with no personal
- * data and no word of what it was about. Reads the report again. It stays while the card it names is
- * kept by an officer's longer hold: the authority or the proceeding the hold names may need the case.
+ * The last day a decided report is kept: its own day (five years from the report or from the decision not
+ * to report), or the day of the customer card it names when that is later. Null while the relationship on
+ * that card is open, because its day is not known yet, and for a report nobody has decided. `card` is null
+ * when the report names no card or the card is deleted (Jouni, 2026-12-24).
+ *
+ * Regulation (EU) 2024/1624 art. 77(3) counts the five years from the end of the relationship. Whether the
+ * report's own five years are right beside that is for a lawyer to check (docs/it-adoption/05).
+ */
+export function reportKeptUntil(r: Pick<SuspicionReport, 'status' | 'retainUntil'>, card: Pick<CustomerHead | CustomerVersion, 'status' | 'retainUntil'> | null): string | null {
+  if ((r.status !== 'submitted' && r.status !== 'not-reported') || !r.retainUntil) return null;
+  const own = r.retainUntil.slice(0, 10);
+  if (!card) return own;
+  if (card.status !== 'ended' || !card.retainUntil) return null;
+  const cards = card.retainUntil.slice(0, 10);
+  return cards > own ? cards : own;
+}
+
+/**
+ * Delete a decided suspicion report whose last day (reportKeptUntil) has passed, and leave a receipt with
+ * no personal data and no word of what it was about. Reads the report and the card again.
  */
 export async function purgeReport(storage: Storage, nodeId: string, org: string, id: string): Promise<boolean> {
   const today = new Date().toISOString().slice(0, 10);
   const r = await readReport(storage, nodeId, org, id);
-  if (!r || (r.status !== 'submitted' && r.status !== 'not-reported') || !r.retainUntil || r.retainUntil.slice(0, 10) >= today) return false;
-  if (r.customerId) {
-    const card = await newestVersion(storage, nodeId, org, r.customerId);
-    if (card?.change === 'hold-extended' && card.retainUntil && card.retainUntil.slice(0, 10) >= today) return false;
-  }
+  if (!r) return false;
+  const until = reportKeptUntil(r, r.customerId ? await newestVersion(storage, nodeId, org, r.customerId) : null);
+  if (!until || until >= today) return false;
   const now = new Date().toISOString();
   const receipt: PurgeReceipt = {
     id, organism: org, openedAt: r.markedAt, endedAt: r.submittedAt ?? r.updatedAt, purgedAt: now, versions: 1,
-    basis: 'AMLR art. 77: five years after the case was reported or closed',
+    basis: 'AMLR art. 77: five years after the case was reported or closed, and not before the customer card it names',
   };
   await storage.createMemoryIfAbsent(record(nodeId, keys.receipt(org, id), receipt, now));
   await storage.bulkDeleteMemory([{ ownerGaii: systemGhiiFor(nodeId), key: keys.report(org, id) }]);

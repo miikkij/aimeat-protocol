@@ -21,6 +21,8 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-24 — updateCompany tells the owner once when a changed name or business id makes the confirmed
+ *     signatories visible by the business id (company-verification/signatory-lookup.ts).
  *   2026-12-23 — vatStatus: whether the company is in the VAT register, checked before the write.
  *   2026-12-16 — updateCompany and setFrontPage write only what they change (storage patchCompany). Each
  *     wrote back the whole record it read, so a detail another write of the same owner changed in between
@@ -60,6 +62,7 @@ import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE } from '../subdomain/names.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
 import { resolveAppFilename } from '../app/app-ref.js';
+import { tellSignatoriesShown } from '../company-verification/signatory-lookup.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 
 export class CompanyError extends Error {
@@ -326,7 +329,10 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
   // The slug is the published address: renaming the company never silently moves it.
   await storage.patchCompany(company.id, patch);
   await storeHeldProvenance(storage, held);
-  return { ...company, ...patch };
+  const updated = { ...company, ...patch };
+  // A name or a business id that agrees with the stored register check again shows the signatories again.
+  if (patch.name !== undefined || patch.businessId !== undefined) await tellSignatoriesShown(storage, updated);
+  return updated;
 }
 
 /**

@@ -25,6 +25,8 @@
  *   account naming by an agent (403 PERSON_REQUIRED), an agent without company:write (403), another
  *   owner (404 on every route).
  * @version-history
+ *   v1.2.0 — 2026-12-24 — 11b: who sees the confirmed signatories by the business id, the owner's switch over
+ *     REST, MCP and the CLI, the one notice, and no trace of a lookup (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-06 — 12 and 14: a statement with its signatories signs their salted digests and
  *     discloses the names beside it; after the company is deleted it still verifies and shows no name,
  *     only that two signatories were checked.
@@ -43,11 +45,14 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpSession } from './helpers/mcp-session.js';
 import { startFakeSmtp } from './helpers/fake-smtp.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { companyCliTools } from '../src/tool-dispatch/tool-call-defs-companies.js';
 import { registerStandIn, sampleExtractPdf, KNOWN, DOWN } from '../scripts/lib/fake-company-registers.js';
 import { contactMonths, CONTACTS_PREFIX } from '../src/services/company-public/booking-store.js';
 import { SETTINGS_PREFIX } from '../src/services/company-public/settings.js';
 import { publicFactsKey } from '../src/services/company-public/facts.js';
 import { BOOKING_SPACE_MANIFEST } from '../src/services/company-public/manage.js';
+import { sameJson } from './helpers/same-json.js';
 
 type Body = Record<string, any>;
 
@@ -265,6 +270,74 @@ await test('11. an agent may bring an extract of its own over MCP, and discard t
   assert(!t.isError && t.data.action_result?.verification?.signatories?.proposal?.id && typeof t.data.action_result.confirm_url === 'string', `mcp propose ${t.text.slice(0, 300)}`);
   const d = await callTool(writer, 'aimeat_company_update', { company_id: mainId, action: 'signatories_discard' });
   assert(!d.isError && d.data.action_result.verification.signatories.proposal === null && d.data.action_result.verification.signatories.list.length === 2, `discard ${d.text.slice(0, 300)}`);
+});
+
+console.log('\nWho sees the signatories by the business id');
+
+await test('11b. an obliged organism reads the signatories on its customer card only when the owner shows them; the owner has the switch, one notice, and no trace of a lookup', async () => {
+  // Bob's organism is an obliged entity on this server, and he opens a card on the company in liquidation.
+  node.config.amlMode = 'owners';
+  const o = await rest('/v1/organisms', bob.token, { body: { name: `Bob Books ${stamp}`, description: 'x', type: 'cooperative', join_policy: 'invite_only', visibility: 'private' } });
+  assert(o.status === 201, `organism ${show(o)}`);
+  const org = o.body.data.organism.id as string;
+  const decl = await rest(`/v1/compliance/docs/aml?scope=organism&organism_id=${org}`, bob.token, { method: 'PUT', body: { items: [{ id: 'decl', type: 'declaration', legalName: 'Bob Books Oy', businessId: '7654321-0', sector: 'accounting', complianceOfficer: bob.name, scope: 'Bookkeeping' }] } });
+  assert(decl.status === 200, `declaration ${show(decl)}`);
+  const opened = await rest(`/v1/kyc/${org}/customers`, bob.token, { body: { kind: 'entity', name: VANHA.name, businessId: VANHA.businessId, country: 'FI' } });
+  assert(opened.status === 200, `card ${show(opened)}`);
+  const register = async (): Promise<Body> => {
+    const r = await rest(`/v1/kyc/${org}/customers/${opened.body.data.id}`, bob.token);
+    assert(r.status === 200 && r.body.data.register?.found === true, `the card's register part ${show(r)}`);
+    return r.body.data.register;
+  };
+  const co = ((await rest('/v1/companies', alice.token)).body.data.companies as Body[]).find(c => c.business_id === VANHA.businessId || c.businessId === VANHA.businessId)!;
+  const visibility = async (): Promise<Body> => (await rest(`/v1/companies/${co.id}/verification`, alice.token)).body.data.verification.signatories.visibility;
+  const notices = async (): Promise<Body[]> => ((await rest('/v1/notifications?limit=200', alice.token)).body.data.notifications as Body[])
+    .filter(n => n.type === 'company.signatories_visible' && String(n.link).includes(co.id));
+
+  // The register confirms the company, and nobody is confirmed as a signatory yet.
+  const nobody = await register();
+  assert(nobody.signatories.length === 0, `nobody is named ${JSON.stringify(nobody)}`);
+  const v0 = await visibility();
+  assert(v0.on === true && v0.visible_now === false && v0.waits_for === 'signatories' && (await notices()).length === 0, `before ${JSON.stringify(v0)}`);
+
+  // The first confirmed signatory is shown, and the owner is told so once.
+  const key = `extract-vanha-${stamp}.pdf`;
+  await upload(alice.token, key, 'private');
+  const p = await rest(`/v1/companies/${co.id}/signatories/proposal`, alice.token, { body: { storage_key: key } });
+  const conf = await rest(`/v1/companies/${co.id}/signatories/confirm`, alice.token, { body: { proposal_id: p.body.data.verification.signatories.proposal.id, signatories: [ROWS[0]] } });
+  assert(conf.status === 200 && conf.body.data.verification.signatories.visibility.visible_now === true, `confirm ${show(conf)}`);
+  assert((await register()).signatories.map((s: Body) => s.name).join() === 'Alice Esimerkki', 'the card names the signatory');
+  const [notice, ...more] = await notices();
+  assert(!!notice && more.length === 0 && !JSON.stringify(notice).includes(bob.name) && !JSON.stringify(notice).includes(org), `one notice, with no word of who looks: ${JSON.stringify([notice, ...more])}`);
+
+  // A lookup leaves nothing the company's owner can read (AMLR art. 73).
+  const ownersView = async (): Promise<string> => JSON.stringify(await Promise.all([
+    `/v1/companies/${co.id}/verification`, `/v1/companies/${co.id}`, '/v1/companies', '/v1/notifications?limit=200', '/v1/account/events?limit=200',
+  ].map(async path => { const r = await rest(path, alice.token); assert(r.status === 200, `${path} ${show(r)}`); return r.body.data; })));
+  const before = await ownersView();
+  for (let i = 0; i < 3; i++) await register();
+  assert((await rest(`/v1/kyc/${org}/customers`, bob.token, { body: { kind: 'entity', name: VANHA.name, businessId: VANHA.businessId, country: 'FI' } })).status === 200, 'a second card');
+  assert(await ownersView() === before, 'the owner can read that somebody looked the company up');
+
+  // The switch: an agent that only reads and another owner are refused; MCP, the CLI and REST each work it.
+  const path = `/v1/companies/${co.id}/signatories/visibility`;
+  assert((await rest(path, readerToken, { method: 'PUT', body: { shown: false } })).status === 403, 'an agent without company:write used the switch');
+  expectRefusal(await rest(path, bob.token, { method: 'PUT', body: { shown: false } }), 404);
+  expectRefusal(await rest(path, alice.token, { method: 'PUT', body: { shown: 'no' } }), 400);
+  assert((await visibility()).on === true, 'a refused call changed the switch');
+  const off = await callTool(writer, 'aimeat_company_update', { company_id: co.id, action: 'signatories_hide' });
+  assert(!off.isError && off.data.action_result?.verification?.signatories?.visibility?.on === false, `mcp hide ${off.text.slice(0, 400)}`);
+  // The asker reads what they read when nobody was confirmed: the answer does not say which of the two it is.
+  assert(sameJson(await register(), nobody), `switched off ${JSON.stringify(await register())}`);
+  const listed = await callTool(writer, 'aimeat_company_list', {});
+  assert(!listed.isError && /"visibility"/.test(listed.text), `the list says who can see them ${listed.text.slice(0, 300)}`);
+  const cli = companyCliTools.find(t => t.name === 'aimeat_company_update')!;
+  await cli.handler({ client: new AimeatClient(N, writerToken), config: {} as never, agentPath: 'e2e' } as never, { company_id: co.id, action: 'signatories_show' } as never);
+  assert((await visibility()).on === true && (await register()).signatories.length === 1, 'the CLI did not switch it on');
+  assert((await rest(path, alice.token, { method: 'PUT', body: { shown: false } })).status === 200 && (await register()).signatories.length === 0, 'REST did not switch it off');
+  const on = await callTool(writer, 'aimeat_company_update', { company_id: co.id, action: 'signatories_show' });
+  assert(!on.isError && (await register()).signatories.length === 1, `mcp show ${on.text.slice(0, 300)}`);
+  assert((await verify(co.id, alice.token)).status === 200 && (await notices()).length === 1, 'a renewed check told the owner again');
 });
 
 console.log('\nThe statement');

@@ -12,6 +12,7 @@
  * @structure registerPart
  * @usage ${registerPart(c.read.register)}
  * @version-history
+ *   v1.2.0 — 2026-12-24 — No signatories shown: the line names every possible reason and never which one it is.
  *   v1.1.0 — 2026-12-23 — Several companies with the business id: their number and nobody's signatories.
  *     One company: the page says that this server has not checked the account that keeps it (coherence
  *     review of portion 44, C1).
@@ -64,6 +65,7 @@ export function registerPart(reg) {
         v: sigs.length
           ? sigs.map((s, i) => html`<${FactLine} key=${i} sub=${[s.role, R(s.rule === 'alone' ? 'alone' : 'together'), s.extract_date ? R('extract', { day: dateWord(s.extract_date) }) : ''].filter(Boolean).join(' · ')}>${s.name}<//>`)
           : R('noSignatories'),
+        sub: sigs.length ? undefined : R('noSignatoriesSub'),
         missing: !sigs.length,
       },
     ]} />`;

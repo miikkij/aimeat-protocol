@@ -16,9 +16,16 @@
  *   AI HELP. The officer may ask the server's AI to draft the narrative. AIMEAT_KYC_AI decides which
  *   model may read the case: local (the default, only a model on this machine), node (any model this
  *   server allows) or off.
+ *
+ *   AFTER THE SERVER STOPPED customer due diligence the officer in person still reads the suspicions, records
+ *   a submission and closes a case (access.ts `oldRecords`; Jouni, 2026-12-24). A new mark, an edit of the
+ *   draft and the AI help are refused then, and nobody else learns that a suspicion exists.
  * @structure markSuspicion · listSuspicions · readSuspicion · updateSuspicion · submitSuspicion ·
  *   closeSuspicion · assistNarrative
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A decided report says how long it is kept (keptUntil: as long as the customer card it names).
+ *     A mark with no officer in force is answered 409 KYC_NO_OFFICER first, and saved with withoutOfficer (Jouni, 2026-12-24).
+ *     The officer decides the open suspicions after the server stopped customer due diligence.
  *   v1.1.0 — 2026-12-23 — The notice of a suspicion goes to officers whose role is in force; the day a report was
  *     sent lies between the mark and now (security review portion 44: F-f33e4acd15, F-36efd3362c).
  *   v1.0.2 — 2026-11-20 — DraftSchema is a patchOf() schema, which carries no defaults; sentFields removed.
@@ -33,17 +40,23 @@ import { completeForOwner } from '../ai/completion.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { KycError, knownDay, kycContext, requireCards, requireOfficer, type KycDeps } from './access.js';
-import { SuspicionReportSchema, type SuspicionReport } from './contract.js';
+import { SuspicionReportSchema, type CustomerHead, type SuspicionReport } from './contract.js';
 import { officersNow } from './people.js';
 import { patchOf } from '../../utils/zod-patch.js';
 import { retentionUntil } from './risk.js';
 import { UNCHANGED } from '../record-cas.js';
-import { listReports, readHead, readReport, readVersions, writeReport } from './store.js';
+import { listHeads, listReports, readHead, readReport, readVersions, reportKeptUntil, writeReport } from './store.js';
 
 const now = (): string => new Date().toISOString();
 
-/** Mark a suspicion. The marker learns only that it was received. */
-export async function markSuspicion(deps: KycDeps, caller: CallerContext, org: string, input: { customerId?: string; observation: string }): Promise<{ id: string; received: true }> {
+/**
+ * Mark a suspicion. The marker learns only that it was received.
+ *
+ * WITH NO OFFICER IN FORCE nobody reads the mark, so the marker is told that before anything is saved, and sends it
+ * again with `withoutOfficer` to save it (Jouni, 2026-12-24). The refusal repeats nothing of the observation, and
+ * nobody else is told: a notice to the organism's managers would say that a suspicion exists (AMLR art. 73).
+ */
+export async function markSuspicion(deps: KycDeps, caller: CallerContext, org: string, input: { customerId?: string; observation: string; withoutOfficer?: boolean }): Promise<{ id: string; received: true }> {
   const ctx = await kycContext(deps, caller, org);
   requireCards(ctx);
   const observation = (input.observation ?? '').trim();
@@ -51,13 +64,19 @@ export async function markSuspicion(deps: KycDeps, caller: CallerContext, org: s
   if (input.customerId && !await readHead(deps.storage, deps.config.nodeId, org, input.customerId)) {
     throw new KycError(404, 'CUSTOMER_NOT_FOUND', 'No such customer card in this organism.');
   }
+  const officers = await officersNow(deps.storage, org, ctx.settings);
+  if (officers.length === 0 && input.withoutOfficer !== true) {
+    throw new KycError(409, 'KYC_NO_OFFICER', 'Nobody handles this yet: the organism has no compliance officer whose role is in force. Nothing was saved. '
+      + 'Send it again with without_officer: true to save it all the same; it then waits, unread, until an officer is named. '
+      + 'An admin of the organism names the officer. Ask for that without saying why: only an officer may learn that something was marked.');
+  }
   const id = `r-${randomUUID().slice(0, 13)}`;
   const at = now();
   await writeReport(deps.storage, deps.config.nodeId, org, id, () => ({
     id, organism: org, customerId: input.customerId, status: 'marked', observation: observation.slice(0, 4000),
     markedBy: ctx.by, markedAt: at, indicators: [], transactions: [], updatedAt: at, updatedBy: ctx.by,
   }));
-  for (const officer of await officersNow(deps.storage, org, ctx.settings)) {
+  for (const officer of officers) {
     await notify(deps.storage, officer, {
       type: 'kyc.suspicion', title: 'A suspicion was marked', body: `${ctx.organism.name}: open it on the customer due diligence page.`,
       link: `/v1/profile?tab=kyc&org=${encodeURIComponent(org)}&report=${encodeURIComponent(id)}`,
@@ -68,18 +87,30 @@ export async function markSuspicion(deps: KycDeps, caller: CallerContext, org: s
   return { id, received: true };
 }
 
-export async function listSuspicions(deps: KycDeps, caller: CallerContext, org: string): Promise<SuspicionReport[]> {
-  const ctx = await kycContext(deps, caller, org);
-  requireOfficer(ctx);
-  return listReports(deps.storage, deps.config.nodeId, org);
+/**
+ * A report as the officer reads it. `keptUntil`, on a decided one, is the day it is really kept until (store.ts
+ * reportKeptUntil), null while the relationship on the card it names is open.
+ */
+export type SuspicionReportRead = SuspicionReport & { keptUntil?: string | null };
+
+function asRead(r: SuspicionReport, card: CustomerHead | null): SuspicionReportRead {
+  return r.status === 'submitted' || r.status === 'not-reported' ? { ...r, keptUntil: reportKeptUntil(r, card) } : r;
 }
 
-export async function readSuspicion(deps: KycDeps, caller: CallerContext, org: string, id: string): Promise<SuspicionReport> {
-  const ctx = await kycContext(deps, caller, org);
+export async function listSuspicions(deps: KycDeps, caller: CallerContext, org: string): Promise<SuspicionReportRead[]> {
+  const ctx = await kycContext(deps, caller, org, { oldRecords: true });
+  requireOfficer(ctx);
+  const reports = await listReports(deps.storage, deps.config.nodeId, org);
+  const heads = new Map((reports.some(r => r.customerId && r.retainUntil) ? await listHeads(deps.storage, deps.config.nodeId, org) : []).map(h => [h.id, h]));
+  return reports.map(r => asRead(r, heads.get(r.customerId ?? '') ?? null));
+}
+
+export async function readSuspicion(deps: KycDeps, caller: CallerContext, org: string, id: string): Promise<SuspicionReportRead> {
+  const ctx = await kycContext(deps, caller, org, { oldRecords: true });
   requireOfficer(ctx);
   const r = await readReport(deps.storage, deps.config.nodeId, org, id);
   if (!r) throw new KycError(404, 'REPORT_NOT_FOUND', 'No such suspicion in this organism.');
-  return r;
+  return asRead(r, r.customerId ? await readHead(deps.storage, deps.config.nodeId, org, r.customerId) : null);
 }
 
 /** patchOf: a field left out stays out, so a new narrative keeps the indicators and the transactions. */
@@ -100,7 +131,7 @@ export async function updateSuspicion(deps: KycDeps, caller: CallerContext, org:
 
 /** The officer sent the report in goAML: record when and its reference. */
 export async function submitSuspicion(deps: KycDeps, caller: CallerContext, org: string, id: string, input: { goamlRef: string; submittedAt?: string; decision?: string }): Promise<SuspicionReport> {
-  const ctx = await kycContext(deps, caller, org);
+  const ctx = await kycContext(deps, caller, org, { oldRecords: true });
   requireOfficer(ctx);
   if (!input.goamlRef?.trim()) throw new KycError(400, 'INVALID_INPUT', 'Give the reference goAML answered.');
   const at = input.submittedAt ? knownDay(input.submittedAt, 'submitted_at') : now();
@@ -119,7 +150,7 @@ export async function submitSuspicion(deps: KycDeps, caller: CallerContext, org:
 
 /** The officer decided not to report, with the ground (kept, as the decision is part of the record). */
 export async function closeSuspicion(deps: KycDeps, caller: CallerContext, org: string, id: string, decision: string): Promise<SuspicionReport> {
-  const ctx = await kycContext(deps, caller, org);
+  const ctx = await kycContext(deps, caller, org, { oldRecords: true });
   requireOfficer(ctx);
   if (!decision?.trim()) throw new KycError(400, 'INVALID_INPUT', 'Say why the case is not reported.');
   const at = now();

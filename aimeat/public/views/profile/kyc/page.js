@@ -14,6 +14,8 @@
  * @structure renderPage · head · figures · noOrganism · notEnabled · numbered
  * @usage import { renderPage } from './kyc/page.js';
  * @version-history
+ *   v1.5.0 — 2026-12-24 — On a server that stopped customer due diligence a compliance officer sees the old
+ *     cards and the suspicions, and nothing else of the work (Jouni, 2026-12-24).
  *   v1.4.0 — 2026-11-27 — The DPIA is a closed row of its own after the risk assessment (kyc-dpia,
  *     assessment.js secDpia), in the rail too.
  *   v1.3.0 — 2026-11-27 — A figure strip under the head for a person who does the due diligence
@@ -165,6 +167,8 @@ function numbered(ctx) {
   add('kyc-customers', x('secCustomers'), (n) => secCustomers(ctx.cu, ctx.card, n));
   if (ctx.card.id) add('kyc-card', x('card.title'), (n) => secCard(ctx.card, n));
   add('kyc-suspicions', x('secSuspicions'), (n) => secSuspicions(ctx.su, ctx.cu, n));
+  // On a server that has stopped, the officer finishes the cards and the suspicions; the rest is about new work.
+  if (ctx.cu.oldCards) { if (mine) addMine(); return parts; }
   if (ctx.ra.may) add('kyc-assessment', x('secAssessment'), (n) => secAssessment(ctx.ra, n));
   if (ctx.ra.may && ctx.ra.dpia?.item) add('kyc-dpia', x('dpia.title'), (n) => secDpia(ctx.ra, n));
   if (ctx.st.reader) add('kyc-settings', x('secSettings'), (n) => secSettings(ctx.st, n));
@@ -179,7 +183,8 @@ function numbered(ctx) {
 export function renderPage(ctx) {
   const list = ctx.orgs?.organisms || [];
   const org = list.find((o) => o.id === ctx.org);
-  const active = !!org && ORG_ROLES.includes(org.role) && ctx.cu.code !== 'KYC_NOT_ENABLED' && ctx.cu.code !== 'KYC_NOT_STAFF';
+  // With only the old records left there is nothing to start and nothing to count.
+  const active = !!org && ORG_ROLES.includes(org.role) && !ctx.cu.oldCards && ctx.cu.code !== 'KYC_NOT_ENABLED' && ctx.cu.code !== 'KYC_NOT_STAFF';
   const start = html`<${PageStart} id="kyc" vars=${{ organism: org?.name || x('yourOrganism') }}
     action=${active ? { onClick: ctx.cu.startForm } : null} done=${active && ctx.cu.list ? ctx.cu.list.length > 0 : false} />`;
   if (!ctx.orgs) {

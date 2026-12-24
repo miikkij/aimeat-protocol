@@ -9,6 +9,11 @@
  *   declaration (the compliance document `aml`, Compliance page section 13). Otherwise every call
  *   answers KYC_NOT_ENABLED and says which of the two is missing.
  *
+ *   ONE EXCEPTION, when the operator turns it off and records remain: the compliance officer, in person,
+ *   reads the cards, ends them and extends the hold of an ended one, and reads the suspicions, records a
+ *   submission and closes a case (`oldRecords`). Nothing is opened, changed, screened, linked, marked or
+ *   drafted, and everybody else gets the same refusal with no word of a card or a suspicion.
+ *
  *   ROLES, from the organism's KYC settings (store.ts) and its membership, decided by people.ts, which
  *   holds a named role to the membership and the account it was given to:
  *   - officer: the compliance officer and deputy (AMLR art. 11). Everything, and the only readers of a
@@ -18,8 +23,11 @@
  *   An agent acts with its person's role on cards (chat is the first way in), never on a report, and
  *   never on a human decision: approving a high-risk customer, deciding a screening hit, or extending
  *   a hold is made by the person in person. A visitor from another node gets nothing.
- * @structure KycError · KycRole · KycContext · kycContext() · requireCards · requireOfficer · requireInPerson
+ * @structure KycError · KycRole · KycContext · serverDoesKyc() · reachesOldRecords() · kycContext() · requireCards ·
+ *   requireOfficer · requireInPerson
  * @version-history
+ *   v1.2.0 — 2026-12-24 — After the server stopped customer due diligence, the officer reads and ends the old
+ *     cards, extends a hold, and decides the suspicions that remain (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The role comes from people.ts (security review portion 44, F-fe820234d8).
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
@@ -29,7 +37,7 @@ import type { OrganismRecord } from '../../storage/types/organisms-federation.js
 import type { CallerContext } from '../caller-context.js';
 import { amlMode, readAmlDeclarations } from '../aml/gate.js';
 import { agentBarred } from '../organism/agent-access.js';
-import { readSettings, safeKeyPart } from './store.js';
+import { holdsRecords, readSettings, safeKeyPart } from './store.js';
 import type { KycSettings } from './contract.js';
 import { kycRoleOf, type KycRole } from './people.js';
 
@@ -62,16 +70,42 @@ export interface KycContext {
   agent: boolean;
   /** Who writes, as recorded on a version: the principal (GHII, or the agent's GAII). */
   by: string;
+  /** The server has stopped customer due diligence: the officer finishes what is on record, and nothing new is made. */
+  closed?: boolean;
 }
 
-/** The organism's KYC context for this caller; refuses when KYC is not on for it. */
-export async function kycContext(deps: KycDeps, caller: CallerContext, org: string): Promise<KycContext> {
+/** Whether the operator lets organisms do customer due diligence on this server now. */
+export function serverDoesKyc(config: AimeatConfig): boolean {
+  const mode = amlMode(config);
+  return mode === 'owners' || mode === 'node';
+}
+
+/**
+ * Whether the caller is the compliance officer, in person, of an organism that still holds a customer card or a
+ * suspicion; a suspicion may name no card. When the server has stopped customer due diligence, that is the one
+ * person who still reads and finishes them (Jouni, 2026-12-24). The role is asked before the records are, and
+ * nobody else learns from an answer that any exist (AMLR art. 73).
+ */
+export async function reachesOldRecords(deps: KycDeps, caller: CallerContext, org: string, role: KycRole): Promise<boolean> {
+  return caller.isPerson && !caller.visitor && role === 'officer' && holdsRecords(deps.storage, deps.config.nodeId, org);
+}
+
+/**
+ * The organism's KYC context for this caller; refuses when KYC is not on for it. `oldRecords` is for the reads
+ * of a card and a suspicion and for what finishes them (the end, a longer hold, a decision): they stay open to
+ * reachesOldRecords() after the server has stopped, with `closed` set on the context.
+ */
+export async function kycContext(deps: KycDeps, caller: CallerContext, org: string, opts: { oldRecords?: boolean } = {}): Promise<KycContext> {
   if (!safeKeyPart(org)) throw new KycError(400, 'INVALID_ORGANISM', 'Not an organism id.');
   if (caller.visitor) throw new KycError(403, 'KYC_VISITOR', 'A session from another node does not reach customer due diligence here.');
   const organism = await deps.storage.getOrganism(org);
   if (!organism) throw new KycError(404, 'ORGANISM_NOT_FOUND', 'No such organism.');
-  const mode = amlMode(deps.config);
-  if (mode !== 'owners' && mode !== 'node') {
+  if (!serverDoesKyc(deps.config)) {
+    if (opts.oldRecords) {
+      const settings = await readSettings(deps.storage, deps.config.nodeId, org);
+      const role = await kycRoleOf(deps.storage, org, settings, caller.ownerGhii);
+      if (await reachesOldRecords(deps, caller, org, role)) return { org, organism, settings, role, agent: false, by: caller.principal, closed: true };
+    }
     throw new KycError(403, 'KYC_NOT_ENABLED',
       'Customer due diligence is off on this server: its operator has not let organisms be obliged entities (setting compliance.aml_mode). '
       + 'Ask the operator (support@operators) to set it to "owners" if this organism does obliged work here.');

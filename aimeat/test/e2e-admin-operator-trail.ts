@@ -8,10 +8,12 @@
  *   working for the operator as before, and an act on the operator's own account writes no line.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-admin-operator-trail
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The person's verification history has a line with the level before and after (Jouni, 2026-12-24).
  *   v1.0.1 — 2026-11-15 — Audit M273: the identity delete is read back from GET /v1/admin/ghii.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -99,6 +101,19 @@ await test('The operator clears another person\'s e-mail, and the person reads t
     const r = await json(`/v1/admin/ghii/${encodeURIComponent(B.ghii)}/email`, { method: 'DELETE', headers: authed(OP.token) });
     assert(r.status === 200, `DELETE email: ${r.status} ${JSON.stringify(r.body)}`);
     assert((await actedOn(B.token, 'identity', 'email-clear')).length === 1, 'no operator line for the e-mail clear');
+});
+
+await test('The person reads each change of their level in their verification history: the time, the level before and after, and that the operator made it', async () => {
+    const mine = await json('/v1/kyc/me', { headers: authed(B.token) });
+    assert(mine.status === 200, `my verifications: ${mine.status} ${JSON.stringify(mine.body)}`);
+    const lines = (mine.body.data.verifications as any[]).filter((v) => v.method === 'operator');
+    assert(sameJson(lines.map((l) => [l.previousLevel, l.level, l.cause ?? null]), [[0, 1, null], [1, 0, 'email-cleared']]), `the two lines: ${JSON.stringify(lines)}`);
+    assert(lines.every((l) => l.by === OP.ghii && Number.isFinite(Date.parse(l.at))), `who and when: ${JSON.stringify(lines)}`);
+    const [feed] = await actedOn(B.token, 'identity', 'verification-level');
+    assert(feed.data.previous === '0' && feed.data.level === '1', `the feed line names both levels: ${JSON.stringify(feed.data)}`);
+    const other = await makeOwner('otthird');
+    const theirs = await json('/v1/kyc/me', { headers: authed(other.token) });
+    assert(theirs.status === 200 && !(theirs.body.data.verifications as any[]).some((v) => v.method === 'operator'), 'somebody else has a line');
 });
 
 await test('Setup: the other person schedules a job of their own', async () => {

@@ -12,6 +12,8 @@
  * @structure KycTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'kyc'
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The old records of a server that stopped due diligence (oldRecordsOnly), and whether a
+ *     compliance officer is in force (officerInForce), both from GET /v1/kyc/organisms (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-11-19 — The risk assessment and DPIA drafts (kyc/assessment.js), for officers and admins.
  *   v1.0.1 — 2026-11-19 — Suspicions and settings stay unread while the cards answer KYC_NOT_STAFF.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
@@ -55,12 +57,15 @@ export default function KycTab({ showToast }) {
   const role = picked?.role || 'none';
   const active = !!picked && ORG_ROLES.includes(role);
 
-  const card = useCard({ org, role, toast, onChanged: () => cuRef.current?.load() });
-  const cu = useCustomers({ org, active, onOpened: (id) => card.open(id) });
+  // The server has stopped customer due diligence and this officer finishes what is on record: the cards and the suspicions.
+  const oldCards = !!picked?.oldRecordsOnly;
+
+  const card = useCard({ org, role, oldCards, toast, onChanged: () => cuRef.current?.load() });
+  const cu = useCustomers({ org, active, oldCards, onOpened: (id) => card.open(id) });
   const cuRef = useRef(cu);
   cuRef.current = cu;
-  const enabled = active && cu.code !== 'KYC_NOT_ENABLED' && cu.code !== 'KYC_NOT_STAFF';
-  const su = useSuspicions({ org, role, active: enabled });
+  const enabled = active && !oldCards && cu.code !== 'KYC_NOT_ENABLED' && cu.code !== 'KYC_NOT_STAFF';
+  const su = useSuspicions({ org, role, active: enabled || (active && oldCards), closed: oldCards, noOfficer: picked?.officerInForce === false });
   const st = useSettings({ org, role: enabled ? role : 'none' });
   const ra = useAssessment({ org, role, active: enabled });
   const me = useMine();

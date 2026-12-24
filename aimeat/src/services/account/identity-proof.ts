@@ -16,25 +16,32 @@
  *
  *   THE LEVEL IS WHAT THE PROVIDER SAID. The bank's token may name its level of assurance (`acr`). A low
  *   one is no strong electronic identification and is refused; a substantial or a high one is recorded as
- *   such. A provider that states none is recorded with the floor its method has (eidasLevelOf: Finnish
- *   law asks at least substantial of a strong electronic identification) and with the words it sent.
+ *   such. A bank that states none has the level the operator set for that provider (eudiw.ftn_provider_levels,
+ *   assuranceOfBank), and without a setting the floor of the method (eidasLevelOf: the act 617/2009, section 2
+ *   paragraph 1 and section 8, asks at least substantial of a strong electronic identification). The words it
+ *   sent are recorded too. A level of the provider's test service proves nothing about a person, because anybody
+ *   gets test credentials, so it is refused before all of this unless the operator allows it on a test server
+ *   (eudiw.ftn_test_provider, isTestAcr; Jouni, 2026-12-24).
  *
  *   THE IDENTITY CODE is never kept. `credentialHash` tells two verifications apart and is an HMAC with
  *   the node's data key (its pseudonym key on a node without one): a Finnish identity code has some tens
  *   of millions of values in a century, so a plain hash of one gives the code away to anybody who reads
  *   it (F-6f5e6dafa4). No answer returns it. The values stored before are turned into the keyed form at
  *   start, which needs only the old hash.
- * @structure IdentityProof · assuranceOfAcr · identityHash · writeIdentityProof · keepPendingProof ·
+ * @structure IdentityProof · assuranceOfAcr · isTestAcr · assuranceOfBank · identityHash · writeIdentityProof · keepPendingProof ·
  *   openedByThisAccount · finishPendingProof · levelOfProof · rekeyIdentityHashesOnce
  * @usage
  *   await writeIdentityProof(storage, ghii, proof);
  *   const code = await keepPendingProof(storage, round, proof, back);
  *   const out = await finishPendingProof(storage, owner, code);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A bank that states no level has the operator's setting for it, and isTestAcr
+ *     names a level of a test service (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44).
  */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
+import { ftnProviderLevel } from '../../config/ftn-provider-levels.js';
 import type { GHIIRecord, Storage, VerificationNonceRecord } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
@@ -60,6 +67,8 @@ export interface IdentityProof {
   /** The level the provider stated, and its own word for it. */
   assurance?: AssuranceLevel;
   acr?: string;
+  /** The level is the operator's setting, because the provider stated none. */
+  assuranceFrom?: 'setting';
 }
 
 /** Minutes a finished check waits for its account holder. */
@@ -77,6 +86,22 @@ export function assuranceOfAcr(acr: unknown): AssuranceLevel | null {
   if (eidas) return eidas[1]!.toLowerCase() as AssuranceLevel;
   const ftn = /\/loa(?:test)?([123])$/i.exec(acr.trim());
   return ftn ? ({ 1: 'low', 2: 'substantial', 3: 'high' } as const)[Number(ftn[1]) as 1 | 2 | 3] : null;
+}
+
+/** Whether an `acr` value is a level of the Finnish Trust Network's test environment (loatest1 to loatest3). */
+export function isTestAcr(acr: unknown): boolean {
+  return typeof acr === 'string' && /\/loatest\d+$/i.test(acr.trim());
+}
+
+/**
+ * The level of a bank identification: what the bank stated, else the operator's setting for that bank. Neither:
+ * an empty answer, and the entry counts with the method's floor, substantial (assuranceOf).
+ */
+export function assuranceOfBank(config: AimeatConfig, acr: unknown): Pick<IdentityProof, 'assurance' | 'assuranceFrom'> {
+  const stated = assuranceOfAcr(acr);
+  if (stated) return { assurance: stated };
+  const set = ftnProviderLevel(config.ftnProviderLevels, config.ftnProviderUrl);
+  return set ? { assurance: set, assuranceFrom: 'setting' } : {};
 }
 
 /** The keyed form of a plain sha256 (hex). The old stored values are exactly that, so they convert too. */
@@ -110,7 +135,8 @@ export async function writeIdentityProof(storage: Storage, ghii: GHIIRecord, pro
   await recordVerification(storage, ghii.ghii, {
     at: now, level: 3, method: proof.method, issuer: proof.issuer, attributes: proof.attributes, by: ghii.ghii,
     ...(proof.credentialHash ? { credentialHash: proof.credentialHash } : {}),
-    ...(proof.assurance ? { assurance: proof.assurance } : {}), ...(proof.acr ? { acr: proof.acr } : {}),
+    ...(proof.assurance ? { assurance: proof.assurance } : {}),
+    ...(proof.assuranceFrom ? { assuranceFrom: proof.assuranceFrom } : {}), ...(proof.acr ? { acr: proof.acr } : {}),
   });
 }
 

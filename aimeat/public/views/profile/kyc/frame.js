@@ -11,6 +11,7 @@
  *   gapWords · endOfLocalDay · timeWord · today · crumb · pageLinks · kycApi · ORG_ROLES
  * @usage import { x, word, kycApi } from './frame.js';
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The words of KYC_NO_OFFICER.
  *   v1.2.0 — 2026-12-23 — The words of a screening's gaps (gapWords), of a hit found by parts of the name,
  *     of a country the server did not recognise, and of a name difference; the call that saves a finished
  *     identity check (finish).
@@ -65,7 +66,7 @@ export function reasonWords(code, text) {
 const OWN_WORDS = new Set([
   'KYC_NOT_OFFICER', 'KYC_OFFICER_IN_PERSON', 'KYC_DECISION_IN_PERSON', 'KYC_NOT_MANAGER',
   'CUSTOMER_ENDED', 'CUSTOMER_CHANGED', 'CUSTOMER_NOT_FOUND', 'NOT_A_PERSON', 'NO_APPROVAL_NEEDED', 'CUSTOMER_NOT_ENDED',
-  'KYC_AI_OFF', 'REPORT_CLOSED', 'REPORT_NOT_FOUND', 'KYC_VISITOR', 'AGENT_NOT_ADMITTED', 'HIT_NOT_FOUND', 'NO_NAME_DIFFERENCE',
+  'KYC_AI_OFF', 'REPORT_CLOSED', 'REPORT_NOT_FOUND', 'KYC_VISITOR', 'AGENT_NOT_ADMITTED', 'HIT_NOT_FOUND', 'NO_NAME_DIFFERENCE', 'KYC_NO_OFFICER',
 ]);
 
 /**

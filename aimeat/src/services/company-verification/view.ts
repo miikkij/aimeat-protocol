@@ -19,6 +19,8 @@
  * @structure CheckWire · currentChecks · verificationWire · signingRule · cardView
  * @usage res.json(success(nodeId, { verification: await verificationWire(deps, company) }));
  * @version-history
+ *   v1.2.0 — 2026-12-24 — cardView names the signatories only when the register confirms the company and its
+ *     owner has not switched it off; the owner's view says who can see them (signatories.visibility).
  *   v1.1.0 — 2026-12-23 — cardView: with several companies for one business id it names none of their
  *     signatories and says how many there are; with one it says that the account behind it is not checked
  *     (coherence review of portion 44, C1).
@@ -31,6 +33,7 @@ import type {
   CompanyCheck, CompanyCheckSource, CompanySignatories, CompanySignatory, CompanyVerification,
 } from '../../models/company-verification-schemas.js';
 import { readFields } from './checks.js';
+import { lookupWire, signatoriesShown, signatoryLookup } from './signatory-lookup.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'baseUrl' | 'companyRegistryLookup'> };
@@ -105,11 +108,11 @@ function signatoriesWire(s: CompanySignatories | null): Record<string, unknown> 
 
 /** The owner's view of one company's checks, signatories and statements. */
 export async function verificationWire(deps: Deps, company: CompanyRecord): Promise<Record<string, unknown>> {
-  const f = await readFields(deps.storage, company.id);
+  const [f, lookup] = await Promise.all([readFields(deps.storage, company.id), signatoryLookup(deps.storage, company)]);
   return {
     lookup_enabled: deps.config.companyRegistryLookup,
     ...currentChecks(company, f.verification),
-    signatories: signatoriesWire(f.signatories),
+    signatories: { ...signatoriesWire(f.signatories), visibility: lookupWire(company, f, lookup) },
     statements: (f.verification?.statements ?? []).map(s => ({
       id: s.id, issued_at: s.issuedAt, payload_hash: s.payloadHash, verify_url: `${deps.config.baseUrl}/v1/attestations/${s.id}`,
     })),
@@ -125,6 +128,11 @@ export async function verificationWire(deps: Deps, company: CompanyRecord): Prom
  * whoever wrote it. So the answer says that the account that keeps the company confirmed the list and
  * that this server has not checked that account (`account_checked` false), and with more than one company
  * for the id it gives their number and nobody's checks or signatories (coherence review of portion 44, C1).
+ *
+ * The signatories are named only when the trade register confirms the company and its owner has not switched
+ * it off (signatory-lookup.ts; Jouni, 2026-12-24). Both cases answer the same empty list, and nothing here
+ * says which it is. This read writes, counts and logs nothing: the owner must not learn that somebody looked
+ * the company up, because that could tell a customer of a suspicion (AMLR art. 73).
  */
 export async function cardView(deps: Pick<Deps, 'storage'>, businessId: string | null | undefined): Promise<Record<string, unknown> | null> {
   const id = businessId?.trim();
@@ -144,10 +152,11 @@ export async function cardView(deps: Pick<Deps, 'storage'>, businessId: string |
     registered_name: c.registered_name, name_matches: c.name_matches, register_status: c.register_status,
     trade_register: c.trade_register, situations: c.situations,
   } : null);
+  const list = signatoriesShown(company, f, await signatoryLookup(deps.storage, company)) ? f.signatories?.list ?? [] : [];
   return {
     found: true, companies: 1, account_checked: false, company_name: company.name,
     business_id: brief(checks.business_id), vat_id: brief(checks.vat_id),
-    signatories: (f.signatories?.list ?? []).map(s => ({ name: s.name, role: s.role, rule: s.rule, confirmed_at: s.confirmedAt, extract_date: s.source.extractDate })),
-    rule: signingRule(f.signatories?.list ?? []),
+    signatories: list.map(s => ({ name: s.name, role: s.role, rule: s.rule, confirmed_at: s.confirmedAt, extract_date: s.source.extractDate })),
+    rule: signingRule(list),
   };
 }
