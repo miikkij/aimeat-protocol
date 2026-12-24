@@ -34603,6 +34603,8 @@
   "profile.scheduler.cover.limitMax": "stops after {n} runs",
   "profile.scheduler.cover.limitDaily": "AI spend at most {n} USD a day",
   "profile.scheduler.cover.readOnlyNote": "an extension's own job; it is edited from the extension",
+  "profile.scheduler.cover.openWorkflow": "Open the workflow",
+  "profile.scheduler.cover.timeInWorkflow": "The workflow has the time. Change the time, or take the timer off, in the workflow. You can pause it, turn it on again and run it now here.",
   "profile.scheduler.cover.secRuns": "Latest runs",
   "profile.scheduler.cover.noRuns": "No runs recorded yet.",
   "profile.scheduler.cover.wroteTo": "wrote",

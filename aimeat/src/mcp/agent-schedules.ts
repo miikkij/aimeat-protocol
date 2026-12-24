@@ -180,7 +180,8 @@ export function registerAgentScheduleTools(
       const withWord = scopeIsCovered(sessionScopes, 'workflow:read');
       const self = writeCaller();
       const mine = all.filter(j => j.agentGaii === agentGaii
-        || (withWord ? j.createdByAgent : canManageSchedule(self, ownerScope, j)));
+        // A workflow's timer is on it for the word too: an agent pauses and resumes it by its id.
+        || (withWord ? j.createdByAgent || j.type === 'workflow' : canManageSchedule(self, ownerScope, j)));
       return text({
         schedules: mine.map(j => ({
           id: j.id, display_name: j.displayName, kind: j.type, cron: j.cron, timezone: j.timezone,

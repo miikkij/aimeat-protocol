@@ -35542,6 +35542,8 @@
   "profile.scheduler.cover.limitMax": "pysähtyy {n} ajon jälkeen",
   "profile.scheduler.cover.limitDaily": "tekoälykulut enintään {n} USD päivässä",
   "profile.scheduler.cover.readOnlyNote": "laajennuksen oma työ; sitä muokataan laajennuksesta",
+  "profile.scheduler.cover.openWorkflow": "Avaa työnkulku",
+  "profile.scheduler.cover.timeInWorkflow": "Aika on työnkulussa. Muuta aikaa tai poista ajastin työnkulun omalla sivulla. Täällä voit pysäyttää ajastimen, jatkaa sitä ja ajaa työnkulun heti.",
   "profile.scheduler.cover.secRuns": "Viimeiset ajot",
   "profile.scheduler.cover.noRuns": "Ajoja ei ole vielä kirjattu.",
   "profile.scheduler.cover.wroteTo": "kirjoitti",

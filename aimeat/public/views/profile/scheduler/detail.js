@@ -12,6 +12,7 @@
  * @structure renderDetail · limitsOf · runDot · runRows
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   v1.17.0 -- 2026-12-24 -- The timer of a workflow offers no edit and no cancel: its time is in the workflow, and the way there takes their place. Run now, pause and resume are as before.
  *   v1.16.0 -- 2026-09-26 -- Every part is a component that takes data (page group G5): the head's tags are Marks as data (main's grey zone and cron tags come back as the dim Mark, main's og-chip--dim), the doors the Loud and the Action, the strip the FigureStrip, the rail's groups data (the "N more" a plain line), what it sends the JobPrompt, its facts the Facts, a run's result the Status Mark, what is coming the List.
  *   v1.15.0 -- 2026-09-26 -- The runs are the Timeline (components/Timeline.js): the time over its day, a dot for what the run did (an error is trouble, a write is made, a task sent to an agent is the agent's work, the rest is the system), and one line with the result's Status kept before the trigger, the duration, the error and what it wrote or created (a unification: Jouni's decision "Activity log").
  *   v1.14.0 -- 2026-09-26 -- What is coming is the Listing (listing, listing-row, the time and the zone in the words cell; listing--cols keeps the columns), a unification: the look most tabs use. The runs stay: a list of what happened (Jouni's decision "Activity log").
@@ -42,6 +43,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { openItem } from '/js/open-item.js';
 import { date as fmtDate } from '/js/format.js';
 import { formatRelativeTime } from '/views/profile/memory-tab/helpers.js';
 import { PageSection } from '/components/PageSection.js';
@@ -103,6 +105,9 @@ export function renderDetail(ctx, s) {
   const sameAgent = s.agentName ? m.all.filter(x => x.id !== s.id && x.agentName === s.agentName) : [];
   const runs = ctx.detail?.id === s.id ? (ctx.detail.runs || []) : [];
   const last = s.lastRunResult || 'success';
+  // The workflow has the time of its timer, and its next save would undo an edit or a cancel made here. A
+  // workflow's schedule shows neither until the detail has said that it is no live workflow's timer.
+  const ofWorkflow = kind === 'workflow' && (ctx.detail?.id !== s.id || ctx.detail.loading || ctx.detail.workflowTimer);
 
   const marks = [
     { label: s.enabled === false ? t('profile.scheduler.paused') : c('status.running'), kind: 'status', tone: s.enabled === false ? 'attention' : 'fine' },
@@ -119,8 +124,10 @@ export function renderDetail(ctx, s) {
   const doors = s.readOnly ? null : html`
     <${Loud} control disabled=${busy} onClick=${() => ctx.onTrigger(s)}>${t('profile.scheduler.runNow')}<//>
     <${Action} small disabled=${busy} onClick=${() => ctx.onToggle(s)}>${s.enabled === false ? t('profile.scheduler.resume') : t('profile.scheduler.pause')}<//>
-    <${Action} small onClick=${() => ctx.setEditOpen(v => !v)}>${t('profile.scheduler.edit')}<//>
-    <${Action} small tone="danger" disabled=${busy} onClick=${() => ctx.onCancel(s)}>${t('profile.scheduler.cancel')}<//>`;
+    ${ofWorkflow
+      ? html`<${Action} small onClick=${() => openItem('workflows', s.input?.workflowId)}>${c('openWorkflow')}<//>`
+      : html`<${Action} small onClick=${() => ctx.setEditOpen(v => !v)}>${t('profile.scheduler.edit')}<//>
+        <${Action} small tone="danger" disabled=${busy} onClick=${() => ctx.onCancel(s)}>${t('profile.scheduler.cancel')}<//>`}`;
 
   const strip = html`<${FigureStrip} items=${[
     s.lastRunAt
@@ -152,6 +159,7 @@ export function renderDetail(ctx, s) {
           io && { k: t('profile.scheduler.reads'), v: io.reads, mono: true },
           io && { k: t('profile.scheduler.writes'), v: io.writes, mono: true },
           s.purpose && { k: c('kPurpose'), v: s.purpose },
+          ofWorkflow && { k: c('kTime'), v: c('timeInWorkflow') },
           !s.readOnly && { k: t('profile.scheduler.constraints'), v: limitsOf(s) },
           s.agentName && { k: t('profile.scheduler.col.agent'), v: s.agentName },
           s.readOnly && { k: t('profile.scheduler.col.extension'), v: `${s.extensionName}${s.actionId ? ` / ${s.actionId}` : ''} · ${c('readOnlyNote')}` },
@@ -165,7 +173,7 @@ export function renderDetail(ctx, s) {
           ${coming.map((o, i) => html`<${Row} key=${i}><${Cell}><${Figure} small n=${hhmm(o.at)} sub=${dayLabel(o.at)} /><//><${Desc}>${zoneOf(s)}<//><//>`)}
         <//>` : html`<${Note} kind="quiet">${s.enabled === false ? t('profile.scheduler.paused') : (s.nextRunAt ? `${dayLabel(new Date(s.nextRunAt))} ${hhmm(new Date(s.nextRunAt))}` : c('noneNext'))}<//>`}
       <//>
-      ${s.readOnly ? null : html`<${FoldSection} id="sc-edit" num="04" title=${t('profile.scheduler.edit')} sub=${c('editSub')} open=${ctx.editOpen} onToggle=${() => ctx.setEditOpen(v => !v)}>
+      ${s.readOnly || ofWorkflow ? null : html`<${FoldSection} id="sc-edit" num="04" title=${t('profile.scheduler.edit')} sub=${c('editSub')} open=${ctx.editOpen} onToggle=${() => ctx.setEditOpen(v => !v)}>
         <${ScheduleEditForm} schedule=${s} showToast=${ctx.showToast} onSaved=${() => { ctx.setEditOpen(false); ctx.loadData(); }} onClose=${() => ctx.setEditOpen(false)} />
       <//>`}`,
   });

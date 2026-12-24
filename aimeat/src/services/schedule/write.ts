@@ -41,6 +41,8 @@
  *   const out = await createScheduleRecord({ storage, config, scheduler }, caller, body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-24 — A new time for a workflow's timer, and its removal, are made in the workflow (workflow-timer.ts):
+ *     the workflow's next save undid both. Pause, resume and Run now are as before.
  *   2026-12-23 — Security review portion 40, second round. What each kind's input is moved to kind-input.ts,
  *     and an edit asks all of it (C1). A create can name the schedules it replaces, which the owner's count
  *     leaves out (C4). A delete takes the held instruction and its question along (C7). A pause clears the
@@ -125,6 +127,7 @@ import { isKeptExtensionSchedule } from './extension-keep.js';
 import { findExtension } from '../component/address.js';
 import { HELD_KINDS, instructionHoldNeeded, holdInstruction, clearInstructionHold } from './instruction-hold.js';
 import { forgetSchedule } from './forget.js';
+import { workflowTimerRefusal, agentRunsWorkflowTimers, isPauseOrResume } from './workflow-timer.js';
 import { scheduleInputOf } from './kind-input.js';
 import type { ScheduleWriteCaller, ScheduleWriteRefusal } from './write-types.js';
 import type { Scheduler, JobOutcome } from '../scheduler.js';
@@ -399,7 +402,13 @@ export async function updateScheduleRecord(
     const job = await storage.getScheduledJob(id);
     if (!job) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Schedule "${id}" not found` };
     if (!canManageSchedule(caller, ownerScope, job)) {
-        return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Not allowed to edit this schedule' };
+        // An agent with workflow:write pauses and resumes a workflow's timer; the rest of it is in the workflow.
+        const timers = agentRunsWorkflowTimers(caller, ownerScope, job);
+        const inWorkflow = timers && !isPauseOrResume(patch, job) ? await workflowTimerRefusal(storage, job) : null;
+        if (inWorkflow) return { ok: false, ...inWorkflow };
+        if (!timers || !isPauseOrResume(patch, job)) {
+            return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Not allowed to edit this schedule' };
+        }
     }
     // The word for what the schedule drives, as on create: it fires as its maker, so a sibling
     // without ai:use would otherwise point the maker's AI schedule at new input and spend for it
@@ -423,6 +432,8 @@ export async function updateScheduleRecord(
     const nextCron = typeof patch.cron === 'string' ? patch.cron : job.cron;
     const nextTz = (typeof patch.timezone === 'string' ? patch.timezone : job.timezone) || undefined;
     if (nextCron !== job.cron || nextTz !== (job.timezone || undefined)) {
+        const inWorkflow = await workflowTimerRefusal(storage, job);
+        if (inWorkflow) return { ok: false, ...inWorkflow };
         const why = cronProblem(nextCron, nextTz);
         if (why) return { ok: false, status: 400, code: 'INVALID_CRON', message: `cron is invalid: ${why}` };
         // A new cron is asked the shortest gap; another time zone alone does not change it.
@@ -503,8 +514,11 @@ export async function deleteScheduleRecord(
     const job = await storage.getScheduledJob(id);
     if (!job) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Schedule "${id}" not found` };
     if (!canManageSchedule(caller, ownerScope, job)) {
-        return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Not allowed to delete this schedule' };
+        const where = agentRunsWorkflowTimers(caller, ownerScope, job) ? await workflowTimerRefusal(storage, job) : null;
+        return { ok: false, ...(where ?? { status: 403, code: 'FORBIDDEN', message: 'Not allowed to delete this schedule' }) };
     }
+    const inWorkflow = await workflowTimerRefusal(storage, job);
+    if (inWorkflow) return { ok: false, ...inWorkflow };
     (deps.scheduler ?? nodeContext().scheduler)?.removeJob(id);
     await storage.deleteScheduledJob(id);
     // An instruction that waited for the owner, and the question about it, go with the schedule (forget.ts).

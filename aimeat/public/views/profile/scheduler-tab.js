@@ -13,6 +13,7 @@
  *   - SchedulerTab (default) — state, the two loads, the action handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'scheduler', component: SchedulerTab }.
  * @version-history
+ *   v2.7.0 -- 2026-12-24 -- The detail knows the timer of a workflow (workflow_timer), whose time is changed in the workflow.
  *   v2.6.0 -- 2026-11-27 -- A refused load, switch, run or cancel is said in the page's language by its code
  *     (js/refusal-words.js, scheduler.refusal.*), each with its own sentence when the code has none; a failed
  *     run says to read its run log instead of the scheduler's English reason. Cancel asks in the page's own
@@ -133,7 +134,7 @@ export default function SchedulerTab({ showToast }) {
     let alive = true;
     setDetail({ id: detailId, runs: [], loading: true });
     getScheduleDetail(detailId)
-      .then(d => { if (alive) setDetail({ id: detailId, runs: d?.runs || [], loading: false }); })
+      .then(d => { if (alive) setDetail({ id: detailId, runs: d?.runs || [], workflowTimer: d?.workflow_timer === true, loading: false }); })
       .catch(err => { swallowed('scheduler-tab: detail', err); if (alive) setDetail({ id: detailId, runs: [], loading: false }); });
     return () => { alive = false; };
   }, [detailId, reloadTick]);

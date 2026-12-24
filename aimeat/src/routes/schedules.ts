@@ -31,6 +31,7 @@
  *   import { schedulesRouter } from './routes/schedules.js';
  *   app.use(schedulesRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-24 — GET /v1/schedules/:id answers `workflow_timer` for the timer of a workflow, whose time is changed in the workflow.
  *   2026-12-23 — The occurrences are computed in services/schedule/occurrences.ts, up to the window and
  *     with other requests answered between two schedules (security review portion 40, F-86266a8ca0). A
  *     create answers `warnings` when the schedule is stored with something its maker should know (F-6626561621).
@@ -104,6 +105,7 @@ import { logger } from '../utils/logger.js';
 import { createScheduleRecord, updateScheduleRecord, deleteScheduleRecord, triggerScheduleRecord } from '../services/schedule/write.js';
 import type { ScheduleWriteCaller } from '../services/schedule/write.js';
 import { occurrencesOf } from '../services/schedule/occurrences.js';
+import { isWorkflowTimer } from '../services/schedule/workflow-timer.js';
 import { isManifestDeclaredJob } from '../services/extension/schedules.js';
 import { nodeTimeZone } from '../services/display-prefs.js';
 import { schedulePromptOf } from '../services/schedule/prompt.js';
@@ -355,7 +357,8 @@ export function schedulesRouter(config: AimeatConfig, storage: Storage, schedule
       return;
     }
     const runs = await storage.listExecutionLogs({ jobId: id, limit: 20 });
-    res.json(success(config.nodeId, { schedule: job, runs }));
+    // The page offers no new time and no removal for a workflow's timer (services/schedule/workflow-timer.ts).
+    res.json(success(config.nodeId, { schedule: job, runs, ...(await isWorkflowTimer(storage, job) ? { workflow_timer: true } : {}) }));
   });
 
   // ── PATCH /v1/schedules/:id — edit ──

@@ -6,6 +6,7 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-12-24 — aimeat_agent_start takes reach, and aimeat_agent_stop drill_minutes (security review, item 50.5c).
+ *   2026-12-24 — aimeat_schedule_update and aimeat_schedule_delete say that a workflow's timer takes its time from the workflow.
  *   2026-12-23 — aimeat_workflow_publish takes draft_version and draft_at, the draft the caller read (security review
  *     portion 40, F-7bcc39bd37).
  *   2026-12-23 — aimeat_schedule_create: output_key says when replacing a record needs memory:write-as-owner (security review portion 33).
@@ -208,7 +209,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_schedule_update',
-        description: 'Update one of your schedules: pause/resume (enabled=false/true), change the cron, timezone, display name, or prompt. A new prompt replaces an ai schedule\x27s instruction or the description of the task an agent_task schedule creates, and keeps the rest of its input; other kinds have no prompt and refuse NO_PROMPT. Read the current one first with aimeat_schedule_list detail: true. Re-arms the live cron immediately.',
+        description: 'Update one of your schedules: pause/resume (enabled=false/true), change the cron, timezone, display name, or prompt. A new prompt replaces an ai schedule\x27s instruction or the description of the task an agent_task schedule creates, and keeps the rest of its input; other kinds have no prompt and refuse NO_PROMPT. Read the current one first with aimeat_schedule_list detail: true. Re-arms the live cron immediately. The timer of a workflow is paused and resumed here; its time is changed with aimeat_workflow_save (409 WORKFLOW_TIMER).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Update Schedule', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -232,7 +233,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_schedule_delete',
-        description: 'Cancel and remove one of your schedules. Already-spawned task occurrences are left intact; only future fires stop.',
+        description: 'Cancel and remove one of your schedules. Already-spawned task occurrences are left intact; only future fires stop. The timer of a workflow is taken off in the workflow, with aimeat_workflow_save and another trigger (409 WORKFLOW_TIMER); pause it here with aimeat_schedule_update.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Schedule', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

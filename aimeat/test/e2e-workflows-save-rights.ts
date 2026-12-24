@@ -12,6 +12,7 @@
  *     answer is the same after that workflow is deleted.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows-save-rights
  * @version-history
+ *   v1.1.0 -- 2026-12-24 -- The time of a workflow's timer is changed in the workflow; the schedule pauses, resumes and runs it.
  *   v1.0.0 -- 2026-12-23 -- Initial (security review portion 40, F-2c7b8f8bad, F-bebf4c3985, coherence C2 and C6).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -121,6 +122,59 @@ await test('a timer paused on the Schedules page stays paused after a save that 
     const never = await call(A, `/v1/workflows/${wf}`, 'PUT', timed('0 0 30 2 *', 'Five'));
     assert(never.status === 400, `a time with no run was saved: ${never.status} ${short(never.body)}`);
     assert((await job()).cron === '0 8 1 1 *', 'and the timer is as it was');
+});
+
+await test('a workflow\'s timer gets its time and its removal from the workflow; an agent does it alone, and pause, resume and run work on the schedule', async () => {
+    const wf = `wsr-clock-${STAMP}`;
+    const timed = (cron: string) => def([question('ask')], { trigger: { kind: 'schedule', cron, timezone: 'Europe/Helsinki' } });
+    const saved = await callTool(readerMcp, 'aimeat_workflow_save', { id: wf, definition: timed('0 7 1 1 *') });
+    assert(!saved.isError, `the agent's save: ${saved.text.slice(0, 300)}`);
+    const listed = ((await call(A, '/v1/schedules')).body.data.managed as any[]).find(s => s.input?.workflowId === wf);
+    const read = async (): Promise<any> => (await call(A, `/v1/schedules/${listed.id}`)).body.data;
+    assert(listed && (await read()).workflow_timer === true, `the timer says whose it is: ${short(await read())}`);
+
+    for (const [who, body] of [[A, { cron: '0 9 1 1 *' }], [A, { timezone: 'UTC' }], [reader, { cron: '0 9 1 1 *' }]] as const) {
+        const r = await call(who, `/v1/schedules/${listed.id}`, 'PATCH', body);
+        assert(r.status === 409 && r.body.error?.code === 'WORKFLOW_TIMER' && r.body.error.message.includes(wf), `a new time on the schedule: ${r.status} ${short(r.body)}`);
+    }
+    const gone = await call(A, `/v1/schedules/${listed.id}`, 'DELETE');
+    assert(gone.status === 409 && gone.body.error?.code === 'WORKFLOW_TIMER', `the removal: ${gone.status} ${short(gone.body)}`);
+    const overMcp = await callTool(readerMcp, 'aimeat_schedule_delete', { schedule_id: listed.id });
+    assert(overMcp.isError && overMcp.text.includes('aimeat_workflow_save'), `the tool says where: ${overMcp.text.slice(0, 300)}`);
+    const as = await read();
+    assert(as.schedule.cron === '0 7 1 1 *' && as.schedule.timezone === 'Europe/Helsinki' && as.schedule.enabled === true, `nothing changed: ${short(as.schedule)}`);
+
+    // What the Schedules page and an agent do there as before, an edit form that sends the same time included.
+    for (const enabled of [false, true]) {
+        const r = await call(reader, `/v1/schedules/${listed.id}`, 'PATCH', { enabled, cron: '0 7 1 1 *', timezone: 'Europe/Helsinki' });
+        assert(r.status === 200 && r.body.data.schedule.enabled === enabled, `enabled ${enabled}: ${r.status} ${short(r.body)}`);
+    }
+    // Over MCP too: the list names the timer, and the agent pauses it and turns it on again by its id.
+    const mine = await callTool(readerMcp, 'aimeat_schedule_list', {});
+    assert(!mine.isError && mine.text.includes(listed.id), `the agent's list has the timer: ${mine.text.slice(0, 300)}`);
+    for (const enabled of [false, true]) {
+        const r = await callTool(readerMcp, 'aimeat_schedule_update', { schedule_id: listed.id, enabled });
+        assert(!r.isError && (await read()).schedule.enabled === enabled, `the agent's enabled ${enabled}: ${r.text.slice(0, 300)}`);
+    }
+    const noWriter = await makeAgent(BASE, A, ['memory:read', 'memory:write', 'workflow:read']);
+    const noWord = await call(noWriter, `/v1/schedules/${listed.id}`, 'PATCH', { enabled: false });
+    assert(noWord.status === 403 && (await read()).schedule.enabled === true, `an agent without workflow:write: ${noWord.status} ${short(noWord.body)}`);
+    // What else is on the timer stays out of the agent's reach, and so does running it with its maker's rights.
+    const renamed = await call(reader, `/v1/schedules/${listed.id}`, 'PATCH', { enabled: false, input: { workflowId: 'other' } });
+    assert(renamed.status === 409 && (await read()).schedule.enabled === true, `another input: ${renamed.status} ${short(renamed.body)}`);
+    const runner = await makeAgent(BASE, A, ['workflow:read', 'workflow:write', 'task:write']);
+    const asMaker = await call(runner, `/v1/schedules/${listed.id}/trigger`, 'POST');
+    assert(asMaker.status === 403, `the agent runs the workflow, not its timer: ${asMaker.status} ${short(asMaker.body)}`);
+    const ran = await call(A, `/v1/schedules/${listed.id}/trigger`, 'POST');
+    assert(ran.status === 200, `run now: ${ran.status} ${short(ran.body)}`);
+
+    // The agent changes the time, and takes the timer off, by saving the workflow. Nobody is asked.
+    const moved = await callTool(readerMcp, 'aimeat_workflow_save', { id: wf, definition: timed('0 9 1 1 *') });
+    assert(!moved.isError && (await read()).schedule.cron === '0 9 1 1 *', `the agent's new time: ${moved.text.slice(0, 300)}`);
+    const off = await callTool(readerMcp, 'aimeat_workflow_save', { id: wf, definition: def([question('ask')]) });
+    assert(!off.isError, `the agent's save with no clock: ${off.text.slice(0, 300)}`);
+    const left = await call(A, `/v1/schedules/${listed.id}`);
+    assert(left.status === 404, `the timer is gone with it: ${left.status} ${short(left.body)}`);
 });
 
 await test('what an agent saves, runs and deletes over MCP is in its owner\'s activity list, as over REST', async () => {

@@ -14,6 +14,8 @@
  *   - GET execution-log: scheduled-job execution history
  *
  * @version-history
+ *   v1.4.0 — 2026-12-24 — PATCH of the cron and DELETE answer 409 WORKFLOW_TIMER for the timer of a workflow, as the
+ *     schedule routes do: the workflow's next save undid both. Pause, resume and trigger are as before.
  *   v1.3.0 — 2026-12-23 — PATCH refuses a cron the scheduler cannot read and an `enabled` that is no boolean, and
  *     a pause clears the next run (security review portion 40, C5). DELETE takes the job's held instruction along (C7).
  *   v1.3.0 — 2026-12-23 — PATCH refuses a cron the scheduler cannot read and an `enabled` that is not
@@ -33,6 +35,7 @@ import type { Scheduler } from '../../services/scheduler.js';
 
 import { cronProblem } from '../../services/schedule/cron-check.js';
 import { forgetSchedule } from '../../services/schedule/forget.js';
+import { workflowTimerRefusal } from '../../services/schedule/workflow-timer.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -152,6 +155,8 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
           res.status(400).json(error(config.nodeId, 'INVALID_CRON', `cron is invalid: ${why}. The job keeps its time, ${job.cron}.`));
           return;
         }
+        const inWorkflow = await workflowTimerRefusal(storage, job);
+        if (inWorkflow) { res.status(inWorkflow.status).json(error(config.nodeId, inWorkflow.code, inWorkflow.message)); return; }
         updates.cron = cronExpr as string;
       }
 
@@ -177,6 +182,8 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
         return;
       }
 
+      const inWorkflow = await workflowTimerRefusal(storage, job);
+      if (inWorkflow) { res.status(inWorkflow.status).json(error(config.nodeId, inWorkflow.code, inWorkflow.message)); return; }
       scheduler.removeJob(id);
       await storage.deleteScheduledJob(id);
       await forgetSchedule({ storage, config }, job);

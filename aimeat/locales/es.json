@@ -35542,6 +35542,8 @@
   "profile.scheduler.cover.limitMax": "se detiene tras {n} ejecuciones",
   "profile.scheduler.cover.limitDaily": "gasto de IA de {n} USD al día como máximo",
   "profile.scheduler.cover.readOnlyNote": "un trabajo propio de la extensión; se edita desde la extensión",
+  "profile.scheduler.cover.openWorkflow": "Abrir el flujo de trabajo",
+  "profile.scheduler.cover.timeInWorkflow": "La hora está en el flujo de trabajo. Cambia la hora o quita el temporizador en el flujo de trabajo. Aquí puedes pausarlo, reanudarlo y ejecutarlo ahora.",
   "profile.scheduler.cover.secRuns": "Últimas ejecuciones",
   "profile.scheduler.cover.noRuns": "Aún no hay ejecuciones registradas.",
   "profile.scheduler.cover.wroteTo": "escribió",

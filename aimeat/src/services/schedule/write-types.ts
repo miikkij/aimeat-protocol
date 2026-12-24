@@ -9,6 +9,7 @@
  * @structure ScheduleWriteCaller · ScheduleWriteErrorCode · ScheduleWriteRefusal
  * @usage import type { ScheduleWriteCaller } from '../schedule/write.js';
  * @version-history
+ *   2026-12-24 — WORKFLOW_TIMER: the time of a workflow's timer is changed in the workflow (workflow-timer.ts).
  *   v1.0.0 — 2026-12-23 — Moved out of write.ts, the types unchanged (security review portion 40, C1).
  */
 
@@ -41,6 +42,8 @@ export type ScheduleWriteErrorCode =
     // The operator's limits on one owner's schedules (services/schedule/load-limits.ts).
     | 'SCHEDULE_TOO_FREQUENT' | 'SCHEDULE_LIMIT'
     | 'NOT_FOUND' | 'FORBIDDEN'
+    // The timer of a workflow takes its time from the workflow (services/schedule/workflow-timer.ts).
+    | 'WORKFLOW_TIMER'
     | 'INVALID_INPUT' | 'CONNECTION_UNAVAILABLE' | 'NO_SUCH_FILE' | 'FILE_ACCESS_DENIED'
     | 'AGENT_NOT_FOUND' | 'AGENT_REQUIRED'
     | 'INVALID_EXTENSION_JOB' | 'EXTENSION_NOT_FOUND'

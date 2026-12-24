@@ -89093,6 +89093,9 @@ paths:
                         properties:
                           schedule: { $ref: '#/components/schemas/Schedule' }
                           runs: { type: array, items: { type: object } }
+                          workflow_timer:
+                            type: boolean
+                            description: Present and true for the timer of a workflow. Its time is in the workflow and is changed by saving the workflow; the schedule is paused, resumed and run here.
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
@@ -89106,7 +89109,9 @@ paths:
         schedule, `task:write` for agent_task, `work:request` for eco-capability,
         `connections:use` for connections-publish, the four refinery scopes), for any edit
         but a pause or a change of display_name, description or purpose; without it the
-        answer is 403 SCOPE_DENIED.
+        answer is 403 SCOPE_DENIED. The timer of a workflow takes its time from the workflow: a
+        new cron or timezone for it is refused 409 WORKFLOW_TIMER, and the workflow's save
+        (PUT /v1/workflows/{id}) changes it.
       tags: [Schedules]
       security:
         - BearerAuth: []
@@ -89207,7 +89212,9 @@ paths:
       description: >
         The schedule stops and is removed. When a new instruction for it waited for the owner
         (`approval_request` on the edit), that request is settled as `outdated` and the earlier
-        instruction the node kept is removed. Tasks the schedule already queued stay.
+        instruction the node kept is removed. Tasks the schedule already queued stay. The timer
+        of a workflow is taken off in the workflow (another trigger, or a deleted workflow), and
+        here answers 409 WORKFLOW_TIMER.
       tags: [Schedules]
       security:
         - BearerAuth: []
@@ -103089,7 +103096,8 @@ paths:
       summary: Delete a scheduled job
       description: |
         Operator-only. Removes a job from the scheduler and deletes it from storage.
-        Requires the `operator` role. Emits a `scheduler` change event.
+        Requires the `operator` role. Emits a `scheduler` change event. The timer of a workflow
+        answers 409 WORKFLOW_TIMER: it is taken off in the workflow, and paused here.
       security:
         - BearerAuth: []
       parameters:
