@@ -8,6 +8,8 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
+ *     the request path (content/risk-intake.ts contentRiskAfterWrite).
  *   2026-12-23 — A copied crew model choice (crews.llm.*) passes the crew route's check
  *     (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — The copy carries what its source says about AI (services/ai/provenance-copy.ts; security
@@ -87,7 +89,8 @@ import { decisionToolRefusal } from '../../services/app-tools/decision-binding.j
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
 import { crewModelWriteRefusal } from '../../services/crews/llm-guard.js';
 import { classifyAfterWrite } from '../../services/classify-on-write.js';
-import { isForeignPrincipal } from '../../utils/gaii.js';
+import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
+import { isForeignPrincipal, ownerGhiiOf } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/organism/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../../services/publish-gate.js';
@@ -327,6 +330,10 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     recordMemoryTouch({ ownerGaii: callerGaii, key, writerPrincipal: callerGaii, kind: 'write' });
     // Write-time classification of the copy (TARGET-082 V3): scheduled, never awaited.
     classifyAfterWrite({ storage, config }, callerGaii, key, value);
+    // Another account's words are content from outside: their risk marks are written beside the copy.
+    if (ownerGhiiOf(stored.ownerGaii) !== ownerGhiiOf(callerGaii)) {
+      contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: callerGaii, key }, { point: 'intake' });
+    }
 
     emitResourceUpdated(callerGaii, `aimeat://memory/${encodeURIComponent(key)}`);
     emitResourceListChanged(callerGaii);

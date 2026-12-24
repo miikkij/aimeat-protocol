@@ -38,6 +38,7 @@
  *     (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   2026-12-13 — Hold on the batch read: POST /comments/batch gives C's agent the held comment with its marks
  *     and no body, as the single GET does; B in person reads it, countsOnly counts it (F-ddd745295a).
+ *   2026-12-24 — A copy of another account's record is marked at intake.
  *   v1.1.0 — 2026-11-21 — Origin, accept, unaccept, an agent's acceptance and a workspace's kinds; the list
  *     route and tool renamed (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial.
@@ -153,6 +154,29 @@ await test('Intake off: with the person\'s on_intake off, a receiver\'s second t
         const back = await settings({ risk: { on_intake: null } });
         assert(back.status === 200 && back.body.data.settings.risk_in_force.on_intake === 'mark', `restore: ${show(back)}`);
     }
+});
+
+await test('Intake by a copy: A\'s copy of B\'s public record is marked at intake and A\'s agent is warned; the copy is byte for byte, and a copy of A\'s own agent\'s record gets no marks', async () => {
+    const key = `shared.guide.${stamp}`;
+    const pub = await call('/v1/memory', { token: B.token, body: { key, value: MAIL, visibility: 'public' } });
+    assert(pub.status === 200 || pub.status === 201, `B's record: ${show(pub)}`);
+    const copy = await call('/v1/memory/copy', { token: A.token, body: { source_gaii: B.ghii, key } });
+    assert(copy.status === 200, `copy: ${show(copy)}`);
+    const facts = await until(async () => { const f = await factsOf(key); return f?.risk ? f : null; });
+    assert(facts?.risk.point === 'intake' && (facts.risk.marks as Body[]).some(m => m.kind === 'ai-instruction'), `the copy has no intake marks: ${JSON.stringify(facts)}`);
+    const mine = await call(`/v1/memory/${encodeURIComponent(key)}`, { token: A.token });
+    assert(mine.status === 200 && canonical(mine.body.data.value) === canonical(MAIL), `the copy was changed: ${show(mine)}`);
+    const r = await callTool(await openSession(BASE, agentA.token), 'aimeat_memory_read', { key, owner_scope: true });
+    assert(!r.isError && r.data.content_risk?.marked === true && r.data.content_risk.point === 'intake', `A's agent: ${r.text.slice(0, 300)}`);
+
+    const own = `shared.own.${stamp}`;
+    const writer = await makeAgent(BASE, A, ['memory:read', 'memory:write', 'publish:public'], 'crwriter');
+    const w = await call('/v1/memory', { token: writer.token, body: { key: own, value: MAIL, visibility: 'public' } });
+    assert(w.status === 200 || w.status === 201, `A's agent's record: ${show(w)}`);
+    const c2 = await call('/v1/memory/copy', { token: A.token, body: { source_gaii: writer.gaii, key: own } });
+    assert(c2.status === 200, `copy of an own agent's record: ${show(c2)}`);
+    await sleep(1500);
+    assert(!(await factsOf(own))?.risk, 'a copy inside one account was marked as received');
 });
 
 let intakeRowId = '', rowReceiverKey = '';
