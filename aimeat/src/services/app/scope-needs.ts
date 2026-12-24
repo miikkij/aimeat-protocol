@@ -132,7 +132,8 @@ const RULES: Rule[] = [
   { word: 'agent:read', re: new RegExp(`${LIT}/v1/agents(?:\\?[^'"\\x60\\s]{0,512})?['"\\x60]`, 'g') },
   { word: 'agent:read', re: new RegExp(`${LIT}/v1/agents/v2/(?:basic-agents|migrate)`, 'g') },
   // Work for another agent and schedules made by the refinery library.
-  { word: 'task:write', re: /\bAIMEAT\.agents\.(?:createTask|run)\s*\(/g },
+  { word: 'task:write', re: /\bAIMEAT\.agents\.(?:createTask|run|answerPrompt)\s*\(/g },
+  { word: 'task:read', re: /\bAIMEAT\.agents\.pendingPrompts\s*\(/g },
   { word: 'task:read', re: new RegExp(`${LIT}/v1/(?:agents/v2/tasks|agui/)`, 'g') },
   // Organism reads (routes/organisms/*.ts) and the SDK's organism and intake methods.
   { word: 'organism:read', re: /\bAIMEAT\.organism\.(?:workspaces|findOrCreateWorkspace|access|members)\s*\(/g },

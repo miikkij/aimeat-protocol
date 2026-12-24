@@ -11,6 +11,7 @@
  * @structure GUIDE_SECTIONS: pack id → [{ at, title, what }]
  * @usage import { GUIDE_SECTIONS } from './guide-sections.js';
  * @version-history
+ *   2026-12-24 — aimeat-agents: its guide passed 7 000 characters with an app's answer to an agent's question, so it has four parts.
  *   2026-12-22 — aimeat-datapackage: its guide passed 7 000 characters with links(), so it has four parts.
  *   2026-12-23 — aimeat-exchange: the contracts part starts at accept(offering, …), as its guide now reads.
  *   2026-12-21 — aimeat-ai: the picture part starts at the prompt limit per model, and its title says so.
@@ -40,6 +41,12 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'THE OWNER (signed in, the workspace creator', title: 'Defining a form', what: 'The owner creates, updates, lists and deletes forms, with defaults, schema rules and a daily limit.' },
     { at: 'A CONVERSATION (a visitor writes, the owner', title: 'Conversation forms', what: 'A form where a visitor writes and reads answers: its setup, the visitor calls and their refusals.' },
     { at: 'THE OWNER\'S SIDE writes ONE ordinary record', title: 'Answering a conversation', what: 'How the owner\'s app or agent writes replies, takes a conversation over or closes it.' },
+  ],
+  'aimeat-agents': [
+    { at: 'pendingPrompts(name, { taskId? }) →', title: 'Questions the agent asks', what: 'Show what an agent asks about a task and send the person\'s answer, with each refusal.' },
+    { at: 'run(name, task, { onProgress?(task, events)', title: 'Run, cancel and refresh', what: 'Commission and wait in one call, cancel a task or a whole run, and drop the caches.' },
+    { at: 'TAG WHAT YOU COMMISSION: createTask(agent', title: 'Finding results again', what: 'Tag the tasks an app gives, show a schedule, and read a deliverable that names no key.' },
+    { at: 'AIMEAT.spend (attached by this bundle, shared', title: 'Confirming a cost', what: 'Ask the person before a paid call, and keep one press from sending it twice.' },
   ],
   'aimeat-datapackage': [
     { at: 'THE SHAPE OF A PUBLISH:', title: 'Publishing step by step', what: 'A whole publish in code, and the four answers that surprise: required changes, the quality gate, unchanged, inference.' },

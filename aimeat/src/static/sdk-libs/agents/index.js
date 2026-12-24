@@ -11,6 +11,11 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-agents.js"></script>
  *   const { task, deliverable } = await AIMEAT.agents.run('my-agent', { description: '…' });
  * @version-history
+ *   v1.5.0 — 2026-12-24 — pendingPrompts() and answerPrompt() work in an app: they call routes of their
+ *     own (/v1/agents/:name/prompts), which take task:read and task:write for the questions that
+ *     belong to a task. They called the agent's whole message log, which refuses every app. An answer
+ *     joins the question's thread. Each question also says task_id, thread_id and asked_at, and
+ *     pendingPrompts(name, { taskId }) lists one task's.
  *   v1.4.0 — 2026-12-14 — events(name, id) reads the whole log (it answered the node's first page of
  *     20); events(name, id, { page, perPage }) reads one page. getTask() keeps the node's outcome as
  *     task.outcome. list({ activeOnly }) filters a cached answer too. watch() opens the event stream
@@ -273,46 +278,23 @@ var agents = {
     return found ? found.value : null;
   },
 
-  /** Agent questions awaiting an answer: outbound option-prompts with no reply
-   *  yet. Each is { message_id, prompt_id, question, options, allow_other }. */
-  async pendingPrompts(name) {
-    var data = unwrap(await authFetch('/v1/agents/' + enc(name) + '/messages?per_page=100'), 'list messages');
-    var msgs = data.messages || [];
-    var answered = {};
-    msgs.forEach(function (m) {
-      var pa = m.metadata && (m.metadata.promptAnswer || m.metadata.prompt_answer);
-      var pid = pa && (pa.promptId || pa.prompt_id);
-      if (pid) answered[pid] = true;
-    });
-    var out = [];
-    msgs.forEach(function (m) {
-      if (m.direction !== 'outbound') return;
-      var p = m.metadata && m.metadata.prompt;
-      if (!p) return;
-      var pid = p.promptId || p.prompt_id;
-      if (!pid || answered[pid]) return;
-      out.push({
-        message_id: m.id,
-        prompt_id: pid,
-        question: p.question,
-        options: p.options || [],
-        allow_other: (p.allowOther != null ? p.allowOther : p.allow_other) !== false,
-      });
-    });
-    return out;
+  /** The agent's questions with no answer yet, oldest first. Each is { message_id, prompt_id,
+   *  question, options, allow_other, task_id, thread_id, asked_at }. opts.taskId lists one task's.
+   *  An app sees the questions that belong to a task (needs task:read). */
+  async pendingPrompts(name, opts) {
+    var q = opts && opts.taskId ? ('?task_id=' + enc(opts.taskId)) : '';
+    return unwrap(await authFetch('/v1/agents/' + enc(name) + '/prompts' + q), 'list questions').prompts || [];
   },
 
-  /** Answer an agent's option-prompt (owner -> agent). choice is the chosen
-   *  option text, or free text when is_other is true. */
+  /** Answer one question (owner -> agent), given as pendingPrompts() lists it or by its prompt_id.
+   *  choice is the text of the chosen option, or free text when the question allows it. An app
+   *  needs task:write. A question that already has an answer throws PROMPT_ANSWERED. */
   async answerPrompt(name, ans) {
-    if (!ans || !ans.prompt_id || !ans.choice) throw new Error('answerPrompt requires { prompt_id, choice }');
-    return unwrap(await authFetch('/v1/agents/' + enc(name) + '/messages', {
+    var which = ans && (ans.message_id || ans.prompt_id);
+    if (!which || !ans.choice) throw new Error('answerPrompt requires { prompt_id, choice }');
+    return unwrap(await authFetch('/v1/agents/' + enc(name) + '/prompts/' + enc(which) + '/answer', {
       method: 'POST',
-      body: JSON.stringify({
-        content: ans.choice,
-        direction: 'inbound',
-        metadata: { prompt_answer: { prompt_id: ans.prompt_id, choice: ans.choice, is_other: !!ans.is_other } },
-      }),
+      body: JSON.stringify({ choice: ans.choice }),
     }), 'answer prompt');
   },
 

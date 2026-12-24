@@ -10238,7 +10238,7 @@
       },
       "task": {
         "read": "Näkee agenttiesi tehtävät, ajot ja tulokset.",
-        "write": "Luo ja käynnistää tehtäviä omille agenteillesi. Se voi käynnistää myös tehtävän, joka muuten odottaisi sinua, ja saat siitä joka kerta ilmoituksen."
+        "write": "Luo ja käynnistää tehtäviä omille agenteillesi. Se voi käynnistää myös tehtävän, joka muuten odottaisi sinua, ja saat siitä joka kerta ilmoituksen. Se voi myös vastata kysymyksiin, joita agenttisi esittävät tehtävästä, ja vastauksessa näkyy sovelluksen nimi."
       },
       "catalogue": {
         "read": "Lukee julkista luetteloa ja hakemistoa."
@@ -30598,6 +30598,7 @@
           "hint": "Kirjoita /, niin näet saatavilla olevat komennot",
           "sendError": "Viestin lähetys epäonnistui",
           "command": "komento",
+          "viaApp": "vastattu sovelluksessa {app}",
           "notRead": {
             "text": "Tämä agentti ei lue viestejä. Se käynnistyy vain, kun se saa {what}. Viestisi säilyy ja odottaa lukemattomana.",
             "give": "Anna tehtävänä",

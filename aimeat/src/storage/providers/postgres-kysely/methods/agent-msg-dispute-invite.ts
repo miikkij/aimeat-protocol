@@ -15,6 +15,7 @@
  *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
  *     (security review portion 37).
  *   2026-12-21 — listInvitationsByHash: every invitation of one hash, oldest first, at most the limit.
+ *   2026-12-24 — listMessages takes withPrompt (services/agent/option-prompts.ts).
  *   2026-12-16 — listMessages and listThreads take withoutPendingInbound: a stopped agent's own read
  *     leaves the messages that wait for it out (security review portion 19, coherence C5).
  *   v1.2.0 — 2026-10-25 — transitionDisputeStatus: one conditional UPDATE on the status, so a dispute
@@ -93,7 +94,7 @@ export const agentMessageMethods = {
     const r = await this.db.selectFrom('AgentMessage').selectAll().where('id', '=', id).executeTakeFirst();
     return r ? toMessage(r) : null;
   },
-  async listMessages(this: PostgresKyselyStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; page?: number; perPage?: number }): Promise<{ messages: AgentMessageRecord[]; total: number }> {
+  async listMessages(this: PostgresKyselyStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; withPrompt?: boolean; page?: number; perPage?: number }): Promise<{ messages: AgentMessageRecord[]; total: number }> {
     const page = opts?.page ?? 1;
     const perPage = opts?.perPage ?? 20;
     let q = this.db.selectFrom('AgentMessage').where('agentGaii', '=', agentGaii);
@@ -101,6 +102,7 @@ export const agentMessageMethods = {
     if (opts?.threadId) q = q.where('threadId', '=', opts.threadId);
     // The messages that still wait for the agent (inbound and pending), left out for its own read while stopped.
     if (opts?.withoutPendingInbound) q = q.where(eb => eb.or([eb('direction', '!=', 'inbound'), eb('status', '!=', 'pending')]));
+    if (opts?.withPrompt) q = q.where(sql<boolean>`("metadata"->'prompt' IS NOT NULL OR "metadata"->'promptAnswer' IS NOT NULL)`);
     const rows = await q.selectAll().orderBy('createdAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     const countRow = await q.select(eb => eb.fn.countAll<number>().as('n')).executeTakeFirst();
     return { messages: rows.map(toMessage), total: Number(countRow?.n ?? 0) };

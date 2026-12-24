@@ -5,6 +5,7 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-24 — aimeat_message_send's linked_task_id says what it does for a question about a task.
  *   2026-12-22 — aimeat_contact_invite_cancel, and aimeat_contact_invite names it (security review
  *     portion 37, C10; Jouni, 2026-12-22).
  *   2026-12-22 — aimeat_dm_delete_as_owner and aimeat_dm_thread: what a delete takes with it, and
@@ -538,7 +539,7 @@ export const agentMessagingTools = [
             ...aiProvenanceCatalogInput,
             content: { type: 'string', required: true, description: 'Message content (markdown supported).', zod: z.string().min(1).max(200_000) },
             thread_id: { type: 'string', description: 'Thread ID to reply in (omit to start a new conversation).', zod: z.string().uuid() },
-            linked_task_id: { type: 'string', description: 'Optional linked task identifier.', zod: z.string().uuid() },
+            linked_task_id: { type: 'string', description: 'Optional linked task identifier. Give it with a prompt that is about a task: the app that gave you the task can then show the question to the owner and send the answer.', zod: z.string().uuid() },
             metadata: { type: 'object', description: 'Optional metadata object. May include prompt:{prompt_id, question, options[], allow_other} to ask the owner a single-select question.', zod: z.object({
                 tokens_used: z.number().optional().describe('Tokens consumed for this response'),
                 processing_ms: z.number().optional().describe('Processing time in ms'),

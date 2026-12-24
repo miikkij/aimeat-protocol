@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent message CRUD, inbox, and thread listing
  * @version-history
+ *   2026-12-24 -- listMessages takes withPrompt: the messages that ask or answer an option question.
  *   2026-12-16 -- listMessages and listThreads take withoutPendingInbound (security review portion 19,
  *     coherence C5: a stopped agent's own read holds back the messages that wait for it).
  *   v1.1.0 -- 2026-08-01 -- TARGET-058 Phase 9 step 0: `aiProvenanceId` written and read back, so an
@@ -71,7 +72,7 @@ export function getMessage(db: Database.Database, id: string): AgentMessageRecor
 export function listMessages(
   db: Database.Database,
   agentGaii: string,
-  opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; page?: number; perPage?: number },
+  opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; withPrompt?: boolean; page?: number; perPage?: number },
 ): { messages: AgentMessageRecord[]; total: number } {
   const page = opts?.page ?? 1;
   const perPage = opts?.perPage ?? 20;
@@ -89,6 +90,7 @@ export function listMessages(
     params.push(opts.threadId);
   }
   if (opts?.withoutPendingInbound) whereSql += ` AND ${NOT_PENDING_INBOUND}`;
+  if (opts?.withPrompt) whereSql += " AND (json_extract(metadata, '$.prompt') IS NOT NULL OR json_extract(metadata, '$.promptAnswer') IS NOT NULL)";
 
   const total = (db.prepare(`SELECT COUNT(*) as cnt FROM agent_messages ${whereSql}`).get(...params) as { cnt: number }).cnt;
 

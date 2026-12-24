@@ -19,6 +19,7 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 import { expectHiddenFromOther } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 100000;
@@ -281,7 +282,7 @@ await test('an app that loads a cortex by its full address counts for that corte
     assert(new Set(before).size === 1 && during.every((n, i) => n === before[i] + 1), `one more user in each answer: ${JSON.stringify({ before, during })}`);
     const del = await json(`/v1/apps/${FULL_APP}`, auth(tokenA, { method: 'DELETE' }));
     assert(del.status === 200, `delete ${del.status}`);
-    assert(JSON.stringify(await usersNow()) === JSON.stringify(before), 'the count goes with the app');
+    assert(sameJson(await usersNow(), before), 'the count goes with the app');
 });
 
 await test('deleting the app and the cortex removes their edges', async () => {

@@ -220,7 +220,7 @@
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
         "aimeat/src/server-bootstrap/bus-relay-start.ts"
       ],
-      "digest": "sha256:c3a7dd2b898bea2af56f7898"
+      "digest": "sha256:ac179ab555f8f5de670943a7"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-24",
@@ -596,7 +596,7 @@
       "aimeat/src/services/agent/stop-report.ts": "061ef60abcdb2e18"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "8e1fd4332fe42716",
+      "docs/operations/backup-and-restore.md": "74746663af9fae14",
       "aimeat/src/auth/node-keys.ts": "c847e43c096c9d28",
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "7343bad9bc41c61b",

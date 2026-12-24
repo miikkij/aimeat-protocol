@@ -35,6 +35,8 @@
  *     { agentGaii, senderGaii, body: req.body, pipeline: 'rest.agent_message_send' });
  *   if (!result.ok) { res.status(result.status).json(error(config.nodeId, result.code, result.message)); return; }
  * @version-history
+ *   v1.6.0 — 2026-12-24 — messageId and answeredViaApp, for the answer to an option question
+ *     (./option-prompts.ts). A question on a task and its answer also tell the task's live readers.
  *   v1.5.0 — 2026-12-21 — A message to a connector's anchor is refused 409 AGENT_IS_ANCHOR before
  *     anything is written (services/agent/anchor.ts).
  *   v1.4.0 — 2026-12-20 — An inbound message is pushed to the agent's connector as an
@@ -94,6 +96,10 @@ export interface AgentMessageSendInput {
   declaredProvenanceId?: string;
   /** What the caller stated about how the content was made. */
   declaredProvenance?: DeclaredProvenance;
+  /** The record's id, when the caller derives it so that a second write of the same thing is refused by the store. */
+  messageId?: string;
+  /** The name of the app that sent this option answer in the owner's name. Read from its grant, never from the body. */
+  answeredViaApp?: string;
   /** The session's own scopes, when the caller has them: a declaration needs provenance:write there too. */
   scopes?: readonly string[];
 }
@@ -147,7 +153,7 @@ export async function sendAgentMessage(
   const threadId = body.thread_id ?? body.linked_task_id ?? randomUUID();
 
   const record: AgentMessageRecord = {
-    id: randomUUID(),
+    id: input.messageId ?? randomUUID(),
     agentGaii: input.agentGaii,
     threadId,
     direction: body.direction,
@@ -171,6 +177,7 @@ export async function sendAgentMessage(
         promptId: body.metadata.prompt_answer.prompt_id,
         choice: body.metadata.prompt_answer.choice,
         isOther: body.metadata.prompt_answer.is_other,
+        ...(input.answeredViaApp ? { viaApp: input.answeredViaApp } : {}),
       } : undefined,
     } : undefined,
     createdAt: now,
@@ -228,6 +235,9 @@ export async function sendAgentMessage(
   // Owner-scoped: the SSE transport compares the owner segment, so this reaches the writer's own UI
   // and no one else's. An unscoped emit here used to wake every connected owner on the node.
   emitChange('agent-messages', created.agentGaii);
+  // A question on a task, and its answer, change what a reader of the task shows: an app that follows
+  // the task holds task:read and hears this domain, not the conversation's.
+  if (created.linkedTaskId && (created.metadata?.prompt || created.metadata?.promptAnswer)) emitChange('agent-tasks', created.agentGaii);
 
   // The sender of an inbound message is told when this node knows the agent reads no messages; the
   // message is stored either way, because the agent's definition can change (./message-listening.ts).

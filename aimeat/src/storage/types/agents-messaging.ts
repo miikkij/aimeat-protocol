@@ -581,6 +581,8 @@ export interface AgentMessageRecord {
       promptId: string;
       choice: string;
       isOther: boolean;
+      /** The app that sent the answer in the owner's name; absent when the owner answered in person. */
+      viaApp?: string;
     };
   };
   /**

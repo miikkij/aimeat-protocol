@@ -10,6 +10,7 @@
  *   isAppGrantable(word) · appScopeDescription(word)
  * @usage import { isAppGrantable } from './grant-vocabulary.js';
  * @version-history
+ *   2026-12-24 — task:write says that the app can also answer what an agent asks about a task.
  *   2026-12-22 — datapackage:read:<name>, one data package and nothing else. It names what it opens, so
  *     it is a pattern beside the list, and isAppGrantable is the one question about a word.
  *   2026-12-05 — packages:publish: publishing the owner's packages, split out of packages:write.
@@ -107,7 +108,7 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   'task:read': "See your agents' tasks, runs, and results",
   // It also starts a task that otherwise waits for the owner in person, and the owner is told each
   // time (services/task/app-start-notice.ts); the sentence says so (feature audit 2026-11-19, 2.1).
-  'task:write': 'Create and start tasks for your own agents on your behalf. It can also start a task that would otherwise wait for you, and you get a notification each time it does',
+  'task:write': 'Create and start tasks for your own agents on your behalf. It can also start a task that would otherwise wait for you, and you get a notification each time it does. It can also answer the questions your agents ask about a task, and the answer shows the app\'s name',
   'workflow:read': 'See your automations (workflows) and their runs',
   'workflow:write': 'Create, save, and run your automations (workflows)',
   // Giving an agent work: an automation step that dispatches to one of the owner's agents costs it

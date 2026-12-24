@@ -16,8 +16,13 @@
  *   The app's start without the setting stays as e2e-app-grants-tasks.ts holds it. Section 3 holds the
  *   same setting on MCP (aimeat_agent_task_start_set sets it and aimeat_agents_list reads it), the
  *   agent's refusal for its own over MCP, and the app's refusal to turn it off.
+ *   Section 4 holds the agent's option questions (GET /v1/agents/:name/prompts and the answer route):
+ *   an app with task:read sees the ones that belong to a task and no other, one with task:write answers
+ *   them once, in the question's conversation and under the app's name, and an app without the word, an
+ *   agent, another owner and an app of an owner who keeps the agent's work for themselves are refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-task-start
  * @version-history
+ *   v1.2.0 — 2026-12-24 — Section 4: the questions an agent asks about a task, read and answered in an app.
  *   2026-12-15 — Rule 2b: the owner's start and the task-start setting changes read back.
  *   v1.1.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.1.0 — 2026-11-19 — Section 3: the setting over MCP, the agent's own over MCP, the app's off.
@@ -27,7 +32,8 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -116,13 +122,13 @@ console.log('\n=== An app starts a task that waits for the owner ===\n');
 
 const owner = await newOwner('appstart');
 const other = await newOwner('appstranger');
-let buyer!: Agent, chat!: Agent, appToken = '';
+let buyer!: Agent, chat!: Agent, helper!: Agent, appToken = '';
 
 console.log('Setup');
 await test('An agent that can spend money, the owner\'s chat AI, and an app granted task:read and task:write', async () => {
   buyer = await newAgent(owner, 'buyer', ['task:read', 'task:write', 'commerce:buy']);
   chat = await newAgent(owner, 'chatai', ['task:read', 'task:write', 'agent:write']);
-  await newAgent(owner, 'helper', ['task:read', 'task:write']);
+  helper = await newAgent(owner, 'helper', ['task:read', 'task:write']);
   appToken = await grantApp(owner, ['task:read', 'task:write']);
   assert(!!buyer.token && !!chat.token && !!appToken, 'every token issued');
 });
@@ -261,6 +267,110 @@ await test('3c. The app cannot turn it off: refused, and the setting stays on', 
   assert((body?.data?.agents ?? []).find((a: any) => a.name === 'buyer')?.task_start_app_waits === true, 'still on');
   const s = await startTask(appToken, 'buyer', (await createTask(appToken, 'buyer', 'Buy the ink')).body.data.task.id);
   assert(s.status === 403 && s.body.error?.code === 'OWNER_MUST_START', `the app still waits: ${s.status} ${s.body.error?.code}`);
+});
+
+console.log('\n4. What an agent asks about a task');
+
+async function ask(agent: Agent, promptId: string, over: { taskId?: string; allowOther?: boolean } = {}): Promise<any> {
+  const { status, body } = await json(`/v1/agents/${agent.name}/messages`, {
+    method: 'POST', headers: auth(agent.token),
+    body: JSON.stringify({
+      direction: 'outbound', content: 'Which colour?', ...(over.taskId ? { linked_task_id: over.taskId } : {}),
+      metadata: { prompt: { prompt_id: promptId, question: 'Which colour?', options: ['red', 'blue'], allow_other: over.allowOther ?? true } },
+    }),
+  });
+  assert(status === 201, `ask ${status}: ${JSON.stringify(body)}`);
+  return body.data.message;
+}
+const prompts = (token: string, agent: string, taskId?: string) =>
+  json(`/v1/agents/${agent}/prompts${taskId ? `?task_id=${taskId}` : ''}`, { headers: auth(token) });
+const answer = (token: string, agent: string, id: string, choice: unknown) =>
+  json(`/v1/agents/${agent}/prompts/${id}/answer`, { method: 'POST', headers: auth(token), body: JSON.stringify({ choice }) });
+const idsOf = (r: any): string[] => (r.body?.data?.prompts ?? []).map((p: any) => p.message_id);
+
+let taskQ: any, plainQ: any, helpTask = '';
+await test('4a. The app lists the question that belongs to a task and not the other; the owner and the agent list both', async () => {
+  helpTask = (await createTask(appToken, 'helper', 'Paint the door')).body.data.task.id;
+  taskQ = await ask(helper, 'colour', { taskId: helpTask });
+  plainQ = await ask(helper, 'private');
+  const seen = await prompts(appToken, 'helper');
+  assert(seen.status === 200 && sameJson(idsOf(seen), [taskQ.id]), `app ${seen.status} ${JSON.stringify(seen.body)}`);
+  const p = seen.body.data.prompts[0];
+  assert(p.prompt_id === 'colour' && p.question === 'Which colour?' && p.options.join() === 'red,blue' && p.allow_other === true
+    && p.task_id === helpTask && p.thread_id === taskQ.threadId, `the question's fields: ${JSON.stringify(p)}`);
+  assert(idsOf(await prompts(appToken, 'helper', helpTask)).length === 1, 'the task\'s own list');
+  assert(idsOf(await prompts(appToken, 'helper', '00000000-0000-4000-8000-000000000000')).length === 0, 'another task has none');
+  for (const [who, token] of [['owner', owner.token], ['agent', helper.token]] as const) {
+    assert(sameJson(idsOf(await prompts(token, 'helper')), [taskQ.id, plainQ.id]), `${who} lists both, oldest first`);
+  }
+});
+
+await test('4b. Refused, and nothing is answered: the question outside a task, the agent itself, another agent, another owner, an app without the word', async () => {
+  const noWord = await grantApp(owner, ['memory:read']);
+  const readOnly = await grantApp(owner, ['task:read']);
+  // The app cannot answer what it does not see.
+  expectRefusal(await answer(appToken, 'helper', plainQ.id, 'red'), 404, 'NOT_FOUND');
+  for (const [token, code] of [[helper.token, 'ACCESS_DENIED'], [chat.token, 'ACCESS_DENIED'], [noWord, 'SCOPE_DENIED'], [readOnly, 'SCOPE_DENIED']] as const) {
+    expectRefusal(await answer(token, 'helper', taskQ.id, 'red'), 403, code);
+  }
+  const sibling = await json('/v1/agents/helper/prompts', { headers: auth(chat.token) });
+  expectRefusal(sibling, 403, 'ACCESS_DENIED');
+  expectRefusal(await json('/v1/agents/helper/prompts', { headers: auth(noWord) }), 403, 'SCOPE_DENIED');
+  assert(idsOf(await prompts(readOnly, 'helper')).length === 1, 'task:read lists');
+  const theirs = await prompts(other.token, 'helper');
+  assert(idsOf(theirs).length === 0, `another owner reads nothing: ${JSON.stringify(theirs.body)}`);
+  const full = encodeURIComponent(helper.gaii);
+  expectRefusal(await json(`/v1/agents/${full}/prompts`, { headers: auth(other.token) }), 403, 'ACCESS_DENIED');
+  expectRefusal(await answer(other.token, full, taskQ.id, 'red'), 403, 'ACCESS_DENIED');
+  assert(idsOf(await prompts(owner.token, 'helper')).length === 2, 'both questions are still open');
+});
+
+await test('4c. Two answers at the same moment: one is taken, and the agent reads it once, in the question\'s conversation, with the app\'s name', async () => {
+  const both = await Promise.all([answer(appToken, 'helper', taskQ.id, 'red'), answer(owner.token, 'helper', taskQ.id, 'red')]);
+  assert(both.map(r => r.status).sort().join() === '201,409', `statuses ${both.map(r => r.status).join()}`);
+  assert(both.find(r => r.status === 409)!.body.error.code === 'PROMPT_ANSWERED', 'the refusal names the reason');
+  const inbox = await json('/v1/agents/helper/messages/inbox', { headers: auth(helper.token) });
+  const got = (inbox.body?.data?.messages ?? []).filter((m: any) => m.metadata?.promptAnswer?.promptId === 'colour');
+  assert(got.length === 1 && got[0].metadata.promptAnswer.choice === 'red' && got[0].metadata.promptAnswer.isOther === false
+    && got[0].threadId === taskQ.threadId && got[0].linkedTaskId === helpTask, `the agent's inbox: ${JSON.stringify(got)}`);
+  assert(got[0].metadata.promptAnswer.viaApp === (both[0].status === 201 ? APP_NAME : undefined), `via ${got[0].metadata.promptAnswer.viaApp}`);
+  assert(idsOf(await prompts(appToken, 'helper')).length === 0, 'the question is closed');
+  assert((await answer(appToken, 'helper', taskQ.id, 'blue')).status === 409, 'a later answer is refused');
+});
+
+await test('4d. The app answers by the prompt id in the person\'s own words, only when the question allows it, and the owner reads which app sent it', async () => {
+  const strict = await ask(helper, 'size', { taskId: helpTask, allowOther: false });
+  const no = await answer(appToken, 'helper', 'size', 'huge');
+  assert(no.status === 400, `outside the options: ${no.status}`);
+  assert((await answer(appToken, 'helper', 'size', '  ')).status === 400, 'an empty answer');
+  assert((await answer(appToken, 'helper', strict.id, 'blue')).status === 201, 'one of the options');
+  const open = await ask(helper, 'words', { taskId: helpTask });
+  assert((await answer(appToken, 'helper', 'words', 'green, please')).status === 201, 'own words');
+  const hist = await json(`/v1/agents/helper/messages?thread_id=${open.threadId}`, { headers: auth(owner.token) });
+  const a = (hist.body?.data?.messages ?? []).find((m: any) => m.metadata?.promptAnswer)?.metadata.promptAnswer;
+  assert(a?.choice === 'green, please' && a.isOther === true && a.viaApp === APP_NAME, `the owner's page: ${JSON.stringify(a)}`);
+});
+
+await test('4e. The app\'s name cannot be written by the sender of a plain message', async () => {
+  const q = await ask(helper, 'forged');
+  await json('/v1/agents/helper/messages', {
+    method: 'POST', headers: auth(owner.token),
+    body: JSON.stringify({ direction: 'inbound', content: 'red', thread_id: q.threadId, metadata: { prompt_answer: { prompt_id: 'forged', choice: 'red', is_other: false, via_app: 'Other App', viaApp: 'Other App' } } }),
+  });
+  const hist = await json(`/v1/agents/helper/messages?thread_id=${q.threadId}`, { headers: auth(owner.token) });
+  const a = (hist.body?.data?.messages ?? []).find((m: any) => m.metadata?.promptAnswer)?.metadata.promptAnswer;
+  assert(a?.choice === 'red' && a.viaApp === undefined, `stored ${JSON.stringify(a)}`);
+});
+
+await test('4f. An owner who keeps the agent\'s work for themselves answers in person: the app is refused, the owner is not', async () => {
+  const id = (await createTask(appToken, 'buyer', 'Buy the frame')).body.data.task.id;
+  const q = await ask(buyer, 'price', { taskId: id });
+  const r = await answer(appToken, 'buyer', q.id, 'red');
+  assert(r.status === 403 && r.body.error?.code === 'OWNER_ANSWERS', `app ${r.status} ${r.body.error?.code}`);
+  assert(idsOf(await prompts(appToken, 'buyer')).length === 1, 'still open, and the app still shows it');
+  const mine = await answer(owner.token, 'buyer', q.id, 'red');
+  assert(mine.status === 201 && mine.body.data.message.metadata.promptAnswer.viaApp === undefined, `owner ${mine.status}`);
+  assert(idsOf(await prompts(owner.token, 'buyer')).length === 0, 'answered');
 });
 
 finish();

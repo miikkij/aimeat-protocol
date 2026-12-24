@@ -16,6 +16,7 @@
  *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
  *     (security review portion 37).
  *   2026-12-21 — listInvitationsByHash: every invitation of one hash, oldest first, at most the limit.
+ *   2026-12-24 — listMessages passes withPrompt.
  *   2026-12-16 — listMessages and listThreads pass withoutPendingInbound (repos/agent-message.ts).
  *   v1.1.0 — 2026-10-25 — transitionDisputeStatus: one conditional UPDATE on the status, so a dispute
  *     is resolved once under concurrent calls (secaudit2026oct22).
@@ -43,7 +44,7 @@ export const agentMessageMethods = {
     return agentMessageRepo.getMessage(this.db, id);
   },
 
-  async listMessages(this: SqliteStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; page?: number; perPage?: number }):Promise<{ messages: AgentMessageRecord[]; total: number }> {
+  async listMessages(this: SqliteStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; withPrompt?: boolean; page?: number; perPage?: number }):Promise<{ messages: AgentMessageRecord[]; total: number }> {
     return agentMessageRepo.listMessages(this.db, agentGaii, opts);
   },
 

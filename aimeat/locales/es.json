@@ -10238,7 +10238,7 @@
       },
       "task": {
         "read": "Ver las tareas de tus agentes, sus ejecuciones y sus resultados.",
-        "write": "Crear e iniciar tareas para tus propios agentes. También puede iniciar una tarea que de otro modo te esperaría, y recibes una notificación cada vez que lo hace."
+        "write": "Crear e iniciar tareas para tus propios agentes. También puede iniciar una tarea que de otro modo te esperaría, y recibes una notificación cada vez que lo hace. También puede responder a las preguntas que tus agentes hacen sobre una tarea, y la respuesta muestra el nombre de la aplicación."
       },
       "catalogue": {
         "read": "Leer el catálogo público y el directorio."
@@ -30598,6 +30598,7 @@
           "hint": "Escribe / para ver los comandos disponibles",
           "sendError": "No se pudo enviar el mensaje",
           "command": "comando",
+          "viaApp": "respondido en {app}",
           "notRead": {
             "text": "Este agente no lee mensajes. Solo se inicia cuando recibe {what}. Tu mensaje se guarda y espera sin leer.",
             "give": "Darlo como tarea",

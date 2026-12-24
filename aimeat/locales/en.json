@@ -9455,7 +9455,7 @@
       },
       "task": {
         "read": "See your agents' tasks, their runs and their results.",
-        "write": "Create and start tasks for your own agents. It can also start a task that would otherwise wait for you, and you get a notification each time it does."
+        "write": "Create and start tasks for your own agents. It can also start a task that would otherwise wait for you, and you get a notification each time it does. It can also answer the questions your agents ask about a task, and the answer shows the app's name."
       },
       "catalogue": {
         "read": "Read the public catalogue and directory."
@@ -29661,6 +29661,7 @@
           "hint": "Type / to see available commands",
           "sendError": "Failed to send message",
           "command": "command",
+          "viaApp": "answered in {app}",
           "notRead": {
             "text": "This agent does not read messages. It starts only when it gets {what}. Your message is kept and waits unread.",
             "give": "Give it as a task",

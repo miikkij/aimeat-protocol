@@ -39,6 +39,9 @@
  *     as aimeat_message_send does, with the session's scopes: 400 INVALID_PROVENANCE for a malformed
  *     block, 403 SCOPE_DENIED for a declaration the caller may not make, and the stored message
  *     answers with its record (aiprov D5).
+ *   2026-12-24 -- GET /:name/prompts and POST /:name/prompts/:id/answer: the agent's open option
+ *     questions and one answer, also for an app the owner lets see and give tasks, on the questions
+ *     that belong to a task (services/agent/option-prompts.ts).
  *   v1.6.1 -- 2026-10-05 -- The account holder in person is asked with isOwnerInPerson (utils/gaii.ts; secaudit 2026-10, C4).
  *   v1.6.0 -- 2026-08-15 -- PATCH /:name/messages/:id authorizes against the MESSAGE, not just the
  *     agent name in the path. canAccessAgent() answers "may you act as this agent", built against
@@ -66,21 +69,23 @@
  */
 
 import { enrichThreadTitles } from '../services/thread-titles.js';
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentMessageRecord } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
-import { refuseNotYours } from '../middleware/refusals.js';
+import { validateBody } from '../models/schemas.js';
+import { refuseNeedsPermission, refuseNotYours } from '../middleware/refusals.js';
 import { messageHistoryFor, agentMessagesForReader } from '../services/agent/message-history.js';
 import { resolveIdentity, isSameOwner, isOwnerInPerson, mayActOnAgent } from '../utils/gaii.js';
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { emitChange } from '../services/event-bus.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
-import { AgentMessageStatusSchema } from '../models/agent-message-schemas.js';
+import { AgentMessageStatusSchema, PromptAnswerBodySchema } from '../models/agent-message-schemas.js';
 import { createAgentMessagesOverviewService } from '../services/db/agent-messages-overview-db-service.js';
 import { loadServedProvenanceMany, provenanceItemBlock } from '../services/ai/provenance-marks.js';
-import { sendAgentMessage } from '../services/agent/message-send.js';
+import { sendAgentMessage, type AgentMessageSendResult } from '../services/agent/message-send.js';
+import { answerPrompt, pendingPrompts, type PromptRefusal } from '../services/agent/option-prompts.js';
 import { ownPendingMessages, ownReadHeld } from '../services/agent/own-work-reads.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
@@ -119,6 +124,53 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
     // The agent itself, or its own owner in person (QA audit 2026-10-14, K1).
     return mayActOnAgent(req.auth, pathAgentGaii(req, config.nodeId), config.nodeId);
   }
+
+  /** Inbound only: whether the agent will read the message, and a sentence for the sender when it will not. */
+  function listeningFields(result: Extract<AgentMessageSendResult, { ok: true }>) {
+    const l = result.listening;
+    return l ? {
+      agent_reads_messages: l.reads,
+      ...(l.listenFor ? { agent_listen_for: l.listenFor } : {}),
+      ...(l.reads === false ? { notice: notReadNotice(l.listenFor ?? []) } : {}),
+    } : {};
+  }
+
+  /** The session as services/agent/option-prompts.ts reads it. */
+  const promptCaller = (req: Request) => ({
+    auth: req.auth, caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app_grant ? { appGrantId: req.auth!.app_grant } : {}),
+  });
+
+  function refusePrompt(res: Response, r: PromptRefusal): void {
+    if (r.code === 'NOT_YOURS') {
+      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
+    } else if (r.code === 'NEEDS_SCOPE') {
+      const want = r.scope === 'task:read' ? 'see what your agents ask about their tasks' : 'answer what your agents ask about their tasks';
+      res.status(403).json(refuseNeedsPermission(config, { want, scope: r.scope }));
+    } else {
+      res.status(r.status).json(error(config.nodeId, r.code, r.message));
+    }
+  }
+
+  /* ── GET /v1/agents/:name/prompts -- The agent's open option questions ── */
+  router.get('/v1/agents/:name/prompts', requireAuth(), async (req, res) => {
+    const taskId = typeof req.query.task_id === 'string' && req.query.task_id ? req.query.task_id : undefined;
+    const read = await pendingPrompts({ storage, config }, promptCaller(req), pathAgentGaii(req, config.nodeId), { taskId });
+    if (!read.ok) { refusePrompt(res, read); return; }
+    res.json(success(config.nodeId, { prompts: read.prompts }));
+  });
+
+  /* ── POST /v1/agents/:name/prompts/:id/answer -- Answer one of them ── */
+  router.post('/v1/agents/:name/prompts/:id/answer', requireAuth(), validateBody(PromptAnswerBodySchema, config.nodeId), async (req, res) => {
+    const { choice } = req.body as { choice: string };
+    const result = await answerPrompt({ storage, config, webhooks: webhookDispatcher, emitResourceUpdated },
+      promptCaller(req), pathAgentGaii(req, config.nodeId), { which: req.params.id as string, choice });
+    if (!result.ok) {
+      if (result.code === 'SCOPE_DENIED' || result.code === 'AGENT_IS_ANCHOR') res.status(result.status).json(error(config.nodeId, result.code, result.message));
+      else refusePrompt(res, result);
+      return;
+    }
+    res.status(201).json(success(config.nodeId, { message: (await withProvenance([result.message]))[0], ...listeningFields(result) }));
+  });
 
   /* ── POST /v1/agents/:name/messages -- Send a message ── */
   router.post('/v1/agents/:name/messages', requireAuth(), async (req, res) => {
@@ -160,15 +212,8 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
       return;
     }
     const created = result.message;
-    // Inbound only: whether the agent will read it, and a sentence for the sender when it will not.
-    const l = result.listening;
-    const listening = l ? {
-      agent_reads_messages: l.reads,
-      ...(l.listenFor ? { agent_listen_for: l.listenFor } : {}),
-      ...(l.reads === false ? { notice: notReadNotice(l.listenFor ?? []) } : {}),
-    } : {};
 
-    res.status(201).json(success(config.nodeId, { message: (await withProvenance([created]))[0], ...listening }, [
+    res.status(201).json(success(config.nodeId, { message: (await withProvenance([created]))[0], ...listeningFields(result) }, [
       { description: 'View messages', method: 'GET', url: `/v1/agents/${agentName}/messages` },
       { description: 'View thread', method: 'GET', url: `/v1/agents/${agentName}/messages?thread_id=${created.threadId}` },
       { description: 'View inbox', method: 'GET', url: `/v1/agents/${agentName}/messages/inbox` },

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent message CRUD, inbox, and thread listing
  * @version-history
+ *   2026-12-24 — listMessages takes withPrompt: only the messages that ask or answer an option question.
  *   2026-12-16 — listMessages and listThreads take withoutPendingInbound: a stopped agent's own read
  *     leaves the messages that wait for it out, in the query (security review portion 19, coherence C5).
  *   v1.0.0 -- 2026-05-22 -- Initial creation for Agent Dashboard Phase 3
@@ -19,6 +20,8 @@ export interface AgentMessageRepository {
     threadId?: string;
     /** Leave out the inbound messages still `pending` (the ones a stopped agent's own read holds back). */
     withoutPendingInbound?: boolean;
+    /** Only the messages that carry an option question (metadata.prompt) or an answer to one (metadata.promptAnswer). */
+    withPrompt?: boolean;
     page?: number;
     perPage?: number;
   }): Promise<{ messages: AgentMessageRecord[]; total: number }>;

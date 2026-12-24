@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The default app grant is memory and storage only. This page lists the person's agents
-     (agent:read), gives one a task (task:write), follows it and its events (task:read) and reads
-     the deliverable from the agent's memory (memory:read). The tag replaces the default set. -->
+     (agent:read), gives one a task and answers what it asks about it (task:write), follows the
+     task, its events and its questions (task:read) and reads the deliverable from the agent's memory (memory:read). The tag replaces the default set. -->
 <meta name="aimeat-scopes" content="memory:read agent:read task:read task:write">
 <title>Agent Commissioner — AIMEAT demo</title>
 <style>
@@ -41,11 +41,8 @@
 </header>
 
 <div id="auth" class="card" hidden>
-  <label>Username</label>
-  <input id="u" autocomplete="username" />
-  <label style="margin-top:.5rem">Password</label>
-  <input id="p" type="password" autocomplete="current-password" />
-  <div class="row" style="margin-top:.6rem">
+  <p>Sign in to see your agents. You sign in in your AIMEAT's own window, and this app gets only what you allow there.</p>
+  <div class="row">
     <button id="loginBtn">Sign in</button>
     <span id="authMsg" class="muted"></span>
   </div>
@@ -68,7 +65,7 @@
       <strong id="taskTitle"></strong>
       <span id="taskStatus" class="muted"></span>
     </div>
-    <p class="muted">If the agent asks you a question while it works, answer it in Settings &amp; Controls under Agents, or in your AI chat. This app cannot answer for you: the node takes an answer to an agent's question only from the agent's owner in person, never from an app.</p>
+    <div id="questions" aria-live="polite"></div>
     <ol id="events"></ol>
     <div id="deliverable"></div>
   </div>
@@ -103,19 +100,16 @@
   }
 
   // ---- Auth ----
-  if (AIMEAT.auth.getSession()) {
-    showApp();
-  } else {
-    authCard.hidden = false;
-    $('#loginBtn').addEventListener('click', async function () {
-      $('#authMsg').textContent = 'Signing in...';
-      try {
-        await AIMEAT.auth.loginWithPassword($('#u').value.trim(), $('#p').value);
-        showApp();
-      } catch (e) { $('#authMsg').innerHTML = '<span class="err">' + (e.message || 'Login failed') + '</span>'; }
-    });
-  }
-  AIMEAT.auth.on('login', function () { showApp(); });
+  // signIn() opens the node's own window, so it runs from the press. login() brings the session of an
+  // earlier visit back with no press. Either way the 'login' event shows the app.
+  AIMEAT.auth.on('login', showApp);
+  $('#loginBtn').addEventListener('click', function () {
+    $('#authMsg').textContent = '';
+    AIMEAT.auth.signIn().catch(function (e) { $('#authMsg').textContent = e.message || 'Sign-in failed'; });
+  });
+  AIMEAT.auth.login().catch(function () { return null; }).then(function (session) {
+    if (session) showApp(); else if (main.hidden) authCard.hidden = false;
+  });
 
   // ---- Commission + watch ----
   var stopWatch = null;
@@ -127,7 +121,7 @@
     $('#commission').disabled = true;
     $('#status').textContent = 'Commissioning...';
     if (stopWatch) { stopWatch(); stopWatch = null; }
-    $('#events').innerHTML = ''; $('#deliverable').innerHTML = '';
+    $('#events').innerHTML = ''; $('#deliverable').innerHTML = ''; $('#questions').innerHTML = '';
     try {
       var task = await AIMEAT.agents.createTask(name, { description: desc });
       $('#status').textContent = 'Commissioned. Watching live…';
@@ -149,9 +143,9 @@
       return '<li><span class="ev-type">' + esc(ev.type) + '</span> ' + esc(ev.message || '') + '</li>';
     }).join('');
 
-    // An agent's option-prompts are not read or answered here: GET and POST
-    // /v1/agents/:name/messages admit only the agent itself or its owner in person, never an
-    // app grant, so both calls would answer 403 whatever scopes this page declares.
+    // What the agent asks about this task: one button per option. The agent sends the question with
+    // the task's id, and the answer goes back to it with this app's name on it.
+    showQuestions(name, task.id);
 
     // deliverable when done
     if (task.status === 'done') {
@@ -168,6 +162,41 @@
       if (stopWatch) { stopWatch(); stopWatch = null; }
       $('#status').innerHTML = '<span class="err">Task ' + esc(task.status) + '.</span>';
     }
+  }
+
+  async function showQuestions(name, taskId) {
+    var box = $('#questions'), list;
+    try { list = await AIMEAT.agents.pendingPrompts(name, { taskId: taskId }); }
+    catch (e) { box.textContent = 'The questions could not be read: ' + (e.message || 'failed'); return; }
+    // The same questions are already on the page: keep them, so typed words are not lost.
+    var ids = list.map(function (q) { return q.message_id; }).join(' ');
+    if (box.dataset.ids === ids) return;
+    box.dataset.ids = ids;
+    box.innerHTML = '';
+    list.forEach(function (q) {
+      var card = document.createElement('div'), row = document.createElement('div'), note = document.createElement('p');
+      card.innerHTML = '<p><strong>The agent asks:</strong> ' + esc(q.question) + '</p>';
+      row.className = 'row'; note.className = 'muted';
+      function send(choice) {
+        note.textContent = 'Sending...';
+        AIMEAT.agents.answerPrompt(name, { message_id: q.message_id, choice: choice })
+          .then(function () { return showQuestions(name, taskId); })
+          .catch(function (e) { note.textContent = e.message || 'The answer was not sent.'; });
+      }
+      function button(text, press) {
+        var b = document.createElement('button');
+        b.className = 'ghost'; b.textContent = text; b.addEventListener('click', press);
+        row.appendChild(b);
+      }
+      q.options.forEach(function (option) { button(option, function () { send(option); }); });
+      if (q.allow_other) {
+        var own = document.createElement('input');
+        own.setAttribute('aria-label', 'Your own answer'); own.placeholder = 'Your own answer';
+        row.appendChild(own);
+        button('Send', function () { if (own.value.trim()) send(own.value.trim()); });
+      }
+      card.appendChild(row); card.appendChild(note); box.appendChild(card);
+    });
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {

@@ -5,6 +5,8 @@
  * @description Messages tab with command palette, "/" autocomplete, and chat area.
  *   Wraps the existing messages subtab and adds command discovery.
  * @version-history
+ *   v1.23.0 -- 2026-12-24 -- An answer an app sent to an agent's question says so in the line at its
+ *     foot, with the app's name (metadata.promptAnswer.viaApp).
  *   v1.22.0 -- 2026-12-20 -- After a send, when the node answers that the agent reads no messages
  *     (agent_reads_messages false), a small aside above the field says so, names what starts the agent,
  *     and gives the message to it as a task with one press (wish-viestit-n-kym-kertoo-kun-agentti-ei-lue-viestej).
@@ -345,6 +347,11 @@ export default function TabMessages({ agent, agentName, showToast }) {
     const answeredChoice = promptCtx?.answeredChoice ?? null;
     const otherChosen = prompt && answeredChoice != null && !prompt.options.includes(answeredChoice);
     const mine = msg.direction === 'inbound';
+    const viaApp = msg.metadata?.promptAnswer?.viaApp;
+    const marks = [
+      ...(isCommand ? [{ text: t('profile.agents.detail.messages.command') }] : []),
+      ...(viaApp ? [{ text: t('profile.agents.detail.messages.viaApp', { app: viaApp }) }] : []),
+    ];
     // One message is the chat's turn (Jouni's decision "Message", components/Message.js): the owner's
     // words on the sun, the agent's beside the pale coral spine, the time and the "command" Tag in the
     // line at its foot.
@@ -353,7 +360,7 @@ export default function TabMessages({ agent, agentName, showToast }) {
         <${Message} mine=${mine}
           body=${msg.content || ''}
           plain=${msg.direction !== 'outbound'}
-          marks=${isCommand ? [{ text: t('profile.agents.detail.messages.command') }] : null}
+          marks=${marks.length ? marks : null}
           time=${msg.createdAt ? `${fmtTime(msg.createdAt, { hour: '2-digit', minute: '2-digit' })} ${timeAgo(msg.createdAt)}` : null}>
           ${/* Agent replies are markdown (LLM output), drawn safely by the Message; owner-typed
                 inbound messages stay literal (`plain`) — the input is a plain text field.

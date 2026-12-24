@@ -7903,6 +7903,33 @@ components:
                   type: string
                 description:
                   type: string
+            prompt:
+              type: object
+              description: A question the agent asks its owner, with options to choose from.
+              properties:
+                promptId:
+                  type: string
+                question:
+                  type: string
+                options:
+                  type: array
+                  items:
+                    type: string
+                allowOther:
+                  type: boolean
+            promptAnswer:
+              type: object
+              description: The answer to the question whose prompt id it names.
+              properties:
+                promptId:
+                  type: string
+                choice:
+                  type: string
+                isOther:
+                  type: boolean
+                viaApp:
+                  type: string
+                  description: The name of the app that sent the answer for the owner. Absent when the owner answered in person.
         createdAt:
           type: string
           format: date-time
@@ -91552,6 +91579,142 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /v1/agents/{name}/prompts:
+    get:
+      operationId: listAgentPrompts
+      summary: List the agent's open questions
+      description: >
+        The questions the agent asked its owner with options to choose from (`metadata.prompt` on an
+        outbound message) that have no answer yet, oldest first. The owner in person and the agent
+        itself read every question. An app of the same owner needs `task:read` and gets only the
+        questions that belong to a task (the agent sent them with `linked_task_id`).
+      tags: [Agent Messages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: task_id
+          in: query
+          description: Only the questions that belong to this task.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The open questions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          prompts:
+                            type: array
+                            items:
+                              type: object
+                              required: [message_id, prompt_id, question, options, allow_other, task_id, thread_id, asked_at]
+                              properties:
+                                message_id:
+                                  type: string
+                                prompt_id:
+                                  type: string
+                                  description: The id the agent gave the question.
+                                question:
+                                  type: string
+                                options:
+                                  type: array
+                                  items:
+                                    type: string
+                                allow_other:
+                                  type: boolean
+                                  description: Whether an answer in the person's own words is taken.
+                                task_id:
+                                  type: string
+                                  nullable: true
+                                thread_id:
+                                  type: string
+                                asked_at:
+                                  type: string
+                                  format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /v1/agents/{name}/prompts/{id}/answer:
+    post:
+      operationId: answerAgentPrompt
+      summary: Answer one of the agent's open questions
+      description: >
+        Answers one open question once. The answer joins the question's conversation and task, and the
+        agent reads it from its inbox. The owner in person answers every question; the agent cannot
+        answer its own. An app of the same owner needs `task:write` and answers only a question that
+        belongs to a task; its name is kept on the answer (`metadata.promptAnswer.viaApp`). An app is
+        refused with `OWNER_ANSWERS` when the owner made this agent's tasks wait for them also when an
+        app starts them.
+      tags: [Agent Messages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          description: The question's `message_id`, or its `prompt_id` (then the newest open one with that id).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [choice]
+              properties:
+                choice:
+                  type: string
+                  description: The text of one option, or the person's own words when the question allows them.
+      responses:
+        '201':
+          description: The answer was sent to the agent
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          message:
+                            $ref: '#/components/schemas/AgentMessageRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The question already has an answer (`PROMPT_ANSWERED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
 
   /v1/agents/{name}/messages/threads:
     get:

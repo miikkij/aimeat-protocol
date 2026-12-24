@@ -9,6 +9,7 @@
  *   v1.1.0 -- 2026-05-30 -- Add single-select option-prompts: metadata.prompt (agent
  *     attaches a question + option list to an outbound message) and metadata.prompt_answer
  *     (owner's reply correlated back to the question via prompt_id).
+ *   v1.2.0 -- 2026-12-24 -- PromptAnswerBodySchema: the body of the answer to one question.
  */
 
 import { z } from 'zod';
@@ -48,6 +49,12 @@ export const AgentMessageCreateSchema = z.object({
     prompt: MessagePromptSchema.optional(),
     prompt_answer: MessagePromptAnswerSchema.optional(),
   }).optional(),
+});
+
+/** POST /v1/agents/:name/prompts/:id/answer. The same limit as an answer sent as a message has. */
+export const PromptAnswerBodySchema = z.object({
+  choice: z.string().min(1).max(10000)
+    .refine(v => v.trim() !== '', 'The text of the chosen option, or your own words when the question allows them.'),
 });
 
 export const AgentMessageStatusSchema = z.object({

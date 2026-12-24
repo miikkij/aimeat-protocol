@@ -67,7 +67,9 @@ server, and logs written to files. On a server that a provider runs for you, the
 provider holds stay out, and are named.
 
 **Where and how much.** `AIMEAT_BACKUP_DIR` (`./data/backups`) needs as much free space as the
-database takes, twice that for a restore. The node makes no backups on a schedule: put
+database takes, twice that for a restore. When each release is installed into a folder of its own, set
+it to a folder outside them, so that removing an old release removes no backup, and give the folder
+to the node's own user only (mode 700). The node makes no backups on a schedule: put
 `aimeat backup` in cron or a systemd timer, and copy the files to another machine.
 
 This is run end to end on both databases by `test/e2e-node-backup.ts`, the restore on a new machine
