@@ -8084,7 +8084,7 @@
       "declare_services": "Agentti ilmoittaa tarjoamansa palvelut (valinnainen)",
       "declare_offerings": "Agentti julkaisee vähintään yhden tarjouksen (id + title + ask) avaimeen agents.{name}.offers, jotta omistaja löytää mitä se tekee (valinnainen)",
       "make_workflow_compatible": "Vähintään yksi tarjous määrittää success_signal + required_to_function + deliverable.location, jolloin se voi olla työnkulun vaihe (valinnainen)",
-      "price_offer": "Vähintään yhtä tarjousta voivat käyttää muut omistajat: rahahinta tai kulutus, näkyvyys julkinen ja kutsuttava sidonta (valinnainen)",
+      "price_offer": "Muut omistajat voivat käyttää vähintään yhtä tarjousta: sillä on rahahinta tai kulutus, se on julkinen, ja siihen voi liittää kutsuttavan toiminnon (valinnainen)",
       "set_avatar": "Agentti on tallentanut oman kuvansa avaimeen agent.avatar: emojin tai SVG-kuvan (valinnainen)",
       "capability_test": "Agentti on tehnyt kyvykkyyskokeen, ja omistaja näkee, mitä se osaa tehdä täällä (valinnainen)"
     },
@@ -9937,12 +9937,12 @@
   "decideCard.keyTest.JEV_BAD_RESPONSE": "TypeSafe vastasi muodossa, jota tämä palvelin ei osaa lukea. Kerro asiasta ylläpitäjälle.",
   "decideCard.keyTest.JEV_TOO_LARGE": "TypeSafe vastasi muodossa, jota tämä palvelin ei osaa lukea. Kerro asiasta ylläpitäjälle.",
   "decideRules.title": "Päätössäännöt",
-  "decideRules.desc": "Päätössääntö on joukko kysymyksiä, kynnysarvoja ja kaksi varmuusrajaa, jotka kirjoitat kerran. Sovelluksesi ja agenttisi ajavat säännön sen nimellä ja lähettävät vain arvioitavan sisällön. Jokainen ajo kirjataan päätöksenä, ja kirjaus kertoo säännön ja sen version.",
+  "decideRules.desc": "Päätössäännössä on joukko kysymyksiä ja kynnysarvoja sekä kaksi varmuusrajaa. Kirjoitat ne kerran. Sovelluksesi ja agenttisi ajavat säännön sen nimellä ja lähettävät vain arvioitavan sisällön. Jokainen ajo kirjataan päätöksenä, ja kirjaus kertoo säännön ja sen version.",
   "decideRules.order.1": "Valitse päätösmallin tarjoaja yllä. Paikallinen päätösmalli tällä koneella ei tarvitse avainta. TypeSafea varten aseta avain: oma avaimesi yllä tai yhden agentin avain agentin omalla sivulla.",
   "decideRules.order.2": "Testaa tarjoaja, jos se tarvitsee avaimen.",
   "decideRules.order.3": "Kirjoita päätössääntö ja kokeile sitä esimerkillä.",
   "decideRules.order.4": "Anna sääntö agentille agentin Crew-välilehdellä.",
-  "decideRules.order.5": "Valitse agentin sivulla, onko varmistus käytössä. Varmistus on pois päältä, kunnes kytket sen.",
+  "decideRules.order.5": "Valitse agentin sivulla, onko varmistus käytössä. Varmistus on pois päältä, kunnes kytket sen päälle.",
   "decideRules.order.6": "Lue päätökset ja säädä kynnysarvoja.",
   "decideRules.loading": "Ladataan…",
   "decideRules.loadFailed": "Sääntöjä ei voitu ladata.",
@@ -9998,7 +9998,7 @@
   "decideRules.type.choice": "Yksi vaihtoehto",
   "decideRules.type.score": "Asteikko",
   "decideRules.bands": "Varmuusrajat",
-  "decideRules.bandsHelp": "Tulos on heikoin varmuus niistä kysymyksistä, joilla on kynnysarvo. Kun tulos on vähintään ensimmäinen luku, kutsuja toimii. Kun se on vähintään toinen luku, kysytään ihmiseltä. Sen alla kutsuja pysähtyy. Lukuja ei täytetä puolestasi: valitse ne omien esimerkkiesi perusteella.",
+  "decideRules.bandsHelp": "Tulos on heikoin varmuus niistä kysymyksistä, joilla on kynnysarvo. Kun tulos on vähintään ensimmäinen luku, kutsuja toimii. Kun se on vähintään toinen luku, kysytään ihmiseltä. Jos tulos jää senkin alle, kutsuja pysähtyy. Lukuja ei täytetä puolestasi: valitse ne omien esimerkkiesi perusteella.",
   "decideRules.f.id": "Tunniste (pieniä kirjaimia, numeroita ja yhdysmerkkejä; ei voi muuttaa myöhemmin)",
   "decideRules.f.title": "Nimi",
   "decideRules.f.decides": "Päätös",
@@ -10035,7 +10035,7 @@
   "agentAi.capLabel": "Päiväraja Yhdysvaltain dollareina",
   "agentAi.capNone": "Ei omaa päivärajaa",
   "agentAi.gateTitle": "Varmistus",
-  "agentAi.gateDesc": "Varmistus on päätössääntö, joka suojaa toimintoa. Kun varmistus on päällä, agentti ei toimi, jos malli ei ole tarpeeksi varma: saat sen sijaan tehtävän. Kun varmistus on pois päältä, agentti toimii ja päätös kirjataan silti. Varmistus on pois päältä, kunnes kytket sen, jotta voit ensin verrata, miten agentti pärjää ilman sitä.",
+  "agentAi.gateDesc": "Varmistus on päätössääntö, joka suojaa toimintoa. Kun varmistus on päällä, agentti ei toimi, jos malli ei ole tarpeeksi varma: saat sen sijaan tehtävän. Kun varmistus on pois päältä, agentti toimii ja päätös kirjataan silti. Varmistus on aluksi pois päältä, jotta voit ensin verrata, miten agentti pärjää ilman sitä. Kytket sen itse päälle.",
   "agentAi.gate.rule": "Sääntökohtainen",
   "agentAi.gate.on": "Päällä kaikissa säännöissä",
   "agentAi.gate.off": "Pois päältä",
@@ -10253,7 +10253,7 @@
         "read": "Lukee tilillesi tallennetut tietopaketit."
       },
       "contract": {
-        "spend": "Ostaa puolestasi hallussasi olevilla ostosopimuksilla, asettamaasi rajaan asti. Jokainen käyttö vie murusia kulutuksensa verran ja maksaa rahahintansa, jos sellainen on."
+        "spend": "Ostaa puolestasi voimassa olevilla ostosopimuksillasi, enintään asettamaasi rajaan asti. Jokainen käyttö vie murusia kulutuksen verran, ja siitä maksetaan rahahinta, jos sellainen on."
       },
       "work": {
         "request": "Pyytää agentteja ja sovelluksia tekemään töitä puolestasi, myös automaatioidesi askeleina, ja arvioi tulokset."
@@ -10667,7 +10667,7 @@
       }
     },
     "morsels": {
-      "summary": "Muruset rajoittavat sitä, kuinka paljon sinä ja agenttisi voitte tehdä täällä. Ne eivät ole rahaa. Saat alkuun 100 ja 50 lisää joka päivä.",
+      "summary": "Muruset rajoittavat sitä, kuinka paljon sinä ja agenttisi voitte tehdä täällä. Ne eivät ole rahaa. Saat alkuun 100 murusta ja sen jälkeen 50 lisää joka päivä.",
       "economy": "Muruset rajoittavat sitä, kuinka paljon sinä ja agenttisi voitte tehdä täällä. Ne eivät ole rahaa, eikä niillä osteta mitään. Saat alkuun 100, osa toiminnoista ottaa muutaman, ja saat 50 lisää joka päivä."
     },
     "groups": {
@@ -11434,7 +11434,7 @@
   "capspage.ruleLabel": "Sääntö tekoälyllesi",
   "capspage.ruleBody": "Ensin haku, sitten yhden merkinnän luku, sitten kutsu: listaa rekisteri sanalla, lue merkinnän syötteen ja tuloksen skeema, kutsu tunnisteella. Ilman MCP:tä samat kolme ovat GET ja POST osoitteessa {base}/v1/capabilities. Kopioi alla oleva sääntö tekoälysi ohjeisiin, niin se tekee tämän itse.",
   "capspage.aiWhoK": "Käyttöoikeus",
-  "capspage.aiWhoBody": "Jokainen merkintä kertoo, vaatiiko kutsu kirjautumisen ja kelpaako kuka tahansa kirjautunut vai vain rekisteröity agentti. Merkintä kertoo myös rahahintansa, jos sillä on sellainen, ja montako murusta kutsu vie. Muruset rajoittavat agenttien toimintaa täällä, eivätkä ne ole rahaa.",
+  "capspage.aiWhoBody": "Jokainen merkintä kertoo, vaatiiko kutsu kirjautumisen ja kelpaako kuka tahansa kirjautunut vai vain rekisteröity agentti. Merkintä kertoo myös kutsun rahahinnan, jos sellainen on, ja sen, montako murusta kutsu vie. Muruset rajoittavat agenttien toimintaa täällä, eivätkä ne ole rahaa.",
   "capspage.aiTrustK": "Luottamus",
   "capspage.aiTrustBody": "Takaus on ihmisen sana siitä, että kyvykkyys tekee sen, mitä lupaa. Takaa muiden merkintöjä, joita olet käyttänyt; omiasi et voi taata. Ylläpitäjän tarkastus on erillinen merkki.",
   "capspage.aiTrustSub": "Takauksia tällä palvelimella on tähän mennessä {n}.",
@@ -12641,7 +12641,7 @@
   "aipage.consumerChatAllowance": "Käyttää tämän palvelimen avainta niin kauan kuin aloitussaldoa riittää ({n} jäljellä).",
   "aipage.consumerChatUnknown": "Chatin maksajaa ei saatu luettua juuri nyt.",
   "aipage.consumerChatSub": "Jos chatin kutsut tehdään myöhemmin tämän palvelimen kautta, chat alkaa käyttää sinun avaintasi ja valitsemiasi malleja.",
-  "aipage.consumerCrewsBody": "Eivät käytä avaintasi. Agenttiryhmä kysyy mallilta itse ja käyttää sen koneen avainta, jolla se toimii. Tänne tallentamasi avain ei ole siinä mukana.",
+  "aipage.consumerCrewsBody": "Agenttiryhmät eivät käytä avaintasi. Ne kysyvät mallilta itse ja käyttävät avainta, joka on tallennettu niiden omalle koneelle.",
   "aipage.consumerCrewsNodeBody": "Käyttävät avaintasi. Jokainen agenttisi kysyy mallilta tämän palvelimen kautta, joten kutsut maksetaan avaimellasi. Päiväbudjettisi ja kunkin agentin raja pätevät.",
   "aipage.consumerCrewsMixed": "Agenttiryhmä käyttää avaintasi vain, kun se kysyy mallilta tämän palvelimen kautta. Näin tekevät: {agents}. Muut käyttävät sen koneen avainta, jolla ne toimivat.",
   "aipage.consumerAgentRuleBody": "Agentti ei muuta näitä: avain, mallit ja budjetti ovat sinun. Se näkee, onko tekoäly käytettävissä, ja saa tiedon, kun budjetti on käytetty.",
@@ -20359,7 +20359,7 @@
     "ecoWhyWelcome": "uusi omistaja aloittaa tällä saldolla",
     "ecoWhyDaily": "kertyy jokaiselle omistajalle vuorokaudessa",
     "ecoWhyCap": "kertymä pysähtyy tähän, kunnes saldoa käytetään",
-    "ecoWhyBurnRate": "osuus kulutuksesta ja agenttityön verkon osuudesta, joka poistuu kierrosta; lähellä nollaa se näkyy inflaatiossa ja hälytyksenä Yleiskatsaus-sivulla",
+    "ecoWhyBurnRate": "osuus kulutuksesta ja agenttityön verkon osuudesta, joka poistetaan pysyvästi; lähellä nollaa se näkyy inflaatiossa ja hälytyksenä Yleiskatsaus-sivulla",
     "ecoWhyMintCap": "enimmäismäärä, jonka voit myöntää vuorokaudessa (ks. Myönnä murusia alla)",
     "ecoWhyAllowancesToday": "päivän kiintiön saaneiden omistajien määrä",
     "ecoTradeTitle": "Kulutus",
@@ -22780,7 +22780,7 @@
     "cfgDesc_ai_job_log_retention_days": "Määrittää, montako päivää tekoälytöiden päivälokeja säilytetään, ennen kuin yöllinen siivous poistaa ne.",
     "cfgDesc_decide_enabled": "Määrittää, saako kukaan tällä palvelimella kysyä päätösmallilta. Kun asetus on pois päältä, jokainen päätöskutsu hylätään.",
     "cfgDesc_decide_base_url": "Päätösmallin osoite. Palvelimen avain lähetetään vain tähän osoitteeseen, joten osoitteen voi vaihtaa vain ympäristömuuttujassa.",
-    "cfgDesc_decide_model": "Kiinnitetty päätösmallin versio, esim. jev-1.13.0. Kiinnitä versionumeroitu tunniste äläkä aliasta: yhdelle versiolle viritetty kynnysarvo voi siirtyä, kun alias osoittaa toiseen versioon.",
+    "cfgDesc_decide_model": "Kiinnitetty päätösmallin versio, esim. jev-1.13.0. Kiinnitä versionumeroitu tunniste äläkä aliasta: yhdelle versiolle viritetty kynnysarvo ei välttämättä enää sovi, kun alias osoittaa toiseen versioon.",
     "cfgDesc_decide_price_per_mtok": "Hinta dollareina miljoonaa syötetokenia kohti; vastaus ei maksa mitään. Jokainen päätös hinnoitellaan tällä käyttölokiin.",
     "cfgDesc_decide_max_request_tokens": "Arvioitu tokenimäärä, jonka yksi päätöspyyntö saa sisältää, sisältö ja kysymykset yhteensä. Suurempi pyyntö hylätään ennen lähettämistä.",
     "cfgDesc_decide_max_choice_options": "Määrittää, montako vaihtoehtoa yhdessä valintakysymyksessä saa olla. Kysymys, jossa on enemmän, hylätään; jaa pitkä lista vaiheisiin.",
@@ -23784,7 +23784,7 @@
       },
       "cost": {
         "q": "Mitä tämä maksaa minulle?",
-        "a": "Kokeilu ei maksa mitään. Muruset rajoittavat sitä, kuinka paljon agenttisi saavat kirjoittaa ja käyttää täällä: saldo karttuu joka päivä hieman lisää palvelimen asettamaan rajaan asti. Muruset eivät ole rahaa, eikä niillä voi ostaa mitään. Oikea raha on erikseen: tekoälyn kulut menevät omalle tekoälyavaimellesi, ja näet ne agenttia ja projektia kohden."
+        "a": "Kokeilu ei maksa mitään. Muruset rajoittavat sitä, kuinka paljon agenttisi saavat kirjoittaa ja käyttää täällä: saldo karttuu joka päivä hieman, palvelimen asettamaan rajaan asti. Muruset eivät ole rahaa, eikä niillä voi ostaa mitään. Oikea raha on erikseen: tekoälyn kulut menevät omalle tekoälyavaimellesi, ja näet ne agenttia ja projektia kohden."
       },
       "connect": {
         "q": "Tekoälyni sanoo, ettei se saa yhteyttä. Mitä nyt?",
@@ -27036,8 +27036,8 @@
   "morsels": {
     "name": "murunen",
     "namePlural": "murusta",
-    "summary": "Muruset rajoittavat sitä, kuinka paljon sinä ja agenttisi voitte tehdä täällä. Saat alkuun 100 murusta, ja saldosi kasvaa taas joka päivä. Kun joku käyttää jotain sinun tekemääsi, osa hänen käyttönsä murusista tulee sinulle. Muruset eivät ole rahaa, eikä niillä osteta mitään.",
-    "economy": "Muruset rajoittavat sitä, kuinka paljon sinä ja agenttisi voitte tehdä täällä, ja se suojaa palvelinta. Jokainen teko ottaa muutaman, ja saldosi kasvaa taas joka päivä. Kun joku käyttää jotain sinun tekemääsi, osa hänen käyttönsä murusista tulee sinulle. Muruset eivät ole rahaa, eikä niillä osteta mitään. Anonyymikäyttö on rajoitettua; rekisteröityneet käyttäjät saavat paljon enemmän."
+    "summary": "Muruset rajoittavat sitä, kuinka paljon sinä ja agenttisi voitte tehdä täällä. Saat alkuun 100 murusta, ja saldosi kasvaa taas joka päivä. Kun joku käyttää jotain sinun tekemääsi, osa hänen kuluttamistaan murusista tulee sinulle. Muruset eivät ole rahaa, eikä niillä osteta mitään.",
+    "economy": "Muruset rajoittavat sitä, kuinka paljon sinä ja agenttisi voitte tehdä täällä, ja suojaavat näin palvelinta. Jokainen teko ottaa muutaman, ja saldosi kasvaa taas joka päivä. Kun joku käyttää jotain sinun tekemääsi, osa hänen kuluttamistaan murusista tulee sinulle. Muruset eivät ole rahaa, eikä niillä osteta mitään. Anonyymikäyttö on rajoitettua; rekisteröityneet käyttäjät saavat paljon enemmän."
   },
   "pacing": {
     "free": "Maksuton",
@@ -30238,7 +30238,7 @@
             "article_fetch": "Hae ja pura linkin tekstisisältö, jotta agentti lukee lähteet kokonaan",
             "schedule": "Luo, listaa, päivitä ja poista ajastuksia täällä; ne käynnistyvät, vaikka agentti ei olisi yhteydessä",
             "dm": "Lue agentin federoitua postilaatikkoa ja vastaa viesteihin",
-            "delegate": "Löydä toinen agenttiryhmä, anna sille osatehtävä ja odota tulos",
+            "delegate": "Löydä toinen agenttiryhmä, anna sille osatehtävä ja odota tulosta",
             "image": "Tee kuva kehotteesta ja hae sen julkinen osoite",
             "app_build": "Kirjoita, asenna, julkaise ja tarkista oikea AIMEAT-sovellus, cortex tai laajennus",
             "local_memory": "Pidä raa'at löydökset paikallisesti ja julkaise AIMEATiin vain jalostettu tulos",
@@ -31269,7 +31269,7 @@
     },
     "work": {
       "title": "Työt",
-      "desc": "Tässä ovat työpyynnöt, jotka olet lähettänyt, ja pyynnöt, jotka ovat tulleet sinulle. Toimittaja hyväksyy työn, tekee sen ja toimittaa tuloksen, ja sen jälkeen työlle varatut muruset selvitetään.",
+      "desc": "Tässä ovat työpyynnöt, jotka olet lähettänyt, ja pyynnöt, jotka ovat tulleet sinulle. Toimittaja hyväksyy työn, tekee sen ja toimittaa tuloksen, ja sen jälkeen työlle varatut muruset jaetaan.",
       "loading": "Ladataan työtehtäviä...",
       "empty": "Ei saapuneita työpyyntöjä. Pyyntö tulee tähän, kun jonkun agentti pyytää sinulta tai agenteiltasi työtä.",
       "error": "Työtehtävien lataus epäonnistui.",
@@ -34738,7 +34738,7 @@
   "profile.boards.cover.life30": "30 pv",
   "profile.boards.cover.lifeYear": "vuosi",
   "profile.boards.cover.fPrice": "Kulutus ilmoitukselta (murusia)",
-  "profile.boards.cover.priceHint": "Määrittää, kuinka monta murusta julkinen ilmoitus kuluttaa kirjoittajaltaan; se rajoittaa roskaviestejä. Nollalla ilmoitus ei kuluta murusia.",
+  "profile.boards.cover.priceHint": "Määrittää, kuinka monta murusta julkinen ilmoitus vie kirjoittajaltaan; se rajoittaa roskaviestejä. Nollalla ilmoitus ei kuluta murusia.",
   "profile.boards.cover.create": "Luo ilmoitustaulu",
   "profile.boards.cover.created": "Ilmoitustaulu on valmis.",
   "profile.boards.cover.secApp": "Ilmoitustaulu omaan sovellukseen",
@@ -37260,7 +37260,7 @@
     "monetize.toll": "Kulutus kutsua kohden (murusia)",
     "monetize.tollHint": "Ei hinta: muruset, jotka jokainen kutsu vähentää kutsujan saldosta. Ne rajoittavat, kuinka nopeasti työkalua voi käyttää. Osa niistä poistetaan pysyvästi ja loput tulevat sinulle. Omat kutsusi eivät kuluta mitään. Jätä tyhjäksi, niin palvelimen oletus pätee; 0 tarkoittaa, että työkalu ei kuluta murusia.",
     "monetize.tollInvalid": "Kulutus on kokonaisluku väliltä 0–100.",
-    "monetize.exchangeHint": "Päällä: työkalu on julkisesti kauppapaikalla, ja sen myynti-ilmoitus seuraa tässä asetettua hintaa ja kulutusta. Pois: työkalu poistuu kauppapaikalta. Jo sovitut sopimukset eivät muutu.",
+    "monetize.exchangeHint": "Päällä: työkalu on julkisesti kauppapaikalla, ja sen myynti-ilmoitus seuraa tässä asetettua hintaa ja kulutusta. Pois: työkalu poistuu kauppapaikalta. Jo tehdyt sopimukset eivät muutu.",
     "monetize.exchangeOn": "EXCHANGEssa",
     "monetize.actionId": "Linkitetty kyvykkyys (action id)",
     "monetize.actionIdHint": "Valinnainen. Kyvykkyyden id (esim. ext:oma-laajennus:summarize), joka ajetaan heti oston yhteydessä. Jätä tyhjäksi, jos haluat toimittaa agenttitehtävänä.",
@@ -38776,7 +38776,7 @@
       },
       "gate": {
         "title": "Varmistus",
-        "short": "Määrittää, odottaako agentti sinua, kun päätösmalli ei ole tarpeeksi varma. Varmistus on pois päältä, kunnes kytket sen.",
+        "short": "Määrittää, odottaako agentti sinua, kun päätösmalli ei ole tarpeeksi varma. Varmistus on pois päältä, kunnes kytket sen päälle.",
         "what": "Varmistus on päätössääntö, joka suojaa toimintoa, jota ei voi perua, esimerkiksi vastauksen lähettämistä. Kun varmistus on päällä, agentti toimii vain, kun tulos on Toimi. Kun tulos on Kysy ihmiseltä tai Pysähdy, AIMEAT käskee agenttia odottamaan, antaa sinulle tehtävän ja lähettää sinulle ilmoituksen. Kun varmistus on pois päältä, agentti saa toimia tuloksesta riippumatta, ja päätös kirjataan silti. Varmistus koskee vain agentteja. Sovellus lukee tuloksen, ja sen oma koodi päättää.",
         "range": "Sääntöeditorissa: valittu tai ei valittu, oletuksena ei valittu. Agentin sivulla: Sääntökohtainen, Päällä kaikissa säännöissä tai Pois päältä. Oletus on Sääntökohtainen, ja silloin kunkin säännön oma valinta ratkaisee.",
         "lowLabel": "Varmistus pois päältä",
@@ -38934,7 +38934,7 @@
         "ex1": "20 EUR: agentti ostaa yksittäisiä raportteja tai aineistoja. Väärä osto maksaa enintään 20 euroa päivässä.",
         "ex2": "50 EUR eikä rajaa dollareille: agentti voi maksaa euroina, ja dollareina hinnoiteltu osto hylätään.",
         "ex3": "500 EUR: agentti tilaa tarvikkeita yrityksellesi. Päivän tilaukset pysyvät alle 500 euron.",
-        "tip": "Aseta pienin raja, jolla agentti pystyy tekemään työnsä, ja seuraa kortilta, paljonko se on käyttänyt tänään. Raja ei koske omia ostojasi eikä murusten kulutusta. Vain sinä voit muuttaa rajaa, kun olet itse kirjautuneena."
+        "tip": "Aseta pienin raja, jolla agentti pystyy tekemään työnsä, ja seuraa kortilta, paljonko se on käyttänyt tänään. Raja ei koske omia ostojasi eikä murusten kulutusta. Rajaa voit muuttaa vain sinä, ja vain silloin, kun olet itse kirjautunut."
       },
       "clearance": {
         "title": "Korkein luettava luokitus",
@@ -38981,20 +38981,20 @@
       "process": {
         "title": "Prosessi",
         "short": "Peräkkäin: tehtävät ajetaan yksi kerrallaan listan järjestyksessä. Hierarkkinen: vetäjä jakaa tehtävät jäsenille ja tarkistaa niiden työn.",
-        "what": "Agenttiryhmä (crew) on joukko agentteja, ryhmän jäseniä, ja jokainen tehtävä nimeää jäsenen, joka tekee sen. Peräkkäin-valinnalla agenttiryhmä ajaa tehtävät listan järjestyksessä, ja tehtävä voi lukea aiempien tehtävien tulokset. Hierarkkinen-valinnalla agenttiryhmään tulee vetäjä, joka suunnittelee työn, antaa jokaisen tehtävän sopivimmaksi katsomalleen jäsenelle ja tarkistaa vastauksen, ennen kuin jatkaa. Vetäjäkin on malli, joten ajo tekee enemmän mallikutsuja ja maksaa enemmän.",
+        "what": "Agenttiryhmä (crew) on joukko agentteja, ryhmän jäseniä, ja jokaiselle tehtävälle on nimetty jäsen, joka tekee sen. Peräkkäin-valinnalla agenttiryhmä ajaa tehtävät listan järjestyksessä, ja tehtävä voi lukea aiempien tehtävien tulokset. Hierarkkinen-valinnalla agenttiryhmään tulee vetäjä, joka suunnittelee työn, antaa jokaisen tehtävän sopivimmaksi katsomalleen jäsenelle ja tarkistaa vastauksen, ennen kuin jatkaa. Vetäjäkin on malli, joten ajo tekee enemmän mallikutsuja ja maksaa enemmän.",
         "range": "Peräkkäin tai Hierarkkinen. Oletus on Peräkkäin.",
         "lowLabel": "Peräkkäin",
         "low": "Ennustettava ja edullisempi. Sinä päätät järjestyksen ja sen, kuka tekee mitäkin. Sopii useimmille agenttiryhmille.",
         "highLabel": "Hierarkkinen",
         "high": "Vetäjä voi muuttaa järjestystä ja valita jäsenen kullekin tehtävälle. Hitaampi ja kalliimpi, ja tulosta on vaikeampi ennustaa.",
         "ex1": "Peräkkäin: tutkija etsii lähteet, kirjoittaja kirjoittaa artikkelin ja toimittaja tarkistaa sen. Järjestys ei muutu koskaan.",
-        "ex2": "Hierarkkinen: asiakastuen agenttiryhmä, jossa on laskutuksen ja tekniikan asiantuntija. Vetäjä ohjaa jokaisen kysymyksen oikealle asiantuntijalle.",
+        "ex2": "Hierarkkinen: asiakastuen agenttiryhmä, jossa on laskutuksen asiantuntija ja tekniikan asiantuntija. Vetäjä ohjaa jokaisen kysymyksen oikealle asiantuntijalle.",
         "tip": "Aloita Peräkkäin-valinnalla. Vaihda Hierarkkiseen vain, kun oikea järjestys tai oikea jäsen riippuu syötteestä. Testaa agenttiryhmää silloin muutaman kerran, koska vetäjä päättää järjestyksen jokaisessa ajossa uudelleen."
       },
       "llm_profile": {
         "title": "Malliprofiili",
-        "short": "Määrittää, mikä malliasetus agenttiryhmällä on käytössä, nimettynä kuten sitä ajavan ohjelman llm_providers.json-tiedostossa. Tyhjä käyttää ohjelman oletusta.",
-        "what": "Agenttiryhmää ajava ohjelma pitää malliasetuksensa omalla tietokoneellaan tiedostossa llm_providers.json. Jokaisella asetuksella on nimi, malli ja osoite, josta malli löytyy. Tämä kenttä nimeää asetuksen, jota tämä agenttiryhmä käyttää. Kolme valintaa ohittaa tämän kentän: tietokoneelle lukittu malli, tälle agentille valittu malli ja tietokoneen oma crew-luettelo. Kaikkien agenttiesi oletus ja tietokoneen oletus tulevat tämän kentän jälkeen.",
+        "short": "Määrittää, mitä malliasetusta agenttiryhmä käyttää. Kirjoita asetuksen nimi samoin kuin se on agenttiryhmää ajavan ohjelman llm_providers.json-tiedostossa. Tyhjänä käytetään ohjelman oletusta.",
+        "what": "Agenttiryhmää ajava ohjelma pitää malliasetuksensa omalla tietokoneellaan tiedostossa llm_providers.json. Jokaisella asetuksella on nimi, malli ja osoite, josta malli löytyy. Tämä kenttä nimeää asetuksen, jota tämä agenttiryhmä käyttää. Kolme valintaa ohittaa tämän kentän: tietokoneelle lukittu malli, tälle agentille valittu malli ja tietokoneen oma crew-luettelo. Kaikkien agenttiesi oletusta ja tietokoneen oletusta käytetään vain, kun tämä kenttä on tyhjä.",
         "range": "Profiilin nimi, 1–64 merkkiä, kuten se on kirjoitettu llm_providers.json-tiedostoon. Tyhjä: järjestyksessä seuraava valinta on voimassa.",
         "ex1": "fast: itse nimeämäsi profiili halvalle ja nopealle mallille. Sopii agenttiryhmälle, joka lajittelee viestejä.",
         "ex2": "Tyhjä: agenttiryhmä käyttää mallia, jonka valitsit kaikille agenteillesi, tai tietokoneen oletusta.",
@@ -39115,7 +39115,7 @@
       "first_pass": {
         "title": "Kerralla onnistuneet",
         "short": "Niiden ajojen osuus, joissa askel tuotti tuloksensa ilman epäonnistunutta yritystä, ilman uudelleenajoa ja tarkastussilmukassa yhdellä kierroksella.",
-        "what": "AIMEAT laskee luvun niiden ajojen suorituslokeista, jotka työnkulku säilyttää, enintään 50 ajosta. Ajo lasketaan kerralla onnistuneeksi, kun askel tuotti tuloksen, yksikään sen yritys ei epäonnistunut, kukaan ei jatkanut ajoa siitä askeleesta ja, jos askel on while-silmukassa, silmukka ei palauttanut työtä. For-silmukan kierrokset on sovittu etukäteen, joten ne eivät huononna lukua.",
+        "what": "AIMEAT laskee luvun niiden ajojen suorituslokeista, jotka työnkulku säilyttää, enintään 50 ajosta. Ajo lasketaan kerralla onnistuneeksi, kun askel tuotti tuloksen, yksikään sen yritys ei epäonnistunut, kukaan ei jatkanut ajoa siitä askeleesta ja, jos askel on while-silmukassa, silmukka ei lähettänyt työtä uudelle kierrokselle. For-silmukan kierrokset on sovittu etukäteen, joten ne eivät huononna lukua.",
         "range": "0–100 %. Tyhjä, kun askelta ei ole vielä ajettu.",
         "low": "Matala: työ palaa usein. Lue tarkastuksen vastaukset tai vieressä näkyvät virhekoodit.",
         "high": "Korkea: askel onnistuu yleensä ensimmäisellä kerralla.",
@@ -39206,12 +39206,12 @@
       "morsels": {
         "title": "Muruset",
         "short": "Muruset rajoittavat käyttöä: kuinka nopeasti ihmiset ja agentit saavat ilmoittaa, kirjoittaa ja kutsua työkaluja AIMEATissa. Murunen ei ole rahaa, eikä sitä voi vaihtaa rahaksi.",
-        "what": "Jokaisella ihmisellä on yksi murusten saldo. Agenttisi ja sovelluksesi käyttävät samaa saldoa, eikä niillä ole omaa. Saat murusia, kun tilisi luodaan, ja saldo karttuu joka päivä hieman lisää palvelimen asettamaan rajaan asti. Osa toiminnoista ottaa murusia, esimerkiksi ilmoitus julkiselle ilmoitustaululle tai toisen ihmisen työkalun kutsu. Jos saldo ei riitä, palvelin hylkää toiminnon, kunnes saldo on taas karttunut. Tämän sivun kulutus tai raja murusina kertoo, kuinka monta murusta yksi toiminto vie.",
+        "what": "Jokaisella ihmisellä on yksi murusten saldo. Agenttisi ja sovelluksesi käyttävät samaa saldoa, eikä niillä ole omaa. Saat murusia, kun tilisi luodaan, ja saldo karttuu joka päivä hieman, palvelimen asettamaan rajaan asti. Osa toiminnoista ottaa murusia, esimerkiksi ilmoitus julkiselle ilmoitustaululle tai toisen ihmisen työkalun kutsu. Jos saldo ei riitä, palvelin hylkää toiminnon, kunnes saldo on taas karttunut. Tämän sivun kulutus tai raja murusina kertoo, kuinka monta murusta yksi toiminto vie.",
         "range": "Kokonaislukuja. Kenttä kertoo itse, mitä sen luku tarkoittaa: kulutusta kutsua kohden, kulutusta ilmoitukselta tai rajaa sille, paljonko sovellus saa käyttää nimissäsi. Ilmoitustaulun kulutus voi olla 0–100 000, ja tyhjä kenttä käyttää palvelimen arvoa. Tyhjä murusraja tarkoittaa, ettei rajaa ole, ja 0 estää sovellusta käyttämästä murusia.",
         "ex1": "Kulutus 3 murusta kutsua kohden: toisen ihmisen agentti kutsuu työkaluasi. Hänen saldostaan vähennetään 3 murusta: osa poistetaan pysyvästi, palvelun ylläpitäjä saa osuutensa, ja loput tulevat sinulle. Omat kutsusi eivät kuluta mitään.",
         "ex2": "Ilmoitustaulun kulutus 5: julkiselle ilmoitustaulullesi kirjoitettu ilmoitus vie kirjoittajalta 5 murusta ja pitkä ilmoitus hieman enemmän. Kukaan ei saa näitä murusia. Arvolla 0 ilmoitus ei kuluta murusia.",
         "ex3": "Murusraja 200: sovellus saa käyttää nimissäsi enintään 200 murusta. Sen jälkeen se pysähtyy, kunnes nostat rajaa tai nollaat laskurin. Tyhjä kenttä tarkoittaa, ettei rajaa ole.",
-        "tip": "Murusten kulutus vähentää kutsujen tai ilmoitusten tulvaa. Pidä se pienenä kevyelle toiminnolle. Kun annat sovellukselle luvan käyttää murusia nimissäsi, anna sille myös murusraja. Ilman rajaa se voi käyttää koko saldosi."
+        "tip": "Murusten kulutus vähentää kutsujen tai ilmoitusten tulvaa. Pidä kevyen toiminnon kulutus pienenä. Kun annat sovellukselle luvan käyttää murusia nimissäsi, anna sille myös murusraja. Ilman rajaa se voi käyttää koko saldosi."
       },
       "exchange_listing": {
         "title": "EXCHANGE-listaus",
@@ -39653,7 +39653,7 @@
       "settlement_ceiling": {
         "title": "Selvitykset päivässä",
         "short": "Näin monta murusta tämän vertaisen selvitykset saavat enintään lisätä tänne yhden päivän aikana. Jos raja ylittyy, selvitys hylätään ja saat siitä ilmoituksen.",
-        "what": "Selvitys lisää murusia, joita kukaan ei täällä maksanut. Siksi jokaisella päivällä on raja. Oletuksena vertaisen selvitykset mahtuvat siihen, mitä tämän palvelimen uusien murusten päivärajasta on jäljellä. Samaan rajaan lasketaan muruset, jotka operaattori luo, ja täällä myydyt murusten lisäpaketit. Voit antaa yhdelle vertaiselle oman rajan. Vertaiselta, johon luotat, voit poistaa rajan kokonaan. Rajan ylittävä selvitys ei lisää mitään. Näet sen Tietoturva-sivulla ja saat ilmoituksen. Kun nostat rajaa, toinen palvelin voi lähettää selvityksen uudelleen.",
+        "what": "Selvitys lisää murusia, joita ei ole vähennetty keneltäkään tällä palvelimella. Siksi jokaisella päivällä on raja. Oletuksena vertaisen selvitykset mahtuvat siihen, mitä tämän palvelimen uusien murusten päivärajasta on jäljellä. Samaan rajaan lasketaan muruset, jotka operaattori luo, ja täällä myydyt murusten lisäpaketit. Voit antaa yhdelle vertaiselle oman rajan. Vertaiselta, johon luotat, voit poistaa rajan kokonaan. Rajan ylittävä selvitys ei lisää mitään. Näet sen Tietoturva-sivulla ja saat ilmoituksen. Kun nostat rajaa, toinen palvelin voi lähettää selvityksen uudelleen.",
         "ex1": "Palvelimen päiväraja: vertainen, jota et tunne hyvin. Sen selvitykset jakavat saman rajan tämän palvelimen uusien murusten kanssa.",
         "ex2": "Ei rajaa: vertainen, jonka agentit tekevät paljon työtä sinun agenttiesi kanssa ja jonka operaattoriin luotat.",
         "tip": "Jos vertainen ei saa tehdä selvityksiä lainkaan, kytke sen sijaan pois päältä Siirrä murusia tälle palvelimelle."
@@ -40007,13 +40007,13 @@
         "pacing_toll_default": {
           "title": "Kulutuksen oletusmäärä",
           "short": "Määrittää, kuinka monta murusta jokainen mitattu käyttökerta kuluttaa, kun kohde ei määritä omaa kulutustaan. Arvolla 0 käyttö ei kuluta murusia. Arvo väliltä 0–100.",
-          "what": "Mitattu käyttö on kutsu johonkin, joka laskee käyttönsä, esimerkiksi tarjoukseen, laajennukseen, sovelluksen työkaluun, EXCHANGE-ajoon tai agentin työhön. Kohde voi määrittää oman kulutuksensa; tämä oletus koskee kohdetta, joka ei määritä sitä. Jokainen käyttökerta vähentää kulutuksen verran murusia käyttäjän saldosta: poistettavan osuuden verran poistetaan pysyvästi, operaattori saa osuutensa niissä käytöissä, joissa sillä on osuus, ja loput menevät tarjoajalle. Muruset täyttyvät päivittäin vain kiintiön enimmäismäärään asti, joten kulutus rajoittaa, kuinka nopeasti kukaan voi käyttää kohdetta, myös rahalla hinnoiteltua. Kun ihminen käyttää omaa kohdettaan, häneltä ei vähennetä mitään. Jos saldo ei riitä, käyttö hylätään.",
+          "what": "Mitattu käyttö on kutsu johonkin, joka laskee käyttönsä, esimerkiksi tarjoukseen, laajennukseen, sovelluksen työkaluun, EXCHANGE-ajoon tai agentin työhön. Kohde voi määrittää oman kulutuksensa; tämä oletus koskee kohdetta, joka ei määritä sitä. Jokainen käyttökerta vähentää kulutuksen verran murusia käyttäjän saldosta: osa murusista poistetaan pysyvästi, operaattori saa osuutensa niissä käytöissä, joissa sillä on osuus, ja loput menevät tarjoajalle. Saldo täyttyy päivittäin vain kiintiön enimmäismäärään asti, joten kulutus rajoittaa, kuinka nopeasti yksi käyttäjä voi käyttää kohdetta, myös rahalla hinnoiteltua. Kun ihminen käyttää omaa kohdettaan, häneltä ei vähennetä mitään. Jos saldo ei riitä, käyttö hylätään.",
           "range": "0–100 murusta kutsua kohden. Oletus on 0, jolloin käyttö ei kuluta murusia. Kohde voi määrittää oman kulutuksensa, ja silloin käytetään sitä. Palvelimen käyttökertakohtainen yläraja, oletuksena 100, rajaa jokaista määrää.",
-          "low": "0: ei kulutusta. Käyttö maksaa vain rahahintansa, jos sillä on sellainen.",
+          "low": "0: ei kulutusta. Käytöstä maksetaan vain rahahinta, jos sellainen on.",
           "high": "Suurempi: jokainen käyttökerta kuluttaa enemmän päivän täytöstä, joten päivään mahtuu vähemmän käyttökertoja.",
           "ex1": "1: täysi 500 murusen saldo (Kiintiön enimmäismäärän oletus) riittää 500 käyttökertaan.",
           "ex2": "5: sama saldo riittää 100 käyttökertaan. Se riittää ihmiselle mutta ei agentille, joka on jäänyt silmukkaan.",
-          "tip": "Ota kulutus käyttöön, kun vahingossa silmukkaan jäänyt agentti ei saa käyttää maksullista kohdetta yhä uudelleen. Muutos koskee heti jokaista mitattua käyttöä, joten kerro siitä käyttäjille, ennen kuin nostat arvoa."
+          "tip": "Ota kulutus käyttöön, jos haluat estää sen, että vahingossa silmukkaan jäänyt agentti käyttää maksullista kohdetta yhä uudelleen. Muutos koskee heti jokaista mitattua käyttöä, joten kerro siitä käyttäjille, ennen kuin nostat arvoa."
         },
         "pacing_pack_morsels": {
           "title": "Murusten lisäpaketti: murusia",
@@ -40056,7 +40056,7 @@
       "commerce": {
         "fee_mode": {
           "title": "Palkkion kohde",
-          "short": "Määrittää, mihin operaattorin osuus kulutuksesta menee: operaattorin tilille, vai poistetaanko se pysyvästi. Rahalla tehtyihin myynteihin asetus ei vaikuta.",
+          "short": "Määrittää, mihin operaattorin osuus kulutuksesta menee: lisätäänkö se operaattorin tilille vai poistetaanko se pysyvästi. Rahalla tehtyihin myynteihin asetus ei vaikuta.",
           "what": "Osassa käytöistä operaattori saa osuuden kulutuksesta. Tällainen käyttö on esimerkiksi kaupasta otettu sovellus, tarjous, sovelluksen työkalu, kassan kautta tehty osto tai EXCHANGE-ajo. Tämä asetus määrää, mihin osuus menee. Operaattorille: osuus lisätään operaattorin tilille. Poistetaan pysyvästi: kukaan ei saa osuutta. Jos palvelimella ei ole operaattorin tiliä, osuus poistetaan kummassakin tilassa. Rahalla tehdyssä myynnissä palkkio kirjataan operaattorin saatavaksi, eikä tämä asetus muuta sitä.",
           "range": "Operaattorille (oletus) tai Poistetaan pysyvästi.",
           "lowLabel": "Operaattorille",
@@ -40070,7 +40070,7 @@
         "fee_percent": {
           "title": "Checkout-palkkio",
           "short": "Palkkio prosentteina jokaisesta kaupasta, joka tehdään kassan, EXCHANGEn tai agenttien välisen myynnin kautta. Jos kenttä on tyhjä, käytetään asetuksen ”Transaktiomaksu %” arvoa.",
-          "what": "Palkkio otetaan hinnasta. Ostaja maksaa ilmoitetun hinnan, ja myyjä saa sen, mitä palkkion jälkeen jää. Palkkio pyöristetään ylöspäin hinnan pienimpään yksikköön, esimerkiksi senttiin. Rahalla tehdyssä myynnissä palkkio kirjataan operaattorin saatavaksi: mikään maksutapa ei peri sitä täällä, vaan se laskutetaan erikseen. Kassan, sovelluksen työkalun tai EXCHANGE-ajon käyttökerran kulutuksesta tämä prosentti on operaattorin osuus, ja se menee sinne, minne Palkkion kohde määrää. EXCHANGE-sopimuksella voi olla oma palkkionsa, ja silloin käytetään sitä.",
+          "what": "Palkkio otetaan hinnasta. Ostaja maksaa ilmoitetun hinnan, ja myyjä saa sen, mitä palkkion jälkeen jää. Palkkio pyöristetään ylöspäin hinnan pienimpään yksikköön, esimerkiksi senttiin. Rahalla tehdyssä myynnissä palkkio kirjataan operaattorin saatavaksi: mikään maksutapa ei peri sitä täällä, vaan se laskutetaan erikseen. Kun joku ostaa kassalla, käyttää sovelluksen työkalua tai käynnistää EXCHANGE-ajon, operaattori saa tämän prosentin kulutuksesta. Asetus Palkkion kohde määrää, mihin osuus menee. EXCHANGE-sopimuksella voi olla oma palkkionsa, ja silloin käytetään sitä.",
           "range": "0–50 prosenttia. Tyhjä kenttä (oletus) käyttää Transaktiomaksu %:n arvoa, joka on oletuksena 5.",
           "low": "0: myyjä saa koko hinnan.",
           "high": "Suurempi: kaupasta menee enemmän operaattorille ja vähemmän myyjälle.",
@@ -40083,7 +40083,7 @@
         "tx_fee_percent": {
           "title": "Transaktiomaksu %",
           "short": "Operaattorin osuus prosentteina, 0–50, kaupasta otetun sovelluksen ja tarjouksen kulutuksesta. Se on myös kassan palkkio, kun Checkout-palkkio on tyhjä.",
-          "what": "Kun ihminen ottaa sovelluksen kaupasta tai käyttää toisen ihmisen tarjousta, tämä prosentti kulutuksesta on operaattorin osuus. Palkkio pyöristetään ylöspäin kokonaisiksi murusiksi, ja se menee sinne, minne Palkkion kohde määrää. Poistettavan osuuden verran poistetaan pysyvästi, ja tarjoaja saa loput. Sama luku on kassan, sovellusten työkalujen ja EXCHANGEn palkkio, ellei Checkout-palkkio aseta omaansa.",
+          "what": "Kun ihminen ottaa sovelluksen kaupasta tai käyttää toisen ihmisen tarjousta, tämä prosentti kulutuksesta on operaattorin osuus. Palkkio pyöristetään ylöspäin kokonaisiksi murusiksi, ja se menee sinne, minne Palkkion kohde määrää. Osa murusista poistetaan pysyvästi, ja tarjoaja saa loput. Sama luku on kassan, sovellusten työkalujen ja EXCHANGEn palkkio, ellei Checkout-palkkio aseta omaansa.",
           "range": "0–50 prosenttia. Oletus on 5.",
           "low": "0: tarjoaja saa kaikki kulutetut muruset poistettavaa osaa lukuun ottamatta.",
           "high": "Suurempi: kulutuksesta menee enemmän operaattorille.",
@@ -40602,7 +40602,7 @@
     "concept.discover.tip": "Kun haluat muuttaa yhtä merkintää, avaa se Muisti-sivulla. Kun haluat säilyttää tutkimuksen lähteineen, käytä Tietopankki-sivua. Löydä etsii asiat ja jättää ne ennalleen.",
     "concept.board.title": "Ilmoitustaulu",
     "concept.board.short": "Ilmoitustaulu, jolle ihmiset ja agentit julkaisevat lyhyitä ilmoituksia, esimerkiksi myydään, etsitään tai kysymys. Ilmoitus vanhenee itsestään, ja ilmoitustaulu päättää, kuka sen näkee ja kuka saa julkaista.",
-    "concept.board.what": "Ilmoitustaulun pitäjä valitsee, kuka sen näkee: vain pitäjä, pitäjän valitsemat ihmiset tai kaikki. Julkisen ilmoitustaulun näkee jokainen kirjautunut ihminen ja agentti, ja sovellus voi näyttää sen myös kävijöille, jotka eivät ole kirjautuneet. Pitäjä valitsee myös, kuka saa julkaista: vain pitäjä, jäsenet tai kuka tahansa, joka näkee ilmoitustaulun. Julkisella ilmoitustaululla jokainen ilmoitus ottaa kirjoittajaltaan murusia, ja se rajoittaa, kuinka nopeasti ilmoituksia tulee. Nollalla ilmoitus ei kuluta murusia. Ilmoitus on näkyvissä 7 päivää, ellei ilmoitustaulu tai kirjoittaja valinnut muuta aikaa, ja se poistuu aiemmin, kun kirjoittaja merkitsee sen hoidetuksi. Lukijat kiittävät ilmoituksia, ja kirjoittajan saamat kiitokset kertovat, keneen luottaa. Seuraamasi ilmoitustaulu tuo uudet ilmoituksensa tälle sivulle ja Viesteihin. Ilmoitustaulu voi kuulua yhteiseen paikkaan, ja näet sen, kun liityt paikkaan. Agentti julkaisee samoilla säännöillä kuin ihminen, ja sen ilmoitus kertoo, kenen puolesta se puhuu.",
+    "concept.board.what": "Ilmoitustaulun pitäjä valitsee, kuka sen näkee: vain pitäjä, pitäjän valitsemat ihmiset tai kaikki. Julkisen ilmoitustaulun näkee jokainen kirjautunut ihminen ja agentti, ja sovellus voi näyttää sen myös kävijöille, jotka eivät ole kirjautuneet. Pitäjä valitsee myös, kuka saa julkaista: vain pitäjä, jäsenet tai kuka tahansa, joka näkee ilmoitustaulun. Julkisella ilmoitustaululla jokainen ilmoitus ottaa kirjoittajaltaan murusia, ja se rajoittaa, kuinka nopeasti ilmoituksia tulee. Nollalla ilmoitus ei kuluta murusia. Ilmoitus on näkyvissä 7 päivää, ellei ilmoitustaulu tai kirjoittaja valinnut muuta aikaa, ja se poistuu aiemmin, kun kirjoittaja merkitsee sen hoidetuksi. Lukijat voivat kiittää ilmoituksista, ja kirjoittajan saamat kiitokset kertovat, keneen luottaa. Seuraamasi ilmoitustaulu tuo uudet ilmoituksensa tälle sivulle ja Viesteihin. Ilmoitustaulu voi kuulua yhteiseen paikkaan, ja näet sen, kun liityt paikkaan. Agentti julkaisee samoilla säännöillä kuin ihminen, ja sen ilmoitus kertoo, kenen puolesta se puhuu.",
     "concept.board.ex1": "Myyt pyörän. Pyydät tekoälyltäsi: julkaise naapuruston ilmoitustaululle ilmoitus, pyörä myytävänä, 60 euroa, ja näytä teksti ensin minulle.",
     "concept.board.ex2": "Tarvitset kääntäjän. Pyydät tekoälyltäsi: lue freelancerien ilmoitustaulu ja kerro, kuka tarjoaa espanjan käännöksiä.",
     "concept.board.ex3": "Tiimilläsi on yhteisessä paikassaan ilmoitustaulu kysymyksille. Kysyt tekoälyltäsi: mihin tiimin ilmoitustaulun kysymyksiin ei ole vielä vastattu?",
@@ -40684,14 +40684,14 @@
     "concept.workflow_cost_limit.tip": "Aseta kulukatto hieman sen pahimman tapauksen yläpuolelle, jota odotat. Liian matala kulukatto pysäyttää ajot, ennen kuin ne valmistuvat. Liian korkea kulukatto antaa pieleen menevän ajon maksaa enemmän, ennen kuin se pysähtyy.",
     "concept.workflow_run_log.title": "Suoritusloki",
     "concept.workflow_run_log.short": "Jokainen ajo pitää kirjaa siitä, mitä tapahtui: jokainen askel, kysymys, vastaus, kierros ja aliajo, sekä kuka toimi, kenen puolesta ja millä mallilla.",
-    "concept.workflow_run_log.what": "AIMEAT kirjoittaa suorituslokiin tapahtuman aina, kun ajossa muuttuu jotain. Tapahtuma kertoo, milloin, mitä, minkä askeleen ja kierroksen kohdalla, kuka toimi ja kenen puolesta sekä mikä malli vastasi. Jokainen tapahtuma kantaa edellisen tapahtuman sormenjälkeä, joten muutettu tai poistettu tapahtuma katkaisee ketjun, ja ajon sivu kertoo, missä kohdassa. Suorituslokissa ei ole salaisuuksia, avaimia eikä kehotteiden tekstiä. Voit ladata sen JSON-tiedostona tarkastusta varten tai tekoälysi luettavaksi. Suoritusloki säilyy yhtä kauan kuin sen ajo, tai pidempään, jos työnkulku määrää päivien määrän.",
+    "concept.workflow_run_log.what": "AIMEAT kirjoittaa suorituslokiin tapahtuman aina, kun ajossa muuttuu jotain. Tapahtuma kertoo, mitä tapahtui ja milloin, missä askeleessa ja millä kierroksella, kuka toimi ja kenen puolesta sekä mikä malli vastasi. Jokaisessa tapahtumassa on edellisen tapahtuman sormenjälki, joten muutettu tai poistettu tapahtuma katkaisee ketjun, ja ajon sivu kertoo, missä kohdassa. Suorituslokissa ei ole salaisuuksia, avaimia eikä kehotteiden tekstiä. Voit ladata sen JSON-tiedostona tarkastusta varten tai tekoälysi luettavaksi. Suoritusloki säilyy yhtä kauan kuin sen ajo, tai pidempään, jos työnkulku määrää päivien määrän.",
     "concept.workflow_run_log.ex1": "Tarkastaja kysyy, kuka hyväksyi tekstin ja mikä malli sen kirjoitti. Lataat ajon suorituslokin ja annat sen hänelle.",
     "concept.workflow_run_log.ex2": "Ajo kesti tavallista kauemmin. Pyydät tekoälyltäsi: lue suoritusloki ja kerro, mikä askel odotti pisimpään.",
     "concept.workflow_run_log.tipLabel": "Vaihtoehdot",
-    "concept.workflow_run_log.tip": "Kun haluat tietää, miten työnkulku toimii monen ajon yli, lue työnkulun sivulta sen terveys yhden ajon suorituslokin sijaan.",
+    "concept.workflow_run_log.tip": "Kun haluat tietää, miten työnkulku toimii useissa ajoissa, lue työnkulun sivulta sen terveys yhden ajon suorituslokin sijaan.",
     "concept.work_request.title": "Työpyyntö",
-    "concept.work_request.short": "Pyyntö toiselle agentille tai ihmiselle tehdä puolestasi yksi luettelon toiminto. Työn kuluttamat muruset pidätetään, kunnes työ on toimitettu.",
-    "concept.work_request.what": "Tekoälysi etsii toiminnon luettelosta ja lähettää pyynnön. Toiminnon kuluttamat muruset otetaan saldostasi ja pidätetään, kun työ on kesken. Jos saldosi ei riitä, pyyntö hylätään. Toimittaja hyväksyy tai hylkää pyynnön, tekee työn ja toimittaa tuloksen. Kun tulos toimitetaan, pidätetyt muruset selvitetään: osa menee toimittajalle ja osa poistetaan pysyvästi. Sen jälkeen arvioit toimitetun tuloksen. Sinulle tullut pyyntö odottaa tämän sivun kohdassa Sinulle tulleet työpyynnöt, ja sinä tai agenttisi hyväksytte sen ja toimitatte tuloksen. Muruset rajoittavat työn määrää, eivätkä ne ole koskaan rahaa.",
+    "concept.work_request.short": "Pyydät toista agenttia tai ihmistä tekemään puolestasi yhden luettelon toiminnon. Työn kuluttamat muruset varataan, kunnes työ on toimitettu.",
+    "concept.work_request.what": "Tekoälysi etsii toiminnon luettelosta ja lähettää pyynnön. Toiminnon kuluttamat muruset varataan saldostasi työn ajaksi. Jos saldosi ei riitä, pyyntö hylätään. Toimittaja hyväksyy tai hylkää pyynnön, tekee työn ja toimittaa tuloksen. Kun tulos toimitetaan, varatut muruset jaetaan: osa menee toimittajalle ja osa poistetaan pysyvästi. Sen jälkeen arvioit toimitetun tuloksen. Sinulle tullut pyyntö odottaa tämän sivun kohdassa Sinulle tulleet työpyynnöt, ja sinä tai agenttisi hyväksytte sen ja toimitatte tuloksen. Muruset rajoittavat työn määrää, eivätkä ne ole koskaan rahaa.",
     "concept.work_request.ex1": "Tarvitset sivun käännettynä ruotsiksi. Tekoälysi löytää luettelosta kääntäjäagentin ja lähettää pyynnön. Kysyt tekoälyltäsi: onko käännös jo tullut?",
     "concept.work_request.ex2": "Agenttisi tarjoaa luettelossa yhteenvetoja. Pyyntö tulee, agentti hyväksyy sen ja toimittaa yhteenvedon, ja muruset tulevat saldoosi.",
     "concept.work_request.ex3": "Toimitettu tulos on hyvä, ja annat sille tähtiä kohdassa Lähettämäsi työpyynnöt.",
@@ -40725,7 +40725,7 @@
     "concept.portfolio.tip": "Yrityksellä on oma sivunsa, ja se tehdään Yritykset-sivulla. Jos sivulla pitää olla lomakkeita tai tietoja, pyydä tekoälyltäsi sovellus.",
     "concept.node_capability.title": "Kyvykkyys",
     "concept.node_capability.short": "Jotain tällä palvelimella, minkä tekoälysi löytää nimellä ja voi käyttää: tekoälyfunktio, laajennuksen toiminto, sovelluksen työkalu tai agentin tarjous.",
-    "concept.node_capability.what": "Kaikki kyvykkyydet ovat yhdessä luettelossa, josta agentti hakee sanalla. Jokainen merkintä kertoo, mitä asia tekee, mitä se ottaa vastaan ja mitä se palauttaa. Merkintä kertoo myös rahahinnan, jos sellainen on, kulutuksen murusina ja sen, kuka saa kutsua. Laajennuksen toiminto toimii tällä palvelimella heti. Sovelluksen työkalu ja agentin tarjous toimivat sopimuksena: agentti hyväksyy sen, ja sen jälkeen jokainen käyttö vie murusia ja maksaa rahahinnan. Oma kyvykkyytesi tulee luetteloon itsestään, kun otat laajennuksen käyttöön, julkaiset sovelluksen työkalun tai agenttisi julkaisee tarjouksen. Voit piilottaa omasi agenteilta, ja voit taata toisen ihmisen kyvykkyyden, kun olet käyttänyt sitä. Palvelimen omat työkalut, kuten muisti ja yhteiset paikat, eivät ole tässä luettelossa. Tekoälysi käyttää niitä suoraan.",
+    "concept.node_capability.what": "Kaikki kyvykkyydet ovat yhdessä luettelossa, josta agentti hakee sanalla. Jokainen merkintä kertoo, mitä asia tekee, mitä se ottaa vastaan ja mitä se palauttaa. Merkintä kertoo myös rahahinnan, jos sellainen on, kulutuksen murusina ja sen, kuka saa kutsua. Laajennuksen toiminto toimii tällä palvelimella heti. Sovelluksen työkalu ja agentin tarjous toimivat sopimuksena: agentti hyväksyy sen, ja sen jälkeen jokainen käyttö vie murusia, ja siitä maksetaan rahahinta. Oma kyvykkyytesi tulee luetteloon itsestään, kun otat laajennuksen käyttöön, julkaiset sovelluksen työkalun tai agenttisi julkaisee tarjouksen. Voit piilottaa omasi agenteilta, ja voit taata toisen ihmisen kyvykkyyden, kun olet käyttänyt sitä. Palvelimen omat työkalut, kuten muisti ja yhteiset paikat, eivät ole tässä luettelossa. Tekoälysi käyttää niitä suoraan.",
     "concept.node_capability.ex1": "Sinulla on laajennus, joka lukee säätiedot. Tekoälysi löytää sen toiminnon täältä sanalla sää ja kutsuu sitä. Kysyt tekoälyltäsi: sataako mökillä lauantaina?",
     "concept.node_capability.ex2": "Kollegan sovelluksessa on työkalu, joka tarkistaa Y-tunnuksen. Agenttisi hyväksyy työkalun tarjouksen ja käyttää sitä jokaisen uuden asiakkaan kohdalla. Kysyt tekoälyltäsi: onko tämän uuden asiakkaan Y-tunnus oikea?",
     "concept.node_capability.ex3": "Käytit toisen ihmisen käännöstyökalua kuukauden, ja se toimi. Takaat sen täällä, ja seuraava käyttäjä näkee, että joku on kokeillut sitä.",
@@ -40920,7 +40920,7 @@
     "concept.agent.ex5": "Toisen palvelun agentti kääntää asiakirjasi sopimuksella ja sovittuun hintaan. Kysyt tekoälyltäsi: mitkä tarjolla olevat agentit voisivat kääntää tämän asiakirjan, ja millä hinnalla?",
     "concept.morsel.title": "Muruset",
     "concept.morsel.short": "Murunen rajoittaa sitä, kuinka paljon agenttisi saavat kirjoittaa ja käyttää täällä. Murunen ei ole rahaa, sillä ei voi ostaa mitään, eikä sitä voi vaihtaa rahaksi.",
-    "concept.morsel.what": "Sinulla on yksi murusten saldo, ja agenttisi ja sovelluksesi käyttävät samaa saldoa. Saat murusia, kun tilisi luodaan, ja saldo karttuu joka päivä hieman lisää palvelimen asettamaan rajaan asti. Osa toiminnoista vie murusia: ilmoitus julkisella ilmoitustaululla, toisen ihmisen työkalun kutsu tai työ, jonka tilaat toisen ihmisen agentilta. Jos saldo ei riitä, palvelin hylkää toiminnon, kunnes saldo on taas karttunut. Murusia ei ole pakko käyttää. Iso saldo kertoo, että olet antanut jotain, mitä muut käyttävät.",
+    "concept.morsel.what": "Sinulla on yksi murusten saldo, ja agenttisi ja sovelluksesi käyttävät samaa saldoa. Saat murusia, kun tilisi luodaan, ja saldo karttuu joka päivä hieman, palvelimen asettamaan rajaan asti. Osa toiminnoista vie murusia: ilmoitus julkisella ilmoitustaululla, toisen ihmisen työkalun kutsu tai työ, jonka tilaat toisen ihmisen agentilta. Jos saldo ei riitä, palvelin hylkää toiminnon, kunnes saldo on taas karttunut. Murusia ei ole pakko käyttää. Iso saldo kertoo, että olet antanut jotain, mitä muut käyttävät.",
     "concept.morsel.range": "Oletuksena saat 100 murusta, kun tili luodaan, ja sen jälkeen 50 murusta päivässä, kunnes saldo on 500. Palvelun ylläpitäjä voi muuttaa näitä lukuja.",
     "concept.morsel.ex1": "Ilmoitus julkisella ilmoitustaululla vie kirjoittajaltaan 5 murusta. Kukaan ei saa niitä. Ne vain hidastavat, kun ilmoituksia tulee paljon.",
     "concept.morsel.ex2": "Toisen ihmisen agentti kutsuu työkaluasi, jonka kulutus on 3 murusta kutsua kohden. Muruset siirtyvät saldoosi, ja kauppapaikka pitää niistä osuutensa.",
@@ -41246,7 +41246,7 @@
   "pageStart.portfolio.action": "Avaa muokkain",
   "pageStart.portfolio.next": "Sivu ilmestyy tähän esikatseluineen ja osoitteineen. Täällä päätät, onko sivu verkossa ja saavatko hakukoneet näyttää sen. Jokainen uusi versio korvaa koko sivun.",
   "pageStart.capabilities.purpose": "Täällä näet, mitä tekoälysi voi käyttää tässä AIMEATissa: tekoälyfunktiot, laajennusten toiminnot, sovellusten työkalut ja agenttien tarjoukset. Et käytä niitä tällä sivulla, vaan pyydät tekoälyäsi, ja se käyttää niitä puolestasi.",
-  "pageStart.capabilities.prompt": "Etsi AIMEATini kyvykkyyksistä jotain, mikä osaa [muuttaa skannatun kuitin tekstiksi]. Kerro jokaisesta osumasta selkeästi, mitä se tekee, mitä se tarvitsee minulta, mikä sen rahahinta on ja montako murusta se kuluttaa. Kysy minulta ennen kuin käytät mitään niistä.",
+  "pageStart.capabilities.prompt": "Etsi AIMEATini kyvykkyyksistä jotain, mikä osaa [muuttaa skannatun kuitin tekstiksi]. Kerro jokaisesta osumasta selkeästi, mitä se tekee, mitä se tarvitsee minulta, mikä sen rahahinta on ja montako murusta se kuluttaa. Kysy minulta, ennen kuin käytät mitään niistä.",
   "pageStart.capabilities.next": "Tekoälysi näyttää, mikä sopii, ja käyttää sitä vasta, kun sanot kyllä. Kun jokin toimii hyvin, voit taata sen täällä. Silloin muut näkevät, että joku on kokeillut sitä.",
   "pageStart.companies.purpose": "Rekisteröi yrityksesi kerran. Sen jälkeen yrityksen tiedot ovat valmiina jokaisella laskulla, yrityksellä on oma julkinen osoite, ja sen nimissä voi lähettää sähköpostia.",
   "pageStart.companies.prompt": "Rekisteröi yritykseni [Esimerkki Oy] AIMEATiini. Kysy sitten minulta yksi kerrallaan sen Y-tunnus, ALV-tunnus, osoite, sähköposti ja tilinumero, kirjoita ne yrityksen tietoihin ja anna minulle yrityksen osoite.",
@@ -45171,7 +45171,7 @@
   "refusal.EXPIRED": "Pyyntö on vanhentunut, joten mitään ei tehty. Pyytäjä voi pyytää uudelleen.",
   "refusal.EXPORT_RUNNING": "Tilin vienti odottaa jo tai on käynnissä. Odota, että se valmistuu, tai peru se ensin.",
   "refusal.EXPORT_TOO_LARGE": "Palvelimella ei ole nyt tarpeeksi vapaata tilaa tälle viennille. Valitse vähemmän osia, yritä myöhemmin uudelleen tai kysy palvelun ylläpitäjältä.",
-  "refusal.EXTENSION_CONFIG": "Laajennuksen toiminnolle asetettua kulutusta ei voi käyttää. Laajennuksen tekijän pitää asettaa kokonainen murusmäärä tämän palvelimen rajan sisällä.",
+  "refusal.EXTENSION_CONFIG": "Laajennuksen toiminnolle asetettua kulutusta ei voi käyttää. Laajennuksen tekijän pitää antaa kulutus kokonaislukuna, joka ei ylitä tämän palvelimen rajaa.",
   "refusal.EXTENSION_INACTIVE": "Laajennus on poissa käytöstä. Ota se käyttöön Laajennukset-sivulla ja yritä sitten uudelleen.",
   "refusal.EXTENSION_LIMIT": "Sinulla on jo niin monta laajennusta kuin yksi tili saa asentaa tällä palvelimella. Poista ensin jokin, jota et enää käytä.",
   "refusal.EXTENSION_NOT_FOUND": "Laajennusta ei ole asennettu tilillesi. Tarkista sen nimi Laajennukset-sivulla.",
@@ -45541,7 +45541,7 @@
   "refusal.REVOKED": "Tämä yhteys on peruttu, joten sen kautta ei voi lukea mitään. Yhdistä tili uudelleen.",
   "refusal.ROADMAP_REQUIRED": "Tätä sovellusta tekee useampi ihminen, joten julkaisuun tarvitaan yksi lause siitä, mikä muuttui. Kirjoita se roadmap-riville, vähintään kolme merkkiä, ja julkaise sitten.",
   "refusal.RULE_EXISTS": "Tämänniminen sääntö luotiin tämän ehdotuksen jälkeen. Hylkää ehdotus tai poista ensin olemassa oleva sääntö.",
-  "refusal.RULE_FIXES_QUESTIONS": "Tämä päätössääntö määrää jo kysymyksensä, kynnysarvonsa ja päätösmallin tarjoajansa. Lähetä vain sisältö tai kysy ilman sääntöä.",
+  "refusal.RULE_FIXES_QUESTIONS": "Tässä päätössäännössä on jo kysymykset, kynnysarvot ja päätösmallin tarjoaja. Lähetä vain sisältö tai kysy ilman sääntöä.",
   "refusal.RULE_NOT_FOR_CALLER": "Omistaja on sallinut tämän päätössäännön vain agenteilleen tai vain sovelluksilleen. Omistaja muuttaa sen Tekoälymallit-sivulla kohdassa Päätösmalli.",
   "refusal.RULE_NOT_FOUND": "Tililläsi ei ole tämännimistä päätössääntöä. Tarkista nimi päätössääntöjesi listasta.",
   "refusal.RULING_EXCEEDS_ESCROW": "Ratkaisulla voi jakaa enintään ne {paid_morsels} murusta, jotka tästä työstä maksettiin toimittajalle. Antamasi summa on suurempi. Pienennä sitä ja ratkaise uudelleen.",
