@@ -561,7 +561,7 @@
         "aimeat/src/services/workspace/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:72cb876b1cac30ac98692737",
+      "digest": "sha256:f06648a7d334e7291e46fa7f",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -1186,7 +1186,7 @@
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/page/frame.ts": "51e6ff81e7d9ce73",
-      "aimeat/src/services/workspace/share.ts": "0ccad24f04754f28",
+      "aimeat/src/services/workspace/share.ts": "eb52a534bc8632d9",
       "aimeat/src/services/workspace/opened.ts": "589f61bfaeecb8f6",
       "aimeat/src/routes/page-host.ts": "57bf87ea06724c1d"
     },
