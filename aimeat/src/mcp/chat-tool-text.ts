@@ -18,6 +18,9 @@
  * @structure CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
  * @usage in createMcpServer, for role 'chat', after keepOnly(): shortenChatTools(mcp, toolsForSurface('chat'))
  * @version-history
+ *   2026-12-24 — aimeat_discover's short text says it finds by what should get done and names scope
+ *     "all", as its full text does since 2026-12-23. That longer full text took the start set to
+ *     26 834 characters, over 26 800, so its parameters get few words of their own.
  *   2026-12-15 — aimeat_memory_list gets a short text: its answer's `omitted` (b2051c57b) and
  *     memory_read's longer owner_scope took the start set to 26 436 characters, over 26 400.
  *   2026-12-14 — A forwarded tool's `node` (src/tool-catalog/member-node.ts) stays off the chat
@@ -131,7 +134,8 @@ export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
         unlisted: ['limit'],
     },
     aimeat_discover: {
-        description: 'Find what exists on this AIMEAT in one call: apps, memory, workspaces, knowledge, capabilities. `scope`: own (default), shared (the organisms the person belongs to) or public. `mode: "map"` gives counts first.',
+        description: 'Find what does a job, or anything on this AIMEAT: `q` is what the person wants done, in their words and in English. `scope`: own (default), shared (their organisms), public, or all, best when they name nothing. `mode: "map"` gives counts first.',
+        params: { q: '', scope: '', mode: '', type: 'CSV, such as app, skill, agent, tool, workflow, document, memory.' },
     },
 };
 
