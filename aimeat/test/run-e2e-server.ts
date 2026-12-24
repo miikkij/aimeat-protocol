@@ -8,6 +8,7 @@
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
  *   2026-12-23 -- The emptying statement moved to scripts/lib/e2e-databases.ts emptyDatabase.
+ *   2026-12-24 -- e2e-realtime-participants joins ANONYMOUS_OFF_SUITES (security review, item 32.3).
  *   2026-12-24 -- e2e-operator-service-reads joins ANONYMOUS_OFF_SUITES (security review, item 49.5).
  *   2026-12-22 -- e2e-party-access-ends joins ANONYMOUS_OFF_SUITES (security review portion 30).
  *   2026-12-22 -- e2e-realtime-room-rules joins ANONYMOUS_OFF_SUITES (security review portion 32).
@@ -297,6 +298,9 @@ export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     // The peers of a room are kept from a visitor: with the setting on, a visitor is the anonymous
     // identity, which the room's socket lets in and which therefore reads them.
     'e2e-realtime-room-rules',
+    // A participant without an account joins a room opened to visitors only: with the setting on, it
+    // would join any room as the anonymous identity. Not yet measured three times.
+    'e2e-realtime-participants',
     // A signed-out read of an app space reads public parts only, and a write is refused 401: with the
     // setting on, the anonymous identity would stand in and no refusal could be proved (2026-12-08).
     'e2e-app-space',

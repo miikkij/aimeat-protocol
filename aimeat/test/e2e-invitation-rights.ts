@@ -11,9 +11,14 @@
  *   accept and an approved join request write the membership the same way.
  *
  *   The member limit holds for every way in, and a refused invitation is kept.
- * @structure helpers · the block · the inviter's right · one use · every kind · one membership · erasure · the member limit
+ *
+ *   An invitation adds rights and never lowers one: a contributor who accepts one as viewer still writes.
+ * @structure helpers · the block · the inviter's right · one use · every kind · one membership · erasure ·
+ *   the member limit · no lowering
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=invitation-rights
  * @version-history
+ *   2026-12-24 — Tests 19 and 20: an accepted invitation never lowers a workspace role (security review,
+ *     item 37.6; Jouni, 2026-12-24).
  *   2026-12-22 — Tests 16 to 18: the member limit (coherence C6).
  *   2026-12-22 — Tests 6 to 15: named and contact invitations, the mark and the renewal, the membership
  *     an accept writes, the end date and the erasure of the sender (coherence C1 to C4, F-7e7ef5d457,
@@ -423,6 +428,87 @@ await test('18. Of two people who accept at once, one takes the last place', asy
     isFull(answers.find(a => a.status !== 200)!, 'the other');
     const rows = await Promise.all(two.map(p => memberRow(p.name)));
     assert(rows.filter(r => r?.status === 'active').length === 1, `one is on the member list: ${JSON.stringify(rows)}`);
+});
+
+// ── An invitation adds rights and never lowers one (item 37.6) ──
+const BOOKS = 'ws-rights19a', PLANS = 'ws-rights19b';
+/** An organism with two workspaces of alice's. */
+async function twoWorkspaces(): Promise<void> {
+    await newOrganism(20);
+    const put = async (key: string, value: unknown) => {
+        const r = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key, value, visibility: 'private' }) });
+        assert(r.status === 201, `${key}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    };
+    await put(`organism.${orgId}.meta.workspaces`, { workspaces: [BOOKS, PLANS].map(id => ({ id, name: id, createdAt: new Date().toISOString(), createdBy: alice.name })) });
+    for (const ws of [BOOKS, PLANS]) {
+        await put(`organism.${orgId}.w.${ws}.meta.manifest`, { manifestVersion: '1.0', id: orgId, name: ws, kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] });
+    }
+}
+const wsRole = async (ws: string, name: string): Promise<string | undefined> => {
+    const r = await json(`/v1/organisms/${orgId}/workspace-access?ws=${ws}`, { headers: auth(alice.token) });
+    assert(r.status === 200, `the roles: ${r.status}`);
+    return (r.body.data.members as any[]).find(x => x.owner === name)?.role;
+};
+const setWsRole = async (ws: string, name: string, role: 'viewer' | 'contributor'): Promise<void> => {
+    const r = await json(`/v1/organisms/${orgId}/workspace-access/grant`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws, grantee: name, role }) });
+    assert(r.status === 200, `role ${role}: ${r.status} ${JSON.stringify(r.body.error)}`);
+};
+let writes = 0;
+const writeIn = (ws: string, token: string) => json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `organism.${orgId}.w.${ws}.shared.tasks.t${++writes}`, value: { title: 'A task' }, visibility: 'private' }) });
+const inviteAsViewer = async (email: string): Promise<string> => {
+    const r = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ email, orgRole: 'member', workspaces: [{ ws: BOOKS, role: 'viewer' }, { ws: PLANS, role: 'viewer' }] }) });
+    assert(r.status === 201, `invite: ${r.status} ${JSON.stringify(r.body.error)}`);
+    return tokenFrom(r.body.data.accept_url);
+};
+
+await test('19. An emailed invitation as viewer leaves a contributor a contributor, and adds the workspace they did not have; the member list still lowers a role', async () => {
+    await twoWorkspaces();
+    const bob = await person('bob19');
+    await addMember(bob, 'member');
+    await setWsRole(BOOKS, bob.name, 'contributor');
+    assert((await writeIn(BOOKS, bob.token)).status === 201, 'bob writes in the workspace before the invitation');
+    const r = await accept(await inviteAsViewer(bob.email), bob);
+    assert(r.status === 200, `accept: ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert(await wsRole(BOOKS, bob.name) === 'contributor', `the higher role stays: ${await wsRole(BOOKS, bob.name)}`);
+    assert(await wsRole(PLANS, bob.name) === 'viewer', `the new workspace is added: ${await wsRole(PLANS, bob.name)}`);
+    const write = await writeIn(BOOKS, bob.token);
+    assert(write.status === 201, `bob still writes: ${write.status} ${JSON.stringify(write.body.error)}`);
+    const plans = await writeIn(PLANS, bob.token);
+    assert(plans.status === 403, `a viewer does not write: ${plans.status}`);
+    // An invitation still raises a role, and the member list still lowers one.
+    const up = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ email: bob.email, orgRole: 'member', workspaces: [{ ws: PLANS, role: 'contributor' }] }) });
+    assert((await accept(tokenFrom(up.body.data.accept_url), bob)).status === 200 && await wsRole(PLANS, bob.name) === 'contributor', `raised: ${await wsRole(PLANS, bob.name)}`);
+    await setWsRole(BOOKS, bob.name, 'viewer');
+    assert(await wsRole(BOOKS, bob.name) === 'viewer' && (await writeIn(BOOKS, bob.token)).status === 403, 'the member list lowers the role as before');
+});
+
+await test('20. A named invitation as viewer, and an approved join request over one, leave a contributor a contributor', async () => {
+    // Each way in two steps: what the person does before the invitation is there, and the act that lets them in.
+    type LetIn = () => ReturnType<typeof acceptName>;
+    const byAccept = async (carol: Account): Promise<LetIn> => () => acceptName(carol);
+    const byRequest = async (carol: Account): Promise<LetIn> => {
+        const policy = await json(`/v1/organisms/${orgId}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ join_policy: 'approval_required', visibility: 'public' }) });
+        assert(policy.status === 200, `policy: ${policy.status} ${JSON.stringify(policy.body.error)}`);
+        // The request comes first: a person with a waiting invitation is told to accept that instead.
+        const ask = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ message: 'please' }) });
+        assert(ask.status === 202, `ask: ${ask.status} ${JSON.stringify(ask.body.error)}`);
+        const asked = await json(`/v1/organisms/${orgId}/join-requests`, { headers: auth(alice.token) });
+        const request = (asked.body.data.join_requests as any[]).find(q => q.ghii === carol.name);
+        return () => json(`/v1/organisms/${orgId}/join-requests/${request.id}/review`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ decision: 'approved' }) });
+    };
+    for (const [way, prepare] of [['accept', byAccept], ['request', byRequest]] as const) {
+        const carol = await person(`carol20${way}`);
+        const join = await prepare(carol);
+        // The role first, which sends the invitation to somebody outside the organism; then the invitation as viewer.
+        await setWsRole(BOOKS, carol.name, 'contributor');
+        const edit = await json(`/v1/organisms/${orgId}/invitations/${carol.name}`, { method: 'PATCH', headers: auth(alice.token), body: JSON.stringify({ role: 'member', workspaces: [{ ws: BOOKS, role: 'viewer' }, { ws: PLANS, role: 'viewer' }] }) });
+        assert(edit.status === 200, `${way} edit: ${edit.status} ${JSON.stringify(edit.body.error)}`);
+        const yes = await join();
+        assert(yes.status === 200, `${way}: ${yes.status} ${JSON.stringify(yes.body.error)}`);
+        assert((await memberRow(carol.name))?.status === 'active', `${way}: carol is a member`);
+        assert(await wsRole(BOOKS, carol.name) === 'contributor' && await wsRole(PLANS, carol.name) === 'viewer', `${way}: ${await wsRole(BOOKS, carol.name)}, ${await wsRole(PLANS, carol.name)}`);
+        assert((await writeIn(BOOKS, carol.token)).status === 201, `${way}: carol writes`);
+    }
 });
 
 await test('Cleanup', async () => {

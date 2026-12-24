@@ -20,6 +20,8 @@
  * @structure CompanyPublic({ co, ctx, nums }) — the three PageSections · factsForm · bookingRows
  * @usage html`<${CompanyPublic} co=${co} ctx=${ctx} nums=${['03', '04', '05']} />`
  * @version-history
+ *   2026-12-24 — A decision whose mail had no turn of the account's mail limit says when the mail can go,
+ *     and the booking's row sends it (security review, item 37.5; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { h, Fragment } from 'preact';
@@ -27,7 +29,7 @@ import { useState, useEffect, useCallback } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { dateTime } from '/js/format.js';
+import { dateTime, duration } from '/js/format.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalText } from '/js/refusal-words.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
@@ -211,8 +213,10 @@ export function CompanyPublic({ co, ctx, nums }) {
   /** The owner's decision on one booking; the toast says whether the booker's mail left. */
   const decide = (b, decision) => run(async () => {
     const out = await api.decideBooking(co.id, b.booking_id, decision);
-    say(`${p('decided.' + decision)}. ${out?.booker_told ? p('toldBooker') : p('notToldBooker')}`);
+    say(`${p('decided.' + decision)}. ${bookerLine(out)}`);
   });
+  /** The same decision again, for a booker its mail did not reach: only the mail goes. */
+  const mailBooker = (b) => run(async () => { say(bookerLine(await api.decideBooking(co.id, b.booking_id, b.mail_waits))); });
   const cancelBooking = (b) => ctx.confirm(p('cancelConfirm', { who: b.booker?.name || p('bookerGone') }), () => decide(b, 'cancel'), { danger: true });
 
   const secBooking = html`
@@ -234,7 +238,7 @@ export function CompanyPublic({ co, ctx, nums }) {
       <${Space} above="part"><${SubHeading}>${p('bookingsTitle')}<//><//>
       <${List} cols="state-name-who-doors" keepCols loading=${bookings === null ? p('loading') : false}
         head=${[p('col.state'), p('col.booking'), p('col.booker'), '']} empty=${p('bookingsEmpty')}>
-        ${bookingRows(bookings || [], { busy, decide, cancelBooking })}
+        ${bookingRows(bookings || [], { busy, decide, cancelBooking, mailBooker })}
       <//>
       <${Hint}>${p('bookingHint')}<//>
       <${Note} kind="aside">${p('chatAside', { name: co.name })}<//>
@@ -305,8 +309,16 @@ function factsForm({ form, invalid, busy, setField, setHours, setContact, setIte
     <//>`;
 }
 
+/** Whether the booker was mailed, and when not, why and when the mail can go. */
+function bookerLine(out) {
+  if (out?.booker_told) return p('toldBooker');
+  if (!out?.booker_mail) return p('notToldBooker');
+  const wait = out.booker_mail.retry_after_sec;
+  return wait ? p('notToldLimit', { time: duration(wait * 1000, { style: 'long' }) }) : p('notToldBlocked');
+}
+
 /** The bookings as list rows: the state, the time on the company's clock with the service, the booker, the decision. */
-function bookingRows(bookings, { busy, decide, cancelBooking }) {
+function bookingRows(bookings, { busy, decide, cancelBooking, mailBooker }) {
   return bookings.map((b) => {
     const zone = b.time_zone || undefined;
     const waits = b.status === 'requested';
@@ -319,6 +331,7 @@ function bookingRows(bookings, { busy, decide, cancelBooking }) {
           ${waits ? html`
             <${Action} small row disabled=${busy} onClick=${() => decide(b, 'accept')}>${p('accept')}<//>
             <${Action} small row soft disabled=${busy} onClick=${() => decide(b, 'decline')}>${p('decline')}<//>` : null}
+          ${b.mail_waits ? html`<${Action} small row disabled=${busy} onClick=${() => mailBooker(b)}>${p('mailBooker')}<//>` : null}
           ${b.status === 'confirmed' ? html`<${Action} small row soft disabled=${busy} onClick=${() => cancelBooking(b)}>${p('cancelBooking')}<//>` : null}
         <//>
       <//>`;

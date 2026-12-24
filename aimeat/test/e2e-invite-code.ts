@@ -13,9 +13,13 @@
  *       organism, and the address is verified: a sign-in link asked for that address arrives;
  *     - THE REFUSALS: a code before any was asked, a wrong code, a used invitation, and the sixth
  *       guess of one code are refused, and nothing is made by any of them; a right code after five
- *       wrong ones is refused too.
+ *       wrong ones is refused too;
+ *     - an invitation to an address that has an account answers whoever holds the link as one to a
+ *       free address: only the right code, or the holder's own session, is told (item 37.4).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=invite-code
  * @version-history
+ *   2026-12-24 — An invitation to an address with an account does not say so to the holder of the link
+ *     (security review, item 37.4; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-02 — Initial (wish-kutsu-ilman-salasanaa-kutsulinkki-kirjaa-sis-n-kuten-valmis-).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -225,6 +229,38 @@ async function run() {
         const fresh = await codeFor(token2, email2);
         const ok = await accept(token2, { username: `ickaksi${stamp}`, code: fresh });
         assert(ok.status === 200 && ok.body.data.created_account === true, `a new code: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    });
+
+    await test('an invitation to an address with an account says so only to the right code and to that account itself', async () => {
+        // `email` has an account by now (the acceptance above), `freeEmail` has none.
+        const freeEmail = `icvapaa${stamp}@aimeat.test`;
+        const takenLink = await invite(email);
+        const freeLink = await invite(freeEmail);
+        const look = async (link: string, bearer?: string) => (await json(`/v1/invitations/${encodeURIComponent(link)}`,
+            bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : {})).body.data.invitation.registered;
+        assert(await look(takenLink) === false && await look(freeLink) === false, 'the link alone tells neither');
+        assert(await look(takenLink, inviterToken) === false, 'the inviter, who holds the link, is not told');
+        assert(await look(takenLink, session) === true, 'the account itself is');
+
+        // Before a code is asked, and with a wrong one, both links answer the same.
+        const early = [await accept(takenLink, { username: `icx${stamp}`, code: '123456' }), await accept(freeLink, { username: `icx${stamp}`, code: '123456' })];
+        for (const r of early) expectRefusal(r, 400, 'CODE_EXPIRED');
+        const right = await codeFor(takenLink, email);
+        const freeRight = await codeFor(freeLink, freeEmail);
+        const wrongOf = (c: string) => (c === '000000' ? '111111' : '000000');
+        expectRefusal(await accept(takenLink, { username: `icx${stamp}`, code: wrongOf(right) }), 400, 'INVALID_CODE');
+        expectRefusal(await accept(freeLink, { username: `icx${stamp}`, code: wrongOf(freeRight) }), 400, 'INVALID_CODE');
+
+        // The right code shows the caller reads the mailbox, so it is told; no account is made.
+        expectRefusal(await accept(takenLink, { username: `icx${stamp}`, code: right }), 409, 'EMAIL_TAKEN');
+        const none = await json(`/v1/ghii/${encodeURIComponent(`icx${stamp}`)}`);
+        assert(none.status === 404, `no account was made: ${none.status}`);
+        // The designed use: the person signs in with the account they have and takes the invitation.
+        const took = await json(`/v1/invitations/${encodeURIComponent(takenLink)}/accept`, {
+            method: 'POST', headers: { Authorization: `Bearer ${session}` }, body: '{}',
+        });
+        assert(took.status === 200, `the account itself accepts: ${took.status} ${JSON.stringify(took.body?.error)}`);
+        expectRefusal(await json(`/v1/invitations/${encodeURIComponent(takenLink)}`), 410, 'INVITE_USED');
     });
 }
 

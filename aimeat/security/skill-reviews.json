@@ -405,13 +405,13 @@
       "digest": "sha256:60b4f42c2d366ddd6a0e1500"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:58c741207a94d96fae8c7528"
+      "digest": "sha256:b3b43c3a942c69448e44f6c6"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-24",
@@ -585,7 +585,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:2c2f783a7b906aee5acc7851"
+      "digest": "sha256:1d28fd06b454351002f7d251"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-24",
@@ -974,7 +974,7 @@
     },
     "node:aimeat-node-guide": {
       "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
-      "aimeat/src/routes/ghii/register-login.ts": "c63c5c97c7f94cfa",
+      "aimeat/src/routes/ghii/register-login.ts": "34d362f1d37bb48a",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
     "node:ai-transparency": {
@@ -1181,7 +1181,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/services/workspace-rows/row-service.ts": "eca6a7c77e8b9a10",
       "aimeat/src/services/refinery/pipeline.ts": "44680fcdcc8f95f6",
-      "aimeat/src/routes/outbound.ts": "56cb73ae86fa6ff0"
+      "aimeat/src/routes/outbound.ts": "757364cb3ff8abfc"
     },
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",

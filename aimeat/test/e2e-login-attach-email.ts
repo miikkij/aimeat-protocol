@@ -7,11 +7,13 @@
  *   enforcement under the gate (no email → EMAIL_REQUIRED on both /v1/ghii and register-web; a fresh email →
  *   verification_id; a taken verified email → the same answer, F-fb2e87eb74), the login gate returning email_required/has_email
  *   details, the no-auth POST /v1/ghii/login/attach-email endpoint (password re-verification, validation,
- *   email uniqueness, federation rejection), and its wiring into POST /v1/ghii/verify-email. The final
+ *   a taken address answered as a free one, federation rejection), and its wiring into POST /v1/ghii/verify-email. The final
  *   "correct code → verificationLevel 1 → login succeeds" leg needs the plaintext code, which is only
  *   delivered over SMTP (absent here), so it is covered by the unchanged verify-email path + the wrong-code
  *   assertion below.
  * @version-history
+ *   2026-12-24 — attach-email with an address another account proved answers 200 as a free address does,
+ *     and the holder keeps it; it asserted 409 EMAIL_TAKEN (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-21 — A long code key alone under the gate answers EMAIL_NOT_VERIFIED with its username, the
  *     address step runs with it and the key, and the key alone then signs in; a sign-in that named the
  *     account and an unknown key are told no username.
@@ -49,6 +51,7 @@ import { seedSignInLink } from './helpers/seed-password.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = process.env.E2E_ATTACH_EMAIL_PORT ?? '28402';
 const BASE = `http://localhost:${PORT}`;
@@ -331,12 +334,25 @@ async function main() {
             assert(status === 400, `expected 400, got ${status}`);
             assert(body.error?.code === 'FEDERATION_UNSUPPORTED', `code ${body.error?.code}`);
         });
-        await test('attach-email with an email already owned by another account → 409 EMAIL_TAKEN', async () => {
-            const { status, body } = await json('/v1/ghii/login/attach-email', {
-                method: 'POST', body: JSON.stringify({ username: legacy, password, email: takenEmail }),
+        await test('attach-email with an email already owned by another account → answered as a free one, and the holder keeps it', async () => {
+            // Assertion changed on the developer's decision of 2026-12-24 (item 37.4): 409 EMAIL_TAKEN
+            // told a caller who had not shown they hold the address that it has an account.
+            const attach = (email: string) => json('/v1/ghii/login/attach-email', {
+                method: 'POST', body: JSON.stringify({ username: legacy, password, email }),
             });
-            assert(status === 409, `expected 409, got ${status}`);
-            assert(body.error?.code === 'EMAIL_TAKEN', `code ${body.error?.code}`);
+            const free = await attach(`free-${Date.now()}@example.com`);
+            const taken = await attach(takenEmail);
+            assert(taken.status === 200 && free.status === 200, `both answer 200: ${taken.status} ${JSON.stringify(taken.body.error)} / ${free.status}`);
+            assert(sameJson(Object.keys(taken.body.data).sort(), Object.keys(free.body.data).sort()), `the same fields: ${Object.keys(taken.body.data)}`);
+            assert(typeof taken.body.data.verification_id === 'string' && taken.body.data.email_sent === free.body.data.email_sent && taken.body.data.message === free.body.data.message,
+                `the same answer: ${JSON.stringify(taken.body.data)} / ${JSON.stringify(free.body.data)}`);
+            // No code confirms it, and the account stays behind the gate.
+            const guess = await json('/v1/ghii/verify-email', { method: 'POST', body: JSON.stringify({ verification_id: taken.body.data.verification_id, code: '000000' }) });
+            assert(guess.status === 400 && guess.body.error?.code === 'INVALID_CODE', `a guess: ${guess.status} ${JSON.stringify(guess.body.error)}`);
+            const gated = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: legacy, password }) });
+            assert(gated.status === 403 && gated.body.error?.code === 'EMAIL_NOT_VERIFIED', `still gated: ${gated.status} ${JSON.stringify(gated.body.error)}`);
+            // The holder keeps the address: the next test signs in as the holder and reads the address and
+            // its level (the holder's code key is replaced at the first sign-in, so it signs in only there).
         });
 
         await test('attach-email on an ALREADY VERIFIED account → 409, recovery handle untouched', async () => {

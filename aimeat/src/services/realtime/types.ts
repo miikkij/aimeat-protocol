@@ -7,6 +7,9 @@
  *   Consumed by ./realtime-manager.ts (which re-exports them) and its callers.
  * @structure RealtimeMessage · PeerConnection · RealtimeRoom · CreateRoomOpts · RealtimeStats
  * @version-history
+ *   2026-12-24 — A room may show its participants' accounts (showAccounts on the room and on joined, account
+ *     on a peer and its frames), and a participant can be removed (the removed frame, removed on peer-left,
+ *     the room's removals) (security review, items 32.3 and 32.4; Jouni, 2026-12-24).
  *   2026-12-22 — A chat message and its history entry name the sender's peer (peerId, visitor); a peer
  *     holds its own message count (rate) in place of the room's list of times (security review
  *     portion 32, F-712aa16731, F-df1164abf0, F-0b704475d3).
@@ -16,13 +19,14 @@
  */
 import type { WebSocket } from 'ws';
 import type { PeerRate } from './peer-socket.js';
+import type { PeerWho, RoomRemovals } from './removal.js';
 
 // ── Message types ──
 
 export interface RealtimeMessage {
   type: 'join' | 'leave' | 'presence' | 'signal' | 'broadcast' | 'yjs-sync'
     | 'joined' | 'peer-joined' | 'peer-left' | 'peer-presence' | 'error'
-    | 'chat' | 'history' | 'participant' | 'set-name' | 'room-meta';
+    | 'chat' | 'history' | 'participant' | 'set-name' | 'room-meta' | 'removed';
   roomId?: string;
   peerId?: string;
   nick?: string;
@@ -33,9 +37,15 @@ export interface RealtimeMessage {
   docId?: string;
   update?: string;  // base64 Yjs update
   requestState?: boolean; // Yjs: peer requesting full document state
-  peers?: Array<{ peerId: string; nick: string; state: Record<string, unknown>; visitor?: boolean }>;
+  peers?: Array<{ peerId: string; nick: string; state: Record<string, unknown>; visitor?: boolean; account?: string | null }>;
   /** On peer-joined, chat and a rename: true when the peer joined without a credential (a visitor room). Absent otherwise. */
   visitor?: boolean;
+  /** On joined: the room shows account names. Absent in every other room. */
+  showAccounts?: boolean;
+  /** In a room that shows account names: the participant's account, null without one. Absent in every other room. */
+  account?: string | null;
+  /** On peer-left: the room's maker removed the participant. Absent when it left by itself. */
+  removed?: boolean;
   code?: string;
   message?: string;
   // echat additions
@@ -55,7 +65,7 @@ export interface RealtimeMessage {
  * One chat message as a room keeps and sends it. `sender` is the name the app gave its player;
  * `peerId` is the connection that sent it, set by the node, so two peers of one name can be told apart.
  */
-export interface RoomChatEntry { sender: string; peerId: string; payload: unknown; ts: number; visitor?: boolean }
+export interface RoomChatEntry { sender: string; peerId: string; payload: unknown; ts: number; visitor?: boolean; account?: string | null }
 
 // ── Internal types ──
 
@@ -70,6 +80,8 @@ export interface PeerConnection {
   rate: PeerRate;
   /** True when the socket joined without a credential, which only a room opened to visitors admits. */
   visitor?: boolean;
+  /** The account behind the socket, or where it came from (./removal.ts). Sent to the room only when it shows accounts. */
+  who: PeerWho;
 }
 
 export interface RealtimeRoom {
@@ -84,6 +96,10 @@ export interface RealtimeRoom {
    * as the room itself is: the stored row is a count for the admin page and is never read back.
    */
   openToVisitors: boolean;
+  /** The creator chose at creation that everyone in the room sees each participant's account. */
+  showAccounts: boolean;
+  /** Whom the creator removed, held with the room and gone with it (./removal.ts). */
+  removals: RoomRemovals;
   tags: string[];
   peers: Map<string, PeerConnection>;
   yjsSnapshots: Map<string, string>; // docId → base64 snapshot
@@ -98,6 +114,7 @@ export interface CreateRoomOpts {
   maxPeers?: number;
   isPublic?: boolean;
   openToVisitors?: boolean;
+  showAccounts?: boolean;
   tags?: string[];
 }
 

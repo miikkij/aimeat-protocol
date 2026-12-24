@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:b438679a94acafd9b8ec7fc7"
+      "digest": "sha256:286fc214e72a7eeff82a17f2"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-24",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:c44fbd49dbaa5ced2ba8ead5"
+      "digest": "sha256:f0444fb7387e7ac0f01f686f"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-24",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:8c973a30acab8f601e0784fc"
+      "digest": "sha256:0f1aaac9d69758b7ba4feed7"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-24",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:1f442d7e37bccf2c9b43be1b"
+      "digest": "sha256:5ce2f4fd8264d6528980fd4b"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-24",
@@ -1183,7 +1183,7 @@
       "aimeat/src/data/library-packs/vendored-maps.ts": "2f095deb037c6de9",
       "aimeat/src/data/library-packs/vendored-media.ts": "28ceec528cc4b6e4",
       "aimeat/src/data/library-packs/vendored-motion.ts": "a77419c5549fb88c",
-      "aimeat/src/data/library-packs/vendored.ts": "7193d2e1fc1c13d8",
+      "aimeat/src/data/library-packs/vendored.ts": "bff2dc8b7862ac72",
       "aimeat/src/tool-catalog/definitions/designbook.ts": "c94ece8bf2d36a4c",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/design-book/kit-defaults.ts": "e10d00f1e784914a",
@@ -1191,7 +1191,7 @@
       "aimeat/src/routes/ui-components.ts": "8ba4dc12f62fea0a"
     },
     "12. Messages, contacts and email": {
-      "aimeat/src/routes/outbound.ts": "56cb73ae86fa6ff0",
+      "aimeat/src/routes/outbound.ts": "757364cb3ff8abfc",
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3c28708af639eafc",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "778c59ff13f4258e",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
@@ -1212,14 +1212,14 @@
       "aimeat/src/tool-catalog/definitions/broadcast-summary.ts": "a95f488c0bf00ab2"
     },
     "13. Notifications, boards and live updates": {
-      "aimeat/src/tool-catalog/definitions/boards.ts": "a91e326bb04221f9",
+      "aimeat/src/tool-catalog/definitions/boards.ts": "d89c20b1b304f180",
       "aimeat/src/routes/sse.ts": "e1839faa470d9704",
       "aimeat/src/routes/public-events.ts": "08e357584ab22f43",
-      "aimeat/src/routes/boards.ts": "0beb7f2f1644a9b2",
+      "aimeat/src/routes/boards.ts": "0beac20c9fa20a23",
       "aimeat/src/services/boards/board-list.ts": "ddf082dfe456f656",
       "aimeat/src/services/boards/board-members.ts": "fcf75865714d2030",
       "aimeat/src/services/boards/board-rules.ts": "bd739076110548a4",
-      "aimeat/src/services/boards/keeper.ts": "d9b4a5b748db99f5",
+      "aimeat/src/services/boards/keeper.ts": "bd8be97b54a6996d",
       "aimeat/src/services/boards/moderation.ts": "4ff6a7aa6a6fbc4e",
       "aimeat/src/services/boards/post.ts": "e65eb7035cc327d7",
       "aimeat/src/services/boards/posts-page.ts": "aa39f59c72358657",
@@ -1243,13 +1243,14 @@
       "aimeat/src/services/notifications/recipient-words.ts": "be5e735aefd98343",
       "aimeat/src/services/notifications/retention.ts": "20388a33e06b95a2",
       "aimeat/src/services/notifications/settings.ts": "7e7b6446749b26db",
+      "aimeat/src/services/notifications/sign-out-devices.ts": "71a41d0ad312405b",
       "aimeat/src/services/notifications/sweeps.ts": "b6e674d6d473c2db",
       "aimeat/src/services/notifications/templates.ts": "8d329af5a9a412d2",
       "aimeat/src/services/notifications/withheld.ts": "842bcc47eaeefc25",
-      "aimeat/src/routes/push.ts": "d5a85141096648a5",
-      "aimeat/src/services/push.ts": "26595fdd63f61cce",
+      "aimeat/src/routes/push.ts": "45df6c3453967a0d",
+      "aimeat/src/services/push.ts": "43e664ded8d5ef6f",
       "aimeat/src/routes/presence.ts": "392e73e3f49e1c74",
-      "aimeat/src/routes/realtime.ts": "cd62b9fbc169ca3b",
+      "aimeat/src/routes/realtime.ts": "c68e6975d79b0a76",
       "aimeat/src/services/moderation-flags.ts": "a980133ff2cdb4af",
       "aimeat/src/routes/flags.ts": "2ca2b2eb6fa311b9",
       "aimeat/src/routes/appeals.ts": "7bcd674e560cc7c7",
@@ -1272,7 +1273,7 @@
     },
     "15. Bookkeeping and business": {
       "aimeat/src/routes/finance-ledger.ts": "6fa81e9664dc4f67",
-      "aimeat/src/tool-catalog/definitions/companies.ts": "8352f529dcb85934",
+      "aimeat/src/tool-catalog/definitions/companies.ts": "e81b06d45bfcd913",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "32e65227b0cfddf8",
       "aimeat/src/routes/companies.ts": "bf65f4a807d456c7",

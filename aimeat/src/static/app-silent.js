@@ -8,6 +8,8 @@
  *   and the token is posted ONLY to that exact origin — never broadcast.
  * @usage Served at /app-silent.js; referenced by /app-silent.html.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The logout mode also ends this browser's push notifications for the account
+ *     (app-frame-core.js signOutOfNode; security review, item 32.1).
  *   v1.2.0 — 2026-12-22 — The page says it runs ('aimeat_app_bridge') before it asks the node.
  *   v1.0.0 — 2026-06-20 — Initial (H-2 seamless secure app SSO).
  *   v1.1.0 — 2026-07-07 — Add `?mode=logout`: end the shared apex session first-party so a keyholder's
@@ -34,7 +36,14 @@
     var postLogout = function (result) {
       try { window.parent.postMessage({ type: 'aimeat_app_logout', result: result }, appOrigin); } catch (e) { /* ignore */ }
     };
-    fetch('/v1/auth/revoke', { method: 'POST', credentials: 'include', cache: 'no-store', headers: { 'Content-Type': 'application/json' } })
+    // The sign-out the isolated frame's page makes too: it also ends this browser's push notifications.
+    // When that module cannot be loaded, the session ends all the same.
+    import('/app-frame-core.js')
+      .then(function (core) { return core.signOutOfNode(); })
+      .catch(function (e) {
+        console.warn('[aimeat] signing out without this browser\'s notifications:', e && e.message);
+        return fetch('/v1/auth/revoke', { method: 'POST', credentials: 'include', cache: 'no-store', headers: { 'Content-Type': 'application/json' } });
+      })
       .then(function () { postLogout({ ok: true }); })
       .catch(function () { postLogout({ ok: false }); });
     return;

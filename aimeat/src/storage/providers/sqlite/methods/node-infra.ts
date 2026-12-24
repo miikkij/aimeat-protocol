@@ -8,6 +8,7 @@
  * @structure nodeInfraMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeInfraMethods) in ../index.ts
  * @version-history
+ *   v1.6.0 — 2026-12-24 — A push device's sessionId (security review, item 32.1).
  *   v1.5.0 — 2026-12-23 — A trusted issuer's credentialTypes (security review portion 51, F-64acf4a30d).
  *   v1.4.0 — 2026-12-22 — A push device's failure count, its registrant, and one endpoint for one account
  *     (markPushSubscriptionFailed, releasePushEndpoint); deletePushSubscriptionsForApp takes an owner
@@ -41,6 +42,7 @@ function toPushSubscription(row: Record<string, unknown>): PushSubscriptionRecor
     failingSince: (row.failingSince as string | null) ?? null,
     registeredBy: (row.registeredBy as string | null) ?? null,
     registeredCredentialIssuedAt: (row.registeredCredentialIssuedAt as string | null) ?? null,
+    sessionId: (row.sessionId as string | null) ?? null,
   };
 }
 
@@ -58,15 +60,16 @@ export const nodeInfraMethods = {
       // The conflict path refreshes the keys and nothing else: re-subscribing is not a delivery, and
       // writing lastUsedAt here is what made the column mean either (migration 0074).
       // A device that registers again starts its failure count over, and belongs to whoever registered it now.
-      `INSERT INTO push_subscriptions (ownerName, endpoint, keys, createdAt, lastUsedAt, appId, failureCount, registeredBy, registeredCredentialIssuedAt)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+      `INSERT INTO push_subscriptions (ownerName, endpoint, keys, createdAt, lastUsedAt, appId, failureCount, registeredBy, registeredCredentialIssuedAt, sessionId)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
        ON CONFLICT(ownerName, endpoint) DO UPDATE SET keys = excluded.keys, appId = excluded.appId,
          failureCount = 0, failingSince = NULL, registeredBy = excluded.registeredBy,
-         registeredCredentialIssuedAt = excluded.registeredCredentialIssuedAt`
+         registeredCredentialIssuedAt = excluded.registeredCredentialIssuedAt, sessionId = excluded.sessionId`
     ).run(
       record.ownerName, record.endpoint,
       JSON.stringify(record.keys), record.createdAt, record.lastUsedAt,
       record.appId ?? null, record.registeredBy ?? null, record.registeredCredentialIssuedAt ?? null,
+      record.sessionId ?? null,
     );
     return record;
   },

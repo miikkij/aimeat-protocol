@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A realtime and an echat socket join with who opened them (services/realtime/removal.ts whoJoins),
+ *     so a room can show account names and keep a removed participant out (security review, items 32.3 and 32.4).
  *   2026-12-24 — The start removes the folders an earlier run's chat agent processes left (goose/process-store.ts).
  *   2026-12-24 — Before the restarted process starts, this one closes its storage: on Windows a restore could not
  *     replace a database file this process still held open.
@@ -388,6 +390,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const { CONNECT_TUNNEL_PATH } = await import('./services/connect-tunnel.js');
     const { tunnelHolderRefusal } = await import('./services/connect-tunnel/connection.js');
     const { realtimeMaxPayload, upgradeClientKey, visitorMayJoin, EchatDoor } = await import('./services/realtime/upgrade-guards.js');
+    const { whoJoins } = await import('./services/realtime/removal.js');
     // Cap forward-tunnel frame size (ws defaults to 100 MiB). An authenticated
     // agent could otherwise buffer huge frames in memory (cheap DoS). Sized a
     // little above the largest JSON body the routes accept; bulk uploads use
@@ -565,7 +568,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
             if (socket.destroyed) settle();   // closed while the room was looked up
             const anonNick = 'anon-' + Math.random().toString(16).slice(2, 6);
             realtimeWss.handleUpgrade(request, socket, head, (ws) => {
-              realtimeManager.handleUpgrade(ws, room.id, anonNick);
+              realtimeManager.handleUpgrade(ws, room.id, anonNick, false,
+                whoJoins(auth.outcome === 'verified' ? auth.payload : null, config.nodeId, clientKey, request.headers['user-agent']));
               settle();
               // An account's socket ends with its credential, as the room socket below does.
               if (auth.outcome === 'verified') {
@@ -651,7 +655,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           }
 
           realtimeWss.handleUpgrade(request, socket, head, (ws) => {
-            realtimeManager.handleUpgrade(ws, roomId, nick, visitor);
+            realtimeManager.handleUpgrade(ws, roomId, nick, visitor, whoJoins(auth.outcome === 'verified' ? auth.payload : null, config.nodeId,
+              upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1]), request.headers['user-agent']));
             // A socket opened with a credential is closed when that credential stops holding; a visitor
             // or an anonymous-mode socket carries none (auth/socket-credential-watch.ts).
             if (auth.outcome === 'verified') {

@@ -13,6 +13,11 @@
  *   - additional room listing/lookup routes over realtimeManager
  *
  * @version-history
+ *   2026-12-24 — DELETE /v1/realtime/rooms/:roomId/peers/:peerId removes a participant: the account that made
+ *     the room, its agents and its apps with social:write, or an operator. POST /v1/realtime/rooms takes
+ *     show_accounts, and the answers about such a room carry it and each peer's account (security review,
+ *     items 32.3 and 32.4; Jouni, 2026-12-24). GET /v1/realtime/rooms/:roomId gives no peers to an account
+ *     the maker removed, and says removed_from_room.
  *   2026-12-22 — security review portion 32. POST /v1/realtime/rooms checks every field's type and length
  *     (services/realtime/room-input.ts; F-8d91edb635, F-b82fcabb52). DELETE /v1/realtime/rooms/:roomId
  *     asks social:write, as the create does (F-05b08e446a), and a person in person closes a room their
@@ -51,12 +56,14 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { emitChange } from '../services/event-bus.js';
 import { OwnerRoomLimitError, type RealtimeManager } from '../services/realtime/manager.js';
 import { readRoomInput } from '../services/realtime/room-input.js';
+import { isKeptOut, isMakers, mayRemoveParticipants, whoJoins } from '../services/realtime/removal.js';
 import { PeerRoomsBusyError } from '../services/realtime/relay.js';
 import { maySeePeers } from '../services/realtime/upgrade-guards.js';
 import type { PeerInfo } from '../services/federation.js';
 import { operatorOverride } from '../services/operator/override.js';
 import { turnEntryFor, type IceServer } from '../services/turn-credentials.js';
 import { callerOf } from '../middleware/caller.js';
+import { ipRateKey } from '../middleware/rate-limit.js';
 import { isOwnerInPerson, personOwnsPrincipal, resolveIdentity } from '../utils/gaii.js';
 import { signedInOnly } from '../config/visibility.js';
 
@@ -103,6 +110,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
         max_peers: room.maxPeers,
         is_public: room.isPublic,
         open_to_visitors: room.openToVisitors,
+        ...(room.showAccounts ? { show_accounts: true } : {}),
         tags: room.tags,
         peer_count: room.peers.size,
         created_at: room.createdAt.toISOString(),
@@ -149,6 +157,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       max_peers: r.maxPeers,
       is_public: r.isPublic,
       open_to_visitors: r.openToVisitors,
+      ...(r.showAccounts ? { show_accounts: true } : {}),
       tags: r.tags,
       peer_count: r.peers.size,
       created_at: r.createdAt.toISOString(),
@@ -178,7 +187,9 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
 
     // The peers and what their apps sent as presence go to those the room's socket would let in; the
     // room's own facts and the number of its peers are public, as in the list.
-    const showPeers = maySeePeers(room, config, {
+    // Somebody the maker removed is refused at the socket, so they are not given the peers here either.
+    const removed = isKeptOut(room.removals, whoJoins(req.auth ?? null, config.nodeId, ipRateKey(req.ip), req.get('user-agent')));
+    const showPeers = !removed && maySeePeers(room, config, {
       signedIn: !!req.auth && !isAnonymousPrincipal(req.auth), anonymousMode: isAnonymousMode(), signedInOnlyNode: signedInOnly(config),
     });
     const peers = (showPeers ? [...room.peers.values()] : []).map(p => ({
@@ -187,6 +198,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       state: p.state,
       joined_at: p.joinedAt.toISOString(),
       ...(p.visitor ? { visitor: true } : {}),
+      ...(room.showAccounts ? { account: p.who.account } : {}),
     }));
 
     res.json(success(config.nodeId, {
@@ -197,10 +209,11 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       max_peers: room.maxPeers,
       is_public: room.isPublic,
       open_to_visitors: room.openToVisitors,
+      ...(room.showAccounts ? { show_accounts: true } : {}),
       tags: room.tags,
       peer_count: room.peers.size,
       peers,
-      ...(showPeers ? {} : { peers_need_sign_in: true }),
+      ...(removed ? { removed_from_room: true } : showPeers ? {} : { peers_need_sign_in: true }),
       created_at: room.createdAt.toISOString(),
       ws_url: `/v1/realtime/ws?room=${room.id}`,
     }, [
@@ -243,6 +256,50 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     await realtimeManager.closeRoom(roomId);
     res.json(success(config.nodeId, { deleted: true }, [
       { description: 'List rooms', method: 'GET', url: '/v1/realtime/rooms' },
+    ]));
+    emitChange('realtime');
+  });
+
+  // DELETE /v1/realtime/rooms/:roomId/peers/:peerId — remove a participant (services/realtime/removal.ts)
+  router.delete('/v1/realtime/rooms/:roomId/peers/:peerId', requireAuth(), async (req, res) => {
+    if (!config.realtimeEnabled) {
+      res.status(503).json(error(config.nodeId, 'FEATURE_DISABLED', 'Realtime is disabled on this node'));
+      return;
+    }
+
+    const roomId = req.params.roomId as string;
+    const peerId = req.params.peerId as string;
+    const room = realtimeManager.getRoom(roomId);
+    if (!room) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Room not found'));
+      return;
+    }
+    // Before the operator's pass is written to the trail: an act that removes nobody leaves no line.
+    const nobody = () => { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such participant in this room now')); };
+    if (!room.peers.has(peerId)) { nobody(); return; }
+
+    const caller = callerOf(req, config.nodeId, storage);
+    if (!mayRemoveParticipants(room.createdBy, caller) && !(await operatorOverride(storage, config, req.auth, {
+      ownerOf: room.createdBy, area: 'realtime-room', action: 'remove-participant', subject: roomId,
+    }))) {
+      if (isMakers(room.createdBy, caller.principal)) {
+        denyScope403(req, res, ['social:write'], 'Removing a participant from a room needs the permission "social:write", as making the room does.');
+        return;
+      }
+      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the account that made this room, or an operator, can remove a participant from it'));
+      return;
+    }
+
+    const removed = realtimeManager.removeParticipant(roomId, peerId);
+    if (!removed) { nobody(); return; }   // it left while the operator's right was read
+    res.json(success(config.nodeId, {
+      removed: true,
+      peer_id: peerId,
+      connections: removed.connections,
+      reentry: removed.reentry,
+      ...(removed.until ? { reentry_until: removed.until.toISOString() } : {}),
+    }, [
+      { description: 'The room and who is in it', method: 'GET', url: `/v1/realtime/rooms/${roomId}` },
     ]));
     emitChange('realtime');
   });

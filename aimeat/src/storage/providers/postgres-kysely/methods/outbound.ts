@@ -8,6 +8,7 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-24 — The recipient lifts their own opt-out, and both their acts are stamped (migration 0184; security review, item 37.1).
  *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
  *     erasure. No migration (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
@@ -43,6 +44,9 @@ function toContact(r: Selectable<ContactRow>): OutboundContactRecord {
     optedOut: r.optedOut,
     optOutAt: r.optOutAt ?? null,
     optOutBy: (r.optOutBy as OptOutBy | null) ?? null,
+    unsubscribedAt: r.unsubscribedAt ?? null,
+    resubscribedAt: r.resubscribedAt ?? null,
+    senderOptOutAt: r.senderOptOutAt ?? null,
     optOutToken: r.optOutToken,
     bounceCount: r.bounceCount,
     suppressedAt: r.suppressedAt ?? null,
@@ -154,18 +158,40 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     await this.db.updateTable('OutboundContact').set({ ghii, updatedAt: at }).where('id', '=', id).where('removedAt', 'is', null).execute();
   },
 
-  async setOutboundOptOut(this: PostgresKyselyStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false }, at: string): Promise<void> {
+  async setOutboundOptOut(this: PostgresKyselyStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false; by?: OptOutBy }, at: string): Promise<void> {
     if (!change.optedOut) {
-      await this.db.updateTable('OutboundContact').set({ optedOut: false, optOutAt: null, optOutBy: null, updatedAt: at })
-        .where('id', '=', id).where('optedOut', '=', true).where('optOutBy', '=', 'sender').execute();
+      const lift = this.db.updateTable('OutboundContact').where('id', '=', id).where('optedOut', '=', true);
+      if (change.by === 'recipient') {
+        // The sender's own opt-out, when there is one under it, is in force again. An unsubscribe from
+        // before unsubscribedAt existed keeps its time from optOutAt.
+        await lift.set({
+          optedOut: sql<boolean>`"senderOptOutAt" IS NOT NULL`, optOutAt: sql<string | null>`"senderOptOutAt"`,
+          optOutBy: sql<string | null>`CASE WHEN "senderOptOutAt" IS NULL THEN NULL ELSE 'sender' END`,
+          senderOptOutAt: null, resubscribedAt: at, updatedAt: at,
+          unsubscribedAt: sql<string | null>`COALESCE("unsubscribedAt", "optOutAt")`,
+        }).where((eb) => eb.or([eb('optOutBy', 'is', null), eb('optOutBy', '=', 'recipient')])).execute();
+        return;
+      }
+      await lift.set({ optedOut: false, optOutAt: null, optOutBy: null, updatedAt: at }).where('optOutBy', '=', 'sender').execute();
+      // Under the recipient's opt-out the sender takes back only their own.
+      await this.db.updateTable('OutboundContact').set({ senderOptOutAt: null, updatedAt: at })
+        .where('id', '=', id).where('senderOptOutAt', 'is not', null).execute();
       return;
     }
-    // The recipient takes over a mark the sender made; the sender takes over nothing.
-    let q = this.db.updateTable('OutboundContact').set({ optedOut: true, optOutAt: at, optOutBy: change.by, updatedAt: at }).where('id', '=', id);
-    q = change.by === 'recipient'
-      ? q.where((eb) => eb.or([eb('optedOut', '=', false), eb('optOutBy', '=', 'sender')]))
-      : q.where('optedOut', '=', false);
-    await q.execute();
+    if (change.by === 'recipient') {
+      // The recipient's opt-out is the one in force; the sender's own is remembered under it.
+      await this.db.updateTable('OutboundContact').set({
+        optedOut: true, optOutAt: at, optOutBy: 'recipient', unsubscribedAt: at, updatedAt: at,
+        senderOptOutAt: sql<string | null>`CASE WHEN "optedOut" AND "optOutBy" = 'sender' THEN "optOutAt" ELSE "senderOptOutAt" END`,
+      }).where('id', '=', id).where((eb) => eb.or([eb('optedOut', '=', false), eb('optOutBy', '=', 'sender')])).execute();
+      return;
+    }
+    // The sender takes over nothing: under the recipient's opt-out theirs is remembered.
+    const own = this.db.updateTable('OutboundContact').where('id', '=', id);
+    const set = await own.set({ optedOut: true, optOutAt: at, optOutBy: 'sender', updatedAt: at }).where('optedOut', '=', false).executeTakeFirst();
+    if (Number(set.numUpdatedRows ?? 0) > 0) return;
+    await own.set({ senderOptOutAt: at, updatedAt: at }).where('optedOut', '=', true).where('senderOptOutAt', 'is', null)
+      .where((eb) => eb.or([eb('optOutBy', 'is', null), eb('optOutBy', '=', 'recipient')])).execute();
   },
 
   async countOutboundBounce(this: PostgresKyselyStorage, id: string, suppressAt: number, at: string): Promise<void> {

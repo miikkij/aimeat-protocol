@@ -10,6 +10,8 @@
  * @structure VENDORED_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-24 — realtime aiDoc and changelog: show_accounts and removePeer (security review, items
+ *     32.3 and 32.4; Jouni, 2026-12-24).
  *   2026-12-23 - Approved wording of the Leaflet description.
  *   2026-12-11 — In place: Tailwind browser 4.3.5, daisyUI 5.8.3, chart.js 4.6.3, pdf.js 6.5.438,
  *     d3 7.9.2, Mermaid 12.4.1.
@@ -692,6 +694,20 @@ export const VENDORED_PACKS: LibraryPack[] = [
       'on (realtime.visitor_rooms). Read it first: GET /v1/realtime/rooms (no sign-in needed) answers',
       'data.visitor_rooms true or false. Where it is false, make the room without the field and tell',
       'the host that the audience must sign in; asking anyway answers 403 VISITOR_ROOMS_DISABLED.',
+      'WHO IS WHO. The nick is what the app chose for its player, so two people can carry one nick. Where',
+      'it matters (a game with a result, a meeting), create the room with show_accounts: true: every',
+      "entry of msg.peers and of rt.peers, and 'peer-joined', then has account ('alice@node-id', the",
+      "person behind the page, their agent or app; null = no account). 'joined' says msg.showAccounts:",
+      'true and rt.showAccounts is true: tell the participants in your own page that their account name',
+      'is shown. It is chosen when the room is made and cannot be turned on later. Without it no account',
+      'is shown.',
+      'REMOVING A PARTICIPANT. await rt.removePeer(peerId) from the page of the account that made the',
+      "room, or from its agent (DELETE /v1/realtime/rooms/:roomId/peers/:peerId), with social:write.",
+      'Every connection of that account closes and it cannot join this room again; someone without an',
+      "account is refused for about 15 minutes. The answer's reentry says 'blocked', 'limited' or 'open'.",
+      "The one removed gets 'removed' and then 'close' with code 4410, and a new try gets 'error' with",
+      "code REMOVED_FROM_ROOM: show it, and do not reconnect on 4410. The others get 'peer-left' with",
+      'removed: true.',
       'A room with no peers is deleted after an hour idle. On close, call rt.getRoom(id); when it is',
       'gone, create the room again with the same name and tags, connect with a new AimeatRealtime,',
       'and wait longer between each try.',
@@ -731,6 +747,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
       { version: '1', date: '2026-07-19', summary: 'Constructor also accepts an options object ({ session } or { baseUrl, token }) — additive sugar; the positional (baseUrl, token) form is unchanged and existing apps are unaffected. ai_doc corrected: it previously showed a {session}-only constructor that did not exist (pitfall realtime/aimeatrealtime-constructor-is-baseurl-token), and now documents the full event list and find-or-create room guidance.' },
       { version: '1', date: '2026-10-22', summary: 'realtime.js 1.5.0: a broadcast or signal over the relay frame limit is split into part frames and joined on arrival; pace(n) queues bursts under the relay rate; SharedClock measures peer clock offsets (measure, offsetOf, rttOf), adopts a peer t0 onto this clock (adopt(payload, from)) and schedules steps ahead (schedule(cb, { lookahead, audio }), stepTime, stepAt). Additive; existing apps unchanged.' },
       { version: '1', date: '2026-10-09', summary: 'connect() no longer puts the session token in the socket URL, where reverse proxies logged it: it POSTs /v1/ws/ticket for a single-use 60-second ticket and connects with ?ticket=. connect() now returns a promise (it never rejects; a refused ticket emits error then close), and frames sent while the ticket is fetched are queued like frames sent while the socket opens. Existing apps need no change.' },
+      { version: '1', date: '2026-12-24', summary: "realtime.js 1.7.0: createRoom takes show_accounts, which shows each participant's account beside the chosen name (rt.showAccounts, account on rt.peers entries, 'joined' and 'peer-joined'), and removePeer(peerId) removes a participant from a room your account made ('removed' and close 4410 for the one removed, peer-left with removed: true for the others). Additive; a room without the option has the fields it had." },
     ],
     demoTemplateId: 'comp-realtime-room',
     interviewTriggers: ['multiplayer', 'realtime', 'collaboration', 'chat', 'live', 'moninpeli', 'yhteismuokkaus'],

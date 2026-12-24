@@ -18,6 +18,7 @@
  *   - The risk marks of a post and of a reply are on the single read and on the list of replies.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=board-readers
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Who is given a board's reader list (security review, item 32.5).
  *   v1.0.0 — 2026-12-22 — Initial (F-6e6b042596, F-27c769e8b8, C2, F-19c95a291d,
  *     F-387fdb6ded, F-9c4ff74ac5, C7, C8, F-a692785ccb).
  */
@@ -161,6 +162,51 @@ await test('use kept: with social:read the agent and the app read the closed boa
         const r = await read(`/v1/boards/${shared}/posts`, token);
         assert(r.status === 200 && r.body.data.posts[0].id === sharedPost, `read ${r.status}: ${JSON.stringify(r.body?.error)}`);
     }
+});
+
+/** The reader list of one board as GET /v1/boards and as aimeat_board_list give it to one caller. */
+const restList = async (id: string, token?: string): Promise<unknown> => {
+    const row = await boardRow(id, token);
+    assert(row?.id === id, `the board is in the list: ${JSON.stringify(row)}`);
+    return row.allowed_gaiis;
+};
+const toolList = async (id: string, mcp: McpSession): Promise<unknown> => {
+    const list = await callTool(mcp, 'aimeat_board_list', {});
+    const row = (list.data as any[]).find(b => b.id === id);
+    assert(!list.isError && typeof row?.owner_gaii === 'string', `the board is in the tool's list, with its owner: ${list.text.slice(0, 200)}`);
+    return row.allowed_gaiis;
+};
+
+await test('the reader list of a board goes to its keeper, to those on it and to the operator, on REST and MCP', async () => {
+    const helper = await makeAgent(BASE, bob, ['social:read'], 'br-bobs');
+    const other = await makeAgent(BASE, carol, ['social:read'], 'br-carols');
+    const opAdmin = await makeAgent(BASE, op, ['social:read', 'operator:admin'], 'br-opadmin');
+    const opPlain = await makeAgent(BASE, op, ['social:read'], 'br-opplain');
+    const kept = await newBoard(alice.token, { visibility: 'public', rules: { post_cost: 0 }, allowed_gaiis: [bob.ghii, other.gaii] });
+    const whole = [bob.ghii, other.gaii].sort().join();
+    const has = (list: unknown) => Array.isArray(list) && [...list].sort().join() === whole;
+    const app = await grantApp(`br-d-${STAMP}.html`, 'social:read');
+    // The use that stays: the person, their agent and their app, a person on the list, an agent on it and that agent's person, the operator.
+    for (const [who, token] of [['alice', alice.token], ['alice\'s agent', reader.token], ['alice\'s app', app.token], ['bob, on the list', bob.token],
+        ['an agent on the list', other.token], ['the person of that agent', carol.token], ['the operator', op.token], ['the operator\'s agent', opAdmin.token]] as const) {
+        const list = await restList(kept, token);
+        assert(has(list), `${who} reads the list on REST: ${JSON.stringify(list)}`);
+    }
+    // bob's agent is not on the list, bob is; an operator's agent without the operator permission is no operator.
+    for (const [who, token] of [['bob\'s agent', helper.token], ['the operator\'s agent without the permission', opPlain.token], ['no sign-in', undefined]] as const) {
+        const list = await restList(kept, token);
+        assert(list === undefined, `${who} gets no list on REST: ${JSON.stringify(list)}`);
+    }
+    for (const [who, agent, sees] of [['alice\'s agent', reader, true], ['an agent on the list', other, true], ['the operator\'s agent', opAdmin, true],
+        ['bob\'s agent', helper, false], ['the operator\'s agent without the permission', opPlain, false]] as const) {
+        const list = await toolList(kept, await openSession(BASE, agent.token, `br-list-${agent.name}`));
+        assert(sees ? has(list) : list === undefined, `${who} over MCP: ${JSON.stringify(list)}`);
+    }
+    // Taken off the list, bob no longer reads it.
+    const off = await send('PATCH', `/v1/boards/${kept}/members`, alice.token, { remove: [bob.ghii] });
+    assert(off.status === 200 && off.body.data.allowed_gaiis.join() === other.gaii, `alice takes bob off: ${off.status}`);
+    assert((await restList(kept, bob.token)) === undefined, 'bob is off the list and gets none');
+    assert((await send('DELETE', `/v1/boards/${kept}`, alice.token)).status === 200, 'the board is deleted');
 });
 
 await test('a board changed to private is read by its keeper alone, and by its list again when it is shared', async () => {

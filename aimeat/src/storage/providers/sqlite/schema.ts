@@ -12,6 +12,8 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-24 — push_subscriptions.sessionId (migration 0185; security review, item 32.1).
+ *   2026-12-24 — outbound_contacts.unsubscribedAt, resubscribedAt and senderOptOutAt (migration 0184).
  *   2026-12-24 — idx_agent_tasks_work, and the tasks of requesters erased earlier take the pseudonym (migration 0183).
  *     The fill of the full-text indexes moved to schema-memory-search.ts unchanged.
  *   2026-12-24 — idx_work_across, the work with another server (migration 0182).
@@ -607,6 +609,8 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('push_subscriptions', 'failingSince', 'TEXT');
   safeAddColumn('push_subscriptions', 'registeredBy', 'TEXT');
   safeAddColumn('push_subscriptions', 'registeredCredentialIssuedAt', 'TEXT');
+  // The sign-in a person's own browser registered it with. Mirrors Postgres migration 0185.
+  safeAddColumn('push_subscriptions', 'sessionId', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_push_subscriptions_endpoint ON push_subscriptions (endpoint)');
 
   // organismId became NULLable when the node-level registration invite joined this table.
@@ -739,6 +743,11 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('outbound_contacts', 'removedAt', 'TEXT');
   // When a mail to the contact last started. Mirrors Postgres 0175.
   safeAddColumn('outbound_contacts', 'mailedAt', 'TEXT');
+  // When the recipient last unsubscribed, and last took it back. Mirrors Postgres 0184.
+  safeAddColumn('outbound_contacts', 'unsubscribedAt', 'TEXT');
+  safeAddColumn('outbound_contacts', 'resubscribedAt', 'TEXT');
+  // The sender's own opt-out while the recipient's is in force. Mirrors Postgres 0184.
+  safeAddColumn('outbound_contacts', 'senderOptOutAt', 'TEXT');
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_outbound_messages_company
       ON outbound_messages(ownerGhii, organismId, createdAt);

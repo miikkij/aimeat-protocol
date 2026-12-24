@@ -2907,6 +2907,7 @@
     "src/routes/push.ts:POST:/v1/push/test": [],
     "src/routes/realtime.ts:DELETE:/v1/realtime/relay": [],
     "src/routes/realtime.ts:DELETE:/v1/realtime/rooms/:roomId": [],
+    "src/routes/realtime.ts:DELETE:/v1/realtime/rooms/:roomId/peers/:peerId": [],
     "src/routes/realtime.ts:GET:/v1/admin/realtime": [],
     "src/routes/realtime.ts:GET:/v1/realtime/federated-rooms": [],
     "src/routes/realtime.ts:GET:/v1/realtime/ice-servers": ["social:read"],

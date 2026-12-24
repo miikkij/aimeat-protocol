@@ -41,6 +41,9 @@
  *   confirmBooking · listBookings · wholeBody · decideBooking · bookingCaller
  * @usage const out = await requestBooking(deps, slug, body, { locale });
  * @version-history
+ *   2026-12-24 — The mail of a decision takes a turn of the account's mail limit; without one the decision
+ *     holds, the answer says when the mail can go, and the same decision again sends it (security review,
+ *     item 37.5; Jouni, 2026-12-24).
  *   2026-12-23 — A held booking is listed with its status, service and times and can be decided: the list said
  *     "unknown" and a decision answered 409. The visitor's words go to the owner in person only, and an AI
  *     gets the content risk marks with each booking (security review portion 41).
@@ -61,6 +64,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { requiredText, safeText } from '../../models/input-limits.js';
 import { logger } from '../../utils/logger.js';
+import { takeMailSendOnNode } from '../account/limits.js';
 import { calendarLib } from '../calendar-lib.js';
 import { readerForCaller } from '../classification/reader.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
@@ -105,7 +109,11 @@ export function bookingCaller(company: Pick<CompanyRecord, 'ownerGhii'>, nodeId:
 }
 
 /** Who decides a booking: the company's owner signed in themselves, or a caller acting for them (an agent). */
-export interface BookingDecider { inPerson: boolean }
+export interface BookingDecider {
+  inPerson: boolean;
+  /** The resolved principal, whose mail the decision's mail is: the owner when left out, or the agent whose act it is. */
+  principal?: string;
+}
 
 const rowDepsOf = (deps: CompanyPublicDeps) => ({ storage: deps.storage, config: deps.config });
 const readerOf = (deps: CompanyPublicDeps, caller: RowCaller) =>
@@ -377,6 +385,8 @@ export interface BookingView {
   /** The booker's name and email: for the owner only, and gone after the retention time. The name is null while a hold keeps it from an AI. */
   booker: { name: string | null; email: string } | null;
   created_at: string | null;
+  /** The decision whose mail the booker did not get, for want of a turn; the same decision again sends it. */
+  mail_waits?: BookingDecision;
   /** The content risk marks of the visitor's words, for an AI (services/content/risk-read.ts). */
   content_risk?: ContentRisk;
 }
@@ -394,7 +404,7 @@ async function ownTarget(deps: CompanyPublicDeps, company: CompanyRecord): Promi
 
 /** The owner's list: the rows of the booking space between two instants, each with its booker's contact. */
 export async function listBookings(
-  deps: CompanyPublicDeps, company: CompanyRecord, query: { from?: unknown; to?: unknown; limit?: unknown }, by: BookingDecider,
+  deps: CompanyPublicDeps, company: CompanyRecord, query: { from?: unknown; to?: unknown; limit?: unknown }, by: Pick<BookingDecider, 'inPerson'>,
 ): Promise<{ bookings: BookingView[]; from: string; to: string }> {
   const { settings, target } = await ownTarget(deps, company);
   const now = Date.now();
@@ -420,6 +430,7 @@ export async function listBookings(
       start: str(body.start_at), end: str(body.end_at), local_start: str(body.start), time_zone: str(body.timeZone),
       note: hidden ? null : str(body.description),
       booker: contact ? { name: hidden ? null : contact.name, email: contact.email } : null,
+      ...(isBookingDecision(contact?.untold) ? { mail_waits: contact.untold } : {}),
       created_at: str(body.created_at),
       ...(row.content_risk && !by.inPerson ? { content_risk: row.content_risk } : {}),
     };
@@ -464,6 +475,12 @@ export const isBookingDecision = (v: unknown): v is BookingDecision => typeof v 
  * The owner's decision on one booking: accept or decline one that waits, or cancel one. The booker is
  * mailed. `by` is who decides: the owner in person passes a place stop, and any other caller (an agent)
  * meets it with the stop's own 409 PLACE_AGENTS_STOPPED and its details (decided 2026-12-13).
+ *
+ * THE MAIL TAKES A TURN of the account's mail limit (services/account/limits.ts), because a booking put
+ * back to `requested` can be decided any number of times. With no turn left, or while the account's mail
+ * sending is blocked, the decision still holds, and the answer's `booker_mail` says why the mail did not
+ * go out and when it can. The same decision sent again then changes nothing and mails the booker
+ * (security review, item 37.5; Jouni, 2026-12-24).
  */
 export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRecord, bookingId: string, decision: BookingDecision, message: string | null | undefined, by: BookingDecider): Promise<Record<string, unknown>> {
   const { target } = await ownTarget(deps, company);
@@ -476,11 +493,16 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
     const row = await readRow(rowDepsOf(deps), caller, target.organism_id, target.ws, target.space, bookingId, readerOf(deps, caller)).catch(asCompanyError);
     const body = await wholeBody(deps, target, row);
     const status = STATUSES.find(s => s === body.status) ?? '';
-    if (!(rule.from as readonly string[]).includes(status)) {
+    const start = str(body.start_at) ?? row.occurredAt;
+    const contact = (await contactsOf(deps.storage, company.ownerGhii, company.id, start, start)).get(bookingId) ?? null;
+    // The same decision again, for a booker its mail did not reach: only the mail goes. The row is
+    // written as it is, so this meets the same row gate and place stop as the decision itself.
+    const mailOnly = contact?.untold === decision && status === rule.to;
+    if (!mailOnly && !(rule.from as readonly string[]).includes(status)) {
       throw new CompanyPublicError('INVALID_STATE', 409, `This booking is ${status || 'not a booking'}, so it cannot be ${decision === 'accept' ? 'accepted' : decision === 'decline' ? 'declined' : 'cancelled'}.`, { status });
     }
     const at = new Date().toISOString();
-    const next: Record<string, unknown> = { ...body, status: rule.to, decided_at: at, ...(rule.to === 'confirmed' ? {} : { cancelled: true }) };
+    const next: Record<string, unknown> = mailOnly ? body : { ...body, status: rule.to, decided_at: at, ...(rule.to === 'confirmed' ? {} : { cancelled: true }) };
     const out = await appendRows(rowDepsOf(deps), caller, {
       organismId: target.organism_id, wsId: target.ws, space: target.space, rows: [{ rowId: bookingId, occurredAt: row.occurredAt, body: next }],
     }).catch(asCompanyError);
@@ -488,23 +510,33 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
       subject: { kind: 'row', org: target.organism_id, ws: target.ws, space: out.namespace, id: bookingId },
       before: body, after: next, own: ['status', 'decided_at', 'cancelled'],
     }]);
-    const start = str(body.start_at) ?? row.occurredAt;
-    const contact = (await contactsOf(deps.storage, company.ownerGhii, company.id, start, start)).get(bookingId) ?? null;
+    if (!contact) return { body: next, contact, turn: null };
+    // After the decision is written: a refused turn holds the mail back and never the decision.
+    const turn = await takeMailSendOnNode(by.principal ?? company.ownerGhii);
+    const kept: BookingContact = { ...contact };
     // A booking that will not take place keeps its contact a week, for a question about the decision.
-    if (contact && rule.to !== 'confirmed') {
-      await putContact(deps.storage, company.ownerGhii, company.id, bookingId, { ...contact, remove_after: new Date(Date.parse(at) + CANCELLED_KEEP_DAYS * DAY).toISOString() });
+    if (!mailOnly && rule.to !== 'confirmed') kept.remove_after = new Date(Date.parse(at) + CANCELLED_KEEP_DAYS * DAY).toISOString();
+    if (turn.ok) delete kept.untold; else kept.untold = decision;
+    if (kept.remove_after !== contact.remove_after || kept.untold !== contact.untold) {
+      await putContact(deps.storage, company.ownerGhii, company.id, bookingId, kept);
     }
-    return { body: next, contact };
+    return { body: next, contact, turn };
   });
 
-  let mailed = false;
-  if (done.contact) {
-    mailed = await sendBookerMail(done.contact.email, rule.mail, {
-      company: facts?.name ?? company.name, service: str(done.body.service_name) ?? '', local_start: str(done.body.start) ?? '',
-      time_zone: str(done.body.timeZone) ?? 'UTC', locale: done.contact.locale, reply_to: facts?.contact?.email ?? company.email,
-    }, message);
+  const answer = { booking_id: bookingId, status: rule.to };
+  if (!done.contact || !done.turn) return { ...answer, booker_told: false };
+  if (!done.turn.ok) {
+    return { ...answer, booker_told: false, booker_mail: {
+      code: done.turn.code,
+      message: `The decision is stored, and the email to the booker did not go out. ${done.turn.message} Send the same decision again ${done.turn.code === 'RATE_LIMITED' ? 'after that' : 'when the account may send email again'}, and only the email goes out.`,
+      ...(done.turn.retryAfterSec === undefined ? {} : { retry_after_sec: done.turn.retryAfterSec }),
+    } };
   }
-  return { booking_id: bookingId, status: rule.to, booker_told: mailed };
+  const mailed = await sendBookerMail(done.contact.email, rule.mail, {
+    company: facts?.name ?? company.name, service: str(done.body.service_name) ?? '', local_start: str(done.body.start) ?? '',
+    time_zone: str(done.body.timeZone) ?? 'UTC', locale: done.contact.locale, reply_to: facts?.contact?.email ?? company.email,
+  }, message, done.turn);
+  return { ...answer, booker_told: mailed };
 }
 
 export type { Slot };

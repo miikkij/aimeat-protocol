@@ -185,6 +185,8 @@
     "0180_federation_peer_end_and_address.sql": "3e738da02268943afb368eaf32acdad8cd5dcfc81608a7155d83b0a4f24b6103",
     "0181_work_delivered_at.sql": "084d8bc1ada8a1cbcafc05027f41d99cd57d8552641925f13dc1905a77f08f16",
     "0182_work_across_index.sql": "efa4cff7d89e51d0f288b84fcb747796e2b510365a981877a23e53864d54e34e",
-    "0183_work_task_requester.sql": "1e3bfeebd29e5123f60031784f328c6de1a16e23630139bfcda37bf175a49216"
+    "0183_work_task_requester.sql": "1e3bfeebd29e5123f60031784f328c6de1a16e23630139bfcda37bf175a49216",
+    "0184_outbound_subscribe_again.sql": "1d235bdb11f272add17c8143d1c2aeec94f67e410b38fda65491a6f0cb91e7f3",
+    "0185_push_subscription_session.sql": "5fb0f6394cf1127a7b609a3edce493fc9a1f960301f802d80c939a0f629db556"
   }
 }

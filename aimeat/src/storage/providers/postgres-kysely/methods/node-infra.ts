@@ -11,6 +11,7 @@
  *   - nodeInfraMethods: push-subscription upsert+CRUD, trusted-issuer create/list, nonce CRUD + expiry
  *     sweep, realtime-room create/get/update/delete, site-change-log append + cursor-paginated list
  * @version-history
+ *   v1.8.0 — 2026-12-24 — A push device's sessionId (migration 0185; security review, item 32.1).
  *   v1.7.0 — 2026-12-23 — A trusted issuer's credentialTypes (migration 0178; security review portion 51,
  *     F-64acf4a30d).
  *   v1.6.0 — 2026-12-22 — A push device's failure count, its registrant, and one endpoint for one account
@@ -46,6 +47,7 @@ function toPushSub(r: Selectable<PushSubscription>): PushSubscriptionRecord {
     appId: r.appId ?? null,
     failureCount: r.failureCount, failingSince: r.failingSince ? iso(r.failingSince) : null,
     registeredBy: r.registeredBy ?? null, registeredCredentialIssuedAt: r.registeredCredentialIssuedAt ?? null,
+    sessionId: r.sessionId ?? null,
   };
 }
 function toTrustedIssuer(r: Selectable<TrustedIssuer>): TrustedIssuerRecord {
@@ -85,7 +87,7 @@ export const nodeInfraMethods = {
       appId: record.appId ?? null,
       // A device that registers again starts its failure count over, and belongs to whoever registered it now.
       failureCount: 0, failingSince: null, registeredBy: record.registeredBy ?? null,
-      registeredCredentialIssuedAt: record.registeredCredentialIssuedAt ?? null,
+      registeredCredentialIssuedAt: record.registeredCredentialIssuedAt ?? null, sessionId: record.sessionId ?? null,
     };
     await this.db.insertInto('PushSubscription')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -94,7 +96,7 @@ export const nodeInfraMethods = {
       // so it leaves lastUsedAt where the last successful send put it. Writing it here is what made
       // the column mean two things (migration 0074).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .onConflict(oc => oc.columns(['ownerName', 'endpoint']).doUpdateSet({ keys: shared.keys, appId: shared.appId, failureCount: 0, failingSince: null, registeredBy: shared.registeredBy, registeredCredentialIssuedAt: shared.registeredCredentialIssuedAt } as any)).execute();
+      .onConflict(oc => oc.columns(['ownerName', 'endpoint']).doUpdateSet({ keys: shared.keys, appId: shared.appId, failureCount: 0, failingSince: null, registeredBy: shared.registeredBy, registeredCredentialIssuedAt: shared.registeredCredentialIssuedAt, sessionId: shared.sessionId } as any)).execute();
     return record;
   },
   async markPushSubscriptionDelivered(this: PostgresKyselyStorage, ownerName: string, endpoint: string, at: string): Promise<void> {

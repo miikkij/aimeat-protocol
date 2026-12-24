@@ -12,7 +12,8 @@
  *   - without an address the account is made exactly as before;
  *   - a malformed address is refused before any account exists, so a second press with a corrected
  *     form is a fresh sign-up; an address another account has verified gets the answer a fresh one
- *     gets, and the account is made without it (F-fb2e87eb74);
+ *     gets (F-fb2e87eb74), and the new account's own profile shows it unconfirmed, as a fresh one,
+ *     while signing in with the address stays its holder's (security review, item 37.4);
  *   - the served dialog carries the optional field and its words in en, fi and es;
  *   - another account cannot confirm the address with its verification id and code (hidden as
  *     missing), cannot read the identity credential (403), does not see the address on the public
@@ -24,6 +25,8 @@
  *   confirms a code the suite writes the way the node writes one (helpers/verified-email.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=signup-optional-email
  * @version-history
+ *   2026-12-24 — Test 4: the new account's own profile reads the same with a taken address as with a
+ *     free one; it asserted that the profile had no address (item 37.4; Jouni, 2026-12-24).
  *   2026-12-23 — Test 7: the two code fields of the dialog have a label each, in en, fi and es.
  *   2026-12-15 — Test 6: a second account is refused the first account's address (check:denial-coverage).
  *   2026-12-15 — Test 4: a taken address is answered as a fresh one, on the developer's decision of
@@ -34,6 +37,7 @@
 import { BASE, test, assert, json, finish, expectRefusal, expectHiddenFromOther } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { markEmailVerified, seedEmailVerification } from './helpers/verified-email.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PASSWORD = 'OptionalEmail1234';
 const stamp = () => `${Date.now() % 1_000_000}${Math.floor(Math.random() * 1000)}`;
@@ -96,7 +100,7 @@ const me = async (token: string) => (await json('/v1/ghii/me', { headers: { Auth
     assert(again.status === 201, `the same name without the address: ${again.status} ${JSON.stringify(again.body?.error)}`);
   });
 
-  await test('4. an address another account has verified gets the answer a fresh one gets, and the account is made without it', async () => {
+  await test('4. an address another account has verified gets the answer a fresh one gets, on the new account\'s own profile too', async () => {
     const owner = `hasmail${stamp()}`;
     const email = `${owner}@example.test`;
     const first = await register(owner);
@@ -109,7 +113,25 @@ const me = async (token: string) => (await json('/v1/ghii/me', { headers: { Auth
     const login = await ownerSignIn(BASE, name, PASSWORD);
     assert(login.status === 200, `the new account signs in: ${login.status}`);
     const made = await me(login.body.data.token);
-    assert(!made.notification_email, `the new account does not have the address: ${JSON.stringify(made.notification_email)}`);
+    // Assertion changed on the developer's decision of 2026-12-24 (item 37.4): it asserted no address
+    // on the profile, which told the person who typed it that another account holds it.
+    const freshName = `freshmail${stamp()}`;
+    assert((await register(freshName, { email: `${freshName}@example.test` })).status === 201, 'a fresh address registers');
+    const freshLogin = await ownerSignIn(BASE, freshName, PASSWORD);
+    const fresh = await me(freshLogin.body.data.token);
+    assert(made.notification_email === email, `the typed address waits on the account: ${JSON.stringify(made.notification_email)}`);
+    assert(made.verification_level === 0 && fresh.verification_level === 0, `neither is confirmed: ${made.verification_level}, ${fresh.verification_level}`);
+    assert(sameJson(Object.keys(made).sort(), Object.keys(fresh).sort()), `the two profiles have the same fields: ${Object.keys(made)} / ${Object.keys(fresh)}`);
+    // The sign-in answer about the account is the same too.
+    const facts = (d: any) => JSON.stringify(Object.keys(d).sort());
+    assert(facts(login.body.data) === facts(freshLogin.body.data), `the two sign-ins answer the same fields: ${facts(login.body.data)} / ${facts(freshLogin.body.data)}`);
+    // The holder's address is untouched, still proved and still the holder's.
+    const holder = await me((await ownerSignIn(BASE, owner, PASSWORD)).body.data.token);
+    assert(holder.notification_email === email && holder.verification_level >= 1, `the holder keeps it: ${holder.notification_email} level ${holder.verification_level}`);
+    // A code against the new account's verification id confirms nothing.
+    const guess = await json('/v1/ghii/verify-email', { method: 'POST', body: JSON.stringify({ verification_id: reg.body.data.verification_id, code: '000000' }) });
+    expectRefusal(guess, 400, 'INVALID_CODE');
+    assert((await me(login.body.data.token)).verification_level === 0, 'still unconfirmed');
   });
 
   await test('5. the served sign-up dialog offers the optional field, with its words in en, fi and es', async () => {

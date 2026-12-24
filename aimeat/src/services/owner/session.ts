@@ -12,6 +12,8 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-24 — endPersonSessions ends the push devices of the sign-ins it ends, at a sign-out and at a
+ *     password change or reset alike (security review, item 32.1).
  *   2026-12-23 — The date of the old refresh cookie is stored in a turn and counts as seen, so the first
  *     reload of the settings does not report it as another process's change (security review portion 50, C4).
  *   2026-12-15 — signInAtHomeSentence(home): the one sentence every SIGN_IN_AT_HOME answer gives, in
@@ -98,6 +100,7 @@ import { issueFirstLoginKeyCredentials, owePendingKeyCredentials, type IssuedKey
 import { logger } from '../../utils/logger.js';
 import { isExternalPrincipal } from '../../utils/gaii.js';
 import { twoStepCovers, hasStrongWayIn, TWO_STEP_SETUP_REQUIRED } from '../sign-in-policy.js';
+import { endDevicesOfSessions } from '../notifications/sign-out-devices.js';
 import { inRowTurn, noteStoredRow } from '../config/stored-rows.js';
 import { cookieSecure } from '../../utils/cookies.js';
 import { requestFromApp } from '../../middleware/app-origin-sign-in.js';
@@ -731,6 +734,11 @@ export async function endPersonSessionsAfterPasswordChange(storage: Storage, own
  * out rows already past their expiry, which changes only the count answered (DELETE
  * /v1/auth/sessions/others counts the live ones). Answers how many rows it revoked. Used by the password
  * change and reset (above) and by DELETE /v1/auth/sessions and /others (routes/auth.ts; coherence R15).
+ *
+ * The push devices of the ended sessions end with them, and with nothing kept every device the person's
+ * browsers registered (services/notifications/sign-out-devices.ts): a browser whose sign-in ended must not
+ * go on showing the account's notifications. The devices go first, so a stop between the two leaves a
+ * session the person can still end; a device that could not be removed never keeps a session open.
  */
 export async function endPersonSessions(
   storage: Storage, owner: string, opts: { keep?: string; liveOnly?: boolean } = {},
@@ -738,6 +746,11 @@ export async function endPersonSessions(
   const now = Date.now();
   const mine = (await storage.listActiveSessions(owner)).filter(s => !isExternalPrincipal(s.gaii) && s.sessionId !== opts.keep
     && (!opts.liveOnly || new Date(s.expiresAt).getTime() > now));
+  try {
+    await endDevicesOfSessions(storage, owner, opts.keep ? mine.map(s => s.sessionId) : 'all');
+  } catch (err) {
+    logger.warn('Push devices were not ended with the sign-ins', { error: String(err) });
+  }
   let count = 0;
   for (const s of mine) if (await storage.revokeSession(s.sessionId)) count++;
   return count;

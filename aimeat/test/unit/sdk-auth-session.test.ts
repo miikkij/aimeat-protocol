@@ -17,6 +17,8 @@
  *     too, so a page's own auth.login() and the pill's can overlap. They share one restore.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-session.test.ts
  * @version-history
+ *   v1.5.0 — 2026-12-24 — A sign-out names this browser's push address and drops its subscription
+ *     (security review, item 32.1). The first and the third case failed on session.js v1.12.0.
  *   v1.4.0 — 2026-12-12 — An updated app that asks for a new scope (consent_required, app_updated) is
  *     kept as pendingConsent() and heard as 'consent-needed'; a login_required answer is not.
  *   v1.3.0 — 2026-12-11 — A renewal with no answer about the session (a 502 page, a 429, a thrown fetch)
@@ -336,6 +338,63 @@ describe('a stored session whose renewal fails (refresh-failure.js)', () => {
     expect(r.session).toBeNull();
     expect(r.heard).toEqual(['expired']);
     expect(r.stored).toBe(false);
+  });
+});
+
+describe('signing out in a browser that gets push notifications (security review, item 32.1)', () => {
+  const ADDRESS = 'https://push.test/device-1';
+  /** Sign in, sign out with a browser subscription, and answer with what the browser and the node saw. */
+  async function signOutWith(node: { ended?: boolean | null; down?: boolean }, opts: { hangs?: boolean } = {}) {
+    const order: string[] = [];
+    const subscription = { endpoint: ADDRESS, unsubscribe: async () => { order.push('unsubscribe'); return true; } };
+    const registration = { pushManager: { getSubscription: async () => subscription } };
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const realFetch = g.fetch;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    g.location.hostname = 'node.test';
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { serviceWorker: { getRegistration: () => (opts.hangs ? new Promise(() => {}) : Promise.resolve(registration)) } }, configurable: true,
+    });
+    try {
+      await auth.loginWithPassword('alice', 'correct horse battery');
+      g.fetch = async (url: string, init: any) => {
+        if (!String(url).endsWith('/v1/auth/revoke')) return realFetch(url, init);
+        order.push('revoke');
+        calls.push({ url: String(url), init });
+        if (node.down) throw new TypeError('Failed to fetch');
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: { revoked: true, push_device_ended: node.ended } }) };
+      };
+      await auth.logout();
+      const sent = calls.filter(c => c.url.endsWith('/v1/auth/revoke')).at(-1)!;
+      return { order, body: sent.init.body ? JSON.parse(sent.init.body) : undefined };
+    } finally {
+      g.fetch = realFetch;
+      warn.mockRestore();
+      if (had) Object.defineProperty(globalThis, 'navigator', had);
+    }
+  }
+
+  it('names the browser to the node in the sign-out request, then drops the subscription in the browser', async () => {
+    const r = await signOutWith({ ended: true });
+    expect(r.body).toEqual({ push_endpoint: ADDRESS });
+    expect(r.order).toEqual(['revoke', 'unsubscribe']);
+  });
+
+  it('keeps the subscription when the node says another account uses it', async () => {
+    const r = await signOutWith({ ended: false });
+    expect(r.order).toEqual(['revoke']);
+  });
+
+  it('drops the subscription on the node\'s own page when the node gives no answer', async () => {
+    const r = await signOutWith({ down: true });
+    expect(r.order).toEqual(['revoke', 'unsubscribe']);
+  });
+
+  it('signs out though the service worker never answers', async () => {
+    const r = await signOutWith({ ended: null }, { hangs: true });
+    expect(r.order).toEqual(['revoke']);
+    expect(r.body).toBeUndefined();
+    expect(auth.getSession()).toBeNull();
   });
 });
 

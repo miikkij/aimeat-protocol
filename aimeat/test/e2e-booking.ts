@@ -18,8 +18,13 @@
  *   lands, because it is a visitor's own act (decided 2026-12-13).
  *   Held words: a visitor's note that tries to steer an AI is held from a member's agent; once the owner
  *   released it, the owner's decision on the booking does not hold it again.
+ *   The decision's mail: a booking put back to `requested` and decided again uses the account's mail limit;
+ *   with none left, or under a block of the account's mail, the decision holds, no mail goes and the
+ *   answer says why; the same decision again mails the booker and changes nothing (item 37.5).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=booking
  * @version-history
+ *   2026-12-24 — The mail of a decision takes a turn of the account's mail limit (security review, item
+ *     37.5; Jouni, 2026-12-24). The node runs the usage watch live with no steps of its own, for the block.
  *   2026-12-23 — The decision on a booking whose note was released (security review portion 41).
  *   2026-12-13 — The place stop keeps a booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -33,6 +38,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = Number(process.env.E2E_BOOKING_PORT ?? 28907);
 const SMTP_PORT = PORT + 1;
@@ -116,6 +122,8 @@ async function startNode(): Promise<void> {
             AIMEAT_SMTP_HOST: '127.0.0.1', AIMEAT_SMTP_PORT: String(SMTP_PORT), AIMEAT_SMTP_SECURE: 'false',
             AIMEAT_SMTP_REJECT_UNAUTHORIZED: 'false', AIMEAT_SMTP_FROM: 'AIMEAT Test <noreply@aimeat.test>',
             AIMEAT_DEFAULT_AGENT_SCOPES: '*',
+            // For the block of the account's mail: the steps hold in live mode only, and the watch takes none itself.
+            AIMEAT_USAGE_WATCH: 'live', AIMEAT_USAGE_WATCH_AUTO_STEPS: '',
             AIMEAT_RL_GLOBAL: '100000', AIMEAT_RL_AUTH: '1000', AIMEAT_RL_WORK: '1000', AIMEAT_RL_MEMORY: '10000',
             AIMEAT_RL_GHII: '10000', AIMEAT_RL_OWNERS: '10000',
         },
@@ -417,6 +425,63 @@ async function run(): Promise<void> {
         const after = await call(`/v1/companies/${companyId}/bookings/${b1}/decision`, { token: agent.token, body: { decision: 'cancel' } });
         assert(after.status === 200 && after.body.data.status === 'cancelled', `the agent after the start: ${show(after)}`);
         assert(await statusOf(b1) === 'cancelled', 'the agent\'s decision after the start is stored');
+    });
+
+    // A booking put back to `requested` can be decided any number of times, so the mail of a decision uses
+    // the account's mail limit, and the decision itself never does (item 37.5; Jouni, 2026-12-24).
+    await test('A booking put back and decided again: the mail takes a turn of the account\'s mail limit; without one the decision holds, and the same decision later mails the booker', async () => {
+        const list = async (): Promise<Body> => (await call(`/v1/companies/${companyId}/bookings`, { token: A.token })).body.data.bookings.find((x: Body) => x.booker?.email === mail('e'));
+        const id = (await list()).booking_id as string;
+        const rowOf = async (): Promise<Body> => (await rows(A.token)).body.data.rows.find((x: Body) => x.rowId === id);
+        const putBack = async (): Promise<void> => {
+            const row = await rowOf();
+            const r = await call(`/v1/organisms/${orgId}/workspace/rows/${SPACE}?ws=${ws}`, { token: A.token, body: { row_id: id, occurred_at: row.occurredAt, body: { ...row.body, status: 'requested' } } });
+            assert(r.status === 200, `put back: ${show(r)}`);
+            assert((await rowOf()).body.status === 'requested', 'the booking waits again');
+        };
+        const decide = (decision: string, token = A.token) => call(`/v1/companies/${companyId}/bookings/${id}/decision`, { token, body: { decision } });
+        const sentBefore = smtp!.mailTo(mail('e')).length;
+        const mails = () => smtp!.mailTo(mail('e')).length - sentBefore;
+        const limited = await setConfig('rate_limits.mail_send', 2);
+        assert(limited.status === 200, `limit: ${show(limited)}`);
+        const agent = await makeAgent(BASE, A, ['company:read', 'company:write']);
+        const session = await openSession(BASE, agent.token, 'booking-limit-agent');
+        try {
+            for (const token of [A.token, agent.token]) {
+                await putBack();
+                const r = await decide('accept', token);
+                assert(r.status === 200 && r.body.data.booker_told === true && r.body.data.booker_mail === undefined, `a decision with a turn: ${show(r)}`);
+            }
+            assert(mails() === 2, `two decisions, two mails: ${mails()}`);
+            await putBack();
+            const third = await decide('accept');
+            assert(third.status === 200 && third.body.data.status === 'confirmed' && third.body.data.booker_told === false, `the third decision holds, unmailed: ${show(third)}`);
+            assert(third.body.data.booker_mail?.code === 'RATE_LIMITED' && third.body.data.booker_mail.retry_after_sec > 0 && third.body.data.booker_mail.retry_after_sec <= 60, `the answer says when: ${show(third)}`);
+            assert((await rowOf()).body.status === 'confirmed' && (await list()).mail_waits === 'accept', 'the decision is stored and the list says the mail waits');
+            const early = await callTool(session, 'aimeat_company_update', { company_id: companyId, booking_decision: { booking_id: id, decision: 'accept' } });
+            assert(!early.isError && early.data?.booking_decision?.booker_told === false && early.data.booking_decision.booker_mail?.code === 'RATE_LIMITED', `the agent shares the account's limit: ${early.text.slice(0, 400)}`);
+            assert(mails() === 2, `no mail without a turn: ${mails()}`);
+        } finally {
+            const back = await setConfig('rate_limits.mail_send', 30);
+            assert(back.status === 200, `limit back: ${show(back)}`);
+        }
+        const before = (await rowOf()).body;
+        const later = await callTool(session, 'aimeat_company_update', { company_id: companyId, booking_decision: { booking_id: id, decision: 'accept' } });
+        assert(!later.isError && later.data?.booking_decision?.status === 'confirmed' && later.data.booking_decision.booker_told === true, `the same decision later: ${later.text.slice(0, 400)}`);
+        assert(mails() === 3, `the booker is mailed then: ${mails()}`);
+        assert(sameJson((await rowOf()).body, before) && (await list()).mail_waits === undefined, 'the booking is as it was, and nothing waits');
+        expectRefusal(await decide('accept'), 409, 'INVALID_STATE');
+
+        // The usage watch's block of the account's mail covers this mail too, and never the decision.
+        const block = await call('/v1/admin/usage-watch/steps', { token: OP.token, body: { kind: 'block_action', target: { account: `${A.name}@${(await call('/v1/ghii/me', { token: A.token })).body.data.ghii.split('@')[1]}`, act: 'POST /v1/outbound/send' }, reason: 'Many of your messages did not arrive.', hours: 1 } });
+        assert(block.status === 200 && block.body.data.step.status === 'active', `the block holds: ${show(block)}`);
+        const cancelled = await decide('cancel');
+        assert(cancelled.status === 200 && cancelled.body.data.status === 'cancelled' && cancelled.body.data.booker_told === false && cancelled.body.data.booker_mail?.code === 'ACTION_BLOCKED', `a decision under the block: ${show(cancelled)}`);
+        assert(mails() === 3 && (await rowOf()).body.status === 'cancelled', `no mail left and the decision is stored: ${mails()}`);
+        const lift = await call(`/v1/admin/usage-watch/steps/${block.body.data.step.id}/decide`, { token: OP.token, body: { decision: 'lift' } });
+        assert(lift.status === 200, `lift: ${show(lift)}`);
+        const after = await decide('cancel');
+        assert(after.status === 200 && after.body.data.booker_told === true && mails() === 4, `after the block the same decision mails the booker: ${show(after)} ${mails()}`);
     });
 
     await test('Held words: a note that tries to steer an AI is held from a member\'s agent; after the release, the owner\'s decision leaves it released', async () => {

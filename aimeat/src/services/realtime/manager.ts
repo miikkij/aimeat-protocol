@@ -15,6 +15,10 @@
  *   - Cleanup + metrics: idle-room reaper, message/peer counters, getStats()
  *
  * @version-history
+ *   2026-12-24 — A room made with showAccounts tells everyone who joins and names each participant's account
+ *     beside the chosen name; removeParticipant() closes a participant's connections and joinRoom keeps the
+ *     account out while the room lives (./removal.ts). A room without the option sends the frames it sent
+ *     (security review, items 32.3 and 32.4; Jouni, 2026-12-24).
  *   2026-12-22 — security review portion 32. A room whose storage write fails is not kept; two upgrades
  *     with one new echat name share one room (F-607193faf4); a peer that does not read or keeps
  *     flooding is ended (./peer-socket.ts, F-5d20294cbd, F-df1164abf0); a peer's count goes with the
@@ -69,6 +73,7 @@ const ROOMS_DOMAIN = 'realtime-rooms';
 import { allowBacklog, sendFrame, PeerRate, FLOOD_CLOSE } from './peer-socket.js';
 import { peerNameOf } from './room-input.js';
 import { discoverPeerRooms, FederationRelays, ROOM_HISTORY_MAX } from './relay.js';
+import { isKeptOut, keepOut, letBackIn, newRemovals, NOBODY, REENTRY_WAIT_MS, REMOVED_CLOSE, type PeerWho, type Reentry } from './removal.js';
 import type {
   RealtimeMessage,
   PeerConnection,
@@ -92,6 +97,11 @@ const JOIN_REFUSED_CLOSE = {
   full: { code: 4403, reason: 'room_full' },
   gone: { code: 4404, reason: 'room_gone' },
 } as const;
+
+/** In a room that shows account names, the field that says whose this peer is; nothing in every other room. */
+function accountOf(room: RealtimeRoom, peer: PeerConnection): { account?: string | null } {
+  return room.showAccounts ? { account: peer.who.account } : {};
+}
 
 /** createRoom refuses past realtime.rooms_per_owner: the rooms the caller's owner holds, and the limit. */
 export class OwnerRoomLimitError extends Error {
@@ -151,6 +161,8 @@ export class RealtimeManager {
       maxPeers: Math.min(opts.maxPeers ?? this.config.realtimeMaxPeersPerRoom, this.config.realtimeMaxPeersPerRoom),
       isPublic: opts.isPublic ?? true,
       openToVisitors: opts.openToVisitors === true,
+      showAccounts: opts.showAccounts === true,
+      removals: newRemovals(),
       tags: opts.tags ?? [],
       peers: new Map(),
       yjsSnapshots: new Map(),
@@ -220,8 +232,11 @@ export class RealtimeManager {
     return making;
   }
 
-  /** `visitor` is true for a socket the upgrade admitted without a credential (a room opened to visitors). */
-  joinRoom(roomId: string, ws: WebSocket, nick: string, visitor = false): PeerConnection | null {
+  /**
+   * `visitor` is true for a socket the upgrade admitted without a credential (a room opened to visitors).
+   * `who` is whose socket it is (./removal.ts whoJoins); a caller that leaves it out joins without an account.
+   */
+  joinRoom(roomId: string, ws: WebSocket, nick: string, visitor = false, who: PeerWho = NOBODY): PeerConnection | null {
     // First, before any return: the upgrade has accepted this socket, and an 'error' event with no
     // listener is thrown, which ends the process. A frame that breaks the protocol is such an event.
     ws.on('error', (err) => { logger.debug('Realtime socket error', { roomId, error: String(err) }); });
@@ -229,6 +244,12 @@ export class RealtimeManager {
     const room = this.rooms.get(roomId);
     if (!room) {
       ws.close(JOIN_REFUSED_CLOSE.gone.code, JOIN_REFUSED_CLOSE.gone.reason);
+      return null;
+    }
+
+    if (isKeptOut(room.removals, who)) {
+      this.sendToWs(ws, { type: 'error', code: 'REMOVED_FROM_ROOM', message: 'The person who made this room removed you from it, so you cannot join it again.' });
+      ws.close(REMOVED_CLOSE.code, REMOVED_CLOSE.reason);
       return null;
     }
 
@@ -248,6 +269,7 @@ export class RealtimeManager {
       joinedAt: new Date(),
       rate: new PeerRate(),
       ...(visitor ? { visitor: true } : {}),
+      who,
     };
 
     room.peers.set(peerId, peer);
@@ -265,13 +287,15 @@ export class RealtimeManager {
     // Notify the new peer
     const peerList = [...room.peers.values()]
       .filter(p => p.peerId !== peerId)
-      .map(p => ({ peerId: p.peerId, nick: p.nick, state: p.state, ...(p.visitor ? { visitor: true } : {}) }));
+      .map(p => ({ peerId: p.peerId, nick: p.nick, state: p.state, ...(p.visitor ? { visitor: true } : {}), ...accountOf(room, p) }));
 
     this.sendToWs(ws, {
       type: 'joined',
       roomId,
       peerId,
       peers: peerList,
+      ...(room.showAccounts ? { showAccounts: true } : {}),
+      ...accountOf(room, peer),
     });
 
     // Notify existing peers
@@ -281,6 +305,7 @@ export class RealtimeManager {
       nick,
       state: {},
       ...(visitor ? { visitor: true } : {}),
+      ...accountOf(room, peer),
     });
 
     // Broadcast echat participant join event
@@ -345,7 +370,32 @@ export class RealtimeManager {
     return peer;
   }
 
-  private removePeer(peerId: string): void {
+  /**
+   * Remove a participant at the decision of the room's maker. An account's every connection closes and
+   * the account stays out while the room lives; a participant without one is refused for a while; the
+   * maker's own connection just closes. The room stays, also when nobody is left in it, because who was
+   * removed is held with it: the idle cleanup closes it. Null when there is no such room or participant.
+   */
+  removeParticipant(roomId: string, peerId: string): { connections: number; reentry: Reentry; until?: Date } | null {
+    const room = this.rooms.get(roomId);
+    const peer = room?.peers.get(peerId);
+    if (!room || !peer) return null;
+
+    const reentry = keepOut(room.removals, room.createdBy, peer.who);
+    const leaving = reentry === 'blocked' ? [...room.peers.values()].filter(p => p.who.account === peer.who.account) : [peer];
+    for (const p of leaving) {
+      keepOut(room.removals, room.createdBy, p.who);
+      this.sendToWs(p.ws, { type: 'removed', roomId, message: 'The person who made this room removed you from it.' });
+      p.ws.close(REMOVED_CLOSE.code, REMOVED_CLOSE.reason);
+      this.removePeer(p.peerId, true);
+    }
+    room.lastActivityAt = new Date();
+    logger.info('Realtime participant removed', { roomId, peerId, connections: leaving.length, reentry });
+    return { connections: leaving.length, reentry, ...(reentry === 'limited' ? { until: new Date(Date.now() + REENTRY_WAIT_MS) } : {}) };
+  }
+
+  /** `removed`: the room's maker decided it (removeParticipant), so the others are told and the room stays. */
+  private removePeer(peerId: string, removed = false): void {
     const roomId = this.peerToRoom.get(peerId);
     if (!roomId) return;
 
@@ -372,7 +422,7 @@ export class RealtimeManager {
 
       // Notify remaining peers
       for (const p of room.peers.values()) {
-        this.sendToWs(p.ws, { type: 'peer-left', peerId });
+        this.sendToWs(p.ws, { type: 'peer-left', peerId, ...(removed ? { removed: true } : {}) });
       }
 
       // Update storage
@@ -382,7 +432,7 @@ export class RealtimeManager {
       }).catch(err => { logger.warn('joinRoom: continuing after a suppressed failure', { error: String(err) }); });
 
       // Auto-delete empty rooms
-      if (room.peers.size === 0) {
+      if (room.peers.size === 0 && !removed) {
         this.forgetRoom(roomId);
         this.storage.deleteRealtimeRoom(roomId).catch(err => { logger.warn('joinRoom: continuing after a suppressed failure', { error: String(err) }); });
         logger.info('Realtime room auto-deleted (empty)', { roomId });
@@ -449,7 +499,9 @@ export class RealtimeManager {
   }
 
   private onErased = (evt: AccountErasedEvent): void => {
-    if (evt.nodeId === this.config.nodeId) runAsNode(this.config.nodeId, () => { this.closeRoomsOfAccount(`${evt.owner}@${evt.nodeId}`); });
+    if (evt.nodeId !== this.config.nodeId) return;
+    letBackIn(this.rooms.values(), `${evt.owner}@${evt.nodeId}`);
+    runAsNode(this.config.nodeId, () => { this.closeRoomsOfAccount(`${evt.owner}@${evt.nodeId}`); });
   };
 
   private onSessionsClosed = (evt: AccountSessionsCloseEvent): void => {
@@ -460,7 +512,8 @@ export class RealtimeManager {
 
   private handleMessage(peerId: string, roomId: string, msg: RealtimeMessage): void {
     const room = this.rooms.get(roomId);
-    if (!room) return;
+    // A removed participant's socket may still deliver frames until its close is answered.
+    if (!room?.peers.has(peerId)) return;
 
     room.lastActivityAt = new Date();
 
@@ -552,6 +605,7 @@ export class RealtimeManager {
           payload: msg.payload,
           ts: Date.now(),
           ...(peer.visitor ? { visitor: true } : {}),
+          ...accountOf(room, peer),
         };
         // Cache for late-joiners
         let cache = this.roomMessageCache.get(roomId);
@@ -584,6 +638,7 @@ export class RealtimeManager {
             message: oldNick,  // old name for client display
             count: room.peers.size,
             ...(peer.visitor ? { visitor: true } : {}),
+            ...accountOf(room, peer),
           });
         }
         break;
@@ -670,8 +725,8 @@ export class RealtimeManager {
 
   // ── WS connection handler (called from index.ts upgrade) ──
 
-  handleUpgrade(ws: WebSocket, roomId: string, nick: string, visitor = false): PeerConnection | null {
-    return this.joinRoom(roomId, ws, peerNameOf(nick) ?? 'anonymous', visitor);
+  handleUpgrade(ws: WebSocket, roomId: string, nick: string, visitor = false, who: PeerWho = NOBODY): PeerConnection | null {
+    return this.joinRoom(roomId, ws, peerNameOf(nick) ?? 'anonymous', visitor, who);
   }
 
   // ── Metrics ──

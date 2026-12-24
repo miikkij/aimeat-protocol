@@ -14,6 +14,9 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
+ *   v1.14.0 — 2026-12-24 — logout() ends this browser's push notifications for the account: the revoke
+ *     request names the push address, then the browser drops its subscription (sign-out-device.js;
+ *     security review, item 32.1).
  *   v1.13.0 — 2026-12-24 — session.notify takes a link into the app itself (notify-link.js).
  *   v1.12.0 — 2026-12-22 — A press on Sign In on an app origin always shows something: the node's window or
  *     a bar that says why there is none (sign-in-notice.js). It did nothing when the silent bridge gave no
@@ -95,6 +98,7 @@ import { refreshFailure, sessionRefused, RENEW_RETRY_MS } from './refresh-failur
 import { noteConsentAsk, clearConsentAsk, pendingConsent } from './consent-ask.js';
 import { visibleGrant } from './sign-in-notice.js';
 import { notifyLink } from './notify-link.js';
+import { thisDevice, revokeWithDevice } from './sign-out-device.js';
 
 // The app-origin helpers moved to ./app-origin.js on 2026-09-04 (pure extraction, 800-line ceiling).
 // Re-exported from here because pill.js and the SDK's consumers import them from './session.js'.
@@ -752,18 +756,12 @@ export const auth = {
     remove('owner_key');
     forgetLastIdentity();   // before the event: a sign-out leaves nobody to open an offline copy for
     emit('logout');
+    const asked = thisDevice();   // read beside the key deletes, so the revoke waits no longer for it
     // SECURITY: Delete CryptoKeys from IndexedDB
     await deleteKey('agent_key');
     await deleteKey('owner_key');
-    // Revoke the session and clear the httpOnly refresh cookie server-side.
-    try {
-      await fetch(NODE_URL + '/v1/auth/revoke', {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(jwt ? { 'Authorization': 'Bearer ' + jwt } : {}) },
-      });
-    } catch (e) { // local state is already cleared; the node's refresh cookie may still be valid
-      console.warn('[aimeat-auth] Sign-out could not reach the node; the server session may still be open:', e && /** @type {Error} */ (e).message);
-    }
+    // Revoke the session and clear the httpOnly refresh cookie server-side, this browser's push device included.
+    await revokeWithDevice(jwt, await asked);
     // On an app origin, end the apex session too so EXIT sticks across the whole family.
     if (onAppOrigin) {
       try { await apexLogout(); } catch (e) { console.warn('[aimeat-auth] Sign-out on the node address failed:', e && /** @type {Error} */ (e).message); }

@@ -20,6 +20,7 @@
  * @structure companyPublicRouter(config, storage) · registerCompanyOriginDocs(router, config, storage)
  * @usage router.use(companyPublicRouter(config, storage));
  * @version-history
+ *   2026-12-24 — The decision names its principal, whose account's mail limit its mail takes a turn of (item 37.5).
  *   2026-12-13 — The booking decision passes who decides (the caller's inPerson): during a place stop an
  *     agent's decision answers 409 PLACE_AGENTS_STOPPED and the owner in person decides (round 2 of F-2bbf6fb531).
  *   v1.1.0 — 2026-12-05 — PUT …/public takes public_answers (the owner's switch for answering with no
@@ -233,8 +234,9 @@ export function companyPublicRouter(config: AimeatConfig, storage: Storage): Rou
       const body = (req as Request & { validated: z.infer<typeof DecisionBody> }).validated;
       const company = await ownCompany(req);
       // Who decides: the owner in person passes a place stop, an agent meets it (decided 2026-12-13).
+      const caller = callerOf(req, config.nodeId, storage);
       const out = await decideBooking(deps, company, String(req.params.bookingId ?? ''), body.decision, body.message ?? null,
-        { inPerson: callerOf(req, config.nodeId, storage).inPerson });
+        { inPerson: caller.inPerson, principal: caller.principal });
       emitChange('organisms');
       emitChange('companies', company.ownerGhii);
       res.json(success(config.nodeId, out));

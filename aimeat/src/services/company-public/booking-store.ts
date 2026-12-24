@@ -23,6 +23,7 @@
  *   contactMonths · pruneContacts · deleteCompanyContacts · CONTACTS_PREFIX
  * @usage const token = newLinkToken(); await putPending(token, pending, expiresAtMs);
  * @version-history
+ *   2026-12-24 — A contact keeps `untold`, the decision its booker was not mailed (security review, item 37.5).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -69,6 +70,8 @@ export interface BookingContact {
   remove_after: string;
   /** Where the booking's row is, so the sweep finds it after the company changed its workspace. */
   row: BookingRowRef;
+  /** The decision whose mail had no turn of the account's mail limit; the same decision again sends it. */
+  untold?: string;
 }
 
 export const LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;

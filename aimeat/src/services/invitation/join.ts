@@ -11,6 +11,7 @@
  * @structure JoinInput · JoinOutcome · blockedSentence · fullSentence · joinByInvitation(storage, config, input)
  * @usage const out = await joinByInvitation(storage, config, { organism, member, role, invitedBy, workspaces, by });
  * @version-history
+ *   2026-12-24 — A direct add sets the workspace roles as decided; an accept never lowers one (item 37.6).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37: F-eb0ff0ad33, coherence C2 and C3).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -61,7 +62,7 @@ export async function joinByInvitation(storage: Storage, config: AimeatConfig, i
   }
   const waited = await applyWaitingTerms(storage, config, { organismId: organism.id, member, waiting: seat.waiting });
   const given = await applyInvitationWorkspaceGrants(storage, config, {
-    orgId: organism.id, grants: input.workspaces, grantee: member, invitedBy: input.invitedBy ?? member,
+    orgId: organism.id, grants: input.workspaces, grantee: member, invitedBy: input.invitedBy ?? member, decided: input.replacesInvitation,
   });
   await closeJoinRequestsOnMembership({ storage, config }, organism, member, input.by);
   return { ok: true, membership: seat.membership, already: seat.already, workspaces: [...new Set([...waited, ...given])] };

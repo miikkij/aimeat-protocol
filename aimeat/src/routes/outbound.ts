@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · outboundRouter
  * @usage app.use(outboundRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — The unsubscribe page has a button that takes the unsubscribe back, with the link of the
+ *     mail as the proof (security review, item 37.1).
  *   2026-12-24 — An agent's message with an invoice whose mail the owner has not approved is refused, when
  *     the owner approves each send (INVOICE_APPROVAL_REQUIRED; Jouni, 2026-12-24).
  *   2026-12-24 — A contact is saved for the account that asked, or not at all (410 ACCOUNT_GONE; security
@@ -505,14 +507,15 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
     const contact = await storage.findOutboundContactByToken(token);
     // Unknown token answers the same as success — the link must not confirm address existence.
     if (contact) await unsubscribe(contact);
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send('<!doctype html><html lang="fi"><head><meta charset="utf-8"><title>Tilaus peruttu / Unsubscribed / Suscripción cancelada</title></head>'
-      + '<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">'
-      + '<h1>Tilaus peruttu / <span lang="en">Unsubscribed</span> / <span lang="es">Suscripción cancelada</span></h1>'
-      + '<p>Et saa enää markkinointiviestejä tältä lähettäjältä. Laskut ja tilausvahvistukset toimitetaan edelleen.</p>'
+    // Both forms on these pages go back to the address of the page itself, so the page holds no token and
+    // is the same for every link.
+    sendRecipientPage(res, ['Tilaus peruttu', 'Unsubscribed', 'Suscripción cancelada'],
+      '<p>Et saa enää markkinointiviestejä tältä lähettäjältä. Laskut ja tilausvahvistukset toimitetaan edelleen.</p>'
       + '<p lang="en">You will no longer receive marketing messages from this sender. Invoices and order confirmations are still delivered.</p>'
       + '<p lang="es">Ya no recibirás mensajes de marketing de este remitente. Las facturas y las confirmaciones de pedido se siguen enviando.</p>'
-      + '</body></html>');
+      + '<form method="post" action=""><input type="hidden" name="subscribe_again" value="1">'
+      + '<button type="submit" style="font:inherit;padding:.75rem 1.25rem;margin-top:1rem;cursor:pointer">'
+      + 'Tilaa uudelleen / <span lang="en">Subscribe again</span> / <span lang="es">Volver a suscribirme</span></button></form>');
   });
 
   /**
@@ -522,6 +525,10 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
    * A POST, because link scanners fetch every GET in a message and must not unsubscribe anybody.
    * Same token, same limiter and the same answer for an unknown token as the GET; doing it twice is
    * the same as doing it once.
+   *
+   * The same address with `subscribe_again` in the body takes the unsubscribe back: the button on the
+   * page above, or the recipient's own agent (security review, item 37.1). The token of the mail is the
+   * proof for both acts. A one-click body always unsubscribes, whatever else it holds.
    */
   router.post('/v1/outbound/unsubscribe', unsubscribeLimit, async (req, res) => {
     const token = typeof req.query.token === 'string' ? req.query.token : '';
@@ -530,7 +537,26 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     if (!(await isOneClickBody(req))) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Expected the RFC 8058 body List-Unsubscribe=One-Click'));
+      if (!asksToSubscribeAgain(req)) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+          'Expected the RFC 8058 body List-Unsubscribe=One-Click, or subscribe_again=1 to take the unsubscribe back'));
+        return;
+      }
+      const again = await storage.findOutboundContactByToken(token);
+      // Only the recipient's own unsubscribe is lifted; the stop after bounces and the sender's own mark stay.
+      if (again?.optedOut) {
+        await setOptOut(storage, again, false, 'recipient');
+        emitChange('outbound', again.ownerGhii);
+      }
+      if (req.accepts(['json', 'html']) !== 'html') {
+        res.json(success(config.nodeId, { subscribed_again: true }));
+        return;
+      }
+      sendRecipientPage(res, ['Tilaus on taas voimassa', 'Subscribed again', 'Suscripción activa de nuevo'],
+        '<p>Peruutuksesi on poistettu. Lähettäjä päättää, lähettääkö se sinulle taas markkinointiviestejä.</p>'
+        + '<p lang="en">Your unsubscribe is taken back. The sender decides whether to send you marketing messages again.</p>'
+        + '<p lang="es">Tu cancelación ya no está activa. El remitente decide si vuelve a enviarte mensajes de marketing.</p>'
+        + '<p><a href="">Peru tilaus / <span lang="en">Unsubscribe</span> / <span lang="es">Cancelar la suscripción</span></a></p>');
       return;
     }
     const contact = await storage.findOutboundContactByToken(token);
@@ -540,6 +566,21 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   return router;
+}
+
+/** The page a recipient reads after a press on the link of a mail, its title in Finnish, English and Spanish. */
+function sendRecipientPage(res: Response, title: [string, string, string], body: string): void {
+  const [fi, en, es] = title;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html><html lang="fi"><head><meta charset="utf-8"><title>${fi} / ${en} / ${es}</title></head>`
+    + '<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">'
+    + `<h1>${fi} / <span lang="en">${en}</span> / <span lang="es">${es}</span></h1>${body}</body></html>`);
+}
+
+/** Whether the body asks to take the unsubscribe back: the page's form, or JSON. */
+function asksToSubscribeAgain(req: Request): boolean {
+  const v = (req.body as Record<string, unknown> | undefined)?.subscribe_again;
+  return v === true || v === '1' || v === 'true';
 }
 
 /** The most of a multipart one-click body this reads; the real one is under 300 bytes. */

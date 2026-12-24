@@ -6774,15 +6774,6 @@
   },
   {
     "type": "module",
-    "from": "src/static/app-silent.js",
-    "to": "src/static/app-silent.js",
-    "rule": {
-      "severity": "warn",
-      "name": "no-orphans"
-    }
-  },
-  {
-    "type": "module",
     "from": "src/static/app-sw.js",
     "to": "src/static/app-sw.js",
     "rule": {

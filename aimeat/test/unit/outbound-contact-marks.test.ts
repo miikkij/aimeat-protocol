@@ -7,6 +7,7 @@
  *   card made from an earlier read. On SQLite and, when DATABASE_URL is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/outbound-contact-marks.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The recipient takes the unsubscribe back (security review, item 37.1).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -94,6 +95,63 @@ describe.each(names)('the unsubscribe and the bounce stop: %s', which => {
     await setOptOut(s, c, true, 'sender');
     await expect(setOptOut(s, c, false, 'sender')).rejects.toMatchObject({ code: 'OPTED_OUT_BY_RECIPIENT' });
     expect((await s.getOutboundContact(c.id))?.optedOut).toBe(true);
+  });
+
+  it('the recipient takes their own unsubscribe back, and the record keeps the time of both', async () => {
+    const s = storageOf(which);
+    const { owner, email } = fresh();
+    const c = await ensureContact(s, owner, { name: 'Bob', email });
+    await setOptOut(s, c, true, 'recipient');
+    const off = (await s.getOutboundContact(c.id))!;
+    expect(off).toMatchObject({ optedOut: true, optOutBy: 'recipient' });
+    const on = await setOptOut(s, c, false, 'recipient');
+    expect(on).toMatchObject({ optedOut: false, optOutAt: null, optOutBy: null, unsubscribedAt: off.optOutAt });
+    expect(on.resubscribedAt).toBeTruthy();
+    // And once more off: the later act is the one in force.
+    await setOptOut(s, c, true, 'recipient');
+    expect(await s.getOutboundContact(c.id)).toMatchObject({ optedOut: true, optOutBy: 'recipient', resubscribedAt: on.resubscribedAt });
+  });
+
+  it('taking an unsubscribe back lifts neither the stop after bounces nor the mark the sender set', async () => {
+    const s = storageOf(which);
+    const { owner, email } = fresh();
+    const c = await ensureContact(s, owner, { name: 'Bob', email });
+    for (let i = 0; i < 3; i++) await recordBounce(s, c);
+    await setOptOut(s, c, true, 'recipient');
+    await setOptOut(s, c, false, 'recipient');
+    const stopped = (await s.getOutboundContact(c.id))!;
+    expect(stopped).toMatchObject({ optedOut: false, bounceCount: 3 });
+    expect(stopped.suppressedAt).toBeTruthy();
+    await setOptOut(s, c, true, 'sender');
+    await setOptOut(s, c, false, 'recipient');
+    expect(await s.getOutboundContact(c.id)).toMatchObject({ optedOut: true, optOutBy: 'sender' });
+  });
+
+  it('the sender\'s own mark is in force again after the recipient takes theirs back, whichever came first', async () => {
+    const s = storageOf(which);
+    for (const order of [['sender', 'recipient'], ['recipient', 'sender']] as const) {
+      const { owner, email } = fresh();
+      const c = await ensureContact(s, owner, { name: 'Bob', email });
+      for (const by of order) await setOptOut(s, c, true, by).catch(() => undefined);
+      const both = (await s.getOutboundContact(c.id))!;
+      expect(both).toMatchObject({ optedOut: true, optOutBy: 'recipient' });
+      expect(both.senderOptOutAt).toBeTruthy();
+      const back = await setOptOut(s, c, false, 'recipient');
+      expect(back).toMatchObject({ optedOut: true, optOutBy: 'sender', optOutAt: both.senderOptOutAt, senderOptOutAt: null, unsubscribedAt: both.unsubscribedAt });
+      expect(back.resubscribedAt).toBeTruthy();
+      expect(await setOptOut(s, c, false, 'sender')).toMatchObject({ optedOut: false, optOutBy: null });
+    }
+  });
+
+  it('a sender who takes their own mark back under the recipient\'s leaves the recipient\'s alone', async () => {
+    const s = storageOf(which);
+    const { owner, email } = fresh();
+    const c = await ensureContact(s, owner, { name: 'Bob', email });
+    await setOptOut(s, c, true, 'sender');
+    await setOptOut(s, c, true, 'recipient');
+    await setOptOut(s, c, false, 'sender').catch(() => undefined);
+    expect(await s.getOutboundContact(c.id)).toMatchObject({ optedOut: true, optOutBy: 'recipient', senderOptOutAt: null });
+    expect(await setOptOut(s, c, false, 'recipient')).toMatchObject({ optedOut: false, optOutBy: null });
   });
 
   it('a card edit, a bounce and a new account of the address keep an unsubscribe made after they read the contact', async () => {

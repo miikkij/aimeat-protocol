@@ -15,10 +15,12 @@
  *   first byte runs, and every message the page acts on carries it. A frame document that finds no
  *   boot data asks for a new frame (FRAME_BOOT), which the page answers by building one; that request
  *   needs no secret, because all it can cause is a fresh frame holding the app's own address.
- * @structure b64url · pkce · forFrame · frameSecret() · bootName(boot) · fromFrame(e, frame, secret) ·
+ * @structure b64url · pkce · signOutOfNode() · forFrame · frameSecret() · bootName(boot) · fromFrame(e, frame, secret) ·
  *   silentGrant(app, scope, opts) · consentWindow(app, scope, manage, redirectUri, onBlocked)
  * @usage import { silentGrant, consentWindow, frameSecret, bootName, fromFrame, FRAME_BOOT } from './app-frame-core.js';
  * @version-history
+ *   v1.5.0 — 2026-12-24 — signOutOfNode: the sign-out of app-frame.js and app-silent.js, which also ends
+ *     this browser's push notifications for the account (security review, item 32.1).
  *   v1.4.0 — 2026-12-22 — consentWindow takes { node, unpublished, keep, lang }, for the page that holds an app
  *     on the shared app host and for a draft in the frame, and says when the node gave no grant.
  *   v1.3.0 — 2026-12-21 — consentWindow passes `prompt` 'key' (the code key field) as it passes 'create'.
@@ -48,6 +50,35 @@ export function pkce() {
       .then(function (d) { return { verifier: verifier, challenge: b64url(d), method: 'S256' }; });
   }
   return Promise.resolve({ verifier: verifier, challenge: verifier, method: 'plain' });
+}
+
+/**
+ * End the node's session from a page of the node, for an app that cannot reach the cookie: the isolated
+ * frame's page and the sign-out bridge (app-silent.js). The request names this browser's push address, so
+ * the node stops sending the account's notifications to it, and the browser drops its subscription
+ * unless the node says another account uses it. The node's own pages do the same through the sign-in
+ * library (sdk-libs/auth/sign-out-device.js). A service worker that does not answer in 1.5 seconds is
+ * not waited for.
+ */
+export function signOutOfNode() {
+  var read = navigator.serviceWorker
+    ? navigator.serviceWorker.getRegistration('/').then(function (r) { return r && r.pushManager ? r.pushManager.getSubscription() : null; })
+    : Promise.resolve(null);
+  var late = function () { return new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 1500); }); };
+  return Promise.race([read, late()])
+    .catch(function (e) { console.warn('[aimeat] this browser\'s notifications could not be read:', e && e.message); return null; })
+    .then(function (device) {
+      return fetch('/v1/auth/revoke', {
+        method: 'POST', credentials: 'include', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+        body: device ? JSON.stringify({ push_endpoint: device.endpoint }) : undefined,
+      }).then(function (r) {
+        if (!device) return null;
+        // Waited for, within the same limit: an app removes the bridge's frame once it is answered.
+        return Promise.race([late(), r.json()
+          .then(function (j) { return j && j.data && j.data.push_device_ended === false ? false : device.unsubscribe(); })
+          .catch(function (e) { console.warn('[aimeat] this browser\'s notifications could not be switched off:', e && e.message); })]);
+      });
+    });
 }
 
 /** What a frame may hold of a grant answer: all of it but the refresh token, which stays with the page. */

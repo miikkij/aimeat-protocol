@@ -12,6 +12,8 @@
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2026-12-24 -- GET /v1/boards gives a board's reader list (allowed_gaiis) to its keeper's person and
+ *     what acts for them, to those on it and to the operator (security review, item 32.5; Jouni, 2026-12-24).
  *   2026-12-24 -- PATCH visibility runs setBoardVisibilityAs: any agent of the board's owner holding
  *     social:write changes it (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 — Security review portion 32. One post and the replies are read through posts-page.ts with
@@ -122,7 +124,7 @@ import { boardPostForReader, boardPostsPage, boardRepliesPage } from '../service
 import { boardsVisibleTo } from '../services/boards/board-list.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
-import { keepsBoard, operatorActsOnBoard } from '../services/boards/keeper.js';
+import { boardListReader, keepsBoard, operatorActsOnBoard } from '../services/boards/keeper.js';
 import { boardSubscriptionsOf, callbackStopped, subscribeToBoard } from '../services/boards/subscriptions.js';
 import {
   createBoard, reactToBoardPost, unreactToBoardPost, deleteBoardById, boardRulesBlock,
@@ -215,6 +217,8 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     // Whether anyone has ever used a board is the first thing a listing is asked, and answering it
     // per board meant one request each — 57 of them on this installation. One grouped query.
     const counts = await storage.boardPostCounts(visible.map(b => b.id));
+    // Who is given a board's reader list; for everybody else the field is not in the answer (keeper.ts).
+    const readerListOf = await boardListReader(storage, { gaii, auth: req.auth });
 
     res.json(success(config.nodeId, {
       boards: visible.map(b => ({
@@ -228,7 +232,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
         created_at: b.createdAt,
         posts: counts[b.id]?.posts ?? 0,
         ...(counts[b.id]?.lastAt ? { last_post_at: counts[b.id].lastAt } : {}),
-        ...(gaii ? { owner_gaii: b.ownerGaii, allowed_gaiis: b.allowedGaiis } : {}),
+        ...(gaii ? { owner_gaii: b.ownerGaii, allowed_gaiis: readerListOf(b) } : {}),
       })),
       total: visible.length,
     }));

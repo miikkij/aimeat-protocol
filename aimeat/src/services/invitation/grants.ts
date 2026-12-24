@@ -9,6 +9,7 @@
  * @structure findWorkspaceEntry(storage, orgId, ws) · applyInvitationWorkspaceGrants(storage, config, args)
  * @usage const granted = await applyInvitationWorkspaceGrants(storage, config, { orgId, grants, grantee, invitedBy });
  * @version-history
+ *   2026-12-24 — An accepted invitation never lowers a workspace role (item 37.6).
  *   v1.0.0 — 2026-12-22 — Moved from services/invitations.ts (pure extraction; security review portion 37).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -38,12 +39,15 @@ function bareOwnerOf(gaii: string): string {
  * Apply a set of invite-time workspace grants to a grantee: resolve each workspace's creator (= the
  * consent owner) and grant the role with source 'invite'. Skips a deleted workspace and the case
  * where the grantee IS the creator. The ONE code path behind email-invite accept, code-invite mint,
- * name-invite accept, and direct add. Returns the workspace ids actually granted.
+ * name-invite accept, and direct add. An accepted invitation adds rights and never lowers one: a person
+ * who already is a contributor of a workspace stays one (security review, item 37.6; Jouni,
+ * 2026-12-24). `decided` is a direct add, where the admin sets the role now, so it may lower it. Returns
+ * the ids of the workspaces the person now has a role in.
  */
 export async function applyInvitationWorkspaceGrants(
   storage: Storage,
   config: AimeatConfig,
-  args: { orgId: string; grants: InvitationWorkspaceGrant[]; grantee: string; invitedBy: string },
+  args: { orgId: string; grants: InvitationWorkspaceGrant[]; grantee: string; invitedBy: string; decided?: boolean },
 ): Promise<string[]> {
   const granted: string[] = [];
   for (const g of args.grants) {
@@ -53,7 +57,7 @@ export async function applyInvitationWorkspaceGrants(
     if (createdBy === args.grantee) continue; // the creator already has full access
     await grantWorkspaceRole(storage, config, {
       creatorGhii: `${createdBy}@${config.nodeId}`, orgId: args.orgId, ws: g.ws,
-      grantee: args.grantee, role: g.role, source: 'invite', grantedBy: args.invitedBy,
+      grantee: args.grantee, role: g.role, source: 'invite', grantedBy: args.invitedBy, neverLower: !args.decided,
     });
     granted.push(g.ws);
   }

@@ -11,6 +11,8 @@
  *   import { registerBoardsTools } from './boards.js';
  *   registerBoardsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-24 — aimeat_board_list gives a board's reader list to the callers GET /v1/boards gives it to
+ *     (security review, item 32.5; Jouni, 2026-12-24).
  *   2026-12-24 — aimeat_board_rules_set takes visibility and remove_post_id, so an agent changes and
  *     moderates its owner's boards here as over REST (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 — The board-posts resource carries the content risk marks and names a missing permission
@@ -92,6 +94,7 @@ import {
 import { subscribeToBoard } from '../services/boards/subscriptions.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
 import { boardsVisibleTo } from '../services/boards/board-list.js';
+import { boardListReader } from '../services/boards/keeper.js';
 import { riskForRead, boardRiskItems, withRisk } from '../services/content/risk-read.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
@@ -239,6 +242,8 @@ export function registerBoardsTools(
         },
         async () => {
             const visible = await visibleBoards();
+            // Who is given a board's reader list: services/boards/keeper.ts, as GET /v1/boards asks it.
+            const readerListOf = await boardListReader(storage, listReader());
             return {
                 content: [{
                     type: 'text' as const,
@@ -247,7 +252,7 @@ export function registerBoardsTools(
                         name: b.name,
                         description: b.description,
                         visibility: b.visibility,
-                        ...(anonymous ? {} : { owner_gaii: b.ownerGaii, allowed_gaiis: b.allowedGaiis }),
+                        ...(anonymous ? {} : { owner_gaii: b.ownerGaii, allowed_gaiis: readerListOf(b) }),
                         created_at: b.createdAt,
                     }))),
                 }],

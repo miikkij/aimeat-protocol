@@ -17,6 +17,7 @@
  *       be followed counts in the total only.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=customer-mail-rules
  * @version-history
+ *   2026-12-24 — 1b and 1c: the recipient takes the unsubscribe back (security review, item 37.1).
  *   2026-12-22 — Initial (security review portion 37: F-f3b36c806e, F-7c897d908f, F-b866d463c9,
  *     F-1b9b1f6d47, F-075cf80d90, F-5d93690f72, F-3c00f8cf64, F-80ac8a1145, C7, C9).
  */
@@ -160,6 +161,66 @@ async function run(): Promise<void> {
         assert(receipt.status === 200, `the receipt ${said(receipt)}`);
         await smtp!.waitForMail(email, /Thank you/);
         assert(smtp!.mailTo(email).length === 1, `${smtp!.mailTo(email).length} mails, the receipt alone was expected`);
+    });
+
+    await test('1b. The page of the unsubscribe link has a button that takes the unsubscribe back, and the sender sees both acts', async () => {
+        const email = `again1${stamp}@aimeat.test`;
+        const id = await contact(alice.token, 'Erin', email);
+        const row = async () => ((await get('/v1/outbound/contacts', alice.token)).body.data.contacts as any[]).find(c => c.id === id);
+        const letter = (body: string) => send(alice.token, { contact_id: id, kind: 'marketing', subject: 'Letter', body });
+        assert((await letter('First news.')).status === 200, 'the first letter goes out');
+        const mail = await smtp!.waitForMail(email, /First news/);
+        const link = /https?:\/\/[^\s>]*unsubscribe\?token=[^\s>"]+/.exec(mail.headers['list-unsubscribe'] ?? mail.text)?.[0] ?? '';
+        const press = (init: RequestInit = {}) => fetch(link, { headers: { Accept: 'text/html,application/xhtml+xml' }, ...init });
+        const form = (body: string) => press({ method: 'POST', headers: { Accept: 'text/html', 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+
+        const page = await (await press()).text();
+        const button = /<form method="post" action="">.*name="subscribe_again" value="1".*Tilaa uudelleen.*Subscribe again.*Volver a suscribirme/.test(page);
+        assert(button, `the page has the button in three languages: ${page.slice(0, 900)}`);
+        const refused = await letter('Second news.');
+        assert(refused.status === 422 && refused.body.error.code === 'OPTED_OUT', `after the link: ${said(refused)}`);
+
+        // The button posts the form to the address of the page.
+        const back = await form('subscribe_again=1');
+        assert(back.status === 200 && /Subscribed again/.test(await back.text()), `subscribe again ${back.status}`);
+        const on = await row();
+        assert(on.optedOut === false && !!on.unsubscribedAt && !!on.resubscribedAt, `both acts on the record: ${JSON.stringify(on)}`);
+        assert((await letter('Third news.')).status === 200, 'a letter goes out again');
+        await smtp!.waitForMail(email, /Third news/);
+
+        // A mail program's one-click request unsubscribes, also when it holds the other word.
+        const oneClick = await form('List-Unsubscribe=One-Click&subscribe_again=1');
+        assert(oneClick.status === 200, `one click ${oneClick.status}`);
+        const off = await row();
+        assert(off.optedOut === true && off.optOutBy === 'recipient', `after one click: ${JSON.stringify(off)}`);
+        // An agent of the reader does the same with JSON.
+        const byAgent = await fetch(link, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"subscribe_again":true}' });
+        const said2 = await byAgent.json() as any;
+        assert(byAgent.status === 200 && said2.data.subscribed_again === true, `JSON: ${byAgent.status} ${JSON.stringify(said2)}`);
+        assert((await row()).optedOut === false, 'on again');
+    });
+
+    await test('1c. Subscribing again does not lift a stop after bounces, and a link nobody was sent changes nothing', async () => {
+        const email = `again2${stamp}@aimeat.test`;
+        const id = await contact(alice.token, 'Frank', email);
+        assert((await send(alice.token, { contact_id: id, kind: 'marketing', subject: 'Letter', body: 'Fourth news.' })).status === 200, 'sent');
+        const mail = await smtp!.waitForMail(email, /Fourth news/);
+        const link = /https?:\/\/[^\s>]*unsubscribe\?token=[^\s>"]+/.exec(mail.headers['list-unsubscribe'] ?? mail.text)?.[0] ?? '';
+        const again = (url: string) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"subscribe_again":true}' });
+        const row = async () => ((await get('/v1/outbound/contacts', alice.token)).body.data.contacts as any[]).find(c => c.id === id);
+        assert((await fetch(link)).status === 200, 'unsubscribed');
+        const unknown = await again(link.replace(/token=.*/, 'token=not-a-token-of-any-mail'));
+        assert(unknown.status === 200, `an unknown link answers the same: ${unknown.status}`);
+        assert((await row()).optedOut === true, 'the unknown link changed nothing');
+        for (let i = 0; i < 3; i++) {
+            const b = await post(`/v1/outbound/contacts/${id}/bounce`, alice.token);
+            assert(b.status === 200, `bounce ${said(b)}`);
+        }
+        assert((await again(link)).status === 200, 'subscribe again');
+        const now = await row();
+        assert(now.optedOut === false && !!now.suppressedAt, `the bounce stop stays: ${JSON.stringify(now)}`);
+        const letter = await send(alice.token, { contact_id: id, kind: 'marketing', subject: 'Letter', body: 'Fifth news.' });
+        assert(letter.status === 422 && letter.body.error.code === 'SUPPRESSED', `a letter to a stopped address: ${said(letter)}`);
     });
 
     await test('2. The sender sets and lifts their own mark', async () => {

@@ -1194,8 +1194,12 @@
         "why": "A reachability probe, HEAD /v1/build with no-cors: an open route of the content access gate, and its answer is not read (2026-12-16)."
       },
       "src/static/sdk-libs/auth/session.js": {
-        "count": 2,
-        "why": "Refresh and sign-out: /v1/auth/refresh and /v1/auth/revoke carry the refresh cookie (credentials include) and, on sign-out, the session's Bearer; /v1/auth/* is an open route of the content access gate (2026-12-16)."
+        "count": 1,
+        "why": "Refresh: /v1/auth/refresh carries the refresh cookie (credentials include); /v1/auth/* is an open route of the content access gate (2026-12-24, when the sign-out request moved to sign-out-device.js)."
+      },
+      "src/static/sdk-libs/auth/sign-out-device.js": {
+        "count": 1,
+        "why": "Sign-out, moved from session.js: /v1/auth/revoke carries the refresh cookie (credentials include) and the session's Bearer; /v1/auth/* is an open route of the content access gate (2026-12-24)."
       },
       "src/static/sdk-libs/data/index.js": {
         "count": 1,

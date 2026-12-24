@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A registration keeps the address it gave, unproven, also when another account proved it,
+ *     so the new account's profile does not tell (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-21 — A code key alone on a node that requires a confirmed address answers EMAIL_NOT_VERIFIED
  *     with the account's username, so the sign-in window can confirm the address with the key.
  *   2026-12-21 — POST /v1/ghii/login takes a code key alone as `key`: the account the key made signs in
@@ -284,10 +286,10 @@ export function registerRegisterLoginRoutes(
         }
         // An address another account proved is not refused here: a 409 told anyone whether an
         // address has an account on this node, which the recovery routes are written not to tell.
-        // The account is made without the address, the answer is the one a fresh address gets, and
-        // the holder is mailed a sign-in link (startRegistrationAddress below; F-fb2e87eb74).
+        // The account keeps the address unproven, as it keeps a free one, so neither this answer nor
+        // the account's own profile tells (security review, item 37.4; Jouni, 2026-12-24). The holder
+        // is mailed a sign-in link (startRegistrationAddress below; F-fb2e87eb74).
         const addressHolder = cleanEmail ? await registrationAddressHolder(storage, cleanEmail) : null;
-        const accountEmail = addressHolder ? '' : cleanEmail;
 
         // The operator's registration gate, before any row exists (feature-list audit 89).
         const hookRefusal = await ownerRegistrationRefusal(storage, config, { name: username, displayName: display_name, via: 'direct' });
@@ -325,8 +327,8 @@ export function registerRegisterLoginRoutes(
             passwordHash,
             verificationLevel: 0,
             totpEnabled: false,
-            notificationEmail: accountEmail || undefined,  // unverified — does NOT reserve the emailHash
-            magicLinkEnabled: accountEmail ? true : undefined,
+            notificationEmail: cleanEmail || undefined,  // unverified — does NOT reserve the emailHash
+            magicLinkEnabled: cleanEmail ? true : undefined,
             morselBalance: config.welcomeBonus,
             createdAt: now,
             updatedAt: now,

@@ -8,6 +8,7 @@
  *   the send-log counter counts in SQL because it is a GATE.
  * @usage Storage interface composes this; providers implement in methods/outbound.ts.
  * @version-history
+ *   2026-12-24 — setOutboundOptOut lifts the recipient's own opt-out for the recipient (security review, item 37.1).
  *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
  *     erasure. No migration (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
@@ -49,9 +50,13 @@ export interface OutboundRepository {
   linkOutboundContact(id: string, ghii: string, at: string): Promise<void>;
   /**
    * Set the opt-out, or lift it. A recipient's opt-out stays the recipient's when the sender sets one
-   * too, and lifting changes only an opt-out the sender made.
+   * too, and each side lifts only its own: the sender the one they made, the recipient (`by`) the one
+   * from the unsubscribe link, one from before the maker was recorded included. The recipient's two
+   * acts are stamped in unsubscribedAt and resubscribedAt. The sender's own opt-out under the
+   * recipient's is kept in senderOptOutAt and is in force again when the recipient lifts theirs.
+   * Lifting never touches the bounce stop.
    */
-  setOutboundOptOut(id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false }, at: string): Promise<void>;
+  setOutboundOptOut(id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false; by?: OptOutBy }, at: string): Promise<void>;
   /** Count one bounce; at `suppressAt` bounces the address is stopped. */
   countOutboundBounce(id: string, suppressAt: number, at: string): Promise<void>;
   /** Forget the bounces and the stop. */

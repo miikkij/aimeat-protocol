@@ -24,6 +24,7 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-24 — setOptOut lets the recipient take back their own unsubscribe (security review, item 37.1).
  *   2026-12-24 — A send of an account whose mail sending the usage watch blocks is refused with
  *     ACTION_BLOCKED (403) before anything else, whichever feature asked for it (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-23 — A mailed credit note names the invoice it corrects and asks for no payment; a mail does not
@@ -335,15 +336,19 @@ export async function clearBounces(storage: Storage, contact: OutboundContactRec
  * set themselves. The recipient's unsubscribe is their decision, so the sender's switch does not lift
  * it (security review portion 37, F-f3b36c806e); an opt-out from before the node recorded who made it
  * counts as the recipient's, because the link is where nearly every one of them comes from.
+ *
+ * The recipient lifts their own unsubscribe with the same link (security review, item 37.1). A mark the
+ * sender set, and the stop after bounces, stay: neither is the recipient's decision.
  */
 export async function setOptOut(
   storage: Storage, contact: OutboundContactRecord, optedOut: boolean, by: OptOutBy = 'recipient',
 ): Promise<OutboundContactRecord> {
-  await storage.setOutboundOptOut(contact.id, optedOut ? { optedOut: true, by } : { optedOut: false }, new Date().toISOString());
+  await storage.setOutboundOptOut(contact.id, { optedOut, by }, new Date().toISOString());
   const now = await storedContact(storage, contact);
-  if (!optedOut && now.optedOut) {
+  if (!optedOut && now.optedOut && by === 'sender') {
     throw new OutboundError('OPTED_OUT_BY_RECIPIENT', 409,
       'The recipient unsubscribed, so marketing to this address stays off until they ask for it themselves. '
+      + 'They can take it back with the unsubscribe link in a mail you sent them. '
       + 'Order confirmations, invoices and other transactional mail still go out.');
   }
   return now;

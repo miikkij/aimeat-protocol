@@ -1314,8 +1314,14 @@ export interface OutboundContact {
   relation: string | null;
   /** Set when the owner removed the contact and the row stays for its marks. Migration 0174. */
   removedAt: string | null;
+  /** When the recipient last took their unsubscribe back. Migration 0184. */
+  resubscribedAt: string | null;
+  /** The sender's own opt-out while the recipient's is in force. Migration 0184. */
+  senderOptOutAt: string | null;
   suppressedAt: string | null;
   tags: Generated<Json>;
+  /** When the recipient last unsubscribed. Migration 0184. */
+  unsubscribedAt: string | null;
   updatedAt: string;
 }
 
@@ -2517,6 +2523,8 @@ export interface PushSubscription {
   ownerName: string;
   registeredBy: string | null;
   registeredCredentialIssuedAt: string | null;
+  /** The sign-in a person's own browser registered it with. Migration 0185. */
+  sessionId: string | null;
 }
 
 export interface RealtimeRoom {

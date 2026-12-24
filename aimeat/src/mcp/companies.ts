@@ -14,6 +14,7 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-24 — booking_decision names its principal, whose account's mail limit its mail takes a turn of (item 37.5).
  *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
  *     company in seven days (security review portion 52, F-ff371686bb).
  *   2026-12-23 — aimeat_company_create and aimeat_company_update take vat_status, and an update writes only the
@@ -249,7 +250,7 @@ export function registerCompanyTools(
                     }
                     // Who decides: the owner in person passes a place stop, an agent meets it (decided 2026-12-13).
                     publicSide.booking_decision = await decideBooking({ storage, config }, current, d.booking_id, d.decision, typeof d.message === 'string' ? d.message : null,
-                        { inPerson: caller().inPerson });
+                        { inPerson: caller().inPerson, principal: caller().principal });
                     emitChange('organisms');
                 }
                 // A call that carries only the public side leaves the registry record as it is.

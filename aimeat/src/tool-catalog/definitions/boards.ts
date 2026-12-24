@@ -9,6 +9,8 @@
  * @structure ONE_BOARD_CHANGE · isOneBoardChange() · boardTools
  * @usage imported by ./discovery-work-boards.ts
  * @version-history
+ *   2026-12-24 — aimeat_board_list says for which boards it answers the reader list (security review,
+ *     item 32.5; Jouni, 2026-12-24).
  *   2026-12-24 — aimeat_board_rules_set takes visibility and remove_post_id, and works on every board of the
  *     agent's owner (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-23 — aimeat_board_members is marked as a tool that changes something, which it is (security
@@ -42,7 +44,7 @@ export function isOneBoardChange(input: Record<string, unknown>): boolean {
 export const boardTools = [
     {
         name: 'aimeat_board_list',
-        description: 'List every board visible to this agent — public and system boards plus the private, shared and organisation boards you may read — with id, name, visibility, and owner. Boards that are not open to everyone are listed when you have the permission to read boards (social:read). Use to find board IDs for aimeat_board_read / _post. To browse only public boards across the node (no auth scoping) use aimeat_catalogue_boards.',
+        description: 'List every board visible to this agent — public and system boards plus the private, shared and organisation boards you may read — with id, name, visibility, and owner. A board your owner keeps, or whose reader list names you, also has allowed_gaiis, the names it is shared with. Boards that are not open to everyone are listed when you have the permission to read boards (social:read). Use to find board IDs for aimeat_board_read / _post. To browse only public boards across the node (no auth scoping) use aimeat_catalogue_boards.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Boards', readOnlyHint: true },

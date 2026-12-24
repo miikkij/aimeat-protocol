@@ -14,6 +14,8 @@
  *   ownerName, email, holder, locale?).
  * @usage const { verificationId, emailSent } = await startRegistrationEmailVerification(...);
  * @version-history
+ *   2026-12-24 — startRegistrationAddress also serves attach-email (`counted`), and the account keeps a
+ *     held address unproven as it keeps a free one (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-22 — startRegistrationAddress(): one address gets a bounded number of codes an hour
  *     (F-b157b8ea60), and both branches answer after the same time (F-b4951f41ff). Security review
  *     portion 37.
@@ -85,7 +87,12 @@ export async function registrationAddressHolder(storage: Storage, email: string)
  * the new account with a code that is never mailed and an address hash of no address, so every code
  * given for it is wrong, as a mistyped code is; and the holder is mailed that someone tried to register
  * with their address, with a sign-in link (login-link.ts sendRegistrationAttemptNotice). The caller
- * made the new account without the address; it can add one later.
+ * keeps the typed address on the new account unproven, as it keeps a free one, so the account's own
+ * profile does not tell either (security review, item 37.4; Jouni, 2026-12-24). An unproven address
+ * finds, signs in and recovers nothing: all three ask the proven emailHash, which stays the holder's.
+ *
+ * POST /v1/ghii/login/attach-email takes the same step for an existing account, `counted` because it
+ * has already taken its own turn for the address.
  *
  * ONE ADDRESS GETS A BOUNDED NUMBER OF THESE CODES AN HOUR (sign-in-mail-limit.ts), whoever registers:
  * the registration limit counts per network address, so nothing bounded the mail one mailbox got
@@ -99,14 +106,14 @@ export async function registrationAddressHolder(storage: Storage, email: string)
  */
 export async function startRegistrationAddress(
     storage: Storage, config: AimeatConfig, emailService: EmailService | undefined,
-    ownerName: string, email: string, holder: GHIIRecord | null, locale?: string,
+    ownerName: string, email: string, holder: GHIIRecord | null, locale?: string, opts: { counted?: boolean } = {},
 ): Promise<{ verificationId: string; emailSent: boolean }> {
     const clean = email.toLowerCase().trim();
     if (!holder) {
         const { verificationId, code } = await writeRegistrationCode(storage, ownerName, clean);
         if (!emailService?.enabled) return { verificationId, emailSent: false };
         await evenAnswer(async () => {
-            if (takeSignInMail('address-code', `registration:${recipientKey(clean)}`).ok) await mailRegistrationCode(emailService, clean, code, locale);
+            if (opts.counted || takeSignInMail('address-code', `registration:${recipientKey(clean)}`).ok) await mailRegistrationCode(emailService, clean, code, locale);
             else logger.info('Registration code not mailed: the address has had its codes for this hour', { ownerName });
         }, 'registration code');
         return { verificationId, emailSent: true };

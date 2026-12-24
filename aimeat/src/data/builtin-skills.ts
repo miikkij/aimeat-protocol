@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-24 -- aimeat-node-guide, register: a new account keeps an address another account confirmed,
+ *     unconfirmed, as it keeps a free one (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-23 -- diagnose-a-workflow: a \`function\` schedule waits for the owner as an \`ai\` one does, and a trigger's
  *     start refused by the definition itself (security review portions 39 and 40).
  *   2026-12-23 -- diagnose-a-workflow: the waiting reasons not-reader and holder-left (security review portion 40).
@@ -454,8 +456,8 @@ Fetch these in order of depth; each is self-describing:
   and so does a request that a proxy or tunnel on the same machine passes on.
   Once it has an operator, no account needs it. An \`email\` another account already confirmed is
   answered as a new one (201 and a \`verification_id\`), so the answer does not tell whether the
-  address has an account: the account is made without it, no code goes out, and that address's own
-  account gets a sign-in link instead. When the code never arrives, sign in to the existing account
+  address has an account: the new account keeps the address unconfirmed, no code goes out, and the
+  account that confirmed the address gets a sign-in link instead. When the code never arrives, sign in to the existing account
   or give another address.
 - Log in (web/API): \`POST /v1/ghii/login\` with \`{ username, password }\` → a session JWT; or with \`{ key }\` alone, the invitation code an organism owner made, until its first sign-in (a code of 20 characters or more; a shorter one signs in with the username).
 - A person whose account is on another node (\`name@their-node\`) signs in at home and their home node

@@ -10,6 +10,8 @@
  * @structure registerAttachEmailRoute(router, config, storage, emailService).
  * @usage registerAttachEmailRoute(router, config, storage, emailService);
  * @version-history
+ *   2026-12-24 — An address another account proved gets the answer of a free one, and its holder a notice,
+ *     in place of 409 EMAIL_TAKEN (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-15 — A deactivated account answers 403 ACCOUNT_DISABLED after the password, as the sign-in
  *     does, and gets no address and no code (coherence C3). One account asks at most five codes an hour,
  *     and one address gets at most five, before anything is written: 429 RATE_LIMITED
@@ -29,11 +31,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../../services/email.js';
 import { success, error } from '../../middleware/envelope.js';
-import { createHash } from 'node:crypto';
 import { checkPassword, checkSecondFactor } from '../../services/password-check.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
-import { startRegistrationEmailVerification } from '../../services/email/verification-start.js';
+import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { passwordSignInRefusal, passwordWayInRefusal } from '../../services/sign-in-policy.js';
 import { takeSignInMail, recipientKey } from '../../services/email/sign-in-mail-limit.js';
@@ -132,15 +133,13 @@ export function registerAttachEmailRoute(
         }
 
         const normalizedEmail = email.toLowerCase().trim();
-        const emailHash = createHash('sha256').update(normalizedEmail).digest('hex');
 
-        // Reject if the email already belongs to a different account (email is a recovery handle).
-        const emailOwner = await storage.getGHIIByEmailHash(emailHash);
-        if (emailOwner && emailOwner.ghii !== ghii) {
-            res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN',
-                'That email is already associated with another account.'));
-            return;
-        }
+        // An address another account proved is not refused here: a 409 told a caller who had not shown
+        // they hold the address that it has an account (security review, item 37.4; Jouni, 2026-12-24).
+        // It gets the answer of a free address, no code can confirm it, and its holder gets the
+        // notice a registration sends (startRegistrationAddress below).
+        const emailOwner = await registrationAddressHolder(storage, normalizedEmail);
+        const addressHolder = emailOwner && emailOwner.ghii !== ghii ? emailOwner : null;
 
         // At most five codes an hour from one account, and to one address, before anything is written:
         // the limiter above counts per caller, so one account could have a code mailed to any number of
@@ -158,8 +157,8 @@ export function registerAttachEmailRoute(
         // verificationLevel are finalised by /v1/ghii/verify-email on a correct code.
         await storage.updateGHII(ghii, { notificationEmail: normalizedEmail, magicLinkEnabled: true });
 
-        const { verificationId: verId, emailSent } = await startRegistrationEmailVerification(
-            storage, emailService, loginName, normalizedEmail, ghiiRecord.locale);
+        const { verificationId: verId, emailSent } = await startRegistrationAddress(
+            storage, config, emailService, loginName, normalizedEmail, addressHolder, ghiiRecord.locale, { counted: true });
 
         res.json(success(config.nodeId, {
             ok: true,

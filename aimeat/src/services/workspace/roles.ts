@@ -36,6 +36,8 @@
  *   import { grantWorkspaceRole } from './roles.js';
  *   await grantWorkspaceRole(storage, config, { creatorGhii, orgId, ws, grantee, role, source, grantedBy });
  * @version-history
+ *   2026-12-24 -- grantWorkspaceRole takes neverLower: an accepted invitation as viewer keeps the
+ *     contributor role the person has (security review, item 37.6; Jouni, 2026-12-24).
  *   v1.2.2 -- 2026-12-13 -- wsRoleInForce: a role grant past its end date is no role. The role listing
  *     asks it, as the write gate does, so the member change routes no longer treat an ended grant as a
  *     contributor (coherence review 2026-12-13, C3).
@@ -197,11 +199,14 @@ export type WsMemberRole = { owner: string; role: WsRole } & Partial<RoleMeta>;
  * new one. Idempotent in effect (re-granting the same role just re-stamps it). The grant is OWNED by the
  * workspace creator (`creatorGhii`) so content reads resolve via the owner and the creator can revoke it.
  * `source` + `grantedBy` are stamped into the consent metadata for the members listing.
+ * `neverLower` (an accepted invitation) leaves a contributor grant that is in force as it is when the
+ * new role is viewer, and answers `contributor`; one with an end date gets the viewer role beside it,
+ * which is what the member then has after that date (security review, item 37.6; Jouni, 2026-12-24).
  */
 export async function grantWorkspaceRole(
   storage: Storage,
   config: AimeatConfig,
-  args: { creatorGhii: string; orgId: string; ws: string; grantee: string; role: WsRole; source: WsGrantSource; grantedBy: string },
+  args: { creatorGhii: string; orgId: string; ws: string; grantee: string; role: WsRole; source: WsGrantSource; grantedBy: string; neverLower?: boolean },
 ): Promise<{ recipient: string; role: WsRole; owner: string }> {
   const { orgId, ws, grantee, role, source, grantedBy } = args;
   const creatorGhii = await grantHolder(storage, orgId, ws, args.creatorGhii);
@@ -210,14 +215,16 @@ export async function grantWorkspaceRole(
   const now = new Date().toISOString();
   const prior = (await storage.listConsents(creatorGhii, { status: 'active' }))
     .filter(c => c.dataPattern === pattern && c.recipient === recipient && wsRoleOf(c) !== null);
-  for (const g of prior) await storage.updateConsent(g.id, { status: 'revoked', revokedAt: now });
+  const higher = args.neverLower && role === 'viewer' ? prior.filter(c => wsRoleOf(c) === 'contributor' && wsRoleInForce(c)) : [];
+  if (higher.some(c => !c.expires)) return { recipient, role: 'contributor', owner: granteeOwner(grantee) };
+  for (const g of prior) if (!higher.includes(g)) await storage.updateConsent(g.id, { status: 'revoked', revokedAt: now });
   await storage.createConsent({
     id: randomUUID(), ownerGaii: creatorGhii, dataPattern: pattern, recipient,
     purpose: role === 'contributor' ? 'workspace-contributor' : 'workspace-viewer',
     scope: 'local', expires: null, status: 'active', grantedAt: now, revokedAt: null,
     metadata: { source, grantedBy, wsRole: role },
   });
-  return { recipient, role, owner: granteeOwner(grantee) };
+  return { recipient, role: higher.length ? 'contributor' : role, owner: granteeOwner(grantee) };
 }
 
 /** Revoke EVERY workspace-role grant a member holds on a workspace. Returns how many were revoked. */

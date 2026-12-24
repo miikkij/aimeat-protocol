@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-24 -- Add e2e-push-signout.ts and e2e-realtime-participants.ts: a device after the sign-out, and what
+ *     the maker of a realtime room decides about its participants (security review, items 32.1, 32.3 and 32.4).
  *   2026-12-24 -- Add e2e-agent-acts-alone.ts: an agent that holds the permission for an act does it alone (security review, items 50.5 and 32.6).
  *   2026-12-24 -- Add e2e-operator-service-reads.ts: what an operator service's agent read is in the person's own feed (security review, item 49.5).
  *   2026-12-24 -- Add e2e-mail-sending-block.ts: a block of mail sending covers every way an account sends mail out (security review, item 49.4).
@@ -1762,6 +1764,8 @@ const ALL_SUITES = [
     // The fields of a room, who closes it and sees its peers, the account behind it, and what an open
     // stream hears after a right is taken away (security review portion 32).
     'test/e2e-realtime-room-rules.ts',
+    // The account beside a participant's chosen name, and removing a participant (security review, items 32.3 and 32.4).
+    'test/e2e-realtime-participants.ts',
     // A live event stream ends when the credential that opened it is revoked.
     'test/e2e-sse-revocation.ts',
     'test/e2e-app-format-md.ts',
@@ -3073,6 +3077,8 @@ const ALL_SUITES = [
     'test/e2e-realtime-rooms.ts',
     // A room socket closes once its session is signed out (auth/socket-credential-watch.ts).
     'test/e2e-realtime-signout.ts',
+    // A browser stops being a push device when the person signs out in it (security review, item 32.1).
+    'test/e2e-push-signout.ts',
     // Encrypted chat for an account of the node, with anonymous chat off: the ticket path and the mode
     // the /v1/echat page names.
     'test/e2e-realtime-echat-signin.ts',

@@ -10,6 +10,9 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-24 — A sign-out ends the browser's push device: POST /v1/auth/revoke takes `push_endpoint` and
+ *     answers `push_device_ended`, and the session routes end the devices of the sign-ins they end
+ *     (services/notifications/sign-out-devices.ts; security review, item 32.1; Jouni, 2026-12-24).
  *   2026-12-23 — DELETE /v1/auth/sessions also ends every computer approved to back up the account.
  *   2026-12-15 — DELETE /v1/auth/sessions and /others end the person's sessions through endPersonSessions
  *     (services/owner/session.ts) instead of their own copies, and the owner key sign-in asks twoStepArmed
@@ -137,6 +140,8 @@ import { getStats } from '../services/stats.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
 import { movedAgent } from '../services/identity/move-store.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
+import { endDevicesAtSignOut, endDevicesOfSessions, signedOutBearer } from '../services/notifications/sign-out-devices.js';
+import { logger } from '../utils/logger.js';
 
 export function authRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -688,21 +693,37 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
     // the app-origin logout bridge (/app-silent.html?mode=logout) and the isolated frame's host page
     // are this origin; a bearer sent with the request is still revoked below, from any origin.
     const rt = requestMadeByThisOrigin(req, config.baseUrl) ? readRefreshCookie(req, config) : null;
+    const session = rt ? await storage.getSessionByRefreshHash(hashToken(rt)) : null;
+    const authHeader = req.headers.authorization;
+    const bearer = authHeader?.startsWith('Bearer ') && req.auth && !req.auth.anonymous ? req.auth : null;
+
+    // The browser stops being a push device of the account, before its sign-in ends. A page names its own
+    // push address (`push_endpoint`); without one, the devices this sign-in registered end.
+    const signedOut = [
+      ...(session && !isExternalPrincipal(session.gaii) ? [{ ownerName: session.owner, sessionId: session.sessionId, app: null }] : []),
+      ...[bearer && signedOutBearer(bearer)].filter(who => !!who),
+    ];
+    const pushEndpoint = (req.body as { push_endpoint?: unknown } | undefined)?.push_endpoint;
+    let deviceEnded: boolean | null = null;
+    try {
+      deviceEnded = (await endDevicesAtSignOut(storage, signedOut, pushEndpoint)).namedEnded;
+    } catch (err) {
+      // The sign-out itself comes first: a device that could not be removed never keeps a session open.
+      logger.warn('Push devices were not ended with the sign-out', { error: String(err) });
+    }
+
     if (rt) {
-      const session = await storage.getSessionByRefreshHash(hashToken(rt));
       if (session) await storage.revokeSession(session.sessionId);
       clearRefreshCookie(req, res);
     }
-
-    const authHeader = req.headers.authorization;
-    if (authHeader?.startsWith('Bearer ') && req.auth && !req.auth.anonymous) {
-      const token = authHeader.slice(7);
-      await revokeToken(token, req.auth.exp);
-      if (req.auth.sessionId) await storage.revokeSession(req.auth.sessionId);
+    if (authHeader && bearer) {
+      await revokeToken(authHeader.slice(7), bearer.exp);
+      if (bearer.sessionId) await storage.revokeSession(bearer.sessionId);
     }
 
     res.json(success(config.nodeId, {
       revoked: true,
+      ...(pushEndpoint === undefined ? {} : { push_device_ended: deviceEnded }),
     }, [
       { description: 'Get a new token', method: 'POST', url: '/v1/auth/token' },
     ]));
@@ -780,6 +801,12 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
     if (required) {
       res.status(403).json(error(config.nodeId, required.code, required.message));
       return;
+    }
+    // The push devices that sign-in registered end with it; one that could not be removed never keeps it open.
+    try {
+      await endDevicesOfSessions(storage, req.auth!.owner, [sessionId]);
+    } catch (err) {
+      logger.warn('Push devices were not ended with the sign-in', { error: String(err) });
     }
     await storage.revokeSession(sessionId);
     // If the caller revoked the device they're currently on, clear its cookie too.

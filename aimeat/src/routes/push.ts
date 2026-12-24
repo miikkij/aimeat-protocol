@@ -12,6 +12,8 @@
  *   - GET    /v1/push/vapid-key  — public VAPID key (no auth)
  * @usage app.use(pushRouter(config, storage, pushService));
  * @version-history
+ *   2026-12-24 — A device a person's own browser registers is stored with its sign-in, so signing out
+ *     ends it (security review, item 32.1).
  *   2026-12-22 — A registration has bounded sizes (services/notifications/push-devices.ts), names the agent that made
  *     it, and push:receive opens only a hosted app's own device (security review portion 32,
  *     F-63b2dd0aa4, F-4b7742f766, F-5c2785fe3a).
@@ -153,7 +155,9 @@ export function pushRouter(config: AimeatConfig, storage: Storage, pushService: 
       const registrant = !app && principal !== ownerGhiiOf(principal)
         ? { registeredBy: principal, registeredCredentialIssuedAt: issued ? new Date(issued.ms).toISOString() : new Date().toISOString() } : null;
       const record = await pushService.subscribe(
-        ownerName, { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, app, registrant);
+        ownerName, { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, app, registrant,
+        // The person's own sign-in: signing out of it ends this device (notifications/sign-out-devices.ts).
+        !app && !registrant ? req.auth!.sessionId : null);
       res.status(201).json(success(config.nodeId, {
         subscription: {
           ownerName: record.ownerName, endpoint: record.endpoint, createdAt: record.createdAt,

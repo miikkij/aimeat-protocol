@@ -25,6 +25,8 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-24 — Neither the link's details nor an accept with a wrong code tells that the invited address has
+ *     an account here; the right code still answers EMAIL_TAKEN (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-23 — An account made for an outsider gets its last day at once, also when the join is then refused; a
  *     lead's invitation makes an owner only while its sender is one (security review portion 37, change-prover).
  *     The sender's notice is services/invitation/sender-notice.ts's: only the person who sent it gets it.
@@ -205,10 +207,9 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     const live = await liveInvitation(req.params.token as string, req);
     if (!live.ok) { res.status(live.status).json(error(config.nodeId, live.code, live.message)); return; }
     // A NODE-level invitation (the agent door) has no organism and no workspaces. Everything else
-    // on this page — the address it was sent to, whether that address already has an account, the
-    // expiry — is identical, which is why the two share this endpoint instead of forking it.
+    // on this page (the address it was sent to, the expiry) is identical, which is why the two share
+    // this endpoint instead of forking it.
     const { inv, appInvite, organism } = live;
-    const registered = !!(await storage.getGHIIByEmailHash(inv.emailHash));
     const wsDisplay: Array<{ ws: string; name: string; role: string }> = [];
     if (inv.organismId) {
       for (const g of inv.workspaces) {
@@ -236,7 +237,9 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         message: inv.message,
         invited_by: inv.invitedBy,
         expires_at: inv.expiresAt,
-        registered,
+        // Whether the address has an account here, told only to that account: the inviter holds this link
+        // too, and the link does not show that they hold the address (security review, item 37.4).
+        registered: viewer?.email_matches === true,
         organism: organism
           ? { id: organism.id, name: organism.name, description: organism.description, type: organism.type, visibility: organism.visibility }
           : null,
@@ -500,16 +503,19 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       }
       if (await storage.getOwner(username)) { res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${username}" is already registered`)); return; }
       if (byCode) {
-        // Every refusal that does not need the code comes first, so a right code is spent only on an
-        // account that will be made: an address another account holds is answered before it.
-        if (await storage.getGHIIByEmailHash(inv.emailHash)) {
-          res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'An account already exists for this email. Sign in with it, then open the invitation link again.'));
-          return;
-        }
+        // Every refusal that needs no code comes first, so a right code is spent only on an account
+        // that will be made. An address another account holds is the exception: only the right code
+        // shows that the caller reads the mailbox, and the link alone may be the inviter's, so the
+        // answer comes after it (security review, item 37.4; Jouni, 2026-12-24). The person then signs
+        // in with that account and needs no code.
         const check = await checkInvitationCode(storage, inv, code);
         if (!check.ok) {
           if (check.retryAfterSec) codeLimited(check.retryAfterSec, check.message);
           else res.status(check.status).json(error(config.nodeId, check.code, check.message));
+          return;
+        }
+        if (await storage.getGHIIByEmailHash(inv.emailHash)) {
+          res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'An account already exists for this email. Sign in with it, then open the invitation link again.'));
           return;
         }
       }

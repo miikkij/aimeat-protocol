@@ -8,6 +8,7 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-24 — The recipient lifts their own opt-out, and both their acts are stamped (security review, item 37.1).
  *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
  *     erasure. Mirrors the Postgres provider (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
@@ -42,6 +43,9 @@ function toContact(r: Row): OutboundContactRecord {
     optedOut: Number(r.optedOut) === 1,
     optOutAt: (r.optOutAt as string | null) ?? null,
     optOutBy: (r.optOutBy as OptOutBy | null) ?? null,
+    unsubscribedAt: (r.unsubscribedAt as string | null) ?? null,
+    resubscribedAt: (r.resubscribedAt as string | null) ?? null,
+    senderOptOutAt: (r.senderOptOutAt as string | null) ?? null,
     optOutToken: r.optOutToken as string,
     bounceCount: Number(r.bounceCount),
     suppressedAt: (r.suppressedAt as string | null) ?? null,
@@ -167,15 +171,35 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
     this.db.prepare('UPDATE outbound_contacts SET ghii = ?, updatedAt = ? WHERE id = ? AND removedAt IS NULL').run(ghii, at, id);
   },
 
-  async setOutboundOptOut(this: SqliteStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false }, at: string): Promise<void> {
+  async setOutboundOptOut(this: SqliteStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false; by?: OptOutBy }, at: string): Promise<void> {
+    if (!change.optedOut && change.by === 'recipient') {
+      // The sender's own opt-out, when there is one under it, is in force again. An unsubscribe from
+      // before unsubscribedAt existed keeps its time from optOutAt.
+      this.db.prepare(`UPDATE outbound_contacts SET optedOut = (senderOptOutAt IS NOT NULL), optOutAt = senderOptOutAt,
+        optOutBy = CASE WHEN senderOptOutAt IS NULL THEN NULL ELSE 'sender' END, senderOptOutAt = NULL,
+        unsubscribedAt = COALESCE(unsubscribedAt, optOutAt), resubscribedAt = ?, updatedAt = ? WHERE id = ? AND optedOut = 1 AND (optOutBy IS NULL OR optOutBy = 'recipient')`).run(at, at, id);
+      return;
+    }
     if (!change.optedOut) {
       this.db.prepare(`UPDATE outbound_contacts SET optedOut = 0, optOutAt = NULL, optOutBy = NULL, updatedAt = ?
         WHERE id = ? AND optedOut = 1 AND optOutBy = 'sender'`).run(at, id);
+      // Under the recipient's opt-out the sender takes back only their own.
+      this.db.prepare('UPDATE outbound_contacts SET senderOptOutAt = NULL, updatedAt = ? WHERE id = ? AND senderOptOutAt IS NOT NULL').run(at, id);
       return;
     }
-    // The recipient takes over a mark the sender made; the sender takes over nothing.
-    this.db.prepare(`UPDATE outbound_contacts SET optedOut = 1, optOutAt = ?, optOutBy = ?, updatedAt = ?
-      WHERE id = ? AND (optedOut = 0${change.by === 'recipient' ? " OR optOutBy = 'sender'" : ''})`).run(at, change.by, at, id);
+    if (change.by === 'recipient') {
+      // The recipient's opt-out is the one in force; the sender's own is remembered under it.
+      this.db.prepare(`UPDATE outbound_contacts SET senderOptOutAt = CASE WHEN optedOut = 1 AND optOutBy = 'sender' THEN optOutAt ELSE senderOptOutAt END,
+        optedOut = 1, optOutAt = ?, optOutBy = 'recipient', unsubscribedAt = ?, updatedAt = ?
+        WHERE id = ? AND (optedOut = 0 OR optOutBy = 'sender')`).run(at, at, at, id);
+      return;
+    }
+    // The sender takes over nothing: under the recipient's opt-out theirs is remembered.
+    const set = this.db.prepare(`UPDATE outbound_contacts SET optedOut = 1, optOutAt = ?, optOutBy = 'sender', updatedAt = ?
+      WHERE id = ? AND optedOut = 0`).run(at, at, id);
+    if (set.changes > 0) return;
+    this.db.prepare(`UPDATE outbound_contacts SET senderOptOutAt = ?, updatedAt = ? WHERE id = ? AND optedOut = 1 AND senderOptOutAt IS NULL
+      AND (optOutBy IS NULL OR optOutBy = 'recipient')`).run(at, at, id);
   },
 
   async countOutboundBounce(this: SqliteStorage, id: string, suppressAt: number, at: string): Promise<void> {

@@ -6,6 +6,8 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — register-web keeps the address it gave, unproven, also when another account proved it, so
+ *     the new account's profile does not tell (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-22 — A new app agent waits until a removed one is cleared; until then the code and the link
  *     answer 503 RETRY and stay usable (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-15 — Both SIGN_IN_AT_HOME answers are refuseSignInAtHome(): one plain sentence that names
@@ -325,11 +327,12 @@ export function registerWebVerifyRoutes(
             : undefined;
         // One verified email per account per node, without telling whether an address has an account:
         // an address another account proved is not refused here (a 409 answered that question for
-        // anyone). The account is made without it, the answer is the one a fresh address gets, and
-        // the holder is mailed a sign-in link (startRegistrationAddress below; F-a06623db56).
+        // anyone). The account keeps it unproven, as it keeps a free one, so neither the answer nor the
+        // account's own profile tells (security review, item 37.4; Jouni, 2026-12-24), and the holder
+        // is mailed a sign-in link (startRegistrationAddress below; F-a06623db56).
         // verify-email still refuses to bind it (EMAIL_TAKEN there, after a right code).
         const addressHolder = emailHash ? await storage.getGHIIByEmailHash(emailHash) : null;
-        const accountEmail = emailHash && !addressHolder ? (email as string).toLowerCase().trim() : undefined;
+        const accountEmail = emailHash ? (email as string).toLowerCase().trim() : undefined;
 
         // Generate keypair for the owner account
         // The operator's registration gate, before any row exists (feature-list audit 89).

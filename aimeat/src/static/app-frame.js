@@ -34,6 +34,8 @@
  *   app-frame-core.js, shared with the App Catalog's preview.
  * @usage Served at /app-frame.js as a module; referenced by app-frame.html.
  * @version-history
+ *   2026-12-24 — A sign-out from the frame also ends this browser's push notifications for the account
+ *     (app-frame-core.js signOutOfNode; security review, item 32.1).
  *   2026-12-23 — The bar's button names what it opens, in English and Spanish as in Finnish.
  *   v1.5.0 — 2026-12-22 — Holds an app on the shared app host too (security review portion 30): the node names
  *     the app and its origin, the consent window opens on the node, and the grant given there is renewed
@@ -55,7 +57,7 @@
  *     own origin in the boot data.
  *   v1.0.0 — 2026-09-25 — Initial (audit A7-1: apps on shared nodes without an app origin).
  */
-import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor, fromFrame, FRAME_BOOT } from './app-frame-core.js';
+import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor, fromFrame, signOutOfNode, FRAME_BOOT } from './app-frame-core.js';
 
 (function () {
   'use strict';
@@ -307,7 +309,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     // asked, and signs out as the app-origin bridge always has.
     var ua = navigator.userActivation;
     if (ua && !ua.isActive) return Promise.resolve({ ok: false, error: 'no_gesture' });
-    return fetch('/v1/auth/revoke', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' } })
+    return signOutOfNode()
       .then(function () { return { ok: true }; })
       .catch(function () { return { ok: false }; });
   }

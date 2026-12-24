@@ -5,6 +5,11 @@
  * @description AimeatRealtime — browser client for AIMEAT P2P realtime rooms (WS rooms +
  *   WebRTC data channels + Yjs CRDT sync) and SharedClock (network-synced timeline).
  * @version-history
+ *   v1.7.0 — 2026-12-24 — createRoom takes show_accounts: the room shows each participant's account
+ *     beside the chosen name (rt.showAccounts, account on rt.peers entries and frames). removePeer()
+ *     removes a participant from a room the caller's account made; the 'removed' event tells the one
+ *     removed, and 'peer-left' has removed: true for the others. A room without the option and a page
+ *     that uses neither get the frames they had (security review, items 32.3 and 32.4; Jouni, 2026-12-24).
  *   v1.6.0 — 2026-12-04 — createRoom takes open_to_visitors: the creator opens that one room to people
  *     who are not signed in (the node's operator allows it with realtime.visitor_rooms). A visitor's
  *     page constructs AimeatRealtime with no token and calls connect(roomId, nick); peers that joined
@@ -39,6 +44,13 @@
  *   rt.connect(room.id, 'Alice');
  *   rt.broadcast({ draw: { x: 10, y: 20 } });   // queued until the socket opens
  *
+ * Who is in the room (optional). The nick is what the app chose, so two people can use one nick:
+ *   const room = await rt.createRoom({ app_type: 'chess', name: 'Table 1', show_accounts: true });
+ *   rt.on('joined', () => { if (rt.showAccounts) tell('This room shows account names.'); });
+ *   rt.peers.get(peerId).account;               // 'alice@node.example.com', null without an account
+ *   await rt.removePeer(peerId);                // from a room your account made
+ *   rt.on('removed', (msg) => tell(msg.message));
+ *
  * WebRTC P2P (optional, for low-latency data/audio):
  *   rt.on('peer-joined', (msg) => rt.connectPeer(msg.peerId));
  *   rt.on('peer-data', ({ peerId, data }) => handleData(data));
@@ -69,6 +81,9 @@ class AimeatRealtime {
     this.peerId = null;
     this.roomId = null;
     this.peers = new Map();
+    // Does the room show account names, and which account this socket is shown with (null: none).
+    this.showAccounts = false;
+    this.account = null;
     this._handlers = {};
     // The last 'joined' frame of the live socket, handed to a 'joined' handler registered after it
     // arrived; and the frames sent while the socket was still opening, sent once it opens.
@@ -90,16 +105,18 @@ class AimeatRealtime {
   /**
    * Create a room. open_to_visitors: true lets people who are not signed in join this one room (403
    * VISITOR_ROOMS_DISABLED when the node's operator has not turned visitor rooms on). Left out, the
-   * room admits signed-in callers only.
+   * room admits signed-in callers only. show_accounts: true shows each participant's account beside the
+   * chosen name to everyone in the room; each one is told on joining (rt.showAccounts), so say it in
+   * the page too. Left out, nobody's account is shown.
    */
-  async createRoom({ app_type, name, max_peers, is_public, open_to_visitors, tags }) {
+  async createRoom({ app_type, name, max_peers, is_public, open_to_visitors, show_accounts, tags }) {
     const res = await fetch(`${this.baseUrl}/v1/realtime/rooms`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${this.token}`,
       },
-      body: JSON.stringify({ app_type, name, max_peers, is_public, open_to_visitors, tags }),
+      body: JSON.stringify({ app_type, name, max_peers, is_public, open_to_visitors, show_accounts, tags }),
     });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error?.message || 'Failed to create room');
@@ -136,6 +153,24 @@ class AimeatRealtime {
     });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error?.message || 'Failed to delete room');
+    return json.data;
+  }
+
+  /**
+   * Remove a participant from a room your account made (the person, their agent or an app in their
+   * name, with social:write). Every connection of that account closes and the account cannot join this
+   * room again; a participant without an account is refused for a while. The answer says which:
+   * { removed, connections, reentry: 'blocked' | 'limited' | 'open', reentry_until? }.
+   * @param {string} peerId
+   * @param {string} [roomId] — the room you are in, when left out
+   */
+  async removePeer(peerId, roomId = this.roomId) {
+    const res = await fetch(`${this.baseUrl}/v1/realtime/rooms/${encodeURIComponent(roomId)}/peers/${encodeURIComponent(peerId)}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${this.token}` },
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error?.message || 'Failed to remove the participant');
     return json.data;
   }
 
@@ -215,7 +250,7 @@ class AimeatRealtime {
 
     this.ws.onclose = (event) => {
       this.peerId = null;
-      this.peers.clear();
+      this._forgetPeers();
       this._lastJoined = null;
       this._outbox = [];
       this._emit('close', { code: event.code, reason: event.reason });
@@ -234,7 +269,7 @@ class AimeatRealtime {
       this.ws.close();
       this.ws = null;
       this.peerId = null;
-      this.peers.clear();
+      this._forgetPeers();
     }
     this._lastJoined = null;
     this._outbox = [];
@@ -448,7 +483,7 @@ class AimeatRealtime {
   /**
    * Register an event handler.
    * Events: open, close, error, joined, peer-joined, peer-left,
-   *         peer-presence, signal, broadcast, yjs-sync
+   *         peer-presence, signal, broadcast, yjs-sync, removed
    */
   on(event, handler) {
     if (!this._handlers[event]) this._handlers[event] = [];
@@ -513,18 +548,18 @@ class AimeatRealtime {
       case 'joined':
         this.peerId = msg.peerId;
         this.roomId = msg.roomId;
-        this.peers.clear();
+        this._forgetPeers();
+        this.showAccounts = msg.showAccounts === true;
+        this.account = msg.account || null;
         if (msg.peers) {
-          for (const p of msg.peers) {
-            this.peers.set(p.peerId, { nick: p.nick, state: p.state });
-          }
+          for (const p of msg.peers) this.peers.set(p.peerId, this._peerOf(p, p.state));
         }
         this._lastJoined = msg;
         this._emit('joined', msg);
         break;
 
       case 'peer-joined':
-        this.peers.set(msg.peerId, { nick: msg.nick, state: msg.state || {} });
+        this.peers.set(msg.peerId, this._peerOf(msg, msg.state || {}));
         this._emit('peer-joined', msg);
         break;
 
@@ -562,9 +597,27 @@ class AimeatRealtime {
         this._emit('error', msg);
         break;
 
+      case 'removed':
+        // The room's maker removed this participant; the socket closes next (close code 4410).
+        this._emit('removed', msg);
+        break;
+
       default:
         break;
     }
+  }
+
+  /** What rt.peers keeps of a participant: with the account (null: none) in a room that shows them. */
+  _peerOf(p, state) {
+    const peer = { nick: p.nick, state };
+    if (this.showAccounts) { peer.account = p.account || null; peer.visitor = p.visitor === true; }
+    return peer;
+  }
+
+  _forgetPeers() {
+    this.peers.clear();
+    this.showAccounts = false;
+    this.account = null;
   }
 
   _emit(event, data) {

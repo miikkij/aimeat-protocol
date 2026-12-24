@@ -13530,10 +13530,30 @@ paths:
         `same-origin` or `none`, or an `Origin` of this node), or a client that sends neither header:
         a request an app page composed revokes its Bearer token, if it sent one, and leaves the
         browser's cookie session as it was. The answer is the same in both cases.
+
+        The browser stops receiving the account's notifications: the Web Push subscription named in
+        `push_endpoint` ends, and so do the ones this sign-in registered when the page named none. The
+        account's other devices, and another account's subscription, stay. An app's sign-out ends the
+        subscription that app registered and nothing else. A sign-in that expires ends no
+        subscription. When `push_endpoint` was sent, the answer has `push_device_ended`: whether that
+        subscription was ended, or null when it could not be judged.
       tags: [Auth]
       security:
         - BearerAuth: []
         - {}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                push_endpoint:
+                  description: >
+                    This browser's own Web Push subscription endpoint, when it has one: a string of
+                    at most 2048 characters. No type is declared, because a value of another kind
+                    never refuses the sign-out: it ends no named subscription, and
+                    `push_device_ended` is null.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -42363,8 +42383,10 @@ paths:
 
         A caller with no sign-in, and an app, agent or ecosystem app without `social:read`, gets the
         public and system boards. (Apps with a version published, and agents and ecosystem apps made,
-        before the node began to ask `social:read` here keep the wider list.) `owner_gaii` and
-        `allowed_gaiis`, the names a shared board is open to, are there for a signed-in caller.
+        before the node began to ask `social:read` here keep the wider list.) `owner_gaii` is there
+        for a signed-in caller. `allowed_gaiis`, the names a shared board is open to, is there for the
+        board's owner and the owner's agents and apps, for those on the list, and for the node's
+        operator; the answer to every other caller does not have the field.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -64348,8 +64370,8 @@ paths:
         When the node's email gate is on (`AIMEAT_EMAIL_CONFIRMATION_REQUIRED`),
         an email is REQUIRED (missing → `400 EMAIL_REQUIRED`). An email already
         verified on another account gets the same `201` answer, so the answer does
-        not tell whether the address has an account: the account is made without the
-        address, no code goes to it, and the account that holds the address is mailed
+        not tell whether the address has an account: the account keeps the address
+        unconfirmed, as it keeps a new one, no code for it is ever right, and the account that holds the address is mailed
         that someone tried to register with it, with a sign-in link when that account
         takes sign-in links.
       tags: [GHII-Web]
@@ -64539,6 +64561,11 @@ paths:
         the sign-in does, and gets no address and no code. One account asks at most five codes an hour,
         and one address receives at most five, whoever asks; over that the answer is 429 `RATE_LIMITED`
         with `Retry-After`, nothing is written, and a code already sent still works.
+
+        Since 2026-12-24: an address another account has confirmed gets the same answer as a new one,
+        in place of 409 `EMAIL_TAKEN`, so the answer does not tell whether the address has an account.
+        No code for it is ever right, and the account that holds the address gets the mail a
+        registration with its address sends.
       tags: [GHII-Web]
       requestBody:
         required: true
@@ -71759,7 +71786,8 @@ paths:
 
         A browser's registration belongs to one account: the account that registers it last. An
         account keeps 50 devices for its own notices and 50 for each app; past that the one that
-        accepted a notice longest ago is removed.
+        accepted a notice longest ago is removed. Signing out in that browser ends its registration
+        (POST /v1/auth/revoke); a sign-in that expires does not.
       tags: [PWA]
       security:
         - BearerAuth: []
@@ -78330,7 +78358,8 @@ paths:
         an app grant or an ecosystem token acting in the account's name is refused 403 ACCESS_DENIED
         (an agent holding account:security and an owner-level personal access token pass). Declining
         stays open to them. A caller who is already an active member gets 200 with status
-        already_member and the role they hold; nothing changes. The invitation opens only while its
+        already_member and the role they hold; nothing changes. A workspace role the person holds that is
+        higher than the invited one stays. The invitation opens only while its
         sender may invite here: 410 INVITE_NOT_VALID when the sender is no longer an owner or admin, or
         the account is gone (an admin renews it by editing it), and 403 INVITE_WAITS while the sender's
         account is deactivated. An organism that has as many members as max_members answers 409
@@ -78646,8 +78675,9 @@ paths:
         invitation — `app` is { id, name, role }; it answers 404 once the app invitation behind it was
         cancelled, used or has lapsed).
 
-        Either way it returns the invited email and whether that address already maps to a
-        registered account. Returns 410 when the invitation is expired/used, and 409 INVITE_BUSY while
+        Either way it returns the invited email. `registered` says that the address has an account
+        here only to a caller signed in to that account, and is false for everyone else, because the
+        inviter holds this link too. Returns 410 when the invitation is expired/used, and 409 INVITE_BUSY while
         another accept of it runs. An invitation a person sent (to an organism or to a contact) opens
         only while its sender stands behind it: 410 INVITE_NOT_VALID when the account is gone or may no
         longer invite to the organism, 403 INVITE_WAITS while the account is deactivated.
@@ -78682,12 +78712,15 @@ paths:
         so the code is what shows the address is the person's own. Then { username, code,
         display_name } creates the account with no password and that address verified (it signs in by
         email link later). A wrong code answers 400 INVALID_CODE, a spent or expired one CODE_EXPIRED,
-        the sixth guess of one code 429 TOO_MANY_ATTEMPTS; a taken name and an address another account
-        holds are answered before the code is spent, and nothing is made. With { username, password,
+        the sixth guess of one code 429 TOO_MANY_ATTEMPTS; a taken name is answered before the code is
+        spent. An address another account holds is answered 409 EMAIL_TAKEN only after the right code,
+        because the code is what shows that the caller holds the address. Nothing is made in either case. With { username, password,
         display_name } instead, the invited email is recorded unconfirmed and a six-digit code is mailed to it;
         the answer names it as `email_verification` { verification_id, sent }, and the new session
         confirms it at POST /v1/ghii/email/confirm with that verification_id. Applies organism membership + the
-        workspace grants and marks the invitation accepted (single-use). Only an account created here
+        workspace grants and marks the invitation accepted (single-use). Accepting never lowers a right:
+        an organism role or a workspace role the person holds that is higher than the invited one stays,
+        and the workspaces they had no access to are added. Only an account created here
         gets a login session (`token`, `expires_in` and the refresh cookie); a signed-in accept keeps
         the caller's own session and gets none. The success response `redirect` is the inviter's allowlisted return target
         (an app the invitee opens signed-in) when one was pinned, else the profile organisms view.
@@ -101976,6 +102009,14 @@ paths:
         admits signed-in callers only, as before; an upgrade with no credential to such a room, or
         to a room id that does not exist, answers 401 `AUTH_REQUIRED`.
 
+        `show_accounts: true` makes a room that shows each participant's account beside the chosen
+        name, to everyone in it. The account is the person's identity (`alice@node-id`), also when their
+        agent or an app in their name joined; it is null for a participant without an account. In such a
+        room `joined` has `showAccounts: true` and the joining participant's own `account`, so each one
+        is told, and the entries of `peers`, `peer-joined`, a rename, a `chat` message and the peers of
+        `GET /v1/realtime/rooms/{roomId}` have `account`. The option is chosen when the room is made. A
+        room made without it answers with the fields it had and shows no account.
+
         A field of the wrong type or over its length answers 400 `INVALID_INPUT`, which names the
         field, and no room is made. A `max_peers` over the node's own limit is lowered to it, and a
         field sent as null counts as not sent. The room closes with the account that opened it: when
@@ -102005,6 +102046,9 @@ paths:
                 open_to_visitors:
                   type: boolean
                   description: Open this room to connections that carry no credential. Default false. Needs the operator's `realtime.visitor_rooms`.
+                show_accounts:
+                  type: boolean
+                  description: Show each participant's account beside the chosen name to everyone in the room. Default false.
                 tags:
                   type: array
                   maxItems: 32
@@ -102029,6 +102073,7 @@ paths:
                           max_peers: { type: integer }
                           is_public: { type: boolean }
                           open_to_visitors: { type: boolean }
+                          show_accounts: { type: boolean, description: Present and true when the room shows account names. }
                           tags:
                             type: array
                             items: { type: string }
@@ -102101,6 +102146,7 @@ paths:
                                 max_peers: { type: integer }
                                 is_public: { type: boolean }
                                 open_to_visitors: { type: boolean }
+                                show_accounts: { type: boolean, description: Present and true when the room shows account names. }
                                 tags:
                                   type: array
                                   items: { type: string }
@@ -102123,7 +102169,8 @@ paths:
         (503 otherwise). No authentication required for the room's own facts and `peer_count`. The
         peers, with their names and presence state, go to a caller the room's socket would let in: a
         signed-in one, and anyone when the room is open to visitors. Another caller gets an empty
-        `peers` and `peers_need_sign_in: true`.
+        `peers` and `peers_need_sign_in: true`. A caller the room's maker removed, whom the socket
+        refuses, gets an empty `peers` and `removed_from_room: true`.
       parameters:
         - name: roomId
           in: path
@@ -102149,6 +102196,7 @@ paths:
                           max_peers: { type: integer }
                           is_public: { type: boolean }
                           open_to_visitors: { type: boolean }
+                          show_accounts: { type: boolean, description: Present and true when the room shows account names. }
                           tags:
                             type: array
                             items: { type: string }
@@ -102163,7 +102211,9 @@ paths:
                                 state: { type: string }
                                 joined_at: { type: string, format: date-time }
                                 visitor: { type: boolean, description: Present and true when the peer joined without a credential. }
+                                account: { type: [string, 'null'], description: "In a room that shows account names: the participant's account, null when it has none. Absent in other rooms." }
                           peers_need_sign_in: { type: boolean, description: Present and true when the peers were left out because the caller is not signed in. }
+                          removed_from_room: { type: boolean, description: Present and true when the peers were left out because the room's maker removed the caller. }
                           created_at: { type: string, format: date-time }
                           ws_url: { type: string }
         '404':
@@ -102200,6 +102250,65 @@ paths:
                         type: object
                         properties:
                           deleted: { type: boolean }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: Realtime disabled on this node
+  /v1/realtime/rooms/{roomId}/peers/{peerId}:
+    delete:
+      operationId: removeRealtimeParticipant
+      tags: [Realtime]
+      summary: Remove a participant from a realtime room
+      description: |
+        Removes a participant from the room. The account that made the room does it: the person, their
+        agent and an app in their name, each with the permission `social:write`, which making a room
+        needs too (403 `SCOPE_DENIED` without it). An operator removes a participant of any room, and
+        the person whose room it is reads that in their feed. Anyone else gets 403 `FORBIDDEN`.
+
+        Every connection of the participant's account in the room closes, and the account cannot join
+        this room again (`reentry: blocked`), with another name or through its agent either. A
+        participant without an account is refused for 15 minutes from the same network address and
+        browser (`reentry: limited`, until `reentry_until`). One of the connections of the account that
+        made the room closes alone and may come back (`reentry: open`). The room stays open.
+
+        The one removed gets the frame `{ type: "removed", roomId, message }`, and its socket closes with
+        code 4410 `removed_from_room`. A new try gets `{ type: "error", code: "REMOVED_FROM_ROOM" }` and
+        the same close. The others get `peer-left` with `removed: true`. Requires
+        `config.realtimeEnabled` (503 otherwise).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: peerId
+          in: path
+          required: true
+          description: The participant's `peerId` in the room.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Participant removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          removed: { type: boolean }
+                          peer_id: { type: string }
+                          connections: { type: integer, description: How many connections were closed. }
+                          reentry: { type: string, enum: [blocked, limited, open] }
+                          reentry_until: { type: string, format: date-time, description: "With `limited`: when a new try is let in again." }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -106392,7 +106501,7 @@ paths:
       operationId: deleteAuthSessions
       tags: [Auth]
       summary: Revoke all of the authenticated owner's sessions
-      description: Requires authentication. Revokes every session for the owner (including the caller's own device) and clears the refresh cookie.
+      description: Requires authentication. Revokes every session for the owner (including the caller's own device) and clears the refresh cookie. The browsers the owner registered for notifications on the node's own pages stop receiving them; an app's own registration stays with the app.
       security:
         - BearerAuth: []
       responses:
@@ -106422,7 +106531,8 @@ paths:
         the laptop I left at the office" does not also send this device to the sign-in screen. Agents'
         sessions are untouched; an agent is ended from the Agents surface. A credential that has
         no session (a token exchange, an API key) is refused with `NO_SESSION` and pointed at
-        DELETE /v1/auth/sessions. Owner principal only.
+        DELETE /v1/auth/sessions. The browsers registered for notifications in the ended sign-ins stop
+        receiving them. Owner principal only.
       security:
         - BearerAuth: []
       responses:
@@ -106450,7 +106560,7 @@ paths:
       operationId: deleteAuthSessionById
       tags: [Auth]
       summary: Revoke a specific session
-      description: Requires authentication. Revokes one session belonging to the authenticated owner; clears the refresh cookie if it targets the caller's current device.
+      description: Requires authentication. Revokes one session belonging to the authenticated owner; clears the refresh cookie if it targets the caller's current device. A browser registered for notifications in that session stops receiving them.
       security:
         - BearerAuth: []
       parameters:
@@ -108324,9 +108434,10 @@ paths:
         without one → `400 EMAIL_REQUIRED` (OAuth sign-in satisfies the gate, its IdP email being
         verified at that instant). An email already verified on another account gets the same `201`
         answer, with a `verification_id`, so the answer does not tell whether the address has an
-        account: the account is made without the address, no code goes to it, and the account that
-        holds the address is mailed that someone tried to register with it, with a sign-in link when
-        that account takes sign-in links. The new account can add an address later.
+        account: the account keeps the address unconfirmed, as it keeps a new one, no code for it is
+        ever right, and the account that holds the address is mailed that someone tried to register
+        with it, with a sign-in link when that account takes sign-in links. The new account can
+        change its address later.
       requestBody:
         required: true
         content:
@@ -113972,7 +114083,10 @@ paths:
       summary: List saved outbound recipients
       description: >-
         The owner's recipient registry. The per-contact unsubscribe token is never included — it is
-        the recipient's capability, not the owner's. A contact's `ghii` (the account its address
+        the recipient's capability, not the owner's. `optedOut`, `optOutAt` and `optOutBy` describe the
+        opt-out in force; `unsubscribedAt` and `resubscribedAt` say when the recipient last
+        unsubscribed and last took it back, and both stay. `senderOptOutAt` is an opt-out of your own under
+        the recipient's: it is in force again when the recipient takes theirs back. A contact's `ghii` (the account its address
         belongs to) is included for the owner in person only: an agent, an app or any other
         principal acting for the owner does not get it, because it says whether an address has an
         account here, which the email lookup answers within a per-account limit.
@@ -114370,7 +114484,7 @@ paths:
       operationId: outboundUnsubscribe
       tags: [Outbound]
       summary: Public token-based unsubscribe (no auth)
-      description: The link every marketing email includes. Sets the contact's opt-out and renders a confirmation page. Unknown tokens answer identically — the endpoint never confirms whether an address exists.
+      description: The link every marketing email includes. Sets the contact's opt-out and renders a confirmation page with a button that takes it back (the POST on this address with `subscribe_again`). Unknown tokens answer identically — the endpoint never confirms whether an address exists.
       parameters: [{ name: token, in: query, required: true, schema: { type: string } }]
       responses:
         '200': { description: Confirmation page (text/html) }
@@ -114387,10 +114501,23 @@ paths:
         message and must not unsubscribe anybody. Token-based, rate-limited per address together
         with the GET, and idempotent. An unknown token answers exactly as a known one, so the
         endpoint never confirms whether an address exists.
+
+
+        With `subscribe_again` in the body instead, it takes the recipient's own unsubscribe back for
+        that sender and that address: the button on the GET page, or the recipient's agent holding the
+        link of the mail. It answers a page to a browser and `{ "subscribed_again": true }` otherwise.
+        A stop after bounces and an opt-out the sender set stay. A body with
+        `List-Unsubscribe=One-Click` always unsubscribes.
       parameters: [{ name: token, in: query, required: true, schema: { type: string, maxLength: 100 } }]
       requestBody:
         required: true
         content:
+          application/json:
+            schema:
+              type: object
+              required: [subscribe_again]
+              properties:
+                subscribe_again: { type: boolean, enum: [true] }
           multipart/form-data:
             schema:
               type: object
@@ -114400,12 +114527,12 @@ paths:
           application/x-www-form-urlencoded:
             schema:
               type: object
-              required: [List-Unsubscribe]
               properties:
                 List-Unsubscribe: { type: string, enum: [One-Click] }
+                subscribe_again: { type: string, enum: ['1', 'true'] }
       responses:
         '200':
-          description: Unsubscribed, or an unknown token (the same answer)
+          description: Unsubscribed or subscribed again, or an unknown token (the same answers)
           content:
             application/json:
               schema:
@@ -114417,7 +114544,8 @@ paths:
                         type: object
                         properties:
                           unsubscribed: { type: boolean, enum: [true] }
-        '400': { description: 'INVALID_TOKEN (no or malformed token) or INVALID_INPUT (no List-Unsubscribe=One-Click in the body)' }
+                          subscribed_again: { type: boolean, enum: [true] }
+        '400': { description: 'INVALID_TOKEN (no or malformed token) or INVALID_INPUT (neither List-Unsubscribe=One-Click nor subscribe_again in the body)' }
         '429': { $ref: '#/components/responses/AimeatError' }
   /v1/outbound/sender:
     get:
@@ -116084,7 +116212,8 @@ paths:
         kept, and null after its retention time. While the content risk rules hold a visitor's note,
         the owner in person gets the whole booking; an agent or an app gets its status, its times and
         its service (one of the company's own) with `note` and `booker.name` null, and `content_risk`
-        says why. The one read of a booker's email: it is never in
+        says why. `mail_waits` names a decision whose mail the booker did not get for want of a turn of
+        the account's mail limit. The one read of a booker's email: it is never in
         the workspace row or in a public answer. Needs company:read; another account's company
         answers 404, and a company with no booking workspace 409 BOOKING_NOT_SET_UP.
       security: [{ BearerAuth: [] }]
@@ -116108,7 +116237,12 @@ paths:
         `accept` and `decline` answer a booking that waits for the owner (`requested`); `cancel`
         ends a requested or confirmed one. A booking in another state answers 409 INVALID_STATE. The
         booker is told by email, with `message` as the owner's own words, and `booker_told` says
-        whether the mail left. A declined or cancelled time is free again. Needs company:write.
+        whether the mail left. The mail takes a turn of the account's mail limit
+        (rate_limits.mail_send). With no turn left, or while the account's mail sending is blocked,
+        the decision still holds and `booker_mail` says why the mail did not go out: `code`
+        (RATE_LIMITED or ACTION_BLOCKED), `message` and, for the limit, `retry_after_sec`. The same
+        decision sent again then changes nothing and mails the booker. A declined or cancelled time
+        is free again. Needs company:write.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }

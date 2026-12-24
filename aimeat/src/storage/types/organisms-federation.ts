@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — PushSubscriptionRecord.sessionId (migration 0185; security review, item 32.1).
  *   2026-12-24 — The tier `home` of a person's home computer.
  *   2026-12-22 — PushSubscriptionRecord.failureCount and registeredBy (migration 0171; security review
  *     portion 32, F-bdb03560f2, F-4b7742f766).
@@ -300,6 +301,12 @@ export interface PushSubscriptionRecord {
    * get it.
    */
   registeredCredentialIssuedAt?: string | null;
+  /**
+   * The person's own sign-in this device was registered with, null for one an app, an agent or an
+   * outside app registered and for a row from before 2026-12-24. Taken from the token. Signing out of
+   * that sign-in ends the device; its expiry does not (services/notifications/sign-out-devices.ts).
+   */
+  sessionId?: string | null;
 }
 
 // Phase 3.2 — Notification Templates (editable, per-locale)

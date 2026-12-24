@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   v1.10.0 — 2026-12-24 — push_subscriptions.sessionId (migration 0185; security review, item 32.1).
  *   v1.9.0 — 2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
  *   v1.8.0 — 2026-11-29 — organisms.joinApps (migration 0139).
  *   v1.7.0 — 2026-11-12 — organisms.accessRequests and join_requests.via (migration 0129).
@@ -618,6 +619,8 @@ export function applySchemaTables1(db: Database.Database): void {
       failingSince   TEXT,
       registeredBy   TEXT,
       registeredCredentialIssuedAt TEXT,
+      -- The sign-in a person's own browser registered it with. Mirrors Postgres migration 0185.
+      sessionId      TEXT,
       PRIMARY KEY (ownerName, endpoint)
     );
 

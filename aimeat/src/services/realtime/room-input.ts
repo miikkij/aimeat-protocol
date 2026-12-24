@@ -18,6 +18,7 @@
  *   const input = readRoomInput(req.body);
  *   if (!input.ok) { res.status(400).json(error(nodeId, 'INVALID_INPUT', input.message)); return; }
  * @version-history
+ *   2026-12-24 — show_accounts, true or false (security review, item 32.3; Jouni, 2026-12-24).
  *   2026-12-22 — Initial (security review portion 32).
  */
 
@@ -33,6 +34,7 @@ export interface RoomInput {
   maxPeers?: number;
   isPublic?: boolean;
   openToVisitors: boolean;
+  showAccounts: boolean;
   tags?: string[];
 }
 
@@ -50,12 +52,13 @@ function refused(message: string): RoomInputAnswer {
 
 /** Read the body of a room creation, or say which field is wrong and what it takes. */
 export function readRoomInput(body: unknown): RoomInputAnswer {
-  const { app_type, name, max_peers, is_public, open_to_visitors, tags } = (body ?? {}) as Record<string, unknown>;
+  const { app_type, name, max_peers, is_public, open_to_visitors, show_accounts, tags } = (body ?? {}) as Record<string, unknown>;
   if (!app_type || typeof app_type !== 'string') return refused('app_type is required');
   if (!name || typeof name !== 'string') return refused('name is required');
   if (app_type.length > ROOM_NAME_MAX) return refused(`app_type is ${app_type.length} characters; use at most ${ROOM_NAME_MAX}`);
   if (name.length > ROOM_NAME_MAX) return refused(`name is ${name.length} characters; use at most ${ROOM_NAME_MAX}`);
   if (open_to_visitors !== undefined && typeof open_to_visitors !== 'boolean') return refused('open_to_visitors is true or false');
+  if (show_accounts !== undefined && show_accounts !== null && typeof show_accounts !== 'boolean') return refused('show_accounts is true or false');
   if (is_public !== undefined && is_public !== null && typeof is_public !== 'boolean') return refused('is_public is true or false');
 
   let maxPeers: number | undefined;
@@ -75,7 +78,7 @@ export function readRoomInput(body: unknown): RoomInputAnswer {
   return {
     ok: true,
     input: {
-      appType: app_type, name, openToVisitors: open_to_visitors === true,
+      appType: app_type, name, openToVisitors: open_to_visitors === true, showAccounts: show_accounts === true,
       ...(maxPeers !== undefined ? { maxPeers } : {}),
       ...(typeof is_public === 'boolean' ? { isPublic: is_public } : {}),
       ...(tagList ? { tags: tagList } : {}),

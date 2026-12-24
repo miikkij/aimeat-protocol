@@ -21,10 +21,12 @@
  *   THE OPERATOR is not the keeper. operatorActsOnBoard() asks operatorOverride, which writes the act
  *   to the operator trail before it happens; it is asked after managesBoard has said no.
  * @structure BoardSessionAuth · keepsBoard(board, identity) · managesBoard(board, caller) ·
- *   wrotePost(post, identity) · operatorActsOnBoard(deps, auth, board, action)
+ *   wrotePost(post, identity) · boardListReader(storage, caller) · operatorActsOnBoard(deps, auth, board, action)
  * @usage
  *   if (!managesBoard(board, caller) && !(await operatorActsOnBoard(deps, caller.auth, board, 'delete'))) return refuse();
  * @version-history
+ *   v1.2.0 — 2026-12-24 — boardListReader: who is given a board's reader list, for REST and MCP (security
+ *     review, item 32.5; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-24 — managesBoard: any agent of the board's owner holding social:write changes,
  *     moderates and deletes the board (security review, item 32.6; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32, C2, F-19c95a291d).
@@ -34,7 +36,7 @@ import type { Storage, BoardPostRecord, BoardRecord } from '../../storage/interf
 import { isSameOwner, parseGAII, personOwnsPrincipal } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import type { AudienceAuth } from '../audience.js';
-import { operatorOverride } from '../operator/override.js';
+import { isOperatorCaller, operatorOverride } from '../operator/override.js';
 
 /** The session's facts a board service decides on: req.auth, or an MCP session's caller().auth. */
 export type BoardSessionAuth = AudienceAuth & {
@@ -64,6 +66,23 @@ export function managesBoard(
 /** Did `identity` write this post: the author, or the person whose agent is the author? */
 export function wrotePost(post: Pick<BoardPostRecord, 'authorGaii'>, identity: string | undefined): boolean {
     return isOrOwns(identity, post.authorGaii);
+}
+
+/**
+ * A board's reader list for this caller, asked per board: the list, or undefined for a caller it is not
+ * shown to. It names accounts and agents, so it goes to the keeper's own person and everything that acts
+ * for them, to whoever is on it (the person of an agent on it too) and to the node's operator; GET
+ * /v1/boards and aimeat_board_list leave the field out for everybody else (security review, item 32.5;
+ * Jouni, 2026-12-24). A read, so the operator's leaves no line in the trail.
+ */
+export async function boardListReader(
+    storage: Storage, caller: { gaii: string | undefined; auth?: BoardSessionAuth | null },
+): Promise<(board: Pick<BoardRecord, 'ownerGaii' | 'allowedGaiis'>) => string[] | undefined> {
+    const { gaii, auth } = caller;
+    if (!gaii) return () => undefined;
+    const operator = auth?.sub ? await isOperatorCaller(storage, { ...auth, sub: auth.sub }) : false;
+    return (board) => (operator || isSameOwner(gaii, board.ownerGaii) || board.allowedGaiis.some(g => isOrOwns(gaii, g))
+        ? board.allowedGaiis : undefined);
 }
 
 /** May the operator act on this board? A yes is already a line in the operator trail. */

@@ -13,6 +13,8 @@
  *   const push = createPushService(config, storage);
  *   await push.sendNotification(ownerName, { title: '...', body: '...' });
  * @version-history
+ *   v1.5.0 -- 2026-12-24 -- subscribe takes the person's sign-in, so its sign-out ends the device
+ *     (security review, item 32.1).
  *   v1.4.0 -- 2026-12-22 -- Security review portion 32. One send goes through push-send.ts (address check
  *     at connect, deadline, bounded reply) and a device that fails pushMaxFailures times in a row is
  *     removed (F-bdb03560f2, F-c2ad8746e3); which devices receive and how many are kept is
@@ -116,12 +118,14 @@ export interface PushService {
    * node's own pages. It is the caller's to resolve from the session, never from a request body.
    * `registeredBy` names the agent or outside app that registers the device for its owner, from the
    * session too, and is omitted for the person's own session and for a hosted app.
+   * `sessionId` is the person's own sign-in, whose sign-out ends the device.
    */
   subscribe(
     ownerName: string,
     subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
     appId?: string | null,
     registrant?: DeviceRegistrant | null,
+    sessionId?: string | null,
   ): Promise<PushSubscriptionRecord>;
   /** With `endpoint`, drop that one device; without it, every device this owner has. */
   unsubscribe(ownerName: string, endpoint?: string): Promise<boolean>;
@@ -159,7 +163,7 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
   return {
     get enabled() { return enabled && webpush !== null; },
 
-    async subscribe(ownerName, subscription, appId, registrant) {
+    async subscribe(ownerName, subscription, appId, registrant, sessionId) {
       const record: PushSubscriptionRecord = {
         ownerName,
         endpoint: subscription.endpoint,
@@ -171,6 +175,7 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
         appId: appId ?? null,
         registeredBy: registrant?.registeredBy ?? null,
         registeredCredentialIssuedAt: registrant?.registeredCredentialIssuedAt ?? null,
+        sessionId: sessionId ?? null,
       };
       return registerDevice(storage, record);
     },

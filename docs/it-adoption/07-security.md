@@ -17,7 +17,7 @@ Every request runs as exactly one principal, and every check is made against tha
 | App grant | A published app running in the owner's browser | The scopes the owner approved; never the owner's session | [Security DNA](../coding-guidelines/security-development-dna.md) |
 | Federated visitor | A person signed in on another AIMEAT node | Role `federated` only, never the local account with the same name | `.claude/rules/security.md` |
 | Anonymous | A shared identity, only when anonymous mode is on | Only `anonymous.*` records | [Security DNA](../coding-guidelines/security-development-dna.md) |
-| Room visitor | A browser with no credential in a realtime room that the room's creator opened to visitors, only when `realtime.visitor_rooms` is on | The messages of that one room. It has no identity and no token, and reaches no record, file or other route | `aimeat/src/services/realtime/upgrade-guards.ts` |
+| Room visitor | A browser with no credential in a realtime room that the room's creator opened to visitors, only when `realtime.visitor_rooms` is on | The messages of that one room. It has no identity and no token, and reaches no record, file or other route. The account that made the room can remove it; the same network address and browser is then refused for 15 minutes | `aimeat/src/services/realtime/upgrade-guards.ts`, `aimeat/src/services/realtime/removal.ts` |
 
 The boundaries that must hold:
 

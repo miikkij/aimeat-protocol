@@ -16,6 +16,7 @@
  * @structure OutboundContactRecord · OutboundContactLink · OutboundMessageRecord (send log) · query types
  * @usage import type { OutboundContactRecord, ... } from '../models/outbound-schemas.js';
  * @version-history
+ *   2026-12-24 — unsubscribedAt and resubscribedAt, the recipient's two acts (security review, item 37.1).
  *   2026-12-22 — optOutBy, who made the opt-out, OutboundContactCard, and companyId on the send log
  *     (security review portion 37, F-f3b36c806e, F-84e4a6d553).
  *   2026-12-23 — OutboundLogQuery.invoiceId: which sends carried this invoice (payment reminders).
@@ -71,6 +72,14 @@ export interface OutboundContactRecord {
   /** Who made the opt-out. Null when there is none, and on one made before 2026-12-22, which counts
    *  as the recipient's: until then the node did not record who made it. */
   optOutBy: OptOutBy | null;
+  /** When the recipient last unsubscribed. It stays after they take it back, so the sender's record shows
+   *  both acts. Null when they never did, and for an opt-out from before 2026-12-24 that still stands. */
+  unsubscribedAt?: string | null;
+  /** When the recipient last took their unsubscribe back with the link of the mail. */
+  resubscribedAt?: string | null;
+  /** When the sender set an opt-out of their own, while the recipient's is the one in force. It is in
+   *  force again when the recipient takes theirs back. */
+  senderOptOutAt?: string | null;
   /** Unguessable token for the public unsubscribe link. */
   optOutToken: string;
   bounceCount: number;

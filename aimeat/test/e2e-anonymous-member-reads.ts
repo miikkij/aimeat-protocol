@@ -13,6 +13,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-anonymous-member-reads
  * @version-history
+ *   2026-12-24 — A board's reader list goes to an agent on it and not to another owner's agent (security
+ *     review, item 32.5).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-01 — aimeat_board_read refuses the minted anonymous token a private board, as the REST read
  *     routes do (secaudit2026oct31w2 round 11).
@@ -284,10 +286,12 @@ await test('usage: an agent of another signed-in owner still lists and reads bot
 let rosterPublicBoard = '';
 let anonAllowedBoard = '';
 let memberAgentGaii = '';
+let memberAgentToken = '';
 
 await test('fixture: an owner opens a public board with an allowed list and a private board that names the anonymous agent', async () => {
     const helper = await makeAgent(BASE, { name: ownerA, token: tokenA }, ['memory:read']);
     memberAgentGaii = helper.gaii;
+    memberAgentToken = helper.token;
     const nodeId = helper.gaii.split('@')[1];
     const boards = [
         ['public', [memberAgentGaii]],
@@ -335,11 +339,19 @@ await test('usage: the minted anonymous token still reads the public board\'s po
     assert(body?.error === undefined && text.trim().startsWith('['), `minted token MCP public board posts: ${text.slice(0, 200)}`);
 });
 
-await test('usage: an agent of a signed-in owner still gets the roster over MCP', async () => {
-    const r = await callTool(memberMcp!, 'aimeat_board_list', {});
-    const pub = ((r.data ?? []) as any[]).find(b => b.id === rosterPublicBoard);
-    assert(!r.isError && pub && typeof pub.owner_gaii === 'string' && Array.isArray(pub.allowed_gaiis) && pub.allowed_gaiis.includes(memberAgentGaii),
-        `member agent board list: ${JSON.stringify(pub ?? r.text.slice(0, 200))}`);
+// Until 2026-12-24 another owner's agent got the reader list too; now it goes to the board's keeper, to
+// those on it and to the operator (security review, item 32.5; test/e2e-board-readers.ts has them all).
+await test('usage: an agent on the board\'s reader list gets the roster over MCP; an agent of another owner gets the owner and no list', async () => {
+    const boardFor = async (mcp: Awaited<ReturnType<typeof openSession>>) => {
+        const r = await callTool(mcp, 'aimeat_board_list', {});
+        assert(!r.isError && Array.isArray(r.data), `board list: ${r.text.slice(0, 200)}`);
+        return (r.data as any[]).find(b => b.id === rosterPublicBoard);
+    };
+    const listed = await boardFor(await openSession(BASE, memberAgentToken, 'e2e-anon-member-reads-listed'));
+    assert(typeof listed?.owner_gaii === 'string' && Array.isArray(listed.allowed_gaiis) && listed.allowed_gaiis.includes(memberAgentGaii),
+        `the agent on the list: ${JSON.stringify(listed)}`);
+    const pub = await boardFor(memberMcp!);
+    assert(typeof pub?.owner_gaii === 'string' && pub.allowed_gaiis === undefined, `another owner's agent: ${JSON.stringify(pub)}`);
     for (const id of [rosterPublicBoard, anonAllowedBoard]) await json(`/v1/boards/${id}`, as(tokenA, { method: 'DELETE' }));
 });
 
