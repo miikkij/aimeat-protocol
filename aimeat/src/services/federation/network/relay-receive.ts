@@ -21,6 +21,13 @@
  *   applyRemoteReaction. Nothing is written before every check of the envelope passed.
  * @structure relayRequestRefusal() · receiveRelayed() · RelayedFrom
  * @version-history
+ *   2026-12-23 — A step of work passes from a node whose direct link is in its grace, as it does over the
+ *     link itself (peer-gate.ts WORK_STEP_PEERS; security review portion 46).
+ *   2026-12-23 — A relayed read receipt runs the check a direct one does (message/read-receipt-in.ts): it
+ *     counts from the node the message went to (security review portion 48).
+ *   2026-12-23 — A sender with no direct link is held to the key this node knows it by (node-keys.ts);
+ *     the check against a direct link moved to peer-gate.ts directLinkRefusal; from what a hub kept only
+ *     the kinds it keeps are run (security review portion 47).
  *   2026-12-22 — A read receipt's live event names the sender's mailbox (services/message/mailbox-change.ts).
  *   2026-12-16 — receiveRelayed opens an envelope the hub kept at the time the hub took it (opts.heldAt, federation phase B.4).
  *   v1.3.0 — 2026-12-15 — An envelope of type `work` runs the step of work between two servers it carries
@@ -35,13 +42,16 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
 import { checkNodeRequest } from '../../signed-node-request.js';
-import { emitMailboxChange } from '../../message/mailbox-change.js';
 import { receiveFederatedMessage, type FederatedWireMessage } from '../../message/federated-intake.js';
 import { inboundMessageTooLarge, takeInboundMessage } from '../../message/inbound-limits.js';
 import { applyRemoteReaction } from '../../message/reactions.js';
+import { applyRemoteReadReceipt } from '../../message/read-receipt-in.js';
 import { getMembership, type Membership } from './store.js';
-import { gatePeer } from '../peer-gate.js';
+import { directLinkRefusal, WORK_STEP_PEERS } from '../peer-gate.js';
+import type { MembershipCredential } from './documents.js';
+import { checkNodeKey, claimOf } from './node-keys.js';
 import { openEnvelope, relayFlagOf } from './relay-envelope.js';
+import { isKeptKind } from './relay-hold.js';
 import { receiveWorkStep } from '../work/receive.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -90,21 +100,27 @@ export async function receiveRelayed(
 ): Promise<{ status: number; body: unknown }> {
   const { config, storage, peers } = deps;
   const answer = (r: Refusal) => ({ status: r.status, body: error(config.nodeId, r.code, r.message) });
-  const opened = await openEnvelope({ storage, nodeId: config.nodeId, config, ...(opts.heldAt !== undefined ? { now: opts.heldAt } : {}) }, envelope);
+  // The time the hub names opens an envelope up to HOLD_DAYS old, so it opens only what a hub keeps: a
+  // step of work has its own outbox (work/outbox.ts) and is refused here before it is opened.
+  if (opts.heldAt !== undefined && !isKeptKind((envelope as { type?: unknown } | null)?.type)) {
+    return answer(refuse(400, 'NOT_A_KEPT_KIND', 'A hub keeps messages, read receipts and reactions for a member. Anything else is run only when it arrives.'));
+  }
+  const directOf = (node: string) => [...peers.values()].find(p => p.nodeId === node);
+  // A node with no direct link is known by the key node-keys.ts keeps for it, so the hub of one network
+  // cannot speak for a member of another.
+  const senderRefusal = async (sender: MembershipCredential, m: Membership): Promise<Refusal | null> => {
+    if (directOf(sender.node_id)) return null;
+    const key = await checkNodeKey({ storage, config, peers }, claimOf(sender, m));
+    return key.ok ? null : key;
+  };
+  const opened = await openEnvelope({ storage, nodeId: config.nodeId, config, senderRefusal, ...(opts.heldAt !== undefined ? { now: opts.heldAt } : {}) }, envelope);
   if (!opened.ok) return answer(opened);
   const from = opened.envelope.from_node;
-  // A node this node also holds a direct link with is held to that link: a link the operator parked,
-  // or one with messaging off, stops its relayed envelopes as it stops its direct ones, and the hub
-  // cannot vouch for it with a key other than the one pinned on the link (change-prover, phase 5.1).
-  const direct = [...peers.values()].find(p => p.nodeId === from);
-  if (direct) {
-    // A work step is held to the link's routed work, everything else to its messages (relayFlagOf).
-    const gate = gatePeer(peers, from, relayFlagOf(opened.envelope.type));
-    if (!gate.ok) return answer(refuse(gate.status, gate.code, gate.message));
-    if (gate.peer.publicKey !== opened.sender.public_key) {
-      return answer(refuse(403, 'KEY_MISMATCH', `${from} signs its direct link with another key than the one its network credential names.`));
-    }
-  }
+  // A node this node also holds a direct link with is held to that link (change-prover, phase 5.1): a
+  // work step to the link's routed work, everything else to its messages (relayFlagOf).
+  const linked = directLinkRefusal(peers, from, opened.sender.public_key, relayFlagOf(opened.envelope.type),
+    opened.envelope.type === 'work' ? WORK_STEP_PEERS : undefined);
+  if (linked) return answer(linked);
   const inside = opened.payload as Record<string, unknown> | null;
   if (!inside || typeof inside !== 'object') return answer(refuse(400, 'VALIDATION_ERROR', 'The envelope\'s inside is an object.'));
 
@@ -129,9 +145,7 @@ export async function receiveRelayed(
   }
   if (opened.envelope.type === 'receipt') {
     if (typeof inside.message_id !== 'string' || inside.kind !== 'read') return answer(refuse(400, 'VALIDATION_ERROR', 'A relayed receipt is { message_id, kind: "read", read_at }.'));
-    const sent = await storage.setMessageReadReceipt(inside.message_id, typeof inside.read_at === 'string' ? inside.read_at : new Date().toISOString());
-    // The event names the sender's mailbox; a receipt for no message here emits nothing.
-    if (sent) emitMailboxChange([sent.ownerGhii]);
+    await applyRemoteReadReceipt(storage, from, inside.message_id, inside.read_at);
     return { status: 200, body: success(config.nodeId, { ok: true }) };
   }
   const out = await applyRemoteReaction({ config, storage, peers }, from, inside as Parameters<typeof applyRemoteReaction>[2]);

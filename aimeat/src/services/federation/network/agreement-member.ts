@@ -28,6 +28,8 @@
  *   const checked = await crossConnectRefusal(deps, req.headers, req.body);   // the 'network-connect' credential
  *   await connectAcrossAgreement(deps, { network, memberUrl, agreement });
  * @version-history
+ *   2026-12-23 — A connection across an agreement holds the partner's key claim to node-keys.ts;
+ *     usableAgreements moved to agreement-usable.ts (security review portion 47).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.1.0 — 2026-12-15 — partnerCredential is exported for a message across the agreement (relay-envelope.ts,
  *     relay-attachments.ts; federation phase 5.2), unchanged.
@@ -46,7 +48,8 @@ import {
 import { memberDocuments, applyNetworkRelations } from './relations.js';
 import { cappedForMembership } from '../anchor/store.js';
 import { listMemberships, getMembership, recordConnection, restoreConnections, updateMembershipDocuments, type Membership, type MemberConnection } from './store.js';
-import { readAgreement, readAgreementEnd, type AgreementSide, type NetworkAgreement } from './agreement.js';
+import { usableAgreements, type UsableAgreement } from './agreement-usable.js';
+import { claimOf } from './node-keys.js';
 import { dropNetworkParts, isRefusal, linkPeer, membershipOf, refOf, type ConnectingMember, type MemberDeps } from './member.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -55,20 +58,7 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 /** How old the partner's revocations may be before relations across the agreement freeze (W11). */
 export const FREEZE_AFTER_MS = 24 * 60 * 60_000;
 
-export interface UsableAgreement { id: string; document: NetworkAgreement; mine: AgreementSide; theirs: AgreementSide }
-
-/** The agreements of membership `m` that hold now: doubly signed, not ended, inside their term. */
-export async function usableAgreements(m: Membership, now = Date.now()): Promise<UsableAgreement[]> {
-  const out: UsableAgreement[] = [];
-  for (const a of m.agreements ?? []) {
-    const read = await readAgreement(a.signed, { network: m.network, hub: m.hub, hubKey: m.hubPublicKey });
-    if (!read.ok || read.document.id !== a.id) continue;
-    if (a.end && (await readAgreementEnd(a.end, read.document)).ok) continue;
-    if (Date.parse(read.document.valid_until) <= now) continue;
-    out.push({ id: a.id, document: read.document, mine: read.mine, theirs: read.theirs });
-  }
-  return out;
-}
+export { usableAgreements, type UsableAgreement } from './agreement-usable.js';
 
 /** The partner's revocations this member holds for agreement `id`, and whether they are fresh enough. */
 async function partnerRevocations(m: Membership, a: UsableAgreement, now = Date.now()): Promise<{ serials: Set<string>; fresh: boolean }> {
@@ -165,7 +155,7 @@ export async function connectAcrossAgreement(
   const relation = await cappedForMembership(deps.storage, deps.config, m0, relationBetween(docs.rules, m0.role, theirs.mapped), a.id);
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `This network's rules do not connect the role ${theirs.mapped} to ${m0.role}.`);
   const prior = m0.connections?.find(x => x.nodeId === c.node_id);
-  const linked = await linkPeer(deps, { nodeId: c.node_id, url, publicKey: c.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m0), role: theirs.mapped, agreement: a.id });
+  const linked = await linkPeer(deps, { nodeId: c.node_id, url, publicKey: c.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m0), role: theirs.mapped, agreement: a.id, claim: claimOf(c, m0) });
   if (!linked.ok) return linked;
   await recordConnection(deps.storage, refOf(m0), {
     nodeId: c.node_id, nodeUrl: url, role: theirs.mapped, partnerRole: c.role, agreement: a.id, serial: c.serial, expiresAt: c.expires_at,

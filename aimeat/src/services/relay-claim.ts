@@ -21,6 +21,8 @@
  *     caller  — the principal the relay is acting for, so the receiver can attribute the traffic
  *     iat/exp — a short life, because a long-lived proof is a bearer token with extra steps
  *     jti     — single-use, spent through services/assertion-spend.ts
+ *     body_sha256, hops — the body and the hop count, so neither is changed on the way (2026-12-23;
+ *               a claim without them comes from an older version and is taken as before)
  *   That is the same shape the foreign A2A assertion uses, deliberately: one shape to learn, and the
  *   spend namespace is shared so a claim cannot be spent once at each door.
  *
@@ -43,11 +45,13 @@
  *   const headers = await buildRelayClaim(storage, config, { audience, method, path, caller });
  *   const check = await verifyRelayClaim({ storage, config, peers }, req.headers, req.method, req.originalUrl);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The claim covers the body and the hop count, and the peer's post-quantum signature is asked
+ *     before the claim is spent (security review portion 46, F-374d6dbdd9, F-490f491028).
  *   v1.1.0 — 2026-09-24 — The claim is spent by its identity (relay, aud, jti) instead of the
  *     header's spelling, so a re-spelled copy is refused as spent (audit A4-3).
  *   v1.0.0 — 2026-09-03 — Initial (wish-vastaanottaja-voi-kieltaytya-relaysta).
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from './federation.js';
@@ -93,6 +97,24 @@ export interface RelayClaim {
   iat: number;
   exp: number;
   jti: string;
+  /**
+   * SHA-256 of the exact body bytes, lowercase hex, or null when the request carries no body. Absent in
+   * a claim from a version before 2026-12-23, whose body then stays outside the claim. The sender cannot
+   * be made to look older: the claim is signed, so a field it wrote cannot be taken out.
+   */
+  body_sha256?: string | null;
+  /** The X-Relay-Hops value sent with the request: how many more nodes may carry it. Absent as above. */
+  hops?: number;
+}
+
+/** What the receiving node saw beside the claim's own headers, for the parts a newer claim covers. */
+export interface RelayedRequest {
+  /** The body bytes as they arrived; undefined when there was no body or it was not kept (server.ts keeps the bytes of a request that carries a claim). */
+  rawBody?: Buffer;
+  /** The body is still an unread stream, so the claim's digest is not compared. */
+  bodyUnread?: boolean;
+  /** Asked after the claim is known to be the peer's and before it is spent; a refusal stops here. */
+  peerRefusal?: (peer: PeerInfo) => Promise<{ code: string; message: string } | null>;
 }
 
 export type RelayVerifyResult =
@@ -113,7 +135,13 @@ function refuse(status: number, code: string, message: string): RelayVerifyResul
 export async function buildRelayClaim(
   storage: Storage,
   config: AimeatConfig,
-  input: { audience: string; method: string; path: string; caller?: string },
+  input: {
+    audience: string; method: string; path: string; caller?: string;
+    /** The exact body text that is sent, null when none is. Left out, the claim does not say. */
+    body?: string | null;
+    /** The X-Relay-Hops value that is sent. */
+    hops?: number;
+  },
 ): Promise<Record<string, string> | null> {
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey?.privateKey) return null;
@@ -128,6 +156,8 @@ export async function buildRelayClaim(
     iat,
     exp: iat + MAX_CLAIM_LIFETIME_SECONDS,
     jti: randomUUID(),
+    ...(input.body !== undefined ? { body_sha256: input.body === null ? null : sha256Hex(Buffer.from(input.body, 'utf8')) } : {}),
+    ...(input.hops !== undefined ? { hops: input.hops } : {}),
   };
   // The bytes that travel ARE the bytes that are signed. Nothing downstream re-serialises this.
   const json = JSON.stringify(claim);
@@ -136,6 +166,23 @@ export async function buildRelayClaim(
     [RELAY_HEADERS.claim]: encoded,
     [RELAY_HEADERS.signature]: await sign(nodeKey.privateKey, json),
   };
+}
+
+const sha256Hex = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+
+/** Why the request's body or hop count is not what the claim signed, or null. */
+function partsRefusal(claim: RelayClaim, headers: Record<string, string | string[] | undefined>, { rawBody, bodyUnread }: RelayedRequest): string | null {
+  if (claim.hops !== undefined && one(headers['x-relay-hops']) !== String(claim.hops)) {
+    return `That relay claim allows ${claim.hops} more relays, and X-Relay-Hops says ${one(headers['x-relay-hops']) ?? 'nothing'}.`;
+  }
+  if (claim.body_sha256 === undefined || bodyUnread) return null;
+  // Whether a body came is read from its framing headers, so one whose bytes were not kept is refused
+  // and never compared through its parsed form.
+  const sent = !!rawBody?.length || one(headers['transfer-encoding']) !== undefined || Number(one(headers['content-length']) ?? 0) > 0;
+  if (claim.body_sha256 === null) return sent ? 'That relay claim says the request has no body, and this one has one.' : null;
+  if (rawBody && sha256Hex(rawBody) === claim.body_sha256) return null;
+  if (!rawBody && !sent && claim.body_sha256 === sha256Hex(Buffer.alloc(0))) return null;
+  return 'That relay claim covers another body than the one this request carries.';
 }
 
 /** One header value, whichever way the framework handed it over. */
@@ -164,9 +211,10 @@ export function claimsToBeRelayed(headers: Record<string, string | string[] | un
  *   4. it matches the request it arrived on
  *   5. it is inside its window
  *   6. the signature verifies against the key this node has pinned for that peer
- *   7. only then is it spent, which is the step that makes it worth one call
+ *   7. the peer's own further check passes (its ML-DSA-65 signature, once its key is pinned)
+ *   8. only then is it spent, which is the step that makes it worth one call
  *
- * Every refusal is 403 and every code starts `RELAY_`. Not 401: a 401 invites the caller to retry
+ * Every refusal is 403 and every code starts `RELAY_`, the post-quantum ones apart (`PQ_`, `REPLAYED`). Not 401: a 401 invites the caller to retry
  * with credentials, and no credential of the ORIGINAL caller's fixes any of these. What is wrong is
  * the relationship between two nodes, and the message says so in those words — otherwise the
  * failure surfaces to a person as their own permissions problem and they go looking in the wrong
@@ -177,6 +225,7 @@ export async function verifyRelayClaim(
   headers: Record<string, string | string[] | undefined>,
   method: string,
   path: string,
+  request: RelayedRequest = {},
 ): Promise<RelayVerifyResult> {
   const encoded = one(headers[RELAY_HEADERS.claim]);
   const signature = one(headers[RELAY_HEADERS.signature]);
@@ -228,6 +277,8 @@ export async function verifyRelayClaim(
     return refuse(403, 'RELAY_CLAIM_MISMATCH',
       `That relay claim covers ${claim.method} ${claim.path}, and this request is ${method.toUpperCase()} ${path}. Sign the request you are actually sending.`);
   }
+  const parts = partsRefusal(claim, headers, request);
+  if (parts) return refuse(403, 'RELAY_CLAIM_MISMATCH', parts);
 
   // 5. Inside its window.
   const now = Math.floor(Date.now() / 1000);
@@ -251,7 +302,11 @@ export async function verifyRelayClaim(
       `That relay claim is not signed by the key this node has on file for ${claim.relay}.`);
   }
 
-  // 7. Spent, and spent BEFORE the request is let through, so a failure downstream burns the claim
+  // 7. The peer's post-quantum signature, asked before the claim is spent. 403 like every refusal here.
+  const pq = await request.peerRefusal?.(peer);
+  if (pq) return refuse(403, pq.code, pq.message);
+
+  // 8. Spent, and spent BEFORE the request is let through, so a failure downstream burns the claim
   //    rather than handing a replayable one back. The refusal says SPENT rather than invalid,
   //    because those are different problems for whoever has to fix them: an invalid claim means the
   //    signing is wrong, a spent one means the same claim went out twice.

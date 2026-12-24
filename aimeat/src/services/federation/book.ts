@@ -41,18 +41,25 @@
  *     auto-accepts a new contact only for a sender the peer names as its operator (E2E audit M181).
  *   v1.2.1 — 2026-11-16 — pullBook trims the source URL's trailing slashes with stripTrailingSlashes,
  *     a linear loop, in place of /\/+$/, which CodeQL reads as polynomial on a remote-supplied URL.
+ *   v1.3.0 — 2026-12-23 — A card is read into its known shape where it arrives (book-card.ts); a book is
+ *     taken only from a peer whose link stands, its version counts within one issuer, and a version that
+ *     jumps too far is refused and told to the operator (primary-doc.ts); a book with no change gets a new
+ *     version once a day, not every round (security review portion 46: F-319b599352, F-5e601c1af5, F-1b589842f7).
+ *   v1.3.1 — 2026-12-23 — The card names active operator accounts only (services/operators.ts).
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { buildNodeDescriptor } from '../../utils/node-descriptor.js';
-import { isOperatorAccount } from '../../utils/operator-account.js';
+import { activeOperators } from '../operators.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
 import { validateOutboundUrl, safeFetch, stripTrailingSlashes } from '../../utils/url-validator.js';
 import { readJson, ResponseTooLargeError } from '../../utils/read-capped.js';
 import { sign, verify } from '../../auth/keypair.js';
-import { peerKeyCache } from './helpers.js';
+import { reportPeerIncident } from '../peer/incidents.js';
+import { cleanNodes, parseNodeCard, type NodeCard, type NodeCardOperator, type NodeCardResources } from './book-card.js';
+import { nextVersion, primaryIssuer, saneFirstVersion, versionGate, type DocHead } from './primary-doc.js';
 import { logger } from '../../utils/logger.js';
 import { canonicalJson } from '../../utils/memory-content.js';
 
@@ -68,22 +75,7 @@ export const FEDERATION_BOOK_KEY = 'federation-book.active';
 export const NODE_CARD_MAX_BYTES = 256 * 1024;
 export const BOOK_MAX_BYTES = 4 * 1024 * 1024;
 
-export interface NodeCardOperator { ghii: string; display_name: string; avatar: string | null }
-export interface NodeCardResources { actions: number; agents: number; boards: number; csms: number; highlights: string[] }
-
-export interface NodeCard {
-  node_id: string;
-  url: string;
-  listed: boolean;
-  software_version?: string;
-  node_type?: string;
-  capabilities?: string[];
-  settings?: Record<string, unknown>;
-  operators?: NodeCardOperator[];
-  resources?: NodeCardResources;
-  node_card_hash?: string;
-  computed_at?: string;
-}
+export type { NodeCard, NodeCardOperator, NodeCardResources } from './book-card.js';
 
 export interface FederationBook {
   book_version: number;
@@ -143,8 +135,7 @@ export async function buildNodeCard(config: AimeatConfig, storage: Storage): Pro
 
   const operators: NodeCardOperator[] = [];
   try {
-    for (const o of await storage.listOwners()) {
-      if (o.name === 'anonymous' || !isOperatorAccount(o)) continue;
+    for (const o of activeOperators(await storage.listOwners())) {
       const ghii = await storage.getGHIIByOwner(o.name).catch(err => { logger.warn('buildNodeCard: continuing after a suppressed failure', { error: String(err) }); return null; });
       operators.push({
         ghii: ghii?.ghii ?? `${o.name}@${config.nodeId}`,
@@ -204,10 +195,10 @@ export async function readPeerOperators(
       await resp.body?.cancel().catch(err => logger.warn('readPeerOperators: releasing the body failed', { error: String(err) }));
       return { ok: false, detail: `HTTP ${resp.status}` };
     }
-    const card = (await readJson(resp, NODE_CARD_MAX_BYTES) as { data?: NodeCard })?.data;
-    if (!card || card.node_id !== peer.nodeId) return { ok: false, detail: 'The card names another node.' };
-    if (!card.listed || !Array.isArray(card.operators)) return { ok: false, detail: 'The card lists no operators.' };
-    return { ok: true, operators: card.operators.map(o => o?.ghii).filter((g): g is string => typeof g === 'string' && !!g) };
+    const card = parseNodeCard((await readJson(resp, NODE_CARD_MAX_BYTES) as { data?: unknown })?.data, peer.nodeId, base);
+    if (!card) return { ok: false, detail: 'The card names another node.' };
+    if (!card.listed || !card.operators) return { ok: false, detail: 'The card lists no operators.' };
+    return { ok: true, operators: card.operators.map(o => o.ghii) };
   } catch (err) {
     return { ok: false, detail: String(err).slice(0, 200) };
   }
@@ -241,6 +232,12 @@ export async function storeActiveBook(storage: Storage, book: FederationBook): P
   });
 }
 
+/** An unchanged book is issued again after this time, so its date says it was looked at. */
+const REISSUE_MS = 86_400_000;
+
+/** What the cards say, without the moment each was made, in an order storage does not change. */
+const contentOf = (nodes: NodeCard[]): string => canonicalJson(nodes.map(({ computed_at: _at, ...n }) => n));
+
 /**
  * PRIMARY: assemble the book from active federation peers' node-cards + this node's own card,
  * sign it, and store it. Bumps book_version only when the node set actually changed (so leaves
@@ -269,14 +266,18 @@ export async function assembleBook(config: AimeatConfig, storage: Storage, peers
         }
         throw err;
       }
-      const card = body?.data;
+      const raw = body?.data;
+      if (!raw) continue;
       // The card must be the peer's own: an address that came to serve another node (one rebuilt
       // under a new id) would otherwise put a node this one never linked to into the signed book.
-      if (card && card.node_id !== peer.nodeId) {
-        logger.warn('assembleBook: skip a node card that names another node than the peer', { peer: peer.nodeId, card: String(card.node_id) });
+      // Its fields are read into their known shape before this node signs them (book-card.ts).
+      const card = parseNodeCard(raw, peer.nodeId, peer.url);
+      if (!card) {
+        logger.warn('assembleBook: skip a node card that names another node than the peer', { peer: peer.nodeId, card: String(raw.node_id).slice(0, 200) });
         continue;
       }
-      if (card && card.listed) {
+      if (card !== raw) logger.warn('assembleBook: a node card had fields of a wrong shape or size; they are left out', { peer: peer.nodeId });
+      if (card.listed) {
         nodes.push(card);
         const p = peers.get(peer.nodeId);
         if (p && card.node_card_hash) p.nodeCardHash = card.node_card_hash;
@@ -286,16 +287,20 @@ export async function assembleBook(config: AimeatConfig, storage: Storage, peers
 
   nodes.sort((a, b) => a.node_id.localeCompare(b.node_id));
   const current = await getActiveBook(storage);
-  const contentChanged = !current || JSON.stringify(current.nodes) !== JSON.stringify(nodes);
-  if (!contentChanged) return current!;
+  const nodeKey = await storage.getNodeKey();
+  // This node's own book with the same cards stays as it is. A card's computed_at moves at every read,
+  // and a PostgreSQL jsonb column gives the keys back in its own order, so both are left out of the
+  // comparison: with them every round made a new version with nothing changed in it. Once a day it is
+  // issued again as it is, because a node that mirrors it calls a book a week old out of date.
+  if (current && current.issued_by === config.nodeId && (current.signature || !nodeKey)
+    && Date.now() - Date.parse(current.issued_at) < REISSUE_MS && contentOf(current.nodes) === contentOf(nodes)) return current;
 
   const book: FederationBook = {
-    book_version: (current?.book_version ?? 0) + 1,
+    book_version: nextVersion(current?.book_version, saneFirstVersion),
     issued_by: config.nodeId,
     issued_at: new Date().toISOString(),
     nodes,
   };
-  const nodeKey = await storage.getNodeKey();
   if (nodeKey) book.signature = await sign(nodeKey.privateKey, bookSignString(book));
   await storeActiveBook(storage, book);
   logger.info('Federation directory assembled', { nodes: nodes.length, version: book.book_version });
@@ -314,11 +319,14 @@ export interface BookPullResult {
 }
 
 /**
- * LEAF: fetch the book from a source (genesis), verify its signature against the issuing peer's
- * known key (peer record or key cache), version-gate, and store. Shared by the operator pull
- * endpoint and the leaf auto-sync timer.
+ * LEAF: fetch the book from a source (genesis), verify its signature against the key of the peer that
+ * issued it, version-gate (primary-doc.ts), and store. Shared by the operator pull endpoint and the
+ * leaf auto-sync timer. `replace` is the operator's own word to take the book whatever its version;
+ * the timer never gives it, and a version it refuses becomes one entry on the Security page.
  */
-export async function pullBook(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>, sourceUrl?: string): Promise<BookPullResult> {
+export async function pullBook(
+  config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>, sourceUrl?: string, opts: { replace?: boolean } = {},
+): Promise<BookPullResult> {
   const source = sourceUrl || config.genesisUrl;
   if (!source) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No genesis/source URL configured' };
   const urlCheck = await validateOutboundUrl(source);
@@ -337,16 +345,31 @@ export async function pullBook(config: AimeatConfig, storage: Storage, peers: Ma
     return { ok: false, status: 502, code: 'FETCH_FAILED', message: e instanceof Error ? e.message : 'fetch failed' };
   }
 
-  const issuer = peers.get(book.issued_by) ?? [...peers.values()].find(p => p.nodeId === book.issued_by);
-  const issuerKey = issuer?.publicKey || peerKeyCache.get(book.issued_by)?.publicKey;
-  if (!issuerKey) return { ok: false, status: 403, code: 'UNKNOWN_ISSUER', message: `Book issuer ${book.issued_by} is not a known peer` };
-  const sigOk = await verifyBookSignature(issuerKey, book);
+  const issuer = primaryIssuer(config, peers, book.issued_by, source);
+  if (!issuer.ok) return issuer;
+  const sigOk = await verifyBookSignature(issuer.peer.publicKey, book);
   if (!sigOk) return { ok: false, status: 401, code: 'INVALID_SIGNATURE', message: 'Book signature verification failed' };
 
   const current = await getActiveBook(storage);
-  if (current && book.book_version <= current.book_version) {
-    return { ok: true, status: 200, applied: false, reason: 'not_newer', book_version: current.book_version };
+  const head = (b: FederationBook): DocHead => ({ issued_by: b.issued_by, issued_at: b.issued_at, version: b.book_version });
+  // A held book whose version no honest count reaches was a jump taken before jumps were refused: it holds nothing back.
+  const held = current && saneFirstVersion(current.book_version) ? head(current) : null;
+  let gate = versionGate(held, head(book), opts);
+  if (gate === 'take' && !opts.replace && !saneFirstVersion(book.book_version)) gate = 'jump';
+  if (gate === 'not_newer') return { ok: true, status: 200, applied: false, reason: 'not_newer', book_version: current!.book_version };
+  if (gate !== 'take') {
+    const versions = `Its version is ${String(book.book_version).slice(0, 30)}, and this node holds ${current ? `version ${current.book_version} from ${current.issued_by}` : 'none'}.`;
+    await reportPeerIncident(storage, config.nodeId, {
+      kind: 'version-jump', nodeId: issuer.peer.nodeId, presented: { key: `book:${issuer.peer.publicKey}` }, other: {}, via: 'node book', actor: issuer.peer.nodeId,
+      note: `${versions} A version that far ahead would keep every later book out. If its operator says the version is right, `
+        + 'take it with POST /v1/federation/book/pull { "replace": true }.',
+    });
+    return { ok: false, status: 409, code: 'VERSION_JUMP', message: `The book was not taken. ${versions} Pull it with "replace": true if that version is right.` };
   }
-  await storeActiveBook(storage, book);
-  return { ok: true, status: 200, applied: true, book_version: book.book_version, nodes: book.nodes.length };
+  // Every entry in its known shape before it is stored and shown. The signature is over the book as it was
+  // sent, so it goes when an entry had to be repaired (only a primary with an older version sends one).
+  const nodes = cleanNodes(book.nodes);
+  const stored = nodes === book.nodes ? book : { ...book, nodes, signature: undefined };
+  await storeActiveBook(storage, stored);
+  return { ok: true, status: 200, applied: true, book_version: book.book_version, nodes: nodes.length };
 }

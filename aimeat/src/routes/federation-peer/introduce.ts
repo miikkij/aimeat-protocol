@@ -5,6 +5,22 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A network code the operator allowed for a held id makes that server a member when it shows the
+ *     code again, a private peer that is leaving is not named to a stranger with a code, and a member the
+ *     network withdrew may come back under a new id (security review portion 47).
+ *   2026-12-23 — The body of an introduction is checked field by field first (services/peer/introduction.ts).
+ *     An open join and an open role let in at most federation.introductions_per_hour new nodes per address
+ *     and OPEN_JOINS_PER_DAY a day, bring no server back that the operator removed, and leave the tier and
+ *     the permissions of a peer that was only down as the operator set them. A stranger who names a private
+ *     peer is answered as for an unknown node, a packages-only peer excepted, and the operator hears of
+ *     both (security review portion 47).
+ *   2026-12-23 — A peer the operator stopped is not let in again by an open join or an open network role;
+ *     an invite or an approval brings it back (security review portion 46, F-e5a98c4c2a).
+ *   2026-12-23 — An open join, or a code that names no node, does not take the id of a member of another
+ *     network this node is in or runs under another key, and an introduction does not replace a link the
+ *     operator changed while it was checked (network/node-keys.ts; security review portion 47).
+ *   2026-12-23 — A server its network withdrew "only with a new code" is told so before a code is spent
+ *     (network/admission.ts newCodeRefusal; security review portion 47).
  *   2026-12-16 — open_network: a node joins a network's open role with no code (federation phase C.4).
  *   2026-12-16 — A node the network withdrew, whose link here is parked under the same key, comes back with a new code of a network this node runs (federation phase C.1).
  *   2026-12-15 — GET /v1/federation/peer/request/:id/status asks requireOperator, as the POST that makes
@@ -66,7 +82,7 @@
  *   v1.0.0 — 2026-07-13 — Extracted from federation-peer.ts (max-file-lines)
  */
 
-import type { Router } from 'express';
+import type { Request, Response, Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -74,7 +90,7 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { executeHooks } from '../../services/hooks.js';
 import { PeeringRequestSchema, validateBody } from '../../models/schemas.js';
-import type { PeerInfo } from '../../services/federation.js';
+import { OPERATOR_PARKED, type PeerInfo } from '../../services/federation.js';
 import { verify, ed25519PublicKeyProblem } from '../../auth/keypair.js';
 import {
     signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin, signedGetRefusal, SERVICE_SUMMARY_PURPOSE,
@@ -83,19 +99,24 @@ import { validateOutboundUrl, safeFetch } from '../../utils/url-validator.js';
 import { emitChange } from '../../services/event-bus.js';
 import { performKeyExchange } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
-import { deriveTierFlags, type PeerTier } from '../../services/federation/tiers.js';
+import { coerceTier, deriveTierFlags, staysPrivate, tierRank, type PeerTier } from '../../services/federation/tiers.js';
 import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
-import { admitToNetwork, mayRejoinNetwork, openJoinInvite } from '../../services/federation/network/admission.js';
-import { applyNetworkRelations } from '../../services/federation/network/relations.js';
+import { admitToNetwork, mayRejoinNetwork, newCodeRefusal, openJoinInvite, OPEN_JOINS_PER_DAY } from '../../services/federation/network/admission.js';
+import { applyNetworkRelations, networkMadeRow, plainVisitor, recordApplied, setByOperator, VISITOR } from '../../services/federation/network/relations.js';
 import { appliedOf } from '../../services/federation/network/links.js';
 import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
-import { getHubNetwork } from '../../services/federation/network/store.js';
+import { getHubNetwork, revokeMember } from '../../services/federation/network/store.js';
+import { newcomerKeyRefusal } from '../../services/federation/network/node-keys.js';
 import { getActivePolicy, evaluateAutoAdmit } from '../../services/network-policy.js';
 import { logger } from '../../utils/logger.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
+import { boundedNote, countOpenJoin, introductionProblem, introductionWindow } from '../../services/peer/introduction.js';
+import { removedByOperator } from '../../services/peer/origin.js';
+import { LIVENESS_RECOVERABLE, replaceStoredPeer } from '../../services/peer/registry.js';
 import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
 import { askPeerReplacement } from '../../services/peer/replace-ask.js';
+import { packagesOnly } from '../../services/packages/peer/package-peer-limits.js';
 import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peering-request-expiry.js';
 import { unsignedServiceSummaryAccepted, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../../config/federation.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
@@ -104,44 +125,18 @@ import type { PqSignedRequest } from '../../auth/pq-request.js';
 /** Peers whose unsigned service summary request was answered since this process started, logged once each. */
 const unsignedSummaryPeersLogged = new Set<string>();
 
-/** The longest introduction note stored, the bound the outbound peering request has (PeeringRequestSchema). */
-const INTRODUCTION_NOTE_MAX = 10_000;
-/** The window the per-address bound on introductions counts in. */
-const INTRODUCTION_WINDOW_MS = 3_600_000;
-/** Addresses remembered at once by that bound; the oldest goes first past it. */
-const INTRODUCTION_ADDRESSES_MAX = 10_000;
-
-/** An introduction's note as stored: a string is cut to the bound, anything else is kept as it was. */
-function boundedNote(message: unknown): string {
-    if (typeof message === 'string') return message.slice(0, INTRODUCTION_NOTE_MAX);
-    return (message ?? '') as string;
-}
-
 export function registerIntroduceRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
-    // Per node: when each address left a pending peering request in the last hour.
-    const introductionsByAddress = new Map<string, number[]>();
-
-    /**
-     * Seconds until `address` may leave another pending request, or null when it may now (and the
-     * request is counted). `limit` 0 is no limit (secaudit2026oct26, unbounded pending peering requests).
-     */
-    const introductionWait = (address: string, limit: number): number | null => {
-        if (!limit || limit <= 0) return null;
-        const now = Date.now();
-        const recent = (introductionsByAddress.get(address) ?? []).filter(t => t > now - INTRODUCTION_WINDOW_MS);
-        if (recent.length >= limit) {
-            introductionsByAddress.set(address, recent);
-            return Math.max(1, Math.ceil((recent[0] + INTRODUCTION_WINDOW_MS - now) / 1000));
-        }
-        recent.push(now);
-        introductionsByAddress.delete(address);
-        introductionsByAddress.set(address, recent);
-        while (introductionsByAddress.size > INTRODUCTION_ADDRESSES_MAX) {
-            const oldest = introductionsByAddress.keys().next().value;
-            if (oldest === undefined) break;
-            introductionsByAddress.delete(oldest);
-        }
-        return null;
+    // Per node: the introductions one address may leave in an hour (services/peer/introduction.ts).
+    const introductionWait = introductionWindow();
+    /** Answers 429 when this address has left as many as the setting allows, and says whether it did. */
+    const tooMany = (req: Request, res: Response): boolean => {
+        const wait = introductionWait(req.ip ?? '', config.federationIntroductionsPerHour);
+        if (wait === null) return false;
+        res.setHeader('Retry-After', String(wait));
+        res.status(429).json(error(config.nodeId, 'TOO_MANY_INTRODUCTIONS',
+            `This address has left as many peering requests this hour as this node takes. Try again in ${wait} seconds; the requests already sent wait for the operator.`,
+            429, { retry_after_seconds: wait }));
+        return true;
     };
 
     // GET /v1/federation/directory — public peer directory (Tier 0)
@@ -265,8 +260,6 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
     // SECURITY: Requires cryptographic signature + operator approval (never auto-approve)
     router.post('/v1/federation/peer/introduce', async (req, res) => {
         const { node_id, node_url, public_key, role, message, signature, timestamp, invite_token, open_network } = req.body ?? {};
-        // No code, a network this node runs whose rules have an open role (federation phase C.4).
-        const opensNetwork = !invite_token && typeof open_network === 'string' && open_network.length >= 2 && open_network.length <= 48 ? open_network : null;
 
         if (!node_id || !node_url || !public_key || !role) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'node_id, node_url, public_key, and role are required'));
@@ -277,6 +270,10 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'role must be "contributor" or "operator"'));
             return;
         }
+
+        // The kind and the length of every field, before any of them is read further, used or stored.
+        const problem = introductionProblem(req.body);
+        if (problem) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', problem)); return; }
 
         // The signature below is checked against the key this body brings, so the key is checked
         // first: a small-order key verifies a forged signature and audience proof over any text, and
@@ -347,9 +344,33 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         // (invariant 14): a rejected re-introduction must not destroy the existing link (audit
         // AI-triage 2026-08-23).
         const existingPeer = peers.get(node_id);
+        // Read now: the node's own heartbeat may mark the row active while the introduction is checked.
+        const wasDown = existingPeer?.status === 'offline';
+        // The checks below wait on DNS, extension hooks and other hubs, and the operator may make, park or
+        // remove a link to this node meanwhile. That link is theirs: an admission is refused, never
+        // written over it. Asked before an invite is used and again right before the row is written. The
+        // heartbeat marking a link up or down meanwhile is no such change.
+        const linkNow = () => { const p = peers.get(node_id); return p ? `${LIVENESS_RECOVERABLE.has(p.status) ? 'held' : p.status} ${p.publicKey ?? ''}` : ''; };
+        const linkThen = linkNow();
+        // The stored row too: another process of this node may have written one since this one read its list.
+        // A row that is gone from storage is found by the write below, which patches only a row that is there.
+        const rowMoved = async (): Promise<boolean> => {
+            const row = await storage.getFederationPeer(node_id);
+            return !!row && (row.publicKey ?? '') !== (existingPeer?.publicKey ?? '');
+        };
+        const refuseMoved = () => {
+            res.status(409).json(error(config.nodeId, 'CONFLICT', `The link to "${node_id}" changed on this node while the introduction was checked, so the introduction did not replace it. Try again.`));
+        };
         // The caller holds `public_key` (it signed with it). An existing peer under another key is a
         // node id this node holds for someone else, and its operator hears of it (peer-incidents.ts).
         const heldUnderAnotherKey = !!existingPeer && !!existingPeer.publicKey && existingPeer.publicKey !== public_key;
+        // A private peer is left out of the public directory, so a stranger who names its id is answered as
+        // for an id this node does not hold: the introduction waits for the operator, who sees both keys.
+        // A packages-only peer is the exception: its id was registered for it by a package grant or sale, and
+        // a newcomer that is the real holder of the id needs to hear that the id is held here.
+        const hidden = !!existingPeer && existingPeer.peerMode === 'private' && existingPeer.publicKey !== public_key && !packagesOnly(existingPeer);
+        // No code, a network this node runs whose rules have an open role (federation phase C.4).
+        const opensNetwork = !hidden && !invite_token && typeof open_network === 'string' && open_network.length >= 2 && open_network.length <= 48 ? open_network : null;
         const reportHeld = (via: string) => {
             if (!heldUnderAnotherKey) return;
             void reportPeerIncident(storage, config.nodeId, {
@@ -363,11 +384,21 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         // operator parked by hand while a live member, and an active link, still refuse.
         const rejoinCode = existingPeer && existingPeer.status === 'suspended' && existingPeer.publicKey === public_key && !opensNetwork
             ? await peekInviteNetwork(storage, invite_token) : null;
+        // A server the network's operator withdrew "only with a new code" hears that, before its code is
+        // spent and before the open joins of the day are counted (network/admission.ts newCodeRefusal).
+        const asksNetwork = opensNetwork ? { network: opensNetwork, open: true } : await peekInviteNetwork(storage, invite_token);
+        const barred = asksNetwork ? await newCodeRefusal(storage, asksNetwork.network, { nodeId: node_id, publicKey: public_key }, asksNetwork) : null;
+        if (barred) { res.status(barred.status).json(error(config.nodeId, barred.code, barred.message)); return; }
         const rejoinsNetwork = !!existingPeer && existingPeer.status === 'suspended' && existingPeer.publicKey === public_key
             && (opensNetwork ? await mayRejoinNetwork(storage, node_id, public_key, { network: opensNetwork, open: true })
                 : !!rejoinCode && await mayRejoinNetwork(storage, node_id, public_key, { network: rejoinCode.network, owner: rejoinCode.owner }));
-        if (existingPeer && existingPeer.status !== 'depeering' && existingPeer.status !== 'offline' && !rejoinsNetwork) {
-            reportHeld('introduce');
+        // The operator allowed this key to take the id from the peer held now, with this network code (peer/replace-ask.ts).
+        const operatorAllowed = !!existingPeer && existingPeer.publicKey !== public_key && !!asksNetwork && 'allowedKey' in asksNetwork && asksNetwork.nodeId === node_id
+            && asksNetwork.allowedKey === public_key && asksNetwork.allowedOver === existingPeer.publicKey;
+        const linkStands = !!existingPeer && existingPeer.status !== 'depeering' && existingPeer.status !== 'offline' && !rejoinsNetwork && !operatorAllowed;
+        // The operator hears of it for a private peer too; only the answer to the caller differs.
+        if (linkStands) reportHeld('introduce');
+        if (linkStands && !hidden) {
             res.status(409).json(error(config.nodeId, 'CONFLICT', `Node "${node_id}" is already a peer`));
             return;
         }
@@ -423,26 +454,70 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             res.status(409).json(error(config.nodeId, 'PEER_KEY_MISMATCH', `Node "${node_id}" is a peer of this node under another key. Its operator decides; nothing was admitted.`));
             return;
         }
+        // Nor a peer the operator is removing or has removed: it comes back by the operator's act, a new code
+        // or an approval, never by an open join, an open role or a code a person made for their own node
+        // (Jouni, 2026-12-23; services/peer/origin.ts removedByOperator). The same key under another node id is
+        // the same server: a peer parked or on its way out under that key keeps the new name waiting too, unless
+        // a network withdrew it and it could come back under its own id by this same admission.
+        const comesBackBy = opensNetwork ? { network: opensNetwork, open: true } : networkInvite?.owner ? { network: networkInvite.network, owner: networkInvite.owner } : null;
+        const parkedUnderKey = async (): Promise<boolean> => {
+            for (const p of peers.values()) {
+                if (p.publicKey !== public_key || !OPERATOR_PARKED.has(p.status)) continue;
+                if (p.status !== 'suspended' || !comesBackBy || !await mayRejoinNetwork(storage, p.nodeId, public_key, comesBackBy)) return true;
+            }
+            return false;
+        };
+        const stoppedHere = existingPeer?.status === 'depeering'
+            || (!existingPeer && (!!opensNetwork || !!networkInvite?.owner || config.federationOpenJoin)
+                && (await parkedUnderKey() || await removedByOperator(storage, { nodeId: node_id, publicKey: public_key })));
+        // A private peer on its way out is not named to a stranger: with a valid code the operator is asked.
+        const asksOfHidden = hidden && existingPeer!.status === 'depeering' && !!networkInvite?.owner && !operatorAllowed;
+        if ((opensNetwork || networkInvite?.owner) && stoppedHere && !hidden) {
+            res.status(409).json(error(config.nodeId, 'CONFLICT', `The operator of this node ${existingPeer ? 'stopped' : 'ended'} the peering with "${node_id}". Ask them for a new code.`));
+            return;
+        }
+        // Nor one that takes the id of a member of another network this node is in: its link would be this
+        // node's word on whose id that is (network/node-keys.ts). Asked once, for whichever admission comes.
+        let asked: ReturnType<typeof newcomerKeyRefusal> | null = null;
+        const knownElsewhere = (via: string) => (asked ??= existingPeer
+            ? Promise.resolve(null) : newcomerKeyRefusal({ storage, config, peers }, { node: node_id, key: public_key, via, joins: opensNetwork ?? undefined }));
+        const refuseElsewhere = (r: NonNullable<Awaited<ReturnType<typeof newcomerKeyRefusal>>>) => {
+            res.status(r.status).json(error(config.nodeId, r.code, r.message));
+        };
+        const openRefusal = opensNetwork ? await knownElsewhere('open-network') : null;
+        if (openRefusal) { refuseElsewhere(openRefusal); return; }
+        if (await rowMoved() || linkNow() !== linkThen) { refuseMoved(); return; }
+        if (opensNetwork && !existingPeer && tooMany(req, res)) return;
         const openJoin = opensNetwork ? await openJoinInvite(storage, opensNetwork) : null;
         if (openJoin && !openJoin.ok) { res.status(openJoin.status).json(error(config.nodeId, openJoin.code, openJoin.message)); return; }
         const invited: Awaited<ReturnType<typeof consumeLinkInvite>> = openJoin?.ok
             ? { ok: true, tier: openJoin.tier, invite: { id: `open-${opensNetwork}`, tier: openJoin.tier, createdBy: 'open-join', createdAt: now, expiresAt: now, ...openJoin.invite } }
-            : await consumeLinkInvite(storage, invite_token, node_id, { heldUnderAnotherKey });
+            // A private peer's link that is in use: a valid invite asks the operator, at the invite's own tier.
+            : await consumeLinkInvite(storage, invite_token, node_id, {
+                linkStands: (linkStands && hidden) || asksOfHidden, publicKey: public_key, heldKey: existingPeer?.publicKey,
+                heldUnderAnotherKey: async () => heldUnderAnotherKey || !!await knownElsewhere('invite') || linkNow() !== linkThen,
+            });
+        if (linkNow() !== linkThen) { refuseMoved(); return; }
         // An invite that names no node does not replace a peer held under another key on its own: the
         // replacement waits as a pending request the operators allow with one press, and the invite is
         // used only then (services/peer/replace-ask.ts; secaudit2026oct26). An invite that names this
         // node goes straight through below.
+        // With no peer of that id here, another network named it: there is no link to replace, and the
+        // operator makes a code that names the node when the newcomer is right. The invite stays unused.
+        const inviteRefusal = !invited.ok && invited.reason === 'held' && !heldUnderAnotherKey ? await knownElsewhere('invite') : null;
+        if (inviteRefusal) { refuseElsewhere(inviteRefusal); return; }
         if (!invited.ok && invited.reason === 'held') {
-            const asked = await askPeerReplacement({ storage, config }, {
+            const waiting = await askPeerReplacement({ storage, config }, {
                 inviteKey: invited.key, invite: invited.invite, nodeId: node_id, nodeUrl: node_url,
                 publicKey: public_key, held: existingPeer!, message: boundedNote(message),
             });
             res.status(202).json(success(config.nodeId, {
-                request_id: asked.requestId,
+                request_id: waiting.requestId,
                 status: 'pending',
-                message: `This server holds ${node_id} as a peer under another key. Its operator decides whether this node takes that place; the invite is used only if they allow it.`,
+                message: hidden ? 'Peer introduction received. Awaiting operator approval.'
+                    : `This server holds ${node_id} as a peer under another key. Its operator decides whether this node takes that place; the invite is used only if they allow it.`,
             }, [
-                { description: 'Check introduction status', method: 'GET', url: `/v1/federation/peer/introduce/${asked.requestId}/status` },
+                { description: 'Check introduction status', method: 'GET', url: `/v1/federation/peer/introduce/${waiting.requestId}/status` },
             ]));
             return;
         }
@@ -452,13 +527,35 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         // An open join admits whoever signs. It may not replace a peer that holds this node id under
         // another key, offline or leaving as it may be: that is somebody else's link. An invite is this
         // operator's decision for this node id and may; a pending request leaves the row alone.
-        if (!invited.ok && config.federationOpenJoin && policyAdmit.allowed && heldUnderAnotherKey) {
+        if (!invited.ok && config.federationOpenJoin && policyAdmit.allowed && heldUnderAnotherKey && !hidden) {
             reportHeld('open-join');
             res.status(409).json(error(config.nodeId, 'PEER_KEY_MISMATCH',
                 `Node "${node_id}" is a peer of this node under another key. Its operator decides; nothing was admitted.`));
             return;
         }
-        if (invited.ok || (config.federationOpenJoin && policyAdmit.allowed)) {
+        // A peer the operator stopped or removed is not let in by the open join either: its introduction waits
+        // for the operator as a pending request (security review portion 46, F-e5a98c4c2a; Jouni, 2026-12-23).
+        const opensItself = config.federationOpenJoin && policyAdmit.allowed && !stoppedHere && !hidden;
+        const visitorRefusal = !invited.ok && opensItself ? await knownElsewhere('open-join') : null;
+        if (visitorRefusal) { refuseElsewhere(visitorRefusal); return; }
+        if (invited.ok || opensItself) {
+            // An open join leaves a peer that nobody approved, so new ones are bounded as the requests are:
+            // per address and hour, and per day (services/peer/introduction.ts).
+            if (!invited.ok && !existingPeer) {
+                if (tooMany(req, res)) return;
+                if (!await countOpenJoin(storage)) {
+                    res.status(429).json(error(config.nodeId, 'OPEN_JOIN_LIMIT', `This node took ${OPEN_JOINS_PER_DAY} new nodes by its open join today, the most it takes in a day. Try again tomorrow, or ask its operator for an invite.`));
+                    return;
+                }
+            }
+            // A peer that was only down comes back with its own key: its row keeps the tier and the permissions
+            // the operator set, and only an invite the operator made decides them anew.
+            const keepsRow = (wasDown || existingPeer?.status === 'offline') && existingPeer!.publicKey === public_key
+                && (!invited.ok || !!opensNetwork || !!networkInvite?.owner);
+            const operatorsOwn = keepsRow && invited.ok && await setByOperator(storage, config, existingPeer!);
+            // Asked before the admission makes this node a member. What the networks applied before is on record already.
+            const networkMade = operatorsOwn && await networkMadeRow(storage, config, node_id);
+            if (await rowMoved() || linkNow() !== linkThen) { refuseMoved(); return; }
             // A network code: the role decides the tier and the flags, and the answer carries the
             // membership credential (services/federation/network/admission.ts).
             const admission = invited.ok && invited.invite.network
@@ -468,31 +565,52 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
                 res.status(admission.status).json(error(config.nodeId, admission.code, admission.message));
                 return;
             }
-            const admitTier: PeerTier = admission ? admission.tier : invited.ok ? invited.tier : 'visiting';
+            const admitTier: PeerTier = keepsRow ? coerceTier(existingPeer!.tier) : admission ? admission.tier : invited.ok ? invited.tier : 'visiting';
+            if (linkNow() !== linkThen) {
+                // This admission issued a credential to another key than the one on the link that is there now.
+                const other = peers.get(node_id)?.publicKey;
+                if (admission?.issued && other && other !== public_key) await revokeMember(storage, config, admission.answer.id, node_id, admission.issued);
+                refuseMoved();
+                return;
+            }
+            const back = { url: node_url as string, status: 'active' as const, lastSeen: now };
+            const admittedPeer: PeerInfo = keepsRow ? { ...peers.get(node_id)!, ...back } : {
+                nodeId: node_id,
+                publicKey: public_key,
+                addedAt: now,
+                ...back,
+                ...(admission ? admission.flags : deriveTierFlags(admitTier)),
+                tier: admitTier,
+                ...staysPrivate(existingPeer),
+            };
+            peers.set(node_id, admittedPeer);
             // Past every refusal now: retire the re-introducible (depeering/offline) row so the new
             // admission replaces it cleanly. Deferred to here on purpose (invariant 14), and only on an
             // admission: until 2026-10-01 it ran before the pending branch too, so any caller who signed
             // an introduction with a key of their own deleted a peer that was offline for a moment.
-            if (existingPeer) {
-                peers.delete(node_id);
-                await storage.deleteFederationPeer(node_id);
-            }
-
-            const admittedPeer: PeerInfo = {
-                nodeId: node_id,
-                url: node_url,
-                publicKey: public_key,
-                status: 'active',
-                addedAt: now,
-                lastSeen: now,
-                ...(admission ? admission.flags : deriveTierFlags(admitTier)),
-                tier: admitTier,
-            };
-            peers.set(node_id, admittedPeer);
-            await storage.saveFederationPeer(admittedPeer);
+            if (keepsRow) {
+                if (await storage.saveFederationPeer(admittedPeer, { fields: ['url', 'status', 'lastSeen'], heldKey: public_key, whileStatus: [...LIVENESS_RECOVERABLE] }) === false) {
+                    // Another process removed or parked it meanwhile; that stands, and the list is read again on its event.
+                    peers.set(node_id, existingPeer!);
+                    refuseMoved();
+                    return;
+                }
+            } else if (existingPeer) await replaceStoredPeer(storage, admittedPeer);
+            else await storage.saveFederationPeer(admittedPeer);
             // The row gets what every network that links the two gives it, this admission included
-            // (services/federation/network/relations.ts, finding L4 of federation phase 4).
-            if (admission) await applyNetworkRelations({ storage, peers, config }, node_id, { prior: appliedOf({ tier: admission.tier, flags: admission.flags }) });
+            // (services/federation/network/relations.ts, finding L4 of federation phase 4). A link the
+            // operator made themselves keeps its rights; what the network gives is noted beside it, so a later
+            // change of the rules can only tighten that link (network/links.ts).
+            // A visitor that an open join left as it came gets the relation of a role that gives more.
+            if (admission) {
+                const given = appliedOf({ tier: admission.tier, flags: admission.flags });
+                const untouched = operatorsOwn && plainVisitor(existingPeer!);
+                if (untouched && tierRank(admission.tier) > tierRank('visiting')) {
+                    await recordApplied(storage, node_id, VISITOR);
+                    await applyNetworkRelations({ storage, peers, config }, node_id);
+                } else if (!operatorsOwn) await applyNetworkRelations({ storage, peers, config }, node_id, { prior: given, newRow: !keepsRow });
+                else if (!networkMade) await recordApplied(storage, node_id, untouched ? given : { ...given, own: true });
+            }
             // A new member of a network with an AIMEAT group joins the group now, not at the next round
             // (services/federation/network/distribution.ts). Not awaited: the answer does not wait on it.
             if (admission) void syncAllNetworkGroups({ storage, config, peers });
@@ -520,11 +638,13 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             res.status(200).json(success(config.nodeId, {
                 request_id: id,
                 status: 'active',
-                tier: admitTier,
+                tier: peers.get(node_id)?.tier ?? admitTier,
                 key_exchange: keyExchange.success ? 'completed' : 'failed',
                 ...(admission ? { network: admission.answer } : {}),
                 message: admission
                     ? `Joined the network "${admission.answer.name}" as ${admission.answer.role}. Show the membership credential to another member to connect to it.`
+                    : keepsRow
+                    ? `This server is a peer here already and its link is active again, at the tier it had (${admitTier}).`
                     : admitTier === 'contact'
                     ? 'Linked for messages. Direct messages cross this link and nothing else does: no catalogue, no memory, no routing, and neither node is listed in the public directory of the other.'
                     : 'Joined as a visiting node. Browse the catalogue and request work; ask the operator to promote you to a full member.',
@@ -538,14 +658,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         // An unsigned-in caller stores a row here, so the rows one address leaves are bounded per hour
         // (federation.introductions_per_hour, 0 for no limit), and a repeat from the same node id and
         // key replaces its waiting request instead of adding one (secaudit2026oct26).
-        const wait = introductionWait(req.ip ?? '', config.federationIntroductionsPerHour);
-        if (wait !== null) {
-            res.setHeader('Retry-After', String(wait));
-            res.status(429).json(error(config.nodeId, 'TOO_MANY_INTRODUCTIONS',
-                `This address has left as many peering requests this hour as this node takes. Try again in ${wait} seconds; the requests already sent wait for the operator.`,
-                429, { retry_after_seconds: wait }));
-            return;
-        }
+        if (tooMany(req, res)) return;
+        // The operator hears that the request names an id held under another key; the request shows both keys.
+        reportHeld('introduce');
         // A request nobody answered in federation.peering_request_days expires before a new one is
         // stored, so the table holds only requests still waiting (secaudit2026oct26 round 8c).
         await sweepExpiredPeeringRequests(storage, config);

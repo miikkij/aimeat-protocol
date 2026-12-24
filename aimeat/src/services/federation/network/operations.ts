@@ -9,11 +9,16 @@
  *   status · create · roles (publish the next rules) · invite (one-time code with a role) · revoke ·
  *   join · connect. The hub's revoke also parks the hub's own link to that member, so a withdrawn
  *   member loses the hub at once and the other members at their next sync round.
- * @structure NetworkDeps · networkStatus() · createNetworkOp() · publishRolesOp() · publishRulesOp() · inviteOp() ·
- *   revokeOp() · joinOp() · connectOp() · leaveOp() · syncOp() · distributionOp() · rolesProblem()
+ * @structure NetworkDeps · networkStatus() · createNetworkOp() · publishRolesOp() · previewRulesOp() · publishRulesOp() · inviteOp() ·
+ *   REJOIN_CHOICES · revokeOp() · joinOp() · connectOp() · leaveOp() · syncOp() · distributionOp() · rolesProblem()
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   2026-12-23 — A membership shows documents_refused: the hub's documents this node did not take
+ *     (security review portion 47).
+ *   2026-12-23 — A withdrawal takes `rejoin` (any, or new_code: only a new code lets the server back), and
+ *     previewRulesOp answers what a publish would change, with a digest publishRulesOp takes (security
+ *     review portion 47).
  *   2026-12-16 — rolesProblem checks a role's calls, and the clean roles keep them (federation phase D.2).
  *   2026-12-16 — joinOp joins with a code or, for a network with an open role, with the network's id alone (federation phase C.4).
  *   2026-12-16 — inviteOp takes tags, which the member's credential carries (federation phase C.2).
@@ -56,6 +61,9 @@ import { getSoftwareVersion } from '../../../utils/version.js';
 import { relayCounts } from './relay-hub.js';
 import { dropAllHeld } from './relay-hold.js';
 import { ROLE_CALL_RE } from './role-calls.js';
+import { changesInWords, rulesPreview, type RoleChange, type RulesPreview } from './rules-preview.js';
+import { PUBLISH_WITHOUT_DIGEST_REMOVED_IN } from '../../../config/federation.js';
+import { noteDeprecatedUse, removedFrom } from '../../deprecation.js';
 
 /**
  * A published rules version reaches the hub's own links to its members: each gets the relation its
@@ -79,7 +87,7 @@ export interface NetworkDeps {
   receiveHeld?: ReceiveHeld;
 }
 
-type Refusal = { ok: false; status: number; code: string; message: string };
+type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 const fromStore = (err: unknown): Refusal => {
   if (err instanceof NetworkStoreError) return refuse(err.status, err.code, err.message);
@@ -100,6 +108,9 @@ const hubSummary = (n: HubNetwork) => ({
   // Members that moved to the network this one was handed over to (agreement-handover.ts, federation phase 4).
   moved: n.members.filter(m => m.movedTo && !m.revokedAt && !m.supersededAt).length,
   withdrawn: new Set(n.members.filter(m => m.revokedAt).map(m => m.nodeId)).size,
+  // The servers withdrawn "only with a new code", with the role each had last.
+  needs_new_code: [...new Map(n.members.filter(m => m.newCodeFrom).sort((a, b) => a.issuedAt.localeCompare(b.issuedAt))
+    .map(m => [m.nodeId, { node_id: m.nodeId, role: m.role, withdrawn_at: m.newCodeFrom! }])).values()],
 });
 
 /** The network's name and role names from the rules text this member stored after verifying it. */
@@ -119,6 +130,8 @@ const memberSummary = (m: Membership) => {
     id: m.network, name: names.name, hub: m.hub, hub_url: m.hubUrl, role: m.role, role_name: names.roles.get(m.role) ?? m.role,
     expires_at: m.expiresAt, rules_version: m.rulesVersion, revocations_version: m.revocationsVersion, joined_at: m.joinedAt,
     hub_seen_at: m.hubSeenAt ?? null,
+    // Documents of the hub this node did not take: while `revocations` stands here, no withdrawal arrives.
+    ...(m.documentRefusals ? { documents_refused: m.documentRefusals } : {}),
     connections: (m.connections ?? []).map(c => ({
       node_id: c.nodeId, role: c.role, role_name: names.roles.get(c.role) ?? c.role, since: c.at, dropped: c.droppedWhy ?? null,
       ...(c.agreement ? { agreement: c.agreement, partner_role: c.partnerRole ?? null } : {}),
@@ -260,25 +273,63 @@ export async function createNetworkOp(
   } catch (err) { return fromStore(err); }
 }
 
-/**
- * Publish the roles the network's organism holds now as the next rules version: read the rows,
- * check them as a role list sent here is checked, sign.
- */
-export async function publishRulesOp(
-  deps: NetworkDeps, input: { network: string },
-): Promise<{ ok: true; network: ReturnType<typeof hubSummary> } | Refusal> {
-  const net = await getHubNetwork(deps.storage, input.network);
-  if (!net) return refuse(404, 'NETWORK_NOT_FOUND', `This node runs no network "${input.network}".`);
+/** The roles the network's organism holds now, checked as a role list sent here is, with the network they were read beside. */
+async function rolesToPublish(deps: NetworkDeps, network: string): Promise<{ ok: true; net: HubNetwork; roles: NetworkRole[] } | Refusal> {
+  const net = await getHubNetwork(deps.storage, network);
+  if (!net) return refuse(404, 'NETWORK_NOT_FOUND', `This node runs no network "${network}".`);
   if (!net.organismId || !net.rolesWorkspace) return refuse(409, 'NO_ROLES_ORGANISM', 'This network keeps its roles in its own record only; publish them with the roles action.');
   const rows = await readRoleRows(deps.storage, net.organismId, net.rolesWorkspace);
   const p = rolesProblem(rows);
   if (p) return refuse(400, 'VALIDATION_ERROR', `The roles in the network's workspace are not ready to publish: ${p}`);
+  return { ok: true, net, roles: cleanRoles(rows) };
+}
+
+/** What a publish would change in the rules in force, and the digest that names it (rules-preview.ts). Writes nothing. */
+export async function previewRulesOp(deps: NetworkDeps, input: { network: string }): Promise<({ ok: true } & RulesPreview) | Refusal> {
+  const read = await rolesToPublish(deps, input.network);
+  return read.ok ? { ok: true, ...rulesPreview(read.net, read.roles) } : read;
+}
+
+/** What a publish without a digest answers until PUBLISH_WITHOUT_DIGEST_REMOVED_IN. */
+const WITHOUT_DIGEST = `A publish that names no digest signs what the rows say at that moment. From ${PUBLISH_WITHOUT_DIGEST_REMOVED_IN} it is refused: read the preview first, and send its digest.`;
+
+/**
+ * Publish the roles the network's organism holds now as the next rules version. With the `digest` of a
+ * preview exactly the roles it showed are signed, over the rules it compared them to; when either moved
+ * since, nothing is published and the refusal carries the new difference.
+ */
+export async function publishRulesOp(
+  deps: NetworkDeps, input: { network: string; digest?: string },
+): Promise<{ ok: true; network: ReturnType<typeof hubSummary>; changes: RoleChange[]; deprecated?: { removed_in: string; message: string } } | Refusal> {
+  const read = await rolesToPublish(deps, input.network);
+  if (!read.ok) return read;
+  const { net, roles } = read;
+  const seen = rulesPreview(net, roles);
+  const moved = (now: RulesPreview): Refusal => ({
+    ...refuse(409, 'RULES_CHANGED', `The roles or the rules in force changed after that preview, so nothing was published. The difference now: ${changesInWords(now.changes)} Publish it with the digest ${now.digest}.`),
+    details: { ...now },
+  });
+  if (input.digest !== undefined && input.digest !== seen.digest) return moved(seen);
+  if (input.digest === undefined) {
+    if (removedFrom(PUBLISH_WITHOUT_DIGEST_REMOVED_IN)) return refuse(400, 'DIGEST_REQUIRED', 'A publish names the digest of the preview it was decided from. Read the preview first, and send its digest.');
+    noteDeprecatedUse({
+      kind: 'network_publish_without_digest', removedIn: PUBLISH_WITHOUT_DIGEST_REMOVED_IN, notice: 'The rules of a network were published without the digest of their preview.',
+      successor: `/v1/federation/networks/${encodeURIComponent(net.id)}/publish/preview`,
+    });
+  }
   try {
-    const published = await publishRoles(deps.storage, deps.config, net.id, cleanRoles(rows));
+    const published = await publishRoles(deps.storage, deps.config, net.id, roles, input.digest === undefined ? undefined : net.rulesVersion);
     await applyRulesToHubLinks(deps, net, published);
     emitChange('federation');
-    return { ok: true, network: hubSummary(published) };
-  } catch (err) { return fromStore(err); }
+    return {
+      ok: true, network: hubSummary(published), changes: seen.changes,
+      ...(input.digest === undefined ? { deprecated: { removed_in: PUBLISH_WITHOUT_DIGEST_REMOVED_IN, message: WITHOUT_DIGEST } } : {}),
+    };
+  } catch (err) {
+    // Other rules were published between the read above and the write.
+    const now = err instanceof NetworkStoreError && err.code === 'RULES_CHANGED' ? await previewRulesOp(deps, input) : null;
+    return now ? (now.ok ? moved(now) : now) : fromStore(err);
+  }
 }
 
 export async function publishRolesOp(
@@ -328,13 +379,32 @@ export async function inviteOp(
   return { ok: true, code: `${token}~${hubKeyFingerprint(nodeKey.publicKey)}`, expires_at: invite.expiresAt, hub_url: deps.config.baseUrl, network: net.id, role: role.id, tags };
 }
 
-/** Withdraw a member, and park the hub's own link to it. */
+/**
+ * What a withdrawal lets the server do afterwards: `any` (the default), it may come back by an open
+ * role, a handover or any code; `new_code`, only a code the operator makes after it that names the server.
+ */
+export const REJOIN_CHOICES = ['any', 'new_code'] as const;
+export type RejoinChoice = typeof REJOIN_CHOICES[number];
+
+/**
+ * Withdraw a member, and park the hub's own link to it. A leave, an own node's removal and a retire
+ * name no `rejoin`. With `new_code` a server whose membership ended before is held too, `revoked: 0`.
+ */
 export async function revokeOp(
-  deps: NetworkDeps, input: { network: string; nodeId: string },
-): Promise<{ ok: true; revoked: number; revocations_version: number } | Refusal> {
+  deps: NetworkDeps, input: { network: string; nodeId: string; rejoin?: RejoinChoice },
+): Promise<{ ok: true; revoked: number; revocations_version: number; rejoin: RejoinChoice } | Refusal> {
+  const rejoin = input.rejoin ?? 'any';
+  if (!REJOIN_CHOICES.includes(rejoin)) {
+    return refuse(400, 'VALIDATION_ERROR', 'rejoin is any (the server may come back without a new code) or new_code (only a new code that names it lets it back).');
+  }
   try {
-    const { network, revoked } = await revokeMember(deps.storage, deps.config, input.network, input.nodeId);
-    if (revoked === 0) return refuse(404, 'NOT_A_MEMBER', `${input.nodeId} holds no live membership of "${input.network}".`);
+    const { network, revoked, held } = await revokeMember(deps.storage, deps.config, input.network, input.nodeId, undefined, { newCode: rejoin === 'new_code' });
+    if (revoked === 0 && !held) return refuse(404, 'NOT_A_MEMBER', `${input.nodeId} holds no live membership of "${input.network}".`);
+    if (revoked === 0) {
+      // Its membership ended before: the link it has here now is no longer the network's.
+      emitChange('federation');
+      return { ok: true, revoked, revocations_version: network.revocationsVersion, rejoin };
+    }
     // What the hub kept for the member while it was away is handed to nobody now (relay-hold.ts, phase B.4).
     await dropAllHeld(deps.storage, input.network, input.nodeId);
     // The hub's own link to the member: it keeps what another network still gives it, and is parked
@@ -344,7 +414,7 @@ export async function revokeOp(
     // A withdrawn member leaves the network's AIMEAT group too (distribution.ts).
     await syncNetworkGroup(deps, network);
     emitChange('federation');
-    return { ok: true, revoked, revocations_version: network.revocationsVersion };
+    return { ok: true, revoked, revocations_version: network.revocationsVersion, rejoin };
   } catch (err) { return fromStore(err); }
 }
 

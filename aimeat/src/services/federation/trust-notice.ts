@@ -16,6 +16,8 @@
  * @structure trustNoticeSignString · TrustNotice · TrustNoticeOutcome · sendTrustNotice()
  * @usage const notices = await sendTrustNotice({ config, storage, peers }, { target_node, advisory_type, reason });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A peer's refusal is cut and named as the peer's words (security review portion
+ *     46, F-739e13966b).
  *   v1.0.0 — 2026-10-16 — Initial: the signed notice and the per-peer outcome, replacing an unsigned
  *     POST whose answer was not read (QA audit S6-06).
  */
@@ -26,6 +28,7 @@ import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
+import { peerError, peerSays } from '../../utils/peer-words.js';
 
 export const TRUST_ADVISORY_TYPES = ['warning', 'suspend', 'ban'] as const;
 export type TrustAdvisoryType = typeof TRUST_ADVISORY_TYPES[number];
@@ -97,10 +100,11 @@ export async function sendTrustNotice(
     } else if (answer.status >= 200 && answer.status < 300) {
       outcomes.push({ node: peer.nodeId, accepted: true, status: answer.status });
     } else {
-      const body = answer.json as { error?: { code?: string; message?: string } } | undefined;
+      // The peer's own code and words, cut and named as the peer's (utils/peer-words.ts).
+      const said = peerError(answer.json);
       outcomes.push({
         node: peer.nodeId, accepted: false, status: answer.status,
-        code: body?.error?.code, error: body?.error?.message ?? `The peer answered HTTP ${answer.status}.`,
+        ...(said.code ? { code: said.code } : {}), error: peerSays(peer.nodeId, said.message) || `The peer answered HTTP ${answer.status}.`,
       });
     }
   }

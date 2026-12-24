@@ -2,7 +2,7 @@
  * @file src/routes/federation-sync/member-act.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The three routes of a forwarded tool call (federation phase 3, plan doc-mxm3wlczgwvg):
+ * @description The four routes of a forwarded tool call (federation phase 3, plan doc-mxm3wlczgwvg):
  *   a person's AI connects to their home node only, and the home node sends a call for an organism,
  *   a workspace or an app on another node where the person has a member account there.
  *
@@ -18,12 +18,17 @@
  *   credential kind 'member-act' (services/federation/member-act/act.ts). The answer carries the
  *   tool's result or refusal, the member account's organisms here, and the receipt this node signs.
  *
+ *   POST /v1/federation/act/receipt (on the node with the member account): the home node asks how a call it
+ *   got no answer to ended, credential kind 'member-act-receipt' (member-act/act-ledger.ts receiptOf).
+ *
  *   POST /v1/federation/membership-notice (on the home node): a peer's signed list of the organisms
  *   one of this node's people is a member of there, credential kind 'membership-notice', only for a
  *   person who let that node sign them in (where a member account comes from). It changes that peer's
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   v1.3.0 — 2026-12-23 — POST /v1/federation/act/receipt, and a request id that ran once answers 409 CALL_TAKEN
+ *     (security review portion 46, F-e8f42fc428).
  *   v1.2.0 — 2026-12-16 — POST /v1/federation/forward answers `paced`, what the call paced on the other server
  *     from the person's hold (federation phase A.2), and `money`, what it was charged there (phase A.3).
  *   v1.1.1 — 2026-12-15 — A `node` that names this node runs the call here (forwarded: false), as the node
@@ -49,8 +54,9 @@ import { heldScopes } from '../../auth/effective-scopes.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { logger } from '../../utils/logger.js';
 import { NODE_ID_SCHEMA } from '../../tool-catalog/member-node.js';
-import { actBodySchema } from '../../services/federation/member-act/wire.js';
-import { runMemberAct } from '../../services/federation/member-act/act.js';
+import { actBodySchema, receiptQuerySchema } from '../../services/federation/member-act/wire.js';
+import { runMemberAct, takeForwardedCall } from '../../services/federation/member-act/act.js';
+import { receiptOf } from '../../services/federation/member-act/act-ledger.js';
 import { forwardToolCall, nodeForCall } from '../../services/federation/member-act/forward.js';
 import { isMemberNodeTool } from '../../tool-catalog/member-node.js';
 import { discoverOnMemberNodes } from '../../services/federation/member-act/discover.js';
@@ -115,11 +121,20 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
   router.post('/v1/federation/act', nodeRate, validateBody(actBodySchema, config.nodeId), acceptCredential('member-act', { config, storage, peers }), async (req, res) => {
     const act = credentialOf(req, 'member-act');
     try {
+      if (!await takeForwardedCall(storage, act)) {
+        res.status(409).json(error(config.nodeId, 'CALL_TAKEN', 'A call with this request id was taken already, so it is not run again. POST /v1/federation/act/receipt answers how it ended.'));
+        return;
+      }
       res.json(success(config.nodeId, await runMemberAct({ config, storage }, act)));
     } catch (err) {
       logger.warn('A forwarded call could not be run', { home: act.peer.nodeId, tool: act.body.tool, error: (err as Error).message });
       res.status(500).json(error(config.nodeId, 'ACT_FAILED', 'The call was received but could not be run here. Try again later.'));
     }
+  });
+
+  router.post('/v1/federation/act/receipt', nodeRate, validateBody(receiptQuerySchema, config.nodeId), acceptCredential('member-act-receipt', { config, peers }), async (req, res) => {
+    const query = credentialOf(req, 'member-act-receipt');
+    res.json(success(config.nodeId, await receiptOf(storage, query.home, query.requestId)));
   });
 
   router.post('/v1/federation/membership-notice', nodeRate, validateBody(MembershipNoticeBody, config.nodeId), acceptCredential('membership-notice', { config, peers }), async (req, res) => {

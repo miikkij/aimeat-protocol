@@ -21,6 +21,9 @@
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   2026-12-23 — A member whose credential ran out passes only at leave and renew (security review portion 47).
+ *   2026-12-23 — GET .../publish/preview shows what a publish would change, a publish takes its digest, and
+ *     withdrawing a member takes ?rejoin=new_code (security review portion 47).
  *   2026-12-16 — A role takes own_nodes (federation phase C.1).
  *   2026-12-16 — The documents a member fetches carry what the hub kept for it, and POST .../held/ack takes what it ran (federation phase B.4).
  *   v1.5.0 — 2026-12-15 — A lookup of a node that is not a member here asks the partner hubs of the network's
@@ -50,7 +53,8 @@ import { OwnNodesRuleInput } from '../../models/own-nodes-schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import {
-  connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
+  connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, previewRulesOp, publishRolesOp, publishRulesOp, revokeOp, syncOp,
+  type NetworkDeps, type RejoinChoice,
 } from '../../services/federation/network/operations.js';
 import { noteMemberSync } from '../../services/federation/network/member-status.js';
 import { logger } from '../../utils/logger.js';
@@ -112,12 +116,15 @@ const MemberGrantBody = z.object({
   agreement: z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/).optional(),
 }).strict();
 
-type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
+/** POST /v1/federation/networks/:id/publish: no body, or the digest of the preview it was decided from. */
+const PublishBody = z.object({ digest: z.string().max(INPUT_LIMITS.id).regex(/^[0-9a-f]{64}$/).optional() }).optional();
+
+type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
 export function registerNetworkRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
   const deps: NetworkDeps = { storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) };
   const answer = (res: Response, out: Out, status = 200): void => {
-    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, undefined, out.details)); return; }
     const data: Record<string, unknown> = { ...out };
     delete data.ok;
     res.status(status).json(success(config.nodeId, data));
@@ -138,8 +145,14 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
   });
 
   // The roles the network's organism holds now become the next rules version (decision P6).
-  router.post('/v1/federation/networks/:id/publish', requireAuth(), requireOperator(storage), async (req, res) => {
-    answer(res, await publishRulesOp(deps, { network: String(req.params.id) }));
+  // With the digest of a preview, exactly what it showed, or 409 with the new difference.
+  router.post('/v1/federation/networks/:id/publish', requireAuth(), requireOperator(storage), validateBody(PublishBody, config.nodeId), async (req, res) => {
+    answer(res, await publishRulesOp(deps, { network: String(req.params.id), digest: (req.body as z.infer<typeof PublishBody>)?.digest }));
+  });
+
+  // What a publish would change in the rules in force, role by role, and the digest that names it.
+  router.get('/v1/federation/networks/:id/publish/preview', requireAuth(), requireOperator(storage), async (req, res) => {
+    answer(res, await previewRulesOp(deps, { network: String(req.params.id) }));
   });
 
   router.post('/v1/federation/networks/:id/invites', requireAuth(), requireOperator(storage), validateBody(InviteBody, config.nodeId), async (req, res) => {
@@ -156,7 +169,9 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
   });
 
   router.delete('/v1/federation/networks/:id/members/:nodeId', requireAuth(), requireOperator(storage), async (req, res) => {
-    answer(res, await revokeOp(deps, { network: String(req.params.id), nodeId: String(req.params.nodeId) }));
+    // ?rejoin=new_code: only a new code that names the server lets it back (revokeOp checks the word).
+    const rejoin = req.query.rejoin === undefined ? undefined : String(req.query.rejoin) as RejoinChoice;
+    answer(res, await revokeOp(deps, { network: String(req.params.id), nodeId: String(req.params.nodeId), ...(rejoin === undefined ? {} : { rejoin }) }));
   });
 
   router.post('/v1/federation/network/join', requireAuth(), requireOperator(storage), validateBody(JoinBody, config.nodeId), async (req, res) => {
@@ -237,16 +252,18 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
   });
 
   // Node to node: a member leaves; the hub withdraws its membership as its operator's withdraw does.
+  // A member whose credential ran out leaves too.
   router.post('/v1/federation/networks/:id/leave', nodeRate, validateBody(RenewBody, config.nodeId),
-    acceptCredential('network-member', { storage, config, peers }),
+    acceptCredential('network-member', { storage, config, peers, expired: true }),
     async (req, res) => {
       const { network, member } = credentialOf(req, 'network-member');
       answer(res, await revokeOp(deps, { network: network.id, nodeId: member.nodeId }));
     });
 
-  // Node to node: a live member renews its credential under the same key.
+  // Node to node: a live member renews its credential under the same key. One whose credential ran out
+  // is answered by the renewal itself, which says to join again with a new code.
   router.post('/v1/federation/networks/:id/renew', nodeRate, validateBody(RenewBody, config.nodeId),
-    acceptCredential('network-member', { storage, config, peers }),
+    acceptCredential('network-member', { storage, config, peers, expired: true }),
     async (req, res) => {
       const { network, member } = credentialOf(req, 'network-member');
       try {
@@ -306,7 +323,7 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
   // Node to node: a member of a shared network asks for the download of a file attached to a message
   // that came through the hub (relay-attachments.ts); the grant is the one a direct peer gets.
   router.post('/v1/federation/network-storage/grant', relayRate, validateBody(MemberGrantBody, config.nodeId),
-    acceptCredential('network-member-grant', { config, storage }),
+    acceptCredential('network-member-grant', { config, storage, peers }),
     async (req, res) => {
       const { sourceNode } = credentialOf(req, 'network-member-grant');
       const b = req.body as z.infer<typeof MemberGrantBody>;

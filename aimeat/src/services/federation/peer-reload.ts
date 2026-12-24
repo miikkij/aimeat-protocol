@@ -20,12 +20,16 @@
  * @structure peerInfoFromRow(row) · reloadPeers(storage, peers, nodeId)
  * @usage await reloadPeers(storage, peers, config.nodeId);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — peerInfoFromRow carries the end of a peer's grace and whether it was reached at
+ *     a public address, so both hold over a restart (security review portion 46).
  *   v1.1.0 — 2026-12-03 — peerInfoFromRow carries the pinned ML-DSA-65 key (pqPublicKey, pqPinnedAt).
  *   v1.0.0 — 2026-11-04 — Initial. peerInfoFromRow moved unchanged from service-init.ts (codebase
  *     analysis 2026-11-03, HA stage 2, e2-bus).
  */
 import type { FederationPeerRecord, Storage } from '../../storage/interface.js';
-import { LIVENESS_RECOVERABLE, type PeerInfo } from '../federation.js';
+import type { PeerInfo } from '../federation.js';
+import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
+import { forgetPublic, knownPublic } from '../../utils/public-origin.js';
 
 /** One stored peer row as the in-memory peer. A row written before a column existed keeps what it could already do. */
 export function peerInfoFromRow(sp: FederationPeerRecord): PeerInfo {
@@ -63,6 +67,8 @@ export function peerInfoFromRow(sp: FederationPeerRecord): PeerInfo {
     lastUnclaimedRelayAt: sp.lastUnclaimedRelayAt ?? null,
     pqPublicKey: sp.pqPublicKey ?? null,
     pqPinnedAt: sp.pqPinnedAt ?? null,
+    depeerGraceEnd: sp.depeerGraceEnd ?? undefined,
+    reachedPublicAt: sp.reachedPublicAt ?? null,
   };
 }
 
@@ -95,6 +101,8 @@ export async function reloadPeers(storage: Pick<Storage, 'listFederationPeers'>,
     stored.add(row.nodeId);
     const cur = peers.get(row.nodeId);
     if (cur !== before.get(row.nodeId)) continue;   // changed here during the read
+    // Where another process reached the peer, or that its operator gave the address again there.
+    if (row.reachedPublicAt) knownPublic(row.url); else if (cur?.reachedPublicAt) forgetPublic(row.url);
     if (!cur) { peers.set(row.nodeId, peerInfoFromRow(row)); added++; continue; }
     mergeStored(cur, peerInfoFromRow(row));
   }

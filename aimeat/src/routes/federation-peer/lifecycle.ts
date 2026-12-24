@@ -5,6 +5,16 @@
  * @description Peer de-peering (grace + emergency), federation ping (cached service-summary hash), and
  *   Ed25519 key-exchange with key-continuity rotation guard. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A signed key rotation passes inside the five-minute window and once, and for this node when
+ *     it names one. key-exchange answers about a private peer as about an unknown node to a caller it cannot
+ *     check (security review portion 47).
+ *   2026-12-23 — Removing a peer says how many member accounts of its people are open here, and takes
+ *     close_member_accounts to close them in the same step (security review portion 46).
+ *   2026-12-23 — A ping and a key rotation write their own fields of a peer row that is still there, and
+ *     key-exchange admits only while the approval still stands after its checks (409 PEER_CHANGED;
+ *     security review portion 46).
+ *   2026-12-23 — Removing a peer names the networks of this node where it is still a member, and takes
+ *     withdraw_networks to withdraw it from them in the same step (security review portion 47).
  *   2026-12-03 — The signed ping takes the peer's ML-DSA-65 request signature: pinned from the first,
  *     required once pinned (services/federation/pq-peer.ts). A key change of a pinned peer also needs
  *     `signature_pq` over the rotation text with the pinned ML-DSA-65 key; the accepted change drops
@@ -62,7 +72,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
-import { LIVENESS_RECOVERABLE, OPERATOR_PARKED, type PeerInfo } from '../../services/federation.js';
+import { LIVENESS_RECOVERABLE, OPERATOR_PARKED, saveHeartbeat, type PeerInfo } from '../../services/federation.js';
 import { verify, ed25519PublicKeyProblem } from '../../auth/keypair.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../../services/signed-node-request.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
@@ -74,11 +84,16 @@ import { deriveTierFlags, coerceTier, type PeerTier } from '../../services/feder
 import { proveNodeCard } from '../../services/packages/peer/package-peer-register.js';
 import { moveGrantKeys } from '../../services/packages/sale/package-grant-keys.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
-import { removePeer } from '../../services/federation/peer-remove.js';
+import { z } from 'zod';
+import { removePeerAndMemberships } from '../../services/federation/peer-remove-networks.js';
 import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import { mlDsaVerify } from '../../auth/node-pq-key.js';
+import { resolveIdentity } from '../../utils/gaii.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
+
+/** The networks to withdraw a removed peer from (DELETE /v1/federation/peers/:nodeId). */
+const WithdrawNetworks = z.array(z.string().max(48)).max(100);
 
 /** Cached service summary hash to avoid recomputing on every ping (60s TTL). */
 let cachedSummaryHash = '';
@@ -93,7 +108,20 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
     // Normal: grace period (configurable, default 72h) — in-flight work completes, new requests blocked
     // Emergency (?emergency=true): immediate disconnect, cancel in-flight work, return escrow
     router.delete('/v1/federation/peers/:nodeId', requireAuth(), requireOperator(storage), async (req, res) => {
-        const out = await removePeer({ config, storage, peers }, req.params.nodeId as string, {
+        // The networks this node runs to withdraw the server from in the same step: a list in the body, or
+        // ids separated by commas in the query. Without it nothing is withdrawn, and the answer names them.
+        const asked: unknown = req.body?.withdraw_networks ?? (typeof req.query.withdraw_networks === 'string' ? req.query.withdraw_networks.split(',') : req.query.withdraw_networks);
+        if (asked !== undefined && !WithdrawNetworks.safeParse(asked).success) {
+            res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'withdraw_networks is a list of network ids of this node (in the query, separated by commas).')); return;
+        }
+        // Whether to close the member accounts of the peer's people in the same step: the body, or the query.
+        const close: unknown = req.body?.close_member_accounts ?? req.query.close_member_accounts;
+        if (close !== undefined && ![true, false, 'true', 'false'].includes(close as boolean | string)) {
+            res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'close_member_accounts is true or false.')); return;
+        }
+        const out = await removePeerAndMemberships({ config, storage, peers }, req.params.nodeId as string, {
+            ...(asked !== undefined ? { withdrawNetworks: asked as string[] } : {}),
+            ...(close === true || close === 'true' ? { closeMemberAccounts: { by: req.auth!.owner, actorGaii: resolveIdentity(req.auth!, config.nodeId) } } : {}),
             emergency: req.query.emergency === 'true',
             // The signed notice to the other peers (services/federation/trust-notice.ts); emergency only.
             notifyNetwork: req.body?.notify_network === true || req.query.notify_network === 'true',
@@ -144,14 +172,18 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                 publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
             })) ?? await signedMessageRefusalOnNode(fromId, timestamp, signature as string);
             if (stale) { res.status(stale.status).json(error(config.nodeId, stale.code, stale.message)); return; }
-            peer.lastSeen = new Date().toISOString();
-            // A liveness signal proves the peer is up. It does not undo a decision about whether we
-            // want to talk to it: `depeering`, `suspended`, `pending` and `approved` are states an
-            // operator or an admission flow put the peer in, and only that flow may leave them.
-            if (LIVENESS_RECOVERABLE.has(peer.status)) peer.status = 'active';
-            // Federation version visibility: record the peer's advertised AIMEAT version.
-            if (typeof software_version === 'string') peer.softwareVersion = software_version;
-            storage.saveFederationPeer(peer).catch(err => { logger.warn('fromId: continuing after a suppressed failure', { error: String(err) }); });
+            // The checks above waited for storage and for the peer, and an operator may have removed or
+            // replaced the peer meanwhile: then the ping is answered and says nothing about the new row.
+            if (peers.get(fromId) === peer) {
+                peer.lastSeen = new Date().toISOString();
+                // A liveness signal proves the peer is up. It does not undo a decision about whether we
+                // want to talk to it: `depeering`, `suspended`, `pending` and `approved` are states an
+                // operator or an admission flow put the peer in, and only that flow may leave them.
+                if (LIVENESS_RECOVERABLE.has(peer.status)) peer.status = 'active';
+                // Federation version visibility: record the peer's advertised AIMEAT version.
+                if (typeof software_version === 'string') peer.softwareVersion = software_version.slice(0, 64);
+                saveHeartbeat(storage, peer).catch(err => { logger.warn('fromId: continuing after a suppressed failure', { error: String(err) }); });
+            }
         }
 
         // Compute service summary hash with 60s cache
@@ -203,6 +235,12 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
 
         // Find or auto-add the sender as a peer (bidirectional peering)
         let peer = [...peers.values()].find(p => p.nodeId === node_id);
+        // The answer for a node this one does not hold. A private peer is left out of the public directory, so
+        // a caller this route cannot check gets the same answer about it: no sign that the link exists or is
+        // parked. Its operator hears of it on the Security page.
+        const notRecognized = (): void => {
+            res.status(403).json(error(config.nodeId, 'FORBIDDEN', `Node ${node_id} is not a recognized peer`));
+        };
 
         // SECURITY (audit H-13): a peer the operator parked does not walk back in through a key
         // exchange. De-peering never deletes the peering request, so the old approval sat there as a
@@ -211,6 +249,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
         // REQUEST BODY. Whoever knew the node id (the federation directory publishes it) could come
         // back with a key of their own choosing and then sign settlements this node would verify.
         if (peer && OPERATOR_PARKED.has(peer.status)) {
+            if (peer.peerMode === 'private') { notRecognized(); return; }
             res.status(403).json(error(config.nodeId, 'PEER_PARKED',
                 `Node ${node_id} is ${peer.status} on this node. An operator must re-admit it; a key exchange cannot.`));
             return;
@@ -282,6 +321,17 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                 }
             }
 
+            // The card and the address were asked over the network above. An approval the operator took
+            // back meanwhile (a removal, a withdrawn request) admits nobody, and a row they made or parked
+            // meanwhile is theirs. Nothing waits between this look and the write to the list.
+            const approvalNow = approvedRequest ? await storage.getPeeringRequest(approvedRequest.id) : null;
+            const stillApproved = approvalNow?.status === 'approved' || approvalNow?.status === 'auto_approved';
+            const heldNow = peers.get(node_id as string);
+            if (hasApprovedRequest && (!stillApproved || heldNow !== peer || (heldNow && OPERATOR_PARKED.has(heldNow.status)))) {
+                res.status(409).json(error(config.nodeId, 'PEER_CHANGED',
+                    `This node's operator changed the peering with ${node_id} while the keys were exchanged. Nothing was admitted.`));
+                return;
+            }
             if (hasApprovedRequest && admittedUrl) {
                 const now = new Date().toISOString();
                 // The tier the operator APPROVED, not a hardcoded 'member'. Same reasoning as the key
@@ -304,8 +354,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                 peer = newPeer;
                 logger.info(`Auto-added peer ${node_id} during key exchange (operator-approved request)`);
             } else {
-                res.status(403).json(error(config.nodeId, 'FORBIDDEN',
-                    `Node ${node_id} is not a recognized peer`));
+                notRecognized();
                 return;
             }
         }
@@ -319,6 +368,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
         // A peer with no key at all took the first key any caller sent here: the rotation check below
         // has nothing to check against. Its key is taken only from the card at the peer's own address.
         if (!peer.publicKey && !(await keyFromApprovedCard(node_id as string, peer.url, node_public_key as string))) {
+            if (peer.peerMode === 'private') { notRecognized(); return; }
             res.status(403).json(error(config.nodeId, 'KEY_NOT_PROVEN',
                 `${node_id} is a peer of this node with no key, and the node at its address does not publish this one. Nothing was changed.`));
             return;
@@ -338,12 +388,26 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                     presented: { key: node_public_key as string, ...(typeof node_url === 'string' ? { url: node_url } : {}) },
                     other: { key: peer.publicKey, url: peer.url },
                 });
+                // A caller that names the address this node holds for a private peer knows of the link, and the
+                // peer itself reads here why its new key is not taken.
+                const base = (u: unknown): string => String(u ?? '').replace(/\/+$/, '');
+                if (peer.peerMode === 'private' && base(node_url) !== base(peer.url)) { notRecognized(); return; }
                 res.status(409).json(error(config.nodeId, 'KEY_ROTATION_DENIED',
                     peer.pqPublicKey
                         ? 'Changing an established peer key requires a signature from the current key and, since this peer\'s ML-DSA-65 key is pinned, `signature_pq` with that key over the same text. Re-establish the peer via the operator introduce/approval flow to rotate.'
                         : 'Changing an established peer key requires a signature from the current key. Re-establish the peer via the operator introduce/approval flow to rotate.'));
                 return;
             }
+            // A captured rotation moved a peer back to a key it had left, at any later time, and one signed for
+            // one node could be handed to every other. It passes inside the five-minute window and once, and
+            // for this node when it names one. A sender that names none runs an older version, and its
+            // rotation still passes.
+            const named = req.body?.audience !== undefined || req.body?.audience_signature !== undefined;
+            const spent = (named ? await audienceRefusal({
+                signed: rotationPayload, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
+                publicKey: peer.publicKey, thisNodeId: config.nodeId, required: false,
+            }) : null) ?? await signedMessageRefusalOnNode(node_id, timestamp, sig);
+            if (spent) { res.status(spent.status).json(error(config.nodeId, spent.code, spent.message)); return; }
         }
 
         // Store the peer's node key with TTL. Agent keys an older peer sends are not kept: nothing
@@ -362,7 +426,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
             // signed request pins its new key (services/federation/pq-peer.ts).
             peer.pqPublicKey = null;
             peer.pqPinnedAt = null;
-            await storage.saveFederationPeer(peer);
+            await storage.saveFederationPeer(peer, { fields: ['publicKey', 'pqPublicKey', 'pqPinnedAt'], heldKey: previousKey });
             // A rotation signed with the old key (checked above) moves the package grants bound to the
             // old key to the new one, so the node keeps what it was sold (package-grant-keys.ts). A first
             // key taken from the approved card moves nothing: no grant is bound to an empty key.

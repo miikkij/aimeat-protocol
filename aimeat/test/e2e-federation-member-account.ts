@@ -27,6 +27,7 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-account
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Removing H counts the member accounts, and closes them when asked, over MCP (security review portion 46).
  *   v1.1.2 — 2026-12-21 — The newcomer's account is made between the former account and now, not a
  *     minute ahead: H refuses a person log older than the account holding its name since dd261c43ff,
  *     so the future time refused the newcomer's own log (the setup no longer matched the node).
@@ -47,6 +48,7 @@ import { memberAccountName, findMemberAccount, FEDERATION_SINCE_KEY, FEDERATION_
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 import { forgetHomeLog } from '../src/services/identity/person-store.js';
 
@@ -63,6 +65,9 @@ let V!: NodeState;
 let person = { name: '', token: '', password: '' };
 let personGhii = '';
 let memberName = '';
+/** Two people of H with an open member account on V when the peering ends, and how many V counts. */
+const people: Array<{ token: string; member: string }> = [];
+let openOnV = 0;
 
 /** `from` tells `to` its version in a signed heartbeat, the only place a peer's version is read from. */
 async function heartbeat(from: NodeState, to: NodeState, softwareVersion: string): Promise<void> {
@@ -279,6 +284,49 @@ try {
         assert(r.status === 200, `erase on H: ${r.status} ${JSON.stringify(r.body)}`);
         await eventually('the member account is gone', async () => !(await V.storage.getOwner(memberName)));
         assert(!(await findMemberAccount(V.storage, personGhii)), 'no account found by the home GHII any more');
+    });
+
+    // ─── The end of the peering (Jouni, 2026-12-23): the count, and the choice to close the accounts ───
+    await test('removing H says how many member accounts are open on V, and leaves them open without the choice', async () => {
+        for (const label of ['erin', 'dave']) {
+            const p = await registerOwner(H.baseUrl, `${label}${stamp}`);
+            const c = { recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_identity', purpose: 'federation_login' };
+            const consent = await H.json('/v1/consent', { method: 'POST', headers: auth(p.token), body: JSON.stringify(c) });
+            assert(consent.status === 201, `consent: ${consent.status}`);
+            const r = await signInThroughHome(p.token);
+            assert(r.status === 200 && r.body.data.member_account === true, `${label} signs in on V: ${r.status} ${JSON.stringify(r.body)}`);
+            people.push({ token: r.body.data.token, member: claims(r.body.data.token).sub });
+        }
+        const page = await V.json('/v1/admin/federation/overview', { headers: auth(V.ownerToken) });
+        const row = (page.body?.data?.roster ?? []).find((x: any) => x.node_id === H_ID);
+        openOnV = row?.member_accounts;
+        assert(page.status === 200 && openOnV >= 2, `the roster row counts them: ${page.status} ${JSON.stringify(row)}`);
+        const odd = await V.json(`/v1/federation/peers/${H_ID}?close_member_accounts=perhaps`, { method: 'DELETE', headers: auth(V.ownerToken) });
+        assert(odd.status === 400 && odd.body.error?.code === 'VALIDATION_ERROR', `an unclear choice is refused: ${odd.status} ${JSON.stringify(odd.body)}`);
+        assert((await V.storage.getFederationPeer(H_ID))?.status === 'active', 'and H is still an active peer');
+        const gone = await V.json(`/v1/federation/peers/${H_ID}`, { method: 'DELETE', headers: auth(V.ownerToken) });
+        assert(gone.status === 200 && gone.body.data.member_accounts_open === openOnV && gone.body.data.member_accounts_closed === 0,
+            `the answer counts them: ${gone.status} ${JSON.stringify(gone.body)}`);
+        for (const p of people) {
+            const me = await V.json('/v1/ghii/me', { headers: auth(p.token) });
+            assert(me.status === 200, `${p.member} still works on V: ${me.status}`);
+        }
+    });
+
+    await test('the operator\'s AI cuts H off and closes the accounts in the same step: their sessions end, the accounts stay', async () => {
+        const op = { name: V.ownerName, token: V.ownerToken };
+        const agent = await makeAgent(V.baseUrl, op as never, ['operator:admin'], `maai${stamp}`.slice(0, 30));
+        const ai = await openSession(V.baseUrl, agent.token, 'member-accounts');
+        const out = await callTool(ai, 'aimeat_admin_federation_peer_remove', { node_id: H_ID, emergency: true, close_member_accounts: true });
+        assert(!out.isError && out.data.member_accounts_closed === openOnV && out.data.member_accounts_open === 0, `closed: ${out.text.slice(0, 500)}`);
+        for (const p of people) {
+            const me = await V.json('/v1/ghii/me', { headers: auth(p.token) });
+            assert(me.status === 401, `the session of ${p.member} has ended: ${me.status} ${JSON.stringify(me.body)}`);
+            const row = await V.storage.getOwner(p.member);
+            assert(!!row?.disabledAt && row.disabledBy === V.ownerName, `closed by V's operator, not deleted: ${JSON.stringify(row)}`);
+        }
+        const back = await V.json(`/v1/admin/owners/${people[0].member}/enable`, { method: 'POST', headers: auth(V.ownerToken) });
+        assert(back.status === 200 && !(await V.storage.getOwner(people[0].member))?.disabledAt, `the operator opens one again: ${back.status}`);
     });
 } finally {
     for (const s of servers) await new Promise<void>(r => s.close(() => r()));

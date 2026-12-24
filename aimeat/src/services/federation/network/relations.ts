@@ -26,10 +26,12 @@
  *   only tightened (links.ts applyRelation). An operator's own link, made by no network, stays theirs:
  *   the callers do not bring such a row under the networks.
  * @structure hubKeysOf() · memberDocuments() · NetworkPart · networkRelations() · applyNetworkRelations()
- *   · networkMadeRow() · recordApplied()
+ *   · networkMadeRow() · recordApplied() · setByOperator() · plainVisitor() · parkWithdrawnWhileDown()
  * @usage
  *   const out = await applyNetworkRelations(deps, nodeId, { add: { ref: m, role: theirs.role } });
  * @version-history
+ *   2026-12-23 — parkWithdrawnWhileDown: a link withdrawn while the node was down is parked before it
+ *     comes back (security review portion 47).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.0.1 — 2026-12-14 — A row a network makes records what it applied at once, and a row phase 1 made
  *     takes its prior from the network that made it: a second network's connect no longer undoes an
@@ -39,7 +41,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import { clampFlagsToTier, coerceTier, tierRank, type PeerTier, type TierFlags } from '../tiers.js';
+import { clampFlagsToTier, coerceTier, deriveTierFlags, tierRank, type PeerTier, type TierFlags } from '../tiers.js';
 import {
   REVOCATIONS_KIND, RULES_KIND, ROLE_FLAG_NAMES, readSignedDocument, relationBetween,
   type HubKeys, type NetworkRevocations, type NetworkRules,
@@ -47,7 +49,8 @@ import {
 import { updateRecord } from '../../record-cas.js';
 import { hubSideFlags } from './admission.js';
 import { cappedForMembership, type UnvouchedSetting } from '../anchor/store.js';
-import { applyRelation, type AppliedLink } from './links.js';
+import { LIVENESS_RECOVERABLE } from '../../peer/registry.js';
+import { appliedOf, applyRelation, sameAs, type AppliedLink } from './links.js';
 import { NETWORK_GAII, listHubNetworks, listMemberships, recordConnection, type Membership, type MembershipRef } from './store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -159,22 +162,87 @@ export async function networkMadeRow(storage: Storage, config: Pick<AimeatConfig
 }
 
 /**
+ * Whether `row` holds rights the operator gave: they made the link themselves, or it allows more than the networks last
+ * applied. A return of such a peer leaves its rights alone. A link the operator only tightened is not one of
+ * these: the relation of its new role is applied to it, and it only tightens the link further (links.ts).
+ */
+export async function setByOperator(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, row: PeerInfo): Promise<boolean> {
+  const applied = await readApplied(storage, row.nodeId) ?? await madeByApplied(storage, row.nodeId);
+  if (!applied) return !await networkMadeRow(storage, config, row.nodeId);
+  return applied.own === true || tierRank(coerceTier(row.tier)) > tierRank(coerceTier(applied.tier))
+    || ROLE_FLAG_NAMES.some(n => row[n] === true && applied.flags[n] !== true)
+    || (applied.flags.peerMode === 'private' && row.peerMode !== 'private');
+}
+
+/** What an open join leaves a peer with: the lowest tier that browses, and the rights that tier starts with. */
+export const VISITOR: AppliedLink = appliedOf({ tier: 'visiting', flags: deriveTierFlags('visiting') });
+
+/**
+ * Whether `row` is as an open join leaves a peer. Nobody raised it, so a network that admits the peer with a
+ * higher role gives it that role's relation.
+ */
+export const plainVisitor = (row: PeerInfo): boolean => sameAs(row, VISITOR);
+
+/**
+ * Park the links a network withdrew while the node was down, before 2026-12-23: a withdrawal then
+ * reached only a link that was up, so such a row is still waiting for the node with the rights the
+ * network gave. Done ONCE on a node, in the first sync round of this version, and noted: a withdrawal
+ * now reaches such a link by itself, and a link the operator brings back afterwards is theirs. Acts only
+ * on a row that is down, was last seen before the withdrawal, carries exactly what the network applied,
+ * and gets nothing from any network now; every other row is left as it is. Answers the node ids it parked.
+ */
+export async function parkWithdrawnWhileDown(deps: { storage: Storage; peers: Map<string, PeerInfo>; config: Pick<AimeatConfig, 'nodeId'> }): Promise<string[]> {
+  if (await deps.storage.getMemory(NETWORK_GAII, DOWN_LINKS_READ)) return [];
+  const parked = await parkDownLinks(deps);
+  await updateRecord(deps.storage, NETWORK_GAII, DOWN_LINKS_READ, v => v as { at: string; parked: string[] } | null,
+    cur => cur ?? { at: new Date().toISOString(), parked }, { tag: 'federation-network' });
+  return parked;
+}
+
+const DOWN_LINKS_READ = 'downlinks.read';
+
+async function parkDownLinks(deps: { storage: Storage; peers: Map<string, PeerInfo>; config: Pick<AimeatConfig, 'nodeId'> }): Promise<string[]> {
+  const down = [...deps.peers.values()].filter(p => p.status !== 'active' && LIVENESS_RECOVERABLE.has(p.status));
+  if (down.length === 0) return [];
+  const [memberships, hubs] = [await listMemberships(deps.storage), await listHubNetworks(deps.storage)];
+  const parked: string[] = [];
+  for (const row of down) {
+    const withdrawn: Array<{ at: string; applied: AppliedLink }> = [];
+    for (const m of memberships) {
+      const c = (m.connections ?? []).find(x => x.nodeId === row.nodeId && x.madeByNetwork && x.droppedAt && x.applied);
+      if (c?.droppedAt && c.applied) withdrawn.push({ at: c.droppedAt, applied: c.applied });
+    }
+    for (const n of hubs) {
+      const last = n.members.filter(x => x.nodeId === row.nodeId).reduce<(typeof n.members)[number] | null>((a, b) => (!a || b.issuedAt > a.issuedAt ? b : a), null);
+      const role = last?.revokedAt ? n.roles.find(r => r.id === last.role) : undefined;
+      if (last?.revokedAt && role) withdrawn.push({ at: last.revokedAt, applied: appliedOf(hubSideFlags(role)) });
+    }
+    if (!withdrawn.some(w => row.lastSeen < w.at && row.addedAt < w.at && sameAs(row, w.applied))) continue;
+    if ((await networkRelations(deps.storage, deps.config, row.nodeId)).length > 0) continue;
+    if ((await applyRelation(deps, row.nodeId, undefined, null)).outcome === 'parked') parked.push(row.nodeId);
+  }
+  return parked;
+}
+
+/**
  * Give the row with `nodeId` the sum of the parts the networks give it now. `prior` is what was
  * applied before when no record holds it yet (a row phase 1 made). Parks the row when no part is
  * left. Records the applied sum, and on every member relation to the node, what was applied.
  */
 export async function applyNetworkRelations(
   deps: { storage: Storage; peers: Map<string, PeerInfo>; config: Pick<AimeatConfig, 'nodeId'> }, nodeId: string,
-  opts: PartOptions & { prior?: AppliedLink } = {},
+  opts: PartOptions & { prior?: AppliedLink; newRow?: boolean } = {},
 ): Promise<{ outcome: 'parked' | 'updated' | 'unchanged' | 'no-link'; applied?: AppliedLink; parts: NetworkPart[] }> {
   const parts = await networkRelations(deps.storage, deps.config, nodeId, opts);
   const sum = sumOf(parts.map(p => p.relation));
-  const prior = (await readApplied(deps.storage, nodeId)) ?? opts.prior ?? await madeByApplied(deps.storage, nodeId);
+  const noted = (await readApplied(deps.storage, nodeId)) ?? opts.prior ?? await madeByApplied(deps.storage, nodeId);
+  // A link the operator made stays marked as theirs, until an admission writes the row anew.
+  const prior = noted?.own && opts.newRow ? { tier: noted.tier, flags: noted.flags } : noted;
   const out = await applyRelation(deps, nodeId, prior, sum);
   if (out.outcome === 'parked' || !sum) {
     if (await deps.storage.getMemory(NETWORK_GAII, appliedKey(nodeId))) await deps.storage.deleteMemory(NETWORK_GAII, appliedKey(nodeId));
   } else if (out.applied) {
-    const applied = out.applied;
+    const applied: AppliedLink = prior?.own ? { ...out.applied, own: true } : out.applied;
     await updateRecord(deps.storage, NETWORK_GAII, appliedKey(nodeId), v => v, () => applied, { tag: 'federation-network' });
     for (const m of await listMemberships(deps.storage)) {
       const conn = (m.connections ?? []).find(c => c.nodeId === nodeId && !c.droppedAt && c.madeByNetwork);

@@ -21,12 +21,16 @@
  *   rules are read; the agreement id is one of the signed fields.
  * @structure memberGrantRefusal() · memberGrantUrl() · MemberGrantAsker
  * @version-history
+ *   2026-12-23 — An asker is held to the key this node knows it by (node-keys.ts), and to the direct link
+ *     this node also has with it, as its messages are (security review portion 47).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.1.0 — 2026-12-15 — An asker of a partner network across an agreement (federation phase 5.2).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, DirectMessageRecord, DirectMessageAttachment } from '../../../storage/interface.js';
+import type { PeerInfo } from '../../federation.js';
+import { directLinkRefusal } from '../peer-gate.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
@@ -36,6 +40,7 @@ import { getMembership, listMemberships, type Membership } from './store.js';
 import { partnerCredential, usableAgreements } from './agreement-member.js';
 import { hubKeysOf, memberDocuments } from './relations.js';
 import { cappedForMembership } from '../anchor/store.js';
+import { checkNodeKey, claimOf } from './node-keys.js';
 import { findMember } from './relay-send.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -61,7 +66,9 @@ async function acrossAsker(storage: Storage, id: string, network: string, hub: s
 
 /** A member of a network this node is in, asking for a download: the checks of the file header. Nothing is written. */
 export async function memberGrantRefusal(
-  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'federationUnvouchedNetworkTier'>, headers: Record<string, string | string[] | undefined>, body: unknown,
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'federationUnvouchedNetworkTier' | 'federationTimeoutMs'>, headers: Record<string, string | string[] | undefined>, body: unknown,
+  /** This node's direct links: an asker that has one is held to it, as its messages are. */
+  peers: Map<string, PeerInfo>,
 ): Promise<({ ok: true } & MemberGrantAsker) | Refusal> {
   const b = (body ?? {}) as Record<string, unknown>;
   const str = (k: string) => (typeof b[k] === 'string' ? b[k] as string : '');
@@ -105,6 +112,12 @@ export async function memberGrantRefusal(
     badSignatureMessage: 'The request is not signed with the key the credential names.',
   });
   if (!signed.ok) return signed;
+  // The asker is that node only under the key this node knows it by (node-keys.ts): the hub of one
+  // network does not fetch what was sent to a member of another.
+  const key = await checkNodeKey({ storage, config, peers }, claimOf(asker, m));
+  if (!key.ok) return key;
+  const linked = directLinkRefusal(peers, asker.node_id, asker.public_key, 'allowMessaging');
+  if (linked) return linked;
   return { ok: true, sourceNode: asker.node_id, network: m.network };
 }
 

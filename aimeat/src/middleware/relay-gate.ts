@@ -34,6 +34,8 @@
  * @structure relayGate(config, storage, peers) -> express.RequestHandler
  * @usage app.use(relayGate(config, storage, services.peers));
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A relay from a peer whose ML-DSA-65 key is pinned needs that signature too, and the claim's
+ *     body and hop count are held to the request (security review portion 46, F-490f491028, F-374d6dbdd9).
  *   v1.3.0 — 2026-10-12 — An unclaimed relay let through by `optional` is counted and named on the
  *     response (noteDeprecatedUse); from 4.0.0 it is refused whatever the setting (Core 2026-11 FED-10).
  *   v1.2.1 — 2026-09-29 — The header says `required` is the default from 3.20.0. No code change.
@@ -57,6 +59,8 @@ import {
 } from '../services/relay-claim.js';
 import { effectiveRelayClaim, noteRelay, RELAY_CLAIM_OPTIONAL_REMOVED_IN } from '../services/relay-claim-policy.js';
 import { noteDeprecatedUse } from '../services/deprecation.js';
+import { pqPeerRefusal } from '../services/federation/pq-peer.js';
+import type { PqSignedRequest } from '../auth/pq-request.js';
 
 /**
  * What this gate proved about a relayed request, for the one route that may act on it.
@@ -154,7 +158,18 @@ export function relayGate(
     // teaching relays that signing badly is as good as signing.
     void (async () => {
       try {
-        const check = await verifyRelayClaim({ storage, config, peers }, headers, req.method, req.originalUrl);
+        const check = await verifyRelayClaim({ storage, config, peers }, headers, req.method, req.originalUrl, {
+          // The bytes as they came: server.ts keeps them beside every relay claim, with or without an
+          // ML-DSA-65 signature; or the body itself where a path is parsed raw (the payment provider webhooks).
+          rawBody: (req as PqSignedRequest).rawBody ?? (Buffer.isBuffer(req.body) ? req.body : undefined),
+          // Once the peer's ML-DSA-65 key is pinned, a relay without that signature is refused, as on every
+          // other endpoint (services/federation/pq-peer.ts). The pin is made there, by a request the peer
+          // sent for itself: a relay carries somebody else's request and makes no pin.
+          peerRefusal: async (peer) => (peer.pqPublicKey ? pqPeerRefusal(req as PqSignedRequest, peer, { storage }) : null),
+          // An upload to a presigned address is a stream its own route reads, with its own one-time token:
+          // nothing here can compare its bytes, so what covers the body is not asked of it.
+          ...(req.path.startsWith('/v1/upload/') ? { bodyUnread: true, peerRefusal: undefined } : {}),
+        });
         if (!check.ok) {
           logger.warn('relay: refused a relayed request', { code: check.code, path: req.originalUrl });
           res.status(check.status).json(error(config.nodeId, check.code, check.message));

@@ -23,11 +23,18 @@
  *   agreement (`network.agreement.<id>`), so its state moves on its version (updateRecord).
  * @structure AGREEMENT_KIND · AGREEMENT_END_KIND · AgreementSide · NetworkAgreement · SignedAgreement ·
  *   AgreementRecord · signAgreement() · readAgreement() · readAgreementEnd() · mapProblem() ·
- *   getAgreement() · putAgreement() · listAgreements() · agreementListView() · sideOf() · partnerOf()
+ *   agreementHolds() · proposalLapsesAt() · proposalWaits() · getAgreement() · putAgreement() · moveAgreement() ·
+ *   listAgreements() · handedWay() · handoverWaits() · handoverWaitsView() · agreementView() · agreementListView() · sideOf()
  * @usage
  *   const read = await readAgreement(signed, { network, hub, hubKey });
  *   const mine = sideOf(read.document, hub); mine.map[theirRole] // the role a partner member gets here
  * @version-history
+ *   2026-12-23 — `ask_handover`: a handover of the partner waits for this network's decider (handover-ask.ts), and
+ *     the list says who waits, how many servers would join and in which roles (security review portion 47).
+ *   2026-12-23 — A proposal from another hub waits PROPOSAL_WAITS_DAYS at most (proposalWaits), the record says
+ *     when an approval of it is on its way (`approving`) and when a refusal is still to be told (`untold`), and moveAgreement writes a state only from the one
+ *     it was decided on (security review portion 47).
+ *   2026-12-23 — agreementHolds, the one rule of whether an agreement holds now (security review portion 47).
  *   2026-12-16 — agreementListView: the sorted list with `handed`, moved out of routes/federation-peer/agreements.ts
  *     so aimeat_network_agreement "list" answers it too (portion 17 coherence remark 23).
  *   2026-12-15 — AgreementSettlement: the period of a money statement and the cap on morsels credited per period, signed with the agreement (federation phase 5.4).
@@ -36,7 +43,7 @@
 import { sign, verify } from '../../../auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../../../auth/node-pq-key.js';
 import type { Storage } from '../../../storage/interface.js';
-import { updateRecord } from '../../record-cas.js';
+import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { NETWORK_GAII } from './store.js';
 
 export const AGREEMENT_KIND = 'aimeat.network-agreement/v1';
@@ -104,13 +111,57 @@ export interface AgreementRecord {
   end?: SignedEnd;
   /** The handover of this network to the partner (agreement-handover.ts), signed by the hub that handed over. */
   handover?: SignedEnd;
+  /** When this hub first took a handover from the partner; a handover sent again does not move it. */
+  handover_received_at?: string;
+  /**
+   * This network's own choice (Jouni, 2026-12-23; handover-ask.ts): a handover of the partner waits for this
+   * network's decider, and no server joins before the yes. Absent or false, its members join at once. It is
+   * no part of the signed text, and the partner is not asked.
+   */
+  ask_handover?: boolean;
+  /** The decision on the handover that waited, with ask_handover. */
+  handover_decision?: { state: 'accepted' | 'refused'; at: string; by: string };
+  /** On the hub that handed over: what the partner answered to the handover last. */
+  handover_answer?: { state: 'waiting' | 'accepted' | 'refused'; at: string };
+  /**
+   * Servers of the partner that asked to join while the handover waited, each with its role there: the
+   * count when the partner's version names none. Left out of agreementListView.
+   */
+  handover_asked?: Record<string, string>;
+  /** The handover, or the answer to it, that the partner has not taken yet (tellHandovers). Left out of agreementListView. */
+  handover_untold?: { next: string; tries: number };
   proposed_at: string;
   decided_at?: string;
   ended_at?: string;
   ended_by?: string;
   /** The person or agent who proposed, decided or ended it here. */
   by?: string;
+  /**
+   * An approval that was sent and is not finished: the text this hub signed, with which role map. Until
+   * `until` nobody else decides the proposal; after that a second approval sends this same text, since the
+   * proposer may have signed it already. `ask_handover` is the choice made with it, which a second approval
+   * that names none keeps. Kept to the hub: agreementListView leaves it out.
+   */
+  approving?: { until: string; map: Record<string, string>; text: string; signature: string; pq_signature: string; ask_handover?: boolean };
+  /**
+   * A refusal the proposer has not taken yet, and when it is told again (agreement-hub.ts tellRefusals): it
+   * may hold the agreement, from an approval whose answer was lost. Left out of agreementListView.
+   */
+  untold?: { next: string; tries: number };
 }
+
+/** A proposal from another hub waits so long for a decision, and never past its own term. */
+export const PROPOSAL_WAITS_DAYS = 30;
+/** When a proposal another hub sent runs out. One with an approval on its way waits its whole term: the proposer may hold it already. */
+export const proposalLapsesAt = (a: AgreementRecord): number => (a.approving
+  ? Date.parse(a.valid_until)
+  : Math.min(Date.parse(a.valid_until), Date.parse(a.proposed_at) + PROPOSAL_WAITS_DAYS * 86_400_000));
+/** Whether a proposal from another hub waits for this hub's decision now. */
+export const proposalWaits = (a: AgreementRecord, now = Date.now()): boolean => a.state === 'asked' && proposalLapsesAt(a) > now;
+
+/** Whether the agreement holds now: active, signed by both, not ended, inside its term. */
+export const agreementHolds = (a: AgreementRecord, now = Date.now()): boolean =>
+  a.state === 'active' && !!a.signed && !a.end && Date.parse(a.valid_until) > now;
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -195,6 +246,22 @@ export async function putAgreement(storage: Storage, id: string, mutate: (cur: A
   return out!;
 }
 
+/**
+ * Move an agreement from the state it is stored in now: `next` sees that record and answers the new one,
+ * or null when this move does not apply to it, and then nothing is written. Answers the record written,
+ * or null. Two decisions at the same moment are settled here: the second sees what the first wrote.
+ */
+export async function moveAgreement(storage: Storage, id: string, next: (cur: AgreementRecord | null) => AgreementRecord | null): Promise<AgreementRecord | null> {
+  let moved: AgreementRecord | null = null;
+  await updateRecord(storage, NETWORK_GAII, KEY(id), parse, cur => { moved = next(cur); return moved ?? UNCHANGED; }, { tag: 'federation-network' });
+  return moved;
+}
+
+/** Remove the record of a proposal nobody answered. */
+export async function dropAgreement(storage: Storage, id: string): Promise<void> {
+  await storage.deleteMemory(NETWORK_GAII, KEY(id));
+}
+
 /** Every agreement of this hub's networks (a hub has a handful). */
 export async function listAgreements(storage: Storage, network?: string): Promise<AgreementRecord[]> {
   const rows = await storage.listMemory(NETWORK_GAII, { prefix: 'network.agreement.', limit: 500 });
@@ -202,23 +269,84 @@ export async function listAgreements(storage: Storage, network?: string): Promis
 }
 
 /** Which way a stored handover goes, seen from this hub; null without one. Its text was read and verified when stored. */
-function handedWay(handover: { text: string } | undefined, nodeId: string): 'out' | 'in' | null {
+export function handedWay(handover: { text: string } | undefined, nodeId: string): 'out' | 'in' | null {
   if (!handover) return null;
   return (JSON.parse(handover.text) as { from?: { hub?: string } }).from?.hub === nodeId ? 'out' : 'in';
 }
 
 /**
- * A network's agreements as GET /v1/federation/networks/:id/agreements and aimeat_network_agreement
- * "list" answer them: the ones that wait for this hub's decision first, then the newest, each with
- * `handed` ('out' when this network was handed over to the partner, 'in' when the partner's was handed
- * to it, null without a handover).
+ * What of the handover this hub still owes the partner, and when to try. This hub's own handover from a version
+ * before 2026-12-23 has neither an answer nor a word that one is owed, so the partner may never have got it:
+ * it is owed now. One the partner has already is taken again without a change.
  */
-export async function agreementListView(
-  storage: Storage, network: string, nodeId: string,
-): Promise<Array<AgreementRecord & { handed: 'out' | 'in' | null }>> {
-  const list = (await listAgreements(storage, network))
-    .sort((a, b) => Number(b.state === 'asked') - Number(a.state === 'asked') || b.proposed_at.localeCompare(a.proposed_at));
-  return list.map(a => ({ ...a, handed: handedWay(a.handover, nodeId) }));
+export const handoverOwed = (a: AgreementRecord, nodeId: string): { next: string; tries: number } | undefined =>
+  a.handover_untold ?? (!a.handover_answer && handedWay(a.handover, nodeId) === 'out' ? { next: new Date(0).toISOString(), tries: 0 } : undefined);
+
+/** Whether the partner's handover was asked about here and nobody has decided it, in an agreement of any state. */
+export const handoverUndecided = (a: AgreementRecord, nodeId: string): boolean =>
+  a.ask_handover === true && !a.handover_decision && handedWay(a.handover, nodeId) === 'in';
+/** Whether a handover of the partner waits for this network's decider now. */
+export const handoverWaits = (a: AgreementRecord, nodeId: string): boolean => agreementHolds(a) && handoverUndecided(a, nodeId);
+
+/** What the decider of a waiting handover sees: how many servers would join, and in which role each. */
+export interface HandoverWaitsView {
+  since: string;
+  /**
+   * Who counted: `hub`, the other network's hub, in the handover it signed; `asked`, this hub, from the
+   * servers that have asked to join so far, when the other hub's version names no number.
+   */
+  counted_from: 'hub' | 'asked';
+  /** The servers that would join: the ones whose role the agreement gives a role here. */
+  joining: number;
+  /** By the other network's role: how many servers, and the role here, null when the agreement gives it none. */
+  servers: Array<{ their_role: string; role: string | null; count: number }>;
+}
+
+/** The numbers a hub wrote in its handover, or null when it wrote none that can be read. */
+function claimedMembers(text: string): Record<string, number> | null {
+  const m = (JSON.parse(text) as { members?: unknown }).members;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  const entries = Object.entries(m).filter(([r, n]) => ROLE_ID.test(r) && Number.isInteger(n) && (n as number) >= 0).slice(0, 200);
+  return Object.fromEntries(entries) as Record<string, number>;
+}
+
+/** The decider's view of the handover that waits on `a`; null when none does. */
+export function handoverWaitsView(a: AgreementRecord, nodeId: string): HandoverWaitsView | null {
+  if (!handoverWaits(a, nodeId)) return null;
+  const claimed = claimedMembers(a.handover!.text);
+  const asked: Record<string, number> = {};
+  for (const r of Object.values(a.handover_asked ?? {})) asked[r] = (asked[r] ?? 0) + 1;
+  const servers = Object.entries(claimed ?? asked).filter(([, count]) => count > 0)
+    .map(([their_role, count]) => ({ their_role, role: a.our_map[their_role] ?? null, count }));
+  return {
+    since: a.handover_received_at ?? a.proposed_at, counted_from: claimed ? 'hub' : 'asked',
+    joining: servers.reduce((sum, s) => sum + (s.role ? s.count : 0), 0), servers,
+  };
+}
+
+type HubOnly = 'approving' | 'untold' | 'handover_asked' | 'handover_untold';
+export type AgreementView = Omit<AgreementRecord, HubOnly> & { handed: 'out' | 'in' | null; handover_waits: HandoverWaitsView | null };
+
+/** One agreement as this hub's deciders read it, without what the hub keeps to itself. */
+export function agreementView(rec: AgreementRecord, nodeId: string): AgreementView {
+  const a = { ...rec };
+  for (const own of ['approving', 'untold', 'handover_asked', 'handover_untold'] satisfies HubOnly[]) delete a[own];
+  return { ...a, handed: handedWay(a.handover, nodeId), handover_waits: handoverWaitsView(rec, nodeId) };
+}
+
+/**
+ * A network's agreements as GET /v1/federation/networks/:id/agreements and aimeat_network_agreement
+ * "list" answer them: the ones that wait for this hub's decision first (a proposal, or a handover), then
+ * the newest, each with `handed` ('out' when this network was handed over to the partner, 'in' when the
+ * partner's was handed to it, null without a handover) and `handover_waits` when a handover waits for this
+ * network's decider. A proposal that ran out before anybody decided is left out: it can no longer be approved.
+ */
+export async function agreementListView(storage: Storage, network: string, nodeId: string): Promise<AgreementView[]> {
+  const now = Date.now();
+  const waits = (a: AgreementRecord): number => Number(a.state === 'asked' || handoverWaits(a, nodeId));
+  const list = (await listAgreements(storage, network)).filter(a => a.state !== 'asked' || proposalWaits(a, now))
+    .sort((a, b) => waits(b) - waits(a) || b.proposed_at.localeCompare(a.proposed_at));
+  return list.map(a => agreementView(a, nodeId));
 }
 
 /** The side of an agreement document whose hub is `hub`. */

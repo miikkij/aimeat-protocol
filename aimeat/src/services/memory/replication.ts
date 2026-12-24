@@ -15,7 +15,17 @@
  *   - retractMemoryFromPeer: the signed "this record is gone" a peer removes its replica on
  *   - enqueueMemoryReplication / sendQueuedMemoryEntries / onMemoryReplicationEnqueued: the queue
  *
+ *   - noteSentToPeer / retractNoLongerEligible: what a node holds of ours, and taking it back; the
+ *     genesis push (services/genesis/sync.ts) uses both
+ *
  * @version-history
+ *   v1.8.0 — 2026-12-23 — One person's records have at most 500 jobs waiting, a send says when the record never left
+ *     this node, and the scheduled round leaves a peer that takes none of five sends in a row for the next
+ *     round (security review portion 46). A refusal of the record itself does not end the round, that
+ *     version waits six hours, and what failed is tried after the rest (portion 48).
+ *   v1.7.0 — 2026-12-23 — A federation consent whose time has passed, or whose recipient is not the
+ *     peer, sends nothing to it. A retraction is sent also to a peer whose replication was switched off,
+ *     and what the genesis push sent is taken back as a replica is (security review portion 48).
  *   v1.7.0 — 2026-12-23 — A send says whose fault a failure is (SendFault), so a record this node keeps back is not
  *     counted as a failed sync. The scheduled round takes several peers at the same time, and a peer that does not
  *     answer is left to the next round (security review portion 39, F-09d8727460, F-c433bb8d51).
@@ -58,8 +68,10 @@ import { deliveryProof, audienceProof } from '../signed-node-request.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { logger } from '../../utils/logger.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { eachAtMost } from '../../utils/each-at-most.js';
 import { leaveMemoriesToPeer, WITHHELD_REASON } from '../classification-exits.js';
+import { matchesRecipient } from '../../storage/consent-recipient.js';
 
 export interface ReplicationResult {
   peer_node_id: string;
@@ -93,8 +105,32 @@ function replicationTrackingKey(peerId: string, gaii: string, key: string): stri
   return `${peerId}:${gaii}:${key}`;
 }
 
+/** Remember that a node holds a copy of this record, so the round takes it back when it may not stay. */
+export function noteSentToPeer(peerId: string, ownerGaii: string, key: string): void {
+  replicationState.set(replicationTrackingKey(peerId, ownerGaii, key), { peerId, ownerGaii, key, lastSyncAt: new Date().toISOString() });
+}
+
+/** A send of the scheduled round that a peer did not take, and whether the peer refused the record itself. */
+interface FailedSend { at: number; updatedAt: string; refused: boolean }
+
+/**
+ * The scheduled round's failed sends, per node, peer and record. They put a record that failed behind the
+ * ones that did not, so the same few never use up what a round tries (ROUND_GIVES_UP_AFTER), and keep a
+ * record the peer refused from being sent again before it changes or REFUSED_AGAIN_AFTER_MS passes. Each
+ * round keeps only what is still eligible. In this process only: after a restart each is tried once more.
+ */
+const failedSends = new WeakMap<Storage, Map<string, Map<string, FailedSend>>>();
+
+function failedSendsTo(storage: Storage, peerId: string): Map<string, FailedSend> {
+  let byPeer = failedSends.get(storage);
+  if (!byPeer) { byPeer = new Map(); failedSends.set(storage, byPeer); }
+  let failed = byPeer.get(peerId);
+  if (!failed) { failed = new Map(); byPeer.set(peerId, failed); }
+  return failed;
+}
+
 /** One record's address within a round, for the set the reconciliation compares against. */
-function recordMark(ownerGaii: string, key: string): string {
+export function recordMark(ownerGaii: string, key: string): string {
   return `${ownerGaii}\u0000${key}`;
 }
 
@@ -102,12 +138,13 @@ function recordMark(ownerGaii: string, key: string): string {
  * Check if a memory entry is eligible for federation replication.
  * Requirements:
  * 1. visibility: 'public'
- * 2. Active consent with scope 'federation' exists
+ * 2. A consent with scope 'federation' covers the key now, and names `peerNodeId` when one is given
  */
 export async function isEligibleForReplication(
   storage: Storage,
   ownerGaii: string,
   key: string,
+  peerNodeId?: string,
 ): Promise<{ eligible: boolean; consentId?: string }> {
   // Get the memory entry
   const memory = await storage.getMemory(ownerGaii, key);
@@ -118,11 +155,7 @@ export async function isEligibleForReplication(
 
   // Check for active federation consent
   const consents = await storage.listConsents(ownerGaii);
-  const federationConsent = consents.find(c =>
-    c.status === 'active' &&
-    c.scope === 'federation' &&
-    matchesPattern(key, c.dataPattern),
-  );
+  const federationConsent = consents.find(c => federationConsentCovers([c], key, peerNodeId));
 
   if (!federationConsent) return { eligible: false };
 
@@ -134,12 +167,20 @@ export async function isEligibleForReplication(
  * isEligibleForReplication applies, for a reader that holds the consents already. The genesis memory
  * read asked only that SOME federation consent existed, so a consent for one key opened every public
  * key of the identity (feature-list audit 166).
+ *
+ * A consent whose time has passed does not count, whether or not the expiry job has marked it yet. With
+ * `peerNodeId`, the consent must also name that node: everyone (`*`), `node:<id>` or a `domain:` pattern
+ * its id matches. One that names a person or an agent is for them, never for the whole node they are on.
  */
 export function federationConsentCovers(
-  consents: ReadonlyArray<{ status: string; scope: string; dataPattern: string }>,
+  consents: ReadonlyArray<{ status: string; scope: string; dataPattern: string; expires?: string | null; recipient?: string }>,
   key: string,
+  peerNodeId?: string,
 ): boolean {
-  return consents.some(c => c.status === 'active' && c.scope === 'federation' && matchesPattern(key, c.dataPattern));
+  return consents.some(c => c.status === 'active' && c.scope === 'federation'
+    && (!c.expires || Date.parse(c.expires) > Date.now())
+    && (peerNodeId === undefined || matchesRecipient(c.recipient ?? '', '', '', peerNodeId))
+    && matchesPattern(key, c.dataPattern));
 }
 
 /** One step of a consent pattern: a character, `*` (one segment, may be empty) or `**` (any rest). */
@@ -190,6 +231,13 @@ function matchesPattern(key: string, pattern: string): boolean {
   return at[steps.length] === 1;
 }
 
+/** Whether a refusal is about the record that was sent: its shape, its size or the peer's room for it. Every
+ *  other one (a signature, clocks that differ, the pace) is the peer's answer to this node. */
+function refusesTheRecord(status: number, body: unknown): boolean {
+  if (status === 400) return (body as { error?: { code?: unknown } } | null | undefined)?.error?.code !== 'STALE_TIMESTAMP';
+  return status === 413 || status === 422;
+}
+
 /**
  * Why a record was not sent: this node keeps it back (`local`: gone, private, no consent, classified, or the peer
  * takes no memory), the peer did not answer (`unreachable`), or the peer answered with a refusal (`refused`).
@@ -197,7 +245,11 @@ function matchesPattern(key: string, pattern: string): boolean {
 export type SendFault = 'local' | 'unreachable' | 'refused';
 
 /** What one message to a peer answered. `fault` is set when it was not taken. */
-export interface PeerSend { success: boolean; error?: string; fault?: SendFault }
+export interface PeerSend {
+  success: boolean; error?: string; fault?: SendFault;
+  /** The refusal is about this record (refusesTheRecord): the peer takes others. */
+  ofRecord?: true;
+}
 
 /** After this many messages in a row without an answer, a round leaves the peer to the next round. */
 const SILENT_LIMIT = 3;
@@ -223,7 +275,7 @@ export async function replicateMemoryToPeer(
   if (!memory) return { success: false, fault: 'local', error: `CLASSIFIED: ${withheld?.reason ?? WITHHELD_REASON}` };
 
   // Check eligibility
-  const eligibility = await isEligibleForReplication(storage, ownerGaii, key);
+  const eligibility = await isEligibleForReplication(storage, ownerGaii, key, peer.nodeId);
   if (!eligibility.eligible) {
     return { success: false, fault: 'local', error: 'Entry not eligible for replication' };
   }
@@ -278,11 +330,13 @@ export async function replicateMemoryToPeer(
 
     if (resp.status >= 200 && resp.status < 300) {
       // Track successful replication
-      const trackKey = replicationTrackingKey(peer.nodeId, ownerGaii, key);
-      replicationState.set(trackKey, { peerId: peer.nodeId, ownerGaii, key, lastSyncAt: new Date().toISOString() });
+      noteSentToPeer(peer.nodeId, ownerGaii, key);
       return { success: true };
     } else {
-      return { success: false, fault: 'refused', error: `HTTP ${resp.status}: ${resp.text}` };
+      return {
+        success: false, fault: 'refused', error: `HTTP ${resp.status}: ${resp.text.slice(0, 200)}`,
+        ...(refusesTheRecord(resp.status, resp.json) ? { ofRecord: true as const } : {}),
+      };
     }
   } catch (err) {
     return { success: false, fault: 'refused', error: err instanceof Error ? err.message : 'unknown error' };
@@ -302,17 +356,18 @@ export type RetractionReason = 'deleted' | 'not_public' | 'consent_revoked' | 'n
  * nothing here is older than the moment it is sent, so the five-minute window applies.
  *
  * A peer on an older version answers 404. That is reported as a failure and left to the peer's TTL.
+ *
+ * It is sent whatever `replicateMemory` says: the setting stops new copies from leaving, and the copies
+ * that left before it was turned off are the ones a person takes back.
  */
 export async function retractMemoryFromPeer(
-  peer: PeerInfo,
+  peer: Pick<PeerInfo, 'nodeId' | 'url'>,
   ownerGaii: string,
   key: string,
   reason: RetractionReason,
   config: AimeatConfig,
   storage: Storage,
 ): Promise<PeerSend> {
-  if (!peer.replicateMemory) return { success: false, error: 'Peer has memory replication disabled' };
-
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey?.privateKey) return { success: false, error: 'This node has no signing key' };
 
@@ -340,7 +395,7 @@ export async function retractMemoryFromPeer(
     }, { timeoutMs: config.federationTimeoutMs });
     if (!resp.ok) return { success: false, fault: faultOf(resp.reason), error: resp.message };
     if (resp.status >= 200 && resp.status < 300) return { success: true };
-    return { success: false, error: `HTTP ${resp.status}: ${resp.text}` };
+    return { success: false, error: `HTTP ${resp.status}: ${resp.text.slice(0, 200)}` };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : 'unknown error' };
   }
@@ -355,8 +410,8 @@ export async function retractMemoryFromPeer(
  * four ways a replica outlived its source. A peer that accepts the retraction is forgotten, so the
  * next round does not ask again.
  */
-async function retractNoLongerEligible(
-  peer: PeerInfo,
+export async function retractNoLongerEligible(
+  peer: Pick<PeerInfo, 'nodeId' | 'url'>,
   stillEligible: ReadonlySet<string>,
   config: AimeatConfig,
   storage: Storage,
@@ -368,7 +423,7 @@ async function retractNoLongerEligible(
     if (sent.peerId !== peer.nodeId) continue;
     if (stillEligible.has(recordMark(sent.ownerGaii, sent.key))) continue;
 
-    const { eligible } = await isEligibleForReplication(storage, sent.ownerGaii, sent.key);
+    const { eligible } = await isEligibleForReplication(storage, sent.ownerGaii, sent.key, peer.nodeId);
     if (eligible) continue;
 
     const result = await retractMemoryFromPeer(peer, sent.ownerGaii, sent.key, 'no_longer_eligible', config, storage);
@@ -418,6 +473,9 @@ export async function replicateMemoryToAllPeers(
     let entriesFailed = 0;
     let consentDenied = 0;
     let classifiedWithheld = 0;
+    const failedBefore = failedSendsTo(storage, peer.nodeId);
+    const due: Array<{ gaii: string; key: string; updatedAt: string }> = [];
+    let refusedBefore = 0;
     // Records in a row the peer gave no answer to.
     let silent = 0;
     // What this round confirmed is still eligible, so the reconciliation below knows what it may
@@ -425,7 +483,6 @@ export async function replicateMemoryToAllPeers(
     const stillEligible = new Set<string>();
 
     for (const agent of owners) {
-      if (silent >= SILENT_LIMIT) break;
       try {
         const memories = await storage.listMemory(agent.gaii, agent.listOpts);
         // The identity's federation consents, read ONCE for the whole listing. Until 2026-10-20 the
@@ -451,7 +508,7 @@ export async function replicateMemoryToAllPeers(
           // Eligibility: the record is public (the listing filtered on that) and a federation
           // consent covers the key. Asked BEFORE the already-synced skip, so a record whose consent
           // was revoked is reported here and taken back below.
-          if (!federationConsentCovers(consents, memory.key)) {
+          if (!federationConsentCovers(consents, memory.key, peer.nodeId)) {
             consentDenied++;
             continue;
           }
@@ -464,24 +521,54 @@ export async function replicateMemoryToAllPeers(
             continue; // Already synced, no changes
           }
 
-          // Replicate
-          const result = await replicateMemoryToPeer(peer, agent.gaii, memory.key, config, storage);
-          silent = result.fault === 'unreachable' ? silent + 1 : 0;
-          if (result.success) {
-            entriesSent++;
-          } else {
-            entriesFailed++;
+          // The peer refused this version of the record: it is not asked about it in every round.
+          const failed = failedBefore.get(recordMark(agent.gaii, memory.key));
+          if (failed?.refused && failed.updatedAt === memory.updatedAt && Date.now() - failed.at < REFUSED_AGAIN_AFTER_MS) {
+            refusedBefore++;
+            continue;
           }
-          if (silent >= SILENT_LIMIT) {
-            logger.warn('Memory replication: the peer does not answer; the rest waits for the next round', { peer: peer.nodeId, error: result.error });
-            break;
-          }
+          due.push({ gaii: agent.gaii, key: memory.key, updatedAt: memory.updatedAt });
         }
       } catch (err) {
         // Skip agent on error
         logger.warn('replicateMemoryToAllPeers: continuing after a suppressed failure', { error: String(err) });
       }
     }
+
+    // What never failed goes first and the latest failure last, so a few records the peer never takes do
+    // not end every round before the others are sent.
+    for (const mark of failedBefore.keys()) if (!stillEligible.has(mark)) failedBefore.delete(mark);
+    const failedAt = (d: { gaii: string; key: string }): number => failedBefore.get(recordMark(d.gaii, d.key))?.at ?? 0;
+    due.sort((a, b) => failedAt(a) - failedAt(b));
+
+    let failedInRow = 0;
+    let leftForNext = 0;
+    for (const record of due) {
+      // A peer that took none of several sends in a row gets no more in this round: each would wait its
+      // whole time limit while the other peers wait for theirs. The next round goes on from here.
+      if (silent >= SILENT_LIMIT || failedInRow >= ROUND_GIVES_UP_AFTER) { leftForNext++; continue; }
+      const mark = recordMark(record.gaii, record.key);
+      let result: PeerSend;
+      try {
+        result = await replicateMemoryToPeer(peer, record.gaii, record.key, config, storage);
+      } catch (err) {
+        logger.warn('replicateMemoryToAllPeers: continuing after a suppressed failure', { error: String(err) });
+        result = { success: false, error: String(err), fault: 'local' };
+      }
+      silent = result.fault === 'unreachable' ? silent + 1 : 0;
+      if (result.success) {
+        entriesSent++;
+        failedInRow = 0;
+        failedBefore.delete(mark);
+        continue;
+      }
+      entriesFailed++;
+      if (result.fault === 'local') continue;
+      failedBefore.set(mark, { at: Date.now(), updatedAt: record.updatedAt, refused: result.ofRecord === true });
+      // A refusal of the record is an answer: the peer is there and takes others.
+      failedInRow = result.ofRecord ? 0 : failedInRow + 1;
+    }
+    if (silent >= SILENT_LIMIT) logger.warn('Memory replication: the peer does not answer; the rest waits for the next round', { peer: peer.nodeId });
 
     // What this node already sent to the peer and may no longer leave there.
     let entriesRetracted = 0;
@@ -507,6 +594,8 @@ export async function replicateMemoryToAllPeers(
         failed: entriesFailed,
         consent_denied: consentDenied,
         retracted: entriesRetracted,
+        ...(leftForNext > 0 ? { left_for_next_round: leftForNext } : {}),
+        ...(refusedBefore > 0 ? { refused_before: refusedBefore } : {}),
       });
     }
   });
@@ -530,6 +619,18 @@ export function onMemoryReplicationEnqueued(storage: Storage, listener: () => vo
 
 /** How far the duplicate check reads into a peer's pending jobs. The scheduler throttles at 1000. */
 const PENDING_SCAN_LIMIT = 1000;
+/**
+ * The most jobs one person's records may have waiting, over all peers: half of what makes the node
+ * throttle, so one account cannot fill the queue alone. A change past it is not lost: the scheduled
+ * round compares every eligible record with what each peer has and sends it then.
+ */
+export const PENDING_PER_OWNER = 500;
+
+/** After this many sends in a row that a peer did not take, the scheduled round leaves the peer for the next one. */
+const ROUND_GIVES_UP_AFTER = 5;
+
+/** How long a record the peer refused waits before the round sends the same version again: the peer may have made room or raised its limit. */
+const REFUSED_AGAIN_AFTER_MS = 6 * 3_600_000;
 
 interface MemoryJobPayload { gaii?: string; key?: string; consent_ref?: string }
 
@@ -558,12 +659,22 @@ export async function enqueueMemoryReplication(
   const targets = [...peers.values()].filter(p => p.status === 'active' && p.replicateMemory !== false);
   if (targets.length === 0) return;
 
-  let enqueued = 0;
+  const consents = await storage.listConsents(ownerGaii);
+  const person = ownerGhiiOf(ownerGaii);
+  const missing: PeerInfo[] = [];
+  let waiting = 0;
   for (const peer of targets) {
-    const pending = await storage.dequeueReplication(peer.nodeId, PENDING_SCAN_LIMIT);
-    const already = pending.some(e => e.type === 'memory_replicate'
-      && (e.payload as MemoryJobPayload)?.gaii === ownerGaii && (e.payload as MemoryJobPayload)?.key === key);
-    if (already) continue;
+    if (!federationConsentCovers(consents, key, peer.nodeId)) continue;
+    const jobs = (await storage.dequeueReplication(peer.nodeId, PENDING_SCAN_LIMIT)).filter(e => e.type === 'memory_replicate').map(e => e.payload as MemoryJobPayload);
+    waiting += jobs.filter(j => j?.gaii && ownerGhiiOf(j.gaii) === person).length;
+    if (!jobs.some(j => j?.gaii === ownerGaii && j?.key === key)) missing.push(peer);
+  }
+  let enqueued = 0;
+  for (const peer of missing) {
+    if (waiting + enqueued >= PENDING_PER_OWNER) {
+      logger.info('Memory replication: this person has many jobs waiting; the scheduled round sends the change', { owner: person, waiting: waiting + enqueued });
+      break;
+    }
     await storage.enqueueReplication({
       type: 'memory_replicate',
       targetPeers: [peer.nodeId],

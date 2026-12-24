@@ -8,6 +8,7 @@
  * @structure FederationRole · FederationPeeringConfig
  * @usage export interface AimeatConfig extends FederationPeeringConfig { … }
  * @version-history
+ *   2026-12-23 — federationPartnerTagNetworks (security review portion 47).
  *   v1.1.0 — 2026-12-15 — federationUnvouchedNetworkTier (federation phase 5.5, anchors).
  *   v1.0.0 — 2026-12-13 — Extracted from config-types.ts (max-file-lines), with federationMemberAccounts
  *     (federation phase 2, member accounts).
@@ -25,6 +26,12 @@ export interface FederationPeeringConfig {
    * own rules as they are; `visiting` or `contact` lets only networks an anchor vouches for give more.
    */
   federationUnvouchedNetworkTier: 'member' | 'visiting' | 'contact';
+  /**
+   * The partner networks, each `<network>@<hub node id>`, whose tags open a capability here that is
+   * limited to a tag (network/visibility-reach.ts). Empty by default: a partner network's hub gives its
+   * members any tag it likes, so only the tags this node's own networks give count.
+   */
+  federationPartnerTagNetworks: string[];
   federationAuthPolicy: 'disabled' | 'all_peers' | 'specific_peers';
   /**
    * A person from a member-tier peer that may carry a sign-in gets a MEMBER ACCOUNT here at their first

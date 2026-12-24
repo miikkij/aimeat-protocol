@@ -6,6 +6,8 @@
  * @version-history
  *   2026-12-22 — PushSubscriptionRecord.failureCount and registeredBy (migration 0171; security review
  *     portion 32, F-bdb03560f2, F-4b7742f766).
+ *   2026-12-23 — PeeringRequestRecord.status takes `lapsed` (services/peer/origin.ts revokePeerApprovals).
+ *   2026-12-23 — FederationPeerRecord.depeerGraceEnd and reachedPublicAt (migration 0180).
  *   2026-12-17 — An action's commercial block may hold `trial`: free calls of a money-priced action per caller, under a
  *     daily ceiling for all callers (federation phase A.6).
  *   2026-12-13 — OperatorReviewRecord.subjectGaii: the namespace of the package copy a review was made on
@@ -74,8 +76,8 @@ export interface PeeringRequestRecord {
   publicKey?: string;
   message?: string;
   /** `revoked`: the approval of a peer an operator removed (services/peer/origin.ts revokePeerApprovals);
-   *  a key exchange no longer admits on it. */
-  status: 'pending' | 'approved' | 'rejected' | 'auto_approved' | 'revoked';
+   *  a key exchange no longer admits on it. `lapsed`: the same when this node's own cleanup removed the peer. */
+  status: 'pending' | 'approved' | 'rejected' | 'auto_approved' | 'revoked' | 'lapsed';
   /** The tier this request was APPROVED at. Absent → 'member', which is what every request meant
    *  before the ladder had a floor. Load-bearing: de-peering does not delete the request, and the
    *  key-exchange auto-add reads it, so without this a de-peered contact link comes back as a
@@ -410,6 +412,11 @@ export interface FederationPeerRecord {
   pqPublicKey?: string | null;
   /** When pqPublicKey was pinned. */
   pqPinnedAt?: string | null;
+  /** When the grace of a peer the operator is removing ends (status `depeering`), else null. */
+  depeerGraceEnd?: string | null;
+  /** When this node first reached the peer at a public address; from then on a private address behind
+   *  the same name is refused (utils/peer-fetch.ts). The operator's new `url` clears it. */
+  reachedPublicAt?: string | null;
 }
 
 // Phase B.1 — Replication Queue (federation data sync)

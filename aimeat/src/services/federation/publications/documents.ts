@@ -23,11 +23,14 @@
  *   for every dimension the change names, the credential holds at least one of its values. A change
  *   that names no audience is for every holder of the publication.
  * @structure USE_RIGHT_KIND · CHANGES_KIND · NOTICE_KIND · SEND_KINDS · Tags · UseRight ·
- *   ChainCheck · verifyChain() · narrowingProblem() · audienceMatches() · holderIdOf() · tagsProblem()
+ *   ChainCheck · verifyChain() · shapeProblem() · narrowingProblem() · audienceMatches() · holderIdOf() ·
+ *   tagsProblem() · SERIAL
  * @usage
  *   const chain = await verifyChain(body.credential, { publisher, keys, revoked, narrowing });
  *   if (chain.ok && audienceMatches(change.audience, chain.leaf.tags)) ...
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A serial has a form and a length, and the names a feedback item came through are cut to
+ *     120 characters: a narrower writes both (security review portion 47).
  *   v1.1.0 — 2026-12-17 — A narrowed holder's id is its key's digest, never a node its narrower named; a
  *     narrowing adds no audience dimension; the chain answers its first link's time (change-prover run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E.1).
@@ -77,6 +80,8 @@ export interface ChainCheck {
   holder: string;
   /** When the publisher signed the first link: a credential older than its publication is for an earlier one. */
   rootIssuedAt: string;
+  /** When the first link ends; nothing below it lasts longer. */
+  rootExpiresAt: string;
   /** Every serial from the publisher's link down to the leaf. */
   serials: string[];
   /** Who passed the credential on, from the publisher's partner down, by their label or id. */
@@ -133,9 +138,24 @@ export function narrowingProblem(parent: UseRight, child: UseRight): string | nu
   return null;
 }
 
+/**
+ * The form of a serial. This node makes 24 hexadecimal characters; whoever narrows a credential writes
+ * the serial of the new one, and it is kept in the publisher's records.
+ */
+export const SERIAL = /^[A-Za-z0-9._:-]{1,64}$/;
+const INHERITED = new Set(['constructor', 'prototype', '__proto__']);
+
+/** The longest name of a holder kept beside what came through it. */
+const LABEL_MAX = 120;
+
+/** What the publisher's node answers for a credential that is revoked, or narrowed where that is off. */
+export const REVOKED = refuse(403, 'CREDENTIAL_REVOKED', 'The credential, or one it was narrowed from, was revoked.');
+export const NARROWING_IS_OFF = refuse(403, 'NARROWING_OFF', 'This publication does not let its credentials be passed on. Ask the publisher for one of your own.');
+
 /** Light shape check of a parsed credential, so the rest can read its fields. */
-function shapeProblem(d: UseRight): string | null {
+export function shapeProblem(d: UseRight): string | null {
   if (typeof d.serial !== 'string' || !d.serial || typeof d.publisher !== 'string' || typeof d.owner !== 'string') return 'The credential has no serial or publisher.';
+  if (!SERIAL.test(d.serial) || INHERITED.has(d.serial)) return 'The credential\'s serial is 1 to 64 letters, digits and . _ : -.';
   if (!Array.isArray(d.publications) || !d.publications.every(p => typeof p === 'string')) return 'The credential names no publications.';
   if (!d.holder || typeof d.holder.key !== 'string' || !d.holder.key) return 'The credential names no holder key.';
   if (!Array.isArray(d.may_send) || typeof d.may_narrow !== 'boolean') return 'The credential does not say what its holder may do.';
@@ -170,11 +190,11 @@ export async function verifyChain(
     if (i === 0) {
       if (d.publisher !== ctx.publisher || d.parent) return refuse(401, 'INVALID_CREDENTIAL', 'The credential is not one this publisher gave.');
     } else {
-      if (!ctx.narrowing) return refuse(403, 'NARROWING_OFF', 'This publication does not let its credentials be passed on. Ask the publisher for one of your own.');
+      if (!ctx.narrowing) return NARROWING_IS_OFF;
       const why = narrowingProblem(links[i - 1], d);
       if (why) return refuse(403, 'NARROWING_WIDER', why);
     }
-    if (ctx.revoked.has(d.serial)) return refuse(403, 'CREDENTIAL_REVOKED', 'The credential, or one it was narrowed from, was revoked.');
+    if (ctx.revoked.has(d.serial)) return REVOKED;
     if (Date.parse(d.expires_at) <= now) return refuse(403, 'CREDENTIAL_EXPIRED', 'The credential has ended. Ask the one who gave it for a new one.');
     links.push(d);
     keys = { publicKey: d.holder.key, pqPublicKey: d.holder.pq_key ?? null };
@@ -182,6 +202,7 @@ export async function verifyChain(
   const leaf = links[links.length - 1];
   return {
     ok: true, leaf, serials: links.map(l => l.serial), holder: holderIdOf(leaf.holder, links.length > 1), rootIssuedAt: links[0].issued_at,
-    via: links.slice(0, -1).map((l, i) => l.holder.label ?? holderIdOf(l.holder, i > 0)),
+    rootExpiresAt: links[0].expires_at,
+    via: links.slice(0, -1).map((l, i) => String(l.holder.label ?? holderIdOf(l.holder, i > 0)).slice(0, LABEL_MAX)),
   };
 }

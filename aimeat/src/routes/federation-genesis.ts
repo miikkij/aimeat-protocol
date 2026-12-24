@@ -13,6 +13,12 @@
  *   - genesis-memory-read (POST/GET): forwards reads to peers or answers peer reads under federation consent
  *   - subscriptions + network-stats + /v1/organisms/:id/reputation
  * @version-history
+ *   2026-12-23 — The cross-catalogue, the storing of a push and the memory read moved to
+ *     services/genesis/: an entry is listed once, a peer has a maximum, a suspended or removed one is not
+ *     listed, and a peer is believed about its own people only. While cross-federation is switched off
+ *     the ingest, both memory reads and a new peering answer 403 CROSS_FEDERATION_OFF. A peering under
+ *     this node's own id is refused. A private organism's reputation answers 404 to who is not in it. A
+ *     failure is logged with its stack (carryError) (security review portion 48).
  *   2026-12-03 — The genesis catalogue ingest takes the genesis peer's ML-DSA-65 request signature:
  *     pinned from the first, required once pinned (services/federation/pq-peer.ts).
  *   2026-11-15 — POST /v1/federation/genesis-peer refuses a publicKey that is not an Ed25519 public
@@ -50,28 +56,28 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
+import { optionalAuth, requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { carryError } from '../middleware/internal-error-text.js';
 import type { PeerInfo } from '../services/federation.js';
 import type { ServiceSummary } from '../utils/service-summary.js';
 import { verify, ed25519PublicKeyProblem } from '../auth/keypair.js';
-import { deliveryRefusal, pinnedRefusal, genesisPeerProofPin, signNodeRequest } from '../services/signed-node-request.js';
-import { registerGenesisMemoryReadAnswer, genesisMemoryReadFields } from './federation-genesis-memory-read.js';
-import { validateOutboundUrl } from '../utils/url-validator.js';
-import { peerFetch } from '../utils/peer-fetch.js';
+import { deliveryRefusal, pinnedRefusal, genesisPeerProofPin } from '../services/signed-node-request.js';
+import { registerGenesisMemoryReadAnswer } from './federation-genesis-memory-read.js';
 import { emitChange } from '../services/event-bus.js';
-import { createGenesisPeeringService } from '../services/genesis/peering.js';
+import { createGenesisPeeringService, crossFederationOff, GenesisPeeringRefused } from '../services/genesis/peering.js';
+import { ensureGenesisAgent, forgetEndedGenesisPeer, storePeerEntries } from '../services/genesis/catalogue-entries.js';
+import { PeerStoreBusy } from '../services/federation/peer-store-turn.js';
+import { crossCatalogueEntries } from '../services/genesis/cross-catalogue.js';
+import { askGenesisPeer } from '../services/genesis/memory-read.js';
+import { selfNodeIdMessage } from '../services/federation/peer-gate.js';
 import { createOrganismReputationService } from '../services/organism/reputation.js';
-import { matchesKeyword, matchesActionKeyword, matchesGenesisKeyword, matchesLocation } from '../services/federation/helpers.js';
-import {
-    cacheGenesisResults, findCachedGenesis, genesisPeerKey, isGenesisSubscriptionRecord, GENESIS_CACHE_TAG, GENESIS_SUBSCRIPTION_TAG,
-} from '../services/genesis/memory-cache.js';
+import { organismShownTo } from '../services/organism-read/member.js';
+import { cacheGenesisResults, findCachedGenesis, GENESIS_SUBSCRIPTION_TAG } from '../services/genesis/memory-cache.js';
 import { logger } from '../utils/logger.js';
-import { actionPricingFromPeer, presentActionPricing } from '../services/action-pacing.js';
-import { csmMayRead } from '../services/csm-service.js';
 import { genesisPinnable, pqPeerRefusal } from '../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../auth/pq-request.js';
 
@@ -79,14 +85,28 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
     const router = Router();
     const genesisPeeringService = createGenesisPeeringService(config, storage);
 
+    /** Answer a failure of this node. The reason and its stack go to the log and the caller reads a
+     *  sentence with the request id (middleware/internal-error-text.ts). */
+    const failed = (res: Response, err: unknown): void => {
+        res.status(500).json(carryError(error(config.nodeId, 'INTERNAL_ERROR', String(err)), err));
+    };
+
     // ── Phase 3.4: Genesis Peering ──
 
     // POST /v1/federation/genesis-peer — Request genesis peering (operator only)
     router.post('/v1/federation/genesis-peer', requireAuth(), requireOperator(storage), async (req, res) => {
         try {
-            const { genesisNodeId, genesisUrl, publicKey } = req.body;
+            const off = crossFederationOff(config);
+            if (off) { res.status(off.status).json(error(config.nodeId, off.code, off.message)); return; }
+            const { genesisNodeId, genesisUrl, publicKey } = req.body ?? {};
             if (!genesisNodeId || !genesisUrl || !publicKey) {
                 res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'Missing: genesisNodeId, genesisUrl, publicKey'));
+                return;
+            }
+            // A genesis peer under this node's own id would push into this node's own catalogue as itself;
+            // every other admission of a peer refuses it the same way (peer-gate.ts).
+            if (genesisNodeId === config.nodeId) {
+                res.status(400).json(error(config.nodeId, 'SELF_NODE_ID', selfNodeIdMessage(config.nodeId)));
                 return;
             }
             // Every catalogue ingest and memory read from this genesis peer is verified against this
@@ -109,6 +129,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             }));
             emitChange('federation');
         } catch (err) {
+            if (!(err instanceof GenesisPeeringRefused)) { failed(res, err); return; }
             res.status(409).json(error(config.nodeId, 'CONFLICT', String(err)));
         }
     });
@@ -128,7 +149,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
                 },
             }));
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -144,7 +165,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             res.json(success(config.nodeId, { peer }));
             emitChange('federation');
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -160,7 +181,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             res.json(success(config.nodeId, { removed: true }));
             emitChange('federation');
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -171,148 +192,14 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             const serviceType = req.query.service_type as string | undefined;
             const location = req.query.location as string | undefined;
             const keyword = req.query.keyword as string | undefined;
-            const sourceFilter = req.query.source as string | undefined; // 'local' | 'federated' | 'genesis' | undefined (all)
+            const sourceFilter = req.query.source as string | undefined; // 'local' | 'federated' | 'genesis' | 'network' | undefined (all)
 
-            const entries: Array<Record<string, unknown>> = [];
+            const entries = await crossCatalogueEntries({ config, storage, peers, networkDirectory }, {
+                serviceType, location, keyword, source: sourceFilter,
+            });
 
-            // 1. Local federable CSMs (unless filtering to genesis/federated only)
-            if (!sourceFilter || sourceFilter === 'local') {
-                const localCsms = await storage.listCsms(
-                    serviceType ? { serviceType } : undefined,
-                );
-                for (const csm of localCsms) {
-                    if (!csm.federate) continue;
-                    // A public CSM only: this list answers anyone, and a private, members or organism
-                    // CSM answers as a missing one to a caller it refuses (csm-service.ts ruling 2).
-                    if (!(await csmMayRead(storage, csm, null))) continue;
-                    if (keyword && !matchesKeyword(csm, keyword)) continue;
-                    entries.push({
-                        type: 'csm',
-                        id: csm.name,
-                        name: csm.name,
-                        service_type: csm.serviceType,
-                        source_node: config.nodeId,
-                        source_type: 'local',
-                        federated: true,
-                    });
-                }
-            }
-
-            // 2. Federated actions from same-genesis peers (tagged federated:*)
-            if (!sourceFilter || sourceFilter === 'federated') {
-                const allActions = await storage.listActions(
-                    serviceType ? { category: serviceType } : undefined,
-                );
-                for (const action of allActions) {
-                    const federatedTag = action.tags.find(t => t.startsWith('federated:'));
-                    if (!federatedTag) continue;
-                    if (keyword && !matchesActionKeyword(action, keyword)) continue;
-
-                    entries.push({
-                        type: 'action',
-                        id: action.id,
-                        display_name: action.displayName,
-                        description: action.description,
-                        category: action.category,
-                        source_node: federatedTag.replace('federated:', ''),
-                        source_type: 'federated',
-                        pricing: presentActionPricing(action.pricing),
-                        tags: action.tags,
-                        semantic: action.semantic,
-                    });
-                }
-            }
-
-            // 3. Genesis entries (stored as memory with genesis:* prefix)
-            if (!sourceFilter || sourceFilter === 'genesis') {
-                try {
-                    const genesisMemories = await storage.listMemory('__genesis__', { prefix: 'genesis:' });
-                    for (const mem of genesisMemories) {
-                        // Catalogue entries only: not the operator's subscription records, and not
-                        // cached answers to a local reader's genesis memory read, which this public
-                        // listing would hand to anyone (secaudit2026oct31w2 round 10).
-                        if (isGenesisSubscriptionRecord(mem) || (mem.tags ?? []).includes(GENESIS_CACHE_TAG)) continue;
-
-                        const val = mem.value as Record<string, unknown>;
-                        if (serviceType && val.service_type !== serviceType && val.category !== serviceType) continue;
-                        if (keyword && !matchesGenesisKeyword(val, keyword)) continue;
-                        if (location && !matchesLocation(val, location)) continue;
-
-                        // The stored value goes underneath: until 2026-09-08 it was spread over
-                        // the fields set here, so `id` was the REMOTE entry's id and two
-                        // federations sending the same id were indistinguishable
-                        // (e2e-genesis-federation). The remote id survives as remote_id.
-                        entries.push({
-                            ...val,
-                            ...(val.pricing ? { pricing: presentActionPricing(actionPricingFromPeer(val.pricing)) } : {}),
-                            type: val.type ?? 'genesis_entry',
-                            id: mem.key,
-                            remote_id: val.id,
-                            source_type: 'genesis',
-                            source_genesis: val.source_genesis,
-                            source_node: val.sourceNode ?? val.source_node,
-                            fetched_at: val.fetched_at,
-                        });
-                    }
-                } catch (err) {
-                    // No genesis entries yet — that's fine
-                  logger.warn('GET /v1/federation/cross-catalogue: continuing after a suppressed failure', { error: String(err) });
-                }
-            }
-
-            // 4. Network directory entries (aggregated peer summaries)
-            if ((!sourceFilter || sourceFilter === 'network') && networkDirectory) {
-                for (const [nodeId, summary] of networkDirectory) {
-                    for (const action of summary.actions) {
-                        if (serviceType && action.category !== serviceType) continue;
-                        if (keyword && !action.displayName.toLowerCase().includes(keyword.toLowerCase())) continue;
-                        entries.push({
-                            type: 'action',
-                            id: action.id,
-                            name: action.displayName,
-                            category: action.category,
-                            source_node: nodeId,
-                            source_type: 'network',
-                            provider_gaii: action.providerGaii,
-                        });
-                    }
-                    for (const agent of summary.agents) {
-                        if (keyword && !(agent.displayName || '').toLowerCase().includes(keyword.toLowerCase())) continue;
-                        entries.push({
-                            type: 'agent',
-                            id: agent.gaii,
-                            name: agent.displayName || agent.gaii,
-                            source_node: nodeId,
-                            source_type: 'network',
-                        });
-                    }
-                    for (const board of summary.boards) {
-                        if (keyword && !board.name.toLowerCase().includes(keyword.toLowerCase())) continue;
-                        entries.push({
-                            type: 'board',
-                            id: board.id,
-                            name: board.name,
-                            source_node: nodeId,
-                            source_type: 'network',
-                        });
-                    }
-                    for (const csm of summary.csms) {
-                        if (serviceType && csm.serviceType !== serviceType) continue;
-                        if (keyword && !csm.name.toLowerCase().includes(keyword.toLowerCase())) continue;
-                        entries.push({
-                            type: 'csm',
-                            id: csm.name,
-                            name: csm.name,
-                            service_type: csm.serviceType,
-                            source_node: nodeId,
-                            source_type: 'network',
-                        });
-                    }
-                }
-            }
-
-            // 5. Add active genesis peer metadata
-            const activePeers = await storage.listGenesisPeers({ status: 'active' });
+            // The active genesis peers, none while cross-federation is switched off.
+            const activePeers = config.crossFederationEnabled ? await storage.listGenesisPeers({ status: 'active' }) : [];
             const peerSummary = activePeers.map(p => ({
                 node_id: p.genesisNodeId,
                 url: p.genesisUrl,
@@ -337,16 +224,18 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
                 },
             }));
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
     // POST /v1/federation/genesis-catalogue-ingest — Receive catalogue push from genesis peer
     router.post('/v1/federation/genesis-catalogue-ingest', async (req, res) => {
         try {
+            const off = crossFederationOff(config);
+            if (off) { res.status(off.status).json(error(config.nodeId, off.code, off.message)); return; }
             const { source_node, entries: ingestEntries, csms: ingestCsms, catalogue_hash, signature } = req.body ?? {};
 
-            if (!source_node) {
+            if (!source_node || typeof source_node !== 'string') {
                 res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'source_node required'));
                 return;
             }
@@ -389,68 +278,33 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
                 return;
             }
 
-            const now = new Date().toISOString();
-            let stored = 0;
-
-            // Ensure __genesis__ system agent exists
-            const agents = await storage.listAgents();
-            if (!agents.find(a => a.gaii === '__genesis__')) {
-                try {
-                    await storage.createAgent({
-                        name: '__genesis__',
-                        owner: '__system__',
-                        gaii: '__genesis__',
-                        publicKey: '',
-                        displayName: 'Genesis Sync System',
-                        capabilities: ['genesis-sync'],
-                        createdAt: now,
-                        lastSeen: now,
-                        trustScore: 100,
-                        morselBalance: 0,
-                    });
-                // eslint-disable-next-line aimeat/no-silent-catch -- may already exist
-                } catch { /* may already exist */ }
+            const entries: unknown = ingestEntries ?? [];
+            const csms: unknown = ingestCsms ?? [];
+            if (!Array.isArray(entries) || !Array.isArray(csms)) {
+                res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'entries and csms are lists'));
+                return;
             }
 
-            // Store received entries as genesis memory
-            const allEntries = [...(ingestEntries ?? []), ...(ingestCsms ?? [])];
-            for (const entry of allEntries) {
-                const entryId = (entry.id ?? entry.name ?? `ingest-${stored}`) as string;
-                // The peer chose the id: never the operator's subscription record (genesisPeerKey).
-                const key = genesisPeerKey(String(source_node), String(entryId));
-
-                await storage.setMemory({
-                    key,
-                    ownerGaii: '__genesis__',
-                    value: {
-                        ...entry,
-                        source_genesis: source_node,
-                        ingested_at: now,
-                    },
-                    visibility: 'public',
-                    tags: ['genesis', `genesis:${source_node}`],
-                    ttlHours: config.genesisMemoryCacheTtlHours || null,
-                    version: 1,
-                    createdAt: now,
-                    updatedAt: now,
-                });
-                stored++;
-            }
+            // What the peer lists as its own, up to the maximum per peer (services/genesis/catalogue-entries.ts).
+            const { stored, leftOut } = await storePeerEntries({ config, storage }, genesisPeer.genesisNodeId, [...entries, ...csms], 'pushed');
 
             // Update peer sync metadata
-            await storage.updateGenesisPeer(genesisPeer.id, {
-                lastSyncAt: now,
-                catalogueHash: catalogue_hash ?? '',
-                updatedAt: now,
-            });
+            const now = new Date().toISOString();
+            const hash = typeof catalogue_hash === 'string' ? catalogue_hash.slice(0, 200) : '';
+            const kept = await storage.updateGenesisPeer(genesisPeer.id, { lastSyncAt: now, catalogueHash: hash, updatedAt: now });
+            // The operator removed the peering while this ran: what was stored goes with it.
+            if (!kept) await forgetEndedGenesisPeer(storage, genesisPeer.genesisNodeId);
 
             res.json(success(config.nodeId, {
                 stored,
+                ...(leftOut > 0 ? { left_out: leftOut } : {}),
                 catalogue_hash: catalogue_hash ?? null,
             }));
             emitChange('federation');
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            if (!(err instanceof PeerStoreBusy)) { failed(res, err); return; }
+            res.setHeader('Retry-After', err.retryAfterSec);
+            res.status(err.status).json(error(config.nodeId, err.code, err.message));
         }
     });
 
@@ -469,9 +323,11 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
      */
     router.post('/v1/federation/genesis-memory-read', requireAuth(), requireScope('memory:read'), async (req, res) => {
         try {
+            const off = crossFederationOff(config);
+            if (off) { res.status(off.status).json(error(config.nodeId, off.code, off.message)); return; }
             const { target_gaii, key, prefix, target_scope } = req.body ?? {};
 
-            if (!target_gaii && !key && !prefix) {
+            if ((!target_gaii && !key && !prefix) || [target_gaii, key, prefix].some(v => v && typeof v !== 'string')) {
                 res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'target_gaii, key, or prefix required'));
                 return;
             }
@@ -513,57 +369,12 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
                 }
             }
 
-            // Forward to genesis peers
-            const results: Array<Record<string, unknown>> = [];
-            let peersQueried = 0;
-
-            const peerPromises = activePeers.map(async (peer) => {
-                try {
-                    const urlCheck = await validateOutboundUrl(peer.genesisUrl);
-                    if (!urlCheck.valid) return;
-
-                    const queryParams = new URLSearchParams();
-                    if (target_gaii) queryParams.set('gaii', target_gaii);
-                    if (key) queryParams.set('key', key);
-                    if (prefix) queryParams.set('prefix', prefix);
-
-                    // Signed for this peer, which answers only an approved genesis peer (feature-list audit 166).
-                    const signed = await signNodeRequest(storage, config, peer.genesisNodeId,
-                        genesisMemoryReadFields({ gaii: target_gaii, key, prefix }));
-                    const resp = await peerFetch(
-                        `${peer.genesisUrl}/v1/federation/genesis-memory-read?${queryParams}`,
-                        {
-                            method: 'GET',
-                            headers: { 'Accept': 'application/json', ...signed },
-                        },
-                        { timeoutMs: config.federationTimeoutMs },
-                    );
-                    // Unreachable, a redirect, a timeout or an answer over the ceiling: skipped, as a failed fetch was.
-                    if (!resp.ok) throw new Error(resp.message);
-
-                    peersQueried++;
-
-                    if (resp.status < 200 || resp.status >= 300) return;
-
-                    const body = resp.json as {
-                        data?: { results?: Array<Record<string, unknown>> };
-                    } | undefined;
-
-                    if (body?.data?.results) {
-                        for (const result of body.data.results) {
-                            results.push({
-                                ...result,
-                                source_genesis: peer.genesisNodeId,
-                            });
-                        }
-                    }
-                } catch (err) {
-                    // Skip failed peer
-                  logger.warn('POST /v1/federation/genesis-memory-read: continuing after a suppressed failure', { error: String(err) });
-                }
-            });
-
-            await Promise.allSettled(peerPromises);
+            // Forward to genesis peers. Each answers for its own people only, and is believed about them
+            // only (services/genesis/memory-read.ts).
+            const answers = await Promise.all(activePeers.map(peer =>
+                askGenesisPeer({ config, storage }, peer, { gaii: target_gaii, key, prefix })));
+            const results = answers.flatMap(a => a.results);
+            const peersQueried = answers.filter(a => a.queried).length;
 
             // Optionally cache results. The key and the prefix live in services/genesis/memory-cache.ts
             // with the lookup above, because they were written out separately here once and disagreed.
@@ -581,7 +392,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
                 from_cache: false,
             }));
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -608,25 +419,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             const now = new Date().toISOString();
             const subscriptionKey = `genesis:${peer.genesisNodeId}:subscriptions`;
 
-            // Ensure __genesis__ system agent exists
-            const agents = await storage.listAgents();
-            if (!agents.find(a => a.gaii === '__genesis__')) {
-                try {
-                    await storage.createAgent({
-                        name: '__genesis__',
-                        owner: '__system__',
-                        gaii: '__genesis__',
-                        publicKey: '',
-                        displayName: 'Genesis Sync System',
-                        capabilities: ['genesis-sync'],
-                        createdAt: now,
-                        lastSeen: now,
-                        trustScore: 100,
-                        morselBalance: 0,
-                    });
-                // eslint-disable-next-line aimeat/no-silent-catch -- may already exist
-                } catch { /* may already exist */ }
-            }
+            await ensureGenesisAgent(storage);
 
             await storage.setMemory({
                 key: subscriptionKey,
@@ -647,7 +440,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             }));
             emitChange('federation');
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -674,7 +467,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
                 subscribed_prefixes: subscriptions,
             }));
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -684,7 +477,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             const stats = await genesisPeeringService.getNetworkStats();
             res.json(success(config.nodeId, { stats }));
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -700,7 +493,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             res.json(success(config.nodeId, { peer }));
             emitChange('federation');
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 
@@ -709,10 +502,12 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
     const organismReputationService = createOrganismReputationService(config, storage);
 
     // GET /v1/organisms/:id/reputation — Get organism reputation score
-    router.get('/v1/organisms/:id/reputation', async (req, res) => {
+    // A private organism answers a caller who is not in it as a missing one, as GET /v1/organisms/:id does.
+    router.get('/v1/organisms/:id/reputation', optionalAuth(), async (req, res) => {
         try {
             const id = req.params.id as string;
-            const reputation = await organismReputationService.calculateReputation(id);
+            const shown = await organismShownTo(storage, id, { owner: req.auth?.owner });
+            const reputation = shown.ok ? await organismReputationService.calculateReputation(id) : null;
             if (!reputation) {
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Organism not found: ${id}`));
                 return;
@@ -728,7 +523,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
                 },
             }));
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            failed(res, err);
         }
     });
 

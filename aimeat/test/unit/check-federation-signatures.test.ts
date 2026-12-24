@@ -10,6 +10,7 @@
  *   as signed. These cases prove both halves, and that a door losing its verification is "neither".
  * @usage cd aimeat && pnpm exec vitest run test/unit/check-federation-signatures.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The route list takes the new signed route that ends a refunded order.
  *   v1.1.0 — 2026-11-05 — A door that declares a signature strategy (acceptCredential('federation-peer'),
  *     'package-seller', 'package-claimant') counts as signed (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit S10-02).
@@ -69,6 +70,7 @@ describe('the federation signature gate', () => {
         const sales = doors.filter(d => d.file.endsWith('src/routes/package-sales.ts'));
         expect(sales.map(d => d.id).sort()).toEqual([
             'DELETE /v1/federation/package-sales/:groupId/entitlements/:nodeId',
+            'DELETE /v1/federation/package-sales/:groupId/orders/:order',
             'POST /v1/federation/package-claims/:groupId',
             'PUT /v1/federation/package-sales/:groupId/claims',
             'PUT /v1/federation/package-sales/:groupId/entitlements/:nodeId',

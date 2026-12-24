@@ -23,9 +23,14 @@
  *   NETWORKS: aimeat_federation_network creates and runs networks of nodes on the hub and joins and
  *   connects them on a member, through services/federation/network/operations.ts, the functions the
  *   routes in routes/federation-peer/network.ts call too.
- * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
+ * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, five writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — aimeat_admin_federation_request_decide: approve or reject a waiting peering request, through
+ *     the service PUT /v1/admin/peering/requests/:id calls (security review portion 47).
+ *   2026-12-23 — aimeat_admin_federation_peer_remove takes `close_member_accounts` (security review portion 46).
+ *   2026-12-23 — aimeat_federation_network: preview_rules, publish_rules with `digest`, and revoke with `rejoin`;
+ *     aimeat_admin_federation_peer_remove takes `withdraw_networks` (security review portion 47).
  *   2026-12-23 — aimeat_admin_federation_join writes the operator's usage line, as the route does
  *     (security review portion 45, F-8c3448485b).
  *   2026-12-22 — aimeat_admin_federation_join: ask another node to become this node's peer, through the same
@@ -65,13 +70,14 @@ import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/ow
 import { buildFederationOverview } from '../services/federation/overview.js';
 import { setPeerRelayClaim, peerRelayClaimView } from '../services/relay-claim-policy.js';
 import { emitChange } from '../services/event-bus.js';
-import { removePeer } from '../services/federation/peer-remove.js';
+import { removePeerAndMemberships } from '../services/federation/peer-remove-networks.js';
 import { joinNode } from '../services/federation/join.js';
-import { recordFederationJoin } from '../services/operator/access-audit.js';
+import { decidePeeringRequest } from '../services/peer/decide-request.js';
+import { recordFederationJoin, recordPeeringDecision } from '../services/operator/access-audit.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {
-  connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
+  connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, previewRulesOp, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
 } from '../services/federation/network/operations.js';
 import type { NetworkRole } from '../services/federation/network/documents.js';
 import { anchorStatus, revokeVouch, syncAnchors, trustAnchor, untrustAnchor, vouchForAnchor, vouchForNetwork } from '../services/federation/anchor/operations.js';
@@ -126,10 +132,26 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_admin_federation_peer_remove', { description: descriptionFor('aimeat_admin_federation_peer_remove'),
     inputSchema: zodShapeFor('aimeat_admin_federation_peer_remove'),
     annotations: annotationsFor('aimeat_admin_federation_peer_remove') },
-    async ({ node_id, emergency, reason }) => {
-      if (!(await resolveOperatorAgentName(storage, agentGaii, scopes))) return refuse(OPERATOR_AGENT_REFUSAL);
-      const out = await removePeer({ config, storage, peers }, node_id, { emergency: emergency === true, ...(reason ? { reason } : {}) });
+    async ({ node_id, emergency, reason, withdraw_networks, close_member_accounts }) => {
+      const by = await resolveOperatorAgentName(storage, agentGaii, scopes);
+      if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
+      const out = await removePeerAndMemberships({ config, storage, peers }, node_id, {
+        emergency: emergency === true, ...(reason ? { reason } : {}), ...(withdraw_networks ? { withdrawNetworks: withdraw_networks } : {}),
+        ...(close_member_accounts === true ? { closeMemberAccounts: { by, actorGaii: agentGaii } } : {}),
+      });
       if (!out.ok) return toolError(out.code, out.message);
+      return text(out.body);
+    });
+
+  mcp.registerTool('aimeat_admin_federation_request_decide', { description: descriptionFor('aimeat_admin_federation_request_decide'),
+    inputSchema: zodShapeFor('aimeat_admin_federation_request_decide'),
+    annotations: annotationsFor('aimeat_admin_federation_request_decide') },
+    async ({ request_id, decision, replace_key, reason }) => {
+      const by = await resolveOperatorAgentName(storage, agentGaii, scopes);
+      if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
+      const out = await decidePeeringRequest({ config, storage, peers }, request_id, { decision, replace_key, reason }, by);
+      if (!out.ok) return toolError(out.code, out.message);
+      recordPeeringDecision(agentGaii, out);
       return text(out.body);
     });
 
@@ -150,7 +172,7 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
     inputSchema: zodShapeFor('aimeat_federation_network'),
     annotations: annotationsFor('aimeat_federation_network') },
-    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial, own_nodes, tags }) => {
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial, own_nodes, tags, digest, rejoin }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
       const deps: NetworkDeps = { storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) };
@@ -170,11 +192,12 @@ export function registerAdminFederationTools(
           id: network!, name: name!, createdBy: operator, roles: roles as NetworkRole[] | undefined,
         }));
         case 'roles': return need({ network, roles }) ?? answer(await publishRolesOp(deps, { network: network!, roles: roles as NetworkRole[] }));
-        case 'publish_rules': return need({ network }) ?? answer(await publishRulesOp(deps, { network: network! }));
+        case 'preview_rules': return need({ network }) ?? answer(await previewRulesOp(deps, { network: network! }));
+        case 'publish_rules': return need({ network }) ?? answer(await publishRulesOp(deps, { network: network!, digest }));
         case 'invite': return need({ network, role }) ?? answer(await inviteOp(deps, {
           network: network!, role: role!, createdBy: operator, ttlHours: ttl_hours, label, nodeId: node_id?.trim() || undefined, tags,
         }));
-        case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id! }));
+        case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id!, rejoin }));
         case 'distribution': return need({ network, group }) ?? answer(await distributionOp(deps, { network: network!, group: group!, by: operator }));
         // The own nodes this hub's own people may attach (federation phase C.1, own-nodes.ts); null clears it.
         case 'own_nodes': return need({ network }) ?? (own_nodes === undefined ? toolError('VALIDATION_ERROR', 'Action "own_nodes" needs own_nodes: { kinds, max, as_role }, or null to clear it.')

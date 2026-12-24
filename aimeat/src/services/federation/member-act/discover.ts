@@ -15,6 +15,8 @@
  * @structure DISCOVER_NODE_MS · OtherServers · discoverOnMemberNodes()
  * @usage const other = await discoverOnMemberNodes(deps, caller, { q, type, scope, limit });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — An entry's `node` is the server that answered, an address to press is this server's own,
+ *     and long texts are cut (security review portion 46, F-836339cdaa).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { forwardToolCall, type ForwardCaller, type ForwardDeps } from './forward.js';
@@ -24,6 +26,9 @@ import { memberNodes } from './memberships.js';
 export const DISCOVER_NODE_MS = 3_000;
 /** The most entries one node's answer adds. */
 const PER_NODE_LIMIT = 20;
+/** The longest text one field of another server's answer adds to a search result. */
+const TEXT_MAX = 2_000;
+const shorten = (s: string, max = TEXT_MAX): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 export interface OtherServers {
   /** The entries the other nodes found; each names its node in `node`. */
@@ -50,14 +55,17 @@ export async function discoverOnMemberNodes(
   const out: OtherServers = { entries: [], servers: [], unreached: [] };
   for (const a of answers) {
     if (!a.ok) {
-      const allow = (a.details as { allow_url?: unknown } | undefined)?.allow_url;
-      out.unreached.push({ node: a.node, code: a.code, message: a.message, ...(typeof allow === 'string' ? { allow_url: allow } : {}) });
+      // The address is this server's own: forward.ts takes out what another server's refusal names (withoutPress).
+      const allow = a.code === 'CONSENT_REQUIRED' ? (a.details as { allow_url?: unknown } | undefined)?.allow_url : undefined;
+      out.unreached.push({ node: a.node, code: shorten(a.code, 80), message: shorten(a.message), ...(typeof allow === 'string' ? { allow_url: allow } : {}) });
       continue;
     }
     const result = (a.result ?? {}) as { entries?: unknown; total?: unknown };
-    const entries = Array.isArray(result.entries) ? result.entries.slice(0, limit) : [];
-    // An entry names the node it is on; one that did not is given it here.
-    out.entries.push(...entries.map(e => (e && typeof e === 'object' ? { ...(e as Record<string, unknown>), node: (e as { node?: unknown }).node ?? a.node } : e)));
+    const entries = (Array.isArray(result.entries) ? result.entries.slice(0, limit) : []).filter(e => e && typeof e === 'object' && !Array.isArray(e)) as Record<string, unknown>[];
+    // The node that answered is the one the entry is on, whatever the entry says: a caller opens it there.
+    out.entries.push(...entries.map(e => ({
+      ...Object.fromEntries(Object.entries(e).map(([k, v]) => [k, typeof v === 'string' ? shorten(v) : v])), node: a.node,
+    })));
     out.servers.push({ node: a.node, total: typeof result.total === 'number' ? result.total : entries.length });
   }
   return out;

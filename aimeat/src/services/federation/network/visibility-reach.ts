@@ -17,17 +17,25 @@
  *   this node runs whose role gives the hub's side the catalogue, or it is the hub of a network this node
  *   is a member of and this node's role gives the catalogue. Then the caller reaches `network`, and
  *   `tag:<t>` for each tag the home node's credential carries.
+ *
+ *   A PARTNER NETWORK'S TAGS. Across an agreement the partner's roles are mapped to roles of this
+ *   network, and its tags are not: its hub writes any tag into a credential of its own member. So the
+ *   tags of a member of a partner network count only when this node's operator named that network
+ *   (federation.partner_tag_networks); it reaches `network` as before.
  * @structure NETWORK_VISIBILITY · TAG_VISIBILITY_RE · isNetworkVisibility() · callerHomeNode() · networkWordsFor()
  * @usage
  *   const words = await networkWordsFor(storage, config, identity);
  *   if (words.has(cap.visibility)) ...
  * @version-history
+ *   2026-12-23 — A partner network's tags count only when the operator named that network (security review
+ *     portion 47).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.2).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { homeOfMemberAccount } from '../member-account/lookup.js';
-import { isLiveMember, listHubNetworks, listMemberships } from './store.js';
+import { isLiveMember, listHubNetworks, listMemberships, type MemberConnection, type Membership } from './store.js';
+import { usableAgreements } from './agreement-usable.js';
 import { hubSideFlags } from './admission.js';
 import { logger } from '../../../utils/logger.js';
 
@@ -52,8 +60,24 @@ export async function callerHomeNode(storage: Storage, config: Pick<AimeatConfig
   return home ? nodeOf(home) : null;
 }
 
+/** What decides which tags count: this node's id, and the partner networks its operator named. */
+export type ReachConfig = Pick<AimeatConfig, 'nodeId' | 'federationPartnerTagNetworks'>;
+
+/**
+ * Whether the tags of connection `c` count here: always when a network of this node made it, and across
+ * an agreement only when the operator named the partner network. The agreement is read from this node's
+ * own copy of it, both signatures checked (agreement-usable.ts), never from the connection's word.
+ */
+async function tagsCount(config: ReachConfig, m: Membership, c: MemberConnection): Promise<boolean> {
+  if (!c.agreement) return true;
+  const named = config.federationPartnerTagNetworks ?? [];
+  if (!named.length || !c.tags?.length) return false;
+  const a = (await usableAgreements(m)).find(x => x.id === c.agreement);
+  return !!a && named.includes(`${a.theirs.network}@${a.theirs.hub}`);
+}
+
 /** The network visibility words `identity` reaches here: `network` and `tag:<t>`, or none. */
-export async function networkWordsFor(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, identity: string | null | undefined): Promise<Set<string>> {
+export async function networkWordsFor(storage: Storage, config: ReachConfig, identity: string | null | undefined): Promise<Set<string>> {
   const words = new Set<string>();
   const home = await callerHomeNode(storage, config, identity);
   if (!home || home === config.nodeId) return words;
@@ -71,7 +95,7 @@ export async function networkWordsFor(storage: Storage, config: Pick<AimeatConfi
     }
     for (const c of m.connections ?? []) {
       if (c.nodeId !== home || c.droppedAt || Date.parse(c.expiresAt) <= now || !c.applied?.flags?.shareCatalogue) continue;
-      reach(c.tags);
+      reach(await tagsCount(config, m, c) ? c.tags : []);
     }
   }
   for (const net of await listHubNetworks(storage)) {

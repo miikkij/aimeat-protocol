@@ -21,7 +21,8 @@
  *   currency, and the whole room is added to the tally at once, so a second call at the same moment
  *   finds none; a currency the limit does not name has none set. When the receipt comes, the tally
  *   keeps what was charged and gives back the rest of the room, and each charge goes to the server's
- *   counter (use-counter.ts); with no valid receipt the whole room comes back.
+ *   counter (use-counter.ts). What the receipt may charge is held to the room the call carried, and while
+ *   there is no valid receipt the room stays taken until the home has asked for it (open-calls.ts).
  *
  *   Both servers write each charge as one usage row of the surface `federation` with the unit `money`
  *   and the charge's tracking code, which the money statement of the daily settlement lists
@@ -30,6 +31,7 @@
  *   reserveMoneyRoom() · settleMoneyRoom()
  * @usage const out = await withMemberMoney(account, home, requestId, room, () => run());
  * @version-history
+ *   v1.4.0 — 2026-12-23 — settleMoneyRoom takes the day the room was reserved on (security review portion 46, F-e8f42fc428).
  *   v1.3.0 — 2026-12-22 — isForwardedCall: the agent's daily purchase limit on a contract call does not ask a
  *     forwarded call, whose limit is the room its home sends (security review portion 36, F-987ece5bd2).
  *   v1.2.0 — 2026-12-16 — The collector also notes the offerings the call used (noteMemberUse), for use-from.ts (phase A.4).
@@ -144,10 +146,12 @@ export async function reserveMoneyRoom(storage: Storage, ownerGhii: string): Pro
 
 /**
  * Settle a reservation on the receipt: the tally keeps what was charged and gives back the rest of
- * `room` (all of it when `charges` is null: no valid receipt); each charge goes to the counter for `node`.
+ * `room` (all of it when `charges` is null: the call did not run); each charge goes to the counter for
+ * `node`. `day` is the UTC day the room was reserved on.
  */
 export async function settleMoneyRoom(
   storage: Storage, ownerGhii: string, node: string, room: MoneyRoom | null, charges: readonly MoneyCharge[] | null,
+  day: string = utcDayOf(),
 ): Promise<void> {
   const charged: MoneyRoom = {};
   for (const c of charges ?? []) charged[c.currency] = (charged[c.currency] ?? 0) + c.amount;
@@ -157,7 +161,6 @@ export async function settleMoneyRoom(
     const d = (charged[c] ?? 0) - (room?.[c] ?? 0);
     if (d !== 0) delta[c] = d;
   }
-  const day = utcDayOf();
   if (Object.keys(delta).length) {
     await updateRecord(storage, ownerGhii, tallyKey(day), parseTally, cur => {
       const next = { ...cur };

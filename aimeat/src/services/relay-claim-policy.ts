@@ -40,6 +40,8 @@
  * @usage
  *   const view = peerRelayClaimView(config, peer);
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The setting and the relay times are written to a peer row that is still there;
+ *     a removed peer is not written back (security review portion 46, F-14f2e8edd6).
  *   v1.2.0 — 2026-12-15 — The relay picture marks each record: the time of a relay with a verified
  *     claim says the name was verified, the time of one without a claim says "name not verified" and
  *     why, and the not-ready list carries the same note. The unproven record is kept (finding
@@ -119,7 +121,7 @@ export async function setPeerRelayClaim(
   const peer = peers.get(nodeId) ?? [...peers.values()].find(p => p.nodeId === nodeId);
   if (!peer) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Peer not found: ${nodeId}` };
   peer.relayClaim = parsed.value;
-  await storage.saveFederationPeer(peer);
+  await storage.saveFederationPeer(peer, { fields: ['relayClaim'] });
   return { ok: true, peer };
 }
 
@@ -140,7 +142,7 @@ export function noteRelay(storage: Storage, peer: PeerInfo, claimed: boolean, no
   if (claimed && isStale(peer.lastClaimedRelayAt, now)) { peer.lastClaimedRelayAt = at; dirty = true; }
   if (!claimed && isStale(peer.lastUnclaimedRelayAt, now)) { peer.lastUnclaimedRelayAt = at; dirty = true; }
   if (!dirty) return;
-  storage.saveFederationPeer(peer).catch(err => {
+  Promise.resolve(storage.saveFederationPeer(peer, { fields: ['relayClaimAt', 'lastClaimedRelayAt', 'lastUnclaimedRelayAt'] })).catch(err => {
     logger.warn('relay: could not record a relay on the peer', { peer: peer.nodeId, claimed, error: String(err) });
   });
 }

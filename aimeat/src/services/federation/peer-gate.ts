@@ -29,12 +29,20 @@
  *   - PeerCapability — the permission words a door can name
  *   - PeerGateResult — the peer, or the refusal to send
  *   - gatePeer() — find, check active, check the capability
+ *   - directLinkRefusal() — a node that comes through a network, held to its direct link
  *   - selfNodeIdMessage() — the refusal for a peer under this node's own id
  * @usage
  *   const gate = gatePeer(peers, source_node, 'allowMessaging');
  *   if (!gate.ok) { res.status(gate.status).json(error(config.nodeId, gate.code, gate.message)); return; }
  *   // ...then verify the signature against gate.peer.publicKey
  * @version-history
+ *   v1.8.0 — 2026-12-23 — A `depeering` peer whose grace is over is refused; WORK_STEP_PEERS and
+ *     `graceRequired` for a step of work (security review portion 46).
+ *   v1.7.0 — 2026-12-23 — directLinkRefusal(), moved from network/relay-receive.ts so that a member's
+ *     download request meets it too (security review portion 47).
+ *   v1.6.0 — 2026-12-23 — Where an active peer passes, one that is only marked down (degraded, offline,
+ *     unreachable) passes too. Its message proves that it is up, and the sender read the refusal as
+ *     final, so a message sent in the first minutes after a break was lost.
  *   v1.5.0 — 2026-10-29 — gatePeer() refuses a source node equal to the id of the node that owns the
  *     peer map (peer-registry.ts), whatever path put such a peer in it (secaudit2026oct26 round 8c,
  *     federation-07).
@@ -53,7 +61,7 @@
  *     settlement, presence, memory-list and templates each name a word now.
  */
 import type { PeerInfo } from '../federation.js';
-import { ownNodeIdOf } from '../peer/registry.js';
+import { LIVENESS_RECOVERABLE, ownNodeIdOf } from '../peer/registry.js';
 
 /**
  * The permission words an inbound door may require. Deliberately a subset of the peer's flags: the
@@ -101,7 +109,7 @@ const DENIED: Record<PeerCapability, string> = {
 /**
  * Resolve the peer behind `sourceNode` and decide whether it may use a door requiring `capability`.
  *
- * A missing source node, an unknown peer and a peer that is not active are one answer on purpose:
+ * A missing source node, an unknown peer and a peer that is parked or not admitted are one answer on purpose:
  * 403 FORBIDDEN, saying only that the caller is not an active peer here. Distinguishing them would
  * turn this route into a way to enumerate a node's federation partners, and the peer list of a node
  * running managed instances is its customer list.
@@ -120,6 +128,8 @@ export function gatePeer(
      *  'depeering']`, because money already owed must still land while a link is being taken down;
      *  every other door wants an active peer and should not pass this. */
     acceptStatuses?: readonly string[];
+    /** A `depeering` peer passes only inside a grace whose end is stored and not over (a step of work). */
+    graceRequired?: boolean;
   },
 ): PeerGateResult {
   const accept = opts?.acceptStatuses ?? ['active'];
@@ -133,7 +143,17 @@ export function gatePeer(
     return { ok: false, status: 403, code: 'FORBIDDEN', message: `${sourceNode} is this node's own id, so no peer uses it here.` };
   }
   const peer = [...peers.values()].find(p => p.nodeId === sourceNode);
-  if (!peer || !accept.includes(peer.status)) return forbidden;
+  // `active` stands for every status that only says whether the peer answers: this node's last word on
+  // a peer it could not reach is no refusal of a message the peer signs now. The status itself stays,
+  // because nothing is verified yet; the peer's next heartbeat lifts it.
+  const accepted = peer && (accept.includes(peer.status) || (accept.includes('active') && LIVENESS_RECOVERABLE.has(peer.status)));
+  if (!accepted) return forbidden;
+  // A peer the operator stopped passes in its grace. One whose end has passed is being removed: a
+  // finished grace, or an emergency removal that stopped part way (peer-remove.ts, peer-end.ts).
+  if (peer.status === 'depeering') {
+    const end = peer.depeerGraceEnd ? Date.parse(peer.depeerGraceEnd) : NaN;
+    if (Number.isNaN(end) ? opts?.graceRequired : end <= Date.now()) return forbidden;
+  }
 
   // Absent means true for every capability except the ones a legacy row never had. The row mappers
   // already apply that default, so an undefined here is a peer built in memory by a caller that
@@ -148,6 +168,32 @@ export function gatePeer(
   }
 
   return { ok: true, peer };
+}
+
+/**
+ * Who may send a step of work: an active peer, and one the operator stopped, inside its grace, so that
+ * open work is delivered and settled as agreed (Jouni, 2026-12-23). A new request from a stopped peer is
+ * refused with its reason where the step is read (work/receive.ts). Used by the direct route
+ * (routes/federation-sync/work.ts) and by a step that comes through a network's hub.
+ */
+export const WORK_STEP_PEERS = { acceptStatuses: ['active', 'depeering'], graceRequired: true } as const;
+
+/**
+ * A node that comes through a network, held to the direct link this node also has with it: a link the
+ * operator parked, or one with `capability` off, stops what comes through the network as it stops what
+ * comes over the link, and the hub cannot vouch for the node with a key other than the one pinned on
+ * the link. Null when it may pass, and when this node has no link with it. Used by the relayed envelope
+ * (network/relay-receive.ts) and the download request of a member (network/relay-attachments.ts).
+ */
+export function directLinkRefusal(
+  peers: Map<string, PeerInfo>, node: string, publicKey: string, capability: PeerCapability,
+  opts?: Parameters<typeof gatePeer>[3],
+): Extract<PeerGateResult, { ok: false }> | null {
+  if (![...peers.values()].some(p => p.nodeId === node)) return null;
+  const gate = gatePeer(peers, node, capability, opts);
+  if (!gate.ok) return gate;
+  if (gate.peer.publicKey === publicKey) return null;
+  return { ok: false, status: 403, code: 'KEY_MISMATCH', message: `${node} signs its direct link with another key than the one its network credential names.` };
 }
 
 /**

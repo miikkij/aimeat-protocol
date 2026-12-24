@@ -14,11 +14,16 @@
  *   A code may name a tier above visiting here, where a plain code may not
  *   (routes/federation-peer/link-invites.ts INVITABLE): the role and its tier are the network's own
  *   signed rules, which its administrators decided (decision P4 of 2026-12-13).
- * @structure NetworkAdmission · admitToNetwork()
+ * @structure NetworkAdmission · openJoinInvite() · mayRejoinNetwork() · newCodeRefusal() · admitToNetwork()
  * @usage
  *   const admitted = await admitToNetwork(storage, config, invite, { nodeId, nodeUrl, publicKey });
  *   if (!admitted.ok) return res.status(admitted.status).json(error(config.nodeId, admitted.code, admitted.message));
  * @version-history
+ *   2026-12-23 — The count of the day moved to open-join-count.ts, which the node's own open join uses too.
+ *   2026-12-23 — An open join says so on its invite, and never replaces a live member under another key
+ *     (security review portion 47).
+ *   2026-12-23 — A server withdrawn "only with a new code" is refused before a code is spent (newCodeRefusal;
+ *     security review portion 47).
  *   2026-12-16 — openJoinInvite: a node joins an open role with no code, at most OPEN_JOINS_PER_DAY a day per network (federation phase C.4).
  *   2026-12-16 — The code's tags go into the member's credential (federation phase C.2).
  *   2026-12-16 — A code a person made for their own node is checked again when it is used: the person's account, their rule, the kind and the node (federation phase C.1).
@@ -29,14 +34,16 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerTier, TierFlags } from '../tiers.js';
 import { clampFlagsToTier, coerceTier, deriveTierFlags } from '../tiers.js';
 import { ROLE_FLAG_NAMES, type NetworkRole, type OwnNodeKind, type SignedDocument } from './documents.js';
-import { getHubNetwork, isLiveMember, issueCredential, NETWORK_GAII, NetworkStoreError, type HubNetwork } from './store.js';
-import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { getHubNetwork, isLiveMember, issueCredential, needsNewCode, NETWORK_GAII, NetworkStoreError, type HubNetwork, type OperatorCode } from './store.js';
+import { countWithinDay } from './open-join-count.js';
 import { ownNodeRuleFor, ownerIsLive } from './own-nodes-rule.js';
 
 export interface NetworkAdmission {
   ok: true;
   tier: PeerTier;
   flags: TierFlags;
+  /** The serial of the credential this admission issued; none when the member was answered with the one it holds. */
+  issued?: string;
   /** What introduce answers under `network`. */
   answer: {
     id: string;
@@ -89,18 +96,12 @@ export const OPEN_JOINS_PER_DAY = 200;
  */
 export async function openJoinInvite(
   storage: Storage, networkId: string,
-): Promise<{ ok: true; tier: PeerTier; invite: { network: string; role: string } } | { ok: false; status: number; code: string; message: string }> {
+): Promise<{ ok: true; tier: PeerTier; invite: { network: string; role: string; open: true } } | { ok: false; status: number; code: string; message: string }> {
   const network = await getHubNetwork(storage, networkId);
   const role = network?.roles.find(r => r.join === 'open');
   if (!network || !role) return { ok: false, status: 404, code: 'NO_OPEN_JOIN', message: `This node runs no network "${networkId}" that any node may join without a code.` };
-  const day = new Date().toISOString().slice(0, 10);
-  let counted = false;
-  await updateRecord(storage, NETWORK_GAII, `openjoin.${network.id}.${day}`, v => (typeof v === 'number' ? v : 0), n => {
-    counted = n < OPEN_JOINS_PER_DAY;
-    return counted ? n + 1 : UNCHANGED;
-  }, { tag: 'federation-open-join', ttlHours: 48 });
-  if (!counted) return { ok: false, status: 429, code: 'OPEN_JOIN_LIMIT', message: `The network "${network.id}" took ${OPEN_JOINS_PER_DAY} new nodes today, the most it takes in a day. Try again tomorrow.` };
-  return { ok: true, tier: coerceTier(role.tier), invite: { network: network.id, role: role.id } };
+  if (!await countWithinDay(storage, NETWORK_GAII, `openjoin.${network.id}`, OPEN_JOINS_PER_DAY)) return { ok: false, status: 429, code: 'OPEN_JOIN_LIMIT', message: `The network "${network.id}" took ${OPEN_JOINS_PER_DAY} new nodes today, the most it takes in a day. Try again tomorrow.` };
+  return { ok: true, tier: coerceTier(role.tier), invite: { network: network.id, role: role.id, open: true } };
 }
 
 /**
@@ -124,9 +125,25 @@ export async function mayRejoinNetwork(
   return true;
 }
 
+/** What an invite is as the operator's own code: none for an open role or a code a person made for their own node. */
+const operatorCode = (invite: { owner?: string; open?: boolean; createdAt?: string; nodeId?: string }): OperatorCode | undefined =>
+  (invite.open || invite.owner || !invite.createdAt ? undefined : { madeAt: invite.createdAt, ...(invite.nodeId ? { nodeId: invite.nodeId } : {}) });
+
+/**
+ * The refusal of a server the operator withdrew "only with a new code", asked before its code is spent
+ * or its open join is counted; the write that issues asks again (store.ts needsNewCode).
+ */
+export async function newCodeRefusal(
+  storage: Storage, networkId: string, node: { nodeId: string; publicKey: string }, invite: Parameters<typeof operatorCode>[0] = { open: true },
+): Promise<{ ok: false; status: number; code: string; message: string } | null> {
+  const network = await getHubNetwork(storage, networkId);
+  const barred = network ? needsNewCode(network, node, operatorCode(invite)) : null;
+  return barred ? { ok: false, status: barred.status, code: barred.code, message: barred.message } : null;
+}
+
 export async function admitToNetwork(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>,
-  invite: { network?: string; role?: string; owner?: string; ownKind?: string; tags?: string[] },
+  invite: { network?: string; role?: string; owner?: string; ownKind?: string; tags?: string[]; open?: boolean; createdAt?: string; nodeId?: string },
   node: { nodeId: string; nodeUrl: string; publicKey: string },
 ): Promise<NetworkAdmission | { ok: false; status: number; code: string; message: string }> {
   const network = await getHubNetwork(storage, invite.network ?? '');
@@ -140,10 +157,10 @@ export async function admitToNetwork(
   try {
     const issued = await issueCredential(storage, config, network.id, {
       ...node, role: role.id, ...(own?.ok ? { owner: own.owner, ownKind: own.kind } : {}), ...(invite.tags?.length ? { tags: invite.tags } : {}),
-    }, own?.ok ? { ownMax: own.max } : {});
+    }, { ...(own?.ok ? { ownMax: own.max } : {}), ...(invite.open ? { sameKeyOnly: true } : {}), code: operatorCode(invite) });
     const side = hubSideFlags(role);
     return {
-      ok: true, tier: side.tier, flags: side.flags,
+      ok: true, tier: side.tier, flags: side.flags, ...(issued.present ? {} : { issued: issued.member.serial }),
       answer: {
         id: network.id, name: network.name, role: role.id, membership: issued.credential,
         rules: issued.network.rules, revocations: issued.network.revocations,

@@ -5,6 +5,10 @@
  * @description Federation catalogue sync (signed upsert of peer actions) + trust-advisory routes
  *   (warning/suspend/ban with tier demotion and peer purge). Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — The catalogue sync's storing moved to services/federation/peer-actions.ts: a maximum
+ *     per peer, the shape of each action, the source always the signing node, and an action the peer
+ *     withdrew deleted (`removed`, `resync_required`). A ban ends the link as the emergency removal
+ *     does (security review portion 48).
  *   2026-11-15 — The catalogue sync keeps only actions whose provider_gaii is on the signing
  *     source_node; the others are skipped and listed in the answer's `rejected` with a reason (the
  *     field is present only when one was skipped), and the rest of the sync proceeds (audit 2026-11 M130).
@@ -49,10 +53,12 @@ const MAX_REASON_CHARS = 1000;
 const MAX_RECEIVED_PER_PEER = 50;
 import { deriveTierFlags, tierRank, coerceTier } from '../../services/federation/tiers.js';
 import { emitChange } from '../../services/event-bus.js';
-import { actionPricingFromPeer } from '../../services/action-pacing.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { revokePeerApprovals } from '../../services/peer/origin.js';
-import { parseGaiiLoose } from '../../utils/gaii.js';
+import { storePeerCatalogue, type StoredCatalogue } from '../../services/federation/peer-actions.js';
+import { settleAfterStore } from '../../services/federation/peer-end.js';
+import { PeerStoreBusy } from '../../services/federation/peer-store-turn.js';
+import { removePeer } from '../../services/federation/peer-remove.js';
 
 export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     // POST /v1/federation/catalogue-sync — Receive catalogue updates from peer
@@ -85,72 +91,28 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
             return;
         }
 
-        let synced = 0;
-        let updated = 0;
-        const rejected: Array<{ id: string; provider_gaii: string; reason: string }> = [];
-        const now = new Date().toISOString();
-
-        for (const action of actionList) {
-            if (!action.id || !action.provider_gaii || !action.display_name) continue;
-            // A peer speaks for its own providers only, the rule SENDER_NOT_OF_PEER applies to a
-            // message: the signature proves which node sent the catalogue, not who provides each
-            // action, so an action whose provider is on this node or on a third node is skipped and
-            // named, and the rest of the sync proceeds. Until 2026-11-15 provider_gaii was copied as
-            // sent, and a peer could list an action under a local person's agent (audit 2026-11 M130).
-            const providerNode = parseGaiiLoose(String(action.provider_gaii)).node;
-            if (providerNode !== source_node) {
-                rejected.push({
-                    id: String(action.id), provider_gaii: String(action.provider_gaii),
-                    reason: `The provider ${String(action.provider_gaii)} is not on ${String(source_node)}, the node that signed this catalogue. A node lists only its own providers' actions.`,
-                });
-                continue;
-            }
-
-            const federatedId = `${source_node}:${action.id}`;
-            const actionData = {
-                id: federatedId,
-                providerGaii: action.provider_gaii,
-                displayName: `[${source_node}] ${action.display_name}`,
-                description: action.description ?? '',
-                category: action.category,
-                inputSchema: action.input_schema ?? {},
-                outputSchema: action.output_schema ?? {},
-                // The pacing amount per use: toll_morsels from a 4.x peer, base_morsels from a 3.x
-                // peer. A morsel is pacing, not a price.
-                pricing: actionPricingFromPeer(action.pricing),
-                tags: [...(action.tags ?? []), `federated:${source_node}`],
-                semantic: action.semantic,
-                createdAt: action.created_at ?? now,
-                updatedAt: now,
-            };
-
-            // Try to update existing federated action; create if not found
-            const existing = await storage.getAction(federatedId, action.provider_gaii);
-            if (existing) {
-                await storage.updateAction(federatedId, action.provider_gaii, {
-                    displayName: actionData.displayName,
-                    description: actionData.description,
-                    category: actionData.category,
-                    inputSchema: actionData.inputSchema,
-                    outputSchema: actionData.outputSchema,
-                    pricing: actionData.pricing,
-                    tags: actionData.tags,
-                    updatedAt: now,
-                });
-                updated++;
-            } else {
-                try {
-                    await storage.createAction(actionData);
-                    synced++;
-                } catch (err) { logger.warn('POST /v1/federation/catalogue-sync: skip if race condition', { error: String(err) }); }
-            }
+        // What is stored, refused and deleted, one implementation (services/federation/peer-actions.ts).
+        // A sync that names no earlier one is the peer's whole catalogue.
+        let stored: StoredCatalogue;
+        try {
+            stored = await storePeerCatalogue({ config, storage }, peer.nodeId, actionList as unknown[], !since_timestamp);
+        } catch (err) {
+            if (!(err instanceof PeerStoreBusy)) throw err;
+            res.setHeader('Retry-After', err.retryAfterSec);
+            res.status(err.status).json(error(config.nodeId, err.code, err.message));
+            return;
         }
+        // The peer was stopped, removed or banned while this was stored: these copies go as the others did.
+        await settleAfterStore({ config, storage, peers }, peer.nodeId, 'actions');
 
         res.json(success(config.nodeId, {
-            synced,
-            updated,
-            // Present only when an action was skipped, so a sync with none answers as before.
-            ...(rejected.length > 0 ? { rejected } : {}),
+            synced: stored.synced,
+            updated: stored.updated,
+            // Each present only when it happened, so an ordinary sync answers as before.
+            ...(stored.removed > 0 ? { removed: stored.removed } : {}),
+            ...(stored.rejected.length > 0 ? { rejected: stored.rejected } : {}),
+            // A sender of any version takes this by sending its whole catalogue next time.
+            ...(stored.resyncRequired ? { resync_required: true } : {}),
             source_node,
             total_received: actionList.length,
             incremental: !!since_timestamp,
@@ -271,16 +233,17 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
         const advisoryId = `adv-${randomBytes(8).toString('hex')}`;
         let acted: 'removed' | 'demoted' | false = false;
 
-        // If ban advisory, auto-de-peer the target (and purge from storage).
+        // A ban ends the link with the target as the emergency removal does (services/federation/
+        // peer-remove.ts): its open work ends with what was held for it returned, and its replicas,
+        // actions and listings go. Until 2026-12-23 it deleted the peer row only.
         if (advisory_type === 'ban') {
-            const targetPeer = [...peers.entries()].find(([, p]) => p.nodeId === target_node);
+            const targetPeer = [...peers.values()].find(p => p.nodeId === target_node);
             if (targetPeer) {
-                peers.delete(targetPeer[0]);
-                await storage.deleteFederationPeer(targetPeer[1].nodeId);
+                const removed = await removePeer({ config, storage, peers }, targetPeer.nodeId, { emergency: true, reason: String(reason) });
                 // A banned node does not come back through a key exchange on its old approval (Core
                 // FED-15; secaudit2026oct22).
-                await revokePeerApprovals(storage, targetPeer[1].nodeId);
-                acted = 'removed';
+                await revokePeerApprovals(storage, targetPeer.nodeId);
+                if (removed.ok) acted = 'removed';
             }
         }
 

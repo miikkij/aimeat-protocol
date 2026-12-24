@@ -23,12 +23,13 @@
  *   await keepMemberDirectory(storage, network, member, items);   // the hub, POST .../directory
  *   const entries = await directoryFor(storage, config, network, member);   // the hub, GET .../directory
  * @version-history
+ *   2026-12-23 — The requests to the hub are signed whole (member-request.ts; security review portion 47).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.3).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { updateRecord } from '../../record-cas.js';
-import { signNodeRequest } from '../../signed-node-request.js';
+import { signMemberRequest } from './member-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { logger } from '../../../utils/logger.js';
 import { relationBetween, type NetworkRules } from './documents.js';
@@ -98,9 +99,11 @@ export async function sendOwnDirectory(
 ): Promise<void> {
   try {
     const items = await ownNetworkCapabilities(deps.storage);
-    const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
-    const sent = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/directory`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ network: m.network, capabilities: items }),
+    const url = `${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/directory`;
+    const body = JSON.stringify({ network: m.network, capabilities: items });
+    const headers = await signMemberRequest(deps.storage, deps.config, m, { method: 'POST', url, body });
+    const sent = await peerFetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body,
     }, { timeoutMs: deps.config.federationTimeoutMs });
     if (!sent.ok || sent.status >= 400) logger.warn('The hub did not take this node\'s directory', { network: m.network, status: sent.ok ? sent.status : 0 });
   } catch (err) {
@@ -116,8 +119,9 @@ export async function networkDirectory(
   const networks: Array<{ network: string; hub: string; ok: boolean }> = [];
   for (const m of await listMemberships(deps.storage)) {
     if (Date.parse(m.expiresAt) <= Date.now()) continue;
-    const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
-    const got = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/directory`, { headers }, { timeoutMs: deps.config.federationTimeoutMs });
+    const url = `${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/directory`;
+    const headers = await signMemberRequest(deps.storage, deps.config, m, { method: 'GET', url });
+    const got = await peerFetch(url, { headers }, { timeoutMs: deps.config.federationTimeoutMs });
     const list = got.ok && got.status === 200 ? (got.json as { data?: { entries?: unknown } } | undefined)?.data?.entries : null;
     networks.push({ network: m.network, hub: m.hub, ok: Array.isArray(list) });
     if (!Array.isArray(list)) continue;

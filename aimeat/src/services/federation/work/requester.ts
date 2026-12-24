@@ -24,6 +24,9 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
+ *   v1.5.0 — 2026-12-23 — A request the provider's server took is answered as made, also when its answer was lost; a
+ *     repeated status step is answered and not stored; a remote delivery's metadata has the local limit
+ *     (security review portion 47, F-fb81715933, F-bd31e3eb57).
  *   v1.4.0 — 2026-12-16 — The day budget counts forwarded calls beside agent work; workSpentToday() is shared with them (federation phase A.2).
  *   v1.3.0 — 2026-12-16 — A link that carries no routed work (a visiting-tier peer) is refused 403 POLICY_DENIED
  *     before the provider's server is asked its price or an escrow is held, as before phase 5.3 (nightly 2026-12-16).
@@ -47,8 +50,9 @@ import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
 import { identitiesActingFor } from '../../db/owner-identity.js';
 import { findMember } from '../network/relay-send.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
-import { sendWorkStep, linkRefusal } from './send.js';
+import { errorOf, linkRefusal, sendWorkStep, stepOutcome } from './send.js';
 import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
+import { WORK_METADATA_MAX_BYTES } from '../../work/work-payload.js';
 import { withSettlementRoom } from '../../settlement-ceiling.js';
 import { forwardSpentToday, useBudgetOf } from '../member-act/pacing.js';
 
@@ -176,18 +180,31 @@ export async function createRemoteWork(
   const { created, trackingCode, request, fee } = held;
 
   const sent = await sendWorkStep(deps, providerNode, request);
-  const undo = async (r: Refusal): Promise<Refusal> => {
-    await storage.transaction(async () => {
-      if (await storage.transitionWorkStatus(trackingCode, ['pending'], 'cancelled', new Date().toISOString())) await returnEscrow(storage, created);
+  const undo = async (r: Refusal): Promise<{ work: WorkRecord } | Refusal> => {
+    const undone = await storage.transaction(async () => {
+      if (!await storage.transitionWorkStatus(trackingCode, ['pending'], 'cancelled', new Date().toISOString())) return false;
+      await returnEscrow(storage, created);
+      return true;
     });
+    if (!undone) {
+      // The provider's server took the request: its signed step moved the row while the answer to the
+      // request was on its way or lost. The work goes on, so it is answered as made, and the routing fee
+      // stays (security review portion 47, F-fb81715933: a refusal here made the person ask twice).
+      const now = await storage.getWork(trackingCode);
+      if (now && now.status !== 'cancelled' && now.status !== 'expired') {
+        recordWorkUsage(created, 'requester', providerNode, 'ok', '', 'request');
+        emitChange('work');
+        return { work: now };
+      }
+    }
     await fee.giveBack();
     recordWorkUsage(created, 'requester', providerNode, r.status === 403 || r.status === 401 ? 'refused' : 'error', r.code, 'request');
     emitChange('work');
     return r;
   };
   if (!sent.ok) return undo({ error: sent.message, status: sent.status, code: sent.code });
-  if (sent.status < 200 || sent.status >= 300 || !sent.ack) {
-    const e = (sent.json as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
+  if (!sent.ack) {
+    const e = errorOf(sent);
     // 502, never the far node's own status: a client that ends its session on any 401 read the far
     // node's refusal as its own (decision 2026-10-16). The far status and answer are in details.
     return undo({
@@ -229,6 +246,10 @@ export async function receiveStatus(deps: Deps, fromNode: string, step: WorkStep
   if (step.status === 'delivered' && step.output !== undefined && (typeof step.output !== 'object' || step.output === null || Array.isArray(step.output))) {
     return refuse(400, 'VALIDATION_ERROR', 'A delivered output is a JSON object.');
   }
+  // The limit a delivery on one server has; the provider's server holds its own provider to it first.
+  if (step.metadata !== undefined && Buffer.byteLength(JSON.stringify(step.metadata) ?? '', 'utf8') > WORK_METADATA_MAX_BYTES) {
+    return refuse(400, 'VALIDATION_ERROR', `The metadata of a delivery is at most ${WORK_METADATA_MAX_BYTES / 1024} kB as JSON; put larger material in the output or in a stored file and refer to it.`);
+  }
   const at = new Date().toISOString();
   const moved = await storage.transaction(async () => {
     if (!await storage.transitionWorkStatus(work.trackingCode, move.from, move.to, at)) return false;
@@ -245,14 +266,15 @@ export async function receiveStatus(deps: Deps, fromNode: string, step: WorkStep
   });
   const nowStatus = moved ? move.to : (await storage.getWork(work.trackingCode))?.status ?? 'unknown';
   // A step that arrives again after its move landed (the provider's server did not get the answer)
-  // is answered with the ack again and changes nothing.
+  // is answered with the ack again and changes nothing. It is not stored either: the row keeps the step
+  // that moved it, and a repeat added to it for ever would slow every list that reads the row.
   if (!moved && nowStatus !== move.to) {
     return refuse(409, 'CONFLICT', `The work is ${nowStatus} here, so it cannot become ${move.to}.`, { status: nowStatus });
   }
-  await storage.appendWorkStep(work.trackingCode, signed);
   const ack = await ackFor(storage, config.nodeId, step, nowStatus);
-  if (ack) await storage.appendWorkStep(work.trackingCode, ack);
   if (moved) {
+    await storage.appendWorkStep(work.trackingCode, signed);
+    if (ack) await storage.appendWorkStep(work.trackingCode, ack);
     recordWorkUsage(work, 'requester', fromNode, 'ok', '', step.status ?? '');
     if (work.callbackUrl && (move.to === 'delivered' || move.to === 'in_progress' || move.to === 'cancelled')) {
       const { fireWebhook } = await import('../../work/lifecycle.js');
@@ -280,10 +302,10 @@ export async function tellProviderRating(deps: Deps, work: WorkRecord, score: nu
     if (!step) return false;
     await deps.storage.appendWorkStep(work.trackingCode, step);
     const sent = await sendWorkStep(deps, f.peerNode, step);
-    if (!sent.ok || sent.status >= 300 || !sent.ack) {
+    if (!sent.ok || !sent.ack) {
       logger.warn('The provider\'s server was not told the rating', { tracking_code: work.trackingCode, node: f.peerNode, status: sent.ok ? sent.status : sent.code });
-      // Not reached, or a server error there: sent again later (outbox.ts); a refusal is not.
-      if (!sent.ok || sent.status >= 500) await enqueueWorkStep(deps.storage, f.peerNode, body);
+      // Not reached, or no answer that settles it: sent again later (outbox.ts); a refusal is not.
+      if (stepOutcome(sent) === 'again') await enqueueWorkStep(deps.storage, f.peerNode, body);
       return false;
     }
     await deps.storage.appendWorkStep(work.trackingCode, sent.ack.signed);

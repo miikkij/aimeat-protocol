@@ -12,6 +12,8 @@
  * @structure registerWorkFederationRoute(router, config, storage, peers)
  * @usage registerWorkFederationRoute(router, config, storage, peers); (routes/federation-sync.ts)
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A step from a peer the operator stopped is taken inside its grace, so open work
+ *     finishes; a new request gets the reason (peer-gate.ts WORK_STEP_PEERS; security review portion 46).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
 import type { Router } from 'express';
@@ -22,6 +24,7 @@ import { error } from '../../middleware/envelope.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { badInput, bodyOf } from '../../auth/credential-strategies-node.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../../services/signed-node-request.js';
+import { WORK_STEP_PEERS } from '../../services/federation/peer-gate.js';
 import { workTransportText } from '../../services/federation/work/send.js';
 import { receiveWorkStep } from '../../services/federation/work/receive.js';
 import { WORK_STEP_MAX_BYTES } from '../../services/federation/work/wire.js';
@@ -41,7 +44,7 @@ const WorkStepBody = z.object({
 
 export function registerWorkFederationRoute(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     router.post('/v1/federation/work', validateBody(WorkStepBody, config.nodeId), acceptCredential('federation-peer', {
-        config, peers, storage, capability: 'allowRouting', node: (req) => bodyOf(req).source_node,
+        config, peers, storage, capability: 'allowRouting', ...WORK_STEP_PEERS, node: (req) => bodyOf(req).source_node,
         before: (req) => {
             const { source_node, signature, step, timestamp } = bodyOf(req);
             if (typeof source_node !== 'string' || !source_node || typeof signature !== 'string' || !signature) return badInput('source_node and signature are required');

@@ -27,6 +27,8 @@
  *   readIssued() · readCache() · effectiveAnchors() · networkVouchTier() · networkCeiling() ·
  *   capRelation() · ceilingForMembership()
  * @version-history
+ *   v1.1.0 — 2026-12-23 — An anchor's vouch for its own network counts for nothing; no ceiling across an agreement that
+ *     cannot be read; a cache holds when the revocation list was signed (security review portion 46).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.5).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -84,6 +86,8 @@ export interface AnchorCache {
   network_vouches: NetworkVouch[];
   anchor_vouches: AnchorVouch[];
   revoked: string[];
+  /** When the anchor signed the list `revoked` came from; absent when it never published one, or before 2026-12-23. */
+  revoked_at?: string;
 }
 
 interface TrustedRecord { anchors: TrustedAnchor[]; seeded?: boolean }
@@ -207,7 +211,8 @@ export async function networkVouchTier(
   for (const a of anchors) {
     const c = caches.get(a.node_id);
     for (const v of c?.network_vouches ?? []) {
-      if (v.anchor !== a.node_id || !liveAt(v, now) || c!.revoked.includes(v.serial)) continue;
+      // A vouch for a network the anchor itself is the hub of counts for nothing: another anchor gives it.
+      if (v.anchor !== a.node_id || v.hub === a.node_id || !liveAt(v, now) || c!.revoked.includes(v.serial)) continue;
       if (v.network !== ref.network || v.hub !== ref.hub || v.hub_key !== ref.hubKey) continue;
       if (!best || tierRank(v.tier) > tierRank(best)) { best = v.tier; by.length = 0; }
       if (v.tier === best && !by.includes(a.node_id)) by.push(a.node_id);
@@ -237,25 +242,28 @@ export function capRelation<R extends { tier: PeerTier; flags: TierFlags }>(rela
 
 /**
  * The ceiling for a relation through membership `m`: its own network's, and when the relation comes
- * across agreement `agreementId`, the lower of that and the partner network's.
+ * across agreement `agreementId`, the lower of that and the partner network's. Null when that agreement
+ * is not held here or cannot be read: the partner's ceiling is then not known, and the agreement round
+ * (network/agreement-member.ts) drops such a relation as well.
  */
 export async function ceilingForMembership(
   storage: Storage, config: UnvouchedSetting, m: Membership, agreementId?: string,
-): Promise<PeerTier> {
+): Promise<PeerTier | null> {
   const own = (await networkCeiling(storage, config, { network: m.network, hub: m.hub, hubKey: m.hubPublicKey })).tier;
   if (!agreementId) return own;
   // The partner network as the agreement this node's hub signed names it (network/agreement.ts).
   const held = (m.agreements ?? []).find(x => x.id === agreementId);
   const read = held ? await readAgreement(held.signed, { network: m.network, hub: m.hub, hubKey: m.hubPublicKey }) : null;
-  if (!read?.ok) return own;
+  if (!read?.ok) return null;
   const theirs = (await networkCeiling(storage, config, { network: read.theirs.network, hub: read.theirs.hub, hubKey: read.theirs.hub_key })).tier;
   return tierRank(theirs) < tierRank(own) ? theirs : own;
 }
 
-/** `relation` through membership `m` (and agreement `agreementId`), held to its ceiling; null stays null. */
+/** `relation` through membership `m` (and agreement `agreementId`), held to its ceiling; null stays null, and so does a relation with no known ceiling. */
 export async function cappedForMembership<R extends { tier: PeerTier; flags: TierFlags }>(
   storage: Storage, config: UnvouchedSetting, m: Membership, relation: R | null, agreementId?: string,
 ): Promise<R | null> {
   if (!relation) return null;
-  return capRelation(relation, await ceilingForMembership(storage, config, m, agreementId));
+  const ceiling = await ceilingForMembership(storage, config, m, agreementId);
+  return ceiling ? capRelation(relation, ceiling) : null;
 }

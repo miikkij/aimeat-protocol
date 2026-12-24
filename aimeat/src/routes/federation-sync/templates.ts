@@ -5,6 +5,8 @@
  * @description Cross-node template sharing (serve/sync template listings) + peer-to-peer memory listing.
  *   Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — The template listing's limit and offset have the public gallery's bounds: a negative limit
+ *     gave the whole list on SQLite and a 500 on PostgreSQL (security review portion 48).
  *   2026-11-24 — The memory list asks the peer's own sign-in permission too (Core FED-16), and its refusal names the cause (peerActRefusal in services/federation/auth-consent.ts).
  *   2026-11-05 — The template listing and the memory-list request declare the 'federation-peer' credential strategy, which verifies the peer, the time window and the signature in the same order with the same refusals (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
  *   2026-11-04 — The single use of a signed memory-list request is spent in the node's storage (signedMessageRefusalOnNode), so another process refuses a replay too (codebase analysis 2026-11-03, HA stage 2).
@@ -141,8 +143,9 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
         const tagsRaw = req.query.tags as string | undefined;
         const tags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()).filter(Boolean) : undefined;
         const search = req.query.search as string | undefined;
-        const limit = Math.min(parseInt(req.query.limit as string || '20', 10), 100);
-        const offset = parseInt(req.query.offset as string || '0', 10);
+        // The bounds of the public gallery (routes/templates.ts): a page of 1 to 100, 20 when no number is given.
+        const limit = Math.min(Math.max(parseInt(req.query.limit as string, 10) || 20, 1), 100);
+        const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
 
         const { listings } = await storage.listTemplateListings({
             status: 'listed',

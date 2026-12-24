@@ -12,6 +12,8 @@
  *   concept.publication.
  * @structure default export PublicationsTab
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A followed publication whose publisher's account was deleted says that it has ended, and has
+ *     no button for its changes (security review portion 47).
  *   v1.0.0 — 2026-12-17 — Initial (federation phase E).
  */
 import { h } from 'preact';
@@ -144,9 +146,9 @@ export default function PublicationsTab() {
             ${following.map((f) => html`
               <${Row} key=${f.publisher + '/' + f.publication}>
                 <${Name}>${f.publication}<//>
-                <${Desc}>${P('followLine', { publisher: f.publisher, head: f.head, kept: f.entries_kept })}<//>
+                <${Desc}>${P('followLine', { publisher: f.publisher, head: f.head, kept: f.entries_kept })}${f.ended_at ? ' · ' + P('followEnded') : ''}<//>
                 <${Doors}>
-                  <${Action} small disabled=${busy === f.publisher + '/' + f.publication} onClick=${() => pull(f)}>${P('pull')}<//>
+                  ${f.ended_at ? null : html`<${Action} small disabled=${busy === f.publisher + '/' + f.publication} onClick=${() => pull(f)}>${P('pull')}<//>`}
                 <//>
               <//>`)}
           <//>`}

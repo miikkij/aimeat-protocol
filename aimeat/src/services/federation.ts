@@ -11,6 +11,17 @@
  *   - gaiiCache/peerFailures: in-memory resolution cache and consecutive-failure counters
  *
  * @version-history
+ *   2026-12-23 — The end of a de-peering grace ends everything the node holds of the peer and survives a
+ *     restart (federation/peer-end.ts); each cycle first drops the directory entries of peers that are
+ *     removed, parked, down, private or not sharing (F-cd8a81649a, F-a0b1eae3d8, F-01a432447d).
+ *   2026-12-23 — saveHeartbeat: a heartbeat writes its own fields to a row that is still there and not
+ *     parked; it wrote the whole row, and inserted a removed one (security review portion 46, F-e5a98c4c2a).
+ *   2026-12-23 — A peer's service summary is read through readServiceSummary before the network
+ *     directory keeps it (security review portion 48).
+ *   2026-12-23 — runHeartbeatCycle asks a peer that is offline or unreachable every fifteen minutes. It
+ *     asked only active and degraded ones, so two nodes that had marked each other offline during a
+ *     break never asked again, and the link stayed cut until an operator acted. An answer that arrives
+ *     after the peer was removed, parked or replaced is dropped (stillAsked): it wrote the old row back.
  *   2026-12-16 — runHeartbeatCycle counts a ping answer that names another node as a failed heartbeat:
  *     a peer whose address came to serve a rebuilt node had stayed `active` with a fresh last_seen.
  *   2026-10-29 — Re-exports peerRegistry (peer-registry.ts), the peer map that knows its node's own id
@@ -62,12 +73,13 @@ import { computeCatalogueHash } from '../utils/catalogue-hash.js';
 import { recordHeartbeatOutcome } from './federation/availability.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { serviceSummaryForm, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../config/federation.js';
-import type { ServiceSummary } from '../utils/service-summary.js';
+import { readServiceSummary, type ServiceSummary } from '../utils/service-summary.js';
 import { logger } from '../utils/logger.js';
-import { forgetPeer } from './peer/origin.js';
+import { endFinishedPeerings } from './federation/peer-end.js';
 import { peerFetch, type PeerAnswer } from '../utils/peer-fetch.js';
+import { LIVENESS_RECOVERABLE } from './peer/registry.js';
 // The node's live peer map, made knowing the node's own id (peer-registry.ts).
-export { peerRegistry } from './peer/registry.js';
+export { peerRegistry, LIVENESS_RECOVERABLE } from './peer/registry.js';
 
 /** Cache of resolved GAIIs to their hosting node URL. TTL: 5 minutes. Expiry used to be
  * checked only on read, so every GAII ever resolved kept a permanent entry (memory audit
@@ -89,16 +101,18 @@ function pruneGaiiCache(): void {
 /** Consecutive failure counter per peer (for health tracking). */
 const peerFailures = new Map<string, number>();
 
-/** Peer statuses a liveness signal (ping/heartbeat) may lift back to active. A peer parked by an
- * operator decision (depeering, suspended) or still in admission (pending, approved) is NOT here:
- * proving you are up is not the same as being welcome. Audit H-14.
- */
+/** When each peer that is down was last asked, by node and peer. Read and written by the heartbeat. */
+// process-local: a second process asks such a peer on its own schedule, which costs one more ping.
+const downAskedAt = new Map<string, number>();
+
+/** How often a peer that is down is asked whether it is up again, and how many of them one cycle asks. */
+const DOWN_ASK_INTERVAL_MS = 15 * 60_000;
+const DOWN_ASKS_PER_CYCLE = 10;
+
 /** Peer statuses that only an operator action may leave. A key exchange, a heartbeat or any other
  * peer-driven request must not lift a peer out of these. Audit H-13.
  */
 export const OPERATOR_PARKED = new Set(['depeering', 'suspended']);
-
-export const LIVENESS_RECOVERABLE = new Set(['active', 'degraded', 'offline', 'unreachable']);
 
 export interface PeerInfo {
     nodeId: string;
@@ -160,6 +174,28 @@ export interface PeerInfo {
      *  request from it without a valid post-quantum signature is refused. */
     pqPublicKey?: string | null;
     pqPinnedAt?: string | null;
+    /** When the grace of a peer the operator is removing ends (status `depeering`), else null. */
+    depeerGraceEnd?: string | null;
+    /** When this node first reached the peer at a public address; from then on a private address
+     *  behind the same name is refused (utils/peer-fetch.ts). A new `url` clears it. */
+    reachedPublicAt?: string | null;
+}
+
+/** What a heartbeat, sent or received, writes to the peer row: never the operator's decisions. */
+const HEARTBEAT_FIELDS = ['status', 'lastSeen', 'heartbeatOk', 'heartbeatTotal', 'availability', 'availabilityWindow', 'availabilityPct', 'softwareVersion'] as const;
+
+/**
+ * Save what a heartbeat said about `peer`, and nothing else: a row that is gone, that is parked or
+ * that holds another key now is left as it is. The heartbeat waits for the peer, and an operator acts
+ * meanwhile, in this process or in another one (security review portion 46, F-e5a98c4c2a).
+ */
+export async function saveHeartbeat(storage: Pick<Storage, 'saveFederationPeer'>, peer: PeerInfo): Promise<void> {
+    if (LIVENESS_RECOVERABLE.has(peer.status)) {
+        await storage.saveFederationPeer(peer, { fields: HEARTBEAT_FIELDS, whileStatus: [...LIVENESS_RECOVERABLE] });
+        return;
+    }
+    // A peer the operator parked says it is up: when it was last seen is noted, its status is not touched.
+    await storage.saveFederationPeer(peer, { fields: ['lastSeen', 'softwareVersion'] });
 }
 
 /**
@@ -351,8 +387,8 @@ export async function fetchServiceSummary(
 
 /**
  * One heartbeat cycle: purge the de-peered peers whose grace has ended, then ping every active or
- * degraded peer that is due, with a signed heartbeat that names the peer (audienceProof), and record
- * the outcome: active and last-seen on a 2xx that names no node or the peer itself (an answer naming
+ * degraded peer that is due, and after them the peers that are down and have waited fifteen minutes,
+ * with a signed heartbeat that names the peer (audienceProof), and record the outcome: active and last-seen on a 2xx that names no node or the peer itself (an answer naming
  * another node is a failure, and the service summary is not read from it), degraded after 3 failures in a row and offline after 10.
  *
  * Exported so a test can run a cycle against a real peer and a dead one (QA audit F18-03); the node
@@ -369,22 +405,59 @@ export async function runHeartbeatCycle(
     const BASE_INTERVAL_MS = HEARTBEAT_BASE_INTERVAL_MS;
     const TIMEOUT_MS = config.federationTimeoutMs;
         // ── De-peering grace period enforcement ──
-        const depeeringPeers = [...peers.entries()].filter(([, p]) => p.status === 'depeering');
-        for (const [key, peer] of depeeringPeers) {
-            const graceEnd = (peer as PeerInfo & { depeerGraceEnd?: string }).depeerGraceEnd;
-            if (graceEnd && new Date(graceEnd).getTime() <= Date.now()) {
-                peers.delete(key);
-                storage.deleteFederationPeer(key).catch(err => { logger.warn('graceEnd: continuing after a suppressed failure', { error: String(err) }); });
-                forgetPeer(storage, key).catch(err => { logger.warn('graceEnd: the origin record of the purged peer stays',{ error: String(err) }); });
-                networkDirectory?.delete(key);
-                peerSummaryHashes.delete(key);
-                logger.info(`Peer ${peer.nodeId} purged after de-peering grace period expired`);
-            }
+        // Open work, copies, held morsels, and the row last (services/federation/peer-end.ts).
+        await endFinishedPeerings({ config, storage, peers });
+
+        // ── What the network directory still holds of a peer that is not in it ──
+        // Removed, parked, down, private or no longer sharing: its entry goes with this cycle. An entry
+        // was deleted only in the two branches that count failures and end a grace, so a peer removed
+        // at once, or parked, stayed in the directory until a restart (F-01a432447d).
+        for (const key of new Set([...(networkDirectory?.keys() ?? []), ...peerSummaryHashes.keys()])) {
+            const p = peers.get(key);
+            if (p && (p.status === 'active' || p.status === 'degraded') && p.shareCatalogue && p.peerMode !== 'private') continue;
+            networkDirectory?.delete(key);
+            peerSummaryHashes.delete(key);
         }
 
         // ── Heartbeat active/degraded peers ──
         const activePeers = [...peers.entries()].filter(([, p]) => p.status === 'active' || p.status === 'degraded');
-        if (activePeers.length === 0) return;
+
+        // ── Peers that are down: asked last, less often, and a bounded number of them, because each
+        // one that is gone for good costs this cycle a full time limit. The longest unasked goes first.
+        const downKey = (key: string): string => `${config.nodeId} ${key}`;
+        const askedAt = (key: string): number => downAskedAt.get(downKey(key)) ?? 0;
+        const downPeers = [...peers.entries()]
+            .filter(([key, p]) => (p.status === 'offline' || p.status === 'unreachable')
+                && (opts.everyPeer || Date.now() - askedAt(key) >= DOWN_ASK_INTERVAL_MS))
+            .sort(([a], [b]) => askedAt(a) - askedAt(b))
+            .slice(0, opts.everyPeer ? undefined : DOWN_ASKS_PER_CYCLE);
+        for (const [key] of downPeers) downAskedAt.set(downKey(key), Date.now());
+        if (activePeers.length === 0 && downPeers.length === 0) return;
+
+        /** Whether the answer still concerns this row. The peer may have been removed, parked or replaced
+         *  while it was asked, and a heartbeat brings none of those back (OPERATOR_PARKED, audit H-13). */
+        const stillAsked = (key: string, peer: PeerInfo): boolean => peers.get(key) === peer && LIVENESS_RECOVERABLE.has(peer.status);
+
+        /** Count a failed heartbeat. A peer that is already down stays so: its count starts from zero
+         *  after a restart, and the third failure must not read as an improvement to `degraded`. */
+        const heartbeatFailed = (key: string, peer: PeerInfo): void => {
+            if (!stillAsked(key, peer)) return;
+            const failures = (peerFailures.get(key) ?? 0) + 1;
+            peerFailures.set(key, failures);
+            const wasUp = peer.status === 'active' || peer.status === 'degraded';
+            if (wasUp && failures >= 10) {
+                peer.status = 'offline';
+                downAskedAt.set(downKey(key), Date.now());
+                networkDirectory?.delete(key);
+                peerSummaryHashes.delete(key);
+                logger.warn(`Peer ${peer.nodeId} offline after ${failures} consecutive failures`);
+            } else if (wasUp && failures >= 3) {
+                peer.status = 'degraded';
+                logger.warn(`Peer ${peer.nodeId} degraded after ${failures} consecutive failures`);
+            }
+            recordHeartbeatOutcome(peer, false, new Date(), availOpts);
+            saveHeartbeat(storage, peer).catch(err => { logger.warn('failures: continuing after a suppressed failure', { error: String(err) }); });
+        };
 
         // Compute stats once per cycle
         const catalogueHash = await computeCatalogueHash(storage);
@@ -399,11 +472,13 @@ export async function runHeartbeatCycle(
             minSamples: config.federationAvailabilityMinSamples,
         };
 
-        for (const [key, peer] of activePeers) {
-            // Per-peer stagger: skip this peer if not yet due
+        for (const [key, peer] of [...activePeers, ...downPeers]) {
+            if (!stillAsked(key, peer)) continue;
+            // Per-peer stagger: skip this peer if not yet due. One that is down has its own interval.
+            const isDown = peer.status === 'offline' || peer.status === 'unreachable';
             const stagger = peerStaggerMs(config.nodeId, peer.nodeId, BASE_INTERVAL_MS);
             const cyclePhase = Date.now() % BASE_INTERVAL_MS;
-            if (!opts.everyPeer && Math.abs(cyclePhase - stagger) > BASE_INTERVAL_MS * 0.3) continue;
+            if (!opts.everyPeer && !isDown && Math.abs(cyclePhase - stagger) > BASE_INTERVAL_MS * 0.3) continue;
 
             try {
                 // A heartbeat says "I am up". `stats` says how many agents and actions this node
@@ -451,13 +526,14 @@ export async function runHeartbeatCycle(
                     throw new Error(`answered as ${answeredNode}`);
                 }
 
+                if (!stillAsked(key, peer)) continue;
                 if (resp.status >= 200 && resp.status < 300) {
                     const previousStatus = peer.status;
                     peer.lastSeen = new Date().toISOString();
                     peer.status = 'active';
                     peerFailures.set(key, 0);
                     recordHeartbeatOutcome(peer, true, new Date(), availOpts);
-                    storage.saveFederationPeer(peer).catch(err => { logger.warn('uptime_hours: continuing after a suppressed failure', { error: String(err) }); });
+                    saveHeartbeat(storage, peer).catch(err => { logger.warn('uptime_hours: continuing after a suppressed failure', { error: String(err) }); });
 
                     // Detect catalogue hash mismatch for sync triggering
                     const cachedHash = peerCatalogueHashes.get(key);
@@ -487,18 +563,15 @@ export async function runHeartbeatCycle(
                                         if (!summaryResp.ok) throw new Error(summaryResp.message);
 
                                         if (summaryResp.status >= 200 && summaryResp.status < 300) {
-                                            const summaryBody = summaryResp.json as {
-                                                data?: ServiceSummary;
-                                            } | undefined;
+                                            const summaryBody = summaryResp.json as { data?: unknown } | undefined;
+                                            const summary = readServiceSummary(summaryBody?.data);
 
-                                            if (summaryBody?.data) {
-                                                networkDirectory.set(key, summaryBody.data);
+                                            if (summary && stillAsked(key, peer)) {
+                                                networkDirectory.set(key, summary);
                                                 peerSummaryHashes.set(key, remoteSummaryHash);
                                                 logger.info(`Updated network directory for peer ${peer.nodeId}`, {
-                                                    actions: summaryBody.data.actions?.length ?? 0,
-                                                    agents: summaryBody.data.agents?.length ?? 0,
-                                                    boards: summaryBody.data.boards?.length ?? 0,
-                                                    csms: summaryBody.data.csms?.length ?? 0,
+                                                    actions: summary.actions.length, agents: summary.agents.length,
+                                                    boards: summary.boards.length, csms: summary.csms.length,
                                                 });
                                             }
                                         }
@@ -521,33 +594,11 @@ export async function runHeartbeatCycle(
                         onPeerRecovery(key);
                     }
                 } else {
-                    const failures = (peerFailures.get(key) ?? 0) + 1;
-                    peerFailures.set(key, failures);
-                    if (failures >= 10) {
-                        peer.status = 'offline';
-                        networkDirectory?.delete(key);
-                        peerSummaryHashes.delete(key);
-                        logger.warn(`Peer ${peer.nodeId} offline after ${failures} consecutive failures`);
-                    } else if (failures >= 3) {
-                        peer.status = 'degraded';
-                        logger.warn(`Peer ${peer.nodeId} degraded after ${failures} consecutive failures`);
-                    }
-                    recordHeartbeatOutcome(peer, false, new Date(), availOpts);
-                    storage.saveFederationPeer(peer).catch(err => { logger.warn('failures: continuing after a suppressed failure', { error: String(err) }); });
+                    heartbeatFailed(key, peer);
                 }
-            } catch {
-                const failures = (peerFailures.get(key) ?? 0) + 1;
-                peerFailures.set(key, failures);
-                if (failures >= 10) {
-                    peer.status = 'offline';
-                    networkDirectory?.delete(key);
-                    peerSummaryHashes.delete(key);
-                    logger.warn(`Peer ${peer.nodeId} offline after ${failures} consecutive failures`);
-                } else if (failures >= 3) {
-                    peer.status = 'degraded';
-                }
-                recordHeartbeatOutcome(peer, false, new Date(), availOpts);
-                storage.saveFederationPeer(peer).catch(err => { logger.warn('failures: continuing after a suppressed failure', { error: String(err) }); });
+            } catch (err) {
+                logger.debug(`Heartbeat to peer ${peer.nodeId} failed`, { error: String(err) });
+                heartbeatFailed(key, peer);
             }
         }
 }

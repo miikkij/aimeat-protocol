@@ -5,6 +5,10 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A replicate meets a size, a pace and a number of records per node, and leaves one conflict
+ *     copy per record (services/federation/replica-intake.ts). A broadcast meets the size of a message and
+ *     a pace per hour. A read receipt counts from the node the message went to
+ *     (services/message/read-receipt-in.ts; security review portion 48).
  *   2026-12-22 — The broadcast meets the size limits and the count per minute of the message route, one
  *     count for one frame (overInboundCount), and each copy gets its content risk marks at the intake.
  *     Its first contact is settled by the shared rule (services/contact/acceptance.ts), and its live
@@ -118,7 +122,7 @@
  */
 
 import type { Router, Response } from 'express';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -140,7 +144,13 @@ import { readPeerOperators } from '../../services/federation/book.js';
 import { messagePreview, conversationIdFor } from '../../utils/messaging.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { peerActRefusal } from '../../services/federation/auth-consent.js';
-import { NONCE_WINDOW_MS } from '../../services/request/nonce.js';
+import {
+    keepConflictCopy, noteReplicaStored, replicaRoomRefusal, replicaTime, replicateBodyRefusal, takeBroadcast, takeReplicate, type IntakeRefusal,
+} from '../../services/federation/replica-intake.js';
+import { settleAfterStore } from '../../services/federation/peer-end.js';
+import type { RateTake } from '../../services/rate-buckets.js';
+import { readInboundFields } from '../../services/message/inbound-fields.js';
+import { applyRemoteReadReceipt } from '../../services/message/read-receipt-in.js';
 import { receiveFederatedMessage } from '../../services/message/federated-intake.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../../services/content/risk-intake.js';
@@ -187,6 +197,16 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         }));
         if (refusal) res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));
         return !!refusal;
+    };
+
+    const refuse = (res: Response, r: IntakeRefusal): void => { res.status(r.status).json(error(config.nodeId, r.code, r.message)); };
+
+    /** A peer past its pace: 429 with Retry-After, which a sender of any version retries later. True when refused. */
+    const overPace = (res: Response, taken: RateTake | null, says: (limit: number) => string): boolean => {
+        if (!taken || taken.ok) return false;
+        res.setHeader('Retry-After', taken.retryAfterSec);
+        refuse(res, { status: 429, code: 'RATE_LIMITED', message: `${says(taken.limit)} Try again in ${taken.retryAfterSec} s.` });
+        return true;
     };
 
     /**
@@ -256,6 +276,9 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         const { peer, signed: replicatePayload } = credentialOf(req, 'federation-peer');
         // The signed timestamp is the record's own update time, so the send time comes in the proof.
         if (await refuseUndelivered(res, source_node, replicatePayload, req.body, peer)) return;
+        if (overPace(res, takeReplicate(peer.nodeId, config.federationReplicatesPerMinute), n => `${peer.nodeId} may replicate ${n} records a minute here.`)) return;
+        const malformed = replicateBodyRefusal(config, req.body ?? {});
+        if (malformed) { refuse(res, malformed); return; }
 
         // The namespace the replica lands in. Refused before anything is read or written: a body
         // field that only had to be non-empty let a member peer write into a system namespace
@@ -268,14 +291,9 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
 
         // Store replicated memory with cross-node prefix
         const replicaKey = `replica:${source_node}:${key}`;
-        // The record time is the peer's word, and the retention sweep (cache-cleanup.ts) ages a
-        // replica by it. A time further ahead of this node's clock than the signed-message window is
-        // stored as the time the replica arrived, so a replica dated in the future still ages out
-        // (secaudit2026oct26). A sender signs the record's real update time, which is never ahead.
-        const receivedAt = Date.now();
-        const aheadOfClock = typeof timestamp === 'string' && new Date(timestamp).getTime() > receivedAt + NONCE_WINDOW_MS;
-        const recordTime: string | undefined = aheadOfClock ? new Date(receivedAt).toISOString() : timestamp;
-        const incomingUpdatedAt = recordTime ?? new Date().toISOString();
+        // The record time is the peer's word, so it is read here (replica-intake.ts replicaTime). A
+        // sender signs the record's real update time, which is never ahead.
+        const incomingUpdatedAt = replicaTime(timestamp);
 
         // C.2: LWW (Last-Writer-Wins) conflict resolution. The comparison is made against the record
         // as stored and the replica is written on the version that was compared (createMemoryIfAbsent
@@ -307,10 +325,13 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 tags: [`replica:${source_node}`],
                 ttlHours: null,
                 version,
-                createdAt: recordTime ?? new Date().toISOString(),
+                createdAt: incomingUpdatedAt,
                 updatedAt: incomingUpdatedAt,
             };
             if (!existing) {
+                // Only a record that is not here yet takes room; one that is here is always renewed.
+                const noRoom = await replicaRoomRefusal({ config, storage }, peer.nodeId);
+                if (noRoom) { refuse(res, noRoom); return; }
                 stored = !!await storage.createMemoryIfAbsent(replica);
             } else {
                 stored = !!await storage.setMemoryIfVersion(replica, existing.version);
@@ -321,35 +342,11 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
             return;
         }
 
-        if (existing) {
-            // Incoming is newer and is stored — preserve losing version as conflict backup. The copy stays under
-            // the replica prefix: `<key>._conflict_<ms>` put a value the peer chose under any key
-            // family of the namespace, where a prefix scan (tracked-response., appmember.) read it
-            // as this node's own record (QA audit S6-02).
-            const conflictKey = `${replicaKey}._conflict_${Date.now()}`;
-            await storage.setMemory({
-                ...existing,
-                key: conflictKey,
-                visibility: 'private',
-                tags: [...existing.tags, `conflict:${source_node}`],
-                ttlHours: 168, // 7 days
-                updatedAt: new Date().toISOString(),
-            });
-
-            // Send mailbox notification about the conflict
-            await storage.createMailboxItem({
-                id: `conflict-${randomBytes(8).toString('hex')}`,
-                personalNodeId: '',
-                type: 'federation_sync',
-                fromGaii: `system@${config.nodeId}`,
-                toGaii: gaii,
-                payload: JSON.stringify({ type: 'conflict_resolved', key, winner: 'incoming', loser_key: conflictKey }),
-                sizeBytes: 0,
-                retentionDays: 7,
-                expiresAt: new Date(Date.now() + 7 * 24 * 3600_000).toISOString(),
-                createdAt: new Date().toISOString(),
-            });
-        }
+        // Incoming is newer and is stored: the version it replaced is kept beside it (one copy per record).
+        if (existing) await keepConflictCopy({ config, storage }, peer.nodeId, key, existing);
+        else noteReplicaStored(config, peer.nodeId);
+        // The peer was stopped, removed or banned while this was stored: this copy goes as the others did.
+        await settleAfterStore({ config, storage, peers }, peer.nodeId, 'replicas');
 
         res.json(success(config.nodeId, {
             replicated: true,
@@ -397,7 +394,8 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
             const { source_node, broadcast } = bodyOf(req) as { source_node?: unknown; broadcast?: { senderGhii?: unknown } };
             if (!source_node || !broadcast || typeof broadcast.senderGhii !== 'string') return badInput('source_node and broadcast{senderGhii} are required');
             // The body is stored once for every account here. A long subject is shortened below, not refused.
-            const tooLarge = inboundMessageTooLarge({ ...broadcast, subject: undefined });
+            const { body } = broadcast as { body?: unknown };
+            const tooLarge = body !== undefined && body !== null && typeof body !== 'string' ? 'The message body is text.' : inboundMessageTooLarge({ ...broadcast, subject: undefined });
             return tooLarge ? badInput(tooLarge) : null;
         },
         unsigned: { when: 'absent', message: 'Missing signature or peer key' },
@@ -409,6 +407,7 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         if (await refuseOldOrReplayed(res, source_node, timestamp, signature, { signed: payload, body: req.body ?? {}, peer })) return;
         // One frame is one message, however many accounts here receive a copy.
         if (overInboundCount(res, source_node)) return;
+        if (overPace(res, takeBroadcast(peer.nodeId, config.federationBroadcastsPerHour), n => `${peer.nodeId} may send ${n} broadcasts an hour here.`)) return;
 
         const senderGhii: string = broadcast.senderGhii;
         // The same rule as the message route above: a node speaks for its own people only. The
@@ -434,6 +433,8 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         if (!card.ok) logger.info('POST /v1/federation/broadcast: the peer operator could not be read; new contacts land as requests', { peer: source_node, detail: card.detail });
         const fromPeerOperator = card.ok && card.operators.includes(ownerGhiiOf(senderGhii));
         const now = new Date().toISOString();
+        // The question form, the ids and the time in the shape a message written here has.
+        const fields = readInboundFields(broadcast, { sourceNode: peer.nodeId, id: String(broadcast.broadcastId ?? '') });
         const ghiis = await storage.listGHIIs();
         let delivered = 0;
         for (const g of ghiis) {
@@ -460,10 +461,10 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 await storage.createDirectMessage({
                     id, ownerGhii: g.ghii, conversationId, senderGhii, recipientGhii: g.ghii,
                     subject: peerSubject,
-                    body: broadcast.body ?? '', interactive: broadcast.interactive ?? undefined,
-                    broadcastId: broadcast.broadcastId, respondable: broadcast.respondable,
+                    body: broadcast.body ?? '', interactive: fields.interactive,
+                    broadcastId: fields.broadcastId, respondable: fields.respondable,
                     status: 'delivered', direction: 'inbound', origin: 'federation', originNodeId: source_node,
-                    createdAt: broadcast.createdAt ?? now, deliveredAt: now,
+                    createdAt: fields.createdAt, deliveredAt: now,
                 });
                 // Content from outside, as an ordinary message from a peer: its risk marks are written beside it.
                 contentRiskAfterWrite({ storage, config }, { kind: 'dm', owner: g.ghii, id },
@@ -507,11 +508,9 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         // The signed timestamp is when the message was read, so the send time comes in the proof.
         if (await refuseUndelivered(res, source_node, receiptPayload, req.body, peer)) return;
 
-        if (kind === 'read') {
-            const sent = await storage.setMessageReadReceipt(message_id, timestamp ?? new Date().toISOString());
-            // The event names the sender's mailbox; a receipt for no message here emits nothing.
-            if (sent) emitMailboxChange([sent.ownerGhii]);
-        }
+        // Counted from the node the message went to (services/message/read-receipt-in.ts). The answer is
+        // the same either way, so a node learns nothing about a message that did not go to it.
+        if (kind === 'read') await applyRemoteReadReceipt(storage, peer.nodeId, message_id, timestamp);
         res.json(success(config.nodeId, { ok: true }));
     });
 

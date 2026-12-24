@@ -17,6 +17,8 @@
  *   federation endpoint verifies unconditionally (security DNA invariant 5).
  * @structure registerRetractRoute(router, config, storage, peers)
  * @version-history
+ *   2026-12-23 — A peer takes its copies back whatever its replication permission says, and through its
+ *     de-peering grace (security review portion 48).
  *   2026-11-05 — The peer and its signature are verified by the 'federation-peer' credential strategy, in the same order with the same refusals (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
  *   2026-11-04 — The single use of a signed retraction is spent in the node's storage (signedMessageRefusalOnNode), so another process refuses a replay too (codebase analysis 2026-11-03, HA stage 2).
  *   2026-10-20 — Initial (secaudit 2026-10, replica retention).
@@ -33,17 +35,20 @@ import { badInput, bodyOf, signedJson } from '../../auth/credential-strategies-n
 import {
     signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin,
 } from '../../services/signed-node-request.js';
+import { gatePeer } from '../../services/federation/peer-gate.js';
 import { emitChange } from '../../services/event-bus.js';
 
 /** How many conflict copies of one key are removed in a single retraction. */
 const CONFLICT_SCAN_LIMIT = 200;
 
 export function registerRetractRoute(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
-    // Active peer, entitled to the replication door, key on file. The same door the copy came in
-    // through, so a peer that may no longer replicate may still take its copies back. Verified by the
-    // 'federation-peer' credential strategy (src/auth/credential-strategies-node.ts).
+    // A peer with its key on file, active or in its de-peering grace. A peer that may not replicate here
+    // any more, and one this node is letting go, still takes back what it sent; the link and the replication
+    // permission are asked only when nothing of the peer's was here. Until 2026-12-23 it was asked first, so turning
+    // it off kept the copies here. Verified by the 'federation-peer' credential strategy
+    // (src/auth/credential-strategies-node.ts).
     router.post('/v1/federation/retract', acceptCredential('federation-peer', {
-        config, peers, storage, capability: 'replicateMemory', node: (req) => bodyOf(req).source_node,
+        config, peers, storage, capability: null, acceptStatuses: ['active', 'depeering'], node: (req) => bodyOf(req).source_node,
         before: (req) => {
             const { source_node, gaii, key } = bodyOf(req);
             return !source_node || !gaii || !key ? badInput('source_node, gaii and key are required') : null;
@@ -72,26 +77,26 @@ export function registerRetractRoute(router: Router, config: AimeatConfig, stora
         const owner = String(gaii);
         const replicaKey = `replica:${source_node}:${key}`;
         const expiringKey = `expiring:${source_node}:${key}`;
-        const conflictCopies: string[] = [];
-        for (const base of [replicaKey, expiringKey]) {
-            const rows = await storage.listMemory(owner, { prefix: `${base}._conflict_` });
-            for (const row of rows.slice(0, CONFLICT_SCAN_LIMIT)) conflictCopies.push(row.key);
-        }
 
         // A row is removed only when it carries a tag naming the node that signed this message, so a
         // record of this node's own that happens to sit at one of these keys is left alone.
         const ofThisPeer = [`replica:${source_node}`, `expiring:${source_node}`, `conflict:${source_node}`];
         const removed: string[] = [];
-        for (const candidate of [replicaKey, expiringKey, ...conflictCopies]) {
-            const row = await storage.getMemory(owner, candidate);
-            if (!row) continue;
-            if (!row.tags?.some(t => ofThisPeer.includes(t))) {
-                logger.warn('A retraction named a record that is not this peer\'s copy; it stays', {
-                    peer: String(source_node), owner, key: candidate,
-                });
-                continue;
+        // Everything under `replica:` first and under `expiring:` after it: a de-peering that runs now moves
+        // copies from the first to the second (peer-replicas.ts), so one that moved away is met there.
+        for (const base of [replicaKey, expiringKey]) {
+            const conflicts = (await storage.listMemory(owner, { prefix: `${base}._conflict_` })).slice(0, CONFLICT_SCAN_LIMIT);
+            for (const candidate of [base, ...conflicts.map(c => c.key)]) {
+                const row = await storage.getMemory(owner, candidate);
+                if (!row) continue;
+                if (!row.tags?.some(t => ofThisPeer.includes(t))) {
+                    logger.warn('A retraction named a record that is not this peer\'s copy; it stays', {
+                        peer: String(source_node), owner, key: candidate,
+                    });
+                    continue;
+                }
+                if (await storage.deleteMemory(owner, candidate)) removed.push(candidate);
             }
-            if (await storage.deleteMemory(owner, candidate)) removed.push(candidate);
         }
 
         if (removed.length > 0) {
@@ -99,6 +104,13 @@ export function registerRetractRoute(router: Router, config: AimeatConfig, stora
                 peer: String(source_node), owner, key: String(key), reason: String(reason ?? 'unstated'), removed: removed.length,
             });
             emitChange('federation');
+        } else {
+            // Nothing of this peer's was here, so the ordinary question applies: may it replicate here.
+            const gate = gatePeer(peers, source_node, 'replicateMemory');
+            if (!gate.ok) {
+                res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
+                return;
+            }
         }
 
         // 200 whether or not anything was here: a retraction is a statement about the source, and a

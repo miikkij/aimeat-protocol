@@ -11,6 +11,8 @@
  *   v1.7.0 — 2026-12-22 — createMailboxItemWithinQuota(): one conditional add of the size and the insert in
  *     one transaction. A delete takes away the size of the rows it deleted, so two deletes of one item
  *     subtract once (security review portion 37, F-d955a71de0).
+ *   v1.7.0 — 2026-12-23 — saveFederationPeer takes a patch: some fields of a row that is still there;
+ *     depeerGraceEnd and reachedPublicAt (migration 0180; security review portion 46).
  *   v1.6.0 — 2026-12-22 — updatePeeringRequest writes every field it is given, as the SQLite provider does;
  *     it wrote only status, so a join asked again at another tier kept the first tier on PostgreSQL.
  *   v1.5.0 — 2026-12-03 — countPeerPqPins(): active federation and genesis peers, and the pinned ones.
@@ -33,7 +35,7 @@ import type { FederationPeer, PeeringRequest, PersonalNode, MailboxItem, Genesis
 import { dbError, jsonb } from '../helpers.js';
 import { logger } from '../../../../utils/logger.js';
 import type { PostgresKyselyStorage } from '../index.js';
-import type { PeerPqPinCounts } from '../../../repositories/federation.repository.js';
+import type { FederationPeerPatch, PeerPqPinCounts } from '../../../repositories/federation.repository.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -69,6 +71,8 @@ function toFederationPeer(r: Selectable<FederationPeer>): FederationPeerRecord {
     deliveryProofAt: r.deliveryProofAt ? iso(r.deliveryProofAt) : null,
     pqPublicKey: r.pqPublicKey ?? null,
     pqPinnedAt: r.pqPinnedAt ? iso(r.pqPinnedAt) : null,
+    depeerGraceEnd: r.depeerGraceEnd ? iso(r.depeerGraceEnd) : null,
+    reachedPublicAt: r.reachedPublicAt ? iso(r.reachedPublicAt) : null,
   };
 }
 function toPeeringRequest(r: Selectable<PeeringRequest>): PeeringRequestRecord {
@@ -109,7 +113,7 @@ function toGenesisPeer(r: Selectable<GenesisPeer>): GenesisPeerRecord {
 
 export const federationMethods = {
   // ── Federation Peers (persisted active peer connections; PK = nodeId) ──
-  async saveFederationPeer(this: PostgresKyselyStorage, peer: FederationPeerRecord): Promise<void> {
+  async saveFederationPeer(this: PostgresKyselyStorage, peer: FederationPeerRecord, patch?: FederationPeerPatch): Promise<void | boolean> {
     const shared = {
       url: peer.url, publicKey: peer.publicKey, status: peer.status, lastSeen: new Date(peer.lastSeen),
       shareCatalogue: peer.shareCatalogue, replicateMemory: peer.replicateMemory, allowRouting: peer.allowRouting,
@@ -125,6 +129,8 @@ export const federationMethods = {
       relayClaim: peer.relayClaim ?? null,
       lastClaimedRelayAt: peer.lastClaimedRelayAt ? new Date(peer.lastClaimedRelayAt) : null,
       lastUnclaimedRelayAt: peer.lastUnclaimedRelayAt ? new Date(peer.lastUnclaimedRelayAt) : null,
+      depeerGraceEnd: peer.depeerGraceEnd ? new Date(peer.depeerGraceEnd) : null,
+      reachedPublicAt: peer.reachedPublicAt ? new Date(peer.reachedPublicAt) : null,
     };
     // The delivery-proof pin is only ever set: a record without it keeps the stored one, so a peer
     // record built without the field (a tier change, a re-add) cannot undo it (secaudit 2026-10-10 I21).
@@ -133,6 +139,16 @@ export const federationMethods = {
     // key is derived from the same seed, so a new node key brings a new ML-DSA key to learn.
     const pqPublicKey = peer.pqPublicKey ?? null;
     const pqPinnedAt = peer.pqPinnedAt ? new Date(peer.pqPinnedAt) : null;
+    if (patch) {
+      const named = new Set<string>(patch.fields);
+      const all: Record<string, unknown> = { ...shared, addedAt: new Date(peer.addedAt), deliveryProofAt, pqPublicKey, pqPinnedAt };
+      const set = Object.fromEntries(Object.entries(all).filter(([c]) => named.has(c)));
+      if (Object.keys(set).length === 0) return true;
+      const r = await this.db.updateTable('FederationPeer').set(set)
+        .where('nodeId', '=', peer.nodeId).where('publicKey', '=', patch.heldKey ?? peer.publicKey)
+        .$if(!!patch.whileStatus, q => q.where('status', 'in', [...patch.whileStatus!])).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await this.db.insertInto('FederationPeer').values({ nodeId: peer.nodeId, addedAt: new Date(peer.addedAt), ...shared, deliveryProofAt, pqPublicKey, pqPinnedAt } as any)
       .onConflict(oc => oc.column('nodeId').doUpdateSet({

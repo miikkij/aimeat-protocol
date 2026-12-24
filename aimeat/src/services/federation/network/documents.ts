@@ -31,6 +31,8 @@
  *   const checked = checkMembership(read.document, { network, hub, rules, revocations, now });
  *   const relation = relationBetween(rules, myRole, checked.credential.role);
  * @version-history
+ *   2026-12-23 — A list of withdrawals may be longer than the other documents, and a document that is too
+ *     long is refused with a code of its own (security review portion 47).
  *   2026-12-16 — A role may name calls, the only tools its nodes' people may call on other nodes (federation phase D.2).
  *   2026-12-16 — A role may carry own_nodes, and a credential of a person's own node names its owner and own_kind (federation phase C.1).
  *   2026-12-15 — signDocument signs any document with a kind: an anchor's vouches (federation phase 5.5).
@@ -192,6 +194,14 @@ export async function signDocument(
   return { text, signature: await sign(nodeKey.privateKey, text), pq_signature: mlDsaSign(deriveNodeMlDsaKey(nodeKey.privateKey), text) };
 }
 
+/** The longest text of a signed document a node reads; versions before 2026-12-23 hold every kind to it. */
+export const SIGNED_TEXT_MAX = 65_536;
+/**
+ * A network's withdrawals grow with its members, and a member that refuses the list learns of no
+ * withdrawal at all, so this kind may be longer: about 40,000 serials.
+ */
+export const REVOCATIONS_TEXT_MAX = 1_000_000;
+
 /**
  * Verify a signed document against the hub's keys and parse it. The text is verified as received,
  * before anything in it is read; `kind` must be the one asked for.
@@ -200,7 +210,9 @@ export async function readSignedDocument<T extends { kind: string }>(
   signed: unknown, kind: T['kind'], hub: HubKeys,
 ): Promise<{ ok: true; document: T; signed: SignedDocument } | DocumentRefusal> {
   const s = signed as Partial<SignedDocument> | null;
-  if (!s || typeof s.text !== 'string' || !s.text || s.text.length > 65536 || typeof s.signature !== 'string' || !s.signature || s.signature.length > 512) {
+  const max = kind === REVOCATIONS_KIND ? REVOCATIONS_TEXT_MAX : SIGNED_TEXT_MAX;
+  if (typeof s?.text === 'string' && s.text.length > max) return refuse(413, 'DOCUMENT_TOO_LONG', `The ${kind} document has ${s.text.length} characters, more than the ${max} this node reads.`);
+  if (!s || typeof s.text !== 'string' || !s.text || typeof s.signature !== 'string' || !s.signature || s.signature.length > 512) {
     return refuse(400, 'VALIDATION_ERROR', `A signed ${kind} document is { text, signature, pq_signature? }.`);
   }
   if (!hub.publicKey) return refuse(401, 'PEER_KEY_MISSING', 'This node holds no key for the network\'s hub.');

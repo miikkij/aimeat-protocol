@@ -38,6 +38,8 @@
  *   RemoteReload · encodeMessage · createBusRelay · startBusRelay · stopBusRelays
  * @usage const relay = await startBusRelay(storage, config.nodeId, reloads, { severalProcesses }); // null on SQLite
  * @version-history
+ *   2026-12-23 — A registry read that failed does not count as read: its mark stays unread and the next
+ *     resync reads it again (security review portion 46, F-177500586e).
  *   2026-12-15 — The accountSessionsClose channel: a deactivation or a home move closes the account's open
  *     MCP sessions on every process (services/owner/lifecycle.ts; F-bca2930d95).
  *   2026-11-08 — The mcpSessionsClose channel (mcp/session-registry.ts; secaudit2026nov08b round 15b).
@@ -120,9 +122,15 @@ export interface RemoteReload {
   name: string;
   /** The `change` domains that mean another process changed it. */
   domains: readonly string[];
-  /** Read it again from storage. Never throws (a failure keeps the last copy, with a log line). */
-  run(): Promise<void>;
+  /**
+   * Read it again from storage. A failed read keeps the last copy and says so: it throws, or it
+   * answers `false`. The registry then counts as not read, and the next resync reads it again.
+   */
+  run(): Promise<void | boolean>;
 }
+
+/** Stands for the mark of a registry whose last read failed: no stored mark is equal to it. */
+const NOT_READ = 'not-read';
 
 interface Whole { v: 1; p: string; c: BusChannelName; e: object }
 interface Part { v: 1; p: string; m: string; i: number; n: number; d: string }
@@ -204,7 +212,14 @@ export function createBusRelay(opts: BusRelayOptions): BusRelay {
     ...r,
     request: singleFlight(r.name, async () => {
       const mark = await readMark(r);
-      await r.run();
+      try {
+        if (await r.run() === false) throw new Error('the registry was not read');
+      } catch (err) {
+        // The mark counts as read only after a read that worked. Counting it after a failed one kept
+        // a removed peer or a closed opening in force here until the next change (F-177500586e).
+        if (versions) seen.set(r.name, NOT_READ);
+        throw err;
+      }
       if (mark !== undefined) seen.set(r.name, mark);
     }),
   }));

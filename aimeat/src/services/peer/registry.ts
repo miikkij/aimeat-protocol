@@ -14,16 +14,40 @@
  *   One process can serve several nodes (the two-node test suites boot two), so the id is filed per
  *   map, never in module state. A map made with plain `new Map()` (a test, a dry-run copy) has no id
  *   filed and passes the gate as before.
- * @structure peerRegistry(thisNodeId) · ownNodeIdOf(peers) · livePeersOf(nodeId)
+ * @structure LIVENESS_RECOVERABLE · replaceStoredPeer(storage, peer) · peerRegistry(thisNodeId) · ownNodeIdOf(peers) · livePeersOf(nodeId)
  * @usage
  *   const peers = peerRegistry<PeerInfo>(config.nodeId);     // server-bootstrap/service-init.ts
  *   if (sourceNode === ownNodeIdOf(peers)) refuse();          // federation-peer-gate.ts
  * @version-history
+ *   v1.3.0 — 2026-12-23 — replaceStoredPeer(): a peer's row is replaced in one transaction, so another
+ *     process never reads the list between the delete and the save (security review portion 48).
+ *   v1.2.0 — 2026-12-23 — LIVENESS_RECOVERABLE is defined here and exported again by
+ *     services/federation.ts, so the gate reads it without importing the heartbeat.
  *   v1.1.0 — 2026-12-14 — livePeersOf(nodeId): each node's live map, filed by its id when it is made,
  *     for a sender with no request in hand (federation phase 5, M4).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, federation-07: the gate refuses a peer
  *     under this node's own id).
  */
+import type { Storage } from '../../storage/interface.js';
+import type { PeerInfo } from '../federation.js';
+
+/** Peer statuses a liveness signal (ping/heartbeat) may lift back to active. A peer parked by an
+ * operator decision (depeering, suspended) or still in admission (pending, approved) is NOT here:
+ * proving you are up is not the same as being welcome. Audit H-14.
+ */
+export const LIVENESS_RECOVERABLE = new Set(['active', 'degraded', 'offline', 'unreachable']);
+
+/**
+ * Store an admission in place of the row a node id had, with nothing of the old row left on it (its delivery
+ * proof pin belongs to the old key). In one transaction: another process that read the list between the two
+ * saw a removed peer, and it takes a removed peer's copies away (federation/peer-end.ts refreshPeers).
+ */
+export function replaceStoredPeer(storage: Storage, peer: PeerInfo): Promise<void> {
+    return storage.transaction(async () => {
+        await storage.deleteFederationPeer(peer.nodeId);
+        await storage.saveFederationPeer(peer);
+    });
+}
 
 /** Each node's peer map, with the id of the node it belongs to. Weak, so a dropped map is not held. */
 const ownIds = new WeakMap<ReadonlyMap<string, unknown>, string>();

@@ -25,6 +25,8 @@
  *   debited nothing); test/unit/settle-outbound.test.ts holds each.
  * @structure sendOutboundSettlement() · OUT_TYPE · RETURNED_TYPE · wireTrackingCode()
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The peer's answer is cut and named as the peer's words, and a peer in the grace
+ *     after "Stop peering" still takes a settlement (security review portion 46, F-2e3f517607).
  *   v1.3.0 — 2026-12-15 — Morsels come back only on NOT_FOUND or QUOTA_EXCEEDED; a refusal given before
  *     the peer's duplicate check (its rate limiter, the credential layer) keeps the debit (change-prover, second run).
  *   v1.2.0 — 2026-12-14 — The code is the node's at the peer and held once on the node, bound to its
@@ -39,6 +41,7 @@ import type { PeerInfo } from '../federation.js';
 import { sign } from '../../auth/keypair.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
+import { peerBody, peerError, peerSays } from '../../utils/peer-words.js';
 import { logger } from '../../utils/logger.js';
 import { isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
 
@@ -84,7 +87,9 @@ export async function sendOutboundSettlement(
     s: OutboundSettlement,
 ): Promise<OutboundResult> {
     const { config, storage, peers } = ctx;
-    const peer = [...peers.values()].find(p => p.nodeId === s.targetNode && p.status === 'active');
+    // A peer in its grace too: what was agreed before "Stop peering" is settled until the grace ends
+    // (Jouni, 2026-12-23), and the peer's settle endpoint takes this node in that state.
+    const peer = [...peers.values()].find(p => p.nodeId === s.targetNode && (p.status === 'active' || p.status === 'depeering'));
     if (!peer) return { ok: false, status: 404, code: 'FEDERATION_ERROR', message: `No active peer for node ${s.targetNode}` };
     const nodeKey = await storage.getNodeKey();
     if (!nodeKey?.privateKey) return { ok: false, status: 500, code: 'INTERNAL_ERROR', message: 'Node private key not available for signing' };
@@ -133,10 +138,10 @@ export async function sendOutboundSettlement(
     }
     if (response.status >= 200 && response.status < 300) {
         logger.info(`Outbound settlement sent: ${s.amount} morsels for ${s.gaii} to node ${s.targetNode} (tc: ${wireCode})`);
-        return { ok: true, status: 'sent', debited, wireTrackingCode: wireCode, response: response.json ?? null };
+        return { ok: true, status: 'sent', debited, wireTrackingCode: wireCode, response: peerBody(response.json) };
     }
     // The peer holds this node's code already: an earlier send or a copy of this one was credited.
-    if (response.status === 409) return { ok: true, status: 'already_settled', debited, wireTrackingCode: wireCode, response: response.json ?? null };
+    if (response.status === 409) return { ok: true, status: 'already_settled', debited, wireTrackingCode: wireCode, response: peerBody(response.json) };
     if (response.status >= 500) {
         return { ok: false, status: 502, code: 'FEDERATION_ERROR', message: `${s.targetNode} answered ${response.status}. The morsels stay debited; send it again with the same tracking code.` };
     }
@@ -147,8 +152,11 @@ export async function sendOutboundSettlement(
     // earlier copy, which may have been credited: the morsels stay debited (change-prover, second run).
     const peerCode = (response.json as { error?: { code?: unknown } } | undefined)?.error?.code;
     const notCredited = (response.status === 404 && peerCode === 'NOT_FOUND') || (response.status === 429 && peerCode === 'QUOTA_EXCEEDED');
+    // The peer's own code and words, cut and named as the peer's (utils/peer-words.ts).
+    const said = peerError(response.json, response.text);
+    const theirs = `${response.status}${said.code ? ` ${said.code}` : ''}${said.message ? `; ${peerSays(s.targetNode, said.message)}` : ''}`;
     if (!notCredited) {
-        return { ok: false, status: 502, code: 'FEDERATION_ERROR', message: `${s.targetNode} refused the settlement (${response.status} ${String(peerCode ?? '')}): ${JSON.stringify(response.json ?? null)}. The answer does not say whether an earlier copy was credited, so the morsels stay debited; send it again with the same tracking code when the cause is fixed.` };
+        return { ok: false, status: 502, code: 'FEDERATION_ERROR', message: `${s.targetNode} refused the settlement (${theirs}). The answer does not say whether an earlier copy was credited, so the morsels stay debited; send it again with the same tracking code when the cause is fixed.` };
     }
     // A refusal that proves no credit: the code's one debit comes back once, and the code is spent. The
     // return row is unique per code, written before the credit, so a second refused copy credits nothing.
@@ -163,5 +171,5 @@ export async function sendOutboundSettlement(
     } catch (err) {
         if (!isUniqueViolation(err)) throw err;
     }
-    return { ok: false, status: response.status, code: 'FEDERATION_ERROR', message: `Settlement rejected by peer: ${JSON.stringify(response.json ?? null)}. The morsels came back.`, returned: true };
+    return { ok: false, status: response.status, code: 'FEDERATION_ERROR', message: `Settlement rejected by peer: ${theirs}. The morsels came back.`, returned: true };
 }

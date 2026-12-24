@@ -25,6 +25,7 @@
  *   const out = await ownNodeCode(deps, caller.owner, { network, kind });   // REST, MCP and CLI
  *   await sweepOwnNodes(deps);   // server-bootstrap/service-init.ts, with the network sync
  * @version-history
+ *   2026-12-23 — The code carries the fingerprint of the hub's key (security review portion 47).
  *   2026-12-16 — The round names an erased person no more on their withdrawn own nodes (forgetOwnNodeOwner; change-prover question on phase C).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
@@ -32,7 +33,7 @@ import type { PeerTier } from '../tiers.js';
 import { coerceTier } from '../tiers.js';
 import { mintLinkInvite, listLinkInvites } from '../../link-invites.js';
 import { logger } from '../../../utils/logger.js';
-import { OWN_NODE_KINDS, type OwnNodeKind, type OwnNodesRule } from './documents.js';
+import { OWN_NODE_KINDS, hubKeyFingerprint, type OwnNodeKind, type OwnNodesRule } from './documents.js';
 import { getHubNetwork, listHubNetworks, setHubOwnNodes, isLiveMember, forgetOwnNodeOwner, NetworkStoreError, type HubNetwork } from './store.js';
 import { findMemberAccount } from '../member-account/lookup.js';
 import { localAccountOf, runAsNode } from '../../../utils/gaii.js';
@@ -76,13 +77,17 @@ export async function ownNodeCode(
   if (owned >= rule.max) {
     return refuse(409, 'OWN_NODE_LIMIT', `You have ${owned} own nodes or unused codes in "${network.id}", the most its rules allow (${rule.max}). Remove one first.`);
   }
+  // The code carries the fingerprint of this hub's key, as an operator's code does (operations.ts
+  // inviteOp), so the new node checks the card it reads before it trusts it.
+  const nodeKey = await deps.storage.getNodeKey();
+  if (!nodeKey) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
   const ttl = Math.min(Math.max(1, input.ttlHours ?? OWN_NODE_CODE_TTL_HOURS), OWN_NODE_CODE_MAX_HOURS);
   const { token, invite } = await mintLinkInvite(deps.storage, {
     tier: coerceTier(role.tier) as PeerTier, createdBy: person.person, ttlHours: ttl, network: network.id, role: role.id,
     owner: person.person, ownKind: input.kind, label: input.label ?? `own ${input.kind} node of ${person.person}`,
   });
   return {
-    ok: true, code: token, network: network.id, hub: deps.config.nodeId, hub_url: deps.config.baseUrl, role: role.id,
+    ok: true, code: `${token}~${hubKeyFingerprint(nodeKey.publicKey)}`, network: network.id, hub: deps.config.nodeId, hub_url: deps.config.baseUrl, role: role.id,
     kind: input.kind as OwnNodeKind, owner: person.person, expires_at: invite.expiresAt, owned: owned + 1, max: rule.max,
   };
 }

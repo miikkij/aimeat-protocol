@@ -13,6 +13,7 @@
  *   invite V made for it) 28692; D (settings naming V with another key) 28693; F (V's right key and the
  *   invite C already used) 28694; E (no settings) 28695.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — U5b a support message sent while the support server is away waits and arrives (security review portion 46).
  *   v1.1.0 — 2026-12-11 — U11 a node named as its own support node, U12 Support switched off.
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
  */
@@ -27,6 +28,10 @@ import { setupOperator as registerOperator, ownerSignIn, registerOwner } from '.
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { bootNode, remintAfterLaterBoot } from './helpers/boot-node.js';
 import { test, assert, json, expectRefusal, finish } from './helpers/harness.js';
+import { makeAgent, mcpRpc, openSession, toolJson } from './helpers/mcp-session.js';
+import type { Storage } from '../src/storage/interface.js';
+import { runHeartbeatCycle, type PeerInfo } from '../src/services/federation.js';
+import { livePeersOf } from '../src/services/peer/registry.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -34,7 +39,7 @@ type Json = (p: string, o?: RequestInit) => Promise<{ status: number; body: any 
 /** How a node is started: its port and id, its own database, and its settings. A restart starts the same spec. */
 interface NodeSpec { port: number; nodeId: string; db: Partial<AimeatConfig>; settings: Partial<AimeatConfig> }
 interface NodeState {
-    server: Server; scheduler: { stop(): void }; baseUrl: string; nodeId: string; port: number; config: AimeatConfig; spec: NodeSpec;
+    server: Server; storage: Storage; scheduler: { stop(): void }; baseUrl: string; nodeId: string; port: number; config: AimeatConfig; spec: NodeSpec;
     ownerName: string; ownerGhii: string; ownerToken: string; json: Json;
 }
 type Upstream = Partial<Pick<AimeatConfig, 'supportUpstreamUrl' | 'supportUpstreamNodeId' | 'supportUpstreamPublicKey' | 'supportUpstreamInvite'>>;
@@ -59,10 +64,11 @@ const live = new Map<string, NodeState>();
 async function start(spec: NodeSpec): Promise<NodeState> {
     const booted = await bootNode({
         port: spec.port, nodeId: spec.nodeId, dbTag: `supup-${spec.port}-boot`,
-        configure: c => { Object.assign(c, spec.db, spec.settings); },
+        // A message that waits is tried again every second here, not every minute.
+        configure: c => { Object.assign(c, { messageRetryIntervalMs: 1000 }, spec.db, spec.settings); },
     });
     const node: NodeState = {
-        server: booted.server, scheduler: booted.scheduler, baseUrl: booted.baseUrl, nodeId: spec.nodeId, port: spec.port,
+        server: booted.server, storage: booted.storage, scheduler: booted.scheduler, baseUrl: booted.baseUrl, nodeId: spec.nodeId, port: spec.port,
         config: booted.config, spec, ownerName: '', ownerGhii: '', ownerToken: '', json: makeJson(booted.baseUrl),
     };
     live.set(spec.nodeId, node);
@@ -221,6 +227,46 @@ await test('U5. V\'s operator answers and the answer is in the person\'s Message
     }
     assert(!!got, 'the answer is in C\'s inbox, in the thread the person opened');
     assert(got.origin === 'federation', `it came over the wire, got ${got.origin}`);
+});
+
+// Jouni, 2026-12-23: a message sent while the support server is away waits in the existing retry, and the
+// answer says so. V stops answering on its port and comes back on it, so its keys stay as they were.
+await test('U5b. V is away: a support message waits, the answer says so on REST and on MCP, and V gets both when it answers again', async () => {
+    const peers = livePeersOf<PeerInfo>(C_ID) as Map<string, PeerInfo>;
+    const cycle = () => runHeartbeatCycle(C.config, C.storage, peers, undefined, { everyPeer: true });
+    const closed = new Promise<void>(r => V.server.close(() => r()));
+    V.server.closeAllConnections();
+    await closed;
+    for (let i = 0; i < 10; i++) await cycle();
+    const away = (await peersOf(C)).find(p => p.node_id === V.nodeId);
+    assert(away?.status === 'offline', `C sees that V does not answer: ${away?.status}`);
+
+    const rest = await sendSupport(C, C.ownerToken, 'Outage', 'The page is slow today.');
+    assert(rest.status === 201 && rest.body.data.addressed_to === `support@${V.nodeId}`, `it still goes to V's support: ${rest.status} ${JSON.stringify(rest.body)}`);
+    assert(/does not answer right now/.test(rest.body.data.delivery_note ?? '') && rest.body.data.delivery_note.includes(V.nodeId), `the sender is told: ${JSON.stringify(rest.body.data)}`);
+    assert(Date.parse(rest.body.data.waits_until) > Date.now() + 3600_000, `and until when: ${rest.body.data.waits_until}`);
+    const agent = await makeAgent(C.baseUrl, { name: C.ownerName, token: C.ownerToken }, ['messages:send', 'messages:read'], `waits${ts}`);
+    const session = await openSession(C.baseUrl, agent.token, 'support-waits');
+    const chat = toolJson(await mcpRpc(session, 'tools/call', { name: 'aimeat_dm_send', arguments: { to: 'support@operators', subject: 'Outage in chat', body: 'Writes wait too.' } }));
+    assert(/does not answer right now/.test(chat.delivery_note ?? ''), `the agent is told in chat: ${JSON.stringify(chat)}`);
+    // Nothing went to C's own operators in the meantime: no ticket of C's own was opened.
+    const own = await C.json(`/v1/messages/conversations/${rest.body.data.conversation_id}`, { headers: auth(C.ownerToken) });
+    assert(!own.body.data?.conversation?.alias, `no local ticket: ${JSON.stringify(own.body.data?.conversation ?? null)}`);
+
+    await new Promise<void>(r => { V.server.listen(V.port, '127.0.0.1', () => r()); });
+    await cycle();
+    assert((await peersOf(C)).find(p => p.node_id === V.nodeId)?.status === 'active', 'V answers again');
+    for (const id of [rest.body.data.conversation_id, chat.conversation_id]) {
+        let onV: any;
+        for (let i = 0; i < 40 && !onV; i++) {
+            const convo = await V.json(`/v1/messages/conversations/${id}`, { headers: auth(V.ownerToken) });
+            onV = convo.body.data?.conversation?.alias === 'support@operators' ? convo.body.data : undefined;
+            if (!onV) await wait(250);
+        }
+        assert(!!onV && onV.messages?.length === 1, `V's operators have the ticket ${id}, once: ${JSON.stringify(onV ?? null).slice(0, 400)}`);
+    }
+    const next = await sendSupport(C, C.ownerToken, 'Later', 'All good now.');
+    assert(next.status === 201 && next.body.data.delivery_note === undefined, `with V up the answer is as before: ${JSON.stringify(next.body.data)}`);
 });
 
 console.log('\nPhase 3 — a node the upstream should not accept');

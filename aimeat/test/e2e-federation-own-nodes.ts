@@ -23,11 +23,14 @@
  *   The four nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-own-nodes
  * @version-history
+ *   2026-12-23 — The code names the hub's key; a member's signature over the whole request (portion 47).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
 import type { Server } from 'node:http';
 import { sign } from '../src/auth/keypair.js';
-import { audienceProof } from '../src/services/signed-node-request.js';
+import { audienceProof, signNodeRequest } from '../src/services/signed-node-request.js';
+import { signMemberRequest } from '../src/services/federation/network/member-request.js';
+import { hubKeyFingerprint } from '../src/services/federation/network/documents.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { getHubNetwork, getMembership } from '../src/services/federation/network/store.js';
@@ -113,6 +116,11 @@ try {
         p1 = { name: p.name, token: p.token };
         const code = await codeFor(p1.token, 'backup');
         assert(code.status === 201 && code.body.data.owner === `${p1.name}@${K_ID}` && code.body.data.role === 'oma', `code: ${code.status} ${JSON.stringify(code.body)}`);
+        // The code names the hub's key: O1 joins no hub whose card answers with another key, and says nothing to it.
+        const [token, print] = (code.body.data.code as string).split('~');
+        assert(!!token && print === hubKeyFingerprint(K.nodeKey.publicKey), `the code carries the fingerprint of K's key: ${code.body.data.code}`);
+        expectRefusal(await join(O1, `${token}~${hubKeyFingerprint(M.nodeKey.publicKey)}`), 409, 'HUB_KEY_MISMATCH');
+        assert(!(await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'O1 is not a member after the refusal');
         const joined = await join(O1, code.body.data.code);
         assert(joined.status === 201, `O1 joins: ${joined.status} ${JSON.stringify(joined.body)}`);
         const row = (await hubNet()).members.find((m: any) => m.node_id === O1_ID);
@@ -120,6 +128,27 @@ try {
         assert(liveIds(await ownList(p1.token)).includes(O1_ID), 'the person\'s own list shows O1');
         const mine = await getMembership(O1.storage, NET, K_ID);
         assert(!!mine && JSON.parse(mine.credential.text).owner === `${p1.name}@${K_ID}`, `O1's credential names its owner: ${mine?.credential.text.slice(0, 300)}`);
+    });
+
+    await test('O1 signs its whole requests at K: a request of the earlier form passes until O1 has sent that signature once, and is refused after', async () => {
+        const url = `/v1/federation/networks/${NET}/documents?rules_version=0&revocations_version=0`;
+        const earlier = async () => K.json(url, { headers: await signNodeRequest(O1.storage, O1.config, K_ID, { network: NET }) });
+        const marked = async () => (await getHubNetwork(K.storage, NET))?.members.find(m => m.nodeId === O1_ID)?.requestSignedAt;
+        assert(!await marked(), 'K has seen no whole-request signature of O1 yet');
+        const before = await earlier();
+        assert(before.status === 200 && before.body.data.rules_version >= 1, `a member of an older version is taken: ${before.status} ${JSON.stringify(before.body).slice(0, 200)}`);
+        const sync = () => O1.json('/v1/federation/network/sync', { method: 'POST', headers: auth(O1.ownerToken), body: '{}' });
+        assert((await sync()).status === 200, 'O1 syncs');
+        assert(!!await marked(), 'K wrote down that O1 signs its whole requests');
+        expectRefusal(await earlier(), 401, 'REQUEST_SIGNATURE_REQUIRED');
+        // A signature made for another path of the same hub is not this request's.
+        const moved = await signMemberRequest(O1.storage, O1.config, { network: NET, hub: K_ID }, { method: 'GET', url: `${K.baseUrl}${url}` });
+        expectRefusal(await K.json(`/v1/federation/networks/${NET}/leave`, { method: 'POST', headers: moved, body: JSON.stringify({ network: NET }) }), 401, 'INVALID_REQUEST_SIGNATURE');
+        assert((await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'O1 is still a member');
+        const seen = async () => (await getMembership(O1.storage, NET, K_ID))?.hubSeenAt ?? '';
+        const seenBefore = await seen();
+        assert((await sync()).status === 200, 'O1 syncs as before');
+        assert(await seen() > seenBefore, `K answered O1's sync again: ${seenBefore} → ${await seen()}`);
     });
 
     await test('refusals: a code past the room, a kind the rule does not allow, an agent without the word, another person removing it; nothing changes', async () => {

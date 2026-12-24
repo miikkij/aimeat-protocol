@@ -7,13 +7,18 @@
  *   same statuses as app feedback, P17), marking an item a known issue for an audience (P19). The
  *   caller is the publication's owner; the routes and the MCP tool decide who that is.
  *
- *   NOTICES. A holder that asked to be told (holder-ops.ts notifyOp) gets a small signed notice, never
- *   the content, when a change for its audience is posted or a status of its own feedback changes. The
- *   notice goes through safeFetch, once; the stream and the status read are the source of truth.
+ *   NOTICES. A holder that asked to be told (holder-ops.ts notifyOp) gets a small signed notice when a
+ *   change for its audience is posted or a status of its own feedback changes (notices.ts).
  * @structure PublisherDeps · Out · createPublication() · listPublications() · issueCredential() ·
  *   revokeCredential() · postChange() · feedbackList() · feedbackUpdate() · safetyAcks() · nodeKeys()
  * @usage const out = await issueCredential(deps, owner, { publications: ['manual'], holder_key, tags, days: 365 });
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A revocation stays until its credential's end, however many there are, and takes the notice
+ *     addresses below it away; what a holder revokes is kept apart (chain-record.ts); a change too long to be
+ *     signed is refused; sendNotices moved to notices.ts (security review portion 47). A request that crosses
+ *     the erasure of the account leaves nothing (change-prover run on portion 47). The same for an account
+ *     erased before the request read it, and for a publication the next holder of the name made; a serial
+ *     revoked again with a later end keeps the later one (run 2).
  *   v1.2.0 — 2026-12-17 — An outsider's account (federation phase D.1) signs nothing in the node's name, EXTERNAL_ACCOUNT:
  *     no new publication, and for one it made before the mark no use right, no change and no status notice
  *     (change-prover run). Reading, settings and revoking stay its own.
@@ -28,17 +33,16 @@ import type { Storage } from '../../../storage/interface.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { deriveNodeMlDsaKey } from '../../../auth/node-pq-key.js';
 import { ed25519PublicKeyProblem } from '../../../auth/keypair.js';
-import { safeFetch } from '../../../utils/url-validator.js';
-import { logger } from '../../../utils/logger.js';
 import { FEEDBACK_STATUSES, type FeedbackStatus } from '../../../utils/app-feedback-words.js';
 import { signDocument, type HubKeys } from '../network/documents.js';
 import { isExternalAccount } from '../../account/external.js';
 import {
-  USE_RIGHT_KIND, NOTICE_KIND, SEND_KINDS, audienceMatches, holderIdOf, tagsProblem, type SendKind, type Tags, type UseRight,
+  USE_RIGHT_KIND, SEND_KINDS, SERIAL, audienceMatches, holderIdOf, tagsProblem, type SendKind, type Tags, type UseRight,
 } from './documents.js';
+import { dropNotifyOf, sendNotices } from './notices.js';
 import {
-  PUBLICATION_ID, CHANGE_KINDS, CHANGE_TEXT_MAX, readPublication, changePublication, appendChange, readFeedback,
-  changeFeedback, readFollowers, readChanges, listOwnerPublications, type ChangeKind, type PublicationRecord,
+  PUBLICATION_ID, CHANGE_KINDS, CHANGE_TEXT_MAX, CHANGE_SIGNED_MAX, readPublication, changePublication, appendChange, readFeedback,
+  changeFeedback, readFollowers, readChanges, listOwnerPublications, erasedMeanwhile, keys, type ChangeKind, type PublicationRecord,
 } from './store.js';
 
 export interface PublisherDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'federationTimeoutMs'> }
@@ -56,9 +60,20 @@ export async function nodeKeys(storage: Storage): Promise<HubKeys | null> {
 /** Why an outsider's account is refused: it works only in the organisms it was invited to (account/external.ts). */
 export const OUTSIDER = 'An outsider\'s account works in the organisms it was invited to and publishes or follows nothing in this node\'s name.';
 
+/** The answer to a request of an account that was erased while the request ran. */
+export const ACCOUNT_GONE: Refusal = refuse(404, 'NOT_FOUND', 'This account was deleted while the request ran, so nothing was kept.');
+
+/**
+ * Make a publication; its id is taken once in the account. `signedIn` says that a session of the account
+ * asks (the route and the MCP tool): then an account that is not there was erased since the session was
+ * read, and nothing is made. The account is read before anything else is waited for.
+ */
 export async function createPublication(
   deps: PublisherDeps, owner: string, input: { id: string; title: string; narrowing?: boolean; feedback_route?: 'direct' | 'chain' },
+  by: { signedIn?: boolean } = {},
 ): Promise<Out> {
+  const was = await deps.storage.getOwner(owner);
+  if (!was && by.signedIn) return ACCOUNT_GONE;
   if (!PUBLICATION_ID.test(input.id)) return refuse(400, 'VALIDATION_ERROR', 'A publication id is 2 to 48 lower-case letters, digits and -.');
   if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   let created = false;
@@ -75,6 +90,8 @@ export async function createPublication(
     };
   });
   if (!created) return refuse(409, 'PUBLICATION_EXISTS', `You already have a publication "${input.id}". Pick another id.`);
+  const mine = (v: unknown): boolean => (v as PublicationRecord | null)?.created_at === rec!.created_at;
+  if (was && await erasedMeanwhile(deps.storage, owner, was, keys.publication(owner, input.id), mine)) return ACCOUNT_GONE;
   return { ok: true, publication: view(rec!, 0) };
 }
 
@@ -124,15 +141,17 @@ export async function issueCredential(
   if (tp) return refuse(400, 'VALIDATION_ERROR', tp);
   const pubs = [...new Set(input.publications)];
   if (pubs.length === 0 || pubs.length > 50) return refuse(400, 'VALIDATION_ERROR', 'Name 1 to 50 publications.');
+  const madeAt = new Map<string, string>();
   for (const id of pubs) {
     const p = await readPublication(deps.storage, owner, id);
     if (!p) return notFound(id);
+    madeAt.set(id, p.created_at);
     if (input.may_narrow && !p.narrowing) {
       return refuse(409, 'NARROWING_OFF', `The publication "${id}" does not let its credentials be passed on. Turn narrowing on first (action update).`);
     }
   }
   const mayNarrow = input.may_narrow ?? false;
-  const days = Math.max(1, Math.min(730, input.days ?? 365));
+  const days = Math.max(1, Math.min(DAYS_MAX, input.days ?? 365));
   const now = new Date();
   const doc: UseRight = {
     kind: USE_RIGHT_KIND, serial: randomBytes(12).toString('hex'), publisher: deps.config.nodeId, owner, publications: pubs,
@@ -143,49 +162,51 @@ export async function issueCredential(
   const signed = await signDocument(deps.storage, doc);
   if (!signed) return refuse(503, 'NODE_KEY_MISSING', 'This node has no key yet, so it cannot sign a credential.');
   for (const id of pubs) {
-    await changePublication(deps.storage, owner, id, cur => cur ? {
-      ...cur, issued: [...cur.issued, { serial: doc.serial, holder: holderIdOf(doc.holder), ...(doc.holder.label ? { label: doc.holder.label } : {}), tags: doc.tags, expires_at: doc.expires_at, at: doc.issued_at }],
-    } : UNCHANGED);
+    let there = false;
+    await changePublication(deps.storage, owner, id, cur => {
+      // Erased meanwhile, or another one of the same id by the name's next holder.
+      there = cur?.created_at === madeAt.get(id);
+      return cur && there ? {
+        ...cur, issued: [...cur.issued, { serial: doc.serial, holder: holderIdOf(doc.holder), ...(doc.holder.label ? { label: doc.holder.label } : {}), tags: doc.tags, expires_at: doc.expires_at, at: doc.issued_at }],
+      } : UNCHANGED;
+    });
+    if (!there) return notFound(id);
   }
   return { ok: true, serial: doc.serial, expires_at: doc.expires_at, credential: [signed], publisher_url_hint: 'Give the holder this credential and this node\'s address.' };
 }
 
-/** Revoke `serial` in every publication of `owner`: a credential may cover several, and what was narrowed from it ends with it. */
+/**
+ * Revoke `serial` in every publication of `owner`: a credential may cover several, and what was narrowed
+ * from it ends with it. The holders below it get no more notices.
+ */
 export async function revokeCredential(deps: PublisherDeps, owner: string, id: string, serial: string): Promise<Out> {
+  if (!SERIAL.test(serial)) return refuse(400, 'VALIDATION_ERROR', 'A credential\'s serial is 1 to 64 letters, digits and . _ : -.');
   if (!await readPublication(deps.storage, owner, id)) return notFound(id);
-  await revokeEverywhere(deps.storage, owner, serial);
+  const pubs = await listOwnerPublications(deps.storage, owner);
+  const issued = pubs.flatMap(p => p.issued).find(i => i.serial === serial);
+  // One narrowed from a credential of this publisher ends no later than a credential made today would.
+  const until = issued?.expires_at ?? endOfNew();
+  for (const p of pubs) {
+    await changePublication(deps.storage, owner, p.id, cur => (cur?.created_at === p.created_at ? withRevoked(cur, serial, until) : UNCHANGED));
+  }
+  // The publisher names a serial, and its revocation ends every credential that has it in its chain.
+  await dropNotifyOf(deps.storage, owner, pubs.map(p => p.id), serials => serials.includes(serial));
   return { ok: true, revoked: serial, publication: id };
 }
 
-export async function revokeEverywhere(storage: Storage, owner: string, serial: string): Promise<void> {
-  for (const p of await listOwnerPublications(storage, owner)) {
-    await changePublication(storage, owner, p.id, cur => !cur || cur.revoked.includes(serial) ? UNCHANGED : { ...cur, revoked: [...cur.revoked, serial].slice(-5000) });
-  }
-}
+const DAYS_MAX = 730;
+const endOfNew = (): string => new Date(Date.now() + DAYS_MAX * 86_400_000).toISOString();
 
-/** Send one signed notice to every holder that asked and whose audience `pick` takes. Never throws. */
-export async function sendNotices(
-  deps: PublisherDeps, owner: string, id: string, notice: Record<string, unknown>, pick: (n: { holder: string; tags?: Tags; serial: string }) => boolean,
-): Promise<number> {
-  const followers = await readFollowers(deps.storage, owner, id);
-  const doc = { kind: NOTICE_KIND, publisher: deps.config.nodeId, owner, publication: id, at: new Date().toISOString(), ...notice };
-  const signed = await signDocument(deps.storage, doc);
-  if (!signed) return 0;
-  let sent = 0;
-  for (const [serial, n] of Object.entries(followers.notify)) {
-    if (!pick({ holder: n.holder, tags: n.tags, serial })) continue;
-    try {
-      const r = await safeFetch(n.url, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ notice: signed }),
-        signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 5000),
-      });
-      await r.body?.cancel().catch(() => undefined); // eslint-disable-line aimeat/no-silent-catch -- the status is the answer; the body is only released
-      if (r.ok) sent++;
-    } catch (err) {
-      logger.info('A publication notice was not delivered', { publication: id, holder: n.holder, error: String(err).slice(0, 200) });
-    }
-  }
-  return sent;
+/** `cur` with `serial` revoked, and without the revocations whose credential has ended. */
+function withRevoked(cur: PublicationRecord, serial: string, until: string): PublicationRecord | typeof UNCHANGED {
+  const now = Date.now();
+  const ends = new Map((cur.revoked_until ?? []).map(r => [r.serial, r.until]));
+  // Revoked again: whoever narrows writes the serial, so a credential made since may have it and end later.
+  if (cur.revoked.includes(serial) && !(Date.parse(until) > Date.parse(ends.get(serial) ?? ''))) return UNCHANGED;
+  // A revocation kept before its end was gets the longest a credential of that time can last.
+  const kept = cur.revoked.filter(s => s !== serial).map(s => ({ serial: s, until: ends.get(s) ?? endOfNew() })).filter(r => Date.parse(r.until) > now);
+  const all = [...kept, { serial, until }];
+  return { ...cur, revoked: all.map(r => r.serial), revoked_until: all };
 }
 
 export async function postChange(
@@ -193,16 +214,20 @@ export async function postChange(
   input: { kind?: ChangeKind; title: string; text?: string; version?: string; ref?: { section?: string; lang?: string }; audience?: Tags },
 ): Promise<Out> {
   if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
-  if (!await readPublication(deps.storage, owner, id)) return notFound(id);
+  const pub = await readPublication(deps.storage, owner, id);
+  if (!pub) return notFound(id);
   const kind = input.kind ?? 'update';
   if (!(CHANGE_KINDS as readonly string[]).includes(kind)) return refuse(400, 'VALIDATION_ERROR', `kind is one of ${CHANGE_KINDS.join(', ')}.`);
   const tp = tagsProblem(input.audience);
   if (tp) return refuse(400, 'VALIDATION_ERROR', tp);
   if ((input.text ?? '').length > CHANGE_TEXT_MAX) return refuse(400, 'VALIDATION_ERROR', `A change's text is at most ${CHANGE_TEXT_MAX} characters; link a longer one.`);
-  const entry = await appendChange(deps.storage, owner, id, {
+  // A follower reads a signed document of at most 64 kB, and one change is never divided (holder-ops.ts changesOp).
+  if (JSON.stringify(input).length > CHANGE_SIGNED_MAX - 5000) return refuse(400, 'VALIDATION_ERROR', 'The change is too long to be signed as one document. Shorten its text or its audience.');
+  const entry = await appendChange(deps.storage, pub, {
     kind, title: input.title.slice(0, 200), ...(input.text ? { text: input.text } : {}), ...(input.version ? { version: input.version.slice(0, 64) } : {}),
     ...(input.ref ? { ref: input.ref } : {}), ...(input.audience && Object.keys(input.audience).length ? { audience: input.audience } : {}),
   });
+  if (!entry) return notFound(id);
   void sendNotices(deps, owner, id, { change: entry.seq, change_kind: entry.kind }, n => audienceMatches(entry.audience, n.tags ?? {}));
   return { ok: true, change: entry };
 }
@@ -223,18 +248,21 @@ export async function feedbackUpdate(
   input: { status?: string; reply?: string; fixed_version?: string; duplicate_of?: string; known?: { title: string; audience?: Tags } | null; acknowledge?: boolean },
 ): Promise<Out> {
   if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
-  if (!await readPublication(deps.storage, owner, id)) return notFound(id);
-  if (input.status && !(FEEDBACK_STATUSES as readonly string[]).includes(input.status)) {
+  const pub = await readPublication(deps.storage, owner, id);
+  if (!pub) return notFound(id);
+  if (input.status &&!(FEEDBACK_STATUSES as readonly string[]).includes(input.status)) {
     return refuse(400, 'VALIDATION_ERROR', `status is one of ${FEEDBACK_STATUSES.join(', ')}.`);
   }
   if (input.known) { const tp = tagsProblem(input.known.audience); if (tp) return refuse(400, 'VALIDATION_ERROR', tp); }
   let missing = null as Refusal | null;
   let changed = null as { holder: string; status: FeedbackStatus } | null;
-  const rec = await changeFeedback(deps.storage, owner, id, r => {
+  const rec = await changeFeedback(deps.storage, pub, r => {
+    // Asked again when another write came between, so what the try before found does not stand.
+    missing = null; changed = null;
     const it = r.items.find(i => i.id === itemId);
-    if (!it) { missing = refuse(404, 'FEEDBACK_NOT_FOUND', `This publication has no feedback "${itemId}".`); return; }
+    if (!it) { missing = refuse(404, 'FEEDBACK_NOT_FOUND', `This publication has no feedback "${itemId}".`); return false; }
     if (input.duplicate_of && !r.items.some(i => i.id === input.duplicate_of && i.id !== itemId)) {
-      missing = refuse(400, 'VALIDATION_ERROR', `duplicate_of names no other feedback of this publication.`); return;
+      missing = refuse(400, 'VALIDATION_ERROR', `duplicate_of names no other feedback of this publication.`); return false;
     }
     const now = new Date().toISOString();
     if (input.status && input.status !== it.status) {
@@ -247,7 +275,9 @@ export async function feedbackUpdate(
     if (input.known === null) delete it.known;
     else if (input.known) it.known = { title: input.known.title.slice(0, 200), ...(input.known.audience ? { audience: input.known.audience } : {}), at: now };
     if (input.acknowledge && it.kind === 'safety' && !it.acknowledgedAt) it.acknowledgedAt = now;
+    return undefined;
   });
+  if (!rec) return notFound(id);
   if (missing) return missing;
   const item = rec.items.find(i => i.id === itemId);
   if (changed) {

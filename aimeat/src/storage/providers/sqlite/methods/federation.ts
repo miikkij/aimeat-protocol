@@ -11,6 +11,8 @@
  *   v1.5.0 — 2026-12-22 — createMailboxItemWithinQuota(): one conditional add of the size and the insert in
  *     one transaction. Two deletes of one item subtract its size once, and updatePersonalNode keeps the
  *     used size (security review portion 37, F-d955a71de0).
+ *   v1.5.0 — 2026-12-23 — saveFederationPeer takes a patch: some fields of a row that is still there;
+ *     depeerGraceEnd and reachedPublicAt (migration 0180; security review portion 46).
  *   v1.4.0 — 2026-12-03 — countPeerPqPins(): active federation and genesis peers, and the pinned ones.
  *   v1.3.0 — 2026-12-03 — pqPublicKey and pqPinnedAt on a federation peer; a save without them keeps
  *     the stored pin while the peer's Ed25519 key is unchanged (migration 0141).
@@ -28,7 +30,7 @@
 import type {
   PeeringRequestRecord, PersonalNodeRecord, MailboxItemRecord, GenesisPeerRecord, FederationPeerRecord,
 } from '../../../interface.js';
-import type { PeerPqPinCounts } from '../../../repositories/federation.repository.js';
+import type { FederationPeerPatch, PeerPqPinCounts } from '../../../repositories/federation.repository.js';
 import type { SqliteStorage } from '../index.js';
 
 export const federationMethods = {
@@ -386,15 +388,25 @@ export const federationMethods = {
   // ── Federation Peers (persisted active peer connections) ──
   // ══════════════════════════════════════════════════════════
 
-  async saveFederationPeer(this: SqliteStorage, peer: FederationPeerRecord): Promise<void> {
+  async saveFederationPeer(this: SqliteStorage, peer: FederationPeerRecord, patch?: FederationPeerPatch): Promise<void | boolean> {
+    if (patch) {
+      // The column names come from the fixed map below, never from the caller's list.
+      const row = federationPeerColumns(peer);
+      const named = new Set<string>(patch.fields);
+      const sets = Object.keys(row).filter(c => named.has(c));
+      if (sets.length === 0) return true;
+      const where = ['nodeId = ?', 'publicKey = ?', ...(patch.whileStatus ? [`status IN (${patch.whileStatus.map(() => '?').join(', ')})`] : [])];
+      return this.db.prepare(`UPDATE federation_peers SET ${sets.map(c => `${c} = ?`).join(', ')} WHERE ${where.join(' AND ')}`)
+        .run(...sets.map(c => row[c]), peer.nodeId, patch.heldKey ?? peer.publicKey, ...(patch.whileStatus ?? [])).changes > 0;
+    }
     this.db.prepare(
       // deliveryProofAt keeps the stored pin when the record carries none: a peer record built
       // without it (a tier change, a re-add) must not undo the pin (secaudit 2026-10-10 I21). The
       // subquery reads the row before REPLACE deletes it.
       // The ML-DSA-65 pin likewise, but only while the stored Ed25519 key is the one saved: the
       // ML-DSA key is derived from the same seed, so a new node key brings a new key to learn.
-      `INSERT OR REPLACE INTO federation_peers (nodeId, url, publicKey, status, addedAt, lastSeen, shareCatalogue, replicateMemory, allowRouting, allowMessaging, allowBroadcast, allowSettlement, supportUpstream, peerMode, allowFederatedAuth, federationAuthScopes, tier, availability, expiresAt, heartbeatOk, heartbeatTotal, availabilityWindow, availabilityPct, softwareVersion, nodeCardHash, relayClaimAt, relayClaim, lastClaimedRelayAt, lastUnclaimedRelayAt, deliveryProofAt, pqPublicKey, pqPinnedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      `INSERT OR REPLACE INTO federation_peers (nodeId, url, publicKey, status, addedAt, lastSeen, shareCatalogue, replicateMemory, allowRouting, allowMessaging, allowBroadcast, allowSettlement, supportUpstream, peerMode, allowFederatedAuth, federationAuthScopes, tier, availability, expiresAt, heartbeatOk, heartbeatTotal, availabilityWindow, availabilityPct, softwareVersion, nodeCardHash, relayClaimAt, relayClaim, lastClaimedRelayAt, lastUnclaimedRelayAt, depeerGraceEnd, reachedPublicAt, deliveryProofAt, pqPublicKey, pqPinnedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          COALESCE(?, (SELECT deliveryProofAt FROM federation_peers WHERE nodeId = ?)),
          COALESCE(?, (SELECT pqPublicKey FROM federation_peers WHERE nodeId = ? AND publicKey = ?)),
          COALESCE(?, (SELECT pqPinnedAt FROM federation_peers WHERE nodeId = ? AND publicKey = ?)))`
@@ -408,6 +420,7 @@ export const federationMethods = {
       peer.heartbeatOk ?? 0, peer.heartbeatTotal ?? 0, peer.availabilityWindow ?? null, peer.availabilityPct ?? null,
       peer.softwareVersion ?? null, peer.nodeCardHash ?? null, peer.relayClaimAt ?? null,
       peer.relayClaim ?? null, peer.lastClaimedRelayAt ?? null, peer.lastUnclaimedRelayAt ?? null,
+      peer.depeerGraceEnd ?? null, peer.reachedPublicAt ?? null,
       peer.deliveryProofAt ?? null, peer.nodeId,
       peer.pqPublicKey ?? null, peer.nodeId, peer.publicKey,
       peer.pqPinnedAt ?? null, peer.nodeId, peer.publicKey);
@@ -435,6 +448,26 @@ export const federationMethods = {
     return result.changes > 0;
   },
 };
+
+/** The columns a patch of a peer row may write, with the record's values as SQLite stores them. */
+function federationPeerColumns(peer: FederationPeerRecord): Record<string, string | number | null> {
+  return {
+    url: peer.url, publicKey: peer.publicKey, status: peer.status, addedAt: peer.addedAt, lastSeen: peer.lastSeen,
+    shareCatalogue: peer.shareCatalogue ? 1 : 0, replicateMemory: peer.replicateMemory ? 1 : 0,
+    allowRouting: peer.allowRouting ? 1 : 0, allowMessaging: peer.allowMessaging ? 1 : 0,
+    allowBroadcast: peer.allowBroadcast ? 1 : 0, allowSettlement: peer.allowSettlement ? 1 : 0,
+    supportUpstream: peer.supportUpstream ? 1 : 0, peerMode: peer.peerMode || 'federation',
+    allowFederatedAuth: peer.allowFederatedAuth ? 1 : 0, federationAuthScopes: (peer.federationAuthScopes ?? []).join(','),
+    tier: peer.tier ?? 'member', availability: peer.availability ?? null, expiresAt: peer.expiresAt ?? null,
+    heartbeatOk: peer.heartbeatOk ?? 0, heartbeatTotal: peer.heartbeatTotal ?? 0,
+    availabilityWindow: peer.availabilityWindow ?? null, availabilityPct: peer.availabilityPct ?? null,
+    softwareVersion: peer.softwareVersion ?? null, nodeCardHash: peer.nodeCardHash ?? null,
+    relayClaimAt: peer.relayClaimAt ?? null, relayClaim: peer.relayClaim ?? null,
+    lastClaimedRelayAt: peer.lastClaimedRelayAt ?? null, lastUnclaimedRelayAt: peer.lastUnclaimedRelayAt ?? null,
+    depeerGraceEnd: peer.depeerGraceEnd ?? null, reachedPublicAt: peer.reachedPublicAt ?? null,
+    deliveryProofAt: peer.deliveryProofAt ?? null, pqPublicKey: peer.pqPublicKey ?? null, pqPinnedAt: peer.pqPinnedAt ?? null,
+  };
+}
 
 /** One federation_peers row as the record both providers return. */
 function rowToFederationPeer(r: Record<string, unknown>): FederationPeerRecord {
@@ -474,5 +507,7 @@ function rowToFederationPeer(r: Record<string, unknown>): FederationPeerRecord {
       deliveryProofAt: (r.deliveryProofAt as string) ?? null,
       pqPublicKey: (r.pqPublicKey as string) ?? null,
       pqPinnedAt: (r.pqPinnedAt as string) ?? null,
+      depeerGraceEnd: (r.depeerGraceEnd as string) ?? null,
+      reachedPublicAt: (r.reachedPublicAt as string) ?? null,
     };
 }

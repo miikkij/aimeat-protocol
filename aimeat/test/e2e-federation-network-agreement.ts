@@ -23,6 +23,8 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-agreement
  * @version-history
+ *   2026-12-23 — Approve and refuse at the same moment leave one state on both hubs; a refused proposal is
+ *     closed on both (security review portion 47).
  *   2026-12-16 — The reader's MCP list carries `handed` (null), as the REST list (portion 17 coherence remark
  *     23). Failed on the old code at "the MCP list says handed as REST does": the field was missing.
  *   2026-12-16 — An AI of K2's operator without organism:write lists the agreements and is refused approve
@@ -190,6 +192,33 @@ try {
     assert(toW?.dropped === 'agreement', `H dropped the link: ${JSON.stringify(toW)}`);
     const toH = (await memberOf(W, NET_B)).connections.find((c: any) => c.node_id === H_ID);
     assert(toH?.dropped === 'agreement', `W dropped the link: ${JSON.stringify(toH)}`);
+  });
+
+  await test('a second proposal: K2 approves and refuses it at the same moment, one of the two decides, and both hubs hold the same state', async () => {
+    const proposed = await K.json(`/v1/federation/networks/${NET_A}/agreements`, { method: 'POST', headers: auth(K.operator.token), body: JSON.stringify({ partner_url: K2.baseUrl, partner_network: NET_B, map: { insinoori: 'sisainen' }, valid_days: 30 }) });
+    assert(proposed.status === 200, `K proposes again: ${proposed.status} ${JSON.stringify(proposed.body).slice(0, 300)}`);
+    const id = proposed.body.data.agreement.id as string;
+    const decide = (what: string, body: unknown) => K2.json(`/v1/federation/agreements/${id}/${what}`, { method: 'POST', headers: auth(K2.operator.token), body: JSON.stringify(body) });
+    const [approved, refused] = await Promise.all([decide('approve', { map: { sisainen: 'insinoori' } }), decide('refuse', {})]);
+    assert([approved, refused].filter(r => r.status === 200).length === 1, `one decision holds: ${approved.status} ${JSON.stringify(approved.body?.error)} / ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    const wanted = approved.status === 200 ? 'active' : 'refused';
+    const stateAt = async (hub: NodeProcess, network: string) =>
+      (await hub.json(`/v1/federation/networks/${network}/agreements`, { headers: auth(hub.operator.token) })).body.data.agreements.find((a: { id: string }) => a.id === id)?.state;
+    assert(await stateAt(K2, NET_B) === wanted && await stateAt(K, NET_A) === wanted, `both hubs say ${wanted}: K2 ${await stateAt(K2, NET_B)}, K ${await stateAt(K, NET_A)}`);
+  });
+
+  await test('a proposal that K2 refuses is closed on both hubs, and cannot be approved after', async () => {
+    const proposed = await K.json(`/v1/federation/networks/${NET_A}/agreements`, { method: 'POST', headers: auth(K.operator.token), body: JSON.stringify({ partner_url: K2.baseUrl, partner_network: NET_B, map: { insinoori: 'sisainen' }, valid_days: 30 }) });
+    assert(proposed.status === 200, `K proposes: ${proposed.status} ${JSON.stringify(proposed.body).slice(0, 300)}`);
+    const id = proposed.body.data.agreement.id as string;
+    const refused = await K2.json(`/v1/federation/agreements/${id}/refuse`, { method: 'POST', headers: auth(K2.operator.token), body: '{}' });
+    assert(refused.status === 200 && refused.body.data.agreement.state === 'refused', `K2 refuses: ${refused.status} ${JSON.stringify(refused.body).slice(0, 300)}`);
+    const late = await K2.json(`/v1/federation/agreements/${id}/approve`, { method: 'POST', headers: auth(K2.operator.token), body: JSON.stringify({ map: { sisainen: 'insinoori' } }) });
+    assert(late.status === 404 && late.body.error?.code === 'NOT_FOUND', `an approval after it is refused: ${late.status} ${JSON.stringify(late.body?.error)}`);
+    for (const [hub, network] of [[K, NET_A], [K2, NET_B]] as const) {
+      const held = (await hub.json(`/v1/federation/networks/${network}/agreements`, { headers: auth(hub.operator.token) })).body.data.agreements.find((a: { id: string }) => a.id === id);
+      assert(held?.state === 'refused', `${hub.nodeId} holds it refused: ${JSON.stringify(held).slice(0, 200)}`);
+    }
   });
 } finally {
   await Promise.all([stopNodeProcess(K), stopNodeProcess(K2), stopNodeProcess(H), stopNodeProcess(W), stopNodeProcess(Y)]);

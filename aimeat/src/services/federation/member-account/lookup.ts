@@ -7,11 +7,13 @@
  *   (account.ts says why). Kept apart from account.ts, which makes and closes accounts, so a
  *   service that only looks one up (invitations.ts, the notice handler, the Owners list) imports no
  *   account lifecycle and closes no import cycle.
- * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · memberAccountName() ·
+ * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · sameTime() · memberAccountName() ·
  *   findMemberAccount() · homeOfMemberAccount()
  * @usage
  *   const account = await findMemberAccount(storage, 'alice@home-node');
  * @version-history
+ *   2026-12-23 — sameTime moved here from account.ts, which re-exports it: the notice handler asks it without the lifecycle
+ *     (security review portion 46).
  *   2026-12-16 — homeOfMemberAccount moved here from forward-home.ts, which re-exports it: a reader of the home no longer imports the copy outbox (import cycles, federation phase C).
  *   v1.1.0 — 2026-12-14 — PERSON_PROVIDER and findMemberAccountByPerson: a member account is found by the
  *     person's persistent identifier (federation phase 4, 4.1).
@@ -30,6 +32,14 @@ export const FEDERATION_PROVIDER = 'federation';
 export const FEDERATION_SINCE_KEY = 'federation_since';
 /** The key a closed member account keeps its former home GHII under, once a newcomer took the name. */
 export const FEDERATION_FORMER_KEY = 'federation_former';
+
+/** Do two times name the same moment? Null when either cannot be read. A forwarded call asks it too (member-act/act.ts). */
+export function sameTime(a: string | undefined, b: string | undefined): boolean | null {
+  const x = Date.parse(a ?? '');
+  const y = Date.parse(b ?? '');
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return x === y;
+}
 
 /**
  * The local name of the member account for `homeGhii`: `fx-` and the start of the hash of the home

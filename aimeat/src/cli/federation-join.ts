@@ -133,18 +133,18 @@ export async function runFederationJoin(
     s.stop(t('join.autoApproved', { node }));
   }
 
-  return finish(t, deps, url, node, tier);
+  return finish(t, deps, url, node, tier, requestId);
 }
 
 /** Exchange the keys and save the peer; says what happened either way. */
 async function finish(
-  t: TFunction, deps: { config: AimeatConfig; storage: Storage }, url: string, node: string, tier: JoinTier,
+  t: TFunction, deps: { config: AimeatConfig; storage: Storage }, url: string, node: string, tier: JoinTier, requestId: string,
 ): Promise<boolean> {
   const s = p.spinner();
   s.start(t('join.keyExchange'));
   let saved = false;
   try {
-    saved = await completeJoin(deps, url, node, tier);
+    saved = await completeJoin(deps, url, node, tier, requestId);
   } catch (e) {
     logger.warn('aimeat join: completing the join failed', { url, node, error: String(e) });
   }

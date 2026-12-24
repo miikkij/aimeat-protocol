@@ -32,6 +32,8 @@
  * @structure registerPublicationRoutes()
  * @usage registerPublicationRoutes(router, config, storage) from ../federation-peer.ts
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A notice may say that its publisher's account was erased (security review portion 47).
+ *     Making a publication says that a signed-in account asks (change-prover run 2 on portion 47).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
  */
 import type { Router, Response } from 'express';
@@ -140,7 +142,7 @@ export function registerPublicationRoutes(router: Router, config: AimeatConfig, 
   // The publisher.
   router.get('/v1/publications', ...read, async (req, res) => answer(res, await listPublications(deps, req.auth!.owner)));
   router.post('/v1/publications', ...publish, validateBody(CreateBody, config.nodeId), async (req, res) => {
-    answer(res, await createPublication(deps, req.auth!.owner, req.body as z.infer<typeof CreateBody>), 201);
+    answer(res, await createPublication(deps, req.auth!.owner, req.body as z.infer<typeof CreateBody>, { signedIn: true }), 201);
   });
   router.patch('/v1/publications/:id', ...publish, validateBody(UpdateBody, config.nodeId), async (req, res) => {
     answer(res, await updatePublication(deps, req.auth!.owner, p(req.params.id), req.body as z.infer<typeof UpdateBody>));
@@ -189,6 +191,6 @@ export function registerPublicationRoutes(router: Router, config: AimeatConfig, 
   // The publisher's notice at a node that follows: checked, then the node pulls with its own credential.
   router.post('/v1/federation/publication-notice', holderRate, validateBody(NoticeBody, config.nodeId),
     acceptCredential('publication-notice', { storage, config }), async (req, res) => {
-      answer(res, await pullFollows(deps, credentialOf(req, 'publication-notice').follows));
+      answer(res, await pullFollows(deps, credentialOf(req, 'publication-notice')));
     });
 }

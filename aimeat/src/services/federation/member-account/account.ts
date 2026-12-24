@@ -33,6 +33,7 @@
  *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   2026-12-23 — followMemberAccount closes a former holder's account of the address first (security review portion 46).
  *   v1.3.0 — 2026-12-14 — The persistent identifier (federation phase 4, 4.1): a member account is found by
  *     it first and follows its person to a new address or home (followPerson); under one address, a
  *     different identifier is a different person, and the former one's account is closed.
@@ -54,19 +55,10 @@ import { deactivateOwner } from '../../owner/lifecycle.js';
 import { logger } from '../../../utils/logger.js';
 import {
   FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, FEDERATION_ADDRESSES_KEY, PERSON_PROVIDER,
-  memberAccountName, findMemberAccount, findMemberAccountByPerson,
+  memberAccountName, findMemberAccount, findMemberAccountByPerson, sameTime,
 } from './lookup.js';
 
-export { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount };
-
-/** Whether two ISO texts, which may be written differently, name the same instant; null when either is missing or unreadable. */
-/** Do two times name the same moment? Null when either cannot be read. A forwarded call asks it too (member-act/act.ts). */
-export function sameTime(a: string | undefined, b: string | undefined): boolean | null {
-  const x = Date.parse(a ?? '');
-  const y = Date.parse(b ?? '');
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  return x === y;
-}
+export { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount, sameTime };
 
 /**
  * Close `account`, the member account of somebody who held `homeGhii` before: it gives the home
@@ -104,6 +96,10 @@ export async function followMemberAccount(
   if (!addresses.includes(vouched.ghii)) addresses.push(vouched.ghii);
   const next: Record<string, string> = { ...ids, [FEDERATION_PROVIDER]: vouched.ghii, [FEDERATION_ADDRESSES_KEY]: addresses.join(',') };
   if (vouched.since && Number.isFinite(Date.parse(vouched.since))) next[FEDERATION_SINCE_KEY] = vouched.since;
+  // Another account found by this address is a former holder's: it gives the address up first, so the address
+  // leads to one account (security review portion 46, F-d36b06abf1).
+  const holder = await findMemberAccount(storage, vouched.ghii);
+  if (holder && holder.ghii !== account.ghii) await retireFormerAccount(storage, holder, vouched.ghii, homeNode);
   const updated = await storage.updateGHII(account.ghii, { externalIdentities: next });
   if (owner.managedBy !== managed) await storage.updateOwner(owner.name, { managedBy: managed });
   logger.info('A member account follows its person to a new address or home', { account: owner.name, address: vouched.ghii, home: homeNode });

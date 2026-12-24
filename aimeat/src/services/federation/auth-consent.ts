@@ -13,10 +13,11 @@
  *   and POST /v1/federation/replicate (push-home saves the visitor's record at home). Until
  *   2026-10-22 those two read no consent of the person they named, so a linked peer listed or wrote
  *   any local person's records without the person's leave (secaudit 2026-10 wave 3, v70 and v71).
- * @structure authConsentEnded · isNodeAuthConsent · linkCarriesSignIn · hasNodeAuthConsent ·
- *   peerMayActFor · accountDisabledRefusal · signInConsentRefusal
+ * @structure linkCarriesSignIn · peerMayActFor · accountDisabledRefusal · signInConsentRefusal ·
+ *   peerActRefusal; the person's side (hasNodeAuthConsent and its parts) is in auth-consent-read.ts
  * @usage if (!await peerMayActFor(storage, peer, ghii)) refuse(signInConsentRefusal(ghii, peer.nodeId, config.nodeId));
  * @version-history
+ *   v1.3.1 — 2026-12-23 — The person's side moved to auth-consent-read.ts unchanged, and is exported here as before.
  *   v1.3.0 — 2026-12-13 — ACT_CONSENT_PATTERN: the consent that lets the home node act for the person on
  *     another node (federation phase 3) has the reach `auth` too, and isNodeAuthConsent does not count
  *     it as a sign-in consent.
@@ -37,53 +38,15 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { coerceTier, tierCeiling } from './tiers.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { hasNodeAuthConsent } from './auth-consent-read.js';
 
-/**
- * Has this auth consent's end time passed? Only a time that parses and lies at or before `now` ends
- * the consent. No end time, or one that does not parse, keeps the consent as it was before the
- * end time was checked (routes/federation-auth.ts v1.4.1): the record that asked for the check
- * (secaudit 2026-10, auth-consent-expiry-unchecked) is about a consent that ended, and an end time
- * nobody can read names no moment at which it ended.
- */
-export function authConsentEnded(expires: string | Date | null | undefined, now: Date): boolean {
-    if (!expires) return false;
-    const end = new Date(expires).getTime();
-    return Number.isFinite(end) && end <= now.getTime();
-}
-
-/**
- * The data pattern of the consent that lets the home node act for the person on another node
- * (federation phase 3, member-act/consent.ts). It has the reach `auth` too, and it is NOT a sign-in
- * consent: the person gave the one and not necessarily the other.
- */
-export const ACT_CONSENT_PATTERN = '_act';
-
-/** Is this consent row a sign-in consent for `nodeId` that still holds at `now`? */
-export function isNodeAuthConsent(
-    c: { scope?: string | null; recipient?: string | null; expires?: string | Date | null; dataPattern?: string | null },
-    nodeId: string, now: Date,
-): boolean {
-    if (c.scope !== 'auth') return false;
-    if (c.dataPattern === ACT_CONSENT_PATTERN) return false;
-    if (authConsentEnded(c.expires, now)) return false;
-    return c.recipient === `node:${nodeId}` || c.recipient === '*' || c.recipient === 'domain:*';
-}
+export { ACT_CONSENT_PATTERN, authConsentEnded, hasNodeAuthConsent, isNodeAuthConsent } from './auth-consent-read.js';
 
 /** May the link to this peer carry a sign-in at all? The operator's permission for the peer, within its tier's ceiling (tiers.ts). */
 export function linkCarriesSignIn(peer: Pick<PeerInfo, 'tier' | 'allowFederatedAuth'>): boolean {
     // Core FED-16: the peer's own permission word AND its tier. The tier alone let every member or
     // genesis peer ask a sign-in check, whatever the operator had set for that peer (2026-11-24).
     return peer.allowFederatedAuth === true && tierCeiling(coerceTier(peer.tier)).allowFederatedAuth;
-}
-
-/**
- * Does the person `ghii` (a GHII of this node, `name@this-node`) hold an active sign-in consent for
- * `nodeId`? listConsents filters by status only, and a row stays 'active' until the consent-expiry
- * job runs, so the end time is compared here.
- */
-export async function hasNodeAuthConsent(storage: Storage, ghii: string, nodeId: string, now: Date = new Date()): Promise<boolean> {
-    const consents = await storage.listConsents(ghii, { status: 'active' });
-    return consents.some(c => isNodeAuthConsent(c, nodeId, now));
 }
 
 /**

@@ -16,6 +16,8 @@
  * @version-history
  *   v1.3.0 — 2026-12-22 — createMailboxItemWithinQuota(): the quota test and the add are one step
  *     (security review portion 37, F-d955a71de0).
+ *   v1.3.0 — 2026-12-23 — saveFederationPeer takes a patch: some fields of a row that is still there
+ *     (security review portion 46, F-e5a98c4c2a, F-14f2e8edd6).
  *   v1.2.0 — 2026-12-03 — countPeerPqPins(): active peers and the ones with a pinned ML-DSA-65 key.
  *   v1.1.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id (secaudit2026nov26).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
@@ -28,8 +30,27 @@ export interface PeerPqPinCounts {
   genesis: { active: number; pinned: number };
 }
 
+/** A write of some fields of a peer row that is still there. */
+export interface FederationPeerPatch {
+  /** The fields taken from the record; every other column keeps what is stored. */
+  fields: ReadonlyArray<Exclude<keyof FederationPeerRecord, 'nodeId'>>;
+  /** The key the stored row must hold. Without it: the record's own `publicKey`. */
+  heldKey?: string;
+  /** The statuses the stored row may have. Without it: any. */
+  whileStatus?: readonly string[];
+}
+
 export interface FederationRepository {
-  saveFederationPeer(peer: FederationPeerRecord): Promise<void>;
+  /**
+   * Without `patch`: write the whole row, a new one when there is none. It is for the act that makes
+   * a peer, or for an operator's change with nothing awaited since the row was read.
+   *
+   * With `patch`: write the named fields of a row that is still there, under the same key and in one
+   * of the statuses named, in one statement. It never inserts. False when there was no such row, so a
+   * caller that waited (for the peer, for another node, for storage) cannot bring back a peer the
+   * operator removed, parked or replaced meanwhile.
+   */
+  saveFederationPeer(peer: FederationPeerRecord, patch?: FederationPeerPatch): Promise<void | boolean>;
   listFederationPeers(): Promise<FederationPeerRecord[]>;
   /** One peer by its node id, or null. */
   getFederationPeer(nodeId: string): Promise<FederationPeerRecord | null>;

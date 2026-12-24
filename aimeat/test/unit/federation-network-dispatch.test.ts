@@ -10,6 +10,7 @@
  *   One probe run cannot exercise every branch, so they are listed there as conditional and measured here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-dispatch.test.ts
  * @version-history
+ *   2026-12-23 — preview_rules, publish_rules with a digest, revoke with rejoin (security review portion 47).
  *   2026-12-16 — own_nodes, join with a network and invite with tags (federation phase C).
  *   v1.3.0 — 2026-12-15 — The anchor actions: anchors, anchor_trust, anchor_untrust, anchor_sync, vouch, vouch_revoke (federation phase 5.5).
  *   v1.2.0 — 2026-12-14 — connect and leave forward `hub` (federation phase 4, L1).
@@ -117,6 +118,14 @@ describe('aimeat_federation_network reaches the network routes from /local/call'
     it('connect forwards agreement to POST /v1/federation/network/connect-to (federation phase 4, 4.4)', async () => {
         const [sent] = await run({ action: 'connect', network: 'zqxnetzqx', member_url: 'https://member.test', agreement: 'agr-zqxagreementzqx' });
         expect(sent).toMatchObject({ method: 'POST', path: '/v1/federation/network/connect-to', body: { network: 'zqxnetzqx', member_url: 'https://member.test', agreement: 'agr-zqxagreementzqx' } });
+    });
+    it('preview_rules is a GET, publish_rules sends the digest, revoke sends rejoin (security review portion 47)', async () => {
+        const digest = 'a'.repeat(64);
+        expect(await run({ action: 'preview_rules', network: 'acme' })).toEqual([{ method: 'GET', path: '/v1/federation/networks/acme/publish/preview', body: undefined }]);
+        expect(await run({ action: 'publish_rules', network: 'acme', digest })).toEqual([{ method: 'POST', path: '/v1/federation/networks/acme/publish', body: { digest } }]);
+        expect((await run({ action: 'publish_rules', network: 'acme' }))[0]!.body).toEqual({});
+        expect((await run({ action: 'revoke', network: 'acme', node_id: 'node-b', rejoin: 'new_code' }))[0])
+            .toMatchObject({ method: 'DELETE', path: '/v1/federation/networks/acme/members/node-b?rejoin=new_code' });
     });
     it('the anchor actions reach the anchor routes (federation phase 5.5)', async () => {
         expect((await run({ action: 'anchors' }))[0]).toMatchObject({ method: 'GET', path: '/v1/federation/anchors' });

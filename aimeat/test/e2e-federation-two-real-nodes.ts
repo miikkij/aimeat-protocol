@@ -34,6 +34,7 @@
  *   test is what crosses the wire, and the storage of both is the same code either way.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-two-real-nodes
  * @version-history
+ *   2026-12-23 — Two nodes that hold each other as offline are both active after one cycle of one of them.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Cross-node work runs since federation phase 5.3, so the three steps that asserted the old
  *     forward's refusal (502 PEER_REFUSED with B's 401) assert the new refusal of an action B does not publish.
@@ -68,11 +69,12 @@ import { getSoftwareVersion, versionAtLeast } from '../src/utils/version.js';
 import { sign, generateKeyPair } from '../src/auth/keypair.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import type { PeerInfo } from '../src/services/federation.js';
-import { runHeartbeatCycle } from '../src/services/federation.js';
+import { runHeartbeatCycle, setOnPeerRecovery } from '../src/services/federation.js';
+import { livePeersOf } from '../src/services/peer/registry.js';
 import { syncCatalogueToPeer } from '../src/services/catalogue-sync.js';
 import { replicateMemoryToPeer, retractMemoryFromPeer } from '../src/services/memory/replication.js';
 import { runCleanupCycle } from '../src/services/cache-cleanup.js';
-import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
+import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
@@ -497,6 +499,31 @@ try {
         await addPeer(B, quiet, 'http://127.0.0.1:1', key.publicKey, { allow_routing: true, share_catalogue: true, tier: 'member' });
         const r = await unsignedFrom(quiet, { 'x-software-version': '4.0.2', 'user-agent': 'aimeat/4.0.2' });
         assert(r.status === 401 && r.body.error?.code === 'UNAUTHORIZED', `unknown version is refused unsigned: ${r.status} ${JSON.stringify(r.body)}`);
+    });
+
+    await test('A and B that marked each other offline during a break are both active after one cycle of A, and stay so in storage', async () => {
+        const live = { a: livePeersOf<PeerInfo>(A_ID)!, b: livePeersOf<PeerInfo>(B_ID)! };
+        const listed = async (n: NodeState, id: string): Promise<string | undefined> => {
+            const r = await n.json('/v1/federation/peers', { headers: auth(n.ownerToken) });
+            assert(r.status === 200, `peers of ${n.nodeId}: ${r.status}`);
+            return (r.body.data.peers as Array<{ node_id: string; status: string }>).find(p => p.node_id === id)?.status;
+        };
+        // What ten failed heartbeats leave on both sides, in memory and in storage.
+        for (const [n, map, id] of [[A, live.a, B_ID], [B, live.b, A_ID]] as const) {
+            const row = map.get(id)!;
+            row.status = 'offline';
+            await n.storage.saveFederationPeer(row);
+            assert(await listed(n, id) === 'offline', `${n.nodeId} does not list ${id} as offline before the cycle`);
+        }
+        const recovered: string[] = [];
+        setOnPeerRecovery(id => { recovered.push(id); });
+        await runHeartbeatCycle(A.config, A.storage, live.a as Map<string, PeerInfo>, undefined, { everyPeer: true });
+        assert(await listed(A, B_ID) === 'active', `A lists B as ${await listed(A, B_ID)} after its cycle`);
+        assert(await listed(B, A_ID) === 'active', `B lists A as ${await listed(B, A_ID)} after A's heartbeat`);
+        assert(recovered.filter(id => id === B_ID).length === 1, `the recovery of B ran ${recovered.length} times: ${JSON.stringify(recovered)}`);
+        // Both writes are started and not awaited by the heartbeat, so they are given a moment.
+        for (let i = 0; i < 50 && ((await A.storage.getFederationPeer(B_ID))?.status !== 'active' || (await B.storage.getFederationPeer(A_ID))?.status !== 'active'); i++) await sleep(20);
+        assert((await A.storage.getFederationPeer(B_ID))?.status === 'active' && (await B.storage.getFederationPeer(A_ID))?.status === 'active', 'the stored rows still say offline');
     });
 
     await test('a peer nothing answers at goes degraded after 3 failed cycles and offline after 10; a de-peered peer past its grace is purged', async () => {

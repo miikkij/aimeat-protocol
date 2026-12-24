@@ -25,6 +25,8 @@
  *   const refusal = await pqPeerRefusal(req, gate.peer, { storage });
  *   if (refusal) return send(res, config, refusal);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The pin is written to a row that is still there; it wrote the whole row and could
+ *     bring a removed peer back (security review portion 46, F-14f2e8edd6).
  *   v1.1.0 — 2026-12-14 — A verified ML-DSA-65 signature is spent (auth/pq-request.ts spendPqSignature):
  *     the same signed request a second time is refused REPLAYED (F-93f1a2fa79).
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
@@ -112,7 +114,9 @@ export async function pqPeerRefusal(
     peer.pqPublicKey = key;
     peer.pqPinnedAt = new Date(now).toISOString();
     if (deps.save) await deps.save(peer);
-    else if (deps.storage) await deps.storage.saveFederationPeer(peer as FederationPeerRecord);
+    // Only the pin, and only of a row that is still there under this key: the peer took time to answer,
+    // and the operator may have removed it meanwhile (security review portion 46, F-14f2e8edd6).
+    else if (deps.storage) await deps.storage.saveFederationPeer(peer as FederationPeerRecord, { fields: ['pqPublicKey', 'pqPinnedAt'] });
     else throw new Error('pqPeerRefusal: no way to save the pin was given');
     logger.info('federation: pinned the peer\'s ML-DSA-65 key; its requests now need that signature', { peer: peer.nodeId });
   }

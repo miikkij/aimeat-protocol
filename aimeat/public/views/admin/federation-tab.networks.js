@@ -9,9 +9,13 @@
  *   node's operator pastes to their AI), withdrawing a member, and syncing now.
  *
  *   The parts draw library components and pass them data; they write no class.
- * @structure Networks() · HubNetwork() · memberLine() · MemberNetwork() · CodeShown()
+ * @structure Networks() · HubNetwork() · memberLine() · MemberNetwork() · handoverNote() · CodeShown()
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   2026-12-23 — Withdrawing asks whether the server may come back without a code, and the servers that need a new one are
+ *     listed (federation-tab.withdraw.js); publishing shows what differs first (federation-tab.publish.js); a member says when
+ *     the network that takes over its own has yet to decide (security review portion 47).
+ *   2026-12-23 — A network this node belongs to says which of the hub's documents this node could not take, and since when (security review portion 47).
  *   2026-12-15 — A network this node runs says how many messages its hub passed on between members today, and how many came back refused (federation phase 5.1).
  *   2026-12-14 — A member that moved to the network this one was handed over to has a mark (4.5).
  *   2026-12-14 — A network's agreements under the network this node runs (federation-tab.agreements.js), and a
@@ -37,10 +41,11 @@ import { Stack, Space, Row as Line } from '/components/Layout.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { Note } from '/components/Note.js';
 import { Mark } from '/components/Mark.js';
-import { useConfirm } from '/components/Modal.js';
 import { swallowed } from '/js/swallowed.js';
 import * as api from '/js/services/admin.js';
 import { HubAgreements } from './federation-tab.agreements.js';
+import { PublishDialog } from './federation-tab.publish.js';
+import { WithdrawDialog, NeedsNewCode } from './federation-tab.withdraw.js';
 
 const S = (key, params) => t('admin.fed.net.' + key, params);
 
@@ -49,7 +54,7 @@ function CodeShown({ shown, roleName, onClose }) {
   const paste = S('paste', { hub: shown.hub_url, code: shown.code, role: roleName });
   return html`
     <${Space} above="medium">
-      <${SettingBox} label=${S('codeLabel', { role: roleName, until: dt(shown.expires_at) })} pre>${paste}<//>
+      <${SettingBox} label=${shown.for_node ? S('codeLabelFor', { role: roleName, node: shown.for_node, until: dt(shown.expires_at) }) : S('codeLabel', { role: roleName, until: dt(shown.expires_at) })} pre>${paste}<//>
       <${Actions}>
         <${Action} small copy=${paste}>${S('copy')}<//>
         <${Action} small soft onClick=${onClose}>${S('close')}<//>
@@ -91,16 +96,17 @@ function HubNetwork({ net, busy, onInvite, onWithdraw, onPublish, shown, onClose
             <${Cell} meta>${net.roles.find(r => r.id === m.role)?.name ?? m.role}<//>
             <${Desc}>${dt(m.expires_at)}<//>
             <${Doors}>
-              <${Action} small tone="danger" disabled=${busy} onClick=${() => onWithdraw(net.id, m.node_id)}>${S('withdraw')}<//>
+              <${Action} small tone="danger" disabled=${busy} onClick=${() => onWithdraw(net, m.node_id)}>${S('withdraw')}<//>
             <//>
           <//>`; })}
       <//>
+      <${NeedsNewCode} net=${net} busy=${busy} onCode=${(node, r) => onInvite(net.id, r, node)} />
       <${Space} above="medium">
         <${Line} gap="small">
           <${Select} fit value=${role} ariaLabel=${S('role')} onChange=${setRole}
             options=${net.roles.map(r => [r.id, `${r.name} (${r.tier})`])} />
           <${Action} small disabled=${busy || !role} onClick=${() => onInvite(net.id, role)}>${S('makeCode')}<//>
-          <${Action} small soft disabled=${busy} onClick=${() => onPublish(net.id)}>${S('publish')}<//>
+          <${Action} small soft disabled=${busy} onClick=${() => onPublish(net)}>${S('publish')}<//>
         <//>
         <${Note} kind="meta">${S('rolesWhere')}<//>
       <//>
@@ -108,6 +114,13 @@ function HubNetwork({ net, busy, onInvite, onWithdraw, onPublish, shown, onClose
     ? html`<${CodeShown} shown=${shown} roleName=${net.roles.find(r => r.id === shown.role)?.name ?? shown.role} onClose=${onCloseCode} />` : null}
       <${HubAgreements} net=${net} />
     <//>`;
+}
+
+/** Why this server did not join the network its own was handed over to: it is not decided yet, or a refusal. */
+function handoverNote(r) {
+  if (r.code === 'HANDOVER_WAITS') return S('handoverWaits', { at: dt(r.at) });
+  if (r.code === 'HANDOVER_REFUSED') return S('handoverNotTaken', { at: dt(r.at) });
+  return S('handoverRefused', { code: r.code, message: r.message, at: dt(r.at) });
 }
 
 function MemberNetwork({ net }) {
@@ -127,7 +140,9 @@ function MemberNetwork({ net }) {
       <//>
       <${Note} kind="meta">${S('connectedCount', { n: live.length })}${(net.agreements ?? []).length ? ' · ' + S('agreementsCount', { n: net.agreements.filter(a => !a.ended).length }) : ''}<//>
       ${(net.agreements ?? []).filter(a => a.handover_refused).map(a => html`
-        <${Note} key=${a.id} kind="aside">${S('handoverRefused', { code: a.handover_refused.code, message: a.handover_refused.message, at: dt(a.handover_refused.at) })}<//>`)}
+        <${Note} key=${a.id} kind="aside">${handoverNote(a.handover_refused)}<//>`)}
+      ${Object.entries(net.documents_refused ?? {}).map(([kind, r]) => html`
+        <${Note} key=${kind} kind="aside">${S('documentRefused_' + kind, { code: r.code, message: r.message, at: dt(r.at) })}<//>`)}
     <//>`;
 }
 
@@ -138,7 +153,9 @@ export function Networks() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   const [shown, setShown] = useState(null);
-  const { confirm, ConfirmUI } = useConfirm();
+  /** The withdrawal being decided ({ net, node }) and the network whose roles are being published. */
+  const [leaving, setLeaving] = useState(null);
+  const [publishing, setPublishing] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -157,14 +174,16 @@ export function Networks() {
     finally { setBusy(false); }
   }, [load]);
 
-  const onInvite = useCallback(async (network, role) => {
-    const r = await run(() => api.inviteToNetwork(network, role));
-    if (r?.data?.code) setShown(r.data);
+  const onInvite = useCallback(async (network, role, node) => {
+    const r = await run(() => api.inviteToNetwork(network, role, undefined, node));
+    if (r?.data?.code) setShown({ ...r.data, ...(node ? { for_node: node } : {}) });
   }, [run]);
-  const onWithdraw = useCallback((network, nodeId) => {
-    confirm(S('confirmWithdraw', { node: nodeId }), () => run(() => api.withdrawNetworkMember(network, nodeId), S('withdrawn', { node: nodeId })), { danger: true });
-  }, [confirm, run]);
-  const onPublish = useCallback((network) => run(() => api.publishNetworkRules(network), S('published')), [run]);
+  const onWithdraw = useCallback(async (rejoin) => {
+    const { net, node } = leaving;
+    await run(() => api.withdrawNetworkMember(net.id, node, rejoin), S(rejoin === 'new_code' ? 'withdrawnNewCode' : 'withdrawn', { node }));
+    setLeaving(null);
+  }, [leaving, run]);
+  const onPublished = useCallback(() => { setPublishing(null); setMessage({ tone: 'ok', text: S('published') }); load(); }, [load]);
   const onSync = useCallback(() => run(() => api.syncNetworks(), S('synced')), [run]);
 
   const none = data && !data.hub.length && !data.member.length;
@@ -180,8 +199,10 @@ export function Networks() {
           <${SettingBox} label=${S('emptyAskLabel')} pre>${S('emptyAsk')}<//>
         <//>` : null}
       ${(data?.hub ?? []).map(net => html`<${HubNetwork} key=${'h' + net.id} net=${net} busy=${busy} shown=${shown}
-        onInvite=${onInvite} onWithdraw=${onWithdraw} onPublish=${onPublish} onCloseCode=${() => setShown(null)} />`)}
+        onInvite=${onInvite} onWithdraw=${(n, node) => setLeaving({ net: n, node })} onPublish=${setPublishing} onCloseCode=${() => setShown(null)} />`)}
       ${(data?.member ?? []).map(net => html`<${MemberNetwork} key=${'m' + net.id} net=${net} />`)}
     <//>
-    <${ConfirmUI} />`;
+    ${leaving ? html`<${WithdrawDialog} key=${leaving.node} network=${leaving.net} node=${leaving.node} busy=${busy}
+      onClose=${() => setLeaving(null)} onWithdraw=${onWithdraw} />` : null}
+    ${publishing ? html`<${PublishDialog} key=${publishing.id} net=${publishing} onClose=${() => setPublishing(null)} onDone=${onPublished} />` : null}`;
 }

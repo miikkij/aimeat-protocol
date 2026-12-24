@@ -26,10 +26,14 @@
  *   first refusal of the day. Nothing is credited, and the tracking code stays unused, so the sending
  *   node may send it again once the operator raised the ceiling.
  * @structure NS_SETTLEMENT · SettlementCeilingSetting · parseSettlementCeiling · peerSettlementCeiling ·
- *   setPeerSettlementCeiling · settlementRoom · recordRefusedSettlement · forgetPeerSettlementCeiling
+ *   setPeerSettlementCeiling · withSettlementRoom · keepRoom · sentNow · settlementRoom · recordRefusedSettlement · forgetPeerSettlementCeiling
  * @usage const room = await settlementRoom(config, storage, from_node, amount);
  *        if (!room.ok) { await recordRefusedSettlement(config, storage, {...}); refuse(429); }
  * @version-history
+ *   2026-12-23 — keepRoom and sentNow: a delivery keeps its room while the requester's server is asked, outside the
+ *     one-at-a-time section, so one slow server does not hold the others' (security review portion 47).
+ *   2026-12-23 — What a peer wrote in a refused settlement is cut to a fixed length and quoted as that node's text
+ *     (security review portion 43, F-707d1268a3).
  *   2026-12-16 — The room also counts the morsels this server lent today to another server's people for forwarded
  *     calls (federation/member-act/use-counter.ts, federation phase A.2).
  *   2026-12-15 — withSettlementRoom also holds a request's daily-limit read and escrow hold (change-prover run of phase 5.4).
@@ -46,6 +50,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { DAILY_ADDED_TYPES } from './mint-ceiling.js';
 import { useInToday } from './federation/member-act/use-counter.js';
+import { peerText } from './federation/settle-code.js';
 import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from './security-incident.js';
 import { notify } from './notify.js';
 import { listOperatorGhiis } from './operators.js';
@@ -73,6 +78,30 @@ export function withSettlementRoom<T>(fn: () => Promise<T>): Promise<T> {
     logger.warn('settlement ceiling: a call failed inside the one-at-a-time section; the next one goes on', { error: String(err) });
   });
   return run;
+}
+
+// process-local: a delivery being sent from another process is not counted here, as the queue above does not hold it; the credit itself is counted from the database by both.
+const beingSent = new Map<string, { nodeId: string; amount: number }>();
+/**
+ * Keep `amount` of the room for work `trackingCode` while its requester's server is asked: every reader
+ * of the room counts it (settlementRoom, sentNow), so the section need not be held while a network answer is
+ * awaited, and a server that is slow holds back its own deliveries only (security review portion 47).
+ * Call inside withSettlementRoom, after the room was read. Null when the same work is being sent
+ * already; otherwise the function that gives the room back, called in the section that writes the
+ * credit, or when none is written.
+ */
+export function keepRoom(trackingCode: string, nodeId: string, amount: number): (() => void) | null {
+  if (beingSent.has(trackingCode)) return null;
+  const mine = { nodeId, amount };
+  beingSent.set(trackingCode, mine);
+  // Called twice, the second does nothing, not even to a later delivery of the same work.
+  return () => { if (beingSent.get(trackingCode) === mine) beingSent.delete(trackingCode); };
+}
+/** Morsels of deliveries on their way now, for `nodeId`, or for every other server. */
+export function sentNow(nodeId?: string): number {
+  let sum = 0;
+  for (const d of beingSent.values()) if (!nodeId || d.nodeId === nodeId) sum += d.amount;
+  return sum;
 }
 
 /** The system namespace of the per-peer ceilings and the refused-settlement records. */
@@ -215,10 +244,10 @@ export async function settlementRoom(
   const { since } = utcDay();
   if (typeof setting === 'number') {
     // What forwarded calls of that server's people used here today counts too (phase A.2).
-    const used = await storage.sumTransactionsSince(PEER_ADDED_TYPES, since, nodeId) + await useInToday(storage, nodeId);
+    const used = sentNow(nodeId) + await storage.sumTransactionsSince(PEER_ADDED_TYPES, since, nodeId) + await useInToday(storage, nodeId);
     return used + amount > setting ? { ok: false, limit: setting, used, countsAgainst: 'peer' } : { ok: true };
   }
-  const used = await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, ...PEER_ADDED_TYPES], since) + await useInToday(storage);
+  const used = sentNow() + await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, ...PEER_ADDED_TYPES], since) + await useInToday(storage);
   const limit = config.maxOperatorMintPerDay;
   return used + amount > limit ? { ok: false, limit, used, countsAgainst: 'node' } : { ok: true };
 }
@@ -257,7 +286,8 @@ export async function recordRefusedSettlement(config: AimeatConfig, storage: Sto
     const { day } = utcDay();
     const key = refusedKey(r.fromNode, day);
     const now = new Date().toISOString();
-    const item = { gaii: r.gaii, amount: r.amount, tracking_code: r.trackingCode, reason: r.reason ?? null, at: now };
+    // What the peer wrote, cut to a fixed length: it is read on the Security page and kept 90 days.
+    const item = { gaii: peerText(r.gaii), amount: r.amount, tracking_code: peerText(r.trackingCode), reason: r.reason === undefined ? null : peerText(r.reason, 500), at: now };
     const fresh: SettlementRefusals = { nodeId: r.fromNode, day, refusedSettlements: 1, refusedMorsels: r.amount, incident: null, items: [item] };
     const base = {
       key, ownerGaii: NS_SETTLEMENT, visibility: 'private' as const, tags: ['federation-settlement-refused'],
@@ -294,7 +324,7 @@ export async function recordRefusedSettlement(config: AimeatConfig, storage: Sto
     };
     const detail = `Node ${r.fromNode} sent ${value.refusedSettlements} settlement(s) on ${day} (${value.refusedMorsels} morsels in all) that this node refused: `
       + `each would have passed ${r.room.countsAgainst === 'peer' ? 'the ceiling set for that node' : 'the node\'s daily ceiling on morsels added from nothing'} `
-      + `(${r.room.limit} morsels a day). Nothing was credited; the latest was ${r.amount} morsels for ${r.gaii}, tracking code ${r.trackingCode}. `
+      + `(${r.room.limit} morsels a day). Nothing was credited; the latest was ${r.amount} morsels. ${r.fromNode} wrote: for "${item.gaii}", tracking code "${item.tracking_code}". `
       + `If you trust that node, raise its ceiling (PUT /v1/federation/peers/${r.fromNode}/settlement-ceiling, aimeat_admin_federation_settlement_ceiling_set); its operator can then send the settlements again.`;
 
     if (value.incident) {

@@ -5,6 +5,16 @@
  * @description Peering-request admin decisions + peer lifecycle routes (approve/reject/delete requests,
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — The decision of a peering request moved to services/peer/decide-request.ts: an approval
+ *     that would replace a peer held under another key asks for `replace_key`, and the list shows both keys.
+ *     The presence answer says how many entries were left out. The decision is on the operator trail
+ *     (security review portion 47).
+ *   2026-12-23 — Pointing support at a peer takes it off a support server that is down or parked, so new
+ *     support messages go to the chosen server (security review portion 46).
+ *   2026-12-23 — A url the operator gives clears that the peer was reached at a public address, and a
+ *     status they set starts without the end of an earlier grace (security review portion 46, F-e9993a9110).
+ *   2026-12-23 — Activate and promote write only their own fields of a row that is still there: a
+ *     removal or a park made while they waited stands, 409 PEER_CHANGED (security review portion 46).
  *   2026-12-11 — support_upstream on the peer the settings name as the support upstream is remembered
  *     as the operator's choice, so the next start does not switch it back on (support-upstream.ts).
  *   2026-12-03 — The heartbeat and the presence message take the peer's ML-DSA-65 request signature:
@@ -72,7 +82,7 @@
 
 import type { Router, RequestHandler } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import { decidePeerReplacement } from '../../services/peer/replace-ask.js';
+import { decidePeeringRequest, peeringRequestView } from '../../services/peer/decide-request.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -95,10 +105,13 @@ import { promotionMetrics } from './promotion.js';
 import { describePeerOrigins } from '../../services/peer/origin-view.js';
 import { pendingRegistrationView } from '../../services/peer/origin.js';
 import { peerUrlRefusal } from '../../services/peer/url-policy.js';
-import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peering-request-expiry.js';
+import { forgetPublic } from '../../utils/public-origin.js';
+import { sweepExpiredPeeringRequests } from '../../services/peering-request-expiry.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
 import { noteSupportUpstreamChoice } from '../../services/federation/support-upstream.js';
+import { recordPeeringDecision } from '../../services/operator/access-audit.js';
+import { resolveIdentity } from '../../utils/gaii.js';
 
 export function registerPeersRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     // GET /v1/admin/peering/requests — list pending peering requests (operator)
@@ -115,111 +128,21 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
                 status: r.status,
                 message: r.message,
                 created_at: r.createdAt,
+                // The key it brings, and the peer an approval would replace (services/peer/decide-request.ts).
+                ...peeringRequestView(r, requests, peers),
             })),
             total: requests.length,
         }));
     });
 
     // PUT /v1/admin/peering/requests/:id — approve/reject peering request (operator). The same
-    // decision as POST …/:id/decision, the form a notice's Allow and Don't allow buttons call.
+    // decision as POST …/:id/decision, the form a notice's Allow and Don't allow buttons call, and as the
+    // MCP tool aimeat_admin_federation_request_decide (services/peer/decide-request.ts).
     const decidePeering: RequestHandler = async (req, res) => {
-        const id = req.params.id as string;
-        const { decision, reason } = req.body ?? {};
-
-        const request = await storage.getPeeringRequest(id);
-        if (!request) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Peering request not found: ${id}`));
-            return;
-        }
-        // Unanswered past federation.peering_request_days: it expired, and is not approved or rejected now.
-        if (peeringRequestExpired(request, config)) {
-            await storage.deletePeeringRequest(id);
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', expiredRequestMessage(id, config.federationPeeringRequestDays)));
-            emitChange('federation');
-            return;
-        }
-
-        // A request stored before the introduction checked its key (audit 2026-11 L056) can hold text
-        // that is not an Ed25519 key, or a small-order key a forged signature passes for. Approving it
-        // pins a new peer to that key, or replaces a held one with it (peer-replace-ask.ts reads the
-        // same key), so the approval is refused before the request is marked; a rejection stays open.
-        // A key equal to the one already on file for that node is not checked again.
-        if (decision === 'approve' && request.publicKey) {
-            const asked = request.publicKey.trim();
-            const keyProblem = asked && asked !== peers.get(request.fromNodeId ?? request.id)?.publicKey ? ed25519PublicKeyProblem(asked) : null;
-            if (keyProblem) {
-                res.status(400).json(error(config.nodeId, 'INVALID_PEER_KEY',
-                    `${keyProblem} This request was stored before keys were checked, so nothing was approved. Reject it; that node can introduce itself again with its real key.`));
-                return;
-            }
-        }
-
-        // A node presenting an invite for a node id held under another key: the operator's answer
-        // replaces the held peer or leaves it (services/peer/replace-ask.ts; secaudit2026oct26).
-        if (request.status === 'pending') {
-            const replaced = await decidePeerReplacement({ storage, config, peers }, id, decision, req.auth?.owner ?? null);
-            if (replaced) {
-                if (!replaced.ok) { res.status(replaced.status).json(error(config.nodeId, replaced.code, replaced.message)); return; }
-                res.json(success(config.nodeId, { id, decision, reason, status: replaced.status }));
-                return;
-            }
-        }
-
-        const newStatus = decision === 'approve' ? 'approved' : 'rejected';
-
-        // REFUSE BEFORE YOU WRITE (invariant 14), and that means before the REQUEST is marked too.
-        // The same rule as the direct door: no key, no peer record. An inbound introduce always
-        // carries one (introduce.ts refuses without it), so this bites only a request written by the
-        // OUTBOUND `POST /v1/federation/peer/request` path, which stores `publicKey: ''` because at
-        // that moment this node has not been told the other one's key. Approving such a request used
-        // to mint a keyless peer. Marking the request approved and then refusing would leave the
-        // operator an approved request with no peer behind it and no way to tell why.
-        const requestKey = (request.publicKey ?? '').trim();
-        if (decision === 'approve' && requestKey === '') {
-            res.status(409).json(error(config.nodeId, 'PEER_KEY_REQUIRED',
-                'This request carries no verification key for that node, so approving it would create a peer nothing can be checked against. Wait for that node to introduce itself, which is what brings its key.'));
-            return;
-        }
-        // No peer under this node's own id (secaudit2026oct26). Rejecting such a request stays open.
-        if (decision === 'approve' && (request.fromNodeId ?? request.id) === config.nodeId) {
-            res.status(400).json(error(config.nodeId, 'SELF_NODE_ID', `${selfNodeIdMessage(config.nodeId)} Reject this request instead.`));
-            return;
-        }
-
-        await storage.updatePeeringRequest(id, {
-            status: newStatus,
-            updatedAt: new Date().toISOString(),
-        });
-
-        // If approved, add to peers list and persist
-        if (decision === 'approve') {
-            const now = new Date().toISOString();
-            // The tier the REQUEST carries, not a hardcoded 'member'. A request minted by a contact
-            // invite says so, and an ordinary request has no tier and coerces to 'member' exactly as
-            // before. The request is also what the key-exchange auto-add reads later, so the two
-            // paths agree instead of one of them re-admitting the peer a rung higher.
-            const approvedTier = coerceTier(request.tier);
-            const peerInfo: PeerInfo = {
-                nodeId: request.fromNodeId ?? request.id,
-                url: request.targetUrl ?? request.fromNodeUrl,
-                publicKey: requestKey,
-                status: 'approved',
-                addedAt: now,
-                lastSeen: now,
-                ...deriveTierFlags(approvedTier),
-                tier: approvedTier,
-            };
-            peers.set(peerInfo.nodeId, peerInfo);
-            await storage.saveFederationPeer(peerInfo);
-        }
-
-        res.json(success(config.nodeId, {
-            id,
-            decision,
-            reason,
-            status: newStatus,
-        }));
-        emitChange('federation');
+        const out = await decidePeeringRequest({ storage, config, peers }, req.params.id as string, req.body, req.auth?.owner ?? null);
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
+        recordPeeringDecision(resolveIdentity(req.auth!, config.nodeId), out);
+        res.json(success(config.nodeId, out.body));
     };
     router.put('/v1/admin/peering/requests/:id', requireAuth(), requireOperator(storage), validateBody(PeeringDecisionSchema, config.nodeId), decidePeering);
     router.post('/v1/admin/peering/requests/:id/decision', requireAuth(), requireOperator(storage), validateBody(PeeringDecisionSchema, config.nodeId), decidePeering);
@@ -261,6 +184,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         // Refuse before you write (invariant 14): nothing about the peer changes until the exchange
         // has succeeded, so a failed activation leaves the record exactly as it was and the operator
         // can press again once the far end is up.
+        const statusThen = peer.status;
         const keyExchangeResult = await performKeyExchange(peer.url, config, storage, peer.nodeId, peer.publicKey || undefined);
         if (!keyExchangeResult.success) {
             logger.warn('Peer activation refused: key exchange failed', {
@@ -293,11 +217,21 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             return;
         }
 
+        // The exchange waited on the other node. A removal or a park made meanwhile stands: this
+        // activation was pressed for the link as it was before (security review portion 46, F-e5a98c4c2a).
+        const peerChanged = (): void => {
+            res.status(409).json(error(config.nodeId, 'PEER_CHANGED',
+                `The link to ${peer_node_id} was changed or removed while the keys were exchanged, so it was not activated. Look at it on the Federation page and activate it again if you want it.`));
+        };
+        if (peers.get(peer_node_id) !== peer || (peer.status !== statusThen && !LIVENESS_RECOVERABLE.has(peer.status))) { peerChanged(); return; }
         const now = new Date().toISOString();
-        peer.publicKey = peer.publicKey || exchangedKey;
-        peer.status = 'active';
-        peer.lastSeen = now;
-        await storage.saveFederationPeer(peer);
+        const activated: PeerInfo = { ...peer, publicKey: peer.publicKey || exchangedKey, status: 'active', lastSeen: now, depeerGraceEnd: undefined };
+        // On the row that was read: another process of this node may have removed or parked it.
+        const written = await storage.saveFederationPeer(activated, {
+            fields: ['publicKey', 'status', 'lastSeen', 'depeerGraceEnd'], heldKey: peer.publicKey, whileStatus: [statusThen, ...LIVENESS_RECOVERABLE],
+        });
+        if (written === false || peers.get(peer_node_id) !== peer) { peerChanged(); return; }
+        Object.assign(peer, activated);
 
         res.json(success(config.nodeId, {
             peer_node_id,
@@ -422,8 +356,9 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         })) : null) ?? await signedMessageRefusalOnNode(from_node_id, timestamp, String(signature));
         if (replayed) { res.status(replayed.status).json(error(config.nodeId, replayed.code, replayed.message)); return; }
 
-        presence.applyRemoteUpdates(from_node_id, updates as PresenceUpdate[]);
-        res.json(success(config.nodeId, { accepted: true, count: updates.length }));
+        // `count` is what was sent, as before; `left_out` says how many were past the size kept of one peer.
+        const { leftOut } = presence.applyRemoteUpdates(from_node_id, updates as PresenceUpdate[]);
+        res.json(success(config.nodeId, { accepted: true, count: updates.length, ...(leftOut ? { left_out: leftOut } : {}) }));
     });
 
     // GET /v1/federation/peers — list active peers (operator auth)
@@ -532,6 +467,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             ...deriveTierFlags('member'),
             tier: 'member',
         };
+        forgetPublic(url);
         peers.set(node_id, peerInfo);
         await storage.saveFederationPeer(peerInfo);
 
@@ -667,8 +603,22 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             ceiling = { value: parsed.value };
         }
 
+        // An earlier grace is not the end of a stop the operator asks for now (peer-end.ts). An address
+        // they give is their word on where the peer is, also on a private network (utils/public-origin.ts).
+        if (next.status !== peer.status) next.depeerGraceEnd = undefined;
+        if (url) { next.reachedPublicAt = null; forgetPublic(next.url); }
+        // Support moves here from a server that is down or parked: its flag goes off, so that server does
+        // not take support back when it answers again (an active one was refused above). In memory at
+        // once with the commit below, so no request sees two answers.
+        const supportFrom = support_upstream === true
+            ? [...peers.values()].filter(p => p.nodeId !== nodeId && p.supportUpstream) : [];
+        for (const p of supportFrom) p.supportUpstream = false;
         // All refusals are behind us: commit to the live object and persist the same state.
         Object.assign(peer, next);
+        for (const p of supportFrom) {
+            await storage.saveFederationPeer(p, { fields: ['supportUpstream'] });
+            await noteSupportUpstreamChoice(storage, config, p.nodeId, false);
+        }
         await storage.saveFederationPeer(peer);
         if (ceiling) await writePeerSettlementCeiling(storage, nodeId, ceiling.value, req.auth?.owner ?? 'operator');
         // The operator's own choice about the upstream the settings name holds over a restart
@@ -758,9 +708,15 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             return;
         }
 
-        peer.tier = 'member';
-        Object.assign(peer, deriveTierFlags('member'));
-        await storage.saveFederationPeer(peer);
+        // Only the tier and its switches, of a row that is still there: the measures above were read
+        // over some time, and a status written meanwhile (a removal, a park) stays.
+        const flags = deriveTierFlags('member');
+        const written = await storage.saveFederationPeer({ ...peer, tier: 'member', ...flags }, { fields: ['tier', ...(Object.keys(flags) as (keyof typeof flags)[])] });
+        if (written === false || !peers.has(nodeId)) {
+            res.status(409).json(error(config.nodeId, 'PEER_CHANGED', `The link to ${nodeId} was changed or removed while it was measured, so it was not promoted.`));
+            return;
+        }
+        Object.assign(peer, { tier: 'member' }, flags);
         logger.info(`Peer ${nodeId} promoted to member`, { forced: !force ? false : !verdict.eligible, by: req.auth?.owner, failing: verdict.failing });
 
         res.json(success(config.nodeId, {

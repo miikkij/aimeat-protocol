@@ -14,6 +14,10 @@
  *   - federableCatalogue(storage): the public federable CSMs and their actions, which the push sends
  *
  * @version-history
+ *   2026-12-23 — The pulled entries are stored by storePeerEntries (catalogue-entries.ts): one hop, a
+ *     maximum per peer. The push sends no peer's copy as this node's own, and a record the subscribed
+ *     push sent is taken back from the peer when it is deleted, made private or loses its consent, as a
+ *     replica is (security review portion 48).
  *   2026-11-08 — The catalogue push sends a federable CSM only when it is public, and the actions tied to
  *     those (federableCatalogue), as the local cross-catalogue lists them; a private, members or organism
  *     CSM marked federable was sent by name and listed publicly on the genesis peer (secaudit2026nov08b
@@ -47,14 +51,11 @@ import { deliveryProof } from '../signed-node-request.js';
 import { logger } from '../../utils/logger.js';
 import { leaveToPeer } from '../classification/egress.js';
 import { presentActionPricing } from '../action-pacing.js';
-import { federationConsentCovers } from '../memory/replication.js';
+import { federationConsentCovers, noteSentToPeer, recordMark, retractNoLongerEligible } from '../memory/replication.js';
 import { csmMayReadAs } from '../csm/readers.js';
-import {
-  GENESIS_CACHE_TAG, GENESIS_SUBSCRIPTION_TAG, genesisPeerKey, genesisSubscriptionKey, isGenesisSubscriptionRecord,
-} from './memory-cache.js';
-
-/** System GAII used to store genesis catalogue entries as memory. */
-const GENESIS_SYSTEM_GAII = '__genesis__';
+import { isPeerAction } from '../federation/peer-actions.js';
+import { forgetEndedGenesisPeer, isGenesisCatalogueRow, storePeerEntries } from './catalogue-entries.js';
+import { GENESIS_CACHE_OWNER as GENESIS_SYSTEM_GAII, GENESIS_SUBSCRIPTION_TAG, genesisSubscriptionKey } from './memory-cache.js';
 
 export interface GenesisSyncResult {
   peersChecked: number;
@@ -84,11 +85,12 @@ export interface GenesisSyncService {
 export async function federableCatalogue(storage: Storage): Promise<{ csms: CsmRecord[]; actions: ActionRecord[] }> {
   const csms: CsmRecord[] = [];
   for (const c of await storage.listCsms()) if (c.federate === true && await csmMayReadAs(storage, c, null)) csms.push(c);
-  const actions = (await storage.listActions()).filter(action =>
+  // This node's own actions only: a peer's copy is that peer's to list (peer-actions.ts isPeerAction).
+  const actions = (await storage.listActions()).filter(action => !isPeerAction(action) && (
     csms.some(csm => {
       const def = csm.definition as { service?: { type?: string } };
       return action.category === def?.service?.type || action.tags.includes(`csm:${csm.name}`);
-    }) || action.tags.some(t => t.startsWith('federate:')),
+    }) || action.tags.some(t => t.startsWith('federate:'))),
   );
   return { csms, actions };
 }
@@ -127,16 +129,14 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
       }
       if (resp.json === undefined) return { entries: [], error: 'The answer is not JSON.' };
 
-      const body = resp.json as {
-        data?: {
-          entries?: Array<Record<string, unknown>>;
-          catalogue_hash?: string;
-        };
-      };
+      const body = resp.json as { data?: { entries?: unknown; catalogue_hash?: unknown } } | null;
+      const entries = body?.data?.entries ?? [];
+      if (!Array.isArray(entries)) return { entries: [], error: 'The entries in the answer are not a list.' };
+      const hash = body?.data?.catalogue_hash;
 
       return {
-        entries: body.data?.entries ?? [],
-        catalogueHash: body.data?.catalogue_hash,
+        entries: entries as Array<Record<string, unknown>>,
+        catalogueHash: typeof hash === 'string' ? hash.slice(0, 200) : undefined,
       };
     } catch (err) {
       return {
@@ -205,7 +205,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
       }
 
       if (resp.status < 200 || resp.status >= 300) {
-        return { success: false, error: `HTTP ${resp.status}: ${resp.text}` };
+        return { success: false, error: `HTTP ${resp.status}: ${resp.text.slice(0, 200)}` };
       }
 
       return { success: true };
@@ -215,67 +215,15 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
   }
 
   /**
-   * Store fetched genesis catalogue entries as memory records.
-   * Returns count of new/updated entries.
+   * Store fetched genesis catalogue entries as memory records (catalogue-entries.ts) and remove the
+   * ones the peer no longer lists. Returns count of new/updated entries.
    */
   async function storeGenesisEntries(
     peerId: string,
     entries: Array<Record<string, unknown>>,
   ): Promise<{ stored: number; removed: number }> {
-    const now = new Date().toISOString();
     const genesisPrefix = `genesis:${peerId}:`;
-    let stored = 0;
-
-    // Build set of incoming entry keys for stale detection
-    const incomingKeys = new Set<string>();
-
-    // Ensure system GAII agent exists
-    const agents = await storage.listAgents();
-    const systemAgent = agents.find(a => a.gaii === GENESIS_SYSTEM_GAII);
-    if (!systemAgent) {
-      try {
-        await storage.createAgent({
-          name: '__genesis__',
-          owner: '__system__',
-          gaii: GENESIS_SYSTEM_GAII,
-          publicKey: '',
-          displayName: 'Genesis Sync System',
-          capabilities: ['genesis-sync'],
-          createdAt: now,
-          lastSeen: now,
-          trustScore: 100,
-          morselBalance: 0,
-        });
-      } catch (err) {
-        // Agent may already exist from another concurrent sync
-        logger.warn('storeGenesisEntries: continuing after a suppressed failure', { error: String(err) });
-      }
-    }
-
-    for (const entry of entries) {
-      const entryId = (entry.id ?? entry.name ?? `entry-${stored}`) as string;
-      // The peer chose the id, so the key is built by genesisPeerKey: never the operator's
-      // subscription record (secaudit2026oct31w2 round 10).
-      const key = genesisPeerKey(peerId, String(entryId));
-      incomingKeys.add(key);
-
-      await storage.setMemory({
-        key,
-        ownerGaii: GENESIS_SYSTEM_GAII,
-        value: {
-          ...entry,
-          source_genesis: peerId,
-          fetched_at: now,
-        },
-        visibility: 'public',
-        tags: ['genesis', `genesis:${peerId}`],
-        ttlHours: config.genesisMemoryCacheTtlHours || null,
-        version: 1,
-        createdAt: now,
-        updatedAt: now,
-      });
-      stored++;
-    }
+    const { stored, keys: incomingKeys } = await storePeerEntries({ config, storage }, peerId, entries, 'pulled');
 
     // Remove stale entries: keys with this genesis prefix that are no longer in the remote catalogue
     let removed = 0;
@@ -287,7 +235,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
         // memory cache. Until 2026-09-08 the prune took all three, so a subscription lasted
         // exactly one sync and syncSubscribedMemory, later in the same cycle, never saw one
         // (e2e-genesis-federation).
-        if (isGenesisSubscriptionRecord(existing) || (existing.tags ?? []).includes(GENESIS_CACHE_TAG)) continue;
+        if (!isGenesisCatalogueRow(existing)) continue;
         if (!incomingKeys.has(existing.key)) {
           await storage.deleteMemory(GENESIS_SYSTEM_GAII, existing.key);
           removed++;
@@ -303,9 +251,10 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
 
   /**
    * E.3: Sync memory entries matching subscribed prefixes to a genesis peer.
-   * Reads `subscribe_memory_prefixes` from peer metadata (stored as memory).
+   * Reads `subscribe_memory_prefixes` from peer metadata (stored as memory). What the peer took goes
+   * into `confirmed`, so the retraction pass after it asks only about the rest.
    */
-  async function syncSubscribedMemory(peer: GenesisPeerRecord): Promise<number> {
+  async function syncSubscribedMemory(peer: GenesisPeerRecord, confirmed: Set<string>): Promise<number> {
     // Check if peer has subscribed prefixes (stored in peer metadata)
     const subscriptionKey = genesisSubscriptionKey(peer.genesisNodeId);
     const subscriptionRecord = await storage.getMemory(GENESIS_SYSTEM_GAII, subscriptionKey);
@@ -350,7 +299,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
           // (secaudit2026oct31w2 round 10, genesis-sync:subscribed-push-ignores-consent-pattern).
           const consents = memories.length > 0 ? await storage.listConsents(agent.gaii) : [];
           for (const memory of memories) {
-            if (!federationConsentCovers(consents, memory.key)) continue;
+            if (!federationConsentCovers(consents, memory.key, peer.genesisNodeId)) continue;
 
             // Push to peer
             try {
@@ -393,6 +342,8 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
               }
 
               totalSent++;
+              noteSentToPeer(peer.genesisNodeId, agent.gaii, memory.key);
+              confirmed.add(recordMark(agent.gaii, memory.key));
             } catch (err) {
               // Skip individual failures
               logger.warn('syncSubscribedMemory: continuing after a suppressed failure', { error: String(err) });
@@ -412,7 +363,8 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
    * Main sync cycle — fetches from peers, stores entries, pushes local catalogue.
    */
   async function syncNow(): Promise<GenesisSyncResult> {
-    const activePeers = await storage.listGenesisPeers({ status: 'active' });
+    // The operator can turn cross-federation off while the scheduler runs: a round then asks nobody.
+    const activePeers = config.crossFederationEnabled ? await storage.listGenesisPeers({ status: 'active' }) : [];
     const catalogueHash = await computeCatalogueHash(storage);
     const now = new Date().toISOString();
 
@@ -452,15 +404,22 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
         }
 
         // 4. E.3: Sync subscribed memory prefixes
-        const memorySent = await syncSubscribedMemory(peer);
+        const confirmed = new Set<string>();
+        const memorySent = await syncSubscribedMemory(peer, confirmed);
         totalMemorySubs += memorySent;
 
+        // What an earlier push sent and may no longer stay there: a deleted record, one made private, a
+        // consent that ended, an erased account. Asked also when the subscription itself is gone.
+        await retractNoLongerEligible({ nodeId: peer.genesisNodeId, url: peer.genesisUrl }, confirmed, config, storage);
+
         // 5. Update peer sync metadata
-        await storage.updateGenesisPeer(peer.id, {
+        const kept = await storage.updateGenesisPeer(peer.id, {
           lastSyncAt: now,
           catalogueHash: fetchResult.catalogueHash ?? catalogueHash,
           updatedAt: now,
         });
+        // The operator removed the peering while this ran: what step 2 stored goes with it.
+        if (!kept) await forgetEndedGenesisPeer(storage, peer.genesisNodeId);
         peersUpdated++;
       } catch (err) {
         peersFailed++;

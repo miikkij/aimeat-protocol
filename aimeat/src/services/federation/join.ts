@@ -18,6 +18,9 @@
  * @structure JOIN_TIERS · JoinTier · JoinDeps · JoinOut · joinNode() · completeJoin() · readApprovalStatus()
  * @usage const out = await joinNode({ config, storage, peers }, { url: 'https://aimeat.io', tier: 'contact' });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A join the operator took back while the other node decided saves no peer:
+ *     completeJoin reads its request again, and the wait stops (security review portion 46, F-720664c656).
+ *     The target's own text is cut and named as its words, in `their_message` (F-9107d2a673).
  *   v1.1.0 — 2026-12-22 — The command aimeat join calls joinNode too: `background: false` leaves the
  *     wait and the key exchange to the caller, readApprovalStatus is one round of the wait, and
  *     completeJoin answers whether the peer was saved. A peer already in storage counts as a peer,
@@ -40,6 +43,7 @@ import { performKeyExchange } from './helpers.js';
 import { emitChange } from '../event-bus.js';
 import { validateOutboundUrl, safeFetch, stripTrailingSlashes } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
+import { isPeerId, peerCode, peerError, peerSays, peerWords } from '../../utils/peer-words.js';
 import { logger } from '../../utils/logger.js';
 
 /** The tiers an operator may give a node it joins; genesis is never asked for this way. */
@@ -53,7 +57,7 @@ const MAX_POLL_DURATION_MS = 30 * 60_000;
 
 export interface JoinDeps { config: AimeatConfig; storage: Storage; peers?: Map<string, PeerInfo> }
 export type JoinOut =
-  | { ok: true; body: { target_node_id: string; target_url: string; request_id: string; status: string; tier: JoinTier; message: string; next: string } }
+  | { ok: true; body: { target_node_id: string; target_url: string; request_id: string; status: string; tier: JoinTier; message: string; /** The other node's own words, cut and named as its own. */ their_message?: string; next: string } }
   | { ok: false; status: number; code: string; message: string };
 
 const refuse = (status: number, code: string, message: string): JoinOut => ({ ok: false, status, code, message });
@@ -87,7 +91,7 @@ export async function joinNode(
     return refuse(502, 'DISCOVERY_FAILED', `${targetUrl} did not answer with an AIMEAT node card (${e instanceof Error ? e.message : String(e)}). Check the address and that the node is up.`);
   }
   if (card.protocol !== 'aimeat') return refuse(502, 'NOT_AIMEAT', `${targetUrl} is not an AIMEAT node: its card does not say protocol aimeat.`);
-  if (!card.node_id) return refuse(502, 'DISCOVERY_FAILED', `${targetUrl} names no node id on its card, so this node cannot say whom it introduces itself to.`);
+  if (!isPeerId(card.node_id)) return refuse(502, 'DISCOVERY_FAILED', `${targetUrl} names no node id on its card, so this node cannot say whom it introduces itself to.`);
   const targetNodeId = card.node_id;
   if (targetNodeId === config.nodeId) return refuse(400, 'SELF_NODE_ID', 'That address is this node itself.');
   if (peers?.has(targetNodeId) || await storage.getFederationPeer(targetNodeId)) {
@@ -121,9 +125,13 @@ export async function joinNode(
     return refuse(502, 'INTRODUCTION_FAILED', `${targetUrl} did not answer the introduction (${e instanceof Error ? e.message : String(e)}). Try again later.`);
   }
   if (httpStatus < 200 || httpStatus >= 300) {
-    const code = answer?.error?.code ?? `HTTP ${httpStatus}`;
+    // The other node's code and words, cut and named as its own: an AI with operator tools reads this.
+    const said = peerError(answer);
     return refuse(httpStatus === 429 ? 429 : 502, 'INTRODUCTION_REFUSED',
-      `${targetNodeId} refused the introduction: ${code}: ${answer?.error?.message ?? 'no reason given'}. ${refusalHint(answer?.error?.code, config)}`);
+      `${targetNodeId} refused the introduction with ${said.code || `HTTP ${httpStatus}`}. ${peerSays(targetNodeId, said.message) || 'It gave no reason.'} ${refusalHint(said.code, config)}`);
+  }
+  if (answer.data?.request_id !== undefined && !isPeerId(answer.data.request_id)) {
+    return refuse(502, 'INTRODUCTION_REFUSED', `${targetNodeId} answered with a request id no AIMEAT node gives, so nothing was saved. Tell its operator.`);
   }
 
   // 4. A local approved request, so this node recognises the target at the key exchange, with the tier
@@ -148,13 +156,13 @@ export async function joinNode(
     });
   }
   emitChange('config');
-  const status = answer.data?.status ?? 'pending';
+  const status = peerCode(answer.data?.status) || 'pending';
   // A caller that stays to the end (the command aimeat join, background: false) waits with
   // readApprovalStatus and calls completeJoin itself, so nothing is started here for it.
   if (input.background === false) return { ok: true, body: joinAnswer(config, targetNodeId, targetUrl, requestId, status, tier, answer.data?.message) };
   if (status === 'auto_approved') {
     // Answered as approved already, so a failure here is logged rather than reported (the answer is sent).
-    void completeJoin(deps, targetUrl, targetNodeId, tier).catch((err: unknown) => {
+    void completeJoin(deps, targetUrl, targetNodeId, tier, requestId).catch((err: unknown) => {
       logger.error('join: the join was auto-approved but completing it failed', { targetUrl, targetNodeId, error: err instanceof Error ? err.message : String(err) });
     });
   } else {
@@ -169,7 +177,8 @@ function joinAnswer(
 ): Extract<JoinOut, { ok: true }>['body'] {
   return {
     target_node_id: targetNodeId, target_url: targetUrl, request_id: requestId, status, tier,
-    message: message ?? 'Introduction sent.',
+    message: 'Introduction sent.',
+    ...(peerWords(message) ? { their_message: peerSays(targetNodeId, message) } : {}),
     next: status === 'auto_approved'
       ? `${targetNodeId} accepted at once. The keys are being exchanged; the peer shows as active on the Federation page in a moment.`
       : `${targetNodeId}'s operator approves the request on their Federation page. When they do, the peer appears here as active at tier ${tier}. Tell them this node's id, ${config.nodeId}, so they know the request is yours.`,
@@ -196,9 +205,27 @@ function refusalHint(code: string | undefined, config: AimeatConfig): string {
   }
 }
 
-/** Save the target as a local peer once the keys are exchanged; true when the peer is saved. */
-export async function completeJoin(deps: JoinDeps, targetUrl: string, targetNodeId: string, tier: PeerTier = 'member'): Promise<boolean> {
+/** Whether this node's own approval of the join still stands: removing the peer or the request takes it back. */
+async function joinStillWanted(storage: Storage, requestId: string): Promise<boolean> {
+  const status = (await storage.getPeeringRequest(requestId))?.status;
+  return status === 'approved' || status === 'auto_approved';
+}
+
+/**
+ * Save the target as a local peer once the keys are exchanged; true when the peer is saved. `requestId`
+ * is the join this completes: when its request here is gone or no longer approved, the operator took the
+ * join back while the other node decided, and nothing is saved.
+ */
+export async function completeJoin(
+  deps: JoinDeps, targetUrl: string, targetNodeId: string, tier: PeerTier = 'member', requestId?: string,
+): Promise<boolean> {
   const { config, storage, peers } = deps;
+  const takenBack = async (): Promise<boolean> => {
+    if (requestId === undefined || await joinStillWanted(storage, requestId)) return false;
+    logger.info(`Join: the request to ${targetNodeId} was taken back on this node, so no peer was saved`, { targetUrl, requestId });
+    return true;
+  };
+  if (await takenBack()) return false;
   // An existing peer is never replaced by a join: the id comes from the target's own card, and a target
   // claiming the id of a peer this node already has would take over its url and key.
   if (peers?.has(targetNodeId) || await storage.getFederationPeer(targetNodeId)) {
@@ -212,6 +239,7 @@ export async function completeJoin(deps: JoinDeps, targetUrl: string, targetNode
     logger.warn(`Join: key exchange with ${targetNodeId} failed, so no peer was saved: ${result.error ?? 'no public key received'}`, { targetUrl });
     return false;
   }
+  if (await takenBack()) return false;
   if (peers?.has(targetNodeId) || await storage.getFederationPeer(targetNodeId)) {
     logger.warn(`Join: ${targetNodeId} became a peer while the keys were exchanged; nothing was changed`, { targetUrl });
     return false;
@@ -246,12 +274,17 @@ function pollForApproval(deps: JoinDeps, targetUrl: string, targetNodeId: string
       return;
     }
     try {
+      if (!await joinStillWanted(deps.storage, requestId)) {
+        clearInterval(timer);
+        logger.info(`Join poll for ${targetNodeId} ended: the request was taken back on this node`, { requestId });
+        return;
+      }
       const status = await readApprovalStatus(targetUrl, requestId);
       if (status === 'approved' || status === 'auto_approved') {
         clearInterval(timer);
         logger.info(`Join request ${requestId} approved by ${targetNodeId}`);
         try {
-          await completeJoin(deps, targetUrl, targetNodeId, tier);
+          await completeJoin(deps, targetUrl, targetNodeId, tier, requestId);
         } catch (err) {
           logger.error('The join was approved but completing it failed. It will NOT be retried: the poll has stopped.', {
             requestId, targetUrl, targetNodeId, error: err instanceof Error ? err.message : String(err),

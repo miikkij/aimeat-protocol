@@ -8,10 +8,20 @@
  *
  *   EMERGENCY removes the peer at once with its recorded origin and event markers (peer-origin.ts
  *   forgetPeer), cancels in-flight work with the peer and returns its escrow, and can tell the other
- *   peers. Without it the peer enters its de-peering grace and is purged when the grace ends
- *   (federation.ts). A node id that is only a waiting package registration is deleted as that.
- * @structure settleReplicas() · PeerRemoveResult · removePeer()
+ *   peers. Without it the peer enters its de-peering grace: open work finishes and is settled, new
+ *   requests are refused, and at its end the rest goes (peer-end.ts; Jouni, 2026-12-23). A node id
+ *   that is only a waiting package registration is deleted as that.
+ * @structure PeerRemoveResult · removePeer()
  * @version-history
+ *   v1.7.0 — 2026-12-23 — `automatic` for a cleanup that is not the operator's decision: such a removal does
+ *     not keep the server out of an open join (peer/origin.ts removedByOperator; security review portion 47).
+ *   v1.6.0 — 2026-12-23 — The end of the grace is stored with the row, and the answer says what the grace
+ *     is; settleReplicas moved to peer-replicas.ts (security review portion 46, F-cd8a81649a).
+ *   v1.5.0 — 2026-12-23 — An emergency removal also deletes the copies of the peer's actions
+ *     (`removed_actions`), ends work in progress as well as pending and accepted (open-work.ts), and
+ *     clears the peer's cached key. The stored row is parked as leaving first and deleted last, so a
+ *     removal that stopped part way is finished by a second call. A retagged action is dated, so the
+ *     hourly sweep removes it when the grace ends (security review portion 48).
  *   v1.4.0 — 2026-12-11 — Removing the support upstream the settings name is remembered as the
  *     operator's switch-off, so the next start does not link it again (support-upstream.ts).
  *   v1.3.0 — 2026-10-27 — An emergency removal settles the peer's replicas: those of the peer's own
@@ -36,70 +46,16 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
-import { returnEscrow } from '../morsel.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { sendTrustNotice } from './trust-notice.js';
 import { deleteRemoteTemplates } from './remote-templates.js';
 import { peerKeyCache } from './helpers.js';
+import { endOpenWorkWith } from './open-work.js';
+import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './peer-actions.js';
+import { removeExpiringReplicas, settleReplicas } from './peer-replicas.js';
 import { forgetPeer, readPendingPeer, deletePendingPeer } from '../peer/origin.js';
-import { parseGaiiLoose } from '../../utils/gaii.js';
 import { noteSupportUpstreamChoice } from './support-upstream.js';
-
-/** Replicas read per listing call while de-peering converts them, and the paging loop's stop. */
-const REPLICA_PAGE_SIZE = 200;
-const REPLICA_MAX_PAGES = 10_000;
-
-/**
- * What becomes of the replicas a removed peer sent (`replica:<peer>:` across every owner principal).
- *
- * THE SCAN IS BY KEY PREFIX ACROSS EVERY OWNER. A replica is stored under the SENDING node's
- * principal (`agent#owner@<peer>`), which no code path writes into the agents table, so the
- * listAgents() walk used until 2026-10-20 visited none of them: de-peering converted nothing and the
- * copies stayed public for ever (secaudit 2026-10, replica retention).
- *
- * 'grace' renames every replica to `expiring:<peer>:`, which ages out after the de-peering grace.
- * 'emergency' deletes the replicas of the peer's own people at once, and gives a replica the peer
- * saved home for a person or agent of this node (push-home) the same expiring copy as the grace path,
- * so the person keeps their own record through the grace (secaudit2026oct26).
- */
-async function settleReplicas(storage: Storage, nodeId: string, mode: 'grace' | 'emergency'): Promise<{ expired: number; removed: number }> {
-    const replicaPrefix = `replica:${nodeId}:`;
-    let expired = 0;
-    let removed = 0;
-    for (let page = 0, offset = 0; page < REPLICA_MAX_PAGES; page++) {
-        const rows = (await storage.listAllMemory({ prefix: replicaPrefix, limit: REPLICA_PAGE_SIZE, offset })).items;
-        if (rows.length === 0) break;
-        // Rows left in place: a converted or deleted row is out of the next listing, so the window
-        // only has to step over what stayed.
-        let kept = 0;
-        for (const mem of rows) {
-            try {
-                if (mode === 'emergency' && parseGaiiLoose(mem.ownerGaii).node === nodeId) {
-                    if (await storage.deleteMemory(mem.ownerGaii, mem.key)) removed++;
-                    else kept++;
-                    continue;
-                }
-                await storage.setMemory({
-                    ...mem,
-                    key: `expiring:${nodeId}:${mem.key.slice(replicaPrefix.length)}`,
-                    tags: [...mem.tags.filter(t => !t.startsWith('replica:')), `expiring:${nodeId}`],
-                    updatedAt: new Date().toISOString(),
-                });
-                await storage.deleteMemory(mem.ownerGaii, mem.key);
-                expired++;
-            } catch (err) {
-                kept++;
-                logger.warn('De-peering: a replica could not be converted, continuing', {
-                    peer: nodeId, key: mem.key, owner: mem.ownerGaii, error: String(err),
-                });
-            }
-        }
-        if (rows.length < REPLICA_PAGE_SIZE) break;
-        offset += kept;
-    }
-    return { expired, removed };
-}
 
 export type PeerRemoveResult =
     | { ok: false; status: number; code: string; message: string }
@@ -108,8 +64,12 @@ export type PeerRemoveResult =
 export async function removePeer(
     deps: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> },
     nodeId: string,
-    opts: { emergency: boolean; notifyNetwork?: boolean; reason?: string },
-): Promise<PeerRemoveResult> {
+    opts: {
+        emergency: boolean; notifyNetwork?: boolean; reason?: string;
+        /** A cleanup of this node, not the operator's decision: the peer may come in again by an open join. */
+        automatic?: boolean;
+    },
+):Promise<PeerRemoveResult> {
     const { config, storage, peers } = deps;
     const emergency = opts.emergency;
     const notifyNetwork = opts.notifyNetwork === true;
@@ -130,31 +90,51 @@ export async function removePeer(
     // Removing the support upstream the settings name is the operator switching it off: the next
     // start does not link it again (services/federation/support-upstream.ts).
     await noteSupportUpstreamChoice(storage, config, nodeId, false);
+    // Linked again, the peer sends its whole catalogue, because the copies here go below.
+    forgetCatalogueSync(config, nodeId);
 
     if (emergency) {
         // ── Emergency de-peering: immediate disconnect ──
-        // 1. Remove peer immediately, with its recorded origin, so the name is free
+        // 1. From here on every signed door refuses the peer: it is out of the live list, and its cached
+        // key with it, so a document it signed no longer verifies from the cache.
         peers.delete(nodeId);
-        await storage.deleteFederationPeer(nodeId);
-        await forgetPeer(storage, nodeId);
+        peerKeyCache.delete(nodeId);
 
-        // 2. Cancel all in-flight cross-node work from/to this peer and return escrow
-        const allWork = await storage.listAllWork();
-        let cancelledCount = 0;
-        for (const work of allWork) {
-            if (work.status !== 'pending' && work.status !== 'accepted') continue;
-            // Check if the work involves an agent from the de-peered node
-            const isFromPeer = work.providerGaii.endsWith(`@${nodeId}`) || work.requesterGaii.endsWith(`@${nodeId}`);
-            if (!isFromPeer) continue;
-
-            // Cancelled on its status before the refund, so a deliver or an expiry at the same moment
-            // pays or returns the escrow once (secaudit2026oct22).
-            const cancelled = await storage.transaction(async () => {
-                if (!await storage.transitionWorkStatus(work.trackingCode, ['pending', 'accepted'], 'cancelled', new Date().toISOString())) return false;
-                await returnEscrow(storage, work);
-                return true;
-            });
-            if (cancelled) cancelledCount++;
+        // 2. What the node holds of the peer goes, and the stored peer row goes LAST. The row is first
+        // parked as leaving, so a stop part way (an error, a restart) keeps the peer refused and listed,
+        // and the operator's second call finishes what is left; with the row deleted first, a second
+        // call answered 404 and the rest stayed (security review portion 48).
+        const parked = {
+            ...peer, status: 'depeering' as const,
+            // The end is now: an emergency removal has no grace. A stop part way leaves the peer listed
+            // and refused, a second call of the operator finishes at once, and without one the next
+            // heartbeat cycle does (peer-end.ts).
+            depeerGraceEnd: new Date().toISOString(),
+        };
+        let cancelledCount: number;
+        let removedActions: number;
+        let replicas: { expired: number; removed: number };
+        try {
+            await storage.saveFederationPeer(parked);
+            // Every open work item with the peer ends and what was held for it is returned (open-work.ts).
+            cancelledCount = await endOpenWorkWith(storage, nodeId);
+            // The stored template listings of this peer go with it (services/federation/remote-templates.ts).
+            await deleteRemoteTemplates(storage, nodeId);
+            // Its replicas go with it too. Until 2026-10-27 the emergency branch left every replica in
+            // place until the cache TTL, or for as long as the time the peer had dated it, and the peer
+            // could no longer take one back (secaudit2026oct26).
+            replicas = await settleReplicas(storage, nodeId, 'emergency');
+            // A peer removed inside its grace has its copies marked already; its own people's go now too.
+            replicas.removed += await removeExpiringReplicas(storage, nodeId);
+            // And the copies of its actions, which stayed in the catalogue for ever until 2026-12-23.
+            removedActions = await removePeerActions(storage, nodeId);
+            // The recorded origin goes with the row, so the name is free.
+            await forgetPeer(storage, nodeId, { byOperator: opts.automatic !== true });
+            await storage.deleteFederationPeer(nodeId);
+        } catch (err) {
+            peers.set(nodeId, parked);
+            emitChange('federation');
+            throw err;
         }
 
         // 3. Notify other peers if requested: a signed notice to each, and each answer read. Until
@@ -168,14 +148,6 @@ export async function removePeer(
         }
         const accepted = notices.filter(n => n.accepted).length;
 
-        // The stored template listings of this peer go with it (services/federation/remote-templates.ts).
-        await deleteRemoteTemplates(storage, nodeId);
-
-        // Its replicas go with it too. Until 2026-10-27 the emergency branch left every replica in
-        // place until the cache TTL, or for as long as the time the peer had dated it, and the peer
-        // could no longer take one back (secaudit2026oct26).
-        const replicas = await settleReplicas(storage, nodeId, 'emergency');
-
         emitChange('federation');
         return { ok: true, body: {
             deleted: true,
@@ -185,6 +157,7 @@ export async function removePeer(
             cancelled_work_items: cancelledCount,
             removed_replicas: replicas.removed,
             expiring_replicas: replicas.expired,
+            removed_actions: removedActions,
             // True only when the notice was asked for, there was a peer to tell, and every peer accepted it.
             network_notified: notifyNetwork && notices.length > 0 && accepted === notices.length,
             ...(notifyNetwork ? { network_notices: notices, network_notified_peers: accepted } : {}),
@@ -197,21 +170,17 @@ export async function removePeer(
         const graceHours = config.depeeringGracePeriodHours;
         const gracePeriodEnd = new Date(Date.now() + graceHours * 3600_000).toISOString();
 
+        // Another request of the operator removed or replaced the peer meanwhile: nothing is written over that.
+        if (peers.get(nodeId) !== peer) {
+            return { ok: false, status: 409, code: 'PEER_CHANGED', message: `The peer ${nodeId} changed while it was being removed. Look at the peer list and try again.` };
+        }
         peer.status = 'depeering';
-        (peer as PeerInfo & { depeerGraceEnd?: string }).depeerGraceEnd = gracePeriodEnd;
+        // Stored with the row, so the grace ends after a restart too (peer-end.ts).
+        peer.depeerGraceEnd = gracePeriodEnd;
         await storage.saveFederationPeer(peer);
 
         // Remove federated catalogue entries from this peer (mark expiring)
-        const allActions = await storage.listActions();
-        let expiredActions = 0;
-        for (const action of allActions) {
-            if (action.tags.includes(`federated:${nodeId}`)) {
-                await storage.updateAction(action.id, action.providerGaii, {
-                    tags: [...action.tags.filter(t => t !== `federated:${nodeId}`), `expiring:${nodeId}`],
-                });
-                expiredActions++;
-            }
-        }
+        const expiredActions = await expirePeerActions(storage, nodeId);
 
         // C.4: Rename replica entries to expiring for grace period.
         const { expired: expiredReplicas } = await settleReplicas(storage, nodeId, 'grace');
@@ -239,7 +208,8 @@ export async function removePeer(
             grace_period_ends: gracePeriodEnd,
             expiring_actions: expiredActions,
             expiring_replicas: expiredReplicas,
-            note: `Peer set to depeering status. In-flight work may complete. Peer will be purged after ${graceHours}h grace period.`,
+            note: `The peering is stopped. Work that is open is finished, delivered and settled as agreed for ${graceHours} hours, and new requests are refused from now on. `
+                + 'After that, work still open is cancelled, morsels held for it go back, the copies of the peer\'s memory and actions are deleted, and the peer is removed.',
         } };
     }
 }

@@ -23,6 +23,11 @@
  *   if (!out.ok) return refuse(out.reason);
  *   const card = out.json;
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A peer once reached at a public address is not reached at a private one later:
+ *     its name could change what it answers and this node's heartbeat went to a host of the internal
+ *     network (utils/public-origin.ts; security review portion 46, F-e9993a9110).
+ *   v1.3.0 — 2026-12-23 — `notSent` says that no connection was made, so a caller knows the request had no effect
+ *     (security review portion 46, F-e8f42fc428).
  *   v1.2.0 — 2026-12-16 — A peer whose address passes validateOutboundUrl connects through the
  *     connect-time guard (utils/outbound-connect-guard.ts), as safeFetch does: three callers take the
  *     address from a request, check it, and then connected with a second, unchecked lookup, so a name
@@ -34,13 +39,31 @@ import { readBodyCapped } from './read-capped.js';
 import { pqRequestHeaders } from '../auth/pq-request.js';
 import { validateOutboundUrl } from './url-validator.js';
 import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
+import { isPublicOrigin, reachedPublic } from './public-origin.js';
 
 /** The most of one answer this node reads from a peer: 4 MB, the outbound read ceiling. */
 export const PEER_ANSWER_MAX_BYTES = 4 * 1024 * 1024;
 
 export type PeerAnswer =
   | { ok: true; status: number; headers: Headers; text: string; json: unknown }
-  | { ok: false; reason: 'unreachable' | 'redirect' | 'too-large' | 'timeout'; message: string; status?: number };
+  | {
+    ok: false; reason: 'unreachable' | 'redirect' | 'too-large' | 'timeout'; message: string; status?: number;
+    /** No connection to the peer was made, so the request never reached it. Absent when it may have. */
+    notSent?: true;
+  };
+
+/** What a connect that never opened reports: the peer got nothing. A reset or a closed socket is not here. */
+const NOT_CONNECTED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
+
+/** Did `err` happen before a connection was open? Every cause is read; several addresses fail as one AggregateError. */
+function neverConnected(err: unknown): boolean {
+  let e = err as { code?: unknown; cause?: unknown } | undefined;
+  for (let depth = 0; depth < 4 && e && typeof e === 'object'; depth++) {
+    if (typeof e.code === 'string' && NOT_CONNECTED.has(e.code)) return true;
+    e = e.cause as typeof e;
+  }
+  return false;
+}
 
 /**
  * One request to a peer node. `ok` is about the transport, not the status: a 404 from the peer is
@@ -57,8 +80,10 @@ export async function peerFetch(
   for (const [k, v] of Object.entries(pqRequestHeaders(url, { method: init.method, body: init.body, headers: init.headers }))) headers.set(k, v);
   // A peer whose address passes the outbound check connects through the connect-time guard, so the
   // name cannot answer a private address when the socket opens (DNS rebinding). A peer the operator
-  // placed on a private network does not pass the check and connects as before.
-  const guarded = (await validateOutboundUrl(url)).valid;
+  // placed on a private network does not pass the check and connects as before. One this node has
+  // reached at a public address stays guarded: its name may not lead to a private one now.
+  const publicNow = (await validateOutboundUrl(url)).valid;
+  const guarded = publicNow || isPublicOrigin(url);
   let res: Response;
   try {
     // CodeQL js/request-forgery (code scanning 1884) reports this call because three callers pass an
@@ -76,13 +101,17 @@ export async function peerFetch(
       return { ok: false, reason: 'timeout', message: `The peer did not answer within ${timeoutMs} ms.` };
     }
     const refused = connectRefusal(err);
-    if (refused) return { ok: false, reason: 'unreachable', message: refused.message };
+    if (refused) {
+      return { ok: false, reason: 'unreachable', notSent: true, message: publicNow ? refused.message
+        : `${refused.message}. This peer had a public address before. If the peer moved to a private network, the operator saves its address again: PUT /v1/federation/peers/<node id> { "url": "…" }.` };
+    }
     // fetch reports a refused redirect as a TypeError whose cause names it.
     if (/redirect/i.test(String(e?.cause?.message ?? err))) {
       return { ok: false, reason: 'redirect', message: 'The peer answered with a redirect, which a peer request does not follow.' };
     }
-    return { ok: false, reason: 'unreachable', message: `The peer could not be reached: ${String(err).slice(0, 200)}` };
+    return { ok: false, reason: 'unreachable', message: `The peer could not be reached: ${String(err).slice(0, 200)}`, ...(neverConnected(err) ? { notSent: true as const } : {}) };
   }
+  if (publicNow) reachedPublic(url);
   const maxBytes = opts.maxBytes ?? PEER_ANSWER_MAX_BYTES;
   const body = await readBodyCapped(res, maxBytes);
   if (body === null) {

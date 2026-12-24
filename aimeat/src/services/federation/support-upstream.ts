@@ -36,6 +36,9 @@
  *   startSupportUpstreamLink({ config, storage, peers });            // server-bootstrap, not awaited
  *   await noteSupportUpstreamChoice(storage, config, nodeId, false); // the operator switched it off
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A support server that is only down at start keeps its link (it was recorded as
+ *     refused), and a link the operator changed while the card was read is left as they made it (security
+ *     review portion 46).
  *   v1.2.0 — 2026-12-11 — The support node may be this node itself (supportIsSelf; `local`, nothing is
  *     linked), and supportKind answers null while the operator has Support switched off. supportKind
  *     reads the live peer registry (registerSupportPeers) instead of the whole peer table.
@@ -49,11 +52,13 @@ import { readNodeCard } from '../node/card.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
+import { isPeerId, peerError, peerSays } from '../../utils/peer-words.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { deriveTierFlags } from './tiers.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { resolveSupportRoute, type SupportRoutablePeer } from '../message/alias.js';
+import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { PerNode } from '../../auth/node-auth.js';
 import { logger } from '../../utils/logger.js';
 
@@ -221,14 +226,17 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
   if (held && held.publicKey && held.publicKey !== named.publicKey) {
     return refuse(`This node holds ${named.nodeId} as a peer under another key than the settings name.`);
   }
-  if (held?.status === 'active' && held.supportUpstream) {
+  // A link that is up or only down stands as it is: a server that does not answer now comes back by itself.
+  if (held && LIVENESS_RECOVERABLE.has(held.status) && held.supportUpstream) {
     if (state?.nodeId !== named.nodeId || state.status !== 'linked') await writeState(storage, { nodeId: named.nodeId, status: 'linked' });
     return { status: 'linked' };
   }
-  const otherUpstream = [...peers.values()].find(p => p.nodeId !== named.nodeId && p.status === 'active' && p.supportUpstream);
+  const other = () => [...peers.values()].find(p => p.nodeId !== named.nodeId && LIVENESS_RECOVERABLE.has(p.status) && p.supportUpstream);
+  const otherUpstream = other();
   if (otherUpstream) return refuse(`${otherUpstream.nodeId} already answers support here; its operator switches that off first.`);
   // A row the operator parked or is removing is theirs to bring back, never this start's.
-  if (held && !['active', 'approved', 'pending'].includes(held.status)) return refuse(`${named.nodeId} is ${held.status} on this node.`);
+  const linkable = (p: PeerInfo): boolean => LIVENESS_RECOVERABLE.has(p.status) || p.status === 'approved' || p.status === 'pending';
+  if (held && !linkable(held)) return refuse(`${named.nodeId} is ${held.status} on this node.`);
 
   // 2. The card at the address must be the node the settings name.
   const urlCheck = await validateOutboundUrl(named.url);
@@ -239,13 +247,23 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
     return refuse(`The node at ${named.url} is ${card.nodeId} with another key than AIMEAT_SUPPORT_UPSTREAM_NODE_ID and _PUBLIC_KEY name.`);
   }
 
+  // The card took time to read. A row the operator made, removed or parked meanwhile is theirs: nothing is
+  // written over it, and the next try starts from the row as it is then (security review portion 46). The
+  // same when they pointed support at another server meanwhile.
+  const changed = (): boolean => peers.get(named.nodeId) !== held || (!!held && !linkable(held)) || !!other();
+  const changedOutcome: SupportUpstreamOutcome = { status: 'unreachable', detail: `The link to ${named.nodeId} was changed on this node while its card was read.` };
+
   // 3. This node's side: a contact link with support on, live only once the upstream says yes.
   const now = new Date().toISOString();
-  if (held?.status === 'active') {
+  if (held && LIVENESS_RECOVERABLE.has(held.status)) {
     if (!await writeState(storage, { nodeId: named.nodeId, status: 'linked' })) return { status: 'declined' };
-    await savePeer(deps, { ...held, supportUpstream: true });
+    if (changed()) return changedOutcome;
+    held.supportUpstream = true;
+    await storage.saveFederationPeer(held, { fields: ['supportUpstream'] });
+    emitChange('federation');
     return { status: 'linked' };
   }
+  if (changed()) return changedOutcome;
   await savePeer(deps, {
     ...(held ?? {}),
     nodeId: named.nodeId, url: named.url, publicKey: named.publicKey, status: 'approved',
@@ -289,7 +307,7 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
   // The upstream already holds this node as its peer (a link from an earlier start whose state was
   // lost, or one an operator made by hand): the link stands.
   if (answer.status === 409 && data?.error?.code === 'CONFLICT') return markActive(deps, named.nodeId);
-  if (answer.status === 202 && data?.data?.request_id) {
+  if (answer.status === 202 && data?.data?.request_id && isPeerId(data.data.request_id)) {
     if (!await writeState(storage, { nodeId: named.nodeId, status: 'waiting', requestId: data.data.request_id })) return { status: 'declined' };
     logger.info('The support upstream\'s operator decides on the link', { upstream: named.nodeId, requestId: data.data.request_id });
     return { status: 'waiting', requestId: data.data.request_id };
@@ -301,7 +319,8 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
     await storage.deleteFederationPeer(named.nodeId);
     emitChange('federation');
   }
-  return refuse(`The upstream answered ${answer.status} ${data?.error?.code ?? ''}: ${data?.error?.message ?? 'no reason given'}`.trim());
+  const said = peerError(answer.json, answer.text);
+  return refuse(`The upstream answered ${answer.status}${said.code ? ` ${said.code}` : ''}: ${peerSays(named.nodeId, said.message) || 'no reason given'}`);
 }
 
 /**

@@ -20,6 +20,9 @@
  * @structure trustAnchor() · untrustAnchor() · vouchForNetwork() · vouchForAnchor() · revokeVouch() ·
  *   anchorPublication() · syncAnchors() · anchorStatus()
  * @version-history
+ *   v1.2.0 — 2026-12-23 — One anchor's unreadable publication is that anchor's error only, and the links always get
+ *     their relations again; a publication without the revocation list, or with an older one, keeps the held one; an
+ *     anchor's vouch for its own network is left out (security review portion 46).
  *   v1.1.0 — 2026-12-15 — Each round gives every link a network made its relation again, so a changed setting and a
  *     partner network's vouch reach the rows; revocations are signed inside the record's write (change-prover run).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.5).
@@ -187,11 +190,25 @@ export async function anchorPublication(deps: Pick<AnchorDeps, 'storage' | 'conf
   };
 }
 
-/** Read and check the publication of `anchor`; the cache keeps the last good one beside an error. */
+/**
+ * Read and check the publication of `anchor`; the cache keeps the last good one beside an error. A
+ * publication this node cannot read is an error of that anchor only: it is never thrown on to the round.
+ */
 async function fetchPublication(deps: AnchorDeps, anchor: EffectiveAnchor): Promise<AnchorCache> {
   const prior = await readCache(deps.storage, anchor.node_id);
+  const failed = (error: string): AnchorCache => ({ ...(prior ?? { node_id: anchor.node_id, network_vouches: [], anchor_vouches: [], revoked: [] }), fetched_at: new Date().toISOString(), error });
+  try {
+    return await readPublication(deps, anchor, prior, failed);
+  } catch (err) {
+    logger.warn('anchors: a publication could not be read', { anchor: anchor.node_id, error: (err as Error).message });
+    return failed('The anchor\'s publication could not be read.');
+  }
+}
+
+async function readPublication(
+  deps: AnchorDeps, anchor: EffectiveAnchor, prior: AnchorCache | null, failed: (error: string) => AnchorCache,
+): Promise<AnchorCache> {
   const now = new Date().toISOString();
-  const failed = (error: string): AnchorCache => ({ ...(prior ?? { node_id: anchor.node_id, network_vouches: [], anchor_vouches: [], revoked: [] }), fetched_at: now, error });
   const check = await validateOutboundUrl(anchor.url);
   if (!check.valid) return failed(`The address is not allowed: ${check.reason ?? 'blocked'}.`);
   const answer = await peerFetch(`${stripTrailingSlashes(anchor.url)}/v1/federation/anchor`, { method: 'GET' }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
@@ -205,19 +222,29 @@ async function fetchPublication(deps: AnchorDeps, anchor: EffectiveAnchor): Prom
     const kind = kindOf(s);
     if (kind === NETWORK_VOUCH_KIND) {
       const read = await readSignedDocument<NetworkVouch>(s, NETWORK_VOUCH_KIND, keys);
-      if (read.ok && read.document.anchor === anchor.node_id && vouchTierOf(read.document.tier)) networkVouches.push(read.document);
+      // An anchor does not vouch for a network it runs itself (vouchForNetwork refuses to sign one).
+      if (read.ok && read.document.anchor === anchor.node_id && read.document.hub !== anchor.node_id && vouchTierOf(read.document.tier)) networkVouches.push(read.document);
     } else if (kind === ANCHOR_VOUCH_KIND) {
       const read = await readSignedDocument<AnchorVouch>(s, ANCHOR_VOUCH_KIND, keys);
       if (read.ok && read.document.anchor === anchor.node_id && read.document.subject?.node_id) anchorVouches.push(read.document);
     }
   }
-  let revoked: string[] = [];
-  if (pub.revocations) {
-    const read = await readSignedDocument<AnchorRevocations>(pub.revocations, ANCHOR_REVOCATIONS_KIND, keys);
-    if (!read.ok || read.document.anchor !== anchor.node_id) return failed('The anchor\'s revocations are not signed by it.');
-    revoked = read.document.serials.slice(0, MAX_VOUCHES * 2);
+  // Once this node has seen the anchor's signed list, a publication without it, or with an older one,
+  // hides what the anchor took back: it counts as an answer that did not come. The held one stays until
+  // it is a week old. An anchor that lost its list is removed and trusted again by the operator.
+  if (!pub.revocations) {
+    if (prior?.revoked_at || prior?.revoked.length) return failed('The anchor answered without the list of vouches it took back.');
+    return { node_id: anchor.node_id, fetched_at: now, good_at: now, network_vouches: networkVouches, anchor_vouches: anchorVouches, revoked: [] };
   }
-  return { node_id: anchor.node_id, fetched_at: now, good_at: now, network_vouches: networkVouches, anchor_vouches: anchorVouches, revoked };
+  const read = await readSignedDocument<AnchorRevocations>(pub.revocations, ANCHOR_REVOCATIONS_KIND, keys);
+  if (!read.ok || read.document.anchor !== anchor.node_id) return failed('The anchor\'s revocations are not signed by it.');
+  const { serials, issued_at: listAt } = read.document;
+  if (!Array.isArray(serials) || !serials.every(s => typeof s === 'string') || Number.isNaN(Date.parse(listAt))) return failed('The anchor\'s list of vouches it took back is not in the right form.');
+  if (prior?.revoked_at && Date.parse(listAt) < Date.parse(prior.revoked_at)) return failed('The anchor answered an older list of vouches it took back than the one held here.');
+  return {
+    node_id: anchor.node_id, fetched_at: now, good_at: now, network_vouches: networkVouches, anchor_vouches: anchorVouches,
+    revoked: serials.slice(0, MAX_VOUCHES * 2), revoked_at: listAt,
+  };
 }
 
 /** The kind a signed document's text names, read before its signature picks the reader; '' when it is not JSON. */
@@ -268,33 +295,50 @@ export async function syncAnchors(deps: AnchorDeps, opts: { force?: boolean } = 
     const last = (await deps.storage.getMemory(ANCHOR_NS, 'synced'))?.value as { at?: string } | null;
     if (!opts.force && last?.at && Date.now() - Date.parse(last.at) < SYNC_EVERY_MS) return out;
     out.ran = true;
-    await seedDefault(deps);
-    const done = new Set<string>();
-    for (let round = 0; round < MAX_ANCHORS; round++) {
-      const todo = (await effectiveAnchors(deps.storage)).filter(a => !done.has(a.node_id));
-      if (todo.length === 0) break;
-      for (const a of todo) {
-        done.add(a.node_id);
-        const cache = await fetchPublication(deps, a);
-        (cache.error ? out.failed : out.fetched).push(a.node_id);
-        await updateRecord(deps.storage, ANCHOR_NS, `cache.${a.node_id}`, v => v, () => cache, { tag: TAG });
-      }
-    }
-    // A cache of an anchor no longer in the set is dropped, so it vouches for nothing.
-    const inSet = new Set((await effectiveAnchors(deps.storage)).map(a => a.node_id));
-    for (const r of await deps.storage.listMemory(ANCHOR_NS, { prefix: 'cache.', limit: MAX_ANCHORS * 2 })) {
-      if (!inSet.has(r.key.slice('cache.'.length))) await deps.storage.deleteMemory(ANCHOR_NS, r.key);
-    }
-    await updateRecord(deps.storage, ANCHOR_NS, 'synced', v => v, () => ({ at: new Date().toISOString() }), { tag: TAG });
-    // Every link a network made is given its relation again: a changed vouch, a revocation, a partner
-    // network's vouch across an agreement and a changed setting all reach the rows this way. A row that
-    // is already right is left as it is (links.ts applyRelation answers 'unchanged').
-    for (const m of await listMemberships(deps.storage)) out.reapplied += await reapplyLinks(deps, m);
-    emitChange('federation');
+    await readAnchors(deps, out);
   } catch (err) {
     logger.warn('anchors: the round failed', { error: (err as Error).message });
   }
+  if (!out.ran) return out;
+  // Every link a network made is given its relation again: a changed vouch, a revocation, a partner
+  // network's vouch across an agreement and a changed setting all reach the rows this way. A row that
+  // is already right is left as it is (links.ts applyRelation answers 'unchanged'). Done also when an
+  // anchor could not be read, so a vouch that ran out or a removed anchor still reaches the links.
+  try {
+    for (const m of await listMemberships(deps.storage)) {
+      try {
+        out.reapplied += await reapplyLinks(deps, m);
+      } catch (err) {
+        logger.warn('anchors: the links of one network could not be given their relations', { network: m.network, error: (err as Error).message });
+      }
+    }
+    emitChange('federation');
+  } catch (err) {
+    logger.warn('anchors: the memberships could not be read', { error: (err as Error).message });
+  }
   return out;
+}
+
+/** The reading half of a round: every anchor of the set, those that join on the way included. */
+async function readAnchors(deps: AnchorDeps, out: { fetched: string[]; failed: string[] }): Promise<void> {
+  await seedDefault(deps);
+  const done = new Set<string>();
+  for (let round = 0; round < MAX_ANCHORS; round++) {
+    const todo = (await effectiveAnchors(deps.storage)).filter(a => !done.has(a.node_id));
+    if (todo.length === 0) break;
+    for (const a of todo) {
+      done.add(a.node_id);
+      const cache = await fetchPublication(deps, a);
+      (cache.error ? out.failed : out.fetched).push(a.node_id);
+      await updateRecord(deps.storage, ANCHOR_NS, `cache.${a.node_id}`, v => v, () => cache, { tag: TAG });
+    }
+  }
+  // A cache of an anchor no longer in the set is dropped, so it vouches for nothing.
+  const inSet = new Set((await effectiveAnchors(deps.storage)).map(a => a.node_id));
+  for (const r of await deps.storage.listMemory(ANCHOR_NS, { prefix: 'cache.', limit: MAX_ANCHORS * 2 })) {
+    if (!inSet.has(r.key.slice('cache.'.length))) await deps.storage.deleteMemory(ANCHOR_NS, r.key);
+  }
+  await updateRecord(deps.storage, ANCHOR_NS, 'synced', v => v, () => ({ at: new Date().toISOString() }), { tag: TAG });
 }
 
 /** What the Federation page, the MCP tool and GET /v1/federation/anchors show. */

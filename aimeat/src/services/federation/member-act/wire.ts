@@ -16,10 +16,14 @@
  *   result_hash, at }` with its own key. The home node checks it with the key it holds for that peer
  *   and keeps both signatures with the usage row (decision V7, P20): its own over the request, and the
  *   other node's over the answer.
- * @structure ActBody · actBodySchema · inputHash() · actSignedFields() · ActReceipt · receiptMessage() ·
- *   signReceipt() · receiptValid()
+ * @structure ActBody · actBodySchema · inputHash() · actSignedFields() · ACT_WAIT_HEADER · actWaitMs() ·
+ *   receiptQuerySchema · receiptQueryFields() · ActReceipt · receiptMessage() · signReceipt() · receiptValid() · receiptSignedBy()
  * @usage const headers = await signNodeRequest(storage, config, peer.nodeId, actSignedFields(body));
  * @version-history
+ *   v1.5.0 — 2026-12-23 — A receipt carries the node's ML-DSA-65 signature too; receipt-pq.ts asks for it (security
+ *     review portion 46).
+ *   v1.4.0 — 2026-12-23 — The home's wait as a header, and the question for the receipt of a call it got no answer to
+ *     (security review portion 46, F-e8f42fc428).
  *   v1.3.0 — 2026-12-16 — `money_room` in the call and `money`, the charges, in the receipt, each signed only when present
  *     (federation phase A.3).
  *   v1.2.0 — 2026-12-16 — `pacing_hold` in the call and `paced` in the receipt, each signed only when present, so a
@@ -31,6 +35,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { sign, verify } from '../../../auth/keypair.js';
+import { deriveNodeMlDsaKey, mlDsaSign } from '../../../auth/node-pq-key.js';
 import { NODE_ID_SCHEMA } from '../../../tool-catalog/member-node.js';
 import { INPUT_LIMITS } from '../../../models/input-limits.js';
 
@@ -97,6 +102,31 @@ export function actSignedFields(body: ActBody): Record<string, string> {
   };
 }
 
+/**
+ * How long the home waits for the answer, in ms, as a header of the call. It is not among the signed fields
+ * and not in the body, whose shape an older server checks strictly, so such a server takes the call as before.
+ * It can only make the wait shorter than what the receiver allows by itself.
+ */
+export const ACT_WAIT_HEADER = 'x-act-wait-ms';
+/** How long a home waits when the call does not say: what every version before the header waited. */
+export const DEFAULT_FORWARD_MS = 15_000;
+const ACT_WAIT_MAX_MS = 60_000;
+
+/** How long the home of this call waits for its answer. */
+export function actWaitMs(headers: Record<string, string | string[] | undefined>): number {
+  const raw = headers[ACT_WAIT_HEADER];
+  const n = Number(Array.isArray(raw) ? raw[0] : raw);
+  return Number.isFinite(n) && n >= 1 ? Math.min(Math.trunc(n), ACT_WAIT_MAX_MS) : DEFAULT_FORWARD_MS;
+}
+
+/** The question a home asks about a call it got no answer to. */
+export const receiptQuerySchema = z.object({ request_id: z.string().max(INPUT_LIMITS.id).regex(/^fa-[a-z0-9]{8,64}$/) }).strict();
+
+/** The fields the home's signature over that question covers; `asks` keeps it apart from a call. */
+export function receiptQueryFields(requestId: string): Record<string, string> {
+  return { asks: 'receipt', request_id: requestId };
+}
+
 export interface ActReceipt {
   request_id: string;
   /** The node that ran the call. */
@@ -115,6 +145,8 @@ export interface ActReceipt {
   /** The money charges the call booked for the member account (federation phase A.3); absent when none. */
   money?: Array<{ id: string; amount: number; currency: string }>;
   signature: string;
+  /** The same text signed with the node's ML-DSA-65 key; a home of an older version does not read it. */
+  pq_signature?: string;
 }
 
 export const receiptSchema = z.object({
@@ -124,10 +156,11 @@ export const receiptSchema = z.object({
   paced: z.number().int().min(0).max(FORWARD_HOLD_MAX).optional(),
   money: z.array(moneyChargeSchema).max(100).optional(),
   signature: z.string().max(INPUT_LIMITS.key),
+  pq_signature: z.string().max(16_384).optional(),
 });
 
 /** The string a receipt's signature covers. The key order is the wire format. */
-export function receiptMessage(r: Omit<ActReceipt, 'signature'>): string {
+export function receiptMessage(r: Omit<ActReceipt, 'signature' | 'pq_signature'>): string {
   return `aimeat-member-act-receipt\n${JSON.stringify({
     request_id: r.request_id, node: r.node, home: r.home, ghii: r.ghii, agent: r.agent,
     tool: r.tool, status: r.status, result_hash: r.result_hash, at: r.at,
@@ -136,16 +169,23 @@ export function receiptMessage(r: Omit<ActReceipt, 'signature'>): string {
   })}`;
 }
 
-export async function signReceipt(privateKey: string, r: Omit<ActReceipt, 'signature'>): Promise<ActReceipt> {
-  return { ...r, signature: await sign(privateKey, receiptMessage(r)) };
+export async function signReceipt(privateKey: string, r: Omit<ActReceipt, 'signature' | 'pq_signature'>): Promise<ActReceipt> {
+  const text = receiptMessage(r);
+  return { ...r, signature: await sign(privateKey, text), pq_signature: mlDsaSign(deriveNodeMlDsaKey(privateKey), text) };
 }
 
 /** Is this receipt signed by `publicKey`, for this request, over this result? */
 export async function receiptValid(
   publicKey: string, receipt: ActReceipt, expect: { request_id: string; node: string; home: string; result: unknown },
 ): Promise<boolean> {
+  return receipt.result_hash === inputHash(expect.result) && receiptSignedBy(publicKey, receipt, expect);
+}
+
+/** Is this receipt signed by `publicKey`, for this request? Asked alone for a receipt fetched later, which comes without the result. */
+export async function receiptSignedBy(
+  publicKey: string, receipt: ActReceipt, expect: { request_id: string; node: string; home: string },
+): Promise<boolean> {
   if (receipt.request_id !== expect.request_id || receipt.node !== expect.node || receipt.home !== expect.home) return false;
-  if (receipt.result_hash !== inputHash(expect.result)) return false;
   const { signature, ...signed } = receipt;
   return verify(publicKey, receiptMessage(signed), signature);
 }

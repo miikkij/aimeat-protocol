@@ -5,7 +5,7 @@
  * @description Start the event bus between this node's processes (services/bus-relay.ts) with the
  *   registries each process keeps in memory, so a decision the operator made on one process is in
  *   force on all of them within the time a NOTIFY takes, and not at their next restart:
- *     federation peers   `federation`          services/federation/peer-reload.ts reloadPeers
+ *     federation peers   `federation`          services/federation/peer-end.ts refreshPeers
  *     internet openings  `internet-openings`   services/internet-opening/opening-registry.ts refreshOpenings
  *     maintenance mode   `maintenance`         services/maintenance-cache.ts refresh (the 5 s re-read stays)
  *     stored settings    `config`              services/config/reload.ts
@@ -17,6 +17,7 @@
  *   With several processes per node (node.processes = multiple) each registry also has a stored mark
  *   that a timer compares, so a lost event is made good within REGISTRY_RESYNC_MS.
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A peer another process removed leaves nothing this one stored late (security review portion 48).
  *   2026-12-23 — The settings are not marked as read here: the rows the start applied are the ones in use
  *     (config/overrides.ts), and one saved since then is applied at the first reload (security review portion 50, C4).
  *   v1.2.0 — 2026-12-23 — The AI model catalogue: only the process that refreshed it used the new prices
@@ -29,7 +30,7 @@ import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
 import type { MaintenanceCache } from '../services/maintenance-cache.js';
 import { startBusRelay, type RemoteReload } from '../services/bus-relay.js';
-import { reloadPeers } from '../services/federation/peer-reload.js';
+import { refreshPeers } from '../services/federation/peer-end.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
 import { refreshAppDomains } from '../services/app-domains/registry.js';
 import { createStoredConfigReload } from '../services/config/reload.js';
@@ -48,7 +49,7 @@ export interface BusRelayDeps {
 export function registryReloads(deps: BusRelayDeps, reloadSettings: () => Promise<unknown>): RemoteReload[] {
   const { storage, config, peers, maintenance } = deps;
   return [
-    { name: 'federation peers', domains: ['federation'], run: async () => { await reloadPeers(storage, peers, config.nodeId); } },
+    { name: 'federation peers', domains: ['federation'], run: () => refreshPeers({ storage, config, peers }) },
     { name: 'internet openings', domains: ['internet-openings'], run: () => refreshOpenings({ storage, config }) },
     { name: 'app domains', domains: ['app-domains'], run: () => refreshAppDomains({ storage, config }) },
     { name: 'maintenance', domains: ['maintenance'], run: () => maintenance.refresh() },

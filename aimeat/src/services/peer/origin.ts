@@ -22,8 +22,14 @@
  *   Keys `origin.<nodeId>` and `pending.<nodeId>`.
  * @structure PeerOrigin · PendingPeer · pendingExpired() · recordPeerOrigin() · listPeerOrigins() · readPendingPeer() ·
  *   writePendingPeer() · deletePendingPeer() · listPendingPeers() · pendingRegistrationView() · revokePeerApprovals() ·
- *   forgetPeer()
+ *   forgetPeer() · removalOf() · removedByOperator()
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A removal by the operator always leaves a revoked peering request, also for a peer
+ *     that never had one, and removedByOperator() reads it: such a server waits for the operator at an open
+ *     join or an open network role (Jouni, 2026-12-23; security review portion 47). A removal of an id is
+ *     cleared only by an approval for that id, and a removal by this node's own cleanup marks the
+ *     approvals `lapsed`, so it is not read as the operator's (change-prover run on portion 47). Under another
+ *     id with the same key only an approval newer than the removal clears it (run 2).
  *   v1.3.0 — 2026-10-31 — forgetPeer also removes the settlement ceiling the operator gave the peer
  *     (services/settlement-ceiling.ts; secaudit2026oct31w2 round 10).
  *   v1.2.0 — 2026-10-23 — revokePeerApprovals, called by forgetPeer: a removed peer's approved peering
@@ -31,7 +37,9 @@
  *   v1.1.0 — 2026-10-01 — forgetPeer also removes the markers of the peer's Security page events.
  *   v1.0.0 — 2026-10-01 — Initial (the peer-registration incident, finding F).
  */
+import { randomBytes } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
+import type { PeeringRequestRecord } from '../../storage/types/organisms-federation.js';
 import { forgetPeerSettlementCeiling } from '../settlement-ceiling.js';
 
 export const NS_PEER_ORIGIN = 'federation-peer-origin';
@@ -132,27 +140,87 @@ export function pendingRegistrationView(p: PendingPeer): Record<string, unknown>
  * /v1/federation/key-exchange takes no sign-in and admits a node that has an approved or auto-approved
  * request and no peer row, so a request left standing let a node the operator removed come back with
  * one key exchange, against Core FED-15 (secaudit2026oct22; Jouni, 2026-10-23). Each such request is
- * marked `revoked`, never deleted: it stays in the history, and a node that is welcome again is
- * introduced and approved again, or invited.
- * @returns how many requests were revoked
+ * marked, never deleted: it stays in the history, and a node that is welcome again is introduced and
+ * approved again, or invited.
+ *
+ * WHO REMOVED IT is in the mark: `revoked` when the operator did (`byOperator`, the default), `lapsed` when
+ * this node's own cleanup did. Neither admits at the key exchange; only `revoked` is the operator's act for
+ * removalOf(). An operator's removal marks the lapsed ones `revoked` too, so an approval or a lapsed
+ * request that stands is always newer than the last removal of that id.
+ * @returns how many requests were marked
  */
-export async function revokePeerApprovals(storage: Storage, nodeId: string): Promise<number> {
-    let revoked = 0;
+export async function revokePeerApprovals(storage: Storage, nodeId: string, opts: { byOperator?: boolean } = {}): Promise<number> {
+    const status = opts.byOperator === false ? 'lapsed' as const : 'revoked' as const;
+    let marked = 0;
     for (const r of await storage.listPeeringRequests()) {
-        if (r.fromNodeId !== nodeId || (r.status !== 'approved' && r.status !== 'auto_approved')) continue;
-        await storage.updatePeeringRequest(r.id, { status: 'revoked', updatedAt: new Date().toISOString() });
-        revoked++;
+        if (r.fromNodeId !== nodeId || r.status === status || !LET_IN.has(r.status)) continue;
+        await storage.updatePeeringRequest(r.id, { status, updatedAt: new Date().toISOString() });
+        marked++;
     }
-    return revoked;
+    return marked;
+}
+
+/** The statuses of a request on which its node was let in, and that no operator took back. */
+const LET_IN: ReadonlySet<PeeringRequestRecord['status']> = new Set(['approved', 'auto_approved', 'lapsed'] as const);
+
+/**
+ * The revoked request that stands for a removal of this node by the operator, among `requests`; null when
+ * there is none, or when the node was let in again after it. The node is matched by its id and by its key,
+ * so a removed server does not come in under another id with the same key.
+ *
+ * WHAT CLEARS A REMOVAL. An approval for the same node id. One that shares only the key does not: whoever
+ * holds a key may introduce itself under any id, so a join under another name would clear the removal of
+ * this one. A removal matched by the key alone, of a server under another id, is cleared by an approval
+ * under that key: of the removed id, or of this node after the removal. A request of this node from before
+ * the removal says nothing of it: the operator removed the same server later, under its other id. An
+ * approval of the removed id under another key is of another server.
+ */
+export function removalOf(requests: readonly PeeringRequestRecord[], node: { nodeId: string; publicKey?: string }): PeeringRequestRecord | null {
+    const letIn = requests.filter(r => LET_IN.has(r.status));
+    // A lapsed request has the time of the cleanup, so the time it was made says when its node came in.
+    const cameInAfter = (a: PeeringRequestRecord, removal: PeeringRequestRecord): boolean =>
+        Date.parse(a.status === 'lapsed' ? a.createdAt : a.updatedAt) > Date.parse(removal.updatedAt);
+    const cleared = (removal: PeeringRequestRecord): boolean => letIn.some(a => (removal.fromNodeId === node.nodeId
+        ? a.fromNodeId === node.nodeId
+        : a.publicKey === node.publicKey && (a.fromNodeId === removal.fromNodeId || (a.fromNodeId === node.nodeId && cameInAfter(a, removal)))));
+    return requests.find(r => r.status === 'revoked'
+        && (r.fromNodeId === node.nodeId || (!!node.publicKey && r.publicKey === node.publicKey)) && !cleared(r)) ?? null;
 }
 
 /**
- * An operator removed the peer: its origin, any pending registration and the markers of its Security
- * page events (peer-incidents.ts) go with it, so the name is free and a new event about it is recorded.
- * Its approved peering requests are revoked (revokePeerApprovals), so it does not come back on its own.
+ * Whether the operator removed this server and has not let it in again since. An open join and an open
+ * network role do not bring such a server back: it waits for the operator, whose own invite or approval
+ * works at once (Jouni, 2026-12-23). The operator's deletion of the revoked request clears it too.
  */
-export async function forgetPeer(storage: Storage, nodeId: string): Promise<void> {
-    await revokePeerApprovals(storage, nodeId);
+export async function removedByOperator(storage: Storage, node: { nodeId: string; publicKey?: string }): Promise<boolean> {
+    const revoked = await storage.listPeeringRequests('revoked');
+    if (!removalOf(revoked, node)) return false;
+    const letIn = (await Promise.all([...LET_IN].map(s => storage.listPeeringRequests(s)))).flat();
+    return !!removalOf([...revoked, ...letIn], node);
+}
+
+/**
+ * A peer is removed: its origin, any pending registration and the markers of its Security
+ * page events (peer-incidents.ts) go with it, so the name is free and a new event about it is recorded.
+ * Its approved peering requests are marked (revokePeerApprovals), so it does not come back on its own.
+ * When the operator removed it (`byOperator`, the default; a cleanup of this node says false) and it had no
+ * request, one is written as revoked, so that the removal is on record for removedByOperator(); one kept from
+ * an earlier removal gets the time of this one, which is compared with the approvals. Call it while the
+ * peer's row is still stored.
+ */
+export async function forgetPeer(storage: Storage, nodeId: string, opts: { byOperator?: boolean } = {}): Promise<void> {
+    await revokePeerApprovals(storage, nodeId, opts);
+    const row = opts.byOperator === false ? null : await storage.getFederationPeer(nodeId);
+    const now = new Date().toISOString();
+    const kept = row ? (await storage.listPeeringRequests('revoked')).find(r => r.fromNodeId === nodeId && (r.publicKey ?? '') === (row.publicKey ?? '')) : undefined;
+    if (kept) await storage.updatePeeringRequest(kept.id, { updatedAt: now });
+    else if (row) {
+        await storage.createPeeringRequest({
+            id: `peer-req-${randomBytes(8).toString('hex')}`, fromNodeUrl: row.url, fromNodeId: nodeId, targetUrl: row.url,
+            ...(row.publicKey ? { publicKey: row.publicKey } : {}), message: '', status: 'revoked', ...(row.tier ? { tier: row.tier } : {}),
+            createdAt: now, updatedAt: now,
+        });
+    }
     await storage.deleteMemory(NS_PEER_ORIGIN, originKey(nodeId));
     await storage.deleteMemory(NS_PEER_ORIGIN, pendingKey(nodeId));
     // A ceiling the operator gave this peer goes with it: a node that peers again under the id starts

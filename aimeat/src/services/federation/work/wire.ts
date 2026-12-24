@@ -6,7 +6,7 @@
  *   decision V8 of 2026-12-14). The requester's home and the provider's server each keep a row of the
  *   same work item under the same tracking code, and every step either of them takes reaches the other
  *   as a signed step: the request, each move of the status, the rating and each move of a dispute.
- *   The receiver answers each step with a signed `ack`. Both rows keep every step and every ack with
+ *   The receiver answers each step with a signed `ack`, or a signed `refusal`. Both rows keep every step and every ack with
  *   its signature (WorkRecord.federation.steps), so neither server can later say otherwise.
  *
  *   WHAT IS SIGNED. The exact JSON text the sending server wrote: the receiver verifies the text as
@@ -17,13 +17,18 @@
  *
  *   HOW A STEP TRAVELS is send.ts; what a server does with one is requester.ts and provider.ts.
  * @structure WORK_STEP_KIND · WORK_STEP_MAX_BYTES · WorkStepName · WorkStatusMove · WorkDisputeEvent ·
- *   WorkStep · signWorkStep() · ackFor() · readWorkStep()
+ *   WorkStep · WorkStepBody · withoutWords() · ownPartyErased() · stepAfterErasure() · signWorkStep() · ackFor() ·
+ *   refusalFor() · readWorkStep()
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The step `refusal`: a refusal carries the answering server's signature, as an ack does
+ *     (security review portion 47, F-99db906758). A step is signed without the words of an erased account
+ *     (F-1a18e09b81).
  *   v1.1.0 — 2026-12-15 — The step `settlement` and its body; the dispute moves of the provider's answers (federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
 import { randomUUID } from 'node:crypto';
-import type { Storage, SignedWorkStep } from '../../../storage/interface.js';
+import type { Storage, SignedWorkStep, WorkRecord } from '../../../storage/interface.js';
+import { ERASED_PARTY_PREFIX } from '../../../storage/erased-party.js';
 import { sign, verify } from '../../../auth/keypair.js';
 import { NONCE_WINDOW_MS } from '../../request/nonce.js';
 import { signedMessageRefusalOnNode } from '../../signed-node-request.js';
@@ -35,9 +40,12 @@ export const WORK_STEP_MAX_BYTES = 1_000_000;
 
 /**
  * What a step is: a new work item, a move of its status, a rating, a move of a dispute, the answer to
- * a step, or the two servers' settlement (federation phase 5.4; its tracking code is the settlement's id).
+ * a step (`ack` when it was taken, `refusal` when it was not), or the two servers' settlement
+ * (federation phase 5.4; its tracking code is the settlement's id).
  */
-export type WorkStepName = 'request' | 'status' | 'rating' | 'dispute' | 'ack' | 'settlement';
+export type WorkStepName = 'request' | 'status' | 'rating' | 'dispute' | 'ack' | 'refusal' | 'settlement';
+
+const STEP_NAMES: readonly WorkStepName[] = ['request', 'status', 'rating', 'dispute', 'ack', 'refusal', 'settlement'];
 
 /** One work item a settlement takes in: who owes its toll ('from' the sender, or 'to' the receiver), and what came back in a dispute. */
 export interface SettlementItem {
@@ -105,31 +113,78 @@ export interface WorkStep {
   burned?: number;
   // settlement
   settlement?: SettlementBody;
-  // ack
+  // ack and refusal
   /** The id of the step this answers. */
   of?: string;
-  /** The work item's status on the answering server after the step. */
+  /** The work item's status on the answering server after the step; in a refusal, 'not_found' when it holds no such item. */
   now?: string;
+  // refusal
+  /** The code the answer names, and its HTTP status. */
+  code?: string;
+  http?: number;
 }
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
-/** Sign `step` with this node's key; null when the node has no key yet. */
+/** What a step says before it is signed. */
+export type WorkStepBody = Omit<WorkStep, 'kind' | 'id' | 'from_node' | 'at'>;
+
+/**
+ * Whether `s` holds what a party of the work wrote: a comment, an output, or the reason of a dispute move.
+ * The reason of a ruling (a refund that says what is burned) is the operator's, and it stays.
+ */
+const partysReason = (s: WorkStepBody): boolean => s.step === 'dispute' && s.reason !== undefined && !(s.event === 'refund' && s.burned !== undefined);
+const hasWords = (s: WorkStepBody): boolean => s.comment !== undefined || s.output !== undefined || s.metadata !== undefined || partysReason(s);
+
+/** `s` as it goes on without the words: the move stays, so the other server still learns of it. The same object when it has none. */
+export function withoutWords(s: WorkStepBody): WorkStepBody {
+  if (!hasWords(s)) return s;
+  const rest: WorkStepBody = { ...s };
+  delete rest.comment;
+  // A new delivery is a JSON object for the other server; an empty one keeps the move and says nothing.
+  if (rest.event === 'redelivered') rest.output = {}; else delete rest.output;
+  delete rest.metadata;
+  if (partysReason(rest)) delete rest.reason;
+  return rest;
+}
+
+/** Whether this server's party of `work` was erased: the row carries the erasure's pseudonym in its place. */
+export function ownPartyErased(work: WorkRecord | null): boolean {
+  if (!work?.federation) return false;
+  return (work.federation.side === 'provider' ? work.providerGaii : work.requesterGaii).startsWith(ERASED_PARTY_PREFIX);
+}
+
+/** `step` as it may leave this server now: without its words once the account that wrote them is erased. Read from the row, so a step made before the erasure is held to it too. */
+export async function stepAfterErasure(storage: Pick<Storage, 'getWork'>, step: WorkStepBody): Promise<WorkStepBody> {
+  return hasWords(step) && ownPartyErased(await storage.getWork(step.tracking_code)) ? withoutWords(step) : step;
+}
+
+/** Sign `step` with this node's key, without the words of an erased account (stepAfterErasure); null when the node has no key yet. */
 export async function signWorkStep(
-  storage: Pick<Storage, 'getNodeKey'>, nodeId: string,
-  step: Omit<WorkStep, 'kind' | 'id' | 'from_node' | 'at'>,
+  storage: Pick<Storage, 'getNodeKey' | 'getWork'>, nodeId: string, step: WorkStepBody,
 ): Promise<SignedWorkStep | null> {
   const key = await storage.getNodeKey();
   if (!key?.privateKey) return null;
-  const full: WorkStep = { kind: WORK_STEP_KIND, id: randomUUID(), from_node: nodeId, at: new Date().toISOString(), ...step };
+  const says = await stepAfterErasure(storage, step);
+  const full: WorkStep = { kind: WORK_STEP_KIND, id: randomUUID(), from_node: nodeId, at: new Date().toISOString(), ...says };
   const text = JSON.stringify(full);
   return { node: nodeId, text, signature: await sign(key.privateKey, text) };
 }
 
 /** The ack this node signs for `step`, naming the status the item has here now. */
-export function ackFor(storage: Pick<Storage, 'getNodeKey'>, nodeId: string, step: WorkStep, now: string): Promise<SignedWorkStep | null> {
+export function ackFor(storage: Pick<Storage, 'getNodeKey' | 'getWork'>, nodeId: string, step: WorkStep, now: string): Promise<SignedWorkStep | null> {
   return signWorkStep(storage, nodeId, { step: 'ack', tracking_code: step.tracking_code, to_node: step.from_node, of: step.id, now });
+}
+
+/**
+ * The refusal this node signs for `step`: the code and status of its answer, and the status the item has
+ * here (`now`). It goes in the answer's `error.details.refusal`, which a server of an earlier version does
+ * not read. The sender ends something of its own only on this text: an answer without it may be a hub's
+ * (security review portion 47, F-99db906758).
+ */
+export function refusalFor(storage: Pick<Storage, 'getNodeKey' | 'getWork'>, nodeId: string, step: WorkStep, r: { code: string; http: number; now?: string }): Promise<SignedWorkStep | null> {
+  return signWorkStep(storage, nodeId, { step: 'refusal', tracking_code: step.tracking_code, to_node: step.from_node, of: step.id, code: r.code, http: r.http, ...(r.now ? { now: r.now } : {}) });
 }
 
 /**
@@ -157,7 +212,7 @@ export async function readWorkStep(
   } catch (err) {
     return refuse(400, 'VALIDATION_ERROR', `The work step is not JSON (${(err as Error).message}).`);
   }
-  if (!step || step.kind !== WORK_STEP_KIND || !['request', 'status', 'rating', 'dispute', 'ack', 'settlement'].includes(step.step)
+  if (!step || step.kind !== WORK_STEP_KIND || !STEP_NAMES.includes(step.step)
     || [step.id, step.tracking_code, step.from_node, step.to_node, step.at].some(v => typeof v !== 'string' || !v || v.length > 512)) {
     return refuse(400, 'VALIDATION_ERROR', `The step is not an ${WORK_STEP_KIND} document with its id, tracking code, nodes and time.`);
   }

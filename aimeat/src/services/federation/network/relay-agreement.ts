@@ -27,6 +27,10 @@
  *   partner's partner (W9).
  * @structure activeAgreements() · lookupAcross() · answerPartnerLookup() · relayAcross() · relayFromPartner()
  * @version-history
+ *   2026-12-23 — A partner network's envelopes are counted at the receiving hub, for each sending node and
+ *     in all (security review portion 47).
+ *   2026-12-23 — A lookup says 503 when a partner hub did not answer, not that there is no such member
+ *     (security review portion 47).
  *   v1.1.0 — 2026-12-15 — A work step passes to a member when the agreement's role map gives routed work
  *     (allowRouting); a lookup answers for a member the asker may message or send work to (federation phase 5.3).
  *   v1.0.1 — 2026-12-15 — relayAcross passes an envelope only with a credential this hub holds for the sender
@@ -42,9 +46,9 @@ import { peerFetch } from '../../../utils/peer-fetch.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { MEMBERSHIP_KIND, readSignedDocument, relationBetween, type MembershipCredential, type SignedDocument } from './documents.js';
 import { getHubNetwork, type HubMember, type HubNetwork } from './store.js';
-import { listAgreements, type AgreementRecord } from './agreement.js';
+import { agreementHolds, listAgreements, type AgreementRecord } from './agreement.js';
 import { carriesHeldCredential, countRelay, credentialOfMember, liveMember, postToMember, rulesOf } from './relay-hub.js';
-import { takeInboundMessage } from '../../message/inbound-limits.js';
+import { INBOUND_MESSAGE_LIMITS, takeInboundMessage } from '../../message/inbound-limits.js';
 import { relayFlagOf } from './relay-envelope.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -56,7 +60,7 @@ const bodyHash = (b: unknown): string => createHash('sha256').update(JSON.string
 /** The agreements of network `network` that hold now: active, signed by both, not ended, inside their term. */
 export async function activeAgreements(storage: Storage, network: string, now = Date.now()): Promise<AgreementRecord[]> {
   return (await listAgreements(storage, network))
-    .filter(a => a.state === 'active' && !!a.signed && !a.end && Date.parse(a.valid_until) > now && !!a.their_map);
+    .filter(a => agreementHolds(a, now) && !!a.their_map);
 }
 
 /** A hub-to-hub message to the partner of `a`, signed as the 'network-agreement' credential takes it. */
@@ -100,8 +104,10 @@ export async function lookupAcross(
 ): Promise<{ ok: true; node_id: string; credential: SignedDocument; via: { network: string; hub: string; agreement: string } } | Refusal> {
   const asks = await credentialOfMember(deps.storage, deps.config, n, asker);
   if (!asks) return refuse(503, 'NODE_KEY_MISSING', 'This node has no signing key yet.');
+  let silent = false;
   for (const a of await activeAgreements(deps.storage, n.id)) {
     const out = await toPartner(deps, a, '/v1/federation/agreements/member-lookup', { kind: 'lookup', agreement_id: a.id, node_id: targetNode, asker_credential: asks });
+    if (!out.ok || out.status >= 500) silent = true;
     if (!out.ok || out.status !== 200) continue;
     const credential = (out.json as { data?: { credential?: unknown } } | null)?.data?.credential;
     const read = await partnerCredential(a, credential);
@@ -109,6 +115,9 @@ export async function lookupAcross(
       return { ok: true, node_id: targetNode, credential: credential as SignedDocument, via: { network: a.partner.network, hub: a.partner.hub, agreement: a.id } };
     }
   }
+  // A partner that did not answer may have the member: "no such member" would let another network's word
+  // for its key stand (node-keys.ts).
+  if (silent) return refuse(503, 'PARTNER_UNREACHABLE', `No member ${targetNode} in the network "${n.id}", and the hub of a partner network did not answer. Try again later.`);
   return refuse(404, 'MEMBER_NOT_FOUND', `No member ${targetNode} that you may message in the network "${n.id}" or its partners.`);
 }
 
@@ -170,6 +179,13 @@ export async function relayFromPartner(deps: Deps, a: AgreementRecord, body: Rec
   // A work step needs routed work between the mapped role and the target's, everything else messages.
   if (!target || !messagesAcross(n, a, sender.credential.role, target, relayFlagOf(e.type))) {
     return refuse(404, 'MEMBER_NOT_FOUND', `No member ${e.to_node} that a member of ${a.partner.network} may ${e.type === 'work' ? 'send work to' : 'message'} here.`);
+  }
+  // Counted here as a member of this hub's own network is (relay-hub.ts), and the partner network's
+  // members together: each of them is counted at its own hub only as long as that hub counts.
+  const one = takeInboundMessage(`relay:${a.id}:${e.from_node}`);
+  const counted = one.ok ? takeInboundMessage(`relay-partner:${a.id}`, INBOUND_MESSAGE_LIMITS.perPartnerNetworkPerMinute) : one;
+  if (!counted.ok) {
+    return refuse(429, 'RATE_LIMITED', `${one.ok ? `The network ${a.partner.network}` : e.from_node} may relay ${counted.limit} messages a minute through this hub. Try again in ${counted.retryAfterSec} s.`);
   }
   return postToMember(deps, n, target, body.envelope);
 }

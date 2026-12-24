@@ -23,6 +23,11 @@
  *   - FederationTab (default) — one read, six sections, and the actions
  * @usage Mounted by the admin dashboard tab router.
  * @version-history
+ *   2026-12-23 — Approving a request that would replace a held peer asks for that by name (security review portion 47).
+ *   2026-12-23 — Stopping or cutting off a peer says how many member accounts of its people are open here, and
+ *     deactivates them when ticked (security review portion 46).
+ *   v3.5.0 — 2026-12-23 — Stopping or cutting off a peer names the networks this server runs where the peer is a member,
+ *     and withdraws it from the ones ticked (federation-tab.withdraw.js; security review portion 47).
  *   v3.4.0 — 2026-12-22 — The peers' "Join a server" opens the join form (federation-tab.join.js): the address,
  *     the tier, what happens next or why not, and the sentence for one's own AI.
  *   v3.3.0 — 2026-12-15 — Section 10, anchors (federation-tab.anchors.js).
@@ -72,6 +77,7 @@ import { TheBook, WhatIsOffered, Reference, AddPeerForm, TestNodeForm } from './
 import { JoinForm } from './federation-tab.join.js';
 import { buildFederationPrompt } from './federation-tab.prompt.js';
 import { Networks } from './federation-tab.networks.js';
+import { RemoveServerDialog, removedWords } from './federation-tab.withdraw.js';
 import { WorkSettlements } from './federation-tab.settlements.js';
 import { Anchors } from './federation-tab.anchors.js';
 
@@ -148,7 +154,7 @@ export default function FederationTab({ data, reload }) {
   // ── The writes ──
   const run = useCallback(async (fn, okMsg) => {
     setBusy(true);
-    try { await fn(); if (okMsg) showOk(okMsg); refresh(); }
+    try { const r = await fn(); if (okMsg) showOk(typeof okMsg === 'function' ? okMsg(r) : okMsg); refresh(); }
     catch (e) { swallowed('federation-tab', e); showErr(e.message); }
     finally { setBusy(false); }
   }, [refresh, showErr, showOk]);
@@ -196,21 +202,26 @@ export default function FederationTab({ data, reload }) {
     else confirm(S('confirm.promoteAnyway', { why: (p.promotion_failing || []).join(', ') }), () => go(true));
   }, [confirm, run]);
 
-  const onRemove = useCallback((nodeId) => {
-    confirm(S('confirm.depeer', { node: nodeId }), () =>
-      run(() => api.removePeer(nodeId), S('done.depeered')), { danger: true });
-  }, [confirm, run]);
-
-  const onEmergency = useCallback((nodeId) => {
-    confirm(S('confirm.cutOff', { node: nodeId }), () =>
-      run(() => api.removePeerEmergency(nodeId), S('done.cutOff')), { danger: true });
-  }, [confirm, run]);
+  /** The removal being decided: { node, emergency }. */
+  const [removing, setRemoving] = useState(null);
+  const onRemoveConfirmed = useCallback(async (networks, closeAccounts) => {
+    const { node, emergency } = removing;
+    await run(() => (emergency ? api.removePeerEmergency(node, networks, closeAccounts) : api.removePeer(node, networks, closeAccounts)), r => removedWords(r?.data, emergency));
+    setRemoving(null);
+  }, [removing, run]);
 
   const onPolicyCell = useCallback((nodeId, field, value) =>
     run(() => api.updatePeerPolicy(nodeId, { [field]: value }), S('done.policySaved')), [run]);
 
-  const onApprove = useCallback((id) => {
-    confirm(S('confirm.approve'), () => run(() => api.approvePeeringRequest(id), S('done.approved')));
+  // A request under another key than the peer held under its id replaces that peer, so it asks its own
+  // question and sends the held key the row showed (services/peer/decide-request.ts compares it).
+  const onApprove = useCallback((r) => {
+    if (r.replaces_held_peer) {
+      confirm(S('ask.confirmReplace', { node: r.from_node_id }), () =>
+        run(() => api.approvePeeringRequest(r.id, r.held_peer.public_key), S('ask.replaced')), { danger: true });
+      return;
+    }
+    confirm(S('confirm.approve'), () => run(() => api.approvePeeringRequest(r.id), S('done.approved')));
   }, [confirm, run]);
 
   const onReject = useCallback((id) => {
@@ -274,8 +285,8 @@ export default function FederationTab({ data, reload }) {
       onScope=${onScope} onOpenJoin=${onOpenJoin} />
 
     <${PeerTable} peers=${peers} overview=${overview}
-      onActivate=${onActivate} onPromote=${onPromote} onRemove=${onRemove}
-      onEmergency=${onEmergency} onPolicy=${onPolicyCell}
+      onActivate=${onActivate} onPromote=${onPromote} onRemove=${node => setRemoving({ node, emergency: false })}
+      onEmergency=${node => setRemoving({ node, emergency: true })} onPolicy=${onPolicyCell}
       onAdd=${() => { setAdding(a => !a); setTesting(false); setJoining(false); }}
       onTest=${() => { setTesting(x => !x); setAdding(false); setJoining(false); }}
       onJoin=${() => { setJoining(x => !x); setAdding(false); setTesting(false); }} />
@@ -298,5 +309,8 @@ export default function FederationTab({ data, reload }) {
     <${WorkSettlements} overview=${overview} />
     <${Anchors} />
     <${Reference} />
+    ${removing ? html`<${RemoveServerDialog} key=${removing.node} node=${removing.node} emergency=${removing.emergency} busy=${busy}
+      memberAccounts=${byId.get(removing.node)?.member_accounts ?? 0}
+      onClose=${() => setRemoving(null)} onRemove=${onRemoveConfirmed} />` : null}
     <${ConfirmUI} />`;
 }

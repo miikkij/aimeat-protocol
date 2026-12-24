@@ -26,6 +26,8 @@
  *   - AskingToJoin (05) — the pending requests, and the door to the history
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   2026-12-23 — A request says what its approval does to a peer held under the same id, with both keys, and
+ *     that the server was removed here before (security review portion 47).
  *   v2.2.0 — 2026-12-22 — "Join a server" first among the doors: asking another server to become a peer
  *     (federation-tab.join.js).
  *   v2.1.0 — 2026-10-01 — Under a peer's rung, how it arrived when no operator added it (a package
@@ -169,6 +171,30 @@ export function PeerTable({ peers, overview, onActivate, onPromote, onRemove, on
     <//>`;
 }
 
+/** A held peer this node works with, up or down: its own request updates the address and nothing else. */
+const IN_USE = ['active', 'degraded', 'offline', 'unreachable'];
+
+/**
+ * What approving this request does beyond adding a peer, one line per fact: the peer held under the same
+ * id, and a removal the operator made before. Empty for a server that is new here.
+ */
+function requestFacts(r) {
+  const held = r.held_peer;
+  const tier = t('dashboard.fedTier_' + (r.tier || 'member')) || r.tier;
+  return [
+    ...(r.replaces_held_peer ? [
+      S('ask.heldOther'),
+      S('ask.heldKey', { url: held.url || '—', key: held.public_key }),
+      S('ask.askedKey', { url: r.target_url || r.from_node_url || '—', key: r.public_key || '—' }),
+      S('ask.ifReplace'),
+      S('ask.ifRefuse'),
+    ] : []),
+    ...(held && !r.replaces_held_peer && IN_USE.includes(held.status) ? [S('ask.heldSame')] : []),
+    ...(held && !r.replaces_held_peer && ['depeering', 'suspended'].includes(held.status) ? [S('ask.heldStopped', { tier })] : []),
+    ...(r.removed_before ? [S('ask.removed', { when: dt(r.removed_before) })] : []),
+  ];
+}
+
 /**
  * Section 05: who is asking to join, and what approving actually does.
  *
@@ -193,11 +219,13 @@ export function AskingToJoin({ overview, historyOpen, onToggleHistory, history, 
           ${pending.map(r => html`
             <${ListRow} key=${r.id}>
               <${Name} asKey meta=${r.from_node_url || '—'}
-                desc=${[r.message || S('join.noMessage'), S('join.asked', { when: dt(r.created_at), tier: t('dashboard.fedTier_' + (r.tier || 'member')) || r.tier })]}>
+                desc=${[r.message || S('join.noMessage'), S('join.asked', { when: dt(r.created_at), tier: t('dashboard.fedTier_' + (r.tier || 'member')) || r.tier }), ...requestFacts(r)]}>
                 ${r.from_node_id || r.from_node_url}
               <//>
               <${Doors}>
-                <${Action} small soft onClick=${() => onApprove(r.id)}>${S('join.approve')}<//>
+                ${r.replaces_held_peer
+    ? html`<${Action} small tone="danger" onClick=${() => onApprove(r)}>${S('ask.replace')}<//>`
+    : html`<${Action} small soft onClick=${() => onApprove(r)}>${S('join.approve')}<//>`}
                 <${Action} small tone="danger" onClick=${() => onReject(r.id)}>${S('join.refuse')}<//>
               <//>
             <//>`)}

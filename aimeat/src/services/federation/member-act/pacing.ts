@@ -12,8 +12,8 @@
  *   most FORWARD_HOLD_MAX. The hold leaves the balance as `federation_use_hold` and travels in the
  *   signed call as `pacing_hold`. When the answer comes (settleForwardHold), the receipt the other
  *   server signed says what the call used (`paced`); the rest comes back as `federation_use_return`,
- *   and the used part stays out, owed to that server until the two settle. With no valid receipt the
- *   whole hold comes back, and the two servers' counters differ by that call when they settle.
+ *   and the used part stays out, owed to that server until the two settle. While the home has no valid
+ *   receipt the hold stays out, and the home asks for the receipt later (open-calls.ts).
  *
  *   ON THE OTHER SERVER (withLentHold): the room the settlement ceiling leaves that home server today
  *   is asked first (settlement-ceiling.ts), and a hold past it is refused 429 before anything moves.
@@ -22,9 +22,14 @@
  *   caller; what is left is taken back as `federation_use_unused` and off the counter. Every forwarded
  *   call of one person, with a hold or without, runs one at a time in this process, so what is left is
  *   this call's alone.
- * @structure PACED_TOOLS · forwardSpentToday() · holdForForward() · settleForwardHold() · withLentHold()
+ * @structure PACED_TOOLS · forwardSpentToday() · holdForForward() · settleForwardHold() · ACCOUNT_QUEUE_MAX ·
+ *   returnLeftHold() · withLentHold()
  * @usage const hold = await holdForForward(deps, owner, tool, requestId, node);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — At most ACCOUNT_QUEUE_MAX calls of one account wait, a call whose home waits no more is not
+ *     run, and a hold a stop of the process left lent goes back (security review portion 46, F-479b0b1ee5).
+ *     What comes back of an earlier day's hold is `federation_use_return_earlier`; a data package's read may
+ *     charge money and carries no morsel hold (NO_HOLD_TOOLS; change-prover runs of portion 46).
  *   v1.2.0 — 2026-12-16 — A board post and reply pace from home too (federation phase B.1).
  *   v1.1.0 — 2026-12-16 — Every forwarded call of an account waits in its queue, one without a hold too, and the take-back
  *     takes what the account still holds when its first debit fails (change-prover run of phase A.2).
@@ -39,19 +44,36 @@ import { logger } from '../../../utils/logger.js';
 import { FORWARD_HOLD_MAX } from './wire.js';
 
 
-/** The forwarded tools whose run can pace the caller. */
+/**
+ * The forwarded tools whose run can pace the caller or charge them money: every one that reaches the metered
+ * code (services/metered/settlement.ts). The home takes a charge for no other tool (open-calls.ts).
+ */
 export const PACED_TOOLS: ReadonlySet<string> = new Set([
   'aimeat_app_tool_invoke', 'aimeat_capabilities_invoke',
+  // The rows of a data package bought by contract are paid per read (services/datapackage/contract-read.ts).
+  'aimeat_datapackage_export',
   // A post or reply on a board paces the writer (federation phase B.1).
   'aimeat_board_post', 'aimeat_board_reply',
 ]);
+
+/**
+ * Of those, the ones that may charge money and carry no morsel hold. Most package reads are of a shared
+ * package and use nothing, and the home cannot tell which: a hold of the balance made such a read fail at the
+ * other server's ceiling, and left nothing for an app tool call beside it (change-prover run of portion 46).
+ * A contract whose read paces in morsels is read on the server that holds the package, as before.
+ */
+const NO_HOLD_TOOLS: ReadonlySet<string> = new Set(['aimeat_datapackage_export']);
 
 /** The person's own record that limits use on other servers: agent work and forwarded calls together. */
 export const USE_BUDGET_KEY = 'federation.work.budget';
 
 const startOfUtcDay = () => new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000).toISOString();
 
-/** What forwarded calls of the person `ownerGhii` hold or used today: their holds less what came back. */
+/**
+ * What forwarded calls of the person `ownerGhii` hold or used today: today's holds less what came back of
+ * them. What comes back of an earlier day's hold has a type of its own (settleForwardHold), so it does not
+ * make today's limit larger.
+ */
 export async function forwardSpentToday(storage: Storage, ownerGhii: string): Promise<number> {
   const sums = await storage.sumTransactionsByType(startOfUtcDay(), ownerGhii);
   const total = (type: string) => sums.find(s => s.type === type)?.total ?? 0;
@@ -72,7 +94,7 @@ export async function useBudgetOf(storage: Storage, ownerGhii: string): Promise<
 export async function holdForForward(
   deps: { storage: Storage }, a: { ownerGhii: string; tool: string; requestId: string; node: string; workSpent: () => Promise<number> },
 ): Promise<number> {
-  if (!PACED_TOOLS.has(a.tool)) return 0;
+  if (!PACED_TOOLS.has(a.tool) || NO_HOLD_TOOLS.has(a.tool)) return 0;
   const { storage } = deps;
   return withSettlementRoom(async () => {
     const balance = (await storage.getGHII(a.ownerGhii))?.morselBalance ?? 0;
@@ -91,7 +113,12 @@ export async function holdForForward(
 
 /** Give back what the call did not use, and count what it used as owed to `node`. */
 export async function settleForwardHold(
-  deps: { storage: Storage }, a: { ownerGhii: string; node: string; requestId: string; hold: number; paced: number | null },
+  deps: { storage: Storage },
+  a: {
+    ownerGhii: string; node: string; requestId: string; hold: number; paced: number | null;
+    /** The UTC day the call left, for a call settled later; today when left out. */
+    day?: string;
+  },
 ): Promise<void> {
   if (a.hold <= 0) return;
   const { storage } = deps;
@@ -100,11 +127,11 @@ export async function settleForwardHold(
   try {
     if (back > 0 && await storage.creditBalance(a.ownerGhii, back)) {
       await storage.addTransaction({
-        id: `tx-${randomUUID()}`, gaii: a.ownerGhii, type: 'federation_use_return', amount: back,
+        id: `tx-${randomUUID()}`, gaii: a.ownerGhii, type: a.day && a.day !== utcDayOf() ? 'federation_use_return_earlier' : 'federation_use_return', amount: back,
         counterpartyGaii: a.node, trackingCode: a.requestId, timestamp: new Date().toISOString(),
       });
     }
-    if (used > 0) await addUse(storage, { peer: a.node, day: utcDayOf(), direction: 'out', morsels: used, calls: 1 });
+    if (used > 0) await addUse(storage, { peer: a.node, day: a.day ?? utcDayOf(), direction: 'out', morsels: used, calls: 1 });
   } catch (err) {
     logger.error('A forwarded call\'s hold could not be settled', { node: a.node, requestId: a.requestId, error: (err as Error).message });
   }
@@ -112,15 +139,21 @@ export async function settleForwardHold(
 
 /** One person's lent calls at a time in this process. */
 // process-local: A second process has its own queue, so two forwarded calls of one person running in two processes at once can each see the other's lent hold in the member account's balance and give back the wrong remainder; what the person pays at home is still capped by each hold.
-const accountQueues = new Map<string, Promise<unknown>>();
+const accountQueues = new Map<string, { tail: Promise<unknown>; size: number }>();
 function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const prev = accountQueues.get(key) ?? Promise.resolve();
-  const run = prev.then(fn, fn);
-  const tail = run.then(() => undefined, () => undefined);
-  accountQueues.set(key, tail);
-  void tail.then(() => { if (accountQueues.get(key) === tail) accountQueues.delete(key); });
+  const queue = accountQueues.get(key) ?? { tail: Promise.resolve(), size: 0 };
+  accountQueues.set(key, queue);
+  queue.size++;
+  const run = queue.tail.then(fn, fn);
+  queue.tail = run.then(() => undefined, () => undefined).then(() => { if (--queue.size === 0) accountQueues.delete(key); });
   return run;
 }
+
+/**
+ * The most calls of one account that run or wait at once. A home waits 15 seconds for a call, so a longer
+ * queue would only hold calls nobody waits for any more; each one keeps its input in memory.
+ */
+export const ACCOUNT_QUEUE_MAX = 32;
 
 /**
  * Take `left` back off the account; what was taken. When something outside the queue spent from the
@@ -133,21 +166,63 @@ async function takeBack(storage: Storage, accountGhii: string, left: number): Pr
   return still > 0 && await storage.debitBalance(accountGhii, still) ? still : 0;
 }
 
-export type LentRefusal = { refused: true; status: 429; code: 'QUOTA_EXCEEDED'; message: string };
+/** What a call used, once `left` of its hold was taken back off the account and off the counter for its home. */
+async function takeLeftBack(
+  storage: Storage, a: { accountGhii: string; home: string; hold: number; requestId: string; day: string }, left: number,
+): Promise<number> {
+  const taken = await takeBack(storage, a.accountGhii, left);
+  if (taken > 0) {
+    await storage.addTransaction({
+      id: `tx-${randomUUID()}`, gaii: a.accountGhii, type: 'federation_use_unused', amount: -taken,
+      counterpartyGaii: a.home, trackingCode: a.requestId, timestamp: new Date().toISOString(),
+    });
+  }
+  const paced = a.hold - taken;
+  // A call counts when it used something, as the home counts it from the receipt.
+  await addUse(storage, { peer: a.home, day: a.day, direction: 'in', morsels: -taken, calls: paced > 0 ? 1 : 0 });
+  return paced;
+}
+
+/**
+ * Give back what a call that a stop of the process cut off left of its hold (act-ledger.ts). A member
+ * account holds no morsels of its own, so what it still has is the loan's. Answers what the call used.
+ */
+export async function returnLeftHold(
+  storage: Storage, a: { accountGhii: string; home: string; hold: number; requestId: string; day: string },
+): Promise<number> {
+  if (a.hold <= 0) return 0;
+  return oneAtATime(a.accountGhii, async () => {
+    if (!await storage.findTransactionByTrackingCode(a.accountGhii, a.requestId, 'federation_use_lent')) return 0;
+    const back = await storage.findTransactionByTrackingCode(a.accountGhii, a.requestId, 'federation_use_unused');
+    return back ? a.hold + back.amount : takeLeftBack(storage, a, a.hold);
+  });
+}
+
+export type LentRefusal = {
+  refused: true; message: string;
+} & ({ status: 429; code: 'QUOTA_EXCEEDED' | 'TOO_MANY_CALLS' } | { status: 504; code: 'CALL_EXPIRED' });
 
 /**
  * Run `call` for the member account `accountGhii` of a person of `home`, with `hold` morsels of
  * theirs lent for it. Answers what the call used beside its result, or a refusal when the ceiling
- * leaves no room for the hold. With no hold, `call` runs as it is.
+ * leaves no room for the hold, too many calls of the account wait already, or its turn came after
+ * `deadline` (epoch ms), when its home waits for it no more. With no hold, `call` runs as it is.
  */
 export async function withLentHold<T>(
-  deps: { config: AimeatConfig; storage: Storage }, a: { accountGhii: string; home: string; hold: number; requestId: string },
+  deps: { config: AimeatConfig; storage: Storage },
+  a: { accountGhii: string; home: string; hold: number; requestId: string; deadline?: number },
   call: () => Promise<T>,
 ): Promise<{ refused: false; result: T; paced: number } | LentRefusal> {
   const { storage, config } = deps;
+  if ((accountQueues.get(a.accountGhii)?.size ?? 0) >= ACCOUNT_QUEUE_MAX) {
+    return { refused: true, status: 429, code: 'TOO_MANY_CALLS', message: `${ACCOUNT_QUEUE_MAX} calls of this person already wait at ${config.nodeId}. Nothing ran; call again when some of them have been answered.` };
+  }
   // Every forwarded call of the account waits its turn, a call without a hold too: run beside a lent
   // call, it would spend that call's hold (change-prover run of phase A.2).
   return oneAtATime(a.accountGhii, async () => {
+    if (a.deadline !== undefined && Date.now() > a.deadline) {
+      return { refused: true as const, status: 504 as const, code: 'CALL_EXPIRED' as const, message: `The call waited at ${config.nodeId} longer than its home waits for an answer, so it was not run. Call again.` };
+    }
     if (a.hold <= 0) return { refused: false as const, result: await call(), paced: 0 };
     const day = utcDayOf();
     const lent = await withSettlementRoom(async (): Promise<LentRefusal | null> => {
@@ -173,16 +248,7 @@ export async function withLentHold<T>(
     } finally {
       // What the call left of the hold goes back off the account and off the counter, whatever happened.
       const after = (await storage.getGHII(a.accountGhii))?.morselBalance ?? 0;
-      const left = await takeBack(storage, a.accountGhii, Math.max(0, Math.min(a.hold, after - (before - a.hold))));
-      if (left > 0) {
-        await storage.addTransaction({
-          id: `tx-${randomUUID()}`, gaii: a.accountGhii, type: 'federation_use_unused', amount: -left,
-          counterpartyGaii: a.home, trackingCode: a.requestId, timestamp: new Date().toISOString(),
-        });
-      }
-      paced = a.hold - left;
-      // A call counts when it used something, as the home counts it from the receipt.
-      await addUse(storage, { peer: a.home, day, direction: 'in', morsels: -left, calls: paced > 0 ? 1 : 0 });
+      paced = await takeLeftBack(storage, { ...a, day }, Math.max(0, Math.min(a.hold, after - (before - a.hold))));
     }
     return { refused: false, result, paced };
   });

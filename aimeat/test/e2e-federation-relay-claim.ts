@@ -18,6 +18,8 @@
  *
  *   Node R (receiver) 28293. Peers: relay-ok (permitted), relay-demoted (allowRouting false).
  * @version-history
+ *   v1.7.0 -- 2026-12-23 -- A claim that names the body and the hop count: a changed one is refused and
+ *     the signed one is taken, from a peer that sends no post-quantum header (security review portion 46).
  *   v1.6.0 -- 2026-12-15 -- A new test: the overview marks the relay recorded without a claim "name
  *     not verified" and the signed one as verified, and keeps the record (F-29cf179106). The earlier
  *     assertions are unchanged.
@@ -102,7 +104,7 @@ let strangerKeys!: { publicKey: string; privateKey: string };
  */
 async function claimHeaders(
     keys: { privateKey: string },
-    over: { relay: string; aud?: string; method: string; path: string; caller?: string; iat?: number; exp?: number; jti?: string },
+    over: { relay: string; aud?: string; method: string; path: string; caller?: string; iat?: number; exp?: number; jti?: string; body_sha256?: string; hops?: number },
 ): Promise<Record<string, string>> {
     const iat = over.iat ?? Math.floor(Date.now() / 1000);
     const claim = {
@@ -114,6 +116,8 @@ async function claimHeaders(
         iat,
         exp: over.exp ?? iat + 300,
         jti: over.jti ?? randomUUID(),
+        ...(over.body_sha256 !== undefined ? { body_sha256: over.body_sha256 } : {}),
+        ...(over.hops !== undefined ? { hops: over.hops } : {}),
     };
     const raw = JSON.stringify(claim);
     return {
@@ -253,6 +257,27 @@ await test('a hop to /v1/federation/route is admitted on its verified claim, wit
     const body = await res.json() as any;
     assert(res.status === 404, `claimed hop: ${res.status} ${JSON.stringify(body)}`);
     assert(body.error.code === 'FEDERATION_ERROR' && /No route/.test(body.error.message), `reached the handler: ${JSON.stringify(body.error)}`);
+});
+
+await test('a claim that covers the body: the changed body is refused, the signed one is taken, with no post-quantum header', async () => {
+    const signed = JSON.stringify({ target_node: 'aimeat-test-001-nowhere', method: 'GET', path: '/v1/health' });
+    const h = await claimHeaders(okKeys, {
+        relay: OK_NODE, method: 'POST', path: '/v1/federation/route', hops: 2,
+        body_sha256: createHash('sha256').update(signed).digest('hex'),
+    });
+    const hop = async (sent: string, hops = '2') => {
+        const res = await fetch(`${BASE}/v1/federation/route`, {
+            method: 'POST', headers: { ...h, 'Content-Type': 'application/json', 'X-Relay-Path': OK_NODE, 'X-Relay-Hops': hops }, body: sent,
+        });
+        return { status: res.status, code: (await res.json() as any).error?.code };
+    };
+    const changed = await hop(signed.replace('/v1/health', '/v1/spec'));
+    assert(changed.status === 403 && changed.code === 'RELAY_CLAIM_MISMATCH', `changed body: ${JSON.stringify(changed)}`);
+    const moreHops = await hop(signed, '9');
+    assert(moreHops.status === 403 && moreHops.code === 'RELAY_CLAIM_MISMATCH', `changed hop count: ${JSON.stringify(moreHops)}`);
+    // The same claim, still unspent, with the body it was made for: the handler answers.
+    const right = await hop(signed);
+    assert(right.status === 404 && right.code === 'FEDERATION_ERROR', `signed body: ${JSON.stringify(right)}`);
 });
 
 await test('without a claim, the route door still asks for an owner of this node → 401', async () => {

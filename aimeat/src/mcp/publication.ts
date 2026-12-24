@@ -9,6 +9,8 @@
  * @structure registerPublicationTools(mcp, storage, config, caller)
  * @usage registerPublicationTools(mcp, storage, config, caller);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — create says that a signed-in account asks, so an account erased meanwhile gets no
+ *     publication (change-prover run on portion 47).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -62,7 +64,7 @@ export function registerPublicationTools(mcp: McpServer, storage: Storage, confi
     switch (action) {
       case 'create':
         if (!str(a.title)) return toolError('VALIDATION_ERROR', 'create needs title.');
-        return reply(await createPublication(deps, c.owner, { id, title: str(a.title)!, narrowing: bool(a.narrowing), feedback_route: str(a.feedback_route) as 'direct' | 'chain' | undefined }));
+        return reply(await createPublication(deps, c.owner, { id, title: str(a.title)!, narrowing: bool(a.narrowing), feedback_route: str(a.feedback_route) as 'direct' | 'chain' | undefined }, { signedIn: true }));
       case 'update':
         return reply(await updatePublication(deps, c.owner, id, { title: str(a.title), narrowing: bool(a.narrowing), feedback_route: str(a.feedback_route) as 'direct' | 'chain' | undefined }));
       case 'issue':

@@ -28,9 +28,13 @@
  *   THE ANSWER. The tool's result or its refusal, the member account's organisms here (the home
  *   node's map, memberships.ts), and the receipt this node signs over the result (wire.ts). The call
  *   is recorded here as a usage row of the surface `federation` (V7).
- * @structure memberActRefusal() · runMemberAct()
+ * @structure memberActRefusal() · takeForwardedCall() · runMemberAct() · receiptQueryRefusal()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-23 — The usage row of a money charge has the time the receipt signs (security review portion 47, prover round 2).
+ *   2026-12-23 — A call that can pace or charge runs once per request id and its receipt is kept for the home to ask
+ *     (act-ledger.ts, receiptQueryRefusal); the call's token is made when its turn comes, and a call whose home waits no
+ *     more is not run (security review portion 46, F-e8f42fc428, F-479b0b1ee5).
  *   2026-12-22 — A call whose removed relay agent is not all cleared answers 503 RETRY in its receipt and
  *     runs nothing (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-17 — The forwarded tool runs with the member account's name as its owner (services/node/invoke.ts
@@ -68,10 +72,12 @@ import { OPERATOR_WORDS } from '../../permission-ask.js';
 import { invokeNodeCapability } from '../../node/invoke.js';
 import { recordUsageCall } from '../../usage/usage-buffer.js';
 import { logger } from '../../../utils/logger.js';
-import { actSignedFields, inputHash, signReceipt, type ActBody, type ActReceipt } from './wire.js';
+import { actSignedFields, actWaitMs, inputHash, receiptQueryFields, signReceipt, type ActBody, type ActReceipt } from './wire.js';
+import { withoutPress } from './consent.js';
+import { keepReceipt, takeCall } from './act-ledger.js';
+import { PACED_TOOLS, withLentHold } from './pacing.js';
 import { ensureRelayAgent, relayAgentName } from './relay-agent.js';
 import { NameNotReadyError } from '../../agents/free-name.js';
-import { withLentHold } from './pacing.js';
 import { withMemberMoney } from './money.js';
 import { recordUsesFrom } from './use-from.js';
 import { networkRelations } from '../network/relations.js';
@@ -87,6 +93,8 @@ export interface CheckedAct {
   account: { name: string; ghii: string };
   /** The home node's signature over the request, kept with the usage row. */
   homeSignature: string;
+  /** Epoch ms when the home stops waiting for the answer: a call still in the queue then is not run. */
+  deadline?: number;
 }
 
 interface ActDeps { config: AimeatConfig; storage: Storage; peers: ReadonlyMap<string, PeerInfo> | undefined }
@@ -102,6 +110,7 @@ function signInsOpenFor(config: Pick<AimeatConfig, 'federationAuthPolicy'>, peer
 export async function memberActRefusal(
   deps: ActDeps, headers: Record<string, string | string[] | undefined>, body: ActBody,
 ): Promise<{ ok: true; act: CheckedAct } | Refusal> {
+  const received = Date.now();
   const ghii = body.ghii.trim().toLowerCase();
   if (!isValidGHII(ghii)) return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'ghii is a person of the node that sends the call: <account>@<node id>.' };
   const homeNode = ghii.slice(ghii.lastIndexOf('@') + 1);
@@ -175,8 +184,24 @@ export async function memberActRefusal(
   const signature = headers['x-signature'];
   return {
     ok: true,
-    act: { body: { ...body, ghii }, peer, account: { name: owner.name, ghii: found.ghii }, homeSignature: Array.isArray(signature) ? signature[0] ?? '' : signature ?? '' },
+    act: {
+      body: { ...body, ghii }, peer, account: { name: owner.name, ghii: found.ghii }, homeSignature: Array.isArray(signature) ? signature[0] ?? '' : signature ?? '',
+      deadline: received + actWaitMs(headers),
+    },
   };
+}
+
+/**
+ * Mark a checked call that can pace or charge as taken; false when a call with its id was taken before, so a
+ * call its home asks about later (act-ledger.ts) never runs twice. A call that can use nothing keeps no record.
+ */
+export async function takeForwardedCall(storage: Storage, act: CheckedAct): Promise<boolean> {
+  const { body, peer, account } = act;
+  if (!PACED_TOOLS.has(body.tool)) return true;
+  return takeCall(storage, {
+    request_id: body.request_id, home: peer.nodeId, account: account.ghii, ghii: body.ghii, agent: body.agent, tool: body.tool,
+    hold: body.pacing_hold ?? 0, day: utcDayOf(),
+  });
 }
 
 /** What the agent may do here: the home scopes, within the peer's list when the operator set one, without operator words. */
@@ -208,7 +233,8 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   // A removed relay agent that is not all cleared makes no new one yet: the call is refused, and goes home signed.
   const waits = await ensureRelayAgent(storage, config, { account: account.name, homeAgent: body.agent, homeNode: peer.nodeId, scopes })
     .then(() => null, (err: unknown) => { if (err instanceof NameNotReadyError) return err; throw err; });
-  const token = await issueJWT({
+  // Made when the call's turn comes, so a call that waited in the queue has its whole minute.
+  const tokenFor = () => issueJWT({
     sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes, relay: peer.nodeId,
   }, ACT_TOKEN_SECONDS);
   // A hold the home sent is lent to the member account for the call, within the room the settlement
@@ -217,9 +243,9 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   // Money the call is charged is collected for the receipt and held to the person's room at home (phase A.3).
   const ran = waits
     ? { refused: true as const, status: waits.status, code: waits.code, message: waits.message }
-    : await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id },
+    : await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id, ...(act.deadline !== undefined ? { deadline: act.deadline } : {}) },
       () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
-        () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name, owner: account.name })));
+        async () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: await tokenFor(), agentName: relay.name, owner: account.name })));
   const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
     ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
     : ran.result.result;
@@ -230,7 +256,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   // person to a page that is not theirs to use, so it is left out of what goes home.
   const error = out.ok ? undefined : {
     code: out.code, message: out.message,
-    ...(out.details && typeof out.details === 'object' ? { details: stripAllowUrl(out.details) } : {}),
+    ...(out.details && typeof out.details === 'object' ? { details: withoutPress(out.details) } : {}),
   };
   const status = out.ok ? (out.status ?? 200) : out.status;
   const result = out.ok ? out.result : null;
@@ -242,6 +268,14 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
     ...(hold > 0 ? { paced } : {}),
     ...(charges.length ? { money: charges } : {}),
   });
+  // Kept for a home that stopped waiting and asks later how the call ended (act-ledger.ts).
+  if (PACED_TOOLS.has(body.tool)) {
+    try {
+      await keepReceipt(storage, peer.nodeId, account.ghii, receipt);
+    } catch (err) {
+      logger.error('The receipt of a forwarded call could not be kept', { home: peer.nodeId, requestId: body.request_id, error: (err as Error).message });
+    }
+  }
   recordUsageCall({
     ownerGhii: account.ghii, actorGaii: relay.gaii, actorKind: 'agent', surface: 'federation',
     coordinate: `${body.tool}@${peer.nodeId}`, outcome: out.ok ? 'ok' : status === 403 || status === 401 ? 'refused' : 'error',
@@ -249,10 +283,11 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
     ...(paced > 0 ? { chargedUnits: paced, unit: 'morsels' } : {}),
     meta: { request_id: body.request_id, direction: 'in', home_agent: body.agent, home_signature: act.homeSignature, receipt_signature: receipt.signature, ...(hold > 0 ? { pacing_hold: hold, paced } : {}) },
   });
-  // Each money charge is one usage row the money statement lists, and the day's counter for the home.
+  // Each money charge is one usage row the money statement lists, and the day's counter for the home. It has
+  // the time the receipt signs, as the home's own row does, so both servers count it in one period.
   for (const c of charges) {
     recordUsageCall({
-      ownerGhii: account.ghii, actorGaii: relay.gaii, actorKind: 'agent', surface: 'federation',
+      ownerGhii: account.ghii, actorGaii: relay.gaii, actorKind: 'agent', surface: 'federation', ts: receipt.at,
       coordinate: `money:${body.tool}@${peer.nodeId}`, outcome: 'ok', reason: '', chargedUnits: c.amount, unit: 'money', currency: c.currency,
       meta: { tracking_code: c.id, direction: 'in', call: body.request_id },
     });
@@ -274,23 +309,27 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
     : { ok: false, status, error, memberships, receipt };
 }
 
-function stripAllowUrl(details: object): unknown {
-  const copy = { ...(details as Record<string, unknown>) };
-  delete copy.allow_url;
-  delete copy.one_press;
-  const inner = copy.error;
-  if (inner && typeof inner === 'object') {
-    const e = { ...(inner as Record<string, unknown>) };
-    const d = e.details;
-    if (d && typeof d === 'object') {
-      const dd = { ...(d as Record<string, unknown>) };
-      delete dd.allow_url;
-      delete dd.one_press;
-      e.details = dd;
-    }
-    delete e.next_actions;
-    copy.error = e;
-  }
-  delete copy.next_actions;
-  return copy;
+/** The question of a home about the receipt of a call it sent (POST /v1/federation/act/receipt). */
+export interface ReceiptQuery { home: string; requestId: string }
+
+/**
+ * An active peer's signed question how a call it forwarded here ended, or the refusal. It is answered for
+ * the calls of that very peer alone: the ledger's key names the home (act-ledger.ts receiptOf).
+ */
+export async function receiptQueryRefusal(
+  deps: Pick<ActDeps, 'config' | 'peers'>, headers: Record<string, string | string[] | undefined>, body: { request_id: string },
+): Promise<{ ok: true; query: ReceiptQuery } | Refusal> {
+  const checked = await checkNodeRequest(headers, {
+    thisNodeId: deps.config.nodeId,
+    fields: receiptQueryFields(body.request_id),
+    keyOf: (source) => {
+      const p = deps.peers?.get(source);
+      if (!p || p.status !== 'active' || !p.publicKey) return { ok: false, status: 403, code: 'NOT_A_PEER', message: 'Only an active peer of this node asks about a call it forwarded here.' };
+      return { publicKey: p.publicKey, pqPublicKey: p.pqPublicKey ?? null, pqPinnedAt: p.pqPinnedAt ?? null };
+    },
+    missingMessage: 'The question about a forwarded call is signed by the home node (x-source-node, x-timestamp, x-audience, x-nonce, x-signature).',
+    badSignatureMessage: 'The question is not signed with the key this node holds for that peer.',
+  });
+  if (!checked.ok) return checked;
+  return { ok: true, query: { home: checked.nodeId, requestId: body.request_id } };
 }

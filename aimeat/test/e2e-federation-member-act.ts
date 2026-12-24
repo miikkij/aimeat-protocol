@@ -35,6 +35,8 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-act
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The question how a forwarded call ended: its receipt for the home that sent it, nothing for an
+ *     unsigned, a changed or a stranger's question; a call signed again is not run again (security review portion 46).
  *   v1.3.0 — 2026-12-15 — V5: a message to the member account reaches the home as a copy, and the home's rule for a
  *     copy whose sender is on a third node (federation phase 5.3).
  *   v1.2.0 — 2026-12-15 — The CLI dispatch handlers on H reach V's organism with no `node` named, as the node
@@ -55,7 +57,7 @@ import { audienceProof, signNodeRequest } from '../src/services/signed-node-requ
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { memberAccountName, findMemberAccount, FEDERATION_SINCE_KEY } from '../src/services/federation/member-account/account.js';
-import { actSignedFields, type ActBody } from '../src/services/federation/member-act/wire.js';
+import { actSignedFields, receiptQueryFields, type ActBody } from '../src/services/federation/member-act/wire.js';
 import { homeLogOf } from '../src/services/identity/person-store.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { MEMBERSHIPS_KEY, organismsHash } from '../src/services/federation/member-act/memberships.js';
@@ -390,6 +392,34 @@ try {
         assert(once.status === 200 && once.body.data.ok === true, `the signed call: ${once.status} ${JSON.stringify(once.body).slice(0, 300)}`);
         const twice = await act(H, b, b, once.headers);
         assert(twice.status === 401 && twice.body.error?.code === 'REPLAYED', `sent twice: ${twice.status} ${JSON.stringify(twice.body)}`);
+    });
+
+    await test('H asks V how a call ended and gets its receipt; the call runs once, and V tells nothing to an unsigned, a changed or a stranger\'s question', async () => {
+        const b = actBody({ tool: 'aimeat_datapackage_export', scopes: ['memory:read'], input: { package_id: `none-${stamp}` } });
+        const ran = await act(H, b);
+        assert(ran.status === 200 && ran.body.data.receipt?.request_id === b.request_id, `the call: ${ran.status} ${JSON.stringify(ran.body).slice(0, 300)}`);
+        const again = await act(H, b);
+        assert(again.status === 409 && again.body.error?.code === 'CALL_TAKEN', `signed again: ${again.status} ${JSON.stringify(again.body)}`);
+
+        const ask = async (signer: Signer | null, id: string, sent = id) => {
+            const url = `${V.baseUrl}/v1/federation/act/receipt`;
+            const text = JSON.stringify({ request_id: sent });
+            const headers = { 'Content-Type': 'application/json', ...(signer ? await signNodeRequest(signer.storage, signer.config, V_ID, receiptQueryFields(id)) : {}) };
+            return V.json('/v1/federation/act/receipt', { method: 'POST', body: text, headers: { ...headers, ...(signer ? pqRequestHeaders(url, { method: 'POST', body: text, headers }) : {}) } });
+        };
+        const told = await ask(H, b.request_id);
+        assert(told.status === 200 && told.body.data.state === 'done', `H asks: ${told.status} ${JSON.stringify(told.body)}`);
+        assert(told.body.data.receipt.signature === ran.body.data.receipt.signature, 'the receipt is the one the call answered with');
+        const never = await ask(H, `fa-never${stamp}`);
+        assert(never.status === 200 && never.body.data.state === 'unknown', `a call that never came: ${never.status} ${JSON.stringify(never.body)}`);
+
+        const unsigned = await ask(null, b.request_id);
+        assert(unsigned.status === 401, `unsigned: ${unsigned.status} ${JSON.stringify(unsigned.body)}`);
+        const stranger = await ask(await strangerSigner(), b.request_id);
+        assert(stranger.status === 403 && stranger.body.error?.code === 'NOT_A_PEER', `stranger: ${stranger.status} ${JSON.stringify(stranger.body)}`);
+        const changed = await ask(H, `fa-never${stamp}`, b.request_id);
+        assert(changed.status === 401, `changed after signing: ${changed.status} ${JSON.stringify(changed.body)}`);
+        for (const r of [unsigned, stranger, changed]) assert(!JSON.stringify(r.body).includes(ran.body.data.receipt.signature), 'a refusal carries no receipt');
     });
 
     await test('V refuses a call for another node\'s person, another person\'s agent, a tool that is not forwarded, and a person with no member account', async () => {

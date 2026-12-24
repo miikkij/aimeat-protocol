@@ -5,6 +5,12 @@
  * @description Cross-node query routing — multi-hop relay with signed route manifest + routing-fee debit,
  *   GAII→node resolution, and cross-node work submission. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — The relay claim covers the body that is sent and the hop count, direct and over other
+ *     nodes (services/relay-claim.ts; security review portion 46).
+ *   2026-12-23 — POST /v1/federation/route goes through at most this node's own federation.max_relay_hops
+ *     nodes whatever the caller says, reads the caller's manifest before the fee, and stops when its
+ *     caller is gone (services/federation/relay-route.ts). GET /v1/federation/resolve/:gaii names no peer
+ *     as the home of an identity that names another node (security review portion 48).
  *   2026-12-15 — POST /v1/federation/cross-node/work runs createWorkItem, the work queue's own commission: the escrow is
  *     held here and the request goes to the provider's server signed. It forwarded an unsigned request no server took
  *     (federation phase 5.3, M3).
@@ -59,11 +65,9 @@ import { requireAuth, requireRole, requireOwnerPrincipal } from '../../auth/midd
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
 import type { PeerInfo } from '../../services/federation.js';
-import { sign } from '../../auth/keypair.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
-import type { RouteHop, RouteManifest } from '../../types/route-manifest.js';
-import { buildHopSigningMessage } from '../../types/route-manifest.js';
+import { addOwnHop, readRouteManifest, relayHopsLeft } from '../../services/federation/relay-route.js';
 import { emitChange } from '../../services/event-bus.js';
 import { buildRelayClaim } from '../../services/relay-claim.js';
 import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
@@ -170,9 +174,9 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
             return;
         }
 
-        // Honour inbound X-Relay-Hops header from upstream relay, otherwise use body or config default
-        const inboundHops = req.headers['x-relay-hops'] ? parseInt(req.headers['x-relay-hops'] as string, 10) : null;
-        const hops = inboundHops ?? max_hops ?? config.maxRelayHops;
+        // The X-Relay-Hops header of the node before, otherwise the body's max_hops, and never more than
+        // this node's own maximum (services/federation/relay-route.ts).
+        const hops = relayHopsLeft(req.headers['x-relay-hops'], max_hops, config.maxRelayHops);
         if (hops <= 0) {
             res.status(400).json(error(config.nodeId, 'FEDERATION_ERROR', 'Max relay hops exceeded'));
             return;
@@ -216,27 +220,16 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
         const refuseForFee = () => res.status(402).json(error(config.nodeId, 'INSUFFICIENT_MORSELS',
             'Insufficient morsels for the routing fee (1 morsel)'));
 
-        // F.2: Build route hop for this relay node
-        async function buildLocalHop(forwardedTo: string | null, prevSignature: string): Promise<RouteHop> {
-            const receivedAt = new Date().toISOString();
-            const signingMessage = buildHopSigningMessage(config.nodeId, receivedAt, forwardedTo, prevSignature);
-            const nodeKey = await storage.getNodeKey();
-            const hopSignature = nodeKey?.privateKey
-                ? await sign(nodeKey.privateKey, signingMessage)
-                : '';
-            return {
-                node_id: config.nodeId,
-                received_at: receivedAt,
-                forwarded_to: forwardedTo,
-                signature: hopSignature,
-            };
+        // The manifest the caller sent, checked before the fee and the request (relay-route.ts).
+        const inboundManifest = readRouteManifest(req.body?.route_manifest, (req.headers['x-forwarded-from'] as string | undefined) ?? config.nodeId);
+        if (!inboundManifest) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'route_manifest is { origin, hops } with at most 32 hops, each with node_id, received_at, forwarded_to and signature.'));
+            return;
         }
-
-        // Parse incoming route manifest from headers or body
-        const inboundManifest: RouteManifest = req.body?.route_manifest ?? {
-            origin: req.headers['x-forwarded-from'] as string ?? config.nodeId,
-            hops: [],
-        };
+        // A caller that gave up (a relaying node waits 30 seconds) gets no answer, so nothing more is
+        // asked for it: without this each node went on through all its peers for nobody.
+        let callerGone = false;
+        res.once('close', () => { if (!res.writableFinished) callerGone = true; });
 
         // 1. Check if target is a direct peer
         const targetPeer = [...peers.values()].find(p => p.nodeId === target_node && p.status === 'active');
@@ -268,8 +261,10 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                 // The receiving node decides whether it accepts a relay from US, and it needs proof
                 // rather than the header below — anyone can type that one. One claim per forwarded
                 // request, bound to this method and this path, single-use at the far end.
+                // The body is serialised once: the claim covers the same text that is sent, or says none is.
+                const sentBody = reqBody && ['POST', 'PUT', 'PATCH'].includes((method ?? 'GET').toUpperCase()) ? JSON.stringify(reqBody) : null;
                 const claim = await buildRelayClaim(storage, config, {
-                    audience: target_node, method: method ?? 'GET', path, caller: requesterGaii,
+                    audience: target_node, method: method ?? 'GET', path, caller: requesterGaii, body: sentBody, hops: hops - 1,
                 });
                 const response = await peerFetch(targetUrl, {
                     method: method ?? 'GET',
@@ -280,9 +275,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                         'X-Relay-Path': relayPath,
                         ...(claim ?? {}),
                     },
-                    ...(reqBody && ['POST', 'PUT', 'PATCH'].includes((method ?? 'GET').toUpperCase())
-                        ? { body: JSON.stringify(reqBody) }
-                        : {}),
+                    ...(sentBody !== null ? { body: sentBody } : {}),
                 }, { timeoutMs: 30_000 });
                 if (!response.ok) {
                     // Unreachable, a redirect, a timeout or an answer over the ceiling: the route failed, so the fee goes back.
@@ -301,8 +294,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                 }
 
                 // F.2: Add hop signing for direct peer routing
-                const hop = await buildLocalHop(target_node, inboundManifest.hops.length > 0 ? inboundManifest.hops[inboundManifest.hops.length - 1].signature : '');
-                inboundManifest.hops.push(hop);
+                const manifest = await addOwnHop({ config, storage }, inboundManifest, String(target_node));
 
                 res.status(response.status).json(success(config.nodeId, {
                     routed_to: target_node,
@@ -311,7 +303,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                     hops_remaining: hops - 1,
                     response_status: response.status,
                     response_data: data,
-                    route_manifest: inboundManifest,
+                    route_manifest: manifest,
                 }));
                 emitChange('federation');
             } catch (err) {
@@ -332,6 +324,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
         }
 
         for (const relay of activePeers) {
+            if (callerGone) break;
             try {
                 const relayUrl = `${relay.url}/v1/federation/route`;
                 // SSRF validation: block requests to private/reserved IPs
@@ -347,8 +340,15 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                 // are actually making to it, which is a POST to its own /v1/federation/route. The
                 // node after that gets its own claim from that node. A receiver only ever decides
                 // about its own peer, which is the only party it has a pinned key for.
+                const hopBody = JSON.stringify({
+                    target_node,
+                    method: method ?? 'GET',
+                    path,
+                    body: reqBody,
+                    max_hops: hops - 1,
+                });
                 const hopClaim = await buildRelayClaim(storage, config, {
-                    audience: relay.nodeId, method: 'POST', path: '/v1/federation/route', caller: requesterGaii,
+                    audience: relay.nodeId, method: 'POST', path: '/v1/federation/route', caller: requesterGaii, body: hopBody, hops: hops - 1,
                 });
                 const response = await peerFetch(relayUrl, {
                     method: 'POST',
@@ -364,13 +364,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                         'X-Relay-Path': relayPath,
                         ...(hopClaim ?? {}),
                     },
-                    body: JSON.stringify({
-                        target_node,
-                        method: method ?? 'GET',
-                        path,
-                        body: reqBody,
-                        max_hops: hops - 1,
-                    }),
+                    body: hopBody,
                 }, { timeoutMs: 30_000 });
                 if (!response.ok) {
                     // This relay was not reached: try the next one.
@@ -382,8 +376,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                     const data = response.json ?? null;
 
                     // F.2: Add hop signing for multi-hop relay routing
-                    const relayHop = await buildLocalHop(relay.nodeId, inboundManifest.hops.length > 0 ? inboundManifest.hops[inboundManifest.hops.length - 1].signature : '');
-                    inboundManifest.hops.push(relayHop);
+                    const manifest = await addOwnHop({ config, storage }, inboundManifest, relay.nodeId);
 
                     res.json(success(config.nodeId, {
                         routed_to: target_node,
@@ -391,14 +384,14 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                         relay_path: relayPath.split(',').concat(relay.nodeId),
                         hops_remaining: hops - 1,
                         response_data: data,
-                        route_manifest: inboundManifest,
+                        route_manifest: manifest,
                     }));
                     emitChange('federation');
                     return;
                 }
             } catch (err) {
                 // Try next relay
-              logger.warn('buildLocalHop: continuing after a suppressed failure', { error: String(err) });
+              logger.warn('POST /v1/federation/route: continuing with the next relay', { error: String(err) });
             }
         }
 
@@ -442,10 +435,12 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                 }));
                 return;
             }
-            // The identity names its home node, and this node knows that node: itself, or a peer the
-            // directory does not list (private, or not active). No other peer is its home, so none is
-            // asked, and an unlisted peer's address is not given out (secaudit2026oct26 round 8c).
-            if (nodeHint === config.nodeId || peers.has(nodeHint)) {
+            // The identity names its home node, and only that node is its home: this one, a peer the
+            // directory does not list (private, or not active; its address is not given out,
+            // secaudit2026oct26 round 8c), or a node this one does not know. No peer is asked: until
+            // 2026-12-23 the first peer to say it hosted an identity of an unknown node was named as
+            // its home.
+            if (nodeHint) {
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND',
                     `Agent ${gaii} not found on this node or any active peer`));
                 return;

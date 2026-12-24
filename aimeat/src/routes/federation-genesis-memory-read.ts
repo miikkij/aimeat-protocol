@@ -5,11 +5,15 @@
  * @description The answering half of a cross-genesis memory read: GET /v1/federation/genesis-memory-read,
  *   which an approved genesis peer calls when one of its members asks across federations. It answers
  *   only a request the peer signed for this node (checkNodeRequest against the key pinned on the
- *   genesis peering) and only public keys a federation consent pattern of their identity covers. The
- *   asking half, POST /v1/federation/genesis-memory-read, stays in federation-genesis.ts and signs with
+ *   genesis peering). What it answers is services/genesis/memory-read.ts: public records of this node's
+ *   own people that their federation consent opens to the asking node, in pages. The asking half, POST
+ *   /v1/federation/genesis-memory-read, stays in federation-genesis.ts and signs with
  *   genesisMemoryReadFields.
- * @structure genesisMemoryReadFields(query) · registerGenesisMemoryReadAnswer(router, config, storage)
+ * @structure registerGenesisMemoryReadAnswer(router, config, storage)
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The records come from answerGenesisRead: only this node's own people, a consent
+ *     that names the asker and has not expired, never a copy, and in pages (`offset`, `truncated`,
+ *     `next_offset`). Refused while cross-federation is switched off (security review portion 48).
  *   v1.1.0 — 2026-12-03 — The genesis peer's pinned ML-DSA-65 key goes to the check, so its request
  *     without its post-quantum signature is refused (services/signed-node-request.ts).
  *   v1.0.0 — 2026-10-15 — Moved out of federation-genesis.ts when the peer check and the consent
@@ -20,24 +24,23 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { error, success } from '../middleware/envelope.js';
 import { checkNodeRequest } from '../services/signed-node-request.js';
-import { federationConsentCovers } from '../services/memory/replication.js';
+import { answerGenesisRead, genesisMemoryReadFields } from '../services/genesis/memory-read.js';
+import { crossFederationOff } from '../services/genesis/peering.js';
 import { leaveMemoriesToPeer } from '../services/classification-exits.js';
-import { logger } from '../utils/logger.js';
-
-/** What a genesis memory read signs: its purpose and the three query values, each empty when absent. */
-export function genesisMemoryReadFields(q: { gaii?: unknown; key?: unknown; prefix?: unknown }): Record<string, string> {
-    const value = (v: unknown): string => (v ? String(v) : '');
-    return { purpose: 'genesis-memory-read', gaii: value(q.gaii), key: value(q.key), prefix: value(q.prefix) };
-}
+import { carryError } from '../middleware/internal-error-text.js';
 
 export function registerGenesisMemoryReadAnswer(router: Router, config: AimeatConfig, storage: Storage): void {
     // GET /v1/federation/genesis-memory-read — E.2: Local memory read handler for genesis peer queries
     // Responds to incoming genesis peer memory read requests
     router.get('/v1/federation/genesis-memory-read', async (req, res) => {
         try {
-            const gaii = req.query.gaii as string | undefined;
-            const key = req.query.key as string | undefined;
-            const prefix = req.query.prefix as string | undefined;
+            const off = crossFederationOff(config);
+            if (off) { res.status(off.status).json(error(config.nodeId, off.code, off.message)); return; }
+
+            const text = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
+            const gaii = text(req.query.gaii);
+            const key = text(req.query.key);
+            const prefix = text(req.query.prefix);
 
             if (!gaii && !key && !prefix) {
                 res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'gaii, key, or prefix required'));
@@ -65,85 +68,25 @@ export function registerGenesisMemoryReadAnswer(router: Router, config: AimeatCo
                 return;
             }
 
-            const results: Array<Record<string, unknown>> = [];
-
-            if (gaii && key) {
-                // Direct lookup
-                const memory = await storage.getMemory(gaii, key);
-                if (memory && memory.visibility === 'public') {
-                    // A federation consent whose pattern covers this key (feature-list audit 166).
-                    if (federationConsentCovers(await storage.listConsents(gaii), memory.key)) {
-                        results.push({
-                            key: memory.key,
-                            gaii: memory.ownerGaii,
-                            value: memory.value,
-                            visibility: memory.visibility,
-                            version: memory.version,
-                            source_node: config.nodeId,
-                            updated_at: memory.updatedAt,
-                        });
-                    }
-                }
-            } else if (gaii && prefix) {
-                // Prefix search for a specific agent
-                const memories = await storage.listMemory(gaii, { prefix, visibility: 'public' });
-                const consents = await storage.listConsents(gaii);
-                for (const memory of memories) {
-                    if (memory.key.startsWith('replica:') || memory.key.startsWith('genesis:') ||
-                        memory.key.startsWith('expiring:')) continue;
-                    if (!federationConsentCovers(consents, memory.key)) continue;
-
-                    results.push({
-                        key: memory.key,
-                        gaii: memory.ownerGaii,
-                        value: memory.value,
-                        visibility: memory.visibility,
-                        version: memory.version,
-                        source_node: config.nodeId,
-                        updated_at: memory.updatedAt,
-                    });
-                }
-            } else if (prefix) {
-                // Prefix search across all agents
-                const agents = await storage.listAgents();
-                for (const agent of agents) {
-                    if (agent.gaii === '__genesis__') continue;
-                    try {
-                        const consents = await storage.listConsents(agent.gaii);
-                        if (!consents.some(c => c.status === 'active' && c.scope === 'federation')) continue;
-
-                        const memories = await storage.listMemory(agent.gaii, { prefix, visibility: 'public' });
-                        for (const memory of memories) {
-                            if (memory.key.startsWith('replica:') || memory.key.startsWith('genesis:') ||
-                                memory.key.startsWith('expiring:')) continue;
-                            if (!federationConsentCovers(consents, memory.key)) continue;
-
-                            results.push({
-                                key: memory.key,
-                                gaii: memory.ownerGaii,
-                                value: memory.value,
-                                visibility: memory.visibility,
-                                version: memory.version,
-                                source_node: config.nodeId,
-                                updated_at: memory.updatedAt,
-                            });
-                        }
-                    } catch (err) { logger.warn('GET /v1/federation/genesis-memory-read: skip agent', { error: String(err) }); }
-                }
-            }
+            // Outside the signed fields, so a peer of either version is understood; it only picks which of
+            // the records this peer may read come in this answer.
+            const from = Number(text(req.query.offset) ?? 0);
+            const page = await answerGenesisRead({ config, storage }, asker.nodeId, { gaii, key, prefix },
+                Number.isInteger(from) && from > 0 ? from : 0);
 
             // Memory leaving this node for a peer asks the classification component first (TARGET-082).
             // What stays is counted in the answer, never named: the keys are logged on this node.
             const { kept: leaving, withheld } = await leaveMemoriesToPeer({ storage, config },
-                results.map(r => ({ ...r, ownerGaii: String(r.gaii), key: String(r.key) })), 'genesis-peer', 'genesis memory read');
+                page.results.map(r => ({ ...r, ownerGaii: r.gaii })), 'genesis-peer', 'genesis memory read');
             const sent = leaving.map(({ ownerGaii: _o, ...r }) => r);
             res.json(success(config.nodeId, {
                 results: sent,
                 total: sent.length,
                 ...(withheld ? { withheld } : {}),
+                ...(page.nextOffset !== undefined ? { truncated: true, next_offset: page.nextOffset } : {}),
             }));
         } catch (err) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
+            res.status(500).json(carryError(error(config.nodeId, 'INTERNAL_ERROR', String(err)), err));
         }
     });
 }

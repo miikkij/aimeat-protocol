@@ -19,6 +19,8 @@
  *   the envelope's id, type, sender and receiver, so a sealed inside cannot be moved to another envelope.
  * @structure RELAY_KIND · RelayEnvelope · RelayType · relayFlagOf() · buildEnvelope() · openEnvelope() · envelopeText()
  * @version-history
+ *   2026-12-23 — An envelope that says it is from this node is refused, and the receiver may ask whose
+ *     key the sender's is before the envelope is remembered (security review portion 47).
  *   2026-12-16 — A relay envelope's signature is remembered for the whole hold time, so a hub cannot hand one over twice (federation phase B.4).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.2.0 — 2026-12-15 — The type `work`: a step of work between two servers, held to the roles' routed work
@@ -122,11 +124,15 @@ const isEnvelope = (e: unknown): e is RelayEnvelope => {
  * inside is read. Answers the inside, the sender's credential and this node's membership.
  */
 export async function openEnvelope(
-  deps: { storage: Storage; nodeId: string; now?: number; config: UnvouchedSetting }, envelope: unknown,
+  deps: {
+    storage: Storage; nodeId: string; now?: number; config: UnvouchedSetting;
+    senderRefusal?: (sender: MembershipCredential, membership: Membership) => Promise<Refusal | null>;
+  }, envelope: unknown,
 ): Promise<{ ok: true; envelope: RelayEnvelope; payload: unknown; sender: MembershipCredential; membership: Membership } | Refusal> {
   if (!isEnvelope(envelope)) return refuse(400, 'VALIDATION_ERROR', `A relayed envelope is an ${RELAY_KIND} document with its credential, sealed box and signature.`);
   const e = envelope;
   if (e.to_node !== deps.nodeId) return refuse(400, 'WRONG_AUDIENCE', `The envelope is for ${e.to_node}, not this node.`);
+  if (e.from_node === deps.nodeId) return refuse(400, 'OWN_NODE_ID', 'The envelope says it is from this node itself.');
   const now = deps.now ?? Date.now();
   const at = Date.parse(e.sent_at);
   if (!Number.isFinite(at) || Math.abs(now - at) > NONCE_WINDOW_MS) return refuse(400, 'STALE_TIMESTAMP', 'The envelope was sent more than five minutes from this node\'s clock.');
@@ -166,6 +172,10 @@ export async function openEnvelope(
   if (!relation?.flags[flag]) {
     return refuse(403, 'POLICY_DENIED', `The network's rules give no ${flag === 'allowRouting' ? 'routed work' : 'messages'} between the roles ${membership.role} and ${senderRole}.`);
   }
+  // The receiver's own question about the sender (relay-receive.ts: whose key this is). Asked before the
+  // envelope is remembered, so one that is refused for the moment can be handed over again.
+  const more = await deps.senderRefusal?.(sender, membership);
+  if (more) return more;
   // Remembered for as long as a hub may hand the envelope over, live or kept: a hub that saw it cannot
   // hand it over a second time by claiming it kept it (federation phase B.4, relay-hold.ts).
   const replay = await signedMessageRefusalOnNode(e.from_node, e.sent_at, e.signature, now, at + HOLD_MS + NONCE_WINDOW_MS);

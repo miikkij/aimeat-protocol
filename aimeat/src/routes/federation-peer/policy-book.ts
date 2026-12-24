@@ -5,6 +5,7 @@
  * @description Network-policy (genesis-defined federation rules) + federation-book (operator phone-book)
  *   routes — policy get/put/pull with signature verification, node-card, book get/rebuild/pull. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The policy pull takes a document only from a peer whose link stands, compares versions within one issuer and refuses a version that jumps too far (409 VERSION_JUMP); both pulls take `replace: true`; the PUT refuses a policy_version that is no whole number (services/federation/primary-doc.ts; security review portion 46, F-5e601c1af5, F-1b589842f7).
  *   v1.1.2 — 2026-10-07 — The policy pull takes source_url only as a string and strips its trailing slashes in one pass (stripTrailingSlashes), not with a regex that runs in quadratic time (code scanning alert 1703).
  *   v1.1.1 — 2026-10-05 — The policy pull goes through safeFetch and reads under a ceiling (secaudit 2026-10, C6).
  *   v1.1.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
@@ -21,7 +22,7 @@ import { sign, verify } from '../../auth/keypair.js';
 import { validateOutboundUrl, safeFetch, stripTrailingSlashes } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
 import { emitChange } from '../../services/event-bus.js';
-import { peerKeyCache } from '../../services/federation/helpers.js';
+import { nextVersion, primaryIssuer, versionGate } from '../../services/federation/primary-doc.js';
 import { logger } from '../../utils/logger.js';
 import {
     getActivePolicy, storeActivePolicy, coercePolicy, policySignString,
@@ -42,11 +43,16 @@ export function registerPolicyBookRoutes(router: Router, config: AimeatConfig, s
 
     // PUT /v1/federation/network-policy — author the network policy (operator). Signed with the node key.
     router.put('/v1/federation/network-policy', requireAuth(), requireOperator(storage), async (req, res) => {
+        const asked: unknown = req.body?.policy_version;
+        if (asked !== undefined && asked !== null && (!Number.isSafeInteger(asked) || (asked as number) < 0)) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'policy_version is a whole number, 0 or more. Leave it out for the next version.'));
+            return;
+        }
         const incoming = coercePolicy(req.body ?? {});
         const current = await getActivePolicy(storage);
         const doc: NetworkPolicyDoc = {
             ...incoming,
-            policy_version: Math.max(incoming.policy_version || 0, (current.policy_version || 0) + 1),
+            policy_version: Math.max(incoming.policy_version || 0, nextVersion(current.policy_version)),
             issued_by: config.nodeId,
             issued_at: new Date().toISOString(),
             signature: undefined,
@@ -86,22 +92,28 @@ export function registerPolicyBookRoutes(router: Router, config: AimeatConfig, s
             return;
         }
 
-        // Verify the genesis signature against the issuing node's known public key (peer record or key cache).
-        const issuer = peers.get(doc.issued_by) ?? [...peers.values()].find(p => p.nodeId === doc.issued_by);
-        const issuerKey = issuer?.publicKey || peerKeyCache.get(doc.issued_by)?.publicKey;
-        if (!issuerKey) {
-            res.status(403).json(error(config.nodeId, 'UNKNOWN_ISSUER', `Policy issuer ${doc.issued_by} is not a known peer`));
+        // The issuer is a peer whose link stands, and its signature is verified with that peer's key.
+        const issuer = primaryIssuer(config, peers, doc.issued_by, source);
+        if (!issuer.ok) {
+            res.status(issuer.status).json(error(config.nodeId, issuer.code, issuer.message));
             return;
         }
-        const sigOk = doc.signature ? await verify(issuerKey, policySignString(doc), doc.signature).catch(err => { logger.warn('source: continuing after a suppressed failure', { error: String(err) }); return false; }) : false;
+        const sigOk = doc.signature ? await verify(issuer.peer.publicKey, policySignString(doc), doc.signature).catch(err => { logger.warn('source: continuing after a suppressed failure', { error: String(err) }); return false; }) : false;
         if (!sigOk) {
             res.status(401).json(error(config.nodeId, 'INVALID_SIGNATURE', 'Policy signature verification failed'));
             return;
         }
 
         const current = await getActivePolicy(storage);
-        if (doc.policy_version <= current.policy_version) {
+        const head = (p: NetworkPolicyDoc) => ({ issued_by: p.issued_by, issued_at: p.issued_at, version: p.policy_version });
+        const gate = versionGate(head(current), head(doc), { replace: req.body?.replace === true });
+        if (gate === 'not_newer') {
             res.json(success(config.nodeId, { applied: false, reason: 'not_newer', current_version: current.policy_version }));
+            return;
+        }
+        if (gate !== 'take') {
+            res.status(409).json(error(config.nodeId, 'VERSION_JUMP', `The policy was not taken. Its version is ${doc.policy_version}, and this node holds version ${current.policy_version}. `
+                + 'A version that far ahead would keep every later policy out. Pull it with "replace": true if that version is right.'));
             return;
         }
         await storeActivePolicy(storage, doc);
@@ -135,7 +147,8 @@ export function registerPolicyBookRoutes(router: Router, config: AimeatConfig, s
 
     // POST /v1/federation/book/pull — leaf mirrors the book from its genesis: fetch + verify + version-gate.
     router.post('/v1/federation/book/pull', requireAuth(), requireOperator(storage), async (req, res) => {
-        const r = await pullBook(config, storage, peers, req.body?.source_url as string | undefined);
+        const source: unknown = req.body?.source_url;
+        const r = await pullBook(config, storage, peers, typeof source === 'string' && source ? source : undefined, { replace: req.body?.replace === true });
         if (!r.ok) {
             res.status(r.status).json(error(config.nodeId, r.code ?? 'FETCH_FAILED', r.message ?? 'pull failed'));
             return;

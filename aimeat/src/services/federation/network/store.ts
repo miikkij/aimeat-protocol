@@ -16,13 +16,19 @@
  *   The rules a member works by are the signed text it last fetched, never a copy rebuilt locally,
  *   so a member cannot be made to act on rules the hub did not sign.
  * @structure NETWORK_GAII · HubNetwork · HubMember · Membership · createNetwork() · getHubNetwork() ·
- *   listHubNetworks() · setNetworkDistributionGroup() · setHubOwnNodes() · forgetOwnNodeOwner() · isLiveMember() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
+ *   listHubNetworks() · setNetworkDistributionGroup() · setHubOwnNodes() · forgetOwnNodeOwner() · markRequestSigned() · isLiveMember() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
  *   saveMembership() · getMembership() · listMemberships() · updateMembershipDocuments() ·
  *   recordConnection() · markConnectionsDropped() · dropMembership()
  * @usage
  *   const net = await createNetwork(storage, config, { id: 'acme', name: 'Acme', createdBy: 'alice' });
  *   const credential = await issueCredential(storage, config, 'acme', { nodeId, nodeUrl, publicKey, role: 'sisainen' });
  * @version-history
+ *   2026-12-23 — An admission nobody here decided (an open role, a handover) never replaces a live member
+ *     under another key; a handover brings back nobody this network withdrew after it; early renewals
+ *     are bounded and entries long expired are dropped; a membership keeps the documents it refused;
+ *     markRequestSigned records when a member last signed a whole request, to the hour (security review portion 47).
+ *   2026-12-23 — A withdrawal may hold until a new code (HubMember.newCodeFrom, needsNewCode), and publishRoles
+ *     takes the rules version the caller read (security review portion 47).
  *   2026-12-16 — A person's own node: the member carries owner and ownKind, issueCredential holds the person's room in the same write, a renewal keeps them, and setHubOwnNodes sets the rule for the hub's own people (federation phase C.1).
  *   v1.4.0 — 2026-12-14 — Network agreements and merging (federation phase 4, 4.4 and 4.5): a membership
  *     keeps the agreements the hub gave, the partner's withdrawals and the last handover refusal; a
@@ -42,9 +48,10 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { logger } from '../../../utils/logger.js';
 import type { AppliedLink } from './links.js';
 import {
-  MEMBERSHIP_KIND, RULES_KIND, REVOCATIONS_KIND, defaultRoles, signDocument,
+  MEMBERSHIP_KIND, RULES_KIND, REVOCATIONS_KIND, SIGNED_TEXT_MAX, defaultRoles, signDocument,
   type MembershipCredential, type NetworkRevocations, type NetworkRole, type NetworkRules, type SignedDocument,
   type OwnNodeKind, type OwnNodesRule,
 } from './documents.js';
@@ -77,6 +84,13 @@ export interface HubMember {
   /** A person's own node (federation phase C.1, own-nodes.ts): the person's home GHII and the node's kind. */
   owner?: string;
   ownKind?: OwnNodeKind;
+  /** When this member last signed a whole request (member-request.ts), to the hour: for a day after it the hub requires that signature (hub-requests.ts). */
+  requestSignedAt?: string;
+  /**
+   * The operator withdrew this server "only with a new code" at this time: only a code the operator made
+   * at or after it, which names the server, admits it again (needsNewCode). An admission takes it away.
+   */
+  newCodeFrom?: string;
 }
 
 /** A network this node runs as hub. */
@@ -144,7 +158,15 @@ export interface Membership {
    * operator, so a node that did not move says why.
    */
   handoverRefusals?: Record<string, { code: string; message: string; at: string }>;
+  /**
+   * The documents the hub gave in the last round that this node did not take, and since when: while
+   * `revocations` stands here, no withdrawal of the network reaches this node. Shown to the operator.
+   */
+  documentRefusals?: DocumentRefusals;
 }
+
+/** A refusal per kind of document (member.ts syncOne). */
+export type DocumentRefusals = Partial<Record<'rules' | 'revocations', { code: string; message: string; at: string }>>;
 
 /** One relation a member made through the network. */
 export interface MemberConnection {
@@ -181,6 +203,11 @@ const now = (): string => new Date().toISOString();
 async function signOrThrow(storage: Storage, doc: NetworkRules | MembershipCredential | NetworkRevocations): Promise<SignedDocument> {
   const signed = await signDocument(storage, doc);
   if (!signed) throw new NetworkStoreError(503, 'NODE_KEY_MISSING', 'This node has no signing key yet.');
+  if (signed.text.length > SIGNED_TEXT_MAX) {
+    logger.warn('A network document is longer than members on an older version of the software read; they keep the last one they took', {
+      network: doc.network, kind: doc.kind, length: signed.text.length, limit: SIGNED_TEXT_MAX,
+    });
+  }
   return signed;
 }
 
@@ -229,11 +256,29 @@ export async function listHubNetworks(storage: Storage): Promise<HubNetwork[]> {
   return records.map(r => parseHub(r.value)).filter((n): n is HubNetwork => !!n);
 }
 
+/** An entry is kept so long past its own expiry; the newest entry of a node is kept for good. */
+const KEEP_EXPIRED_MS = 30 * 86_400_000;
+
+/**
+ * The members without the entries that expired more than KEEP_EXPIRED_MS ago, the newest of each node
+ * kept: it says how the node was last a member (mayRejoinNetwork, own-nodes.ts). Every write of the
+ * record does this, so a hub that holds thousands of old entries gets small again by itself.
+ */
+function withoutOldEntries(members: HubMember[], at = Date.now()): HubMember[] {
+  const newest = new Map<string, HubMember>();
+  for (const m of members) {
+    const seen = newest.get(m.nodeId);
+    if (!seen || m.issuedAt >= seen.issuedAt) newest.set(m.nodeId, m);
+  }
+  return members.filter(m => newest.get(m.nodeId) === m || Date.parse(m.expiresAt) > at - KEEP_EXPIRED_MS);
+}
+
 async function updateHub(storage: Storage, id: string, mutate: (cur: HubNetwork) => Promise<HubNetwork | typeof UNCHANGED> | HubNetwork | typeof UNCHANGED): Promise<HubNetwork> {
   let missing = false;
   const out = await updateRecord(storage, NETWORK_GAII, HUB_PREFIX + id, parseHub, async cur => {
     if (!cur) { missing = true; return UNCHANGED; }
-    return mutate(cur);
+    const next = await mutate(cur);
+    return next === UNCHANGED ? next : { ...next, members: withoutOldEntries(next.members) };
   }, { tag: TAG });
   if (missing || !out) throw new NetworkStoreError(404, 'NETWORK_NOT_FOUND', `This node runs no network "${id}".`);
   return out;
@@ -275,14 +320,34 @@ export async function forgetOwnNodeOwner(storage: Storage, id: string, person: s
   return n;
 }
 
+/** How often the time of a member's last whole-request signature is written, at most: it asks every five minutes. */
+const REQUEST_SIGNED_WRITE_MS = 3_600_000;
+/** Whether the time `m` last signed a whole request is missing or old enough to write again. */
+export const requestSignedIsOld = (m: HubMember): boolean => !m.requestSignedAt || Date.now() - Date.parse(m.requestSignedAt) >= REQUEST_SIGNED_WRITE_MS;
+
+/** Record that the member with credential `serial` signed a whole request now (hub-requests.ts). */
+export async function markRequestSigned(storage: Storage, id: string, serial: string): Promise<void> {
+  await updateHub(storage, id, cur => {
+    if (!cur.members.some(m => m.serial === serial && requestSignedIsOld(m))) return UNCHANGED;
+    const at = now();
+    return { ...cur, members: cur.members.map(m => (m.serial === serial ? { ...m, requestSignedAt: at } : m)) };
+  });
+}
+
 /** A live member: not withdrawn, not superseded by a renewal, not expired. */
 export const isLiveMember = (m: HubMember, at = Date.now()): boolean => !m.revokedAt && !m.supersededAt && Date.parse(m.expiresAt) > at;
 
-/** Replace the roles and publish the rules as the next version. */
+/**
+ * Replace the roles and publish the rules as the next version. With `expected`, only while that is the
+ * version in force, read in the same write (operations.ts publishRulesOp).
+ */
 export async function publishRoles(
-  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string, roles: NetworkRole[],
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string, roles: NetworkRole[], expected?: number,
 ): Promise<HubNetwork> {
   return updateHub(storage, id, async cur => {
+    if (expected !== undefined && cur.rulesVersion !== expected) {
+      throw new NetworkStoreError(409, 'RULES_CHANGED', `The rules of "${id}" are now version ${cur.rulesVersion}, not ${expected}. Look at the difference again.`);
+    }
     const version = cur.rulesVersion + 1;
     const rules = await signOrThrow(storage, rulesDoc(config, { ...cur, roles }, version));
     return { ...cur, roles, rulesVersion: version, rules };
@@ -291,22 +356,100 @@ export async function publishRoles(
 
 const serial = (): string => randomBytes(16).toString('base64url');
 
+const credentialOf = (config: Pick<AimeatConfig, 'nodeId'>, cur: HubNetwork, entry: HubMember): MembershipCredential => ({
+  kind: MEMBERSHIP_KIND, network: cur.id, hub: config.nodeId, node_id: entry.nodeId, node_url: entry.nodeUrl,
+  public_key: entry.publicKey, role: entry.role, tags: entry.tags, serial: entry.serial,
+  rules_version: cur.rulesVersion, issued_at: entry.issuedAt, expires_at: entry.expiresAt,
+  ...(entry.owner && entry.ownKind ? { owner: entry.owner, own_kind: entry.ownKind } : {}),
+});
+
+/** So many superseded credentials of one member may still hold at once before an early renewal gets the present one. */
+const EARLY_RENEWALS = 3;
+
+/** How an admission differs from the operator's own code, which may replace a member's key. */
+export interface IssueOptions {
+  renewal?: boolean;
+  /** The room of a person's own nodes. */
+  ownMax?: number;
+  /**
+   * An admission no operator of this network decided for this node (an open role, a handover): it never
+   * takes the place of a live member that holds another key, and a live member that asks again under the
+   * same key and role gets the credential it has.
+   */
+  sameKeyOnly?: boolean;
+  /** A handover, and when it was made: a node this network withdrew after it does not come back by it. */
+  handoverAt?: string;
+  /** The code of this network's operator the admission presents: when it was made, and the server it names. */
+  code?: OperatorCode;
+}
+
+/** A one-time code of the network's operator, as an admission is held to it (needsNewCode). */
+export interface OperatorCode { madeAt: string; nodeId?: string }
+
+/** The entries of `cur` that belong to this server: its node id, or its key under another node id. */
+const entriesOf = (cur: HubNetwork, node: { nodeId: string; publicKey: string }): HubMember[] =>
+  cur.members.filter(m => m.nodeId === node.nodeId || m.publicKey === node.publicKey);
+
+/**
+ * The refusal of a server the operator withdrew "only with a new code", or null. `code` is the
+ * operator's code it presents; an open role, a handover and a person's own-node code present none.
+ */
+export function needsNewCode(cur: HubNetwork, node: { nodeId: string; publicKey: string }, code?: OperatorCode): NetworkStoreError | null {
+  const from = entriesOf(cur, node).map(m => m.newCodeFrom).filter((x): x is string => !!x).sort().pop();
+  if (!from || (code && code.nodeId === node.nodeId && Date.parse(code.madeAt) >= Date.parse(from))) return null;
+  return new NetworkStoreError(403, 'MEMBER_WITHDRAWN', `This network withdrew ${node.nodeId}, and it comes back only with a new code. The network's operator makes a code that names ${node.nodeId}.`);
+}
+
+/** The refusal of an admission to `cur`, read in the write that would issue it. */
+function admissionRefusal(cur: HubNetwork, config: Pick<AimeatConfig, 'nodeId'>, node: { nodeId: string; publicKey: string }, opts: IssueOptions, at: number): NetworkStoreError | null {
+  if (node.nodeId === config.nodeId) return new NetworkStoreError(409, 'OWN_NODE_ID', 'That is the node id of this network\'s hub. The hub is not a member of its own network.');
+  const barred = needsNewCode(cur, node, opts.code);
+  if (barred) return barred;
+  if (!opts.sameKeyOnly) return null;
+  const entries = cur.members.filter(m => m.nodeId === node.nodeId);
+  if (entries.some(m => isLiveMember(m, at) && m.publicKey !== node.publicKey)) {
+    return new NetworkStoreError(409, 'MEMBER_KEY_MISMATCH', `${node.nodeId} is a member of this network under another key. The network's operator decides, and gives a new code when the key really changed.`);
+  }
+  if (opts.handoverAt && !entries.some(m => isLiveMember(m, at))) {
+    const last = entries.reduce<HubMember | null>((a, b) => (!a || b.issuedAt > a.issuedAt ? b : a), null);
+    if (last?.revokedAt && Date.parse(last.revokedAt) > Date.parse(opts.handoverAt)) {
+      return new NetworkStoreError(403, 'MEMBER_WITHDRAWN', `This network withdrew ${node.nodeId} after the handover. The network's operator lets it back with a new code.`);
+    }
+  }
+  return null;
+}
+
 /**
  * Issue a membership credential to `member` under `role`, and record the member. A node admitted
  * again (a new code) has its earlier credentials revoked, so only the newest one holds. A RENEWAL
  * supersedes the earlier one without revoking it: it holds until its own expiry, while the member
  * shows the new one to the members it is linked to.
+ *
+ * A renewal long before it is needed is answered with the present credential once EARLY_RENEWALS
+ * superseded ones still hold: every one of them is listed when the member is withdrawn, so a member
+ * must not decide how long that list gets.
  */
 export async function issueCredential(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string,
   member: { nodeId: string; nodeUrl: string; publicKey: string; role: string; tags?: string[]; owner?: string; ownKind?: OwnNodeKind },
-  opts: { renewal?: boolean; ownMax?: number } = {},
-): Promise<{ network: HubNetwork; credential: SignedDocument; member: HubMember }> {
-  let issued: { credential: SignedDocument; member: HubMember } | null = null;
+  opts: IssueOptions = {},
+): Promise<{ network: HubNetwork; credential: SignedDocument; member: HubMember; present?: true }> {
+  // `present`: the member was answered with the credential it holds, and nothing was issued.
+  let issued: { credential: SignedDocument; member: HubMember; present?: true } | null = null;
   const network = await updateHub(storage, id, async cur => {
     const role = cur.roles.find(r => r.id === member.role);
     if (!role) throw new NetworkStoreError(400, 'ROLE_UNKNOWN', `The network has no role "${member.role}".`);
     const at = Date.now();
+    const refused = opts.renewal ? null : admissionRefusal(cur, config, member, opts, at);
+    if (refused) throw refused;
+    const present = cur.members.find(m => m.nodeId === member.nodeId && m.publicKey === member.publicKey && isLiveMember(m, at));
+    const early = !!present && Date.parse(present.expiresAt) - at > (Date.parse(present.expiresAt) - Date.parse(present.issuedAt)) / 2
+      && cur.members.filter(m => m.nodeId === member.nodeId && m.supersededAt && !m.revokedAt && Date.parse(m.expiresAt) > at).length >= EARLY_RENEWALS;
+    const again = !!present && opts.sameKeyOnly && present.role === role.id && present.nodeUrl === member.nodeUrl;
+    if (present && (opts.renewal ? early : again)) {
+      issued = { credential: await signOrThrow(storage, credentialOf(config, cur, present)), member: present, present: true };
+      return UNCHANGED;
+    }
     const entry: HubMember = {
       nodeId: member.nodeId, nodeUrl: member.nodeUrl, publicKey: member.publicKey, role: role.id,
       tags: member.tags ?? [], serial: serial(), issuedAt: new Date(at).toISOString(),
@@ -319,49 +462,58 @@ export async function issueCredential(
         && cur.members.filter(m => m.owner === entry.owner && m.nodeId !== entry.nodeId && isLiveMember(m, at)).length >= opts.ownMax) {
       throw new NetworkStoreError(409, 'OWN_NODE_LIMIT', `${entry.owner} already has ${opts.ownMax} own nodes in this network, the most its rules allow. Remove one first.`);
     }
-    const credentialDoc: MembershipCredential = {
-      kind: MEMBERSHIP_KIND, network: cur.id, hub: config.nodeId, node_id: entry.nodeId, node_url: entry.nodeUrl,
-      public_key: entry.publicKey, role: entry.role, tags: entry.tags, serial: entry.serial,
-      rules_version: cur.rulesVersion, issued_at: entry.issuedAt, expires_at: entry.expiresAt,
-      ...(entry.owner && entry.ownKind ? { owner: entry.owner, own_kind: entry.ownKind } : {}),
-    };
     // A renewal holds only while the member still holds a live credential under the same key, read
     // in this same conditional write: a withdraw that landed after the caller's own check wins.
     if (opts.renewal && !cur.members.some(m => m.nodeId === entry.nodeId && m.publicKey === entry.publicKey
         && !m.revokedAt && !m.supersededAt && Date.parse(m.expiresAt) > at)) {
       throw new NetworkStoreError(403, 'NOT_A_MEMBER', 'This node holds no live membership of the network under this key. Join again with a new code.');
     }
-    const credential = await signOrThrow(storage, credentialDoc);
+    const credential = await signOrThrow(storage, credentialOf(config, cur, entry));
     // A renewal supersedes the newest credential; an admission revokes every one not yet revoked,
     // the ones a renewal superseded included, so a credential under an old key stops holding at once.
     const earlier = (m: HubMember) => m.nodeId === entry.nodeId && !m.revokedAt && (!opts.renewal || !m.supersededAt);
     const previous = cur.members.filter(earlier);
-    const members = cur.members.map(m => (earlier(m)
-      ? (opts.renewal ? { ...m, supersededAt: entry.issuedAt } : { ...m, revokedAt: entry.issuedAt })
-      : m));
+    // An admission that got this far answers the choice "only with a new code": it is taken away.
+    const cleared = new Set(opts.renewal ? [] : entriesOf(cur, entry).filter(m => m.newCodeFrom));
+    const members = cur.members.map(m => {
+      const next: HubMember = cleared.has(m) ? { ...m, newCodeFrom: undefined } : m;
+      return earlier(m) ? (opts.renewal ? { ...next, supersededAt: entry.issuedAt } : { ...next, revokedAt: entry.issuedAt }) : next;
+    });
     members.push(entry);
     issued = { credential, member: entry };
     if (previous.length === 0 || opts.renewal) return { ...cur, members };
     const version = cur.revocationsVersion + 1;
     return { ...cur, members, revocationsVersion: version, revocations: await signOrThrow(storage, revocationsDoc(config, cur.id, version, members)) };
   });
-  return { network, ...(issued as unknown as { credential: SignedDocument; member: HubMember }) };
+  return { network, ...(issued as unknown as { credential: SignedDocument; member: HubMember; present?: true }) };
 }
 
-/** Withdraw every live credential of `nodeId` and publish the revocations as the next version. */
+/**
+ * Withdraw every live credential of `nodeId`, or with `only` the one of that serial, and publish the
+ * revocations as the next version. With `newCode` the server comes back only with a new code
+ * (needsNewCode); that also holds one whose membership ended before, and `held` says it was written.
+ */
 export async function revokeMember(
-  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, id: string, nodeId: string,
-): Promise<{ network: HubNetwork; revoked: number }> {
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, id: string, nodeId: string, only?: string, opts: { newCode?: boolean } = {},
+): Promise<{ network: HubNetwork; revoked: number; held: boolean }> {
   let revoked = 0;
+  let held = false;
   const network = await updateHub(storage, id, async cur => {
     const at = now();
-    revoked = cur.members.filter(m => m.nodeId === nodeId && !m.revokedAt).length;
-    if (revoked === 0) return UNCHANGED;
-    const members = cur.members.map(m => (m.nodeId === nodeId && !m.revokedAt ? { ...m, revokedAt: at } : m));
+    const meant = (m: HubMember): boolean => m.nodeId === nodeId && !m.revokedAt && (only === undefined || m.serial === only);
+    revoked = cur.members.filter(meant).length;
+    held = !!opts.newCode && cur.members.some(m => m.nodeId === nodeId);
+    if (revoked === 0 && !held) return UNCHANGED;
+    // The time goes on every entry of the server: the newest one is kept for good (withoutOldEntries).
+    const members = cur.members.map(m => {
+      const next: HubMember = held && m.nodeId === nodeId ? { ...m, newCodeFrom: at } : m;
+      return meant(m) ? { ...next, revokedAt: at } : next;
+    });
+    if (revoked === 0) return { ...cur, members };
     const version = cur.revocationsVersion + 1;
     return { ...cur, members, revocationsVersion: version, revocations: await signOrThrow(storage, revocationsDoc(config, cur.id, version, members)) };
   });
-  return { network, revoked };
+  return { network, revoked, held };
 }
 
 /**
@@ -453,6 +605,8 @@ export async function updateMembershipDocuments(
     partnerRevocations?: { id: string; signed: SignedDocument; version: number; at: string };
     /** The hub of a handover's new network refused (a refusal) or took (null) this node, under agreement `id`. */
     handoverRefusal?: { id: string; refusal: { code: string; message: string } | null };
+    /** What this node refused of the documents of this round; an empty object says it took them all. */
+    documentRefusals?: Partial<Record<keyof DocumentRefusals, { code: string; message: string }>>;
   },
 ): Promise<Membership | null> {
   return updateRecord(storage, NETWORK_GAII, await keyOf(storage, ref), parseMember, cur => {
@@ -473,6 +627,18 @@ export async function updateMembershipDocuments(
       const rest = Object.fromEntries(Object.entries(cur.handoverRefusals ?? {}).filter(([k]) => k !== id));
       if (refusal) next = { ...next, handoverRefusals: { ...rest, [id]: { code: refusal.code.slice(0, 64), message: refusal.message.slice(0, 500), at: now() } } };
       else if (cur.handoverRefusals?.[id]) next = { ...next, handoverRefusals: rest };
+    }
+    if (update.documentRefusals) {
+      const held = cur.documentRefusals ?? {};
+      const kept: DocumentRefusals = {};
+      for (const kind of ['rules', 'revocations'] as const) {
+        const r = update.documentRefusals[kind];
+        if (r) kept[kind] = held[kind]?.code === r.code ? held[kind] : { code: r.code.slice(0, 64), message: r.message.slice(0, 500), at: now() };
+      }
+      if (JSON.stringify(kept) !== JSON.stringify(held)) {
+        next = { ...next, documentRefusals: kept };
+        if (Object.keys(kept).length === 0) delete next.documentRefusals;
+      }
     }
     return next === cur ? UNCHANGED : next;
   }, { tag: TAG });

@@ -44,6 +44,11 @@
  * @usage
  *   import { buildFederationOverview } from './overview.js';
  * @version-history
+ *   2026-12-23 — Each roster row has `member_accounts` (security review portion 46).
+ *   2026-12-23 — A waiting request carries its key, the peer held under its id and whether the operator
+ *     removed that server before (peer/decide-request.ts; security review portion 47).
+ *   2026-12-23 — The directory's entries are read in their known shape (book-card.ts cleanNodes), so one
+ *     bad entry never takes the page away (security review portion 46, F-319b599352).
  *   v1.4.0 — 2026-12-15 — `work_settlements`: the daily settlements of work with other servers, the
  *     proposals waiting and the disagreements (federation phase 5.4).
  *   v1.3.0 — 2026-10-29 — The requests that expired (federation.peering_request_days) are deleted before
@@ -64,14 +69,16 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { getActiveBook, buildNodeCard } from './book.js';
-import type { NodeCard } from './book.js';
+import { cleanNodes } from './book-card.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
 import { logger } from '../../utils/logger.js';
 import { peerRelayClaimView, relayClaimSummary, type PeerRelayClaimView, type RelayClaimSummary } from '../relay-claim-policy.js';
 import { describePeerOrigins, type PeerOriginView } from '../peer/origin-view.js';
 import { pendingRegistrationView } from '../peer/origin.js';
+import { peeringRequestView } from '../peer/decide-request.js';
 import { sweepExpiredPeeringRequests } from '../peering-request-expiry.js';
 import { listWorkSettlements } from './work/settlement.js';
+import { openMemberAccountsByHome } from './member-account/close-by-home.js';
 
 type WorkSettlements = Awaited<ReturnType<typeof listWorkSettlements>>;
 
@@ -174,6 +181,8 @@ export interface FederationRosterRow {
   relay_claim: PeerRelayClaimView;
   /** How it arrived: recorded by the code path that added it, inferred, or the operator's or a handshake's. */
   origin: PeerOriginView;
+  /** Open member accounts here of people whose home is this peer: a removal leaves them open unless it is asked to close them. */
+  member_accounts: number;
 }
 
 export interface FederationOverview {
@@ -371,6 +380,9 @@ export async function buildFederationOverview(
     logger.warn('buildFederationOverview: the federation directory could not be read', { error: String(err) });
     return null;
   });
+  // A book stored before its entries were checked (book-card.ts) can still hold one of a wrong shape,
+  // and one such entry must not take the page away from the operator.
+  const bookNodes = cleanNodes(book?.nodes);
   const isPrimary = !config.genesisUrl;
 
   // THE BASELINE IS THE WHOLE FEDERATION. Peers, the book, and this node's own version — the page
@@ -385,14 +397,14 @@ export async function buildFederationOverview(
   const everyVersion: Array<string | null | undefined> = [
     ownVersion,
     ...all.map(p => p.softwareVersion),
-    ...((book?.nodes ?? []) as NodeCard[]).map(n => n.software_version),
+    ...bookNodes.map(n => n.software_version),
   ];
   const newest = everyVersion.reduce<string | null>(
     (m, v) => (v && compareVersions(v, m) > 0 ? v : m), null);
 
-  const bookRows: FederationBookRow[] = ((book?.nodes ?? []) as NodeCard[]).map(n => {
+  const bookRows: FederationBookRow[] = bookNodes.map(n => {
     const r = n.resources ?? { actions: 0, agents: 0, boards: 0, csms: 0, highlights: [] };
-    const s = (n.settings ?? {}) as { auth_policy?: string; open_join?: boolean; cross_federation?: boolean };
+    const s = (n.settings ?? {}) as { auth_policy?: unknown; open_join?: unknown; cross_federation?: unknown };
     return {
       node_id: n.node_id,
       operators: (n.operators ?? []).map(o => ({ ghii: o.ghii, display_name: o.display_name })),
@@ -402,7 +414,7 @@ export async function buildFederationOverview(
         actions: r.actions, agents: r.agents, boards: r.boards, csms: r.csms,
         nothing: r.actions + r.agents + r.boards + r.csms === 0,
       },
-      auth_policy: s.auth_policy ?? null,
+      auth_policy: typeof s.auth_policy === 'string' ? s.auth_policy.slice(0, 40) : null,
       open_join: s.open_join === true,
       cross_federation: s.cross_federation === true,
       // The two rows a reader needs to pick out of a directory of identical rows: which one is me,
@@ -423,6 +435,7 @@ export async function buildFederationOverview(
           : 'linked';
 
   const origins = await describePeerOrigins(storage, all);
+  const memberAccounts = await openMemberAccountsByHome(storage);
   const roster: FederationRosterRow[] = all.map(p => ({
     node_id: p.nodeId,
     url: p.url,
@@ -443,6 +456,7 @@ export async function buildFederationOverview(
     allow_federated_auth: p.allowFederatedAuth === true,
     relay_claim: peerRelayClaimView(config, p),
     origin: origins.byNode.get(p.nodeId) ?? { kind: 'operator_or_federation' },
+    member_accounts: memberAccounts.get(p.nodeId) ?? 0,
   }));
 
   return {
@@ -463,7 +477,8 @@ export async function buildFederationOverview(
       nodes: bookRows,
     },
     requests: {
-      pending: pending.map(asRequestRow),
+      // Both keys when the id is held already, and whether the operator removed that server before.
+      pending: pending.map(r => ({ ...asRequestRow(r), ...peeringRequestView(r, requests, peers) })),
       sent: sent.map(asRequestRow),
       history: requests.length - allPending.length,
     },

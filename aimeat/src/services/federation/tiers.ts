@@ -41,6 +41,7 @@
  *   - coerceTier(raw) — a missing or unknown tier is 'member' (legacy rows)
  *   - tierRank(tier) — the ladder as a number, for "is this a demotion"
  *   - deriveTierFlags(tier) — what a tier STARTS with
+ *   - staysPrivate(held) — a peer the operator hid stays hidden through a new admission
  *   - tierCeiling(tier) — what a tier may REACH
  *   - clampFlagsToTier(tier, requested) — an edit, held to the ceiling
  * @usage import { deriveTierFlags, coerceTier, clampFlagsToTier } from './tiers.js';
@@ -54,6 +55,8 @@
  *     in federation-peer/peers.ts, which carried the ceiling rules as five inline conditions.
  *   v1.2.0 — 2026-09-03 — `allowRouting` says which way it points. Its neighbours all ask "may this
  *     peer do X here"; it alone says this node forwards TO the peer, and no comment said so.
+ *   v1.3.0 — 2026-12-23 — staysPrivate(): a peer the operator had made private became listed in the public
+ *     directory when its new key was approved (security review portion 47).
  */
 
 export type PeerTier = 'genesis' | 'member' | 'visiting' | 'contact';
@@ -151,6 +154,15 @@ export function deriveTierFlags(tier: PeerTier): TierFlags {
     allowFederatedAuth: false,    // opt-in even for members (unchanged from today)
     federationAuthScopes: [],
   };
+}
+
+/**
+ * What a new admission keeps of the peer it takes the place of: a peer the operator hid stays hidden.
+ * The other flags start from the new tier. A `contact` peer is private because of its tier, not because
+ * somebody chose it, so its admission at a higher tier is listed as that tier is.
+ */
+export function staysPrivate(held: { tier?: string; peerMode?: string } | null | undefined): Pick<TierFlags, 'peerMode'> | Record<string, never> {
+  return held?.peerMode === 'private' && deriveTierFlags(coerceTier(held.tier)).peerMode !== 'private' ? { peerMode: 'private' } : {};
 }
 
 /**

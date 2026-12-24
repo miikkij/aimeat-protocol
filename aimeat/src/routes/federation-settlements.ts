@@ -11,6 +11,9 @@
  *   - uses buildHopSigningMessage / computeRelayFeeDistribution for relayed multi-hop settlements
  *
  * @version-history
+ *   2026-12-23 — A tracking code belongs to the node that sent it: one that carries another node's id is refused, and two
+ *     peers with the same code are both credited (services/federation/settle-code.ts). A code has a longest
+ *     length, on both routes (security review portion 43, F-8b7cb52944, F-707d1268a3).
  *   2026-12-15 — The one-at-a-time section around the ceiling is withSettlementRoom (services/settlement-ceiling.ts), shared
  *     with the deliveries of work another server asked for (change-prover run of federation phase 5.3).
  *   2026-12-14 — POST /v1/federation/settle/outbound debits the calling operator's own account and
@@ -63,6 +66,7 @@ import { sendOutboundSettlement } from '../services/federation/settle-outbound.j
 import type { RouteManifest } from '../types/route-manifest.js';
 import { buildHopSigningMessage, computeRelayFeeDistribution } from '../types/route-manifest.js';
 import type { RelayFeeDistribution } from '../types/route-manifest.js';
+import { SETTLEMENT_CODE_MAX, OUTBOUND_CODE_MAX, otherNodeOfCode, settlementLedgerCode, peerText } from '../services/federation/settle-code.js';
 import { emitChange } from '../services/event-bus.js';
 import { NONCE_WINDOW_MS } from '../services/request/nonce.js';
 import { isUniqueViolation } from './agent-tasks/dedupe.js';
@@ -121,7 +125,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
         forged: 'Invalid signature on settlement request',
         onForged: (req) => {
             const { from_node, tracking_code } = bodyOf(req);
-            logger.warn(`Invalid settlement signature from node ${from_node} for tracking code ${tracking_code}`);
+            logger.warn(`Invalid settlement signature from node ${peerText(from_node)} for tracking code ${peerText(tracking_code)}`);
         },
     }), async (req, res) => {
         const {
@@ -146,7 +150,20 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
             return;
         }
 
-        const claim = `${String(gaii)}\n${String(tracking_code)}`;
+        // A code belongs to the node that sent it (services/federation/settle-code.ts).
+        const code = String(tracking_code);
+        if (code.length > SETTLEMENT_CODE_MAX) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `tracking_code is at most ${SETTLEMENT_CODE_MAX} characters.`));
+            return;
+        }
+        const otherNode = otherNodeOfCode(code, from_node, [config.nodeId, ...[...peers.values()].map(p => p.nodeId)]);
+        if (otherNode) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+                `This tracking code carries the id of ${otherNode}, and ${from_node} sent it. A node sends its own codes; nothing was credited.`));
+            return;
+        }
+
+        const claim = `${from_node}\n${String(gaii)}\n${code}`;
         if (settling.has(claim)) {
             res.status(409).json(error(config.nodeId, 'CONFLICT',
                 `Settlement already processed for tracking code ${tracking_code}`));
@@ -164,8 +181,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
         // with fifty newer transactions the original settlement had scrolled out of it, so a
         // replayed settlement — still validly signed, so it passes every check above — was credited
         // a second time. An indexed lookup by (gaii, trackingCode, type) has no window to fall out of.
-        const duplicate = await storage.findTransactionByTrackingCode(gaii, `settle:${tracking_code}`, 'federation_settlement');
-        if (duplicate) {
+        if ((await settlementLedgerCode(storage, gaii, from_node, code)).duplicate) {
             res.status(409).json(error(config.nodeId, 'CONFLICT',
                 `Settlement already processed for tracking code ${tracking_code}`));
             return;
@@ -214,7 +230,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
                 const networkFee = Math.floor(amount * 0.1); // 10% network fee
                 relayDistribution = computeRelayFeeDistribution(networkFee, routeManifest.hops);
             } else {
-                logger.warn(`Route manifest verification failed for settlement ${tracking_code}`);
+                logger.warn(`Route manifest verification failed for settlement ${peerText(code)}`);
             }
         }
 
@@ -237,24 +253,30 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
             // database holds one federation_settlement row per identity and tracking code (Postgres
             // 0122, SQLite schema-settlement-once.ts), so a copy another node process took at the same
             // moment fails here and credits nothing. An identity this node does not have rolls the row back.
-            try {
-                await storage.transaction(async () => {
-                    await storage.addTransaction({
-                        id: `txn-${randomBytes(8).toString('hex')}`,
-                        gaii,
-                        type: 'federation_settlement',
-                        amount: credited,
-                        counterpartyGaii: from_node,
-                        trackingCode: `settle:${tracking_code}`,
-                        timestamp: new Date().toISOString(),
+            // The row it fails on can be another node's settlement with the same code, written at that
+            // moment: then the code is read again and filed under this sender.
+            for (let turn = 0; ; turn++) {
+                const filed = await settlementLedgerCode(storage, gaii, from_node, code);
+                if (filed.duplicate) return 'duplicate';
+                try {
+                    await storage.transaction(async () => {
+                        await storage.addTransaction({
+                            id: `txn-${randomBytes(8).toString('hex')}`,
+                            gaii,
+                            type: 'federation_settlement',
+                            amount: credited,
+                            counterpartyGaii: from_node,
+                            trackingCode: filed.ledgerCode,
+                            timestamp: new Date().toISOString(),
+                        });
+                        if (!await storage.creditBalance(gaii, credited)) throw new NoSuchAccount();
                     });
-                    if (!await storage.creditBalance(gaii, credited)) throw new NoSuchAccount();
-                });
-                return 'settled';
-            } catch (err) {
-                if (err instanceof NoSuchAccount) return 'no-account';
-                if (isUniqueViolation(err)) return 'duplicate';
-                throw err;
+                    return 'settled';
+                } catch (err) {
+                    if (err instanceof NoSuchAccount) return 'no-account';
+                    if (!isUniqueViolation(err)) throw err;
+                    if (turn > 0) return 'duplicate';
+                }
             }
         });
         if (outcome === 'refused') return;
@@ -269,7 +291,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
             return;
         }
 
-        logger.info(`Federation settlement applied: ${amount} morsels to ${gaii} from node ${from_node} (tc: ${tracking_code})`);
+        logger.info(`Federation settlement applied: ${amount} morsels to ${peerText(gaii)} from node ${from_node} (tc: ${peerText(code)})`);
 
         res.json(success(config.nodeId, {
             settled: true,
@@ -297,6 +319,12 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
         // Whole morsels: the receiving node credits Math.floor(amount), so a fraction would leave here and arrive nowhere.
         if (typeof amount !== 'number' || amount <= 0 || !Number.isSafeInteger(amount)) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'amount must be a positive whole number of morsels'));
+            return;
+        }
+
+        // Refused before the debit: the receiving node would refuse a longer code after it.
+        if (String(tracking_code).length > OUTBOUND_CODE_MAX) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `tracking_code is at most ${OUTBOUND_CODE_MAX} characters.`));
             return;
         }
 

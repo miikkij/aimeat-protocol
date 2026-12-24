@@ -26,6 +26,11 @@
  * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-23 — A receipt needs the server's ML-DSA-65 signature too once it has sent one (receipt-pq.ts; security
+ *     review portion 46).
+ *   2026-12-23 — A receipt may charge only what the call allowed; a call with no answer keeps its hold and room until
+ *     the other server says how it ended; an address to press comes from this node alone; an organism two servers
+ *     name stays with the first (security review portion 46, F-9302488c61, F-e8f42fc428, F-836339cdaa, F-15f08bd55a).
  *   2026-12-16 — A call that can charge money carries the room the person's money limit leaves (`money_room`); the
  *     receipt's `money` goes to the person's tally, the counter and the usage rows of the statement (federation phase A.3).
  *   2026-12-16 — A call that paces carries a hold of the person's balance (`pacing_hold`); the receipt's `paced`
@@ -45,12 +50,15 @@ import { scopeAllowsTool } from '../../../tool-catalog/scopes.js';
 import { recordUsageCall } from '../../usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../../caller-facts.js';
 import { logger } from '../../../utils/logger.js';
-import { ACT_INPUT_MAX_BYTES, actSignedFields, receiptSchema, receiptValid, type ActBody } from './wire.js';
-import { actConsentRefusal, hasActConsent } from './consent.js';
+import { ACT_INPUT_MAX_BYTES, ACT_WAIT_HEADER, DEFAULT_FORWARD_MS, actSignedFields, receiptSchema, receiptValid, type ActBody } from './wire.js';
+import { receiptPqValid } from './receipt-pq.js';
+import { actConsentRefusal, hasActConsent, withoutPress } from './consent.js';
 import { homeLogOf } from '../../identity/person-store.js';
 import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
-import { holdForForward, settleForwardHold, PACED_TOOLS } from './pacing.js';
-import { reserveMoneyRoom, settleMoneyRoom, type MoneyCharge } from './money.js';
+import { holdForForward, PACED_TOOLS } from './pacing.js';
+import { reserveMoneyRoom } from './money.js';
+import { closeOpenCall, openCall, settleOpenCall, type CallReceipt } from './open-calls.js';
+import { utcDayOf } from './use-counter.js';
 import { workSpentToday } from '../work/requester.js';
 
 export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }
@@ -80,9 +88,6 @@ export function forwardingDeps(nodeId: string): ForwardDeps | undefined {
   const d = filed.getFor(nodeId);
   return d && d.config.nodeId === nodeId ? d : undefined;
 }
-
-/** How long the other node has, unless the caller says less (aimeat_discover gives 3 s, decision V6). */
-const DEFAULT_FORWARD_MS = 15_000;
 
 function refusal(node: string, status: number, code: string, message: string, details?: unknown): ForwardRefusal {
   return { ok: false, status, code, message, node, ...(details !== undefined ? { details } : {}) };
@@ -139,8 +144,9 @@ export async function forwardToolCall(
   if (Buffer.byteLength(JSON.stringify(body)) > ACT_INPUT_MAX_BYTES) {
     return refusal(node, 413, 'TOO_LARGE', `The input is larger than ${ACT_INPUT_MAX_BYTES} bytes, the most one forwarded call carries.`);
   }
-  // A call that can pace takes a hold of the person's balance with it (phase A.2). Every answer below
-  // settles it: what the signed receipt says the call used stays out, the rest comes back.
+  // A call that can pace takes a hold of the person's balance with it (phase A.2). The receipt settles
+  // it: what it says the call used stays out, the rest comes back.
+  const day = utcDayOf();
   const hold = await holdForForward({ storage }, {
     ownerGhii: caller.ownerGhii, tool, requestId: body.request_id, node,
     workSpent: () => workSpentToday(storage, caller.ownerGhii),
@@ -150,26 +156,36 @@ export async function forwardToolCall(
   // Reserved at once, so a second call at the same moment finds it taken; settled on the receipt.
   const moneyRoom = PACED_TOOLS.has(tool) ? await reserveMoneyRoom(storage, caller.ownerGhii) : null;
   if (moneyRoom) body.money_room = moneyRoom;
-  const settleMoney = async (charges: readonly MoneyCharge[] | null) => {
-    if (!moneyRoom && !charges?.length) return;
-    try {
-      await settleMoneyRoom(storage, caller.ownerGhii, node, moneyRoom, charges);
-    } catch (err) {
-      logger.error('A forwarded call\'s money could not be settled', { node, requestId: body.request_id, error: (err as Error).message });
-    }
-  };
-  const settleHold = (paced: number | null) => settleForwardHold({ storage }, { ownerGhii: caller.ownerGhii, node, requestId: body.request_id, hold, paced });
   const text = JSON.stringify(body);
   const started = Date.now();
+  const waitMs = call.timeoutMs ?? DEFAULT_FORWARD_MS;
+  const used = {
+    request_id: body.request_id, node, owner: caller.ownerGhii, principal: caller.principal, tool, hold, room: moneyRoom,
+    day, opened_at: new Date(started).toISOString(),
+  };
   const headers = await signNodeRequest(storage, config, node, actSignedFields(body));
   if (!headers['x-signature']) {
-    await settleHold(null);
-    await settleMoney(null);
+    await settleOpenCall(storage, used, null);
     return refusal(node, 503, 'NO_NODE_KEY', `${config.nodeId} has no signing key yet, so it cannot send calls to other servers.`);
   }
+  // Kept before it leaves, so what it used is counted also when its answer comes late or this server
+  // stops meanwhile (open-calls.ts). A tool that cannot use anything needs no record.
+  const paces = PACED_TOOLS.has(tool);
+  if (paces) {
+    try {
+      await openCall(storage, used, waitMs);
+    } catch (err) {
+      await settleOpenCall(storage, used, null);
+      logger.error('A forwarded call could not be recorded, so it was not sent', { node, tool, error: (err as Error).message });
+      return refusal(node, 503, 'CALL_NOT_RECORDED', `${config.nodeId} could not record the call, so it was not sent. Try again.`);
+    }
+  }
+  /** Settle by the receipt, or give everything back when the call did not run. */
+  const settle = async (receipt: CallReceipt) => (paces ? await closeOpenCall(storage, body.request_id, receipt) : await settleOpenCall(storage, used, receipt)) ?? { paced: 0, charges: [] };
+  const unknownEnd = paces ? ` The call may still have run there: do not repeat it before you have looked.${hold > 0 ? ` ${hold} morsels stay held until ${node} says how it ended.` : ''}` : '';
   const answer = await peerFetch(`${peer.url.replace(/\/+$/, '')}/v1/federation/act`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: text,
-  }, { timeoutMs: call.timeoutMs ?? DEFAULT_FORWARD_MS });
+    method: 'POST', headers: { 'Content-Type': 'application/json', [ACT_WAIT_HEADER]: String(waitMs), ...headers }, body: text,
+  }, { timeoutMs: waitMs });
   const record = (outcome: 'ok' | 'refused' | 'error', reason: string, receiptSignature = '', paced = 0) => recordUsageCall({
     ownerGhii: caller.ownerGhii, actorGaii: caller.principal, actorKind: usageActorOfPrincipal(caller.principal), surface: 'federation',
     coordinate: `${tool}@${node}`, outcome, reason, durationMs: Date.now() - started,
@@ -177,17 +193,20 @@ export async function forwardToolCall(
     meta: { request_id: body.request_id, direction: 'out', home_signature: headers['x-signature'], receipt_signature: receiptSignature, ...(hold > 0 ? { pacing_hold: hold, paced } : {}) },
   });
   if (!answer.ok) {
-    await settleHold(null);
-    await settleMoney(null);
     record('error', answer.reason);
-    return refusal(node, 502, 'NODE_UNREACHABLE', `${node} did not answer (${answer.reason}). Try again later.`);
+    if (answer.notSent) {
+      await settle(null);
+      return refusal(node, 502, 'NODE_UNREACHABLE', `${node} did not answer (${answer.reason}). Try again later.`);
+    }
+    // It may have arrived: what it can use stays taken until the other server says how it ended.
+    return refusal(node, 502, 'NODE_UNREACHABLE', `${node} did not answer (${answer.reason}).${unknownEnd || ' Try again later.'}`);
   }
   const envelope = (answer.json ?? {}) as { data?: Record<string, unknown>; error?: { code?: string; message?: string } };
   if (answer.status >= 400 || !envelope.data) {
     const code = envelope.error?.code ?? 'FORWARD_REFUSED';
-    // Refused before it ran (no receipt): nothing of the hold or the room was used.
-    await settleHold(null);
-    await settleMoney(null);
+    // Refused before it ran (no receipt): nothing of the hold or the room was used. A server error, and a
+    // refusal because the call was taken already, do not say that; the end is asked for later.
+    if (answer.status >= 400 && answer.status < 500 && code !== 'CALL_TAKEN') await settle(null);
     record(answer.status === 403 || answer.status === 401 ? 'refused' : 'error', code);
     // The node said the person has no member account there: it leaves the person's map.
     if (code === 'NO_MEMBER_ACCOUNT') await forgetMemberNode(storage, caller.ownerGhii, node).catch(err => logger.warn('The membership map could not be updated', { node, error: (err as Error).message }));
@@ -197,12 +216,11 @@ export async function forwardToolCall(
   const receipt = receiptSchema.safeParse(data.receipt);
   const ok = data.ok === true;
   const signedOver = ok ? data.result : data.error;
-  if (!receipt.success || !await receiptValid(peer.publicKey, receipt.data, { request_id: body.request_id, node, home: config.nodeId, result: signedOver })) {
-    await settleHold(null);
-    await settleMoney(null);
+  if (!receipt.success || !await receiptValid(peer.publicKey, receipt.data, { request_id: body.request_id, node, home: config.nodeId, result: signedOver })
+    || !await receiptPqValid(storage, peer, receipt.data)) {
     record('error', 'BAD_RECEIPT');
     logger.warn('A forwarded call came back without a valid receipt', { node, tool });
-    return refusal(node, 502, 'BAD_RECEIPT', `${node} answered without a valid signed receipt, so the answer is not used.`);
+    return refusal(node, 502, 'BAD_RECEIPT', `${node} answered without a valid signed receipt, so the answer is not used.${unknownEnd}`);
   }
   try {
     await recordMemberships(storage, caller.ownerGhii, node, cleanOrganisms(data.memberships));
@@ -210,25 +228,13 @@ export async function forwardToolCall(
     logger.warn('The membership map could not be updated', { node, error: (err as Error).message });
   }
   const status = typeof data.status === 'number' ? data.status : 200;
-  const paced = hold > 0 ? Math.min(hold, receipt.data.paced ?? 0) : 0;
-  await settleHold(hold > 0 ? paced : null);
-  // Money the other server charged, as its receipt signs it: the person's tally, the counter and one
-  // usage row per charge for the money statement (phase A.3).
-  const charges = receipt.data.money ?? [];
-  await settleMoney(charges);
-  if (charges.length) {
-    for (const c of charges) {
-      recordUsageCall({
-        ownerGhii: caller.ownerGhii, actorGaii: caller.principal, actorKind: usageActorOfPrincipal(caller.principal), surface: 'federation',
-        coordinate: `money:${tool}@${node}`, outcome: 'ok', reason: '', chargedUnits: c.amount, unit: 'money', currency: c.currency,
-        meta: { tracking_code: c.id, direction: 'out', call: body.request_id },
-      });
-    }
-  }
+  // What the receipt says the call used, within what the call allowed: the hold, the person's money tally,
+  // the counter and one usage row per charge for the money statement (open-calls.ts settleOpenCall).
+  const { paced, charges } = await settle(receipt.data);
   if (!ok) {
     const e = (data.error ?? {}) as { code?: string; message?: string; details?: unknown };
     record(status === 403 || status === 401 ? 'refused' : 'error', e.code ?? 'FORWARD_REFUSED', receipt.data.signature, paced);
-    return refusal(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, e.details);
+    return refusal(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, withoutPress(e.details));
   }
   record('ok', '', receipt.data.signature, paced);
   return { ok: true, node, result: data.result, request_id: body.request_id, ...(hold > 0 ? { paced } : {}), ...(charges.length ? { money: charges } : {}) };

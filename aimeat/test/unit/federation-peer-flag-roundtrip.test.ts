@@ -19,6 +19,8 @@
  * @structure One round-trip per tier, plus the legacy-row defaults.
  * @usage pnpm exec vitest run test/unit/federation-peer-flag-roundtrip.test.ts
  * @version-history
+ *   2026-12-23 — saveFederationPeer's patch, and depeerGraceEnd and reachedPublicAt, on both providers
+ *     (security review portion 46).
  *   2026-11-28 — getFederationPeer(nodeId) returns the same row as the list, and null for an unknown
  *     or removed id, on both providers (secaudit2026nov26).
  *   2026-10-16 — A run that asks for PostgreSQL and has no DATABASE_URL fails here instead of passing on SQLite alone (QA audit P4-02).
@@ -262,6 +264,56 @@ describe('a peer\'s flags survive the round trip', () => {
             expect(row.allowSettlement, `${name}: demoted settlement`).toBe(false);
             expect(row.shareCatalogue, `${name}: demoted catalogue`).toBe(false);
             expect(row.peerMode, `${name}: demoted peerMode`).toBe('private');
+        }
+    }, 30_000);
+});
+
+describe('a patch writes some fields of a row that is still there (security review portion 46, F-e5a98c4c2a, F-14f2e8edd6)', () => {
+    const late = '2026-12-23T10:11:12.000Z';
+
+    it('writes the named fields, and keeps what another writer stored in the others', async () => {
+        for (const { name, storage } of provs) {
+            const nodeId = `aimeat-test-patch-${name}`;
+            await storage.saveFederationPeer(peerAt('member', nodeId));
+            const read = await readBack(storage, nodeId);
+            // The operator changes the tier while the other caller waits with the row it read.
+            await storage.saveFederationPeer(peerAt('contact', nodeId, { depeerGraceEnd: late }));
+            expect(await storage.saveFederationPeer({ ...read, lastSeen: late, softwareVersion: '9.9.9' }, { fields: ['lastSeen', 'softwareVersion'] }), name).toBe(true);
+            const row = await readBack(storage, nodeId);
+            expect({ tier: row.tier, broadcast: row.allowBroadcast, version: row.softwareVersion, seen: new Date(row.lastSeen).toISOString(), end: new Date(row.depeerGraceEnd!).toISOString() }, name)
+                .toEqual({ tier: 'contact', broadcast: false, version: '9.9.9', seen: late, end: late });
+            await storage.deleteFederationPeer(nodeId);
+        }
+    }, 30_000);
+
+    it('writes nothing to a row that is gone, holds another key or has another status, and says so', async () => {
+        for (const { name, storage } of provs) {
+            const nodeId = `aimeat-test-patch-gone-${name}`;
+            const mine = peerAt('member', nodeId, { publicKey: 'key-1' });
+            expect(await storage.saveFederationPeer(mine, { fields: ['lastSeen'] }), `${name}: no row`).toBe(false);
+            expect(await storage.getFederationPeer(nodeId), `${name}: none was made`).toBeNull();
+
+            await storage.saveFederationPeer({ ...mine, publicKey: 'key-2' });
+            expect(await storage.saveFederationPeer({ ...mine, softwareVersion: 'x' }, { fields: ['softwareVersion'] }), `${name}: another key`).toBe(false);
+            expect(await storage.saveFederationPeer({ ...mine, softwareVersion: 'y' }, { fields: ['softwareVersion'], heldKey: 'key-2' }), `${name}: the key named`).toBe(true);
+
+            await storage.saveFederationPeer({ ...mine, status: 'depeering' });
+            expect(await storage.saveFederationPeer({ ...mine, status: 'active' }, { fields: ['status'], whileStatus: ['active', 'offline'] }), `${name}: parked`).toBe(false);
+            expect((await readBack(storage, nodeId)).status, name).toBe('depeering');
+            await storage.deleteFederationPeer(nodeId);
+        }
+    }, 30_000);
+
+    it('the two times of the row (the end of a grace, a public address reached) persist and clear', async () => {
+        for (const { name, storage } of provs) {
+            const nodeId = `aimeat-test-times-${name}`;
+            await storage.saveFederationPeer(peerAt('member', nodeId, { depeerGraceEnd: late, reachedPublicAt: late }));
+            const row = await readBack(storage, nodeId);
+            expect([new Date(row.depeerGraceEnd!).toISOString(), new Date(row.reachedPublicAt!).toISOString()], name).toEqual([late, late]);
+            await storage.saveFederationPeer({ ...row, depeerGraceEnd: undefined, reachedPublicAt: null });
+            const cleared = await readBack(storage, nodeId);
+            expect([cleared.depeerGraceEnd ?? null, cleared.reachedPublicAt ?? null], name).toEqual([null, null]);
+            await storage.deleteFederationPeer(nodeId);
         }
     }, 30_000);
 });

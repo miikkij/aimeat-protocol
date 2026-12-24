@@ -24,6 +24,8 @@
  *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf()
  * @usage const node = await nodeOfOrganism(storage, ownerGhii, organismId);
  * @version-history
+ *   2026-12-23 — An organism stays with the node that holds it on the map when a second node names it too; the
+ *     second one's word is a claim, and the person is told (security review portion 46).
  *   2026-12-17 — recordMemberships and forgetMemberNode read the map as an own entry of the node id: a node
  *     named "constructor" read a property every object has (secaudit portion 28, C6).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
@@ -38,6 +40,7 @@ import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js'
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { logger } from '../../../utils/logger.js';
 import { localAccountName } from '../../../utils/gaii.js';
+import { notify } from '../../notify.js';
 import { FEDERATION_PROVIDER } from '../member-account/lookup.js';
 
 /** The person's own record on their home node. */
@@ -47,7 +50,8 @@ export const MEMBERSHIPS_KEY = 'federation.memberships';
 export const MAX_ORGANISMS_PER_NODE = 500;
 
 export interface MemberOrganism { id: string; name: string; role: string }
-export interface MembershipMap { nodes: Record<string, { organisms: MemberOrganism[]; updated_at: string }> }
+/** Per node: the organisms it holds, and in `claims` the ones it says it holds while another node on the map does. */
+export interface MembershipMap { nodes: Record<string, { organisms: MemberOrganism[]; claims?: MemberOrganism[]; updated_at: string }> }
 
 function parseMap(v: unknown): MembershipMap {
   const nodes = (v && typeof v === 'object' && (v as { nodes?: unknown }).nodes) || {};
@@ -86,16 +90,74 @@ export function cleanOrganisms(raw: unknown): MemberOrganism[] {
   return out;
 }
 
+type MapNodes = MembershipMap['nodes'];
+
+/** The first node of `nodes`, other than `not` when given, whose list holds `organismId`, or null: the one nodeOfOrganism finds. */
+function holderOf(nodes: MapNodes, organismId: string, not?: string): string | null {
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (id !== not && Array.isArray(entry?.organisms) && entry.organisms.some(o => o?.id === organismId)) return id;
+  }
+  return null;
+}
+
+/** An organism the node that held it does not name any more goes to a node that claimed it: an honest move. */
+function settleClaims(nodes: MapNodes): MapNodes {
+  const out: MapNodes = { ...nodes };
+  for (const [id, entry] of Object.entries(out)) {
+    if (!entry?.claims?.length) continue;
+    const free = entry.claims.filter(o => !holderOf(out, o.id, id));
+    if (!free.length) continue;
+    const { claims, ...rest } = entry;
+    const left = claims!.filter(o => !free.includes(o));
+    out[id] = { ...rest, organisms: [...entry.organisms, ...free], ...(left.length ? { claims: left } : {}) };
+  }
+  return out;
+}
+
 /**
  * Write what `node` said about the person's memberships there. An empty list keeps the node on the
  * map: the person has a member account there, which aimeat_discover asks (decision V6).
+ *
+ * An organism another node already holds on the map stays with that node: calls that name the organism go
+ * there, and a second node's word alone does not turn them to itself. The second node's word is kept as a
+ * claim, which takes effect when the first one does not name the organism any more, and the person is told
+ * of a new claim (security review portion 46).
  */
 export async function recordMemberships(storage: Storage, ownerGhii: string, node: string, organisms: MemberOrganism[]): Promise<void> {
+  let fresh: Array<{ organism: MemberOrganism; holder: string }> = [];
   await updateRecord(storage, ownerGhii, MEMBERSHIPS_KEY, parseMap, cur => {
-    const before = Object.hasOwn(cur.nodes, node) ? cur.nodes[node]?.organisms : undefined;
-    if (before && JSON.stringify(before) === JSON.stringify(organisms)) return UNCHANGED;
-    return { nodes: { ...cur.nodes, [node]: { organisms, updated_at: new Date().toISOString() } } };
+    fresh = [];
+    const before = Object.hasOwn(cur.nodes, node) ? cur.nodes[node] : undefined;
+    const own: MemberOrganism[] = [];
+    const claims: MemberOrganism[] = [];
+    for (const o of organisms) {
+      // A map from before claims can list one organism under two nodes; the first one is where calls go, so it holds it.
+      const holder = holderOf(cur.nodes, o.id);
+      if (!holder || holder === node) { own.push(o); continue; }
+      claims.push(o);
+      if (!before?.claims?.some(c => c.id === o.id)) fresh.push({ organism: o, holder });
+    }
+    if (before && JSON.stringify([before.organisms, before.claims ?? []]) === JSON.stringify([own, claims])) return UNCHANGED;
+    return { nodes: settleClaims({ ...cur.nodes, [node]: { organisms: own, ...(claims.length ? { claims } : {}), updated_at: new Date().toISOString() } }) };
   }, { tag: 'federation' });
+  if (fresh.length) await tellOfClaims(storage, ownerGhii, node, fresh);
+}
+
+/** Tell the person that a node says it holds organisms another node holds on their map. One message for all of them. */
+async function tellOfClaims(storage: Storage, ownerGhii: string, node: string, fresh: Array<{ organism: MemberOrganism; holder: string }>): Promise<void> {
+  const holder = [...new Set(fresh.map(f => f.holder))].join(', ');
+  const organism = fresh.slice(0, 3).map(f => f.organism.name || f.organism.id).join(', ') + (fresh.length > 3 ? ` (+${fresh.length - 3})` : '');
+  logger.warn('A node claims organisms another node holds on a person\'s membership map; the map stays', { node, holder, organisms: fresh.length });
+  try {
+    await notify(storage, ownerGhii, {
+      type: 'federation_organism_claimed',
+      title: `Two servers say they have ${organism}`,
+      body: `${node} says it has ${organism}, which you use on ${holder}. Your calls still go to ${holder}. If it has moved, leave it on ${holder}; after that your calls go to ${node}.`,
+      i18n: { key: 'federation_organism_claimed', vars: { node, holder, organism } },
+    });
+  } catch (err) {
+    logger.warn('The person could not be told of a claimed organism', { node, error: (err as Error).message });
+  }
 }
 
 /** Take `node` off the person's map: it said the person has no member account there any more. */
@@ -105,7 +167,7 @@ export async function forgetMemberNode(storage: Storage, ownerGhii: string, node
     if (!Object.hasOwn(cur.nodes, node)) return UNCHANGED;
     const nodes = { ...cur.nodes };
     delete nodes[node];
-    return { nodes };
+    return { nodes: settleClaims(nodes) };
   }, { tag: 'federation' });
 }
 

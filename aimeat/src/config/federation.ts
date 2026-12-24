@@ -41,6 +41,10 @@
  *   import { federationDefaults } from './federation.js';
  *   const config = { ...federationDefaults(), ... };
  * @version-history
+ *   2026-12-23 — maxRelayHops is a whole number of 1 or more, else the default 3: text that is no number
+ *     gave NaN and with it no maximum (security review portion 48).
+ *   2026-12-23 — PUBLISH_WITHOUT_DIGEST_REMOVED_IN (4.11.0): a network's rules are published with the
+ *     digest of the difference that was looked at (security review portion 47).
  *   2026-12-20 — PASSWORD_RELAY_REMOVED_IN is 4.9.0, not 4.8.0 (Jouni, 2026-12-20): the E2E suites
  *     still sign visitors in through the relay, and 4.8.0 is released before they move.
  *   2026-12-13 — HOME_SIGN_IN_PEER_FROM (4.7.0), PASSWORD_RELAY_REMOVED_IN (4.8.0) and
@@ -156,6 +160,13 @@ export const HOME_SIGN_IN_PEER_FROM = '4.7.0';
  */
 export const PASSWORD_RELAY_REMOVED_IN = '4.9.0';
 
+/**
+ * The release from which a network's rules are published only with the digest of the difference that was
+ * looked at (network/operations.ts publishRulesOp). Before it, a publish without one signs what the rows
+ * say at that moment, as earlier releases did, and its answer names this release (Jouni, 2026-12-23).
+ */
+export const PUBLISH_WITHOUT_DIGEST_REMOVED_IN = '4.11.0';
+
 /** Whether a federated sign-in with `peer` may carry the password through the visited node, and why. */
 export interface PasswordRelayAnswer {
   allowed: boolean;
@@ -237,13 +248,20 @@ export function unsignedServiceSummaryAccepted(heartbeatVersion: string | null |
   return serviceSummaryForm(heartbeatVersion, ownVersion).reason === 'peer-old';
 }
 
+/** The hop maximum as a whole number of 1 or more, else the default. parseInt answered NaN for text that
+ *  is no number, and a comparison with NaN is never true, so the maximum was gone. */
+function wholeHops(raw: string | undefined): number {
+  const n = Number(raw);
+  return raw !== undefined && raw.trim() !== '' && Number.isInteger(n) && n >= 1 ? n : 3;
+}
+
 export function federationDefaults(): FederationConfig {
   const audience = process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED;
   // From UNPROVEN_FORMAT_REMOVED_IN and RELAY_CLAIM_OPTIONAL_REMOVED_IN the environment cannot turn
   // either back on (Core 2026-11 HTTP-08): the value it sets has no effect from that release.
   const optionalTaken = process.env.AIMEAT_FEDERATION_RELAY_CLAIM === 'optional' && relayClaimOptionalLive();
   return {
-    maxRelayHops: parseInt(process.env.AIMEAT_MAX_RELAY_HOPS ?? '3', 10),
+    maxRelayHops: wholeHops(process.env.AIMEAT_MAX_RELAY_HOPS),
     federationRelayClaim: optionalTaken ? 'optional' : 'required',
     federationAudienceRequired: !unprovenFormatLive() ? true
       : audience === 'true' ? true : audience === 'false' ? false : audienceRequiredByDefault(),

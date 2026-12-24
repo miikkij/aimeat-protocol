@@ -19,9 +19,12 @@
  *   entitlement to any package here, is nobody's seller, and was registered more than 30 days ago is
  *   removed with its recorded origin, so its node id is free again. Thirty days leave room for a grant
  *   revoked by mistake to be given again without the node proving its card a second time.
- * @structure PACKAGE_PEER_SOURCES · DEFAULT_PACKAGE_PEER_CAP · packagePeerCount() · capRefusal() ·
+ * @structure PACKAGE_PEER_SOURCES · DEFAULT_PACKAGE_PEER_CAP · packagesOnly() · packagePeerCount() · capRefusal() ·
  *   cleanupPackagePeers()
  * @version-history
+ *   2026-12-23 — The cleanup's removal is `automatic`, so it is not kept as the operator's removal of that
+ *     server (peer/origin.ts removedByOperator; security review portion 47). packagesOnly is exported:
+ *     the introduction asks it too.
  *   2026-12-04 — A node in an AIMEAT group is in use, also before a package is distributed to the group.
  *   2026-11-25 — The cleanup reads the entitlement grants through listAllGrants
  *     (package-grant-shards.ts): a group's grants are in shards now, so a node whose grant sits in a
@@ -42,7 +45,7 @@ export const DEFAULT_PACKAGE_PEER_CAP = 500;
 const UNUSED_AFTER_MS = 30 * 86_400_000;
 
 /** A peer still packages-only: the contact tier with messaging off, as registerPackagePeer made it. */
-const packagesOnly = (p: PeerInfo | undefined): boolean => !!p && p.tier === 'contact' && p.allowMessaging === false;
+export const packagesOnly = (p: PeerInfo | undefined): boolean => !!p && p.tier === 'contact' && p.allowMessaging === false;
 
 /** The packages-only peers a package path registered here, and the registrations still waiting. */
 export async function packagePeerCount(storage: Storage, peers: Map<string, PeerInfo>): Promise<number> {
@@ -112,7 +115,7 @@ export async function cleanupPackagePeers(
         for (const [nodeId, o] of await listPeerOrigins(storage)) {
             if (!PACKAGE_PEER_SOURCES.has(o.source) || used.has(nodeId) || !packagesOnly(deps.peers.get(nodeId))) continue;
             if (now - Date.parse(o.provenAt) < UNUSED_AFTER_MS) continue;
-            const out = await removePeer(deps, nodeId, { emergency: true, notifyNetwork: false, reason: 'package_peer_unused' });
+            const out = await removePeer(deps, nodeId, { emergency: true, notifyNetwork: false, reason: 'package_peer_unused', automatic: true });
             if (out.ok) removed.push(nodeId);
         }
     } catch (err) {

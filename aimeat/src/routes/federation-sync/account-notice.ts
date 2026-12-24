@@ -14,6 +14,7 @@
  *   can confirm an erasure to the person; it never names the local account.
  * @structure registerAccountNoticeRoute(router, config, storage, peers)
  * @version-history
+ *   2026-12-23 — `account_created_at` (security review portion 46).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
  */
 
@@ -30,8 +31,13 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { ACCOUNT_NOTICE_ACTIONS } from '../../services/federation/member-account/notice.js';
 import { applyAccountNotice } from '../../services/federation/member-account/apply-notice.js';
 
-/** `{ghii, action}`: the person's home GHII and what happened to their account there. */
-const NoticeBody = z.object({ ghii: z.string().min(3).max(320), action: z.enum(ACCOUNT_NOTICE_ACTIONS) }).strict();
+/**
+ * `{ghii, action}`: the person's home GHII and what happened to their account there. `account_created_at` comes
+ * with a late notice whose name another person holds at the home by now, and says whose account is meant.
+ */
+const NoticeBody = z.object({
+    ghii: z.string().min(3).max(320), action: z.enum(ACCOUNT_NOTICE_ACTIONS), account_created_at: z.string().max(40).optional(),
+}).strict();
 
 export function registerAccountNoticeRoute(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     const nodeRate = rateLimit(() => ({ max: 120, windowMs: 60_000 }));

@@ -8,6 +8,8 @@
  * @structure registerNetworkAgreementTools(mcp, storage, config, peers, caller)
  * @usage registerNetworkAgreementTools(mcp, storage, config, peers, caller);
  * @version-history
+ *   2026-12-23 — `ask_handover` on propose and approve, and handover_choice, handover_accept and handover_refuse:
+ *     a handover of the other network waits for the decider (security review portion 47).
  *   2026-12-16 — "list" answers agreementListView (services/federation/network/agreement.ts), as the REST
  *     list does: the agreements that wait for a decision first, and each with `handed`, which was missing
  *     (portion 17 coherence remark 23).
@@ -32,6 +34,8 @@ import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
 import { agreementDecider, approveAgreement, endAgreement, proposeAgreement, refuseAgreement } from '../services/federation/network/agreement-hub.js';
 import { getAgreement, agreementListView } from '../services/federation/network/agreement.js';
 import { handOver, retireMoved } from '../services/federation/network/agreement-handover.js';
+import { decideHandover, setHandoverChoice } from '../services/federation/network/handover-ask.js';
+import { NETWORK_AGREEMENT_ACTIONS } from '../tool-catalog/definitions/network-agreement.js';
 import { revokeOp } from '../services/federation/network/operations.js';
 import type { PeerInfo } from '../services/federation.js';
 
@@ -62,16 +66,24 @@ export function registerNetworkAgreementTools(
       if (typeof a.partner_url !== 'string' || typeof a.partner_network !== 'string' || !a.map) {
         return { ok: false, code: 'VALIDATION_ERROR', message: 'propose needs partner_url, partner_network and map.' };
       }
-      return asData(await proposeAgreement(deps, { network, partnerUrl: a.partner_url, partnerNetwork: a.partner_network, map: a.map as Record<string, string>, validDays: typeof a.valid_days === 'number' ? a.valid_days : 365, ...(a.settlement ? { settlement: a.settlement as { period_days: number; cap_morsels?: number } } : {}) }, c.principal));
+      return asData(await proposeAgreement(deps, { network, partnerUrl: a.partner_url, partnerNetwork: a.partner_network, map: a.map as Record<string, string>, validDays: typeof a.valid_days === 'number' ? a.valid_days : 365, ...(a.settlement ? { settlement: a.settlement as { period_days: number; cap_morsels?: number } } : {}), askHandover: a.ask_handover === true }, c.principal));
     }
-    if (!['approve', 'refuse', 'end', 'hand_over', 'retire'].includes(action)) return { ok: false, code: 'VALIDATION_ERROR', message: 'action is list, propose, approve, refuse, end, hand_over or retire.' };
+    if (!['approve', 'refuse', 'end', 'hand_over', 'retire', 'handover_choice', 'handover_accept', 'handover_refuse'].includes(action)) {
+      return { ok: false, code: 'VALIDATION_ERROR', message: `action is ${NETWORK_AGREEMENT_ACTIONS.join(', ')}.` };
+    }
     const rec = typeof a.agreement === 'string' ? await getAgreement(storage, a.agreement) : null;
     if (!rec) return { ok: false, code: 'NOT_FOUND', message: 'No such agreement here.' };
     if (!(await agreementDecider(storage, c, rec.network))) return DECIDER;
     if (action === 'approve') {
       if (!a.map) return { ok: false, code: 'VALIDATION_ERROR', message: 'approve needs map.' };
-      return asData(await approveAgreement(deps, rec.id, a.map as Record<string, string>, c.principal));
+      return asData(await approveAgreement(deps, rec.id, a.map as Record<string, string>, c.principal, typeof a.ask_handover === 'boolean' ? a.ask_handover : undefined));
     }
+    if (action === 'handover_choice') {
+      if (typeof a.ask_handover !== 'boolean') return { ok: false, code: 'VALIDATION_ERROR', message: 'handover_choice needs ask_handover: true (a handover waits for your decision) or false (its servers join at once).' };
+      return asData(await setHandoverChoice(deps, rec.id, a.ask_handover));
+    }
+    if (action === 'handover_accept') return asData(await decideHandover(deps, rec.id, 'accept', c.principal));
+    if (action === 'handover_refuse') return asData(await decideHandover(deps, rec.id, 'refuse', c.principal));
     if (action === 'refuse') return asData(await refuseAgreement(deps, rec.id, c.principal));
     if (action === 'hand_over') return asData(await handOver(deps, rec.id, c.principal));
     if (action === 'retire') return asData(await retireMoved(deps, rec.id, (network, nodeId) => revokeOp({ storage, config, peers: peerMap }, { network, nodeId })));
