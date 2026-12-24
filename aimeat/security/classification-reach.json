@@ -2146,6 +2146,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: An app's public data-map declaration."
     },
+    "src/services/data-map/outside-app-map.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-24 (security review portion 33), the node's own read: the data map an outside app stated about itself, one record under the app's own identity, read to learn whether it names the decision service and shown to its owner and to that app only."
+    },
     "src/services/datapackage/audience-record.ts": {
       "reads": {
         "getMemory": 4,
@@ -4296,9 +4302,9 @@
     },
     "src/services/schedule/ai-read.ts": {
       "reads": {
-        "getMemory": 4
+        "getMemory": 6
       },
-      "why": "Reviewed 2026-10-22 (secaudit 2026-10, r49), the node's own read: the once-only step's own record under system@<node>, and a record a scheduled AI job names, read only to learn whether the saver may see it before the schedule is saved; the content the job's model reads comes through services/ai/inputs.ts when it runs. Reviewed 2026-12-23 (security review portions 31 to 42): the added reads are a second own record of a once-only step, and the record at a schedule's answer key, read to learn whether the schedule may replace it."
+      "why": "Reviewed 2026-10-22 (secaudit 2026-10, r49), the node's own read: the once-only step's own record under system@<node>, and a record a scheduled AI job names, read only to learn whether the saver may see it before the schedule is saved; the content the job's model reads comes through services/ai/inputs.ts when it runs. Reviewed 2026-12-23 (security review portions 31 to 42): the added reads are a second own record of a once-only step, and the record at a schedule's answer key, read to learn whether the schedule may replace it. Reviewed 2026-12-24 (portion 33): the third once-only step's own record, and a record an app's schedule names, read only to learn whether the app needs memory:read for it."
     },
     "src/services/schedule/extension-keep.ts": {
       "reads": {

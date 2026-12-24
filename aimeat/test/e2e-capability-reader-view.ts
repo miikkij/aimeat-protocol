@@ -152,9 +152,15 @@ await test('the owner\'s agent changes and removes an entry the owner made, on R
         }
         const own = await read(id, alice.token);
         assert(own.body.data?.summary === 'the agent says' && !String(own.body.data?.ownerGhii).includes('#'), `the owner reads it, still theirs: ${own.text.slice(0, 300)}`);
-        if (over === 'rest') assert((await send('DELETE', `/v1/capabilities/${id}`, aliceAgentToken)).status === 200, 'the agent removes it');
-        else assert(!(await callTool(aliceAgent, 'aimeat_capabilities_delete', { id })).isError, 'the agent removes it over MCP');
-        assert((await read(id, alice.token)).status === 404, 'the entry is still there');
+        if (over === 'rest') {
+            const gone = await send('DELETE', `/v1/capabilities/${id}`, aliceAgentToken);
+            assert(gone.status === 200, `the agent removes it: ${gone.status} ${JSON.stringify(gone.body.error)}`);
+            assert((await read(id, alice.token)).status === 404, 'the entry is still there');
+        } else {
+            const gone = await callTool(aliceAgent, 'aimeat_capabilities_delete', { id });
+            assert(!gone.isError, `the agent removes it over MCP: ${gone.text.slice(0, 200)}`);
+            assert((await read(id, alice.token)).status === 404, 'the entry is still there after the MCP removal');
+        }
     }
 });
 

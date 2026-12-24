@@ -69,12 +69,13 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
 
   /**
    * Who may state a map: `memory:write`, and for an outside app stating its OWN map the `ai:use` it sends
-   * data on is enough, so an app connected before the map was asked for needs no new approval.
+   * data on is enough (requireAnyScope on the route), so an app connected before the map was asked for
+   * needs no new approval.
    */
-  const mayStateMap: RequestHandler = (req, res, next) => {
+  const writeScopeUnlessOwnMap: RequestHandler = (req, res, next) => {
     const app = outsideAppOf(req.params.filename as string);
-    const own = !!app && callerOf(req).principal === buildGEAI(app, req.params.owner as string, config.nodeId);
-    return (own ? requireAnyScope('memory:write', 'ai:use') : requireScope('memory:write'))(req, res, next);
+    if (app && callerOf(req).principal === buildGEAI(app, req.params.owner as string, config.nodeId)) return next();
+    return requireScope('memory:write')(req, res, next);
   };
 
   // GET /v1/datamap/apps/:owner/:filename — the full map. Public for a public app; the map of an
@@ -101,7 +102,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
 
   // PUT /v1/datamap/apps/:owner/:filename — the owner states what the node could only guess.
   router.put('/v1/datamap/apps/:owner/:filename',
-    requireAuth(), mayStateMap, async (req, res) => {
+    requireAuth(), writeScopeUnlessOwnMap, requireAnyScope('memory:write', 'ai:use'), async (req, res) => {
       const ref = `${req.params.owner}/${req.params.filename}`;
       const out = await stateProgramMap(storage, config, callerOf(req), ref,
         (req.body ?? {}) as Partial<DataMap>, new Date().toISOString());

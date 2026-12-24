@@ -1868,6 +1868,7 @@ const ALL_SUITES = [
     // The decision provider (TARGET-080): its own node on 28436 and a TypeSafe stand-in on an
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.
     'test/e2e-ai-decide.ts',
+    'test/e2e-ai-decide-apps.ts',              // what an app names before it is served: an outside app its data map, a hosted app memory:read
     'test/e2e-ai-decide-decline.ts',           // a rule proposal declined: refused to the agent and another owner, no rule after it
     'test/e2e-ai-decide-register.ts',          // who reviews and who sees a decision, cached names, a run's size, a key bound to its host
     // The mail refinery: its own node on 28449, the sandbox's test mailbox in process with its

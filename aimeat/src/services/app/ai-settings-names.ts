@@ -129,7 +129,7 @@ export async function forgetAppInAiSettings(
 }
 
 /** The records that say what an app may use on a person's AI: they follow the app for its former owner too. */
-const LIMITS: ReadonlySet<string> = new Set([POLICY_KEY, GEN_RULES_KEY]);
+const isLimit = (key: string): boolean => key === POLICY_KEY || key === GEN_RULES_KEY;
 
 /**
  * The app has another owner: each person's AI settings name it at its new address. The former owner's
@@ -140,7 +140,7 @@ export async function renameAppInAiSettings(
 ): Promise<void> {
   await change(
     storage, move.filename,
-    (holder, key) => holder !== move.formerOwnerGhii || LIMITS.has(key),
+    (holder, key) => holder !== move.formerOwnerGhii || isLimit(key),
     holder => name => (equalAppId(name, move.fromRef) || (holder === move.formerOwnerGhii && name === move.filename) ? move.toRef : name),
   );
 }

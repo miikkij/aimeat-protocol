@@ -16,6 +16,7 @@
  *   v1.1.0 — 2026-12-24 — The other account reads 404 for a capability it may not see (403 before; F-d22a50e729).
  *   v1.0.0 — 2026-10-26 — Initial (secaudit2026oct22).
  */
+import { expectHiddenFromOther } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -96,7 +97,8 @@ await test('another account PUTs a known word on this private capability: 404 as
     const other = (await registerOwner(BASE, otherName)).token;
     const r = await json(`/v1/capabilities/${capId}`, { method: 'PUT', headers: auth(other), body: JSON.stringify({ visibility: 'owner' }) });
     await json(`/v1/owners/${otherName}`, { method: 'DELETE', headers: auth(other) });
-    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `another account changed the word: ${r.status} ${r.body.error?.code}`);
+    expectHiddenFromOther(r, 'another account changing the word');
+    assert(r.body.error?.code === 'NOT_FOUND', `the code of a missing id: ${r.body.error?.code}`);
     const back = await json(`/v1/capabilities/${capId}`, { headers: auth(token) });
     assert(back.body.data?.visibility === 'private', `stored word: ${back.body.data?.visibility}`);
 });

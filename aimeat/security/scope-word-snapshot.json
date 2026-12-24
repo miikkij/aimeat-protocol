@@ -1751,7 +1751,7 @@
     "src/routes/cultivar/cultivar.ts:POST:/v1/cultivar/parts/:name/try": ["memory:write"],
     "src/routes/data-map.ts:DELETE:/v1/datamap/apps/:owner/:filename/agents/:agent": ["memory:write"],
     "src/routes/data-map.ts:GET:/v1/datamap/apps/:owner/:filename": [],
-    "src/routes/data-map.ts:PUT:/v1/datamap/apps/:owner/:filename": ["memory:write"],
+    "src/routes/data-map.ts:PUT:/v1/datamap/apps/:owner/:filename": [],
     "src/routes/data-map.ts:PUT:/v1/datamap/apps/:owner/:filename/agents/:agent": ["memory:write"],
     "src/routes/datapackages.ts:DELETE:/v1/datapackages/:owner/:name": ["storage:write"],
     "src/routes/datapackages.ts:GET:/v1/datapackages": ["storage:read"],
