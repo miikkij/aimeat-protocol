@@ -524,6 +524,13 @@ await test('R10 another account, a package the members may not read, and somethi
     assert((await publish(bob, own, 'Only mine', 'CC0-1.0', 'private')).status === 201, 'own');
     const narrow = await call('/v1/reuse/imports', { token: bob.token, body: { ...body, id: `pkg:${bob.name}/${own}` } });
     assert(narrow.status === 409 && codeOf(narrow) === 'NOT_OPEN_TO_PROJECT', `narrow: ${show(narrow)}`);
+    // The pointer file is an ordinary stored file: what an app writes into it widens nothing.
+    const { contentHash } = (await call(`/v1/datapackages/${bob.name}/${own}`, { token: bob.token })).body.data.descriptor.aimeat;
+    const pointer = { packageId: `pkg:${bob.name}/${own}`, name: own, contentHash, descriptorUrl: '', updatedAt: new Date().toISOString(), visibility: 'members' };
+    const forged = await call('/v1/storage', { token: bob.token, body: { key: `datapkg/${own}/latest.json`, data: Buffer.from(JSON.stringify(pointer)).toString('base64'), mime_type: 'application/json', visibility: 'private' } });
+    assert(forged.status === 201, `the pointer is rewritten: ${show(forged)}`);
+    const still = await call('/v1/reuse/imports', { token: bob.token, body: { ...body, id: `pkg:${bob.name}/${own}` } });
+    assert(still.status === 409 && codeOf(still) === 'NOT_OPEN_TO_PROJECT', `a rewritten pointer: ${show(still)}`);
     const weak = await call('/v1/reuse/imports', { token: reader.token, body });
     assert(weak.status === 403, `an agent without the word: ${show(weak)}`);
     assert(await materialsIn() === before, 'a refusal changed the workspace');
@@ -546,10 +553,10 @@ await test('R10 a table at an address on the web becomes a data product, whole; 
         assert(run.status === 201 && run.body.data.rows === 5000, `run: ${show(run)}`);
         const last = await call(`/v1/datapackages/${bob.name}/${name}/rows/rows?limit=1&offset=4999`, { token: bob.token });
         assert(last.body.data?.total === 5000 && last.body.data.rows[0].price === 4999.5, `last row: ${show(last)}`);
-        for (const [path, code] of [['/page', 'NOT_ROWS'], ['/gone.csv', 'SOURCE_UNREACHABLE']] as const) {
+        for (const [path, code, status] of [['/page', 'NOT_ROWS', 400], ['/gone.csv', 'SOURCE_UNREACHABLE', 502]] as const) {
             const no = await product(`bad${stamp}`, at + path);
             const answer = no.status < 300 ? await call(`/v1/dataproducts/bad${stamp}/run`, { token: bob.token, body: {} }) : no;
-            assert(answer.status >= 400 && codeOf(answer) === code, `${path}: ${show(answer)}`);
+            assert(answer.status === status && codeOf(answer) === code, `${path}: ${show(answer)}`);
         }
         const kept = await call(`/v1/datapackages/${bob.name}/bad${stamp}`, { token: bob.token });
         assert(kept.status === 404, `nothing was published: ${show(kept)}`);

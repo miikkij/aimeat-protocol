@@ -24,8 +24,9 @@ const data = (r) => r?.data ?? null;
  * country, then the browser. A browser in American English is the default of many and says no country.
  */
 function countryHere() {
-  const tags = [getRegion(), getLocale() === 'fi' ? 'fi-FI' : '', navigator.language === 'en-US' ? '' : navigator.language];
-  return (tags.map(tag => /[-_]([A-Za-z]{2})$/.exec(tag || '')?.[1]).find(Boolean) || '').toLowerCase();
+  const countryOf = (tag) => (/[-_]([A-Za-z]{2})$/.exec(tag || '')?.[1] || '').toLowerCase();
+  const ofLanguage = { fi: 'fi' }[getLocale()];
+  return countryOf(getRegion()) || ofLanguage || (navigator.language === 'en-US' ? '' : countryOf(navigator.language));
 }
 
 /** `{ items, total, asked, unreached }` from every place, for the words and the uses; the reader's country comes first. */

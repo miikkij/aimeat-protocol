@@ -19,6 +19,8 @@
  * @structure WorkInput · ShareInput · shareWorks(deps, caller, input) · worksOf(descriptor, rows)
  * @usage const out = await shareWorks(deps, caller, { name: 'winter-photos', license: 'CC-BY-4.0', works: [{ title: 'Harbour', file: 'images/harbour.png' }] });
  * @version-history
+ *   v1.1.1 — 2026-12-24 — The works are read from the version the share builds on, and a version that is gone by then is a new try:
+ *     a share that met another between its reads was refused with NOT_READABLE.
  *   v1.1.0 — 2026-12-24 — A name that holds something the caller may not read is refused: it was taken for a free
  *     one, and the person's own collection was replaced. Shares sent at the same moment keep each other's works and files.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -41,7 +43,7 @@ import { emitChange } from '../event-bus.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import { emitResourceListChanged, emitResourceUpdated } from '../resource-events.js';
 import { writeStorageFile } from '../stored-files/write.js';
-import { cut, refuse, type ReuseDeps, type ReuseResult } from './contract.js';
+import { cut, refuse, type ReuseDeps, type ReuseRefusal, type ReuseResult } from './contract.js';
 import { WORKS_RESOURCE } from './find.js';
 
 export interface WorkInput {
@@ -173,15 +175,21 @@ async function shareOnce(deps: ReuseDeps, caller: CallerContext, input: ShareInp
     const rows = new Map<string, Row>();
     const labels: ContentLabelTarget[] = [];
     if (before) {
-        const kept = await readRows(deps, ref, config.nodeId, WORKS_RESOURCE, { limit: WORKS_MAX }, caller.auth);
-        if (!kept || 'refused' in kept) return refuse(409, 'NOT_READABLE', 'The works that are in the collection now cannot be read, so nothing was changed.');
+        // The rows and the files of one version: the newest one may be another by now, and the one read here removed.
+        const unreadable = async (message: string): Promise<ReuseRefusal> => {
+            const now = (await trustedPackageOf(storage, config.nodeId, caller.ownerGhii, name))?.trusted.current;
+            return now === builtOn ? refuse(409, 'NOT_READABLE', message)
+                : refuse(409, VERSION_MOVED, 'The collection got new versions while this share was made, so nothing was changed. Send it again.');
+        };
+        const kept = await readRows(deps, `${ref}@${builtOn}`, config.nodeId, WORKS_RESOURCE, { limit: WORKS_MAX }, caller.auth);
+        if (!kept || 'refused' in kept) return unreadable('The works that are in the collection now cannot be read, so nothing was changed.');
         const hash = bare(before.descriptor.aimeat.contentHash);
         labels.push(...await versionLabelSources(storage, caller.ownerGhii, name, before.descriptor.aimeat.contentHash));
         const gone = new Set((input.remove ?? []).map(t => t.trim()));
         for (const r of kept.rows as Row[]) {
             if (gone.has(r.title)) continue;
             const file = await storage.getStorageFile(caller.ownerGhii, `${packageKeyRoot(name)}/${hash}/${r.file}`);
-            if (!file) return refuse(409, 'NOT_READABLE', `The file of "${r.title}" is missing from the collection, so nothing was changed. Remove that work, or send it again.`);
+            if (!file) return unreadable(`The file of "${r.title}" is missing from the collection, so nothing was changed. Remove that work, or send it again.`);
             rows.set(r.title, { title: r.title, media_type: r.media_type, file: r.file, bytes: Number(r.bytes), credit: r.credit ?? null, description: r.description ?? null });
             files.set(r.file, { data: file.data, mime: file.mimeType, ...(file.aiProvenanceId ? { provenance: file.aiProvenanceId } : {}) });
         }

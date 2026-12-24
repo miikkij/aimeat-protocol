@@ -38,7 +38,8 @@ import { createT, toLocale } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
 import type { CallerContext } from '../caller-context.js';
 import { creditLine, termsOfLicence, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
-import { openPackage, readAllRows } from '../datapackage/store.js';
+import { trustedPackageOf } from '../datapackage/audience-record.js';
+import { openPackage, parseRef, readAllRows } from '../datapackage/store.js';
 import { defineProduct, deleteProduct, getProduct, runStored, type DataProductCtx } from '../dataproduct/service.js';
 import { datastorePart, surveyDatastore } from '../dataproduct/datastore.js';
 import type { FetchedFile } from '../dataproduct/source-url.js';
@@ -303,7 +304,10 @@ export async function importMaterial(deps: ReuseDeps, caller: CallerContext, inp
         const opened = await openPackage(deps, localItemId(id), deps.config.nodeId, caller.auth);
         if (!opened) return refuse(404, 'NOT_FOUND', `There is no material "${input.id}" that you can open.`);
         // The others of the project read it by its maker's own choice, so a narrower one is said and not widened.
-        const readers = opened.openToAnyone ? 'public' : opened.latest?.visibility ?? 'private';
+        // It is the audience the service recorded: the pointer file is one an app can write.
+        const at = parseRef(`pkg:${id.owner}/${id.name}`, deps.config.nodeId);
+        const recorded = at && !opened.openToAnyone ? (await trustedPackageOf(deps.storage, deps.config.nodeId, at.ownerGhii, at.name))?.trusted.visibility : undefined;
+        const readers = opened.openToAnyone ? 'public' : recorded && recorded !== 'public' ? recorded : 'private';
         if (readers !== 'public' && readers !== 'members' && readers !== `organism:${input.organism_id}`) {
             return refuse(409, 'NOT_OPEN_TO_PROJECT', 'The members of this organism cannot open this material: its maker shares it with fewer people. Take it into your own use with action take, or ask the maker to share it with the organism.', { readers });
         }

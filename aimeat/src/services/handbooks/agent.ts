@@ -792,7 +792,7 @@ commercial, modify, resell, ai_training), and only material whose terms allow th
 here, the person's other AIMEATs and the open data catalogues; \`country\` puts one country first. \`look\` shows what a table holds before
 you take it. \`take\` each one with the purpose and
 the name of the work: it answers how to read it and its credit line, and \`uses\` with that work is the
-source list to put at the end. When the work lives in a workspace, use \`import\` instead of \`take\` for an
+source list to put at the end. When the work is in a workspace, use \`import\` instead of \`take\` for an
 item marked \`importable\`: the node fetches the file, keeps the whole table for the members and files a
 document with its source, licence and credit line in the workspace. A large table is brought in part with
 \`filter\` (\`year eq 2026 and city eq 'Turku'\`) and \`columns\`, and \`untake\` removes the receipt of something
