@@ -40,7 +40,7 @@ function rowOf(model: AppModel, name: string, kind: ModelKind): DataMapRow {
     lossRisk: 'only-copy',
     personalData: kind.personal === undefined ? 'unstated' : kind.personal ? 'yes' : 'no',
     ...(kind.domains ? { domains: kind.domains } : {}),
-    why: kind.why,
+    why: wordsOf(kind.why),
   };
 }
 
@@ -60,7 +60,7 @@ export function mapFromModel(model: AppModel, at: string): DataMap {
     what: model.what,
     usedFor: model.usedFor,
     form: formOf(model),
-    arrangement: kinds.map(([, k]) => `${wordsOf(k.label)}: ${k.why}`).join(' '),
+    arrangement: kinds.map(([, k]) => `${wordsOf(k.label)}: ${wordsOf(k.why)}`).join(' '),
     machinery: kinds.some(([, k]) => k.store === 'app') ? ['extensions'] : [],
     leaves: [],
     held: kinds.map(([name, k]) => rowOf(model, name, k)),

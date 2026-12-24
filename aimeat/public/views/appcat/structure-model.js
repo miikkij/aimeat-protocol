@@ -12,12 +12,15 @@
  * @structure StructureModel({ model })
  * @usage html`<${StructureModel} model=${structure.model} />`
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The fields are Facts rows: the list grid had three columns for two cells, so
+ *     a field's name and the components that show it stood on different lines.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { h } from 'preact';
 import htm from 'htm';
 import { Section } from '/components/Section.js';
-import { List, Row, Name, Desc, Group } from '/components/List.js';
+import { Group } from '/components/List.js';
+import { Facts } from '/components/Facts.js';
 import { Note } from '/components/Note.js';
 import { Box } from '/components/Box.js';
 import { tOr, localText } from '/js/i18n.js';
@@ -39,13 +42,14 @@ export function StructureModel({ model }) {
       ${model.problems.map((p) => html`<${Note} key=${p}>${p}<//>`)}
     <//>` : null}
     ${model.kinds.map((k) => html`<${Group} key=${k.name} title=${localText(k.label)} count=${k.fields.length} apart>
-      <${Note}>${[x(`structure.model.store.${k.store}`), k.why].filter(Boolean).join(' ')}<//>
-      <${List} cols="name-desc-doors">
-        ${k.fields.map((f) => html`<${Row} key=${f.name} id=${`structure-field-${k.name}-${f.name}`}>
-          <${Name} meta=${[x(`structure.model.type.${f.type}`), f.required ? x('structure.model.required') : ''].filter(Boolean).join(' · ')}>${localText(f.label)}<//>
-          <${Desc} title=${linesOf(f)} faint=${!f.shown_in.length}>${f.shown_in.length ? x('structure.model.shownIn', { where: shownIn(f) }) : x('structure.model.notShown')}<//>
-        <//>`)}
-      <//>
+      <${Note}>${[x(`structure.model.store.${k.store}`), localText(k.why)].filter(Boolean).join(' ')}<//>
+      <${Facts} wide rows=${k.fields.map((f) => ({
+        key: f.name,
+        k: localText(f.label),
+        v: html`<span title=${linesOf(f)}>${f.shown_in.length ? x('structure.model.shownIn', { where: shownIn(f) }) : x('structure.model.notShown')}</span>`,
+        missing: !f.shown_in.length,
+        sub: [x(`structure.model.type.${f.type}`), f.required ? x('structure.model.required') : ''].filter(Boolean).join(' · '),
+      }))} />
     <//>`)}
   <//>`;
 }

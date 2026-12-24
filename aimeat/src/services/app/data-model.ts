@@ -26,6 +26,7 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `why` of a kind takes one text per language, as the labels do.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { scriptBlockById } from '../../utils/html-blocks.js';
@@ -67,7 +68,7 @@ export interface ModelKind {
     label: ModelText;
     store: ModelStore;
     /** One sentence: why the records are kept there. */
-    why: string;
+    why: ModelText;
     /** Whether the records are about people; absent when the builder has not said. */
     personal?: boolean;
     /** The regulated data domains of the personal data (data/compliance-domains.ts); [] says none. */
@@ -101,12 +102,12 @@ type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
 
-/** A label: one non-empty text, or one per language. */
-function textOf(v: unknown): ModelText | null {
-    if (typeof v === 'string') return v.trim() && v.length <= 200 ? v.trim() : null;
+/** One non-empty text, or one per language; trimmed, each at most `max` characters. */
+function textOf(v: unknown, max = 200): ModelText | null {
+    if (typeof v === 'string') return v.trim() && v.length <= max ? v.trim() : null;
     if (!isObject(v)) return null;
-    const rows = Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim() && e[1].length <= 200);
-    return rows.length ? Object.fromEntries(rows) : null;
+    const rows = Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim() && e[1].length <= max);
+    return rows.length ? Object.fromEntries(rows.map(([l, t]) => [l, t.trim()])) : null;
 }
 
 /** The values of a choice: a list of values, or an object of value: label. */
@@ -150,7 +151,8 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
     const label = textOf(raw.label);
     if (!label) return `${at}.label is what one record is called`;
     if (!oneOf(MODEL_STORES, raw.store)) return `${at}.store is one of ${MODEL_STORES.join(', ')}`;
-    if (typeof raw.why !== 'string' || !raw.why.trim() || raw.why.length > 500) return `${at}.why is one sentence saying why the records are kept there`;
+    const why = textOf(raw.why, 500);
+    if (!why) return `${at}.why is one sentence saying why the records are kept there: a text, or one per language`;
     if (!isObject(raw.fields) || !Object.keys(raw.fields).length) return `${at}.fields names at least one field`;
     const names = Object.keys(raw.fields);
     if (names.length > MAX_FIELDS) return `${at} has over ${MAX_FIELDS} fields`;
@@ -167,7 +169,7 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
     if (raw.personal !== undefined && typeof raw.personal !== 'boolean') return `${at}.personal is true when the records are about people, else false`;
     if (raw.domains !== undefined && !(Array.isArray(raw.domains) && raw.domains.every((d) => typeof d === 'string'))) return `${at}.domains is a list, [] when none applies`;
     return {
-        label, store: raw.store, why: raw.why.trim(), title, fields,
+        label, store: raw.store, why, title, fields,
         ...(raw.personal !== undefined ? { personal: raw.personal } : {}), ...(raw.domains ? { domains: raw.domains as string[] } : {}),
     };
 }

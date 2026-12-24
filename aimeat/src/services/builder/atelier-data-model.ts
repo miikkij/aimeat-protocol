@@ -41,7 +41,7 @@ export const ATELIER_MODEL_EXAMPLE = `{ "app": "lent-items",
   "usedFor": "The owner sees who has a thing and when it is due back",
   "kinds": {
     "loan": { "label": { "en": "Loan", "fi": "Laina" }, "store": "mine", "title": "thing", "personal": true, "domains": [],
-      "why": "Each person keeps their own loans, so that nobody else sees them",
+      "why": { "en": "Each person keeps their own loans, so that nobody else sees them", "fi": "Jokainen säilyttää omat lainansa, joten muut eivät näe niitä" },
       "fields": {
         "thing": { "type": "text", "label": { "en": "Thing", "fi": "Tavara" }, "required": true },
         "who": { "type": "text", "label": { "en": "Borrower", "fi": "Lainaaja" }, "required": true },
@@ -56,7 +56,7 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '```html\n<script type="application/json" id="aimeat-model">\n' + ATELIER_MODEL_EXAMPLE + '\n</script>\n```\n\n'
   + '- **A kind is one sort of record**, and the answers of the data map questions decide its `store`: `mine` (each person their own), '
   + '`team` (one set in a workspace the members share; load aimeat-organism.js, and `AIMEAT.atelier.workspacePicker(Object.assign({ target: box }, model.workspace()))` lets the person choose or make the workspace), '
-  + '`public` (everybody reads all, each person changes their own) or `app` (your own extension keeps the records, because a rule must hold for everyone). `why` is one sentence on that choice.\n'
+  + '`public` (everybody reads all, each person changes their own) or `app` (your own extension keeps the records, because a rule must hold for everyone). `why` is one sentence on that choice; the owner reads it on the app\'s page, so write it in every language of the app.\n'
   + '- **A field has a type**, and the type decides its control, its format and its check: `text`, `longtext`, `number`, `money` (with `currency`), `date`, `datetime`, `yesno`, `choice` (with `options`), '
   + '`person`, `picture` (load aimeat-storage.js), `email`, `url`, `phone`, `list`, `ref` (with `to`, another kind; it is shown by that record\'s name and asked as a choice of them). `required` and `readonly` (only code or an action sets it) are the two flags. '
   + 'Every record has an `id`; do not declare one. A label is one text, or one per language.\n'

@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { parseAppModel, diffModels, type AppModel } from '../../src/services/app/data-model.js';
 import { modelUse, scanScript } from '../../src/services/app/data-model-use.js';
 import { modelReport, fieldUse } from '../../src/services/app/data-model-report.js';
+import { mapFromModel } from '../../src/services/data-map/data-map-from-model.js';
 
 const loan = {
     label: { en: 'Loan', fi: 'Laina' }, store: 'mine', why: 'Each person keeps their own loans.', personal: true, title: 'thing',
@@ -55,6 +56,14 @@ describe('the declaration', () => {
         expect(error(block({ loan: { ...loan, title: 'nope' } }))).toContain('title');
         expect(error(changed({ ...loan.fields, id: { type: 'text', label: 'x' } }))).toContain('"id"');
         expect(modelOf(block()).kinds.loan!.fields.state!.options).toEqual(['out', 'back']);
+    });
+
+    it('takes the reason of a kind in several languages, and the data map gets it as one text', () => {
+        const model = modelOf(block({ loan: { ...loan, why: { en: ' Each person keeps their own.', fi: 'Jokaisella on omansa.' } } }));
+        expect(model.kinds.loan!.why).toEqual({ en: 'Each person keeps their own.', fi: 'Jokaisella on omansa.' });
+        expect(mapFromModel(model, '2026-12-24T00:00:00.000Z').held[0]!.why).toBe('Each person keeps their own.');
+        const out = parseAppModel(page(block({ loan: { ...loan, why: { fi: 'x'.repeat(501) } } })));
+        expect(out && 'error' in out ? out.error : '').toContain('kinds.loan.why');
     });
 });
 
@@ -112,7 +121,7 @@ describe('a model that the page hands on', () => {
 
 describe('a page in several scripts', () => {
     it('finds a component in a script before the one that makes the model, and takes no field from `with`', () => {
-        const kinds = { loan, item: { ...loan, label: 'Item', fields: { name: { type: 'text', label: 'Name' }, loan: { type: 'text', label: 'Loan' } } } };
+        const kinds = { loan, item: { ...loan, label: 'Item', title: 'name', fields: { name: { type: 'text', label: 'Name' }, loan: { type: 'text', label: 'Loan' } } } };
         const code = `var model = null;
 function draw() { K.records({ target: a, from: model.item, with: [model.loan], fields: { title: 'name' } }); }
 </script><script>
