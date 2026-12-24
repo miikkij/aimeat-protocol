@@ -39,16 +39,22 @@
  *   or a spawned node's assertions answered by something that is not a node.
  *
  *   WHAT COUNTS. A port number in code, in test/*.ts. Comments and doc blocks are skipped, because
- *   they name ports on purpose. Two findings:
+ *   they name ports on purpose. Three findings:
  *   - `outside-band`: a number in 40000-41999 in code, other than the runner's default base port
  *     (40251) and the dev server's (40050), which a suite names without claiming. That is the range
  *     the board hands out; a suite's port belongs in 28000-29999.
  *   - `shared`: a port in 28000-29999 that more than one suite writes down or declares as another
  *     constant plus a number (`const SMTP_PORT = PORT + 1`), unless SHARED names it with the reason.
  *     There is exactly one: the fake connection provider several suites point at, which IS one service.
- * @structure portsPerSuite() · outsideBand() · clashes()
+ *   - `computed`: a port made of another one plus a thousand or more (`RUNNER_PORT + 7001`). The sum
+ *     leaves the band the first port is in, no number in the file shows where it lands, and neither
+ *     the lock nor the two findings above can see it.
+ * @structure portsPerSuite() · outsideBand() · computedPorts() · clashes()
  * @usage cd aimeat && pnpm check:suite-ports
  * @version-history
+ *   v2.2.0 — 2026-12-24 — A port computed as another plus a thousand or more is refused. Three usage
+ *     watch suites had the runner's port plus 7000 to 7002, which Linux hands out by itself, and the
+ *     nightly on PostgreSQL found 47252 held.
  *   v2.1.0 — 2026-12-22 — A port declared as another plus a number counts. Two clashes stood unseen:
  *     28303 (e2e-chat-agent, e2e-email-graph) and 28455 (e2e-magic-link-return, e2e-sign-in-policy).
  *   v2.0.0 — 2026-10-27 — The band moves to 28000-29999 and a fixed port in 40000-41999 is refused:
@@ -108,6 +114,12 @@ function outsideBand(): Array<[string, number]> {
     return out;
 }
 
+/** Suite and expression for every port computed as another port plus a thousand or more. */
+function computedPorts(): Array<[string, string]> {
+    return SUITES.flatMap(file => codeLines(file).flatMap(line =>
+        [...line.matchAll(/\b\w*port\w*\)*\s*\+\s*\d{4,}\b/gi)].map((m): [string, string] => [file, m[0]])));
+}
+
 function clashes(): Map<number, string[]> {
     const byPort = new Map<number, string[]>();
     for (const [suite, ports] of portsPerSuite()) {
@@ -117,10 +129,11 @@ function clashes(): Map<number, string[]> {
 }
 
 const outside = outsideBand();
+const computed = computedPorts();
 const found = clashes();
 const suiteCount = portsPerSuite().size;
 
-if (outside.length === 0 && found.size === 0) {
+if (outside.length === 0 && computed.length === 0 && found.size === 0) {
     console.log(`\n  ✓ every fixed port is in 28000-29999 and one suite's own (${suiteCount} suites write one down, `
         + `${Object.keys(SHARED).length} shared on purpose)\n`);
     process.exit(0);
@@ -132,6 +145,13 @@ if (outside.length > 0) {
     console.error(`\n  ✖ ${outside.length} port(s) a session's claim can hold while the suite runs, which`);
     console.error('    refuses the suite with EADDRINUSE. Write it in 28000-29999 (the same number less');
     console.error('    12000 is the usual move), or use suitePort() when it must vary by lane.\n');
+}
+if (computed.length > 0) {
+    console.error('\n  Ports computed as another port plus a thousand or more\n');
+    for (const [suite, expression] of computed) console.error(`    ${expression}  ${suite}`);
+    console.error(`\n  ✖ ${computed.length} port(s) that land outside the suites' band, where the system hands`);
+    console.error('    ports out by itself and no lock covers them. Write a free port in 28000-29999, or');
+    console.error('    use suitePort() when it must vary by lane.\n');
 }
 if (found.size > 0) {
     console.error('\n  Ports that more than one suite writes down\n');

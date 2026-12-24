@@ -23,6 +23,9 @@
  *   - A flag a moderator upholds tells the content's owner why and how to appeal (E6).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch-steps
  * @version-history
+ *   v1.0.2 — 2026-12-24 — The node's port is in the suites' fixed band; it was the runner's port plus 7002.
+ *     1 waits for the mark, and 11 reads the steps of its own finding: each step is a background write,
+ *     and on a loaded machine one of another finding landed between the two counts.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  *   v1.0.1 — 2026-12-17 — 9b: an agent its owner stopped stays stopped when a stop step ends; 9c: a blocked act in another letter case, and an actor outside the step's account (change-prover findings).
  */
@@ -39,8 +42,8 @@ import { callToolOnCli } from './helpers/cli-surface.js';
 import { crossAccessProbing, hit, passwordGuessing, pathScanning, type Sim } from './helpers/attack-sim.js';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
-const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
-const PORT = String(process.env.E2E_USAGE_WATCH_STEPS_PORT ?? RUNNER_PORT + 7002);
+// Its own port, in the suites' fixed band (scripts/check-suite-ports.ts).
+const PORT = process.env.E2E_USAGE_WATCH_STEPS_PORT ?? '29203';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = 'aimeat-local-001-dev';
 const LOG = join(mkdtempSync(join(tmpdir(), 'aimeat-usage-watch-steps-')), 'auth-failures.log');
@@ -118,8 +121,9 @@ async function main() {
       await passwordGuessing(sim, '203.0.113.9', `ghost${stamp}`, 9);
       const s = await stepOf(operator.token, x => x.kind === 'block_source' && x.target.source === '203.0.113.0/24' && x.status === 'active');
       assert(s && s.via === 'policy' && s.until, `the block holds: ${short(await stepsNow(operator.token))}`);
-      const mark = (await stepsNow(operator.token)).find(x => x.kind === 'mark' && x.finding === s.finding);
-      assert(mark?.status === 'active', 'the finding is marked too');
+      // Each step of a finding is its own background write, so the mark can land after the block.
+      const mark = await stepOf(operator.token, x => x.kind === 'mark' && x.finding === s.finding && x.status === 'active');
+      assert(mark?.status === 'active', `the finding is marked too: ${short(mark)}`);
       const unsigned = await hit(sim, '/v1/catalogue/search?q=x', { ip: '203.0.113.50' });
       expectRefusal(unsigned, 403, 'SOURCE_BLOCKED');
       const signedIn = await api('/v1/memory?limit=1', bob.token, { ip: '203.0.113.50' });
@@ -339,14 +343,16 @@ async function main() {
       const set = await setConfig(operator.token, [{ path: 'usage_watch.mode', value: 'shadow' }]);
       assert(set.status === 200, `shadow: ${set.status}`);
       assert(!blocked(await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.19.0.6' })), 'in shadow mode nothing holds');
-      const before = (await stepsNow(operator.token)).length;
       await passwordGuessing(sim, '192.0.2.9', `ghost2${stamp}`, 9);
       const f = await waitFor(async () => {
         const items = (await api('/v1/admin/usage-watch/findings?rule=uw-password-guessing&limit=50', operator.token)).body.data.items;
         return items.find((x: any) => x.source === '192.0.2.0/24');
       });
       assert(f && f.mode === 'shadow' && f.steps?.some((p: any) => p.kind === 'block_source' && !p.step), `the finding lists what would be done: ${short(f)}`);
-      assert((await stepsNow(operator.token)).length === before, 'and no step was taken');
+      // Read by this finding and network: the refusals of 10b are a finding of their own in live mode,
+      // and its steps can still be landing now.
+      const taken = (await stepsNow(operator.token)).filter(x => x.finding === f.id || x.target.source === '192.0.2.0/24');
+      assert(taken.length === 0, `and no step was taken: ${short(taken)}`);
     });
 
     await test('12. A flag a moderator upholds tells the content\'s owner why and how to appeal (E6)', async () => {

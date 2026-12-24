@@ -24,6 +24,8 @@
  *     switch at once.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch-export
  * @version-history
+ *   v1.1.1 — 2026-12-24 — The node's port is in the suites' fixed band. It was the runner's port plus
+ *     7001, and the nightly on PostgreSQL found 47252 held (EADDRINUSE).
  *   v1.1.0 — 2026-12-19 — Step 8: a refused webhook batch waits in the target's queue and is delivered
  *     when the receiver takes events again; the step asserted a drop while the export had no queue.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 4).
@@ -44,8 +46,8 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { exploitPaths, hit, passwordGuessing, pathScanning, type Sim } from './helpers/attack-sim.js';
 import { assert, finish, test } from './helpers/harness.js';
 
-const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
-const PORT = String(process.env.E2E_USAGE_WATCH_EXPORT_PORT ?? RUNNER_PORT + 7001);
+// Its own port, in the suites' fixed band (scripts/check-suite-ports.ts).
+const PORT = process.env.E2E_USAGE_WATCH_EXPORT_PORT ?? '29202';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = 'aimeat-local-001-dev';
 const SECRET = 'e2e-webhook-signing-secret-0123456789';

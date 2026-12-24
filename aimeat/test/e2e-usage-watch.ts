@@ -26,6 +26,7 @@
  *   - Off again, a new attack adds no finding, and the refusal log keeps only the /24 network (G4).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The node's port is in the suites' fixed band; it was the runner's port plus 7000.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -44,8 +45,8 @@ import {
   massRegistration, ownAutomationRefused, passwordGuessing, pathScanning, rateLimitFlood, type Sim,
 } from './helpers/attack-sim.js';
 
-const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
-const PORT = String(process.env.E2E_USAGE_WATCH_PORT ?? RUNNER_PORT + 7000);
+// Its own port, in the suites' fixed band (scripts/check-suite-ports.ts).
+const PORT = process.env.E2E_USAGE_WATCH_PORT ?? '29201';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = 'aimeat-local-001-dev';
 const LOG = join(mkdtempSync(join(tmpdir(), 'aimeat-usage-watch-')), 'auth-failures.log');
