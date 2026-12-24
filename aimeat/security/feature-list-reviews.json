@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:0f6edc3a07e2c5c72f4c34b6"
+      "digest": "sha256:49bd960c864228eb09803c01"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-24",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:c4451f55a17760fa9db852aa"
+      "digest": "sha256:6d83b853ed290c13aba1ba90"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-24",
@@ -992,7 +992,7 @@
       "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "406c9e9b6b2968b7",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "42dbeb54c1f80305",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "48d5eb3c18fdf2f9",
@@ -1002,7 +1002,7 @@
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4328bcf908e5cc5e",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce",
       "aimeat/src/services/calendar-feed.ts": "8f7f8a44603aefc9",
-      "aimeat/src/services/workspace/share.ts": "7af7adb45a7985f6",
+      "aimeat/src/services/workspace/share.ts": "0ccad24f04754f28",
       "aimeat/src/services/workspace/share-input.ts": "704c313c49d49621",
       "aimeat/src/services/organism/approvals.ts": "1496e355ec83fe8d",
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "5644a92e75ef5b49",
@@ -1065,7 +1065,7 @@
       "aimeat/src/services/schedule/actor.ts": "a7b8a82bf699cc9f",
       "aimeat/src/services/schedule/agent-task-input.ts": "de7510d9ea10ee40",
       "aimeat/src/services/schedule/agent-task.ts": "151b98bf271a671e",
-      "aimeat/src/services/schedule/ai-job.ts": "62f91cb61f1fbe6f",
+      "aimeat/src/services/schedule/ai-job.ts": "01e1908bf5f35ee5",
       "aimeat/src/services/schedule/ai-read.ts": "3b2dc64196999084",
       "aimeat/src/services/schedule/catch-up.ts": "403303a97a37fa37",
       "aimeat/src/services/schedule/constraints.ts": "c6e7802641546022",

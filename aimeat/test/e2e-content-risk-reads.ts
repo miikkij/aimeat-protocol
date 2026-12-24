@@ -38,6 +38,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { hostRequest } from './helpers/host-request.js';
+import { sameJson } from './helpers/same-json.js';
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 import { unzipBuffer } from '../src/services/workspace/import.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
@@ -186,7 +187,7 @@ await test('Share: A\'s agent and A share the held document over MCP, the CLI ha
     ];
     for (const [where, share] of surfaces) {
         const data = await share();
-        assert(JSON.stringify(data?.held_items) === JSON.stringify([{ space: 'notes', id: 'report' }]) && data.held_count === 1 && !data.publish_request, `${where} answer: ${JSON.stringify(data).slice(0, 500)}`);
+        assert(sameJson(data?.held_items, [{ space: 'notes', id: 'report' }]) && data.held_count === 1 && !data.publish_request, `${where} answer: ${JSON.stringify(data).slice(0, 500)}`);
         assert(hasNoWords(JSON.stringify(data)), `${where} gave words of the held document`);
         // The delivered use: somebody who is signed in opens the link's page.
         const read = await call(`/v1/organisms/${orgId}/workspace/public/documents?ws=${WS}&space=notes&id=report`, { token: B.token });

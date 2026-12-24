@@ -4940,6 +4940,12 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvdipuyqraas, L3 gap closed in L5), the node's own read: the keys of the published pages of a space a share is about to show wider, no value, so that each page is held to its own label's audience cap before the share is stored. Nothing is returned to the caller but the refusal naming the page."
     },
+    "src/services/workspace/share-held.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-24, the node's own read: a published page that a share just opened and that the workspace's stored hold names is read again, so that the hold is judged on the words that are published now. Nothing of the record is returned: the answer of the share call has the page's space and id, which the sharer named or already runs."
+    },
     "src/services/workspace/tool-ops.ts": {
       "reads": {
         "listAllMemory": 1

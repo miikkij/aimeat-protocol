@@ -460,7 +460,7 @@
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:553792da64351e5bb369a42c"
+      "digest": "sha256:8207729db602f92e568bfecc"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-12-24",
@@ -553,7 +553,7 @@
       "digest": "sha256:4beba05cb6d50639ded40f50"
     },
     "node:aimeat-html-page": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/html-page.ts",
         "aimeat/src/services/page/frame.ts",
@@ -561,7 +561,7 @@
         "aimeat/src/services/workspace/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:4c09f3a6af155fd5b4d6e51e",
+      "digest": "sha256:72cb876b1cac30ac98692737",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -626,7 +626,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:4dddd841197b8586d88dd668"
+      "digest": "sha256:0419839398aa662d2bb6943f"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-24",
@@ -676,7 +676,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:0dde219707980010a1560bf8"
+      "digest": "sha256:68774c152dc9d4838c9cbc19"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-23",
@@ -999,7 +999,7 @@
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
-      "aimeat/src/models/workflow-schemas.ts": "c8297f119ae98648",
+      "aimeat/src/models/workflow-schemas.ts": "fdb3bdcf7c0d4ee1",
       "aimeat/src/services/workflow/lifecycle.ts": "3c0c655cf9fc3e6a"
     },
     "node:configure-routing": {
@@ -1014,7 +1014,7 @@
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
     },
     "node:diagnose-a-workflow": {
-      "aimeat/src/models/workflow-schemas.ts": "c8297f119ae98648",
+      "aimeat/src/models/workflow-schemas.ts": "fdb3bdcf7c0d4ee1",
       "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
       "aimeat/src/services/scheduler.ts": "a926e891d73b65c4",
       "aimeat/src/services/ai/route-plan.ts": "44118ab2e0295c4a",
@@ -1159,7 +1159,7 @@
       "aimeat/src/mcp/mcp-proxy.ts": "dd92f3430dc26835"
     },
     "node:aimeat-workflow-decisions": {
-      "aimeat/src/models/workflow-schemas.ts": "c8297f119ae98648",
+      "aimeat/src/models/workflow-schemas.ts": "fdb3bdcf7c0d4ee1",
       "aimeat/src/services/workflow/engine-human.ts": "74e240a65f765cec",
       "aimeat/src/services/workflow/lifecycle.ts": "3c0c655cf9fc3e6a",
       "aimeat/src/mcp/workflows.ts": "89e83ddbc39db42b",
@@ -1186,7 +1186,7 @@
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/page/frame.ts": "51e6ff81e7d9ce73",
-      "aimeat/src/services/workspace/share.ts": "7af7adb45a7985f6",
+      "aimeat/src/services/workspace/share.ts": "0ccad24f04754f28",
       "aimeat/src/services/workspace/opened.ts": "589f61bfaeecb8f6",
       "aimeat/src/routes/page-host.ts": "57bf87ea06724c1d"
     },
