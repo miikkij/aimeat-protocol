@@ -34,7 +34,7 @@ import { removePeer } from '../federation/peer-remove.js';
 import { deriveTierFlags, isHomePeer } from '../federation/tiers.js';
 import { LIVENESS_RECOVERABLE, OPERATOR_PARKED, type PeerInfo } from '../federation.js';
 import { notify } from '../notify.js';
-import { listPeerOrigins, readPendingPeer, recordPeerOrigin } from '../peer/origin.js';
+import { forgetPeerOriginForGood, listPeerOrigins, readPendingPeer, recordPeerOrigin } from '../peer/origin.js';
 import { computerNameOk, decodeJoinRequest, JOIN_WINDOW_MS, joinRequestText, type JoinRequest } from './contract.js';
 import type { HubDeps } from './hub.js';
 import { nameKnownElsewhere } from './known-names.js';
@@ -206,6 +206,8 @@ export async function forgetHomeComputersOf(deps: HubDeps, ownerGhii: string): P
   for (const o of (await listPeerOrigins(deps.storage)).values()) {
     if (o.source !== 'home-computer' || o.by !== ownerGhii) continue;
     await endHomeComputer(deps, o.nodeId, 'account_erased');
+    // The origin names the person; the peer's removal only moved it to the bin.
+    await forgetPeerOriginForGood(deps.storage, o.nodeId);
   }
 }
 

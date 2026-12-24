@@ -310,7 +310,8 @@
  *   2026-11-28 -- The suitePort blocks start at 30100 (test/helpers/free-port.ts v2.1.0). Comment only.
  *   2026-11-26 -- e2e-stray-agent-faces.ts joins the list (not the guard tier): the copies of an app's agent
  *     face in visitors' memory are one Security page incident, once, on its own node on 28591.
- *   2026-12-24 -- Add e2e-home-account.ts: a home account connected to the person's account on the internet.
+ *   2026-12-24 -- Add e2e-home-account.ts and e2e-home-account-third-server.ts: a home account connected to the
+ *     person's account on the internet.
  *   2026-12-24 -- Add e2e-home-computer.ts: a home computer joins an AIMEAT on the internet.
  *   2026-12-23 -- Add e2e-backup-computers.ts: a computer the person approved to back up their account.
  *   2026-11-26 -- Add e2e-owner-export-job.ts: the data export as a background job of chosen parts.
@@ -1093,6 +1094,8 @@ const ALL_SUITES = [
     'test/e2e-home-computer.ts',
     // The account on that computer connected to the person's account on the internet (2026-12-24).
     'test/e2e-home-account.ts',
+    // A home computer's call goes no further than that account's node: four real nodes (2026-12-24).
+    'test/e2e-home-account-third-server.ts',
     // An aimeat-scopes word no app grant can hold refuses the publish (2026-11-21).
     'test/e2e-app-publish-scope-words.ts',
     'test/e2e-app-ai-path.ts',

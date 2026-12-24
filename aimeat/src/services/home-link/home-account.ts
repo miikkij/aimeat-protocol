@@ -14,7 +14,7 @@
  *   ONE ACCOUNT of this computer is connected at a time. Another person who uses the same computer has
  *   no way into the account there.
  * @structure accountLinkView · startAccountLink · endAccountLink · refreshAccountLink · linkedAccount · accountLinkAsks ·
- *   accountEndedThere · forgetLinkedAccount · notConnectedRefusal
+ *   organismsThere · accountEndedThere · forgetLinkedAccount · notConnectedRefusal
  * @usage const out = await startAccountLink(deps, caller.ownerGhii);
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (a home account connected to the person's account on the internet).
@@ -23,7 +23,7 @@ import { sign } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
-import { cleanOrganisms, forgetMemberNode, recordMemberships } from '../federation/member-act/memberships.js';
+import { cleanOrganisms, forgetMemberNode, recordMembershipsWhile, sameAccount, type MemberOrganism } from '../federation/member-act/memberships.js';
 import { signNodeRequest } from '../signed-node-request.js';
 import {
   accountAskFields, accountRequestText, encodeAccountRequest, HOME_ACCOUNT_ASK_PATH, HOME_ACCOUNT_PAGE,
@@ -67,16 +67,26 @@ async function ask(deps: StoreDeps, to: { url: string; node_id: string }, body: 
   return { ok: true, standing: e.data };
 }
 
-/** The account is connected there: write it, and the organisms its map has. */
+/** Is `ghii` still the account of this computer that the record names, connected to `node`? */
+async function stands(deps: StoreDeps, ghii: string, node: string): Promise<boolean> {
+  const a = await readAccountLink(deps);
+  return a?.state === 'linked' && a.ghii === ghii && a.node_id === node && await sameAccount(deps.storage, ghii, a.created_at);
+}
+
+/** The account is connected there: write it, and the organisms its map has. Nothing for an account erased meanwhile. */
 async function connected(deps: StoreDeps, tryId: string, standing: AccountStanding): Promise<HomeAccountLink | null> {
   const at = standing.account;
-  if (!at) return null;
+  const asked = await readAccountLink(deps);
+  if (!at || !asked || !await sameAccount(deps.storage, asked.ghii, asked.created_at)) return null;
   const written = await changeAccountLink(deps, tryId, a => a && a.state !== 'ended' ? {
     ...a, state: 'linked', account: String(at.ghii).slice(0, 320), linked_at: String(at.allowed_at),
     rights: { write: at.rights?.write === true, notes: at.rights?.notes === true, messages: at.rights?.messages === true },
     approve_url: undefined, expires_at: undefined,
   } : null);
-  if (written) await recordMemberships(deps.storage, written.ghii, written.node_id, cleanOrganisms(standing.organisms));
+  if (written) {
+    const { ghii, node_id } = written;
+    await recordMembershipsWhile(deps.storage, ghii, node_id, cleanOrganisms(standing.organisms), () => stands(deps, ghii, node_id));
+  }
   return written;
 }
 
@@ -163,6 +173,11 @@ export async function linkedAccount(deps: StoreDeps, ownerGhii: string, node: st
 export async function accountLinkAsks(deps: StoreDeps, ghii: string, node: string): Promise<boolean> {
   const a = await readAccountLink(deps);
   return !!a && a.state !== 'ended' && a.ghii === ghii && a.node_id === node;
+}
+
+/** The organisms an answer of the joined AIMEAT named, on the map while the connection stands. */
+export function organismsThere(deps: StoreDeps, ownerGhii: string, node: string, organisms: MemberOrganism[]): Promise<void> {
+  return inTurn(deps, () => recordMembershipsWhile(deps.storage, ownerGhii, node, organisms, () => stands(deps, ownerGhii, node)));
 }
 
 /** The other AIMEAT said at a call that there is no permission. */

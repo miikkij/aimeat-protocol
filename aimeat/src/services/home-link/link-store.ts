@@ -99,8 +99,8 @@ export const readAccountLink = (deps: StoreDeps): Promise<HomeAccountLink | null
 export const changeAccountLink = (deps: StoreDeps, tryId: string | null, to: (a: HomeAccountLink | null) => HomeAccountLink | null): Promise<HomeAccountLink | null> =>
   change<HomeAccountLink>(deps, ACCOUNT, tryId, to);
 
-/** The account is erased here: nothing of it stays in the record. */
+/** The account is erased here: nothing of it stays in the record, nor in the bin. */
 export async function forgetAccountLink(deps: StoreDeps): Promise<void> {
-  await deps.storage.deleteMemory(systemOf(deps.config), ACCOUNT);
+  await deps.storage.bulkDeleteMemory([{ ownerGaii: systemOf(deps.config), key: ACCOUNT }]);
   emitChange(HOME_LINK_DOMAIN);
 }

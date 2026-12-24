@@ -22,8 +22,9 @@
  *   Keys `origin.<nodeId>` and `pending.<nodeId>`.
  * @structure PeerOrigin · PendingPeer · pendingExpired() · recordPeerOrigin() · listPeerOrigins() · readPendingPeer() ·
  *   writePendingPeer() · deletePendingPeer() · listPendingPeers() · pendingRegistrationView() · revokePeerApprovals() ·
- *   forgetPeer() · removalOf() · removedByOperator()
+ *   forgetPeer() · forgetPeerOriginForGood() · removalOf() · removedByOperator()
  * @version-history
+ *   2026-12-24 — forgetPeerOriginForGood: an erased person's home computers leave no origin in the bin.
  *   2026-12-24 — The source `home-computer`: an account holder's own computer, proved by its signed request.
  *   v1.4.0 — 2026-12-23 — A removal by the operator always leaves a revoked peering request, also for a peer
  *     that never had one, and removedByOperator() reads it: such a server waits for the operator at an open
@@ -200,6 +201,11 @@ export async function removedByOperator(storage: Storage, node: { nodeId: string
     if (!removalOf(revoked, node)) return false;
     const letIn = (await Promise.all([...LET_IN].map(s => storage.listPeeringRequests(s)))).flat();
     return !!removalOf([...revoked, ...letIn], node);
+}
+
+/** The origin of a removed peer out of the bin too, for a peer whose origin names an erased person. */
+export async function forgetPeerOriginForGood(storage: Storage, nodeId: string): Promise<void> {
+    await storage.bulkDeleteMemory([{ ownerGaii: NS_PEER_ORIGIN, key: originKey(nodeId) }]);
 }
 
 /**

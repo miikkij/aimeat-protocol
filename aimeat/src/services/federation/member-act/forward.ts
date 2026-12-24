@@ -26,6 +26,7 @@
  * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-24 — An answer that comes after the account was erased, or its connection ended, writes nothing on the membership map.
  *   2026-12-24 — A connected home account's calls to the AIMEAT the computer joined run in its person's account there (home-link/home-account.ts).
  *   2026-12-23 — A receipt needs the server's ML-DSA-65 signature too once it has sent one (receipt-pq.ts; security
  *     review portion 46).
@@ -54,10 +55,10 @@ import { logger } from '../../../utils/logger.js';
 import { ACT_INPUT_MAX_BYTES, ACT_WAIT_HEADER, DEFAULT_FORWARD_MS, actSignedFields, receiptSchema, receiptValid, type ActBody } from './wire.js';
 import { receiptPqValid } from './receipt-pq.js';
 import { actConsentRefusal, hasActConsent, withoutPress } from './consent.js';
-import { accountEndedThere, linkedAccount, notConnectedRefusal } from '../../home-link/home-account.js';
+import { accountEndedThere, linkedAccount, notConnectedRefusal, organismsThere } from '../../home-link/home-account.js';
 import { hiddenOwnerRecordRefusal, READ_AS_OWNER_REQUIRED } from '../../owner/scope-read.js';
 import { homeLogOf } from '../../identity/person-store.js';
-import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
+import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMembershipsWhile, sameAccount } from './memberships.js';
 import { holdForForward, PACED_TOOLS } from './pacing.js';
 import { reserveMoneyRoom } from './money.js';
 import { closeOpenCall, openCall, settleOpenCall, type CallReceipt } from './open-calls.js';
@@ -235,7 +236,10 @@ export async function forwardToolCall(
     return refusal(node, 502, 'BAD_RECEIPT', `${node} answered without a valid signed receipt, so the answer is not used.${unknownEnd}`);
   }
   try {
-    await recordMemberships(storage, caller.ownerGhii, node, cleanOrganisms(data.memberships));
+    // The account may have been erased, or its connection ended, while the call ran.
+    const organisms = cleanOrganisms(data.memberships);
+    if (own) await organismsThere(deps, caller.ownerGhii, node, organisms);
+    else await recordMembershipsWhile(storage, caller.ownerGhii, node, organisms, () => sameAccount(storage, caller.ownerGhii, createdAt));
   } catch (err) {
     logger.warn('The membership map could not be updated', { node, error: (err as Error).message });
   }

@@ -20,10 +20,11 @@
  *   list at each sign-in of the member account too); a node that answers that the person has no
  *   member account there is taken off it (forgetMemberNode).
  * @structure MEMBERSHIPS_KEY · MembershipMap · readMemberships() · nodeOfOrganism() · memberNodes() ·
- *   recordMemberships() · forgetMemberNode() · memberOrganisms() · membershipNoticeRefusal() ·
+ *   recordMemberships() · recordMembershipsWhile() · sameAccount() · forgetMemberNode() · memberOrganisms() · membershipNoticeRefusal() ·
  *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf() · tellHomeOf()
  * @usage const node = await nodeOfOrganism(storage, ownerGhii, organismId);
  * @version-history
+ *   2026-12-24 — recordMembershipsWhile: a late answer writes nothing for an account that is gone or a connection that ended.
  *   2026-12-24 — The home computers that act in an account hear its changes too (home-link/account-access.ts).
  *   2026-12-23 — An organism stays with the node that holds it on the map when a second node names it too; the
  *     second one's word is a claim, and the person is told (security review portion 46).
@@ -172,6 +173,24 @@ export async function forgetMemberNode(storage: Storage, ownerGhii: string, node
     delete nodes[node];
     return { nodes: settleClaims(nodes) };
   }, { tag: 'federation' });
+}
+
+/**
+ * As recordMemberships, for an answer that was on its way: written only while `holds` answers true. When it
+ * ended while the write ran, what was written is taken back, and an account that is gone keeps no map.
+ */
+export async function recordMembershipsWhile(storage: Storage, ownerGhii: string, node: string, organisms: MemberOrganism[], holds: () => Promise<boolean>): Promise<void> {
+  if (!await holds()) return;
+  await recordMemberships(storage, ownerGhii, node, organisms);
+  if (await holds()) return;
+  await forgetMemberNode(storage, ownerGhii, node);
+  if (!await storage.getGHII(ownerGhii)) await storage.bulkDeleteMemory([{ ownerGaii: ownerGhii, key: MEMBERSHIPS_KEY }]);
+}
+
+/** Is the account `ghii` still the one made at `createdAt`? A later account of a freed name has another time. */
+export async function sameAccount(storage: Storage, ghii: string, createdAt: string | undefined): Promise<boolean> {
+  const made = (await storage.getGHII(ghii))?.createdAt;
+  return !!made && !!createdAt && Date.parse(made) === Date.parse(createdAt);
 }
 
 /** The account name in `nameOrGhii`: a membership row holds the bare name, a sign-in the GHII of this node. */

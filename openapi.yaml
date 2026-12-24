@@ -48053,7 +48053,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: SCOPE_DENIED — the caller may not use the tool here; HOME_ACCOUNT_NOT_CONNECTED — `node` is the AIMEAT this home computer joined, and the caller's account is not connected to one there (POST /v1/home-link/account); HOME_ACCOUNT_OFF, HOME_ACCOUNT_RIGHT_OFF and HOME_ACCOUNT_NEVER — the joined AIMEAT refuses, because the operator turned it off, the person did not allow it, or no home computer may do it; CONSENT_REQUIRED — the person has not let this node act for them on `node` (`details.allow_url`); NOT_FORWARDED — a visitor, an app or an ecosystem app; or the other node's own 403 with its code
+          description: SCOPE_DENIED — the caller may not use the tool here; HOME_ACCOUNT_NOT_CONNECTED — `node` is the AIMEAT this home computer joined, and the caller's account is not connected to one there (POST /v1/home-link/account); HOME_ACCOUNT_OFF, HOME_ACCOUNT_RIGHT_OFF and HOME_ACCOUNT_NEVER — the joined AIMEAT refuses, because the operator turned it off, the person did not allow it, or no home computer may do it; CONSENT_REQUIRED — the person has not let this node act for them on `node` (`details.allow_url`); NOT_FORWARDED — a visitor, an app or an ecosystem app, or a call another node sent here (it is not sent on to a third one); or the other node's own 403 with its code
         '404':
           description: NOT_A_PEER — no active link to `node`; NO_MEMBER_ACCOUNT — the other node holds no member account for the person (the node leaves the person's membership map); or the other node's own 404
         '413':

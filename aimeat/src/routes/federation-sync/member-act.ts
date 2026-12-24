@@ -27,6 +27,7 @@
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-24 — POST /v1/federation/forward sends no call on that another server sent here.
  *   2026-12-24 — A membership notice about a connected home account makes this node ask how the permission stands (home-link/home-account.ts).
  *   v1.3.0 — 2026-12-23 — POST /v1/federation/act/receipt, and a request id that ran once answers 409 CALL_TAKEN
  *     (security review portion 46, F-e8f42fc428).
@@ -82,8 +83,10 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
   router.post('/v1/federation/forward', requireAuth(), validateBody(ForwardBody, config.nodeId), async (req, res) => {
     const caller = callerOf(req, config.nodeId, storage);
     // A person of this node or their own agent. A visitor's home is another node, and an app or an
-    // ecosystem app acts on this node only.
-    const mayForward = !(caller.visitor || caller.anonymous || (caller.kind !== 'owner' && caller.kind !== 'agent'));
+    // ecosystem app acts on this node only. A call that another server sent here (`relay`) goes no
+    // further: what it may do and pay was decided for this node (Core FED-60).
+    const sentHere = !!req.auth!.relay;
+    const mayForward = !(sentHere || caller.visitor || caller.anonymous || (caller.kind !== 'owner' && caller.kind !== 'agent'));
     const { node: named, tool, input } = req.body as z.infer<typeof ForwardBody>;
     // No `node`: this node decides, as the node MCP does (nodeForCall: an organism this node does not
     // hold that the person's membership map places on another node). When the call stays here the
@@ -106,7 +109,9 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
       return;
     }
     if (!mayForward) {
-      res.status(403).json(error(config.nodeId, 'NOT_FORWARDED', 'Only a person of this node, or their own agent, sends a call to another node from here.'));
+      res.status(403).json(error(config.nodeId, 'NOT_FORWARDED', sentHere
+        ? 'This call came from another server, so it runs here only and is not sent on to a third one.'
+        : 'Only a person of this node, or their own agent, sends a call to another node from here.'));
       return;
     }
     const out = await forwardToolCall({ storage, config, peers }, {
