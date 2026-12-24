@@ -19,6 +19,7 @@
  *   2026-12-24 -- e2e-purpose-reuse.ts joins the list (not the guard tier) and PURPOSE_SUITES: an agent finds material others offer and uses it on its own.
  *   2026-12-24 -- Add e2e-reuse-nodes.ts: content reuse between two real nodes, from the person's leave to the maker's count.
  *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
+ *   2026-12-24 -- Add e2e-app-data-model.ts: the data map made from an app's data model, and what a changed field reaches.
  *   2026-12-24 -- Add e2e-compliance-integrity.ts: the compliance records keep what somebody stored, on REST, MCP and the CLI (security review portion 52).
  *   2026-12-23 -- Add e2e-docsign-requests.ts (signing requests of several accounts, their limit and account deletion) and e2e-classified-copies.ts (a copy keeps its label; the hash lookup), on REST and MCP (security review portion 51).
  *   2026-12-23 -- Add e2e-docsign-trust-path.ts: what a signature must rest on before it is called valid, on REST and MCP (security review portion 51).
@@ -1194,6 +1195,7 @@ const ALL_SUITES = [
     'test/e2e-app-feedback.ts',
     'test/e2e-app-design-spec.ts',
     'test/e2e-app-structure.ts',
+    'test/e2e-app-data-model.ts',
     'test/e2e-app-delete-sweep.ts',
     'test/e2e-owner-erasure-apps.ts',
     'test/e2e-security-txt.ts',
