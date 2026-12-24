@@ -87,7 +87,7 @@
         "aimeat/src/services/decide/settings.ts",
         "aimeat/src/services/app/decide-posture.ts"
       ],
-      "digest": "sha256:819400c046fa4af49dfb0c55"
+      "digest": "sha256:9fe6ac32bee7707c3e3e568a"
     },
     "node:aimeat-refinery": {
       "reviewedOn": "2026-12-24",
@@ -110,7 +110,7 @@
         "aimeat/src/services/content/shared-profile.ts",
         "aimeat/src/services/content/shared-profile-settings.ts"
       ],
-      "digest": "sha256:7c1a560c00fc346886033aa2"
+      "digest": "sha256:d170ce14eda21117a4951771"
     },
     "node:aimeat-context": {
       "reviewedOn": "2026-12-24",
@@ -1088,7 +1088,7 @@
     },
     "node:aimeat-decide": {
       "aimeat/src/static/sdk-libs/decide/index.js": "a355e01ed1ccf54a",
-      "aimeat/src/services/decide/service.ts": "c6f2ea5246e3a912",
+      "aimeat/src/services/decide/service.ts": "4d4090babf16da84",
       "aimeat/src/services/decide/limits.ts": "cd7cbc969ff9c8da",
       "aimeat/src/services/decide/settings.ts": "ac27daa59a820c54",
       "aimeat/src/services/app/decide-posture.ts": "c5332eca35226463"
@@ -1145,7 +1145,7 @@
       "aimeat/src/services/memory/bin.ts": "505b383e4b6327e5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "acee7a7a56cbdae0",
+      "aimeat/src/services/owner/erasure.ts": "fe53ae8416585022",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "798ed05436caa146",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
@@ -1198,7 +1198,7 @@
     "node:aimeat-content-classes": {
       "aimeat/src/services/content/pipeline.ts": "33b5e9ed6fdf1339",
       "aimeat/src/services/content/ai-stages.ts": "8fdbeefc1b6c90bb",
-      "aimeat/src/services/content/service.ts": "a47729455d511f3f",
+      "aimeat/src/services/content/service.ts": "686e35a92be91f01",
       "aimeat/src/services/content/settings.ts": "88f590eac833c17c",
       "aimeat/src/data/content-classes.ts": "9c81bbcf83c62949",
       "aimeat/src/services/content/shared-profile.ts": "c17158835c6d651a",

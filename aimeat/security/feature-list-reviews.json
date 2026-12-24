@@ -988,7 +988,7 @@
       "aimeat/src/services/schema-lock-rule.ts": "e003fa1db2e1fe66",
       "aimeat/src/services/librarian.ts": "a255c05e1008055f",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",
-      "aimeat/src/routes/content.ts": "2d8b36d6a58508a7",
+      "aimeat/src/routes/content.ts": "a39f431abe91c5ac",
       "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
     },
     "6. Organisms, workspaces and knowledge": {
