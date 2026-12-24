@@ -9,7 +9,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52).
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { complianceStore, ghii, NODE, type ComplianceStore } from './compliance-apps-fixture.js';
 import { buildComplianceReport, type ComplianceReport } from '../../src/services/compliance/report.js';
 import { runComplianceMonthlyReport, previousMonth } from '../../src/services/compliance/monthly-job.js';
@@ -106,9 +106,11 @@ describe('a past month (F-8bf679b1cf)', () => {
   });
 
   it('the last thirty days read as before', async () => {
-    const r = await buildComplianceReport(s.storage, s.config, { sinceDays: 30 });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T12:00:00Z') });
+    let r: ComplianceReport;
+    try { r = await buildComplianceReport(s.storage, s.config, { sinceDays: 30 }); } finally { vi.useRealTimers(); }
     expect(r.not_covered.map(l => l.code)).not.toContain('period-ended');
-    expect(Date.now() - Date.parse(r.derived.ai_transparency.scope.since!)).toBeLessThan(30 * 86_400_000 + 60_000);
+    expect(r.derived.ai_transparency.scope.since).toBe('2026-11-20T12:00:00.000Z');
   });
 });
 
