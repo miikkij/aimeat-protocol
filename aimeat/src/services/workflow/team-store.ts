@@ -427,7 +427,7 @@ export async function publishTeamWorkflow(
       await allowStepDirect(deps, owner, saved.def, scope, step);
       consents.push({ step: step.id, owner, state: 'allowed' });
     } else {
-      const asked = await requestStepConsent(deps, saved.def, step, requesterOf(deps, who), who.owner, priorDef?.steps.find(s => s.id === step.id));
+      const asked = await requestStepConsent(deps, saved.def, step, requesterOf(deps, who), who.owner, priorDef);
       consents.push({ step: step.id, owner, state: asked.state, ...(asked.requestId ? { request_id: asked.requestId } : {}) });
     }
   }

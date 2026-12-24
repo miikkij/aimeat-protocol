@@ -144,7 +144,8 @@ describe('what the consent request shows of the step', () => {
   });
 
   it('a long instruction is cut, and a step with no retry says nothing of one', () => {
-    const text = consentDetails(createT('en'), write(action('x'.repeat(SHOWN_CHARS * 3))));
+    const step = write(action('x'.repeat(SHOWN_CHARS * 3)));
+    const text = consentDetails(createT('en'), { steps: [step] } as unknown as WorkflowDef, step);
     expect(text.length).toBeLessThan(SHOWN_CHARS + 100);
     expect(text).not.toContain('tried again');
   });

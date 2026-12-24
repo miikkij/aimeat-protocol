@@ -201,11 +201,11 @@ export function consentWords(def: WorkflowDef, step: WorkflowStep, kind: 'agent'
 
 /**
  * Ask the member a step names to allow it, unless they already allowed this very step or are
- * already asked about it. Returns the state the step is left in. `before` is the step as the version installed
- * until now had it, so that the request shows an instruction that changed beside the earlier one.
+ * already asked about it. Returns the state the step is left in. `before` is the version installed until
+ * now, so that the request shows an instruction that changed beside the earlier one.
  */
 export async function requestStepConsent(
-  ctx: Ctx, def: WorkflowDef, step: WorkflowStep, requester: PublishRequester, publisher: string, before?: WorkflowStep,
+  ctx: Ctx, def: WorkflowDef, step: WorkflowStep, requester: PublishRequester, publisher: string, before?: WorkflowDef | null,
 ): Promise<{ state: ConsentState; requestId?: string }> {
   const scope = def.scope;
   const owner = step.by?.owner;
@@ -225,7 +225,7 @@ export async function requestStepConsent(
   const { asks, why, i18n } = consentWords(def, step, kind, who);
   const member = ghiiOf(owner, ctx.config.nodeId);
   // The English sentences go to the member's AI with `why`; the notice has them in the member's language.
-  const details = consentDetails(createT(await recipientLocale(ctx.storage, member)), step, before);
+  const details = consentDetails(createT(await recipientLocale(ctx.storage, member)), def, step, before);
   const filed = await fileAsk(ctx, owner, requester, {
     kind: WORKFLOW_STEP_KIND,
     target: { organism: scope.organism, ws: scope.ws, workflow: scope.id, step: step.id, fingerprint, kind, ...(agent ? { agent } : {}) },
@@ -233,7 +233,7 @@ export async function requestStepConsent(
     name: stepName,
     change: { field: 'workflow.step.doer', from: null, to: 'allowed' },
     approval: {
-      approver: 'owner', asks, why: `${why} ${consentDetails(createT('en'), step, before)}`.trim(),
+      approver: 'owner', asks, why: `${why} ${consentDetails(createT('en'), def, step, before)}`.trim(),
       approve_scope: kind === 'ai' ? 'ai:use' : 'work:request',
       i18n: { key: i18n.key, vars: { ...i18n.vars, details } },
     },
