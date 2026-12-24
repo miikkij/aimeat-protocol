@@ -31,6 +31,7 @@
  *   verifySeal · evidenceHash · canonicalJson
  * @usage const challenge = intentChallenge(intent);
  * @version-history
+ *   v1.6.0 -- 2026-12-23 -- The caveat ISSUER_REVOCATION_UNKNOWN (security review portion 51).
  *   v1.5.0 -- 2026-12-05 -- Method `link` and the principal kind `email`: a party with no account accepts
  *     through a one-time link mailed to their address (NextGen 2026-12 #10).
  *   v1.4.0 -- 2026-12-03 -- Hybrid seals: Seal.pq, the ML-DSA-65 half; verifySeal requires it to verify
@@ -125,11 +126,12 @@ export interface SealedStatement {
 /** One recorded caveat of a sealed statement. */
 export interface StatementCaveat { code: StatementCaveatCode; text: string }
 
-export type StatementCaveatCode = 'REVOCATION_UNKNOWN' | 'NAME_NOT_VERIFIED';
+export type StatementCaveatCode = 'REVOCATION_UNKNOWN' | 'ISSUER_REVOCATION_UNKNOWN' | 'NAME_NOT_VERIFIED';
 
 /** The sentence each caveat is sealed with, in English, as the statement is. */
 export const STATEMENT_CAVEATS: Record<StatementCaveatCode, string> = {
   REVOCATION_UNKNOWN: 'Whether the signing certificate had been revoked could not be established when this signature was sealed.',
+  ISSUER_REVOCATION_UNKNOWN: 'Whether an authority that issued the signing certificate had been revoked could not be established when this signature was sealed.',
   NAME_NOT_VERIFIED: 'The name in the signing certificate was compared with the name the account holder gave on this server, which no identity verification has confirmed.',
 };
 

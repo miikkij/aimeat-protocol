@@ -13,13 +13,17 @@
  *   at least two of them sign together (409 TWO_SIGNATORIES_NEEDED otherwise), so a "two together"
  *   rule is never met by one person.
  *
- *   WHEN A PARTY SIGNS (stillSignatory). The signer is on the list at that moment too: a person
- *   taken off the list after the request was made no longer signs for the company.
+ *   WHEN A PARTY SIGNS (signatureRefusal). The signer is on the list at that moment too: a person
+ *   taken off the list after the request was made no longer signs for the company. And the rule holds
+ *   again for the signers the request names, by the list as it is then: a person whose rule changed
+ *   from alone to together does not sign for the company alone.
  *
  *   An agent is never a signatory: the list names people, and a person signs as themselves.
- * @structure CompanySigning · companySigningFor · stillSignatory
+ * @structure CompanySigning · companySigningFor · signatureRefusal
  * @usage const company = await companySigningFor(ctx, caller, { id, signers }, parties);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — signatureRefusal (was stillSignatory) asks the rule at the signature too
+ *     (security review portion 51, F-355c2a178c).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -40,6 +44,12 @@ export interface CompanySigning {
 /** A refusal in the shape the signing service throws (records.ts turns it into its own error type). */
 export class CompanySigningRefusal extends Error {
   constructor(public readonly code: string, public readonly status: number, message: string) { super(message); }
+}
+
+/** How the signers' rules let them sign for the company: one alone, two together, or null for not at all. */
+function ruleMet(rules: readonly ('alone' | 'together')[]): CompanySigning['rule'] | null {
+  if (rules.includes('alone')) return 'alone';
+  return rules.length >= 2 ? 'together' : null;
 }
 
 /**
@@ -67,13 +77,30 @@ export async function companySigningFor(
     }
     rules.push(entry.rule);
   }
-  if (rules.includes('alone')) return { id: company.id, name: company.name, businessId: company.businessId, signers, rule: 'alone' };
-  if (rules.filter(r => r === 'together').length >= 2) return { id: company.id, name: company.name, businessId: company.businessId, signers, rule: 'together' };
+  const rule = ruleMet(rules);
+  if (rule) return { id: company.id, name: company.name, businessId: company.businessId, signers, rule };
   throw new CompanySigningRefusal('TWO_SIGNATORIES_NEEDED', 409,
     `${signers.join(', ')} signs for ${company.name} only together with another signatory, and this request names no second one. Add a second signatory of the company as a party who signs for it, or a signatory who signs alone.`);
 }
 
-/** Whether `signer` is on the company's confirmed list now. */
-export async function stillSignatory(storage: Storage, company: CompanySigning, signer: string): Promise<boolean> {
-  return (await confirmedSignatories(storage, company.id)).some(x => x.account === signer);
+/**
+ * Why `signer` cannot sign for the company now, or null: the list and its rule as they are at the
+ * signature, for the signers the request names. `signed` are the parties whose signatures the request
+ * holds: one who signed for the company was on the list then, and that signature stays given, so it
+ * still counts as a second signatory after its giver has left the list.
+ */
+export async function signatureRefusal(
+  storage: Storage, company: CompanySigning, signer: string, signed: readonly string[],
+): Promise<CompanySigningRefusal | null> {
+  const list = await confirmedSignatories(storage, company.id);
+  if (!list.some(x => x.account === signer)) {
+    return new CompanySigningRefusal('NOT_A_SIGNATORY', 403, `${signer} is no longer on ${company.name}'s confirmed list of signatories, so this signature cannot be given in the company's name.`);
+  }
+  const rules = company.signers.flatMap(s => {
+    const entry = list.find(x => x.account === s);
+    if (entry) return [entry.rule];
+    return signed.includes(s) ? ['together' as const] : [];
+  });
+  return ruleMet(rules) ? null : new CompanySigningRefusal('TWO_SIGNATORIES_NEEDED', 409,
+    `${signer} signs for ${company.name} only together with another signatory now, and this request has no second one on the company's confirmed list. Make a new request that names a second signatory of the company, or a signatory who signs alone.`);
 }

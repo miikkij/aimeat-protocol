@@ -8,6 +8,8 @@
  *   the send-log counter counts in SQL because it is a GATE.
  * @usage Storage interface composes this; providers implement in methods/outbound.ts.
  * @version-history
+ *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
+ *     erasure. No migration (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
  *     stop, and the daily limit counts by company id (security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
  *   v1.1.0 — 2026-08-17 — TARGET-063: findUnresolvedOutboundContactsByEmailHash, the promotion
@@ -79,4 +81,16 @@ export interface OutboundRepository {
    * is what the cap has always been for a send that names no company.
    */
   countOutboundMessagesSince(ownerGhii: string, sinceIso: string, companyId?: string): Promise<number>;
+
+  // ── The end of an account ─────────────────────────────────────────────────
+  // The log is append-only for every caller but these two: a row stored for an account whose erasure
+  // did not see it, because it landed beside the erasure or after it.
+  /** Take back one log row the caller has just stored. True when it was there. */
+  deleteOutboundMessage(id: string): Promise<boolean>;
+  /**
+   * Delete the contacts, the removed ones that keep only their marks included, and the log rows of one
+   * account's book that were created up to `writtenUpTo`. The number of rows deleted. The account
+   * erasure deletes the whole book itself; this takes what was written beside it, after its commit.
+   */
+  deleteOutboundRecordsOf(ownerGhii: string, writtenUpTo: string): Promise<number>;
 }

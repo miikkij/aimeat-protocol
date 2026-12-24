@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · outboundRouter
  * @usage app.use(outboundRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — A contact is saved for the account that asked, or not at all (410 ACCOUNT_GONE; security
+ *     review portion 51, change-prover).
  *   2026-12-23 — The unsubscribe page says the same in Spanish too.
  *   2026-12-22 — Security review portion 37. The unsubscribe and the bounce stop outlive a removed contact, and
  *     the owner's opt-out switch lifts only the owner's own mark (F-f3b36c806e). Attaching an invoice needs
@@ -64,6 +66,7 @@ import { emitChange } from '../services/event-bus.js';
 import {
   OutboundError, ensureContact, requireOwnContact, removeOutboundContact, recordBounce, clearBounces, setOptOut, sendOutbound,
 } from '../services/outbound/outbound-service.js';
+import { requireSenderAccount } from '../services/outbound/sender-account.js';
 import { logRowWithoutAccounts, refusalWithoutAccounts } from '../services/outbound/outbound-error.js';
 import { INVOICE_ATTACH_REFUSAL, INVOICE_ATTACH_WORD, mayAttachInvoice } from '../services/outbound/invoice-attachment.js';
 import { denyScope403 } from '../auth/deny.js';
@@ -207,12 +210,13 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
 
   router.post('/v1/outbound/contacts', requireAuth(), requireScope('outbound:send'), async (req, res) => {
     try {
+      const account = await requireSenderAccount(storage, resolve(req));
       const parsed = ContactSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json(error(config.nodeId, 'INVALID_CONTACT', parsed.error.message));
         return;
       }
-      const contact = await ensureContact(storage, resolve(req), parsed.data);
+      const contact = await ensureContact(storage, resolve(req), parsed.data, account);
       emitChange('outbound', resolve(req));
       res.status(201).json(success(config.nodeId, { contact: publicContact(contact, seesAccounts(req)) }));
     } catch (e) {

@@ -2799,6 +2799,7 @@ export interface Transaction {
 export interface TrustedIssuer {
   addedBy: string;
   createdAt: Generated<Timestamp>;
+  credentialTypes: string[] | null;
   id: Generated<string>;
   name: string;
   publicKey: string;

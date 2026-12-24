@@ -20,8 +20,11 @@
  *   says nothing about which of them it was.
  *
  *   LIMITS. Wrong tokens are counted per request and per client address (windowCounter
- *   'docsign-link'): ten in fifteen minutes stop both for the rest of the window. The routes add a
- *   per-address request limit (routes/docsign-link.ts).
+ *   'docsign-link'). After ten in fifteen minutes an address is refused for the rest of the window,
+ *   the right token included. A request that got ten refuses further wrong ones, and the right token
+ *   still opens it from another address, because anyone who knows the request's id could otherwise
+ *   keep the person it was mailed to out. The routes add a per-address request limit
+ *   (routes/docsign/docsign-link.ts).
  *
  *   The one verifier is openSigningLink: the credential strategy 'docsign-link'
  *   (auth/credential-strategies.ts) calls it, and nothing else decides whether a link opens.
@@ -29,6 +32,12 @@
  *   signByLink · linkCard · OpenedLink · LinkCard
  * @usage const { request, token } = await createAcceptanceRequest(ctx, ownerGhii, { title, document, email, expiresAt, subject });
  * @version-history
+ *   v1.0.4 — 2026-12-24 — createAcceptanceRequest takes the account mark its caller read before the quote
+ *     (security review portion 51, change-prover).
+ *   v1.0.3 — 2026-12-23 — An acceptance request is made only for an account that exists (account-mark.ts;
+ *     security review portion 51, change-prover).
+ *   v1.0.2 — 2026-12-23 — The right token opens whatever wrong ones other addresses tried (F-a574ef2cdb); a link
+ *     and an acceptance are written on the request's version (F-1d7874b712). Security review portion 51.
  *   v1.0.1 — 2026-12-22 — A party's address is checked by the shared isValidEmail, so a comma no longer
  *     sends the signing link to another address.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -37,8 +46,9 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { sha256Hex, type Assurance } from './statement.js';
+import { requireAccount, assertSameAccount } from './account-mark.js';
 import {
-  DocsignError, storeRequest, loadRequest, withRequestLock, writeRequest, sealInto, emailIdentity,
+  DocsignError, storeRequest, loadRequest, changeRequest, storeSignature, sealInto, emailIdentity,
   type DocsignCtx, type DocSignRecord, type CreateInput, type SigningLink,
 } from './records.js';
 
@@ -59,21 +69,20 @@ export function checkedEmail(email: string): string {
 
 /** A new one-time link for one email party of a request. The token is returned once and never stored. */
 export async function mintSigningLink(ctx: DocsignCtx, id: string, identity: string, expiresAt?: string): Promise<{ token: string; link: SigningLink }> {
-  return withRequestLock(id, async () => {
-    const rec = await loadRequest(ctx, id);
+  const token = randomBytes(32).toString('base64url');
+  const now = new Date();
+  const link: SigningLink = {
+    hash: sha256Hex(token), madeAt: now.toISOString(),
+    expiresAt: expiresAt ?? new Date(now.getTime() + DEFAULT_LINK_DAYS * 86_400_000).toISOString(), usedAt: null,
+  };
+  await changeRequest(ctx, id, (rec) => {
     if (rec.state !== 'open') throw new DocsignError('NOT_OPEN', 409, `The request is ${rec.state}; no link can be made for it.`);
     if (!rec.parties.some((p) => p.identity === identity && p.kind === 'email')) throw new DocsignError('NOT_A_PARTY', 404, 'This request has no such email party.');
     if (rec.signatures[identity]) throw new DocsignError('ALREADY_SIGNED', 409, 'This party has already accepted.');
-    const token = randomBytes(32).toString('base64url');
-    const now = new Date();
-    const link: SigningLink = {
-      hash: sha256Hex(token), madeAt: now.toISOString(),
-      expiresAt: expiresAt ?? new Date(now.getTime() + DEFAULT_LINK_DAYS * 86_400_000).toISOString(), usedAt: null,
-    };
     rec.links = { ...(rec.links ?? {}), [identity]: link };
-    await writeRequest(ctx, rec);
-    return { token, link };
+    return rec;
   });
+  return { token, link };
 }
 
 export interface AcceptanceInput {
@@ -90,15 +99,21 @@ export interface AcceptanceInput {
 /**
  * A request whose only party is an email address: the node's own services call this for an
  * acceptance a customer gives with no account (a quote). `ownerGhii` made it and reads it.
+ * `startedFor` is the owner's account mark, for a caller that read what the request is about before this.
  */
-export async function createAcceptanceRequest(ctx: DocsignCtx, ownerGhii: string, input: AcceptanceInput): Promise<{ request: DocSignRecord; token: string }> {
+export async function createAcceptanceRequest(
+  ctx: DocsignCtx, ownerGhii: string, input: AcceptanceInput, startedFor?: string,
+): Promise<{ request: DocSignRecord; token: string }> {
+  const askedAt = new Date().toISOString();
+  const account = startedFor ?? await requireAccount(ctx.storage, ownerGhii);
+  if (startedFor) await assertSameAccount(ctx.storage, ownerGhii, startedFor);
   const email = checkedEmail(input.email);
   const sha = input.document.sha256.toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new DocsignError('INVALID_INPUT', 400, 'document.sha256 must be the 64-character hex SHA-256 of the file.');
   const request = await storeRequest(ctx, ownerGhii, true, {
     title: input.title, message: input.message ?? null, document: input.document, parties: [],
     emailParties: [{ email, name: input.name ?? null }], subject: input.subject,
-  }, sha, []);
+  }, sha, [], { askedAt, account });
   const { token } = await mintSigningLink(ctx, request.id, emailIdentity(email), input.expiresAt);
   return { request, token };
 }
@@ -113,19 +128,19 @@ const sameHash = (a: string, b: string): boolean => {
 
 /**
  * The one verifier of a signing link: does `token` open request `id` now? Every failure is the same
- * refusal (LINK_REFUSAL), except too many wrong tokens, which is 429 for the rest of the window.
+ * refusal (LINK_REFUSAL), except too many wrong tokens, which is 429 for the rest of the window: for
+ * every token from the address that sent them, and for a wrong token to the request they were sent to.
+ * The right token from another address opens, because anyone who knows the id can fill the request's count.
  */
 export async function openSigningLink(
   ctx: DocsignCtx, id: string, token: string, address: string,
 ): Promise<{ ok: true; link: OpenedLink } | { ok: false; status: number; code: string; message: string }> {
   const now = Date.now();
-  const perRequest = await tries.read(`req:${id.slice(0, 64)}`);
-  const perAddress = address ? await tries.read(`addr:${address}`) : null;
   const over = (c: { count: number; expiresAt: number } | null) => !!c && c.expiresAt > now && c.count >= TRIES;
-  if (over(perRequest) || over(perAddress)) {
-    return { ok: false, status: 429, code: 'TOO_MANY_TRIES', message: 'Too many tries with a link that does not open. Wait 15 minutes and try again.' };
-  }
+  const tooMany = { ok: false as const, status: 429, code: 'TOO_MANY_TRIES', message: 'Too many tries with a link that does not open. Wait 15 minutes and try again.' };
+  if (address && over(await tries.read(`addr:${address}`))) return tooMany;
   const miss = async () => {
+    if (over(await tries.read(`req:${id.slice(0, 64)}`))) return tooMany;
     await tries.bump(`req:${id.slice(0, 64)}`, { windowMs: TRIES_WINDOW_MS });
     if (address) await tries.bump(`addr:${address}`, { windowMs: TRIES_WINDOW_MS });
     return { ok: false as const, ...LINK_REFUSAL };
@@ -148,12 +163,11 @@ export async function openSigningLink(
 }
 
 /**
- * Seal the acceptance of the party a verified link names, and use the link up. Checked again under
- * the request's lock, so two presses of one link seal once: the second gets LINK_REFUSAL.
+ * Seal the acceptance of the party a verified link names, and use the link up. Checked again inside
+ * the change that writes it, so two presses of one link seal once: the second gets LINK_REFUSAL.
  */
 export async function signByLink(ctx: DocsignCtx, opened: OpenedLink): Promise<DocSignRecord> {
-  return withRequestLock(opened.requestId, async () => {
-    const rec = await loadRequest(ctx, opened.requestId);
+  return storeSignature(ctx, opened.requestId, async (rec) => {
     const link = rec.links?.[opened.party];
     if (rec.state !== 'open' || !link || link.usedAt || Date.parse(link.expiresAt) < Date.now() || rec.signatures[opened.party]) {
       throw new DocsignError(LINK_REFUSAL.code, LINK_REFUSAL.status, LINK_REFUSAL.message);

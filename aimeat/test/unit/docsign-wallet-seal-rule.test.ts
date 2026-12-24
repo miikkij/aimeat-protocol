@@ -6,6 +6,7 @@
  *   does not apply here. A good, trusted signature still seals, and an unknown revocation status is
  *   left as it was (a decision for the developer, secaudit2026oct22).
  * @version-history
+ *   2026-12-23 — The report it builds has the required field `test` (security review portion 51).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, wallet seal rule and revocation).
  */
 import { describe, it, expect } from 'vitest';
@@ -22,7 +23,7 @@ function report(over: Partial<SignatureReport> = {}): SignatureReport {
     coverage: { wholeFile: true, laterSignatures: 0, validationDataAdded: false, otherContentAdded: false, addedObjectTypes: [] },
     trust: { trusted: true, source: 'operator-anchor', service: null, chain: [], territoriesChecked: [], errors: [] },
     revocation: { status: 'good', source: 'ocsp', revokedAt: null, producedAt: '2026-10-25T10:00:00.000Z', notes: [] },
-    pdf: null,
+    pdf: null, test: false,
     ...over,
   };
 }

@@ -11,6 +11,8 @@
  *   - nodeInfraMethods: push-subscription upsert+CRUD, trusted-issuer create/list, nonce CRUD + expiry
  *     sweep, realtime-room create/get/update/delete, site-change-log append + cursor-paginated list
  * @version-history
+ *   v1.7.0 — 2026-12-23 — A trusted issuer's credentialTypes (migration 0178; security review portion 51,
+ *     F-64acf4a30d).
  *   v1.6.0 — 2026-12-22 — A push device's failure count, its registrant, and one endpoint for one account
  *     (markPushSubscriptionFailed, releasePushEndpoint); deletePushSubscriptionsForApp takes an owner
  *     (migration 0171; security review portion 32, F-bdb03560f2, F-4b7742f766).
@@ -50,6 +52,7 @@ function toTrustedIssuer(r: Selectable<TrustedIssuer>): TrustedIssuerRecord {
   return {
     id: r.id, name: r.name, url: r.url, publicKey: r.publicKey,
     type: r.type as TrustedIssuerRecord['type'], trusted: r.trusted, addedBy: r.addedBy, createdAt: iso(r.createdAt),
+    ...(r.credentialTypes?.length ? { credentialTypes: r.credentialTypes } : {}),
   };
 }
 function toVerificationNonce(r: Selectable<VerificationNonce>): VerificationNonceRecord {
@@ -148,6 +151,7 @@ export const nodeInfraMethods = {
     await this.db.insertInto('TrustedIssuer').values({
       id: record.id, name: record.name, url: record.url, publicKey: record.publicKey, type: record.type,
       trusted: record.trusted, addedBy: record.addedBy, createdAt: new Date(record.createdAt),
+      credentialTypes: record.credentialTypes ?? null,
     }).execute();
     return record;
   },

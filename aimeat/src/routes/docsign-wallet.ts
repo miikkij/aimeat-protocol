@@ -21,6 +21,8 @@
  *   - POST /                                                 the same, for a certificate naming the bare origin
  * @usage router.use(docsignWalletRouter(config, storage));
  * @version-history
+ *   2026-12-23 — A start from storage_key says which file it was, so its label goes with it (security
+ *     review portion 51, C2).
  *   v1.0.1 — 2026-12-06 — The document is named through attachmentDisposition and inlineDisposition: the
  *     name was percent-encoded inside the plain filename, so a browser saved "Sopimus%20%C3%A4.pdf".
  *   v1.0.0 — 2026-10-10 — Initial (wish-allekirjoitus-eudi-lompakolla).
@@ -92,7 +94,7 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
   router.post('/v1/docsign/requests/:id/wallet', enabled, requireAuth(), requireScope('memory:write'), rawPdf, async (req, res) => {
     try {
       const caller = callerOf(req, config.nodeId, storage);
-      let doc: { bytes: Buffer; name?: string };
+      let doc: Parameters<typeof startWalletSignature>[3];
       const raw = rawBodyBytes(req.body);
       if (raw) {
         doc = { bytes: raw, ...(typeof req.query.name === 'string' ? { name: req.query.name } : {}) };
@@ -102,7 +104,7 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
         const d = parsed.data;
         if (d.storage_key) {
           const file = await readOwnFile(ctx, caller, d.storage_key);
-          doc = { bytes: file.data, name: d.name ?? file.name };
+          doc = { bytes: file.data, name: d.name ?? file.name, source: file.source };
         } else if (d.content_base64) {
           doc = { bytes: Buffer.from(d.content_base64, 'base64'), ...(d.name ? { name: d.name } : {}) };
         } else {

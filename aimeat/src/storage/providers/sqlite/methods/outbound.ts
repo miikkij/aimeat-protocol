@@ -8,6 +8,8 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
+ *     erasure. Mirrors the Postgres provider (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
  *     stop, and the daily limit counts by company id (security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
  *   v1.2.0 — 2026-08-30 — logWhere filters on organismId (the column has been written since
@@ -238,5 +240,14 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
       WHERE ownerGhii = ? AND status = 'sent' AND createdAt >= ?${companyId !== undefined ? ' AND companyId = ?' : ''}`)
       .get(ownerGhii, sinceIso, ...(companyId !== undefined ? [companyId] : [])) as { n: number };
     return Number(r.n);
+  },
+
+  async deleteOutboundMessage(this: SqliteStorage, id: string): Promise<boolean> {
+    return this.db.prepare('DELETE FROM outbound_messages WHERE id = ?').run(id).changes > 0;
+  },
+
+  async deleteOutboundRecordsOf(this: SqliteStorage, ownerGhii: string, writtenUpTo: string): Promise<number> {
+    const messages = this.db.prepare('DELETE FROM outbound_messages WHERE ownerGhii = ? AND createdAt <= ?').run(ownerGhii, writtenUpTo).changes;
+    return messages + this.db.prepare('DELETE FROM outbound_contacts WHERE ownerGhii = ? AND createdAt <= ?').run(ownerGhii, writtenUpTo).changes;
   },
 };

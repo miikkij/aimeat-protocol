@@ -10,6 +10,8 @@
  * @structure readOwnFile · documentFromStorage
  * @usage const bytes = await readOwnFile(ctx, caller, 'contracts/lease.pdf');
  * @version-history
+ *   2026-12-23 — readOwnFile says where the file is (source), so a wallet signature started from it keeps
+ *     its label on the PDFs the node stores (security review portion 51, C2).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  *   v1.1.0 — 2026-10-10 — documentFromStorage also says where the file is (source).
  *   v1.2.0 — 2026-11-08 — The read asks the labels a data package version keeps (datapackage/source-labels.ts
@@ -22,7 +24,9 @@ import { storedFileShownTo } from '../datapackage/source-labels.js';
 import { DocsignError, type DocsignCtx } from './records.js';
 import { docsignMaxBytes } from '../../config/docsign.js';
 
-export async function readOwnFile(ctx: DocsignCtx, caller: CallerContext, key: string): Promise<{ data: Buffer; name: string; mimeType: string }> {
+export async function readOwnFile(ctx: DocsignCtx, caller: CallerContext, key: string): Promise<{
+  data: Buffer; name: string; mimeType: string; source: { owner: string; key: string };
+}> {
   if (!caller.has('storage:read')) throw new DocsignError('SCOPE_DENIED', 403, 'Reading a stored file needs storage:read.');
   const gaii = caller.principal;
   const meta = await ctx.storage.getStorageFileMeta(gaii, key);
@@ -34,7 +38,7 @@ export async function readOwnFile(ctx: DocsignCtx, caller: CallerContext, key: s
   }
   const whole = await ctx.storage.getStorageFile(gaii, key);
   if (!whole) throw new DocsignError('NOT_FOUND', 404, `File not found in your namespace: ${key}`);
-  return { data: whole.data, name: key.split('/').pop() ?? key, mimeType: file.mimeType };
+  return { data: whole.data, name: key.split('/').pop() ?? key, mimeType: file.mimeType, source: { owner: gaii, key } };
 }
 
 /**
@@ -47,6 +51,6 @@ export async function documentFromStorage(ctx: DocsignCtx, caller: CallerContext
   const file = await readOwnFile(ctx, caller, key);
   return {
     sha256: createHash('sha256').update(file.data).digest('hex'), name: file.name, size: file.data.length, mediaType: file.mimeType,
-    source: { owner: caller.principal, key },
+    source: file.source,
   };
 }

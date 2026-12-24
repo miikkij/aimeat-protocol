@@ -22,15 +22,33 @@
  *   - Look up by hash: anyone. It shows the signatures given, never who has yet to sign.
  *
  *   STORAGE. Records sit in the reserved `sys:docsign` namespace, which no principal-writable path
- *   reaches (services/attestation.ts gives the reasoning). One key per request, one index key per
- *   document hash and one per party. A per-request lock serialises the read-modify-write of two
- *   parties signing at once: a node is one process, so an in-process lock is the whole answer.
- * @structure DocSignRecord · DocSignature · DocsignError · createRequest · getRequest ·
- *   listRequests · lookupByHash · beginPasskeySignature · signRequest · cancelRequest ·
- *   verifyRecordSignatures · publicView · walletSigner · checkWalletSignature · recordWalletSignature · signedDocument ·
- *   nextPdfToSign · deleteRequest · readRequestRecord
+ *   reaches (services/attestation.ts gives the reasoning): request-store.ts holds the keys, the
+ *   indexes and changeRequest, which writes a request only on the version it was read at. Every check
+ *   that allows a change stands inside the change, because it runs again when another process wrote
+ *   the request meanwhile. The public lookup by hash is public-lookup.ts.
+ * @structure createRequest · storeRequest · getRequest · listRequests · cancelRequest · deleteRequest ·
+ *   beginPasskeySignature · signRequest · sealInto · storeSignature · walletSigner ·
+ *   checkWalletSignature · recordWalletSignature · signedDocument · nextPdfToSign · readRequestRecord ·
+ *   (from request-types.ts, public-lookup.ts and verify-signatures.ts) DocSignRecord · DocsignError ·
+ *   findByHash · publicView · verifyRecordSignatures
  * @usage const rec = await createRequest(ctx, caller, { title, document, parties });
  * @version-history
+ *   2026-12-24 — A request's time is taken before its maker and its parties are looked up, and a party
+ *     whose account is not the one looked up gets no notice: whoever takes the name of an erased party
+ *     meanwhile neither reads the request nor signs it (security review portion 51, change-prover).
+ *   2026-12-24 — A notice names an ecosystem app by its owner's name and its own, never by its whole
+ *     identity, and an erased maker's request tells nobody (security review portion 51).
+ *   2026-12-23 — The account is read before the caller is checked, and an absent one is refused; a cancel
+ *     and a delete ask too. A request stored beside the erasure of its maker or a party leaves no list and
+ *     no notice under the erased name (security review portion 51, change-prover).
+ *   2026-12-23 — A signature, a wallet signature and a new request are refused when the account behind them
+ *     was erased meanwhile (account-mark.ts; security review portion 51, change-prover).
+ *   2026-12-23 — A request is written on the version it was read at (request-store.ts changeRequest),
+ *     so a signature and a cancellation of two processes never undo each other (F-1d7874b712); a
+ *     signer for a company meets its rule again when signing (F-355c2a178c); a person has at most
+ *     docsign.max_open_requests open requests (F-a04381efb3); a deleted request takes every PDF the
+ *     node refused and kept for it (C6). The types, the storage part and the public lookup moved to
+ *     siblings (max-file-lines). Security review portion 51.
  *   2026-12-05 — emailIdentity and maskEmailSigner moved to email-party.ts unchanged and are exported from here as before (max-file-lines).
  *   2026-12-05 — A party may be an email address with no account here (`kind: 'email'`, identity `email:<address>`), who accepts through a one-time link (method `link`, email-link.ts): CreateInput.emailParties, DocSignRecord.links and .subject, DocSignature.link; storeRequest, loadRequest, withRequestLock and sealInto are exported for email-link.ts; the public lookup shows such a signer's address masked (NextGen 2026-12 #10).
  *   2026-12-05 — A request may name a company its parties sign for (CreateInput.company, DocSignRecord.company): the signers are on the company's confirmed list of signatories and meet its rule when the request is made, and each is on the list again when signing; the sealed statement and the public lookup name the company (company-signing.ts; NextGen 2026-12 #17).
@@ -65,7 +83,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
-import { localAccountOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf, parseGEAI } from '../../utils/gaii.js';
 import { verify as verifyEd25519 } from '../../auth/keypair.js';
 import { beginSigning, finishSigning } from '../passkeys.js';
 import { notify } from '../notify.js';
@@ -73,165 +91,31 @@ import { removeStorageFile } from '../stored-files/write.js';
 import { readerFor } from '../classification/reader.js';
 import { storedFileShownTo } from '../datapackage/source-labels.js';
 import { logger } from '../../utils/logger.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { UNCHANGED } from '../record-cas.js';
 import {
-  canonicalJson, intentChallenge, keyMessage, evidenceHash, sealStatement, sha256Hex,
-  type SignIntent, type SealedStatement, type Seal, type SignMethod, type Assurance, type StatementCaveat,
+  canonicalJson, intentChallenge, keyMessage, evidenceHash, sealStatement,
+  type SignIntent, type SealedStatement, type SignMethod, type Assurance,
 } from './statement.js';
 import { verifyRecordSignatures } from './verify-signatures.js';
-import { companySigningFor, stillSignatory, CompanySigningRefusal, type CompanySigning } from './company-signing.js';
+import { companySigningFor, signatureRefusal, CompanySigningRefusal } from './company-signing.js';
 import { emailIdentity, maskEmailSigner } from './email-party.js';
+import {
+  DocsignError, type DocsignCtx, type DocSignRecord, type PasskeyEvidence, type KeyEvidence, type WalletEvidence, type LinkEvidence,
+} from './request-types.js';
+import {
+  NS, reqKey, hashKey, partyKey, addToIndex, removeFromIndex, readIndex, createRequestRecord, readRequest, loadRequest, changeRequest, takeOpenPlace, purgeRequest,
+  identitiesOf, listKeysOf, takeBackEntries,
+} from './request-store.js';
+import { accountMark, requireAccount, isSameAccount, assertSameAccount } from './account-mark.js';
+import { noteSigned, forgetSigned } from './public-lookup.js';
 
-const NS = 'sys:docsign';
-const reqKey = (id: string) => `docsign.req.${id}`;
-const hashKey = (sha: string) => `docsign.hash.${sha}`;
-const partyKey = (identity: string) => `docsign.party.${sha256Hex(identity).slice(0, 40)}`;
 const MAX_PARTIES = 10;
-const MAX_INDEX = 2000;
 const INTENT_TTL_MS = 5 * 60_000;
 
-export interface DocsignCtx { storage: Storage; config: AimeatConfig }
-
-export interface PasskeyEvidence {
-  credentialId: string;
-  /** COSE public key, base64url: the key the assertion verifies with, carried for offline checks. */
-  publicKey: string;
-  origin: string;
-  intent: SignIntent;
-  /** The WebAuthn assertion as the browser returned it (id, rawId, type, response). */
-  assertion: Record<string, unknown>;
-}
-
-export interface KeyEvidence { publicKey: string; signature: string; message: string }
-
-/** What an EU Digital Identity Wallet signature left behind (services/docsign/eudi.ts). */
-export interface WalletEvidence {
-  protocol: 'eudi-rqes-document-retrieval/1';
-  clientId: string;
-  signatureQualifier: string;
-  /** The PDF the wallet was given: the request's document, or the latest signed version of it. */
-  input: { sha256: string; size: number };
-  /** The PDF the wallet returned, stored in the signer's own files. */
-  signed: { sha256: string; size: number; owner: string; key: string };
-  certificate: { subject: string; issuer: string | null; serialNumber: string | null; sha256: string | null };
-  validation: { verdict: string; level: string; reasons: string[]; trustSource: string | null; test: boolean };
-  /** The certificate's holder name matches the signer's display name on this node; null when it cannot be told. */
-  nameMatches: boolean | null;
-  /** What could not be established, sealed into the statement (statement.ts STATEMENT_CAVEATS). */
-  caveats?: StatementCaveat[];
-  /** Which name the certificate was matched with: the verified one, or the display name (eudi.ts walletNameBinding). */
-  nameBasis?: 'verified' | 'display-name';
-}
-
-/** What an acceptance through a mailed one-time link left behind (services/docsign/email-link.ts). */
-export interface LinkEvidence {
-  /** The address the link was mailed to. */
-  email: string;
-  /** SHA-256 of the link's token: which link was used, without the token itself. */
-  linkHash: string;
-  linkMadeAt: string;
-}
-
-/** One party's one-time link: only the token's hash is kept. */
-export interface SigningLink { hash: string; madeAt: string; expiresAt: string; usedAt: string | null }
-
-export interface DocSignature {
-  statement: SealedStatement;
-  seal: Seal;
-  passkey?: PasskeyEvidence;
-  key?: KeyEvidence;
-  wallet?: WalletEvidence;
-  link?: LinkEvidence;
-}
-
-export interface DocSignRecord {
-  v: 1;
-  id: string;
-  state: 'open' | 'complete' | 'cancelled';
-  title: string;
-  message: string | null;
-  /**
-   * `source`: where the creator's own copy is, when the request was made from a stored file. The
-   * file stays in its owner's files; this lets a wallet signature start without sending it again.
-   */
-  document: { sha256: string; name: string; size: number; mediaType: string | null; source?: { owner: string; key: string } };
-  /** `kind: 'email'`: a party with no account here, identity `email:<address>`, who accepts through a mailed link. */
-  parties: { identity: string; name: string | null; kind?: 'email' }[];
-  /** The open one-time link of each email party, by party identity. */
-  links?: Record<string, SigningLink>;
-  /** What the request is about, when another service made it (a quote: { kind: 'quote', id }). */
-  subject?: { kind: string; id: string };
-  signatures: Record<string, DocSignature>;
-  createdBy: string;
-  createdAt: string;
-  completedAt: string | null;
-  cancelledAt: string | null;
-  /**
-   * The newest PDF a wallet returned for this request. A later wallet signer signs this one, so
-   * every wallet signature lands in one file. Absent until the first wallet signature.
-   */
-  walletDocument?: { sha256: string; size: number; owner: string; key: string; name: string };
-  /**
-   * The last wallet answer this node refused, so the page and an AI can say why nothing was
-   * signed. `rejectedKey` is the PDF the wallet returned, kept in the signer's files. Cleared by
-   * the next wallet signature.
-   */
-  walletLastAttempt?: { at: string; signer: string; code: string; message: string; rejectedKey?: string };
-  /**
-   * The company some of the parties sign for, and which of them (company-signing.ts). Absent on a
-   * request where every party signs for themselves.
-   */
-  company?: CompanySigning;
-}
-
-export class DocsignError extends Error {
-  constructor(public readonly code: string, public readonly status: number, message: string) { super(message); }
-}
-
-// ── storage ──
-
-async function readJson<T>(storage: Storage, key: string): Promise<T | null> {
-  const rec = await storage.getMemory(NS, key);
-  return rec ? (rec.value as unknown as T) : null;
-}
-
-async function writeJson(storage: Storage, key: string, value: unknown, tags: string[]): Promise<void> {
-  const existing = await storage.getMemory(NS, key);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key, ownerGaii: NS, value: value as Record<string, unknown>, visibility: 'private', tags, ttlHours: null,
-    version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
-  });
-}
-
-/** An index record as stored: the request ids, newest first. */
-const indexOf = (v: unknown): { ids: string[] } => {
-  const ids = (v as { ids?: unknown } | null | undefined)?.ids;
-  return { ids: Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [] };
-};
-
-/** Add `id` to an index on the index's version, so an id another request added meanwhile stays. */
-async function addToIndex(storage: Storage, key: string, id: string): Promise<void> {
-  await updateRecord(storage, NS, key, indexOf,
-    (idx) => idx.ids.includes(id) ? UNCHANGED : { ids: [id, ...idx.ids].slice(0, MAX_INDEX) },
-    { tag: 'docsign-index', visibility: 'private' });
-}
-
-const locks = new Map<string, Promise<void>>();
-/** Run `fn` after every earlier call for the same request has finished. */
-async function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
-  const prev = locks.get(id) ?? Promise.resolve();
-  let release!: () => void;
-  const mine = prev.then(() => new Promise<void>((r) => { release = r; }));
-  locks.set(id, mine);
-  await prev;
-  try {
-    return await fn();
-  } finally {
-    release();
-    if (locks.get(id) === mine) locks.delete(id);
-  }
-}
+export { DocsignError, loadRequest, changeRequest };
+export type {
+  DocsignCtx, DocSignRecord, DocSignature, PasskeyEvidence, KeyEvidence, WalletEvidence, LinkEvidence, SigningLink,
+} from './request-types.js';
 
 // ── identities ──
 
@@ -278,7 +162,7 @@ async function accountMadeAt(storage: Storage, caller: CallerContext): Promise<s
 }
 
 /** True when the request was made before the caller's account existed, so it is not theirs. */
-function predatesAccount(rec: DocSignRecord, accountCreatedAt: string | null): boolean {
+export function predatesAccount(rec: DocSignRecord, accountCreatedAt: string | null): boolean {
   return madeAfter(accountCreatedAt, recordIssuedAt(rec.createdAt));
 }
 
@@ -317,6 +201,11 @@ export { emailIdentity, maskEmailSigner };
 
 export async function createRequest(ctx: DocsignCtx, caller: CallerContext, input: CreateInput): Promise<DocSignRecord> {
   refuseVisitor(caller);
+  // Before the first account is read: a name registered after this was not the party looked up below, so the
+  // request is older than its account, and it is neither told, nor shown, nor signed by that account.
+  const askedAt = new Date().toISOString();
+  // Read before every check below (account-mark.ts): what is stored in the end is stored for this account.
+  const account = await requireAccount(ctx.storage, caller.principal);
   const sha = input.document.sha256.toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new DocsignError('INVALID_INPUT', 400, 'document.sha256 must be the 64-character hex SHA-256 of the file.');
   const parties = [...new Set(input.parties.map((p) => p.trim()).filter(Boolean))];
@@ -325,70 +214,131 @@ export async function createRequest(ctx: DocsignCtx, caller: CallerContext, inpu
     throw new DocsignError('NOT_A_PARTY', 403, 'You can create a request only when you, or the person you act for, are one of the parties.');
   }
   const named: { identity: string; name: string | null }[] = [];
+  const partyMarks = new Map<string, string | null>();
   for (const p of parties) {
     if (!local(ctx.config, p)) throw new DocsignError('INVALID_INPUT', 400, `${p} is not an identity on this node. Parties are people (name@${ctx.config.nodeId}) or agents (agent#name@${ctx.config.nodeId}) here.`);
+    partyMarks.set(p, await accountMark(ctx.storage, p));
     const name = await displayNameOf(ctx.storage, p);
     if (name === null) throw new DocsignError('PARTY_NOT_FOUND', 404, `No one is registered as ${p}.`);
     named.push({ identity: p, name });
   }
   // A request in a company's name: the signers are on its confirmed list and meet its rule, checked before anything is written.
   const company = input.company ? await companyChecked(() => companySigningFor(ctx.storage, caller, input.company!, parties)) : undefined;
-  return storeRequest(ctx, caller.principal, caller.principal !== caller.ownerGhii, input, sha, named, company);
+  const id = newRequestId();
+  await takeOpenPlace(ctx, caller.ownerGhii, id);
+  return storeRequest(ctx, caller.principal, caller.principal !== caller.ownerGhii, input, sha, named, { askedAt, account, partyMarks, company, id });
 }
+
+/** What storeRequest's caller has read or decided before it: the time, the account marks (account-mark.ts), the company, the id. */
+export interface RequestMaking {
+  /** When the request was asked for, taken before the first account was read: the request's `createdAt`. */
+  askedAt: string;
+  /** The maker's mark, read before the maker was checked. */
+  account: string;
+  /** Each party's mark, read before the party was looked up. */
+  partyMarks?: ReadonlyMap<string, string | null>;
+  company?: NonNullable<DocSignRecord['company']>;
+  id?: string;
+}
+
+const newRequestId = (): string => `ds-${randomUUID()}`;
 
 /**
  * Store a new request and tell its parties. createRequest calls it after its checks (the company
- * a request is signed for among them); email-link.ts calls it for a request whose only party is an
- * email address (a customer accepting a quote).
+ * a request is signed for and the person's number of open requests among them); email-link.ts calls it
+ * for a request whose only party is an email address (a customer accepting a quote), which the quote's
+ * own records bound.
  */
 export async function storeRequest(
   ctx: DocsignCtx, createdBy: string, indexCreator: boolean, input: CreateInput, sha: string, named: DocSignRecord['parties'],
-  company?: NonNullable<DocSignRecord['company']>,
+  { askedAt, account, partyMarks, company, id = newRequestId() }: RequestMaking,
 ): Promise<DocSignRecord> {
   for (const e of input.emailParties ?? []) {
     const identity = emailIdentity(e.email);
     if (!named.some((p) => p.identity === identity)) named.push({ identity, name: e.name?.trim().slice(0, 140) || null, kind: 'email' });
   }
   const rec: DocSignRecord = {
-    v: 1, id: `ds-${randomUUID()}`, state: 'open',
+    v: 1, id, state: 'open',
     title: input.title.trim().slice(0, 200) || input.document.name,
     message: input.message?.trim().slice(0, 2000) || null,
     document: {
       sha256: sha, name: input.document.name.trim().slice(0, 255), size: Math.max(0, Math.floor(input.document.size)), mediaType: input.document.mediaType ?? null,
       ...(input.document.source ? { source: input.document.source } : {}),
     },
-    parties: named, signatures: {}, createdBy, createdAt: new Date().toISOString(),
+    parties: named, signatures: {}, createdBy, createdAt: askedAt,
     completedAt: null, cancelledAt: null,
     ...(input.subject ? { subject: input.subject } : {}),
     ...(company ? { company } : {}),
   };
-  await writeJson(ctx.storage, reqKey(rec.id), rec, ['docsign']);
-  await addToIndex(ctx.storage, hashKey(sha), rec.id);
+  await createRequestRecord(ctx.storage, rec);
+  await addToIndex(ctx.storage, hashKey(sha), rec.id, createdBy);
   // An email party has no account that lists requests, so it gets no party index; the creator always does.
-  for (const p of named) if (p.kind !== 'email') await addToIndex(ctx.storage, partyKey(p.identity), rec.id);
-  if (indexCreator || !named.some((p) => p.identity === createdBy)) await addToIndex(ctx.storage, partyKey(createdBy), rec.id);
-  await tellParties(ctx, rec, createdBy);
+  for (const p of named) if (p.kind !== 'email') await addToIndex(ctx.storage, partyKey(p.identity), rec.id, createdBy);
+  if (indexCreator || !named.some((p) => p.identity === createdBy)) await addToIndex(ctx.storage, partyKey(createdBy), rec.id, createdBy);
+  // The maker's account erased while this wrote: the erasure did not see the request, so it goes here.
+  try {
+    await assertSameAccount(ctx.storage, createdBy, account);
+  } catch (err) {
+    try {
+      await removeUnsigned(ctx, rec.id, createdBy);
+      await purgeRequest(ctx.storage, rec.id);
+    } catch (gone) {
+      // The erasure's own sweep took it first, or a party has signed it already and it stays.
+      if (!(gone instanceof DocsignError)) throw gone;
+      logger.info('docsign: a request made beside the erasure of its maker was not removed here', { request: rec.id, code: gone.code });
+    }
+    // The open place taken before this, and the lists the writes above made again, for every identity of
+    // the maker's account the request names: the person and an agent of theirs can both be parties.
+    const maker = ownerGhiiOf(createdBy);
+    await takeBackEntries(ctx.storage, listKeysOf(maker, identitiesOf(rec, maker)), rec.id);
+    throw err;
+  }
+  // A party erased meanwhile: the request stays its maker's, as one made before the erasure does, the list
+  // the write above made again for the party goes, and nobody who took the name since is told.
+  const gone = new Set<string>();
+  for (const [party, mark] of partyMarks ?? []) {
+    if (await isSameAccount(ctx.storage, party, mark)) continue;
+    gone.add(party);
+    await takeBackEntries(ctx.storage, [partyKey(party)], rec.id);
+  }
+  await tellParties(ctx, rec, createdBy, gone);
   return rec;
 }
 
-/** Each person who has to sign, other than the one who asked, gets a notification. */
-async function tellParties(ctx: DocsignCtx, rec: DocSignRecord, from: string): Promise<void> {
-  const fromName = (await displayNameOf(ctx.storage, from)) ?? from;
+/**
+ * Who asks, in the words of a notice, or null when the account is gone. The notice stays in another
+ * person's inbox after an erasure of the maker, so it holds a name and never the whole identity: an
+ * ecosystem app is named by its owner's name and its own.
+ */
+async function askerName(storage: Storage, from: string): Promise<string | null> {
+  const eco = parseGEAI(from);
+  if (!eco) return displayNameOf(storage, from);
+  const owner = await displayNameOf(storage, ownerGhiiOf(from));
+  return owner && `${owner} (${eco.app})`;
+}
+
+/** Each person who has to sign, other than the one who asked and those whose account is `gone`, gets a notification. */
+async function tellParties(ctx: DocsignCtx, rec: DocSignRecord, from: string, gone: ReadonlySet<string>): Promise<void> {
+  const fromName = await askerName(ctx.storage, from);
+  // Erased since the request was stored, and the request with the account: there is nothing to sign.
+  if (fromName === null) return;
   for (const p of rec.parties) {
-    if (p.identity === from || p.identity.includes('#') || p.kind === 'email') continue;
+    if (p.identity === from || p.identity.includes('#') || p.kind === 'email' || gone.has(p.identity)) continue;
     try {
       const vars = { from: fromName, title: rec.title, document: rec.document.name };
       // Without a signing app the notice opens the notifications page and gives a sentence to copy to the AI.
+      // Only the account the request names: a name erased meanwhile, or taken by somebody since, gets no notice.
+      const accountSince = rec.createdAt;
       await notify(ctx.storage, p.identity, ctx.config.docsignAppUrl
         ? {
-          type: 'docsign_request',
+          accountSince, type: 'docsign_request',
           title: `${fromName} asks you to sign: ${rec.title}`,
           body: `Document ${rec.document.name}. Open the signing request, or ask your AI to show it to you. (${rec.id})`,
           link: `${ctx.config.docsignAppUrl}/?request=${encodeURIComponent(rec.id)}`,
           i18n: { key: 'docsign_request', vars },
         }
         : {
-          type: 'docsign_request',
+          accountSince, type: 'docsign_request',
           title: `${fromName} asks you to sign: ${rec.title}`,
           body: `Document ${rec.document.name}. To see it, say this to your AI: "Show me the signing request ${rec.id}."`,
           link: '/v1/profile?tab=notifications',
@@ -406,23 +356,11 @@ async function tellParties(ctx: DocsignCtx, rec: DocSignRecord, from: string): P
  * Never handed to a caller as it is; the caller's own door decides what of it they see.
  */
 export async function readRequestRecord(ctx: DocsignCtx, id: string): Promise<DocSignRecord | null> {
-  return /^ds-[0-9a-f-]{36}$/.test(id) ? readJson<DocSignRecord>(ctx.storage, reqKey(id)) : null;
-}
-
-export { load as loadRequest, withLock as withRequestLock, writeRequest };
-
-/** Write a request back; the caller holds its lock. */
-const writeRequest = (ctx: DocsignCtx, rec: DocSignRecord): Promise<void> => writeJson(ctx.storage, reqKey(rec.id), rec, ['docsign']);
-
-async function load(ctx: DocsignCtx, id: string): Promise<DocSignRecord> {
-  if (!/^ds-[0-9a-f-]{36}$/.test(id)) throw new DocsignError('NOT_FOUND', 404, 'No such signing request.');
-  const rec = await readJson<DocSignRecord>(ctx.storage, reqKey(id));
-  if (!rec) throw new DocsignError('NOT_FOUND', 404, 'No such signing request.');
-  return rec;
+  return readRequest(ctx.storage, id);
 }
 
 export async function getRequest(ctx: DocsignCtx, caller: CallerContext, id: string): Promise<DocSignRecord> {
-  const rec = await load(ctx, id);
+  const rec = await loadRequest(ctx, id);
   // Answered as absent, so an id is not a way to learn that a request exists.
   if (!canRead(rec, caller) || predatesAccount(rec, await accountMadeAt(ctx.storage, caller))) {
     throw new DocsignError('NOT_FOUND', 404, 'No such signing request.');
@@ -435,11 +373,11 @@ export async function listRequests(
 ): Promise<DocSignRecord[]> {
   const keys = new Set([partyKey(caller.principal), partyKey(caller.ownerGhii)]);
   const ids = new Set<string>();
-  for (const k of keys) for (const id of (await readJson<{ ids: string[] }>(ctx.storage, k))?.ids ?? []) ids.add(id);
+  for (const k of keys) for (const id of (await readIndex(ctx.storage, k)).ids) ids.add(id);
   const out: DocSignRecord[] = [];
   const accountCreatedAt = await accountMadeAt(ctx.storage, caller);
   for (const id of ids) {
-    const rec = await readJson<DocSignRecord>(ctx.storage, reqKey(id));
+    const rec = await readRequest(ctx.storage, id);
     if (!rec || !canRead(rec, caller) || predatesAccount(rec, accountCreatedAt)) continue;
     if (opts.state === 'waiting-for-me') {
       if (rec.state !== 'open' || rec.signatures[caller.principal] || !rec.parties.some((p) => p.identity === caller.principal)) continue;
@@ -451,64 +389,79 @@ export async function listRequests(
 }
 
 export async function cancelRequest(ctx: DocsignCtx, caller: CallerContext, id: string): Promise<DocSignRecord> {
-  return withLock(id, async () => {
-    const rec = await getRequest(ctx, caller, id);
-    if (rec.createdBy !== caller.principal && !(rec.createdBy.includes('#') && ownsAgent(caller.principal, rec.createdBy))) {
-      throw new DocsignError('FORBIDDEN', 403, 'Only whoever created the request can cancel it.');
-    }
-    if (rec.state !== 'open') throw new DocsignError('NOT_OPEN', 409, `The request is ${rec.state}.`);
-    rec.state = 'cancelled';
-    rec.cancelledAt = new Date().toISOString();
-    await writeJson(ctx.storage, reqKey(id), rec, ['docsign']);
-    return rec;
+  const account = await accountMark(ctx.storage, caller.principal);
+  creatorOnly(await getRequest(ctx, caller, id), caller, 'cancel');
+  const rec = await changeRequest(ctx, id, async (r) => {
+    await assertSameAccount(ctx.storage, caller.principal, account);
+    if (r.state !== 'open') throw new DocsignError('NOT_OPEN', 409, `The request is ${r.state}.`);
+    r.state = 'cancelled';
+    r.cancelledAt = new Date().toISOString();
+    return r;
   });
+  await forgetSigned(ctx.storage, rec);
+  return rec;
 }
 
-/** Take `id` out of an index on the index's version, so an id another request added meanwhile stays. */
-async function removeFromIndex(storage: Storage, key: string, id: string): Promise<void> {
-  await updateRecord(storage, NS, key, indexOf,
-    (idx) => idx.ids.includes(id) ? { ids: idx.ids.filter((x) => x !== id) } : UNCHANGED,
-    { tag: 'docsign-index', visibility: 'private' });
+function creatorOnly(rec: DocSignRecord, caller: CallerContext, act: 'cancel' | 'delete'): void {
+  if (rec.createdBy !== caller.principal && !(rec.createdBy.includes('#') && ownsAgent(caller.principal, rec.createdBy))) {
+    throw new DocsignError('FORBIDDEN', 403, `Only whoever created the request can ${act} it.`);
+  }
 }
+
+/** Where the node keeps the PDFs it refused from a wallet for one request (eudi.ts), in each signer's files. */
+export const rejectedPrefix = (id: string): string => `docsign/${id}/rejected-`;
 
 /**
  * Delete a request nobody has signed: a draft, a mistake, a test. Its creator only, as for cancel.
  * A request that carries a signature is a record of something that happened and is never deleted;
  * cancel it instead. With the request go the files the node stored FOR it in a party's files
- * (the PDF kept for wallet signing, a PDF a wallet returned and the node refused), unless another
+ * (the PDF kept for wallet signing, every PDF a wallet returned and the node refused), unless another
  * request of the same document still uses the same stored PDF.
  */
 export async function deleteRequest(ctx: DocsignCtx, caller: CallerContext, id: string): Promise<{ id: string; files_removed: number }> {
-  return withLock(id, async () => {
-    const rec = await getRequest(ctx, caller, id);
-    if (rec.createdBy !== caller.principal && !(rec.createdBy.includes('#') && ownsAgent(caller.principal, rec.createdBy))) {
-      throw new DocsignError('FORBIDDEN', 403, 'Only whoever created the request can delete it.');
-    }
-    if (Object.keys(rec.signatures).length) {
+  const account = await accountMark(ctx.storage, caller.principal);
+  creatorOnly(await getRequest(ctx, caller, id), caller, 'delete');
+  await assertSameAccount(ctx.storage, caller.principal, account);
+  return removeUnsigned(ctx, id, caller.principal);
+}
+
+/** deleteRequest without the question of who asks: the caller has answered it (account erasure is the other one). */
+export async function removeUnsigned(ctx: DocsignCtx, id: string, by: string): Promise<{ id: string; files_removed: number }> {
+  // Closed first, on its version: nobody can sign it any more while its files and index entries go.
+  const rec = await changeRequest(ctx, id, (r) => {
+    if (Object.keys(r.signatures).length) {
       throw new DocsignError('HAS_SIGNATURES', 409, 'Someone has signed this request, so it is a record and stays. Cancel it instead.');
     }
-    const files: { owner: string; key: string }[] = [];
-    const src = rec.document.source;
-    if (src?.key.startsWith('docsign/')) {
-      const others = (await readJson<{ ids: string[] }>(ctx.storage, hashKey(rec.document.sha256)))?.ids.filter((x) => x !== id) ?? [];
-      let shared = false;
-      for (const other of others) {
-        const o = await readJson<DocSignRecord>(ctx.storage, reqKey(other));
-        if (o?.document.source?.owner === src.owner && o.document.source.key === src.key) { shared = true; break; }
-      }
-      if (!shared) files.push(src);
-    }
-    if (rec.walletLastAttempt?.rejectedKey) files.push({ owner: rec.walletLastAttempt.signer, key: rec.walletLastAttempt.rejectedKey });
-    let removed = 0;
-    for (const f of files) {
-      const out = await removeStorageFile({ storage: ctx.storage, config: ctx.config }, f.owner, f.key);
-      if (out.ok) removed++;
-    }
-    await removeFromIndex(ctx.storage, hashKey(rec.document.sha256), id);
-    for (const p of new Set([...rec.parties.map((x) => x.identity), rec.createdBy])) await removeFromIndex(ctx.storage, partyKey(p), id);
-    await ctx.storage.deleteMemory(NS, reqKey(id), caller.principal);
-    return { id, files_removed: removed };
+    if (r.state === 'cancelled') return UNCHANGED;
+    r.state = 'cancelled';
+    r.cancelledAt = new Date().toISOString();
+    return r;
   });
+  const files: { owner: string; key: string }[] = [];
+  const src = rec.document.source;
+  if (src?.key.startsWith('docsign/')) {
+    let shared = false;
+    for (const other of (await readIndex(ctx.storage, hashKey(rec.document.sha256))).ids) {
+      if (other === id) continue;
+      const o = (await readRequest(ctx.storage, other))?.document.source;
+      if (o?.owner === src.owner && o.key === src.key) { shared = true; break; }
+    }
+    if (!shared) files.push(src);
+  }
+  for (const p of rec.parties) {
+    if (p.kind === 'email') continue;
+    const kept = await ctx.storage.listStorageFilesPage(p.identity, { prefix: rejectedPrefix(id), limit: 1000 });
+    files.push(...kept.map((f) => ({ owner: p.identity, key: f.key })));
+  }
+  let removed = 0;
+  for (const f of files) {
+    const out = await removeStorageFile({ storage: ctx.storage, config: ctx.config }, f.owner, f.key);
+    if (out.ok) removed++;
+  }
+  await removeFromIndex(ctx.storage, hashKey(rec.document.sha256), id);
+  for (const p of new Set([...rec.parties.map((x) => x.identity), rec.createdBy])) await removeFromIndex(ctx.storage, partyKey(p), id);
+  await ctx.storage.deleteMemory(NS, reqKey(id), by);
+  return { id, files_removed: removed };
 }
 
 // ── signing ──
@@ -561,64 +514,87 @@ export interface SignCredential { via?: string }
 
 export async function signRequest(ctx: DocsignCtx, caller: CallerContext, id: string, input: SignInput, credential: SignCredential = {}): Promise<DocSignRecord> {
   refuseVisitor(caller);
-  return withLock(id, async () => {
-    const rec = await getRequest(ctx, caller, id);
-    partyCheck(rec, caller);
-    let passkey: PasskeyEvidence | undefined;
-    let key: KeyEvidence | undefined;
-    let userVerified: boolean | null = null;
+  const account = await requireAccount(ctx.storage, caller.principal);
+  const rec = await getRequest(ctx, caller, id);
+  partyCheck(rec, caller);
+  let passkey: PasskeyEvidence | undefined;
+  let key: KeyEvidence | undefined;
+  let userVerified: boolean | null = null;
 
-    if (input.method === 'passkey') {
-      const pending = input.ceremony_id ? pendingIntents.get(input.ceremony_id) : undefined;
-      if (input.ceremony_id) pendingIntents.delete(input.ceremony_id);
-      if (!pending || pending.intent.request !== rec.id || pending.intent.signer !== caller.principal) {
-        throw new DocsignError('PASSKEY_CHALLENGE_EXPIRED', 400, 'That signing ceremony is not open any more. Start again.');
-      }
-      const done = await finishSigning(ctx.config, ctx.storage, { ceremonyId: input.ceremony_id!, owner: caller.owner, response: (input.response ?? {}) as never });
-      if (!done.ok) throw new DocsignError(done.code, done.status, done.message);
-      userVerified = true;
-      passkey = {
-        credentialId: done.data.passkey.id, publicKey: done.data.passkey.publicKey, origin: done.data.origin,
-        intent: pending.intent, assertion: input.response ?? {},
-      };
-    } else if (input.method === 'key') {
-      const publicKey = await registeredKey(ctx.storage, caller.principal);
-      if (!publicKey) throw new DocsignError('NO_KEY', 409, 'You have no registered signing key on this node. Use a passkey or your session.');
-      const message = keyMessage(rec.id, rec.document.sha256, caller.principal);
-      if (!input.signature || !(await verifyEd25519(publicKey, message, input.signature))) {
-        throw new DocsignError('BAD_SIGNATURE', 422, `The signature does not verify. Sign the exact string "${message}" with your registered Ed25519 key.`);
-      }
-      key = { publicKey, signature: input.signature, message };
-    } else if (input.method === 'session') {
-      // A press inside an app is not proof that the person pressed it: an app signs with a passkey.
-      if (caller.kind === 'app') throw new DocsignError('METHOD_NOT_ALLOWED', 400, 'From an app, a person signs with a passkey.');
-      if (caller.kind === 'owner' && !caller.inPerson) throw new DocsignError('METHOD_NOT_ALLOWED', 400, 'Sign in person, or use a passkey.');
-      // An owner-level personal access token is a program the person made, not the person at this
-      // node's page, so its press proves no more than an app's does (decision "Document signing:
-      // memory scopes, passkey for people", 2026-10-09; feature-list audit #37).
-      if (caller.kind === 'owner' && credential.via === 'pat') {
-        throw new DocsignError('METHOD_NOT_ALLOWED', 400,
-          'A personal access token is a program acting for you, so it cannot sign with your session. Sign with a passkey, or press Sign on the request while signed in to this server.');
-      }
-    } else {
-      throw new DocsignError('INVALID_INPUT', 400, 'method is passkey, key or session.');
+  if (input.method === 'passkey') {
+    const pending = input.ceremony_id ? pendingIntents.get(input.ceremony_id) : undefined;
+    if (input.ceremony_id) pendingIntents.delete(input.ceremony_id);
+    if (!pending || pending.intent.request !== rec.id || pending.intent.signer !== caller.principal) {
+      throw new DocsignError('PASSKEY_CHALLENGE_EXPIRED', 400, 'That signing ceremony is not open any more. Start again.');
     }
+    const done = await finishSigning(ctx.config, ctx.storage, { ceremonyId: input.ceremony_id!, owner: caller.owner, response: (input.response ?? {}) as never });
+    if (!done.ok) throw new DocsignError(done.code, done.status, done.message);
+    userVerified = true;
+    passkey = {
+      credentialId: done.data.passkey.id, publicKey: done.data.passkey.publicKey, origin: done.data.origin,
+      intent: pending.intent, assertion: input.response ?? {},
+    };
+  } else if (input.method === 'key') {
+    const publicKey = await registeredKey(ctx.storage, caller.principal);
+    if (!publicKey) throw new DocsignError('NO_KEY', 409, 'You have no registered signing key on this node. Use a passkey or your session.');
+    const message = keyMessage(rec.id, rec.document.sha256, caller.principal);
+    if (!input.signature || !(await verifyEd25519(publicKey, message, input.signature))) {
+      throw new DocsignError('BAD_SIGNATURE', 422, `The signature does not verify. Sign the exact string "${message}" with your registered Ed25519 key.`);
+    }
+    key = { publicKey, signature: input.signature, message };
+  } else if (input.method === 'session') {
+    // A press inside an app is not proof that the person pressed it: an app signs with a passkey.
+    if (caller.kind === 'app') throw new DocsignError('METHOD_NOT_ALLOWED', 400, 'From an app, a person signs with a passkey.');
+    if (caller.kind === 'owner' && !caller.inPerson) throw new DocsignError('METHOD_NOT_ALLOWED', 400, 'Sign in person, or use a passkey.');
+    // An owner-level personal access token is a program the person made, not the person at this
+    // node's page, so its press proves no more than an app's does (decision "Document signing:
+    // memory scopes, passkey for people", 2026-10-09; feature-list audit #37).
+    if (caller.kind === 'owner' && credential.via === 'pat') {
+      throw new DocsignError('METHOD_NOT_ALLOWED', 400,
+        'A personal access token is a program acting for you, so it cannot sign with your session. Sign with a passkey, or press Sign on the request while signed in to this server.');
+    }
+  } else {
+    throw new DocsignError('INVALID_INPUT', 400, 'method is passkey, key or session.');
+  }
 
-    return sealInto(ctx, rec, caller.principal, input.method, { passkey, key }, await assuranceOf(ctx.storage, caller, userVerified));
+  // The evidence above names the request and its document, which never change, and is checked once (a
+  // passkey ceremony works once). Whether this party may still sign is asked again on every attempt.
+  const assurance = await assuranceOf(ctx.storage, caller, userVerified);
+  return storeSignature(ctx, id, async (now) => {
+    partyCheck(now, caller);
+    await assertSameAccount(ctx.storage, caller.principal, account);
+    return sealInto(ctx, now, caller.principal, input.method, { passkey, key }, assurance);
   });
 }
 
-/** Seal one signer's statement into the request and store it. The caller holds the request's lock. */
+/**
+ * Write one signature into a request (changeRequest: `sign` runs again when somebody else wrote it
+ * meanwhile), then list the request under the hashes that find it.
+ */
+export async function storeSignature(ctx: DocsignCtx, id: string, sign: (rec: DocSignRecord) => Promise<DocSignRecord>): Promise<DocSignRecord> {
+  const rec = await changeRequest(ctx, id, sign);
+  try {
+    await noteSigned(ctx.storage, rec);
+  } catch (err) {
+    // The signature is given and stored, so the answer is not a failure. The next signature lists the request again.
+    logger.error('docsign: a signed request could not be listed for the lookup by hash', { request: id, error: String(err) });
+  }
+  return rec;
+}
+
+/** Seal one signer's statement into the request. The caller writes it, through storeSignature. */
 export async function sealInto(
   ctx: DocsignCtx, rec: DocSignRecord, signer: string, method: SignMethod,
   ev: { passkey?: PasskeyEvidence; key?: KeyEvidence; wallet?: WalletEvidence; link?: LinkEvidence }, assurance: Assurance,
 ): Promise<DocSignRecord> {
   const nodeKey = await ctx.storage.getNodeKey();
   if (!nodeKey) throw new DocsignError('NODE_KEY_MISSING', 503, 'This node has no signing key yet.');
-  // A party who signs for a company is on its confirmed list now, not only when the request was made.
+  // A party who signs for a company is on its confirmed list now, and the company's signers meet its
+  // rule now, not only when the request was made.
   const forCompany = rec.company?.signers.includes(signer) ? rec.company : undefined;
-  if (forCompany && !await stillSignatory(ctx.storage, forCompany, signer)) {
-    throw new DocsignError('NOT_A_SIGNATORY', 403, `${signer} is no longer on ${forCompany.name}'s confirmed list of signatories, so this signature cannot be given in the company's name.`);
+  if (forCompany) {
+    const refusal = await signatureRefusal(ctx.storage, forCompany, signer, Object.keys(rec.signatures));
+    if (refusal) throw new DocsignError(refusal.code, refusal.status, refusal.message);
   }
   const statement: SealedStatement = {
     type: 'aimeat-docsign/v1', node: ctx.config.nodeId, request: rec.id, title: rec.title,
@@ -644,7 +620,6 @@ export async function sealInto(
     rec.state = 'complete';
     rec.completedAt = statement.signedAt;
   }
-  await writeJson(ctx.storage, reqKey(rec.id), rec, ['docsign']);
   return rec;
 }
 
@@ -653,38 +628,41 @@ export async function sealInto(
 /**
  * Who signs when `caller` starts a wallet signature on request `id`, and which PDF the wallet must
  * be given. A wallet belongs to a person: a person signs as themselves, and an agent or an app
- * acting for a person starts it for that person, who then confirms in their own wallet.
+ * acting for a person starts it for that person, who then confirms in their own wallet. `account` is
+ * the signer's mark (account-mark.ts), read before the checks.
  */
-export async function walletSigner(ctx: DocsignCtx, caller: CallerContext, id: string): Promise<{ rec: DocSignRecord; signer: string; expectedSha256: string }> {
+export async function walletSigner(
+  ctx: DocsignCtx, caller: CallerContext, id: string,
+): Promise<{ rec: DocSignRecord; signer: string; account: string; expectedSha256: string }> {
   refuseVisitor(caller);
-  const rec = await getRequest(ctx, caller, id);
   const signer = caller.kind === 'agent' || caller.kind === 'ecosystem' || caller.kind === 'app' ? caller.ownerGhii : caller.principal;
+  const account = await requireAccount(ctx.storage, signer);
+  const rec = await getRequest(ctx, caller, id);
   if (signer.includes('#')) throw new DocsignError('METHOD_NOT_ALLOWED', 400, 'A wallet belongs to a person; an agent signs with its key or its session.');
   partyCheckFor(rec, signer);
-  return { rec, signer, expectedSha256: rec.walletDocument?.sha256 ?? rec.document.sha256 };
+  return { rec, signer, account, expectedSha256: rec.walletDocument?.sha256 ?? rec.document.sha256 };
 }
 
 /**
  * Seal a wallet signature, once the wallet's PDF has been checked and stored. Refused when the
  * request moved on meanwhile: it closed, this signer signed some other way, or another wallet
- * signature changed which PDF is the latest.
+ * signature changed which PDF is the latest. With `account` (account-mark.ts, read when the session
+ * started) also when the signer's account is not that one any more.
  */
 export async function recordWalletSignature(
-  ctx: DocsignCtx, id: string, signer: string, inputSha256: string, wallet: WalletEvidence, name: string,
+  ctx: DocsignCtx, id: string, signer: string, inputSha256: string, wallet: WalletEvidence, name: string, account?: string,
 ): Promise<DocSignRecord> {
-  return withLock(id, async () => {
-    const rec = await load(ctx, id);
+  const ghii = await ctx.storage.getGHII(signer);
+  const assurance: Assurance = { verificationLevel: ghii?.verificationLevel ?? 0, userVerified: true, principalKind: 'person' };
+  // storeSignature lists the signed PDF's hash too, and only once the signature is stored: a seal that
+  // throws (no node key, a storage error) left the hash pointing at a request that holds no such
+  // signature (secaudit 2026-10-10 I15).
+  return storeSignature(ctx, id, async (rec) => {
     walletStillOpen(rec, signer, inputSha256);
-    const ghii = await ctx.storage.getGHII(signer);
-    const assurance: Assurance = { verificationLevel: ghii?.verificationLevel ?? 0, userVerified: true, principalKind: 'person' };
+    if (account !== undefined) await assertSameAccount(ctx.storage, signer, account);
     rec.walletDocument = { sha256: wallet.signed.sha256, size: wallet.signed.size, owner: wallet.signed.owner, key: wallet.signed.key, name };
     delete rec.walletLastAttempt;
-    const sealed = await sealInto(ctx, rec, signer, 'eudi-wallet', { wallet }, assurance);
-    // Indexed only once the signature is sealed and stored: a seal that throws (no node key, a
-    // storage error) left the signed PDF's hash pointing at a request that holds no such signature
-    // (secaudit 2026-10-10 I15).
-    await addToIndex(ctx.storage, hashKey(wallet.signed.sha256), rec.id);
-    return sealed;
+    return sealInto(ctx, rec, signer, 'eudi-wallet', { wallet }, assurance);
   });
 }
 
@@ -701,32 +679,37 @@ function walletStillOpen(rec: DocSignRecord, signer: string, inputSha256: string
  * The same checks before the wallet's PDF is stored (services/docsign/eudi.ts), so an answer for a
  * request that was cancelled, signed or moved on meanwhile writes nothing to the signer's files and
  * charges nothing to their quota (secaudit 2026-10-10 I14). recordWalletSignature checks again
- * under the lock, for the race that remains.
+ * inside the change that writes the signature, for the race that remains.
  */
 export async function checkWalletSignature(ctx: DocsignCtx, id: string, signer: string, inputSha256: string): Promise<void> {
-  walletStillOpen(await load(ctx, id), signer, inputSha256);
+  walletStillOpen(await loadRequest(ctx, id), signer, inputSha256);
 }
 
 /**
  * Remember where a party stored the request's own document, for a request that was made from a
  * hash alone: the next wallet signature then starts without the file being sent again. Only the
- * first place is kept, and only for the bytes the request names.
+ * first place is kept, and only for the bytes the request names. `account` is the mark of `source.owner`.
  */
-export async function noteDocumentSource(ctx: DocsignCtx, id: string, source: { owner: string; key: string }): Promise<void> {
-  await withLock(id, async () => {
-    const rec = await load(ctx, id);
-    if (rec.document.source) return;
+export async function noteDocumentSource(ctx: DocsignCtx, id: string, source: { owner: string; key: string }, account: string): Promise<void> {
+  await changeRequest(ctx, id, async (rec) => {
+    await assertSameAccount(ctx.storage, source.owner, account);
+    if (rec.document.source) return UNCHANGED;
     rec.document.source = source;
-    await writeJson(ctx.storage, reqKey(id), rec, ['docsign']);
+    return rec;
   });
 }
 
-/** Note on the request why a wallet's answer was refused (services/docsign/eudi.ts). */
-export async function noteWalletAttempt(ctx: DocsignCtx, id: string, attempt: NonNullable<DocSignRecord['walletLastAttempt']>): Promise<void> {
-  await withLock(id, async () => {
-    const rec = await load(ctx, id);
+/**
+ * Note on the request why a wallet's answer was refused (services/docsign/eudi.ts). Every party reads it.
+ * With `account`, the signer's mark from the session's start, nothing is noted about an erased account.
+ */
+export async function noteWalletAttempt(
+  ctx: DocsignCtx, id: string, attempt: NonNullable<DocSignRecord['walletLastAttempt']>, account?: string,
+): Promise<void> {
+  await changeRequest(ctx, id, async (rec) => {
+    if (account !== undefined) await assertSameAccount(ctx.storage, attempt.signer, account);
     rec.walletLastAttempt = attempt;
-    await writeJson(ctx.storage, reqKey(id), rec, ['docsign']);
+    return rec;
   });
 }
 
@@ -783,75 +766,10 @@ async function registeredKey(storage: Storage, identity: string): Promise<string
 export { verifyRecordSignatures };
 export type { SignatureCheck } from './verify-signatures.js';
 
-// ── public lookup ──
+// ── public lookup: services/docsign/public-lookup.ts (moved 2026-12-23, max-file-lines) ──
 
-export interface PublicSignature {
-  signer: string;
-  signerName: string | null;
-  signedAt: string;
-  method: SignMethod;
-  assurance: Assurance;
-  valid: boolean;
-  /** A wallet signature from an EU reference-wallet test certificate: a test with no legal effect. */
-  test: boolean;
-  /** What the node could not establish when it sealed the signature, as sealed; empty when nothing. */
-  caveats: StatementCaveat[];
-  /** A wallet signature's certificate subject and issuer, as sealed; null for other methods and older seals. */
-  certificate: { subject: string; issuer: string | null } | null;
-  /** The company this signer signed for, as sealed; null when they signed for themselves. */
-  forCompany: { name: string; businessId: string | null } | null;
-}
-
-export interface PublicRequestView {
-  id: string;
-  title: string;
-  state: DocSignRecord['state'];
-  document: { sha256: string; name: string; size: number };
-  createdAt: string;
-  completedAt: string | null;
-  partiesTotal: number;
-  signatures: PublicSignature[];
-}
-
-export async function publicView(ctx: DocsignCtx, rec: DocSignRecord): Promise<PublicRequestView> {
-  const checks = await verifyRecordSignatures(ctx, rec);
-  return {
-    id: rec.id, title: rec.title, state: rec.state,
-    document: { sha256: rec.document.sha256, name: rec.document.name, size: rec.document.size },
-    createdAt: rec.createdAt, completedAt: rec.completedAt, partiesTotal: rec.parties.length,
-    // An email party's address is personal data: the lookup, open to anyone who holds the file, shows it masked and without the name.
-    signatures: checks.map((c) => ({
-      signer: maskEmailSigner(c.signer), signerName: c.signer.startsWith('email:') ? null : c.signerName, signedAt: c.signedAt, method: c.method, assurance: c.assurance, valid: c.valid, test: c.test, caveats: c.caveats, certificate: c.certificate,
-      forCompany: rec.signatures[c.signer]?.statement.forCompany ?? null,
-    })),
-  };
-}
-
-/** Every AIMEAT signing request for a document, by its hash. Cancelled requests and requests nobody has signed are left out. */
-export async function lookupByHash(ctx: DocsignCtx, sha256: string): Promise<PublicRequestView[]> {
-  const sha = sha256.toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(sha)) throw new DocsignError('INVALID_INPUT', 400, 'sha256 must be 64 hex characters.');
-  const ids = (await readJson<{ ids: string[] }>(ctx.storage, hashKey(sha)))?.ids ?? [];
-  const out: PublicRequestView[] = [];
-  for (const id of ids.slice(0, 50)) {
-    const rec = await readJson<DocSignRecord>(ctx.storage, reqKey(id));
-    if (!rec || rec.state === 'cancelled' || !Object.keys(rec.signatures).length) continue;
-    out.push(await publicView(ctx, rec));
-  }
-  return out;
-}
-
-/** The public lookup with what a third party needs to check the seals without this node: the node's key. */
-export async function lookupWithNodeKey(ctx: DocsignCtx, sha256: string): Promise<{
-  sha256: string; requests: PublicRequestView[]; node: { id: string; public_key: string | null; key_url: string };
-}> {
-  const requests = await lookupByHash(ctx, sha256);
-  const nodeKey = await ctx.storage.getNodeKey();
-  return {
-    sha256: sha256.toLowerCase(), requests,
-    node: { id: ctx.config.nodeId, public_key: nodeKey?.publicKey ?? null, key_url: `${ctx.config.baseUrl}/.well-known/aimeat` },
-  };
-}
+export { publicView, findByHash, lookupWithNodeKey } from './public-lookup.js';
+export type { PublicSignature, PublicRequestView } from './public-lookup.js';
 
 /** The SHA-256 of a file, as the request and the lookup name it. */
 export const documentHash = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');

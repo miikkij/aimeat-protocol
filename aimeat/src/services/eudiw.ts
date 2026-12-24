@@ -11,7 +11,13 @@
  *   its own authorization request and its `aud` with this node's verifier client id, and then spends
  *   the nonce once through services/assertion-spend.ts. A presentation captured in transit or made
  *   for another verifier is refused, and the same presentation is accepted at most once.
+ *
+ *   WHAT IT PROVES. A presentation that verifies can still be some other credential of the issuer.
+ *   identityProofRefusal says whether it proves the person's name, and both routes ask it before they
+ *   write anything to the account.
  * @version-history
+ *   v3.1.0 — 2026-12-23 — identityProofRefusal: both names, and a credential type the operator listed for
+ *     the issuer (security review portion 51, F-64acf4a30d).
  *   v1.0.0 — 2026-03-01 — Initial scaffold implementation
  *   v2.0.0 — 2026-05-02 — Real SD-JWT cryptographic verification
  *   v3.0.0 — 2026-11-19 — verifyPresentation takes the expected nonce and client id, verifies with
@@ -31,9 +37,14 @@ import { logger } from '../utils/logger.js';
 /** The refusal codes a route answers 400 with. */
 export type EudiwRefusalCode = 'EUDIW_HOLDER_BINDING' | 'EUDIW_NONCE_MISMATCH' | 'EUDIW_AUDIENCE_MISMATCH' | 'EUDIW_REPLAY';
 
+/** Why a verified presentation does not prove who the person is; the route answers 400 with it. */
+export interface IdentityProofRefusal { code: 'EUDIW_NAME_MISSING' | 'EUDIW_CREDENTIAL_TYPE'; message: string }
+
 export interface EudiwVerificationResult {
   valid: boolean;
   attributes?: Record<string, unknown>;
+  /** What the credential says it is: `vct` of an SD-JWT VC, and the types of its `vc`. */
+  types?: string[];
   issuer?: string;
   /** Set when the presentation was refused by holder binding, nonce, audience or replay. */
   code?: EudiwRefusalCode;
@@ -76,6 +87,41 @@ function buildIssuerKeyMap(issuers: TrustedIssuerRecord[]): Map<string, JWK> {
     }
   }
   return map;
+}
+
+/** The types a credential names, from its signed payload; the generic W3C type says nothing. */
+function credentialTypesOf(payload: Record<string, unknown> | undefined): string[] {
+  const vcType = (payload?.vc as { type?: unknown } | undefined)?.type;
+  return [payload?.vct, ...(Array.isArray(vcType) ? vcType : [vcType])]
+    .filter((t): t is string => typeof t === 'string' && t !== '' && t !== 'VerifiableCredential');
+}
+
+/**
+ * Does a verified presentation prove who the person is, as verification level 3 says. Null when it does.
+ * It holds a given name and a family name, and when the operator listed credential types for its issuer,
+ * it is one of them: an issuer may sign a library card with the key it signs identity data with
+ * (security review portion 51, F-64acf4a30d). The list of the newest record of the issuer that has one
+ * counts, so an operator sets it by adding the issuer again. No list accepts every type of that issuer.
+ */
+export async function identityProofRefusal(storage: Pick<Storage, 'listTrustedIssuers'>, result: EudiwVerificationResult): Promise<IdentityProofRefusal | null> {
+  const has = (claim: string) => { const v = result.attributes?.[claim]; return typeof v === 'string' && v.trim() !== ''; };
+  const missing = ['given_name', 'family_name'].filter((claim) => !has(claim));
+  if (missing.length) {
+    return {
+      code: 'EUDIW_NAME_MISSING',
+      message: `The credential from the wallet does not hold ${missing.join(' and ')}, so it does not prove who you are. Start again and show your person identification data (PID) with your given name and family name.`,
+    };
+  }
+  const listed = (await storage.listTrustedIssuers({ type: 'eudiw' }))
+    .filter((i) => i.trusted && i.url === result.issuer && i.credentialTypes?.length)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.credentialTypes;
+  if (listed && !result.types?.some((t) => listed.includes(t))) {
+    return {
+      code: 'EUDIW_CREDENTIAL_TYPE',
+      message: `The credential from the wallet is ${result.types?.join(', ') || 'of no named type'}, and this server accepts ${listed.join(', ')} from this issuer as proof of identity. Start again and show that one.`,
+    };
+  }
+  return null;
 }
 
 function extractIdentityAttributes(claims?: Record<string, unknown>): Record<string, unknown> {
@@ -168,7 +214,7 @@ export function createEudiwService(
         }
 
         const attributes = extractIdentityAttributes(result.disclosedClaims);
-        return { valid: true, attributes, issuer: result.issuer };
+        return { valid: true, attributes, types: credentialTypesOf(result.payload), issuer: result.issuer };
       } catch (err) {
         logger.error('EUDIW verification failed', { error: String(err) });
         return { valid: false, error: 'Verification failed' };

@@ -32,6 +32,8 @@
  *   listReminders · writeReminderText · sendReminder · dismissReminder
  * @usage const { reminders, settings } = await listReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.1.3 — 2026-12-24 — The buyer's contact is saved for the account that asked, or not at all (security
+ *     review portion 51, change-prover).
  *   v1.1.2 — 2026-12-23 — The reminder of a seller in a Spanish-speaking country is in Spanish.
  *   v1.1.1 — 2026-12-23 — The owner's notification is written in their language, and the English
  *     reminder writes the due date in words.
@@ -50,6 +52,7 @@ import { applyOverdue, requireOwnInvoice, todayIso } from '../finance/invoice-se
 import { sellerCompanyOf } from '../finance/finvoice-operator.js';
 import { euros, finDate } from '../finance/invoice-pdf.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
+import { requireSenderAccount } from '../outbound/sender-account.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { emitChange } from '../event-bus.js';
@@ -309,6 +312,12 @@ export interface ReminderSendAnswer {
   waiting_for_owner?: { reason: string; approve_at: string };
 }
 
+/** A refusal of the outbound mail, thrown as this service's own error; anything else as it is. */
+function asFinanceError(e: unknown): never {
+  if (e instanceof OutboundError) throw new FinanceError(e.code, e.statusCode, e.message);
+  throw e;
+}
+
 /**
  * Mail the proposed reminder to the invoice's buyer, with the invoice attached, as the company the
  * invoice was made as. By the owner in person, or by anything else only when the owner switched
@@ -318,6 +327,7 @@ export async function sendReminder(
   deps: Deps, ownerGhii: string, invoiceId: string, by: { inPerson: boolean; principal: string; auto?: boolean },
 ): Promise<ReminderSendAnswer> {
   const { config, storage } = deps;
+  const account = await requireSenderAccount(storage, ownerGhii).catch(asFinanceError);
   const inv = await requireOverdue(storage, ownerGhii, invoiceId);
   const book = await readReminderBook(storage, ownerGhii);
   const entry = book.byInvoice[invoiceId];
@@ -332,7 +342,7 @@ export async function sendReminder(
     };
   }
   if (!inv.buyer.email) throw new FinanceError('MISSING_EMAIL', 422, 'The buyer has no email address (buyer.email) on this invoice, so the reminder cannot be mailed.');
-  const contact = await ensureContact(storage, ownerGhii, { name: inv.buyer.name, email: inv.buyer.email });
+  const contact = await ensureContact(storage, ownerGhii, { name: inv.buyer.name, email: inv.buyer.email }, account).catch(asFinanceError);
   const company = await sellerCompanyOf(storage, ownerGhii, inv);
   try {
     await sendOutbound(config, storage, ownerGhii, {
@@ -342,8 +352,7 @@ export async function sendReminder(
       ...(company ? { companyId: company.id } : {}),
     });
   } catch (e) {
-    if (e instanceof OutboundError) throw new FinanceError(e.code, e.statusCode, e.message);
-    throw e;
+    asFinanceError(e);
   }
   const sentBy = by.auto ? 'auto' : by.inPerson ? 'owner' : by.principal;
   const after = await updateRecord(storage, ownerGhii, KEY, parseBook, (cur) => {

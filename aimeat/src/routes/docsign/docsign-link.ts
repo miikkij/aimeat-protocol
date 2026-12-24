@@ -16,7 +16,8 @@
  *   so it reaches no access log; the page keeps it after # for the same reason. No session is read.
  *
  *   LIMITS. Thirty requests a minute per client address on all three (linkLimit), and ten wrong
- *   tokens per request or per address in fifteen minutes inside the verifier.
+ *   tokens per request or per address in fifteen minutes inside the verifier. The address that sent
+ *   them is refused; the right token from another address still opens the request.
  *
  *   WHAT ACCEPTING DOES. The signing service seals the statement first (the party's address, the
  *   time, method `link`). A request about a quote then moves the quote to accepted and makes the
@@ -25,6 +26,8 @@
  * @structure docsignLinkRouter(config, storage)
  * @usage app.use(docsignLinkRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.0.5 — 2026-12-23 — A signing request that is not a quote's answers 404 FEATURE_DISABLED while
+ *     document signing is switched off, as the other signing routes do (security review portion 51, C3).
  *   v1.0.4 — 2026-12-07 — Each route names acceptCredential('docsign-link') in its own chain, where the
  *     open-writes gate reads it; a shared variable hid it from the gate.
  *   v1.0.3 — 2026-12-06 — Moved from src/routes/docsign-link.ts into the docsign domain folder.
@@ -62,6 +65,16 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     if (err instanceof FinanceError) { refused(res); return; }
     throw err;
   };
+  /**
+   * With document signing switched off (docsign.enabled), a signing request answers what the routes of
+   * routes/docsign.ts answer. A quote is accepted still: whether the switch covers a quote's acceptance
+   * is the developer's decision, so it stays as it was (security review portion 51, C3).
+   */
+  const switchedOff = (res: Response, rec: { subject?: { kind: string } | null } | null): boolean => {
+    if (config.docsignEnabled || rec?.subject?.kind === 'quote') return false;
+    res.status(404).json(error(config.nodeId, 'FEATURE_DISABLED', 'Document signing is switched off on this node.'));
+    return true;
+  };
   // The body is `{ token }` and nothing else (TokenBody, checked before the link's verifier runs):
   // anything else is the same refusal as a wrong link, through validateBody's `refuse`.
 
@@ -69,6 +82,7 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     try {
       const opened = credentialOf(req, 'docsign-link');
       const card = await linkCard(deps, opened);
+      if (switchedOff(res, card)) return;
       if (card.subject?.kind === 'quote') {
         const quote = await quoteAcceptableByLink(deps, { id: card.id, subject: card.subject });
         if (!quote) { refused(res); return; }
@@ -96,6 +110,7 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     try {
       const opened = credentialOf(req, 'docsign-link');
       const before = await readRequestRecord(deps, opened.requestId);
+      if (switchedOff(res, before)) return;
       // Refuse before you write: a quote that can no longer be accepted seals nothing.
       if (before?.subject?.kind === 'quote' && !(await quoteAcceptableByLink(deps, before))) { refused(res); return; }
       const rec = await signByLink(deps, opened);

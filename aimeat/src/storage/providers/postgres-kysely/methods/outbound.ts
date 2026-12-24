@@ -8,6 +8,8 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
+ *     erasure. No migration (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
  *     stop, and the daily limit counts by company id (migration 0174; security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
  *   v1.2.0 — 2026-08-30 — list/count filter on organismId (the column has been written since
@@ -252,5 +254,18 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     if (companyId !== undefined) q = q.where('companyId', '=', companyId);
     const r = await q.executeTakeFirst();
     return Number(r?.n ?? 0);
+  },
+
+  async deleteOutboundMessage(this: PostgresKyselyStorage, id: string): Promise<boolean> {
+    const r = await this.db.deleteFrom('OutboundMessage').where('id', '=', id).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0) > 0;
+  },
+
+  async deleteOutboundRecordsOf(this: PostgresKyselyStorage, ownerGhii: string, writtenUpTo: string): Promise<number> {
+    const messages = await this.db.deleteFrom('OutboundMessage')
+      .where('ownerGhii', '=', ownerGhii).where('createdAt', '<=', writtenUpTo).executeTakeFirst();
+    const contacts = await this.db.deleteFrom('OutboundContact')
+      .where('ownerGhii', '=', ownerGhii).where('createdAt', '<=', writtenUpTo).executeTakeFirst();
+    return Number(messages.numDeletedRows ?? 0) + Number(contacts.numDeletedRows ?? 0);
   },
 };

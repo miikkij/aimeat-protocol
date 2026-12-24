@@ -5,6 +5,10 @@
  * @description Routes for identity verification (EUDIW, FTN), W3C VC issuance,
  *   MyData consent receipts, and trusted issuer management.
  * @version-history
+ *   2026-12-23 — A wallet credential raises the account to level 3 only when it holds both names and is
+ *     of a type listed for its issuer, when a list is there (400 EUDIW_NAME_MISSING,
+ *     EUDIW_CREDENTIAL_TYPE); POST /v1/trusted-issuers takes credentialTypes (security review portion
+ *     51, F-64acf4a30d).
  *   2026-12-03 — GET /v1/ghii/:ghii/credential?format=jwt answers credential_pq beside credential: the
  *     ML-DSA-65 JWS over the same payload (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
  *   2026-11-19 — GET /v1/ghii/verify/ftn/authorize takes return_to: after the bank the person comes back to
@@ -53,10 +57,11 @@
  */
 
 import { Router } from 'express';
+import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { EudiwService } from '../services/eudiw.js';
+import { identityProofRefusal, type EudiwService } from '../services/eudiw.js';
 import type { VcIssuerService } from '../services/vc-issuer.js';
 import { receiptLanguageFor, type MyDataReceiptService } from '../services/mydata-receipt.js';
 import type { OidcClient } from '../services/oidc-client.js';
@@ -70,6 +75,9 @@ import { operatorOverride } from '../services/operator/override.js';
 
 /** The one place the bank sign-in may send a person back to: an identify link (services/kyc/identify.ts). */
 const FTN_RETURN = /^\/v1\/profile\?tab=identify&token=[A-Za-z0-9_-]{20,64}$/;
+
+/** The credential types of one trusted issuer that prove who a person is (services/eudiw.ts). */
+const CredentialTypes = z.array(z.string().trim().min(1).max(300)).min(1).max(20).optional();
 
 export function verificationRouter(
   config: AimeatConfig,
@@ -189,6 +197,11 @@ export function verificationRouter(
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'GHII profile not found'));
         return;
       }
+      const unproven = await identityProofRefusal(storage, result);
+      if (unproven) {
+        res.status(400).json(error(config.nodeId, unproven.code, unproven.message));
+        return;
+      }
 
       const credentialHash = createHash('sha256').update(vp_token).digest('hex');
       const verifiedAttributes = Object.keys(result.attributes ?? {});
@@ -288,6 +301,11 @@ export function verificationRouter(
       const ghii = await storage.getGHIIByOwner(ownerName);
       if (!ghii) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'GHII profile not found'));
+        return;
+      }
+      const unproven = await identityProofRefusal(storage, result);
+      if (unproven) {
+        res.status(400).json(error(config.nodeId, unproven.code, unproven.message));
         return;
       }
 
@@ -564,6 +582,12 @@ export function verificationRouter(
         res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', `type must be one of: ${validTypes.join(', ')}`));
         return;
       }
+      // Which of the issuer's credentials prove who a person is; left out, all of them.
+      const kinds = CredentialTypes.safeParse(req.body.credentialTypes);
+      if (!kinds.success) {
+        res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'credentialTypes is a list of 1 to 20 credential types, each a text of at most 300 characters, such as "urn:eudi:pid:1".'));
+        return;
+      }
       const record = await storage.createTrustedIssuer({
         id: randomUUID(),
         name,
@@ -573,6 +597,7 @@ export function verificationRouter(
         trusted: true,
         addedBy: req.auth!.owner,
         createdAt: new Date().toISOString(),
+        ...(kinds.data ? { credentialTypes: kinds.data } : {}),
       });
       res.status(201).json(success(config.nodeId, { issuer: record }));
       emitChange('verification');

@@ -14,6 +14,8 @@
  * @version-history
  *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
  *     portion 50, C1).
+ *   2026-12-23 — docsignMaxOpenRequests: how many signing requests that wait for signatures one person
+ *     may have (security review portion 51, F-a04381efb3).
  *   2026-10-27 — docsignMaxSignatures and docsignMaxFetches: how many signature fields one checked PDF
  *     may name and how many outbound requests one check makes (secaudit2026oct26).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
@@ -73,6 +75,12 @@ export interface DocsignConfig {
    * leaves revocation and trust open (secaudit2026oct26). 200 by default; 0 is no limit.
    */
   docsignMaxFetches: number;
+  /**
+   * The most signing requests that wait for signatures one person may have, their agents' requests
+   * included (security review portion 51). A signed, cancelled or deleted request does not count.
+   * 500 by default; 0 is no limit.
+   */
+  docsignMaxOpenRequests: number;
 }
 
 /** A whole number of 0 or more from the environment, else the default. */
@@ -102,5 +110,6 @@ export function docsignDefaults(): DocsignConfig {
     docsignEudiTestRoots: process.env.AIMEAT_DOCSIGN_EUDI_TEST_ROOTS !== 'false',
     docsignMaxSignatures: wholeOrDefault(process.env.AIMEAT_DOCSIGN_MAX_SIGNATURES, 50),
     docsignMaxFetches: wholeOrDefault(process.env.AIMEAT_DOCSIGN_MAX_FETCHES, 200),
+    docsignMaxOpenRequests: wholeOrDefault(process.env.AIMEAT_DOCSIGN_MAX_OPEN_REQUESTS, 500),
   };
 }

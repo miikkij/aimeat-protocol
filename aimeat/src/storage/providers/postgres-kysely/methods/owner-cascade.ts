@@ -36,6 +36,8 @@
  *   - deleteOwnerCascade(db, name) — agents + GHIIs through the cascade, then the owner-level tables
  * @usage Called by identityMethods.deleteOwner inside one db.transaction().
  * @version-history
+ *   2026-12-24 — pseudonymiseProvenanceOwnerDb takes `pick`: only the named records, or those stored up
+ *     to a time, for Storage.pseudonymiseAiProvenance (security review portion 51, change-prover).
  *   2026-12-22 — deleteOwnerCascade locks the boards it changes before anything else, so two erasures
  *     at once wait for each other (board-threads.ts) (security review portion 32).
  *   2026-11-20 — deleteOwnerCascade pseudonymises the person's agents as the maker in the value
@@ -103,6 +105,7 @@
  */
 import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
+import type { AiProvenancePick } from '../../../repositories/ai-provenance.repository.js';
 import { pseudonymiseTallyWriterDb } from './memory-tally.js';
 import { pseudonymiseValueProducerDb } from './value.js';
 import { erasedPartyPseudonym, partyIdentities, erasedAccountParty } from '../../../erased-party.js';
@@ -171,19 +174,26 @@ export async function pseudonymisePurchasePartiesDb(
  * `principal` can be the person's GHII, an agent or app acting for them (`…#name@node`), or the bare
  * name an owner session once stored, so it is matched the way the purchase receipts match a party.
  * Postgres LIKE escapes with a backslash by default, which is how partyIdentities escapes.
+ *
+ * `pick` narrows it to the records named, or stored up to a time (Storage.pseudonymiseAiProvenance);
+ * the erasure itself passes none.
  */
 export async function pseudonymiseProvenanceOwnerDb(
-  db: Db, name: string, ghiis: string[], pseudonym: string,
+  db: Db, name: string, ghiis: string[], pseudonym: string, pick?: AiProvenancePick,
 ): Promise<number> {
   const { exact, suffixPatterns } = partyIdentities(name, ghiis);
-  const r = await db.updateTable('AiProvenance')
+  let q = db.updateTable('AiProvenance')
     .set({ ownerGhii: pseudonym, principal: pseudonym })
     .where(eb => eb.or([
       eb('ownerGhii', 'in', exact),
       eb('principal', 'in', exact),
       ...suffixPatterns.map(p => eb('principal', 'like', p)),
-    ]))
-    .executeTakeFirst();
+    ]));
+  if (pick && 'ids' in pick) {
+    if (!pick.ids.length) return 0;
+    q = q.where('id', 'in', pick.ids);
+  } else if (pick) q = q.where('createdAt', '<=', pick.storedUpTo);
+  const r = await q.executeTakeFirst();
   return Number(r?.numUpdatedRows ?? 0);
 }
 

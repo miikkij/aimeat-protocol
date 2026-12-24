@@ -15,6 +15,11 @@
  * @structure signingLinkMail(lang, facts) · mailSigningLinks(deps, ownerGhii, rec, principal) · MailedLink
  * @usage const links = await mailSigningLinks({ config, storage }, caller.ownerGhii, request, caller.principal);
  * @version-history
+ *   v1.0.3 — 2026-12-24 — The outbound mail takes back what it stored for an account erased meanwhile, the
+ *     log row included, so this file keeps no copy of that rule (outbound/sender-account.ts; security
+ *     review portion 51, change-prover).
+ *   v1.0.2 — 2026-12-23 — No contact and no mail in the name of an account erased meanwhile (security
+ *     review portion 51, change-prover).
  *   v1.0.1 — 2026-12-23 — The mail is written in the request owner's language (en, fi, es), and the
  *     link's last day the way that language writes it.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10).
@@ -25,6 +30,7 @@ import { toLocale } from '../../i18n.js';
 import { calendarDayText } from '../../utils/calendar-day.js';
 import type { CallerContext } from '../caller-context.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
+import { requireAccount, ACCOUNT_GONE } from './account-mark.js';
 import { mintSigningLink, checkedEmail } from './email-link.js';
 import { createRequest, readRequestRecord, DocsignError, type DocSignRecord, type CreateInput } from './records.js';
 
@@ -81,6 +87,8 @@ export async function mailSigningLinks(
   deps: { config: AimeatConfig; storage: Storage }, ownerGhii: string, rec: DocSignRecord, principal: string,
 ): Promise<MailedLink[]> {
   const out: MailedLink[] = [];
+  // The mail goes in this account's name and saves the address in its contacts (outbound/sender-account.ts).
+  const account = await requireAccount(deps.storage, ownerGhii);
   const owner = await deps.storage.getGHII(ownerGhii);
   const from = owner?.displayName || owner?.username || ownerGhii;
   for (const party of rec.parties) {
@@ -88,7 +96,7 @@ export async function mailSigningLinks(
     const email = party.identity.replace(/^email:/, '');
     const { token, link } = await mintSigningLink(deps, rec.id, party.identity);
     try {
-      const contact = await ensureContact(deps.storage, ownerGhii, { name: party.name || email, email });
+      const contact = await ensureContact(deps.storage, ownerGhii, { name: party.name || email, email }, account);
       await sendOutbound(deps.config, deps.storage, ownerGhii, {
         principal, contactId: contact.id, kind: 'transactional',
         ...signingLinkMail(toLocale(owner?.locale), {
@@ -99,6 +107,8 @@ export async function mailSigningLinks(
       out.push({ email, sent: true, expires_at: link.expiresAt });
     } catch (e) {
       if (!(e instanceof OutboundError)) throw e;
+      // The request went with its maker's account, so there is no party left to answer for.
+      if (e.code === ACCOUNT_GONE) throw new DocsignError(e.code, e.statusCode, e.message);
       out.push({ email, sent: false, expires_at: link.expiresAt, code: e.code, message: e.message });
     }
   }

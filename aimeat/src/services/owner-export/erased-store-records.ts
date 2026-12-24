@@ -28,6 +28,8 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-23 — signing_requests: the person's document signing requests, which the erasure now removes
+ *     when nobody signed them (services/docsign/erasure.ts; security review portion 51, C1).
  *   2026-12-22 — publish_pending_content reads the requests where they are kept now (publish-requests/records.ts).
  *   2026-12-17 — package_records carries the offers of the person's packages, which the erasure now
  *     pseudonymises, and only the records made since the person's account (secaudit portion 28, F-01817b7f39).
@@ -64,6 +66,7 @@ import { heldContentOfOwner } from '../publish-requests/public-update-content.js
 import type { WhoExports } from './erased-store-tables.js';
 import { externalMarkOf } from '../account/external.js';
 import { publicationRecordsOf } from '../federation/publications/store.js';
+import { signingRequestsOf } from '../docsign/erasure.js';
 
 /** The fields that name who wrote a part of a record. */
 const AUTHOR_FIELDS = new Set(['by', 'updatedBy', 'updatedByPrincipal', 'author', 'statusBy']);
@@ -176,6 +179,8 @@ export async function* recordSections(
   // counted lately is the node's own bookkeeping, not the person's data.
   const book = await readBook(storage, who.ghii);
   yield ['mandate_book', { mandates: book.mandates.map(({ countedChecks: _counted, ...m }) => m), received: book.received }];
+  // The document signing requests the person or their agents made, and the ones they were asked to sign.
+  yield ['signing_requests', await signingRequestsOf(storage, who.ghii, (await storage.getOwner(who.name))?.createdAt ?? null)];
 }
 
 /**

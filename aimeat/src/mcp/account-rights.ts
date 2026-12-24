@@ -10,6 +10,7 @@
  *   catalog entries).
  * @structure registerAccountRightsTools(mcp, storage, config, caller)
  * @version-history
+ *   2026-12-23 — aimeat_provenance_embed passes the caller's classification reader (security review portion 51, F-15a2b6b136).
  *   2026-12-23 — aimeat_provenance_embed names its caller, so the marked copy asks the publish gate, and
  *     answers `ai_provenance_id` and, when the owner is asked, `publish_request` (security review portion 38).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -27,6 +28,7 @@ import { toolError } from './tool-error.js';
 import { readAdult, NOT_VERIFIED } from '../services/adult-assurance.js';
 import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
 import { embedProvenance, EmbedError } from '../services/provenance-embed/index.js';
+import { readerFor } from '../services/classification/reader.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
@@ -50,9 +52,10 @@ export function registerAccountRightsTools(mcp: McpServer, storage: Storage, con
   mcp.registerTool('aimeat_provenance_embed', { description: descriptionFor('aimeat_provenance_embed'), inputSchema: zodShapeFor('aimeat_provenance_embed'), annotations: annotationsFor('aimeat_provenance_embed') },
     async ({ storage_key, provenance_ids, output_key, composite }) => {
       try {
+        const c = caller();
         const r = await embedProvenance({ storage, config }, {
-          principal: caller().principal, storageKey: storage_key, provenanceIds: [...provenance_ids],
-          ...(output_key ? { outputKey: output_key } : {}), ...(composite !== undefined ? { composite } : {}), caller: caller(),
+          principal: c.principal, reader: readerFor({ storage, config }, c.auth), storageKey: storage_key, provenanceIds: [...provenance_ids],
+          ...(output_key ? { outputKey: output_key } : {}), ...(composite !== undefined ? { composite } : {}), caller: c,
         });
         return text({ ...(r.publishRequest ? { publish_request: r.publishRequest } : {}), ...(r.aiProvenanceId ? { ai_provenance_id: r.aiProvenanceId } : {}), storage_key: r.storageKey, mime_type: r.mime, size: r.size, format: r.format, visibility: r.visibility,
           digital_source_type: r.digitalSourceType, records: r.records, ...(r.pages !== undefined ? { pages: r.pages } : {}) });

@@ -26,6 +26,8 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-24 — A person is saved for the account that asked, or not at all (security review portion 51,
+ *     change-prover).
  *   2026-12-23 — An agent that reads the book with the owner's correspondence is noted as a delegated
  *     read (security review portion 38, F-910faa33af).
  *   2026-12-22 — A removed person's unsubscribe and bounce stop stay with the address, and the link to
@@ -78,6 +80,7 @@ import { emitChange } from './event-bus.js';
 import { inviteEmailHash } from './invitations.js';
 import { nodeContext } from './node/context.js';
 import { ensureContact, removeOutboundContact, updateContactCard, sendOutbound, OutboundError } from './outbound/outbound-service.js';
+import { requireSenderAccount } from './outbound/sender-account.js';
 import { revokeContactHandles } from './contact/handles.js';
 import { parseGaiiLoose, localAccountName, ownerCoordinate } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -525,11 +528,20 @@ async function addIdentityContact(
   return { contact_id: contactId, kind: identityKind(contactId), consent: contact };
 }
 
+/** A refusal of the outbound mail, thrown as this service's own error; anything else as it is. */
+function asContactsError(e: unknown): never {
+  if (e instanceof OutboundError) throw new ContactsError(e.statusCode, e.code, e.message);
+  throw e;
+}
+
 /** Save a PERSON: someone the owner knows, who may or may not have an identity on this node. */
 async function addPersonContact(
   storage: Storage, ownerGhii: string,
   input: { name: string; email: string; note?: string | null; tags?: string[]; links?: OutboundContactLink[]; relation?: string | null },
 ): Promise<AddContactResult> {
+  // Whose address book it is, read before anything is looked up for it: a person is never saved in the
+  // book of an account erased meanwhile (outbound/sender-account.ts).
+  const account = await requireSenderAccount(storage, ownerGhii).catch(asContactsError);
   // REFUSE BEFORE YOU WRITE. Whoever this address turns out to belong to has to be decided before
   // a row exists, or a blocked person is written down and then refused — which is the shape of
   // three defects this project has already paid for. The resolution costs one indexed lookup that
@@ -552,16 +564,10 @@ async function addPersonContact(
     }
   }
 
-  let person: OutboundContactRecord;
-  try {
-    person = await ensureContact(storage, ownerGhii, {
-      name: input.name, email: input.email, tags: input.tags, notes: input.note ?? null,
-      links: input.links, relation: input.relation ?? null,
-    });
-  } catch (e) {
-    if (e instanceof OutboundError) throw new ContactsError(e.statusCode, e.code, e.message);
-    throw e;
-  }
+  const person = await ensureContact(storage, ownerGhii, {
+    name: input.name, email: input.email, tags: input.tags, notes: input.note ?? null,
+    links: input.links, relation: input.relation ?? null,
+  }, account).catch(asContactsError);
   emitChange('messages', ownerGhii);
   return {
     contact_id: person.ghii ?? mailContactId(person.id),

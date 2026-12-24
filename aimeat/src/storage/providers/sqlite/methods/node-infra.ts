@@ -8,6 +8,7 @@
  * @structure nodeInfraMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeInfraMethods) in ../index.ts
  * @version-history
+ *   v1.5.0 — 2026-12-23 — A trusted issuer's credentialTypes (security review portion 51, F-64acf4a30d).
  *   v1.4.0 — 2026-12-22 — A push device's failure count, its registrant, and one endpoint for one account
  *     (markPushSubscriptionFailed, releasePushEndpoint); deletePushSubscriptionsForApp takes an owner
  *     (security review portion 32, F-bdb03560f2, F-4b7742f766).
@@ -128,11 +129,12 @@ export const nodeInfraMethods = {
 
   async createTrustedIssuer(this: SqliteStorage, record: TrustedIssuerRecord): Promise<TrustedIssuerRecord> {
     this.db.prepare(
-      `INSERT INTO trusted_issuers (id, name, url, publicKey, type, trusted, addedBy, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO trusted_issuers (id, name, url, publicKey, type, trusted, addedBy, createdAt, credentialTypes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.name, record.url, record.publicKey,
       record.type, record.trusted ? 1 : 0, record.addedBy, record.createdAt,
+      record.credentialTypes ? JSON.stringify(record.credentialTypes) : null,
     );
     return record;
   },
@@ -146,7 +148,9 @@ export const nodeInfraMethods = {
   },
 
   deserializeTrustedIssuer(this: SqliteStorage, row: Record<string, unknown>): TrustedIssuerRecord {
+    const types = row.credentialTypes ? JSON.parse(row.credentialTypes as string) as string[] : [];
     return {
+      ...(types.length ? { credentialTypes: types } : {}),
       id: row.id as string,
       name: row.name as string,
       url: row.url as string,

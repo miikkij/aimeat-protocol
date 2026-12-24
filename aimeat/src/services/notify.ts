@@ -26,6 +26,8 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-24 — `accountSince` is asked again after the write, so a notice stored beside the erasure of
+ *     its recipient does not stay (security review portion 51).
  *   2026-12-23 — `accountSince`: a notice about something in progress goes only to the account that was
  *     here when it began, never to the next holder of the name (security review portion 37).
  *   2026-12-22 — `messageId`: the notice of a message names it, so its delete finds the notice (security review portion 32).
@@ -239,7 +241,8 @@ export interface NotifyInput {
    * When what the notice is about began (an invitation sent, a request made): nothing is written unless the
    * account that holds the recipient's name was registered by then. An account can be erased while the act
    * runs, and the next holder of its name must not read it. Asked last, right before the write, and a failed
-   * read stores nothing, like every failure here.
+   * read stores nothing, like every failure here. Asked once more after the write, and a notice written
+   * beside the erasure is removed again.
    */
   accountSince?: string | null;
 }
@@ -410,6 +413,11 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       createdAt: now,
       updatedAt: now,
     });
+    // An erasure that committed between the question and the write did not see this notice: it goes here.
+    if (input.accountSince !== undefined && !await heldSince(storage, recipientGhii, input.accountSince)) {
+      await storage.deleteMemorySubtree(recipientGhii, key);
+      return { ...result, held: false };
+    }
     result.stored = true;
     await trimNotices(storage, recipientGhii, NOTIF_PREFIX);
     if (!wantPush || quiet) return result;

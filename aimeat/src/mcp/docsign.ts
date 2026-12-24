@@ -15,6 +15,8 @@
  * @structure registerDocsignTools(mcp, storage, config, caller)
  * @usage registerDocsignTools(mcp, storage, config, caller);
  * @version-history
+ *   2026-12-23 — aimeat_docsign_wallet_start says which stored file it started from, so its label goes
+ *     with it (security review portion 51, C2).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-16 — A catch-all failure carries the caught error (withCaughtError, mcp/tool-fault.ts): an internal exception is logged, reported and answered with a sentence instead of its text (QA audit E5-01, D2-01).
@@ -171,10 +173,10 @@ export function registerDocsignTools(
         // Without storage_key, the PDF this node already holds for the request (its stored
         // document, or the newest wallet-signed one).
         const file = storage_key
-          ? await readOwnFile(ctx, c, String(storage_key)).then((f) => ({ data: f.data, name: f.name }))
-          : await nextPdfToSign(ctx, c, String(id));
+          ? await readOwnFile(ctx, c, String(storage_key))
+          : await nextPdfToSign(ctx, c, String(id)).then((f) => f && { ...f, source: undefined });
         if (!file) return toolError('DOCUMENT_NEEDED', 'This server does not have the PDF of this request, because the request was made without the file. Upload the PDF and pass it as storage_key.');
-        const started = await startWalletSignature(ctx, c, String(id), { bytes: file.data, name: file.name });
+        const started = await startWalletSignature(ctx, c, String(id), { bytes: file.data, name: file.name, source: file.source });
         // The QR image is for a page; in a chat it is kilobytes of base64 nobody reads.
         return ok({
           session_id: started.session_id, wallet_link: started.wallet_link, request_uri: started.request_uri,

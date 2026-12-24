@@ -29,6 +29,9 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   v1.2.3 — 2026-12-24 — A send and a mail again are made for the account that asked: a contact, a log row
+ *     and the acceptance request of an account erased meanwhile are not kept, and the refusal of the
+ *     signing service is answered with its own code (security review portion 51, change-prover).
  *   2026-12-23 — The mail and the customer's view of a seller outside the VAT register say nothing of VAT.
  *   v1.2.2 — 2026-12-23 — The mail of a seller in a Spanish-speaking country is in Spanish.
  *   v1.2.1 — 2026-12-23 — The owner's notification of an acceptance is written in their language, and
@@ -55,6 +58,7 @@ import { sellerCompanyOf } from '../finance/finvoice-operator.js';
 import { euros, finDate } from '../finance/invoice-pdf.js';
 import { requireOwnCompany } from '../company/company-service.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
+import { requireSenderAccount } from '../outbound/sender-account.js';
 import { createAcceptanceRequest, mintSigningLink, type OpenedLink } from '../docsign/email-link.js';
 import { documentHash, emailIdentity, DocsignError, type DocSignRecord } from '../docsign/records.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
@@ -270,11 +274,22 @@ const linkAddress = (deps: FinanceDeps, requestId: string, token: string): strin
 /** When the acceptance link stops working: the end of the quote's last valid day (UTC, as the dates are). */
 const linkEnd = (q: QuoteRecord): string => `${q.validUntil}T23:59:59.999Z`;
 
+/** A refusal of the signing or the mail service as this service's own error, which the routes answer. */
+function asFinanceError(e: unknown): unknown {
+  if (e instanceof DocsignError) return new FinanceError(e.code, e.status, e.message);
+  if (e instanceof OutboundError) return new FinanceError(e.code, e.statusCode, e.message);
+  return e;
+}
+
+/** The seller's account, read before the quote: what a send stores is stored for this account or not at all. */
+const sellerAccount = (deps: FinanceDeps, ownerGhii: string): Promise<string> =>
+  requireSenderAccount(deps.storage, ownerGhii).catch((e: unknown) => { throw asFinanceError(e); });
+
 /** Mail the quote's PDF and the link. A failure is answered, never thrown: the quote is sent either way. */
-async function mailLink(deps: FinanceDeps, q: QuoteRecord, pdf: Buffer, token: string, principal: string): Promise<QuoteMail> {
+async function mailLink(deps: FinanceDeps, q: QuoteRecord, account: string, pdf: Buffer, token: string, principal: string): Promise<QuoteMail> {
   const to = q.buyer.email as string;
   try {
-    const contact = await ensureContact(deps.storage, q.ownerGhii, { name: q.buyer.name, email: to });
+    const contact = await ensureContact(deps.storage, q.ownerGhii, { name: q.buyer.name, email: to }, account);
     const { subject, body } = mailWords(q, linkAddress(deps, q.signRequestId as string, token));
     // Sent as the company the quote was made as, so that company's own mail server and name apply.
     const company = await sellerCompanyOf(deps.storage, q.ownerGhii, q);
@@ -296,6 +311,7 @@ async function mailLink(deps: FinanceDeps, q: QuoteRecord, pdf: Buffer, token: s
  */
 export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string, by: SendCaller): Promise<QuoteSendAnswer> {
   const { storage } = deps;
+  const account = await sellerAccount(deps, ownerGhii);
   const draft = await requireOwnQuote(storage, ownerGhii, id);
   if (draft.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, `The quote is already ${draft.status}`);
   if (!draft.buyer.email) {
@@ -320,9 +336,9 @@ export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string
     title: `${quote.quoteNumber}: ${quote.title}`,
     document: { sha256: documentHash(pdf), name: quoteSaveName(quote), size: pdf.length, mediaType: 'application/pdf' },
     email: quote.buyer.email as string, name: quote.buyer.name, expiresAt: linkEnd(quote), subject: { kind: 'quote', id: quote.id },
-  });
+  }, account).catch((e: unknown) => { throw asFinanceError(e); });
   quote = await saveQuote(storage, quote, { signRequestId: request.id });
-  const mail = await mailLink(deps, quote, pdf, token, by.principal);
+  const mail = await mailLink(deps, quote, account, pdf, token, by.principal);
   if (mail.sent) quote = await saveQuote(storage, quote, { mailed: true });
   return { quote, invoice: null, mail };
 }
@@ -330,6 +346,7 @@ export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string
 /** Mail a sent quote again, with a new link: the earlier link stops working. */
 export async function mailQuote(deps: FinanceDeps, ownerGhii: string, id: string, principal: string): Promise<QuoteSendAnswer> {
   const { storage } = deps;
+  const account = await sellerAccount(deps, ownerGhii);
   let quote = await applyExpiry(storage, await requireOwnQuote(storage, ownerGhii, id));
   if (quote.status !== 'sent' || !quote.signRequestId) {
     throw new FinanceError('NOT_SENT', 409, quote.status === 'draft' ? 'Send the quote first.' : `The quote is ${quote.status}; its link is not mailed again.`);
@@ -338,10 +355,9 @@ export async function mailQuote(deps: FinanceDeps, ownerGhii: string, id: string
   try {
     ({ token } = await mintSigningLink(deps, quote.signRequestId, emailIdentity(quote.buyer.email as string), linkEnd(quote)));
   } catch (e) {
-    if (e instanceof DocsignError) throw new FinanceError(e.code, e.status, e.message);
-    throw e;
+    throw asFinanceError(e);
   }
-  const mail = await mailLink(deps, quote, await renderQuotePdf(quote), token, principal);
+  const mail = await mailLink(deps, quote, account, await renderQuotePdf(quote), token, principal);
   if (mail.sent !== quote.mailed) quote = await saveQuote(storage, quote, { mailed: mail.sent });
   return { quote, invoice: null, mail };
 }

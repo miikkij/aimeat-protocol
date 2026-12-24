@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Auth, OAuth, device/eco authorization, consent, and identity-verification record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.7.0 — 2026-12-23 — TrustedIssuerRecord.credentialTypes (migration 0178; security review portion
+ *     51, F-64acf4a30d).
  *   v1.6.0 — 2026-12-15 — OAuthRefreshTokenRecord.grantId: the MCP OAuth grant a refresh token belongs
  *     to, so a revoke or a reused rotated token ends the whole grant (migration 0168).
  *   v1.5.0 — 2026-12-13 — AppGrantRecord.approvedByPat and OAuthRefreshTokenRecord.approvedByPat: the
@@ -283,6 +285,8 @@ export interface TrustedIssuerRecord {
   trusted: boolean;
   addedBy: string;
   createdAt: string;
+  /** Which of its credentials prove who a person is (`vct`, or a type of `vc`); absent accepts all. */
+  credentialTypes?: string[];
 }
 
 // Phase 3.3 — Verification Nonces (EUDIW/FTN state tracking)
