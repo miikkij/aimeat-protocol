@@ -10,19 +10,22 @@
  *   Public and without a session: the feed lists exactly the packages that are public and not withdrawn,
  *   which anyone may read already. A members, organism or private package is never in it, and a node
  *   that shows its content to signed-in accounts only lists none (signedInOnly). The list is
- *   the cached catalogue scan (services/datapackage/catalogue-facts.ts), so a page reads no file.
+ *   the cached catalogue scan (services/datapackage/catalogue-facts.ts); how often a package is updated is
+ *   its producer's schedule as it is now, cached per package.
  *
  *   Mounted from routes/catalogue.ts before GET /v1/catalogue/:actionId, which would answer the path
  *   otherwise.
  * @structure mountCatalogueDcat(router, config, storage)
  * @usage mountCatalogueDcat(router, config, storage);   // inside catalogueRouter
  * @version-history
+ *   v1.1.0 — 2026-12-24 — dct:accrualPeriodicity follows the producer's schedule as it is now.
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D1.3).
  */
 import type { Router, Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { publicDatasetFacts } from '../services/datapackage/catalogue-facts.js';
+import { withLiveSchedules } from '../services/datapackage/freshness-read.js';
 import { buildDcatGraph, dcatToJsonLd, dcatToTurtle, DCAT_PAGE_SIZE, DCAT_MAX_PAGE_SIZE } from '../services/datapackage/dcat.js';
 import { error } from '../middleware/envelope.js';
 
@@ -46,7 +49,7 @@ export function mountCatalogueDcat(router: Router, config: AimeatConfig, storage
     // a package left public from before the node was closed included; the rest passes the anonymous
     // classification reader, as GET /v1/catalogue/knowledge does for a caller with no account.
     const publicFacts = await publicDatasetFacts(config, storage);
-    const facts = publicFacts.slice((page - 1) * pageSize, page * pageSize);
+    const facts = await withLiveSchedules({ storage, config }, publicFacts.slice((page - 1) * pageSize, page * pageSize));
     const turtle = wantsTurtle(req);
     const graph = buildDcatGraph({ config, facts, total: publicFacts.length, page, pageSize, format: turtle ? 'ttl' : 'jsonld' });
     res.set('Access-Control-Allow-Origin', '*');

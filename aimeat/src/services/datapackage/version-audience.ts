@@ -16,6 +16,7 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-24 — The pointer names the producer too, so a read can ask it for the schedule it has now.
  *   2026-12-24 — A publish records its producer's schedule with the time zone on the pointer (./producer-zone.ts);
  *     a change of audience alone keeps the one recorded.
  *   2026-12-23 — A write whose `expectCurrent` no longer holds is refused with the code VERSION_MOVED, so a
@@ -76,7 +77,7 @@ import { saleTermsOf } from './sale-terms-record.js';
 import { invalidateDatasetFacts, catalogueKeyRoot } from './catalogue-facts.js';
 import { announcePublicDataset } from './announce.js';
 import { runLatestHooks } from './latest-hooks.js';
-import { producerSchedule, scheduleOf } from './producer-zone.js';
+import { publishedSchedule, scheduleOf, type PackageProducer } from './producer-zone.js';
 
 /**
  * The storage, the config and, from ./store.ts, the MCP resource notifications a file write sends. A
@@ -85,8 +86,19 @@ import { producerSchedule, scheduleOf } from './producer-zone.js';
  */
 type StoreDeps = StorageWriteDeps;
 
-/** The producer of the publish that moves the pointer: its schedule goes on the pointer. */
-type Producer = Parameters<typeof producerSchedule>[2];
+/** What the pointer keeps of a publish's producer. A person or an agent that publishes by hand has no
+ *  schedule, so it leaves the word to the producer the version's descriptor names. */
+async function producerFields(storage: StoreDeps['storage'], ownerGhii: string, p: PackageProducer): Promise<Pick<LatestPointer, 'producer' | 'schedule'>> {
+    if (p.kind !== 'workflow' && p.kind !== 'extension' && p.kind !== 'dataproduct') return {};
+    const schedule = await publishedSchedule(storage, ownerGhii, p);
+    return { producer: { kind: p.kind, ...(p.ref ? { ref: p.ref } : {}) }, ...(schedule ? { schedule } : {}) };
+}
+
+/** The same fields of an earlier pointer, for a write that changes the audience alone. */
+function keptProducerFields(before: LatestPointer | null): Pick<LatestPointer, 'producer' | 'schedule'> {
+    const schedule = scheduleOf(before?.schedule);
+    return { ...(before?.producer ? { producer: before.producer } : {}), ...(schedule ? { schedule } : {}) };
+}
 
 /** The pointer as stored, or null when there is none or it does not parse. A failure-only pointer is returned too. */
 export async function readPointer(deps: Pick<StoreDeps, 'storage'>, ownerGhii: string, name: string): Promise<LatestPointer | null> {
@@ -146,7 +158,7 @@ export function versionFactsOf(descriptor: Pick<Descriptor, 'resources'>, descri
  *  by the time the record is written, nothing is written and the answer names the withdrawal. */
 export async function writeLatest(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, descriptorUrl: string, at: string,
-    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: Producer },
+    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: PackageProducer },
 ): Promise<Awaited<ReturnType<typeof recordPackageAudience>>> {
     // The owner's confirmation of a public package from personal data stays with the package
     // (./personal-guard.ts): the one this publish carried, else the one the service recorded
@@ -158,12 +170,11 @@ export async function writeLatest(
     const confirmed = opts.personalPublicConfirmed
         ?? (await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, before)).personalPublicConfirmed;
     const sold = await saleTermsOf(deps.storage, deps.config.nodeId, ownerGhii, name, before);
-    // The run's own schedule; a caller that names no producer changes the audience alone.
-    const schedule = opts.producer ? await producerSchedule(deps.storage, ownerGhii, opts.producer) : scheduleOf(before?.schedule);
+    const produced = opts.producer ? await producerFields(deps.storage, ownerGhii, opts.producer) : keptProducerFields(before);
     const pointer: LatestPointer = {
         packageId: packageId(localAccountName(ownerGhii), name),
         name, contentHash, descriptorUrl, updatedAt: at, visibility,
-        ...(schedule ? { schedule } : {}),
+        ...produced,
         ...(confirmed ? { personalPublicConfirmed: confirmed } : {}),
         ...(sold ? { exchange: sold } : {}),
     };
@@ -307,7 +318,7 @@ export function licenseOf(descriptor: Descriptor): string | undefined {
  */
 export async function setVersionAudience(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: Producer },
+    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: PackageProducer },
 ): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN | 'VERSION_MOVED'; withdrawnAt?: string }> {
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);

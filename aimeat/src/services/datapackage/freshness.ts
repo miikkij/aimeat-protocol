@@ -29,10 +29,15 @@
  *   failed (the newest version is older than its source). Late and stale beyond that come from its
  *   sources' own freshness, as above: a source package that is late or stale makes the product so.
  *   `trigger: 'change'` says which rule was used.
+ *
+ *   A CHANGED SCHEDULE (`changed`) is due from the change on: a weekly package made daily on Thursday is
+ *   due at the first daily run after that, not on the Tuesday before the change. A package that was late
+ *   when its schedule changed stays late, because the change published nothing.
  * @structure FRESHNESS_STATES · FreshnessState · FreshnessPromise · Freshness · FreshnessInput ·
  *   SCHEDULED_BY_NATURE · STALE_UNPROMISED_DAYS · freshnessOf · FreshnessBrief · freshnessBrief · worstOf
  * @usage const f = freshnessOf({ promise: { cron: '0 6 * * *', source: 'producer' }, lastSuccessAt, now: new Date() });
  * @version-history
+ *   v1.3.0 — 2026-12-24 — `changed`: a schedule that changed after the last success counts from the change.
  *   v1.2.1 — 2026-12-23 — The promised runs are looked for in the next 50 years only
  *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.2.0 — 2026-11-01 — freshnessBrief carries `stale_at` too, so every listing (discovery, catalogue,
@@ -89,6 +94,8 @@ export interface FreshnessInput {
     sources?: Array<{ package: string; freshness: Freshness }>;
     /** The product runs when its source changes: no clock is promised. */
     onChange?: boolean;
+    /** The schedule changed after the last success: when, and what it was before (null: none). */
+    changed?: { at: string; from: Pick<FreshnessPromise, 'cron' | 'timezone'> | null };
     now: Date;
 }
 
@@ -120,7 +127,7 @@ export function worstOf(a: FreshnessState, b: FreshnessState): FreshnessState {
 }
 
 /** The first three scheduled runs after `from`, or null for a cron croner cannot read. */
-function runsAfter(promise: FreshnessPromise, from: Date): Date[] | null {
+function runsAfter(promise: Pick<FreshnessPromise, 'cron' | 'timezone'>, from: Date): Date[] | null {
     if (!promise.cron || promise.cron.trim() === '@activate') return null;
     try {
         const runs = cronRuns(promise.cron, { timezone: promise.timezone, from, max: 4 });
@@ -153,6 +160,21 @@ export function freshnessOf(input: FreshnessInput): Freshness {
     return out;
 }
 
+/** How long after a promised run a package is still on time: a tenth of the interval, 15 minutes to 6 hours. */
+function graceOf(interval: number): number {
+    return Math.min(6 * 60 * MINUTE, Math.max(15 * MINUTE, interval / 10));
+}
+
+/** From when the promise counts: the last success, or the change of the schedule after it when the package was on time then. */
+function countedFrom(input: FreshnessInput, last: string, now: number): Date {
+    const success = new Date(last);
+    const at = input.changed ? Date.parse(input.changed.at) : NaN;
+    if (!(at > success.getTime()) || at > now) return success;
+    const before = input.changed!.from ? runsAfter(input.changed!.from, success) : null;
+    const onTime = !before || at <= before[0]!.getTime() + graceOf(Math.max(MINUTE, before[1]!.getTime() - before[0]!.getTime()));
+    return onTime ? new Date(at) : success;
+}
+
 function ownFreshness(input: FreshnessInput, last: string | null, now: number): Freshness {
     const base = { last_success_at: last, due_at: null, stale_at: null };
     if (input.onChange) {
@@ -176,7 +198,7 @@ function ownFreshness(input: FreshnessInput, last: string | null, now: number): 
             reason: 'Nothing states when this package is updated, so nobody can say whether it is up to date.',
         };
     }
-    const from = last ? new Date(last) : null;
+    const from = last ? countedFrom(input, last, now) : null;
     const runs = runsAfter(input.promise, from ?? new Date(now));
     if (!runs) {
         return {
@@ -185,7 +207,7 @@ function ownFreshness(input: FreshnessInput, last: string | null, now: number): 
         };
     }
     const interval = Math.max(MINUTE, runs[1]!.getTime() - runs[0]!.getTime());
-    const grace = Math.min(6 * 60 * MINUTE, Math.max(15 * MINUTE, interval / 10));
+    const grace = graceOf(interval);
     const promise = { ...input.promise, interval_seconds: Math.round(interval / 1000) };
     const dueAt = runs[0]!.getTime() + grace;
     const staleAt = runs[2]!.getTime() + grace;

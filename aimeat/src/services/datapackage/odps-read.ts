@@ -22,6 +22,7 @@
  *   const sheet = await odpsSheetFor({ storage, config }, 'pkg:alice/shortages', nodeId, req.auth);
  *   if (sheet) res.type('text/yaml').send(sheet.yaml);
  * @version-history
+ *   2026-12-24 — A package that promises nothing states the schedule the version's producer has now.
  *   2026-12-14 — versionAudienceOf states the audience the service recorded (trustedAudienceOf), not the
  *     pointer's or a descriptor tag's own word, so the sheet and the schema.org document cannot be made
  *     to say "public, no authentication" by a storage write (secaudit m11, F-7f4db2e4d4).
@@ -42,6 +43,7 @@ import { descriptorToOdps, odpsToYamlDocument } from './odps.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { dataHolderFor } from './data-holder.js';
 import { packageFreshness } from './freshness-read.js';
+import { publishedSchedule } from './producer-zone.js';
 import { listOfferings } from '../exchange/market.js';
 import { pricingPlans } from '../exchange/odps.js';
 
@@ -75,12 +77,14 @@ export async function odpsSheetFor(
     const ownerGhii = parsed.ownerGhii;
     const contentHash = d.aimeat.contentHash;
     const audience = await versionAudienceOf(deps, ownerGhii, d.name, contentHash, opened.latest ?? await readPointer(deps, ownerGhii, d.name));
+    const freshness = await packageFreshness(deps, ownerGhii, d.name, opened.latest ? { pointer: opened.latest } : {});
     const doc = descriptorToOdps({
         descriptor: d, ownerGhii, baseUrl: deps.config.baseUrl, descriptorUrl: opened.descriptorUrl, audience,
         // The legal entity behind it, when the owner stated a company it can be said to be held by.
         dataHolder: await dataHolderFor(deps, ownerGhii, audience),
         // The package's freshness against its producer's promise (./freshness.ts, D6.1).
-        freshness: await packageFreshness(deps, ownerGhii, d.name, opened.latest ? { pointer: opened.latest } : {}),
+        freshness,
+        ...(freshness?.promise ? {} : { producerSchedule: await publishedSchedule(deps.storage, ownerGhii, d.aimeat.producer) }),
         // The plans of the EXCHANGE listing that sells this package, when one does (plan D1.2, D5.1).
         pricingPlans: await listedPlansOf(deps, localAccountName(ownerGhii), d.name),
         resourceUrls: Object.fromEntries(d.resources.map(r => [r.name, publicUrl(deps.config.baseUrl, ownerGhii, resourceKey(d.name, contentHash, r.name))])),

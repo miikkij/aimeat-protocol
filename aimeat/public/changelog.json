@@ -4,6 +4,33 @@
     {
       "date": "2026-12-24",
       "kind": "fix",
+      "id": "2026-12-24-a-changed-schedule-shows-on-the-data-package-at-once",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "A changed schedule shows on the data package at once",
+        "fi": "Ajastuksen muutos näkyy datapaketissa heti"
+      },
+      "body": {
+        "en": "A data package kept its earlier schedule until the next run. Now a changed schedule is on the package at once, and the change itself does not make the package late. The product sheet and the open data catalogue show the same schedule.",
+        "fi": "Datapaketti näytti vanhaa ajastusta seuraavaan ajoon asti. Nyt uusi ajastus näkyy paketissa heti, eikä muutos itsessään tee paketista myöhästynyttä. Sama ajastus näkyy tuoteselosteessa ja avoimen datan luettelossa."
+      },
+      "summary": {
+        "en": "When you change a schedule, the data package says at once when its next version is due.",
+        "fi": "Kun muutat ajastusta, datapaketti kertoo heti, milloin seuraava versio tulee."
+      },
+      "impact": {
+        "en": "You do not need to do anything.",
+        "fi": "Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "fix",
       "id": "2026-12-24-clearer-words-in-the-finnish-interface",
       "highlight": false,
       "audience": [

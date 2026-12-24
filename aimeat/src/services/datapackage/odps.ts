@@ -34,6 +34,7 @@
  * @structure descriptorToOdps · odpsVisibilityOf
  * @usage const doc = descriptorToOdps({ descriptor, ownerGhii, baseUrl, resourceUrls, audience });
  * @version-history
+ *   2026-12-24 — A producer that no longer runs on a clock states no cadence.
  *   2026-12-24 — The cadence names the time zone its cron is read in.
  *   v1.5.0 -- 2026-11-18 -- ODPS v4.2: the SLA `declarative` block is a named mapping with `default`, and
  *     `dataHolder` is keyed by the sheet's language (`dataHolder.en.legalName`).
@@ -55,6 +56,7 @@ import { stringify as yamlStringify } from 'yaml';
 import { ODPS_VERSION, ODPS_SCHEMA_URL_YAML } from '../exchange/odps.js';
 import { bare, type Descriptor } from './contract.js';
 import { freshnessBrief, type Freshness } from './freshness.js';
+import type { PackageSchedule } from './producer-zone.js';
 import { licenceFacts, licenceUrlOf } from './licences.js';
 
 /**
@@ -104,6 +106,9 @@ export interface OdpsProjectionInput {
      * cadence (a data product's schedule wins over the producer's), and its state is stated in x-aimeat.
      */
     freshness?: Freshness | null;
+    /** The schedule this version's own producer has now, null for none: the cadence when the package
+     *  promises nothing, as when a newer version was made by hand. Unset: the one the version recorded. */
+    producerSchedule?: PackageSchedule | null;
 }
 
 /** ODPS `details.visibility` for an AIMEAT audience. */
@@ -196,9 +201,11 @@ export function descriptorToOdps(input: OdpsProjectionInput): Record<string, unk
         },
     };
 
-    // The promise the freshness was computed against: a data product's schedule, else the producer's.
-    const promised = input.freshness?.promise?.cron ?? a.producer.schedule;
-    const promisedZone = input.freshness?.promise?.timezone ? ` (${input.freshness.promise.timezone})` : '';
+    // The promise the freshness was computed against (a data product's schedule, else the producer's), and
+    // for a package that promises nothing, the schedule of this version's own producer.
+    const schedule = input.freshness?.promise ?? (input.producerSchedule !== undefined ? input.producerSchedule : { cron: a.producer.schedule });
+    const promised = schedule?.cron;
+    const promisedZone = schedule && 'timezone' in schedule && schedule.timezone ? ` (${schedule.timezone})` : '';
     const promisedBy = input.freshness?.promise?.source === 'dataproduct' ? 'dataproduct' : a.producer.kind;
     const freq = updateFrequencyFrom(promised);
     // v4.2: `declarative` is a mapping of named definitions, `default` first.

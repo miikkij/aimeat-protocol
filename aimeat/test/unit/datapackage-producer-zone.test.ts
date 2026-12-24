@@ -11,8 +11,17 @@
  *     - the recorded zone stays when the producer is deleted, and through an audience change;
  *     - the listings, which hand the cron in from the catalogue manifest, get the same answer;
  *     - another account's schedule gives no zone; a workflow that runs on no clock promises nothing.
+ *   A changed schedule shows at the next read, before any new run:
+ *     - a new hour, a new zone, a clock taken away and a clock given to a workflow that had none;
+ *     - a weekly package made daily counts from the change, so the change alone makes it neither late nor
+ *       stale, and it is late when the first run after the change does not come;
+ *     - a package that was late when its schedule changed stays late, and so does one whose extension
+ *       schedule has run after the change and published nothing;
+ *     - a data product's changed schedule counts the same way;
+ *     - the DCAT listing states the new interval.
  * @usage cd aimeat && pnpm exec vitest run test/unit/datapackage-producer-zone.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A changed schedule shows at once.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -23,8 +32,9 @@ import { publishPackage, type ProducedBy } from '../../src/services/datapackage/
 import { latestKey, type LatestPointer } from '../../src/services/datapackage/contract.js';
 import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
 import { readPointer, setVersionAudience } from '../../src/services/datapackage/version-audience.js';
-import { packageFreshness } from '../../src/services/datapackage/freshness-read.js';
+import { packageFreshness, withLiveSchedules } from '../../src/services/datapackage/freshness-read.js';
 import { freshnessOf } from '../../src/services/datapackage/freshness.js';
+import { DATAPRODUCT_SPEC } from '../../src/services/dataproduct/definition.js';
 
 const N = 'dp-zone-node';
 const ALICE = `alice@${N}`;
@@ -36,8 +46,8 @@ const NEXT_DAY = new Date('2026-12-24T12:00:00Z');
 let storage: SqliteStorage;
 let deps: { storage: SqliteStorage; config: AimeatConfig };
 
-const workflow = (id: string, trigger: Record<string, unknown>) => storage.setMemory({
-    key: `workflows.def.${id}`, ownerGaii: ALICE, value: { id, title: id, trigger, steps: [] },
+const workflow = (id: string, trigger: Record<string, unknown>, updatedAt = RAN) => storage.setMemory({
+    key: `workflows.def.${id}`, ownerGaii: ALICE, value: { id, title: id, trigger, steps: [], updatedAt },
     visibility: 'private', tags: [], createdAt: RAN, updatedAt: RAN, version: 1,
 } as never);
 const job = (id: string, ownerScope: string) => storage.createScheduledJob({
@@ -125,6 +135,84 @@ describe('a package made on a schedule with a time zone', () => {
         await publish('stopped', { ref: 'by-hand/publish' });
         await ran('stopped', true);
         expect((await fresh('stopped'))?.state).toBe('unscheduled');
+    });
+});
+
+describe('a schedule changed after the last run', () => {
+    const at = (iso: string) => ({ now: new Date(iso) });
+    const weekly = { kind: 'schedule', cron: '30 7 * * 4', timezone: ZONE }; // Thursday 07:30 in Tokyo: RAN is one
+    /** A package the workflow `name` published at RAN on `trigger`. */
+    async function made(name: string, trigger: Record<string, unknown>): Promise<void> {
+        await workflow(name, trigger);
+        await publish(name, { ref: `${name}/publish`, schedule: trigger.cron as string | undefined });
+        await ran(name);
+    }
+
+    it('a new hour and a new zone are the promise at once', async () => {
+        await made('hour', { kind: 'schedule', cron: CRON, timezone: ZONE });
+        await workflow('hour', { kind: 'schedule', cron: '0 18 * * *', timezone: 'UTC' }, '2026-12-24T10:00:00.000Z');
+        const f = await fresh('hour');
+        expect(f?.promise).toMatchObject({ cron: '0 18 * * *', timezone: 'UTC' });
+        expect([f?.state, f?.due_at]).toEqual(['fresh', '2026-12-24T18:00:00.000Z']);
+        // The manifest still states the cron of the version, and the listing gets the new one.
+        expect(await fresh('hour', { schedule: CRON, producerKind: 'workflow' })).toEqual(f);
+    });
+
+    it('a weekly package made daily counts from the change, and is late when the first daily run is missed', async () => {
+        await made('denser', weekly);
+        await workflow('denser', { kind: 'schedule', cron: CRON, timezone: ZONE }, '2026-12-28T10:00:00.000Z');
+        const f = await fresh('denser', at('2026-12-28T12:00:00Z'));
+        expect([f?.state, f?.due_at]).toEqual(['fresh', '2026-12-28T22:30:00.000Z']);
+        expect((await fresh('denser', at('2026-12-29T06:00:00Z')))?.state).toBe('late');
+        expect((await fresh('denser', at('2027-01-01T06:00:00Z')))?.state).toBe('stale');
+    });
+
+    it('a package that was late when its schedule changed stays late', async () => {
+        await made('already-late', { kind: 'schedule', cron: CRON, timezone: ZONE });
+        await workflow('already-late', { kind: 'schedule', cron: '0 8 * * *', timezone: ZONE }, '2026-12-25T10:00:00.000Z');
+        expect((await fresh('already-late', at('2026-12-25T12:00:00Z')))?.state).toBe('late');
+    });
+
+    it('a clock given to a workflow that had none, and one taken away, show at once', async () => {
+        await made('gets-one', { kind: 'manual' });
+        expect((await fresh('gets-one'))?.state).toBe('unscheduled');
+        await workflow('gets-one', { kind: 'schedule', cron: CRON, timezone: ZONE }, '2026-12-24T10:00:00.000Z');
+        const f = await fresh('gets-one', { schedule: '', producerKind: 'workflow' });
+        expect([f?.state, f?.due_at]).toEqual(['fresh', '2026-12-24T22:30:00.000Z']);
+        await workflow('gets-one', { kind: 'manual' }, '2026-12-24T11:00:00.000Z');
+        expect((await fresh('gets-one'))?.promise).toBeNull();
+    });
+
+    it('an extension schedule: from the change on, and by the last success once a run published nothing', async () => {
+        await job('sched-moved', ALICE);
+        await storage.updateScheduledJob('sched-moved', { cron: '30 7 * * 4' });
+        await publish('ext-moved', { kind: 'extension', ref: 'sched-moved', schedule: '30 7 * * 4' });
+        await ran('ext-moved');
+        await storage.updateScheduledJob('sched-moved', { cron: CRON, updatedAt: '2026-12-28T10:00:00.000Z', lastRunAt: '2026-12-23T22:30:02.000Z', lastRunDurationMs: 2000 });
+        expect((await fresh('ext-moved', at('2026-12-28T12:00:00Z')))?.state).toBe('fresh');
+        await storage.updateScheduledJob('sched-moved', { updatedAt: '2026-12-28T22:30:05.000Z', lastRunAt: '2026-12-28T22:30:05.000Z', lastRunDurationMs: 4000, lastRunResult: 'error' });
+        expect((await fresh('ext-moved', at('2026-12-28T23:00:00Z')))?.state).not.toBe('fresh');
+    });
+
+    it('a data product made daily is not late because of the change', async () => {
+        const define = (schedule: Record<string, unknown>, updatedAt: string) => storage.setMemory({
+            key: 'dataproducts.product', ownerGaii: ALICE, visibility: 'private', tags: [], createdAt: RAN, updatedAt, version: 1,
+            value: { spec: DATAPRODUCT_SPEC, name: 'product', sources: [{ id: 's', kind: 'memory', key: 'x' }], combine: { mode: 'union' }, schedule, definedBy: ALICE, createdAt: RAN, updatedAt },
+        } as never);
+        await define({ cron: '30 7 * * 4', timezone: ZONE }, RAN);
+        await publish('product', { kind: 'dataproduct', ref: 'dataproducts.product', schedule: '30 7 * * 4' });
+        await ran('product');
+        await define({ cron: CRON, timezone: ZONE }, '2026-12-28T10:00:00.000Z');
+        const f = await fresh('product', at('2026-12-28T12:00:00Z'));
+        expect(f?.promise).toMatchObject({ cron: CRON, timezone: ZONE, source: 'dataproduct' });
+        expect([f?.state, f?.due_at]).toEqual(['fresh', '2026-12-28T22:30:00.000Z']);
+    });
+
+    it('the DCAT listing states the interval of the new schedule', async () => {
+        await made('listed', weekly);
+        await workflow('listed', { kind: 'schedule', cron: CRON, timezone: ZONE }, '2026-12-24T10:00:00.000Z');
+        const facts = { ownerGhii: ALICE, name: 'listed', packageId: 'pkg:alice/listed', schedule: '30 7 * * 4', producerKind: 'workflow' };
+        expect((await withLiveSchedules(deps, [facts as never]))[0]!.schedule).toBe(CRON);
     });
 });
 

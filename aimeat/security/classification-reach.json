@@ -2200,6 +2200,12 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D1.7), the node's own read: the publishing app's data map (apps.{appId}.datamap, public by design), read to decide whether a public publish asks the owner first. Nothing read is answered beyond the map rows' own what and holds, which the map publishes."
     },
+    "src/services/datapackage/producer-zone.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the definition of the data product that made a package (`dataproducts.<name>`, service-owned, under the package owner's own account), for its schedule and the time it was saved. Only the cron, its time zone and the package's dates leave, to a caller the package's own read already admitted. No row of data."
+    },
     "src/services/datapackage/retention.ts": {
       "reads": {
         "listStorageFiles": 1

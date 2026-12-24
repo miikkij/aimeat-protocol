@@ -7,9 +7,12 @@
  *   signed-out reader gets the promise with its zone and the next run at the right hour, after a run that
  *   made a version, after a run whose rows were the same, and after the workflow is deleted.
  *   Another account reads the same promise and does not read the workflow.
+ *   A changed schedule is on the package, on its ODPS sheet and in the DCAT feed at once, with no run
+ *   between, and the change itself does not make the package late.
  *   Seen red on the source before the change: the promise named no zone.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=datapackage-schedule-zone
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A changed schedule shows at once.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -40,6 +43,27 @@ async function run(): Promise<void> {
   throw new Error('the run did not publish in 15 seconds');
 }
 
+/** Save the workflow with this trigger. */
+async function save(trigger: Record<string, unknown>): Promise<void> {
+  const def = {
+    title: { en_US: 'Zone' }, description: { en_US: 'e2e' }, trigger, vars: [], on_step_fail: 'inspect',
+    steps: [{ id: 'publish', description: { en_US: 'Publish' }, required_to_function: 'none',
+      action: { kind: 'datapackage', name: PKG, from_key: 'zone.rows', rows_at: 'rows', changes: 'The daily run.', provenance: { license: 'CC-BY-4.0', legalBasis: 'test' } } }],
+  };
+  const r = await json('/v1/workflows/zone-wf', { method: 'PUT', headers: auth, body: JSON.stringify(def) });
+  assert(r.status === 200, `save: ${r.status} ${JSON.stringify(r.body?.data?.errors ?? r.body?.error)}`);
+}
+
+/** The last word of the interval the DCAT feed states for the package, as a harvester reads it. */
+async function interval(): Promise<string | undefined> {
+  const r = await fetch(`${BASE}/v1/catalogue/dcat`);
+  assert(r.status === 200, `dcat: ${r.status}`);
+  const graph = (await r.json() as { '@graph': Array<Record<string, any>> })['@graph'];
+  const set = graph.find(d => String(d['dct:identifier'] ?? '').endsWith(`/${PKG}`));
+  assert(set, 'the feed has no such package');
+  return set!['dct:accrualPeriodicity']?.['@id']?.split('/').pop();
+}
+
 /** The package as anyone reads it, with no token. */
 async function promised(when: string): Promise<{ versions: number }> {
   const r = await json(`/v1/datapackages/${alice.name}/${PKG}`);
@@ -56,13 +80,7 @@ async function promised(when: string): Promise<{ versions: number }> {
 await test('Setup: a scheduled workflow publishes the owner\'s rows as a package', async () => {
   const rows = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: 'zone.rows', value: { rows: [{ a: 1 }, { a: 2 }] }, visibility: 'owner' }) });
   assert(rows.status === 200 || rows.status === 201, `rows: ${rows.status} ${JSON.stringify(rows.body?.error)}`);
-  const def = {
-    title: { en_US: 'Zone' }, description: { en_US: 'e2e' }, trigger: { kind: 'schedule', cron: CRON, timezone: ZONE }, vars: [], on_step_fail: 'inspect',
-    steps: [{ id: 'publish', description: { en_US: 'Publish' }, required_to_function: 'none',
-      action: { kind: 'datapackage', name: PKG, from_key: 'zone.rows', rows_at: 'rows', changes: 'The daily run.', provenance: { license: 'CC-BY-4.0', legalBasis: 'test' } } }],
-  };
-  const save = await json('/v1/workflows/zone-wf', { method: 'PUT', headers: auth, body: JSON.stringify(def) });
-  assert(save.status === 200, `save: ${save.status} ${JSON.stringify(save.body?.data?.errors ?? save.body?.error)}`);
+  await save({ kind: 'schedule', cron: CRON, timezone: ZONE });
   const back = await json('/v1/workflows/zone-wf', { headers: auth });
   assert(back.status === 200 && JSON.stringify(back.body.data).includes(ZONE), `the saved workflow names its zone: ${back.status}`);
 });
@@ -84,6 +102,32 @@ await test('Another account reads the promise, and not the workflow it comes fro
   assert(pkg.status === 200 && pkg.body.data.freshness.promise?.timezone === ZONE, `the package as another account: ${pkg.status}`);
   assert(!JSON.stringify(pkg.body.data.freshness).includes('zone-wf'), 'the freshness names the workflow');
   expectHiddenFromOther(await json('/v1/workflows/zone-wf', { headers: asBob }), 'another account\'s read of the workflow');
+});
+
+await test('A changed schedule is what a signed-out reader gets at once, with no run between', async () => {
+  const read = async () => (await json(`/v1/datapackages/${alice.name}/${PKG}`)).body.data.freshness;
+  const before = await read();
+  assert(await interval() === 'DAILY', `the feed before the change: ${await interval()}`);
+
+  await save({ kind: 'schedule', cron: '15 9 * * 1', timezone: 'UTC' });
+  const weekly = await read();
+  assert(weekly.promise?.cron === '15 9 * * 1' && weekly.promise?.timezone === 'UTC', `the promise after the change: ${JSON.stringify(weekly.promise)}`);
+  const due = new Date(weekly.due_at);
+  assert(due.getUTCDay() === 1 && due.toISOString().slice(11, 16) === '09:15' && weekly.state === 'fresh', `due ${weekly.due_at}, ${weekly.state}`);
+  assert(weekly.last_success_at === before.last_success_at, 'a run came between, so this proves nothing');
+  assert(await interval() === 'WEEKLY', `the feed after the change: ${await interval()}`);
+  const cadence = async () => JSON.stringify((await json(`/v1/datapackages/${alice.name}/${PKG}/odps?format=json`)).body.data.odps.product.SLA ?? null);
+  assert((await cadence()).includes('"15 9 * * 1\\" (UTC)') && (await cadence()).includes('weeks'), `the ODPS cadence after the change: ${await cadence()}`);
+
+  await save({ kind: 'manual' });
+  const none = await read();
+  assert(none.promise === null && none.state === 'unscheduled', `with no clock: ${JSON.stringify(none)}`);
+  assert(await interval() === undefined, `the feed with no clock: ${await interval()}`);
+  assert(await cadence() === 'null', `the ODPS cadence with no clock: ${await cadence()}`);
+
+  await save({ kind: 'schedule', cron: CRON, timezone: ZONE });
+  await promised('after the clock came back');
+  assert(await interval() === 'DAILY', `the feed after the clock came back: ${await interval()}`);
 });
 
 await test('The package keeps the zone when its workflow is deleted', async () => {
