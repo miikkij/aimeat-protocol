@@ -39,6 +39,7 @@
  *     keyed by the account name (security review portion 54, C5).
  *   2026-12-25 — Step sign_in_records: what the sign-in keeps under the node's own names (F-b5668af62a).
  *   2026-12-24 — The step chat_tool_copy: goose's copy goes when its process ends (goose/process-store.ts); no change here.
+ *   2026-12-24 — Step team_records: the teams' own records name the pseudonym (team/erasure.ts).
  *   2026-12-24 — Step service_records also takes the records of an account on a node whose id is a single
  *     word (`svc:alice@localhost`), where the time of a first password is kept (erasure-confirmation.ts).
  *   2026-12-24 — Step person_log also takes the records of the person's home moves (F-dadc799af7).
@@ -398,6 +399,7 @@ import { closeOpenConnections } from './erasure-connections.js';
 import { step } from './erasure-step.js';
 import { lineAfterCommit, sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
+import { forgetPersonInTeams } from '../team/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { forgetRemovedDelegations } from '../connections/delegation-binding.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
@@ -855,6 +857,12 @@ export async function eraseOwner(
     await step('usage_watch', async () => {
       const n = await forgetPersonInWatch(storage, nodeId, { name, ghii }, logPseudonym);
       return n ? `usage_watch:${n}` : null;
+    }, deletionLog, storage, failed);
+
+    // The teams' own records name who asked, decided and took work (services/team/erasure.ts).
+    await step('team_records', async () => {
+      const n = await forgetPersonInTeams(storage, config, { name, ghii }, logPseudonym);
+      return n ? `team_records:${n}` : null;
     }, deletionLog, storage, failed);
 
     // The addresses of the person's apps (storage AppDomain, services/app-domains/). Each app's own

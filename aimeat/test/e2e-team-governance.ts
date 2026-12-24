@@ -61,6 +61,7 @@ await test('t02 the operator sees the team with counts and no content', async ()
     assert(row.leads.includes(lead.name) && row.members === 1, `leads and members: ${JSON.stringify(row)}`);
     assert(row.week.decided === 1, `a decided decision counted: ${JSON.stringify(row.week)}`);
     assert(!JSON.stringify(r.body).includes(SECRET_TITLE), 'no record title in the answer');
+    assert(Number.isInteger(r.body.data.apps.used) && Number.isInteger(r.body.data.apps.by_many), `the apps teams use, as sums: ${JSON.stringify(r.body.data.apps)}`);
 });
 
 await test('t03 aimeat_admin_teams answers the same for the operator\'s agent with operator:admin', async () => {

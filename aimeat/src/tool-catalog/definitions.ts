@@ -14,6 +14,7 @@
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
  *   v1.x -- 2026-12-24 -- reuseTools: aimeat_reuse (definitions/reuse.ts).
+ *   v1.x -- 2026-12-24 -- teamToolsTools: aimeat_team_tools (definitions/team-tools.ts).
  *   v1.x -- 2026-12-24 -- teamHandoverTools: aimeat_team_handover (definitions/team-handover.ts).
  *   v1.x -- 2026-12-24 -- teamUnitTools: aimeat_team_unit (definitions/team-unit.ts).
  *   v1.x -- 2026-12-24 -- teamWorkTools: aimeat_team_proposal and aimeat_team_start_message (definitions/team-work.ts).
@@ -189,6 +190,7 @@ import { teamTools } from './definitions/teams.js';
 import { teamWorkTools } from './definitions/team-work.js';
 import { teamUnitTools } from './definitions/team-unit.js';
 import { teamHandoverTools } from './definitions/team-handover.js';
+import { teamToolsTools } from './definitions/team-tools.js';
 import { organismJoinRequestTools } from './definitions/organism-join-requests.js';
 import { ecosystemAppTools } from './definitions/ecosystem-apps.js';
 import { moderationTools } from './definitions/moderation.js';
@@ -299,6 +301,7 @@ const CATALOG: CatalogTool[] = [
     ...teamWorkTools,
     ...teamUnitTools,
     ...teamHandoverTools,
+    ...teamToolsTools,
     ...organismJoinRequestTools,
     ...organismApprovalTools,
     ...organismGroupTools,
@@ -370,7 +373,7 @@ export type CatalogTool =
     | (typeof privacyProofTools)[number]
     | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number] | (typeof appOrganismTools)[number] | (typeof appMscRolesTools)[number]
     | (typeof fileStoreTools)[number] | (typeof eventTargetTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
-    | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof teamWorkTools)[number] | (typeof teamUnitTools)[number] | (typeof teamHandoverTools)[number] | (typeof organismJoinRequestTools)[number]
+    | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof teamWorkTools)[number] | (typeof teamUnitTools)[number] | (typeof teamHandoverTools)[number] | (typeof teamToolsTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number] | (typeof matterTools)[number] | (typeof learnedRuleTools)[number]

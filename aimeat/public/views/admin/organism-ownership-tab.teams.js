@@ -11,6 +11,7 @@
  * @structure useAdminTeams() · AdminTeams({ view, num })
  * @usage imported by organism-ownership-tab.js
  * @version-history
+ *   v1.2.0 — 2026-12-24 — How many apps teams use, and how many of them more than one team uses.
  *   v1.1.0 — 2026-11-15 — How many members went through the team's AI onboarding (T11).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T16).
  */
@@ -52,6 +53,7 @@ export function AdminTeams({ view, num }) {
   return html`
     <${Section} num=${num} title=${T('title')}>
       <${Note}>${T('sub', { count: view.count, quiet: quietAi })}<//>
+      ${view.apps?.used ? html`<${Note}>${T('apps', { used: view.apps.used, many: view.apps.by_many })}<//>` : null}
       ${view.complete === false ? html`<${Note} kind="aside">${T('partial')}<//>` : null}
       <${List} cols="n-name-tags-n-when-doors" keepCols
         head=${[{ label: '#', num: true }, T('colTeam'), T('colState'), { label: T('colPeople'), num: true }, T('colChanged'), '']}>

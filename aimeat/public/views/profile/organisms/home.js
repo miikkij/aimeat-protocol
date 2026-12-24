@@ -13,6 +13,7 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.8.0 -- 2026-12-24 -- A team's page has "Apps" after the work between teams: the apps the team uses (team-tools.js).
  *   v4.7.0 -- 2026-12-24 -- A team's page has "Work between teams" after the unit (team-handover.js).
  *   v4.6.0 -- 2026-12-24 -- A team's page has "Unit and teams" after what waits: the unit the team belongs to and the teams that belong to it (team-unit.js).
  *   v4.5.0 -- 2026-12-24 -- A team's page starts what waits with "From your work to the team" (what the reader's own AI proposes, with a yes and a no) and, for a lead, ends the team's sections with "Invite members to start" (team-work.js).
@@ -89,6 +90,7 @@ import { useTeam, TeamSections } from '/views/profile/organisms/team-sections.js
 import { useProposals, TeamProposals, TeamStart } from '/views/profile/organisms/team-work.js';
 import { useUnit, unitShown, unitWaits, TeamUnit } from '/views/profile/organisms/team-unit.js';
 import { useHandovers, handoverWaits, TeamHandovers } from '/views/profile/organisms/team-handover.js';
+import { useTools, TeamTools } from '/views/profile/organisms/team-tools.js';
 import { OrgApprovals } from './approvals-section.js';
 import { OrgApprovalsExport } from './approvals-export-section.js';
 import { PlaceStopSection, usePlaceStop } from './place-stop.js';
@@ -135,6 +137,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const mine = useProposals(team ? org.id : null);
   const unit = useUnit(team ? org.id : null);
   const work = useHandovers(team ? org.id : null);
+  const tools = useTools(team ? org.id : null);
   // The stop of the agents' work in this place (place-stop.js): a lead always has the section, a
   // member has it while a stop is in force.
   const placeStop = usePlaceStop(org.id);
@@ -240,6 +243,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
     { id: 'og-team-waiting', label: t('organisms.team.waitingTitle'), count: team.items.length + team.approvals.length },
     ...(unitShown(unit.view) ? [{ id: 'team-unit', label: t('organisms.team.unit.title'), count: unitWaits(unit.view) || '·' }] : []),
     ...(work.view ? [{ id: 'team-handovers', label: t('organisms.team.handovers.title'), count: handoverWaits(work.view, ghii) || '·' }] : []),
+    ...(tools.view ? [{ id: 'team-tools', label: t('organisms.team.tools.title'), count: tools.view.tools.length || '·' }] : []),
     { id: 'og-team-brain', label: t('organisms.team.brainTitle'), count: '·' },
     { id: 'og-team-you', label: t('organisms.team.youTitle'), count: '·' },
     ...(canInvite ? [{ id: 'team-start', label: t('organisms.team.start.title'), count: '→' }] : []),
@@ -327,6 +331,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
         <${TeamSections} team=${team} me=${ghii} first=${false} num=${(i) => numOf(['og-team-waiting', 'og-team-brain', 'og-team-you'][i - 1])} />
         <${TeamUnit} orgId=${org.id} unit=${unit} me=${ghii} members=${(team.status.members ?? []).map((m) => m.account)} num=${numOf('team-unit')} />
         <${TeamHandovers} orgId=${org.id} work=${work} me=${ghii} members=${(team.status.members ?? []).map((m) => m.account)} num=${numOf('team-handovers')} />
+        <${TeamTools} orgId=${org.id} tools=${tools} num=${numOf('team-tools')} />
         ${canInvite ? html`<${TeamStart} orgId=${org.id} start=${team.status.start} num=${numOf('team-start')} />` : null}` : html`
         <${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin} showToast=${showToast}
           onOpenWs=${onOpenWs} id="og-approvals" num=${numOf('og-approvals')} onCount=${setApprovalCount} />`}

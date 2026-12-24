@@ -190,6 +190,7 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // Held at 'propose', the POST /v1/learned-rules that carries the rule; the fields of the other
     // actions are measured in test/unit/shared-work-dispatch.test.ts.
     aimeat_team_unit: { shaped: { action: 'take' }, always: { action: 'take', organism_id: 'zqxorgzqx', team: 'zqxteamzqx', item: 'zqxitemzqx' } },
+    aimeat_team_tools: { shaped: { action: 'add' }, always: { action: 'add', organism_id: 'zqxorgzqx', app: 'zqxappzqx' } },
     aimeat_team_handover: {
         shaped: { action: 'send', refs: ['zqxrefszqx'], checks: [{ term: 'zqxcheckszqx', state: 'met', basis: 'x' }] },
         always: { action: 'send', organism_id: 'zqxorgzqx' },
@@ -443,6 +444,9 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         decision: "Conditional, not dropped: it rides only on 'for_teams' and 'adopt'. The same test.",
         on: "Conditional, not dropped: it rides only on 'for_teams'. The same test.",
         adopt: "Conditional, not dropped: it rides only on 'adopt', in the body of POST /v1/teams/:id/unit/decisions/:decision. The same test.",
+    },
+    aimeat_team_tools: {
+        on: "Conditional, not dropped: it rides only on 'everyone', in the body of POST /v1/teams/:id/tools, and the probe holds `action` at 'add'. Measured in test/unit/shared-work-dispatch.test.ts.",
     },
     aimeat_team_handover: {
         who: "Conditional, not dropped: it rides only on 'take', in the body of POST /v1/teams/:id/handovers/:handover, and the probe holds `action` at 'send'. Measured in test/unit/shared-work-dispatch.test.ts.",

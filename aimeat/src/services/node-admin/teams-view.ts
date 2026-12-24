@@ -10,9 +10,10 @@
  *
  *   GET /v1/admin/teams and aimeat_admin_teams both read it here. Both ask the operator question
  *   (services/operator/principal.ts) before they call this.
- * @structure AdminTeamRow · nodeTeamsView(storage, opts) → { teams, count, complete }
+ * @structure AdminTeamRow · nodeTeamsView(storage, opts) → { teams, count, complete, apps }
  * @usage const view = await nodeTeamsView(storage, { now: Date.now(), reader: operatorName });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — `apps`: how many apps the teams use, and how many of them more than one team uses.
  *   v1.1.0 — 2026-11-15 — `ai_onboarding`: how many members went through the team's AI onboarding (T11).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T16).
  */
@@ -22,6 +23,7 @@ import { readTeamRecord, teamDisplayName, TEAM_ORGANISM_TYPES } from '../team/re
 import { teamWeekRecords } from '../team/weekly-report.js';
 import { structureKey } from '../structure/snapshot.js';
 import { readTeamLiteracy, literacySummary } from '../team/onboarding.js';
+import { appUse } from '../team/tools-store.js';
 
 /** How many organisms one read looks through for teams; `complete` says whether it saw them all. */
 export const ADMIN_TEAMS_SCAN = 1000;
@@ -47,7 +49,7 @@ export interface AdminTeamRow {
 }
 
 /** Every team on this node, newest first. */
-export async function nodeTeamsView(storage: Storage, opts: { now: number; reader?: string | null }): Promise<{ teams: AdminTeamRow[]; count: number; complete: boolean }> {
+export async function nodeTeamsView(storage: Storage, opts: { now: number; reader?: string | null }): Promise<{ teams: AdminTeamRow[]; count: number; complete: boolean; apps: { used: number; by_many: number } }> {
     // The team names in the reading operator's own language.
     const locale = opts.reader ? (await storage.getGHIIByOwner(opts.reader))?.locale ?? null : null;
     const organisms = await storage.listOrganisms({ perPage: ADMIN_TEAMS_SCAN, archived: 'exclude' });
@@ -80,5 +82,7 @@ export async function nodeTeamsView(storage: Storage, opts: { now: number; reade
         });
     }
     teams.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    return { teams, count: teams.length, complete: organisms.length < ADMIN_TEAMS_SCAN };
+    // The apps teams use, and how many of them more than one team uses: sums, no app and no team named.
+    const used = [...(await appUse(storage)).values()];
+    return { teams, count: teams.length, complete: organisms.length < ADMIN_TEAMS_SCAN, apps: { used: used.length, by_many: used.filter(u => u.teams.length > 1).length } };
 }

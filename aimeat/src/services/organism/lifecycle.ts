@@ -32,6 +32,7 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-24 — A deleted team takes with it which apps it used (services/team/tools-store.ts).
  *   2026-12-24 — A deleted team takes with it what its members' AIs proposed to it and when each member
  *     was written to (services/team/proposals-store.ts, start-store.ts). The unit it belonged to and the teams in it
  *     are told apart from it (services/team/unit-links.ts).
@@ -146,6 +147,7 @@ import { forgetTeamStart } from '../team/start-store.js';
 import { readTeamRecord } from '../team/record.js';
 import { forgetTeamLinks } from '../team/unit-links.js';
 import { forgetHandovers } from '../team/handovers.js';
+import { forgetTeamTools } from '../team/tools-store.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
 
@@ -770,6 +772,7 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // What its members' AIs proposed to it, waiting in each member's service namespace.
   await forgetTeamProposals(storage, organismId, `system@${nodeId}`);
   await forgetTeamStart(storage, organismId, `system@${nodeId}`);
+  await forgetTeamTools(storage, organismId);
   if (team) {
     await forgetTeamLinks(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
     await forgetHandovers(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);

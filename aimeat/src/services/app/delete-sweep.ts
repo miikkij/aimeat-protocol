@@ -60,6 +60,7 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-24 — The teams that use the app: their records go with it (services/team/tools-store.ts).
  *   2026-12-23 — Step 'AI settings' reads the one list the transfer reads too (ai-settings-names.ts), and
  *     removes the app's own model list and its exceptions from the generation rules, which stayed for the
  *     next app of the same address (security review portion 38, coherence C2).
@@ -153,6 +154,7 @@ import { appDataMapId, appDisplayName } from './app-ref.js';
 import { removeAppSpace } from '../app-space/remove.js';
 import { deleteAppFeedback } from './feedback.js';
 import { removeMscRoles } from './msc-roles/records.js';
+import { forgetAppUse } from '../team/tools-store.js';
 
 /** The app a whole-app delete removed. */
 export interface AppSweepTarget {
@@ -241,8 +243,9 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
   // The plan, or the structure page would list a deleted app as one being built.
   // For good rather than through deleteAppPlan, which puts the record in the bin.
   { name: 'plan', run: async c => dropRefs(c.storage, await planRefs(c)) },
-  // What it sold once (services/app/products.ts) and the purchases made of it (commerce/product-sale.ts):
+  // The teams that use it (services/team/tools-store.ts), before what it sold once (services/app/products.ts) and the purchases made of it (commerce/product-sale.ts):
   // a purchase names no person, and with the app gone it opens nothing.
+  { name: 'team use', run: async c => { if (c.stableId) await forgetAppUse(c.storage, c.stableId); } },
   { name: 'products', run: async c => dropRefs(c.storage, await refsOf(c.storage, null, appProductsKey(c.appId))) },
   { name: 'product purchases', run: c => deleteProductPurchasesOfApp(c.storage, c.appId) },
   // The people who registered to it: their rows and addresses, what they kept, their roster rows and

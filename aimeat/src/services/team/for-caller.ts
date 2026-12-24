@@ -11,6 +11,7 @@
  *   const out = await teamSetupForCaller({ storage, config }, caller, req.body);
  *   if (!out.ok) → out.status, out.code, out.message
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The read of one team carries the apps it uses (tools.ts).
  *   v1.1.1 — 2026-12-11 — The setup learns whether the caller is the person in person, which decides
  *     whether turning the approval gate off waits for a lead (changes.ts).
  *   v1.1.0 — 2026-11-14 — teamWaitingForCaller: what waits for the person across their teams (T6).
@@ -27,6 +28,7 @@ import { teamWaitingFor } from './waiting.js';
 import { readUnitView } from './unit-view.js';
 import { waitingIn } from './unit-waiting.js';
 import { handoverWaiting } from './handover-view.js';
+import { toolsInShort } from './tools.js';
 
 export interface TeamDoorRefusal { ok: false; status: number; code: string; message: string }
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -65,7 +67,8 @@ export async function teamStatusForCaller(deps: Deps, caller: CallerContext, org
     if (orgId && teams[0]) {
         const view = await readUnitView(deps, caller, orgId);
         teams[0] = { ...teams[0], unit: view.unit, unit_waiting: waitingIn(view).map(({ needs, count, first }) => ({ needs, count, first })),
-            handover_waiting: (await handoverWaiting(deps, caller, orgId)).map(({ needs, count, first }) => ({ needs, count, first })) };
+            handover_waiting: (await handoverWaiting(deps, caller, orgId)).map(({ needs, count, first }) => ({ needs, count, first })),
+            tools: await toolsInShort(deps, caller, orgId) };
     }
     return { ok: true, teams };
 }

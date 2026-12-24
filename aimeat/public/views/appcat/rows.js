@@ -12,6 +12,7 @@
  * @structure AppRow({ sa, i, own, open, onToggle, starred }) · openApp(sa) · openDraft(sa)
  * @usage html`<${AppRow} key=${ref} sa=${sa} i=${i} own open=${ref === openRef} onToggle=${…} starred=${favs.has(ref)} />`
  * @version-history
+ *   v1.9.0 — 2026-12-24 — A row says when teams use the app (team_use, for a signed-in reader).
  *   v1.8.0 — 2026-12-08 — A row of an organism's app carries the Organisation app mark, and the wait for
  *     a responsible person (app space phase 4).
  *   v1.7.0 — 2026-12-02 — An own row names what the law still asks of the app: a mark after the name
@@ -74,6 +75,9 @@ function markers(sa, own) {
   // An organism's app, and one that waits for a responsible person (app space phase 4).
   if (sa.organism) out.push(html`<${Fragment} key="org"> <${Mark} tone="dim" title=${sa.organism.name}>${x('organismApp.rowMark')}<//><//>`);
   if (sa.custody === 'organism') out.push(html`<${Fragment} key="custody"> <${Mark} kind="status" tone="attention">${x('organismApp.waitsMark')}<//><//>`);
+  // Only once a team uses it: on most rows of a public node there is nothing to say.
+  const use = sa.team_use;
+  if (use && use.state !== 'none') out.push(html`<${Fragment} key="use"> <${Mark} tone="dim" title=${x('teamUse.hint')}>${use.state === 'everyone' ? x('teamUse.everyone') : xn('teamUse.team', use.teams)}<//><//>`);
   if (shipsAgents(sa)) out.push(html`<${Fragment} key="agent"> <${Mark} tone="dim" title=${x('card.agentHint')}>${x('card.agent')}<//><//>`);
   // The AI markers are the own list's only: the old community and favourites rows
   // (server-io.js publishedRowHtml) never drew them.

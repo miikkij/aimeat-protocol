@@ -6,6 +6,7 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-24 -- aimeat_appdev_overview names similar_apps in its answer.
  *   2026-12-20 -- aimeat_cortex_delete sends `force` as ?force=true.
  *   2026-12-19 -- aimeat_appdev_overview sends `needs`.
  *   2026-12-16 -- aimeat_app_delete takes `owner`: the operator deletes another account's app through
@@ -520,7 +521,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             model: { type: 'string', description: 'Your own model (indicative): marks proven packs and orders learned pitfalls; filters nothing.' },
             sections: { type: 'array', description: 'Section filter: apps, library_packs, app_templates, skills, pitfalls_curated, pitfalls_learned, template_proposals.' },
             areas: { type: 'array', description: 'The areas your draft uses; both pitfall sections keep the entries that touch one.' },
-            needs: { type: 'string', description: 'What the app must do, in the person\'s words: the answer names the libraries that do it (library_matches).' },
+            needs: { type: 'string', description: 'What the app must do, in the person\'s words: the answer names the libraries that do it (library_matches) and the apps you can open that already do something like it (similar_apps).' },
         },
         // The catalog publishes sections as a list; the route reads one comma-separated string. A
         // list was dropped by optionalString, so every filtered call answered with every section.

@@ -10,6 +10,7 @@
  * @structure registerAppdevResearchTools() — aimeat_appdev_overview
  * @usage registerAppdevResearchTools(mcp, storage, config, () => agentGaii, caller);
  * @version-history
+ *   2026-12-24 — With needs, the answer carries similar_apps for the session's owner.
  *   2026-12-19 — aimeat_appdev_overview passes `needs`, what the app must do.
  *   2026-11-21 — aimeat_appdev_overview passes `areas`, the areas a draft uses.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -57,7 +58,7 @@ export function registerAppdevResearchTools(
             // GET /v1/appdev/overview reads them (secaudit 2026-10, v56 shape).
             const c = caller();
             const view = { principal: c.principal, readsAll: readsAsOwner(c) };
-            const overview = await buildAppdevOverview(storage, config, readerForAgent({ storage, config }, agentGaii), { model, sections, view, areas, needs });
+            const overview = await buildAppdevOverview(storage, config, readerForAgent({ storage, config }, agentGaii), { model, sections, view, areas, needs, asker: c });
             return { content: [{ type: 'text' as const, text: JSON.stringify(overview) }] };
         },
     );

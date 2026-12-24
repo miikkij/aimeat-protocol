@@ -16,6 +16,7 @@
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The apps the team uses are in the prompt, so the AI proposes one of them before a new one.
  *   v1.2.0 — 2026-12-24 — BLOCKER: a pasted matter that stops the work, which the team's unit can take forward.
  *   v1.1.0 — 2026-12-24 — The team's records are read by matters-read.ts; a pasted answer counts as a
  *     matter the person brought to the team (start-store.ts).
@@ -34,24 +35,25 @@ import { isOpenMatter, teamMatters } from './matters-read.js';
 import { noteTeamAct } from './start-store.js';
 import { teamStatusFor } from './status.js';
 import { teamWaitingFor } from './waiting.js';
+import { toolsInShort } from './tools.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export type TeamDoorFailure = { ok: false; status: number; code: string; message: string };
 
-const FRAME: Record<TeamLang, { intro: (team: string) => string; context: string; decisions: string; open: string; waiting: string; none: string; back: string }> = {
+const FRAME: Record<TeamLang, { intro: (team: string) => string; context: string; decisions: string; open: string; waiting: string; tools: string; none: string; back: string }> = {
     fi: {
         intro: team => `Autat minua tiimissä "${team}". Alla on tiimin tilanne. Käytä sitä, kun vastaat ja kirjoitat. Lähettämistä, maksamista ja poistamista et tee itse: kirjoita luonnos.`,
-        context: 'Tiimin konteksti', decisions: 'Viimeisimmät päätökset', open: 'Avoimet asiat', waiting: 'Odottaa minua', none: '(ei mitään)',
+        context: 'Tiimin konteksti', decisions: 'Viimeisimmät päätökset', open: 'Avoimet asiat', waiting: 'Odottaa minua', tools: 'Sovellukset, joita tiimi käyttää', none: '(ei mitään)',
         back: 'Kun olemme valmiita, lopeta vastauksesi riveillä, jotka tuon takaisin tiimille. Yksi asia rivillä, ja rivin alkuun aina englanninkielinen merkki:\nDECISION: päätös | perustelu\nOPEN: avoin asia\nBLOCKER: este, johon työ pysähtyy\nWAITING: asia, joka odottaa ihmistä',
     },
     en: {
         intro: team => `You help me in the team "${team}". Below is where the team stands. Use it when you answer and write. Do not send, pay or delete yourself: write a draft.`,
-        context: 'Team context', decisions: 'Latest decisions', open: 'Open matters', waiting: 'Waiting for me', none: '(nothing)',
+        context: 'Team context', decisions: 'Latest decisions', open: 'Open matters', waiting: 'Waiting for me', tools: 'Apps the team uses', none: '(nothing)',
         back: 'When we are done, end your answer with lines I bring back to the team. One matter per line, each starting with its tag:\nDECISION: the decision | why\nOPEN: an open matter\nBLOCKER: something that stops the work\nWAITING: something that waits for a person',
     },
     es: {
         intro: team => `Me ayudas en el equipo "${team}". Abajo está la situación del equipo. Úsala cuando respondas y escribas. No envíes, pagues ni borres por tu cuenta: escribe un borrador.`,
-        context: 'Contexto del equipo', decisions: 'Últimas decisiones', open: 'Asuntos abiertos', waiting: 'Pendiente de mí', none: '(nada)',
+        context: 'Contexto del equipo', decisions: 'Últimas decisiones', open: 'Asuntos abiertos', waiting: 'Pendiente de mí', tools: 'Aplicaciones que usa el equipo', none: '(nada)',
         back: 'Cuando terminemos, acaba tu respuesta con líneas que llevo de vuelta al equipo. Un asunto por línea, cada una con su etiqueta en inglés:\nDECISION: la decisión | por qué\nOPEN: un asunto abierto\nBLOCKER: algo que detiene el trabajo\nWAITING: algo que espera a una persona',
     },
 };
@@ -72,6 +74,7 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const decisions = matters.decisions.map(m => m.value).slice(0, 10);
     const open = matters.items.map(m => m.value).filter(isOpenMatter).slice(0, 15);
     const waiting = (await teamWaitingFor(deps, caller)).items.filter(i => i.organism_id === orgId);
+    const tools = await toolsInShort(deps, caller, orgId);
     const f = FRAME[lang];
     const list = (rows: string[]) => (rows.length ? rows.map(r => `- ${r}`).join('\n') : f.none);
     const prompt = [
@@ -80,6 +83,8 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
         `## ${f.decisions}\n${list(decisions.map(d => [line(d.title), line(d.decision), line(d.why)].filter(Boolean).join(': ')))}`,
         `## ${f.open}\n${list(open.map(o => line(o.title)))}`,
         `## ${f.waiting}\n${list(waiting.map(w => `${w.title}${w.detail ? `: ${line(w.detail)}` : ''}`))}`,
+        // Only when there are some: an empty list says nothing about the team's work.
+        ...(tools.length ? [`## ${f.tools}\n${list(tools.map(a => [a.name, line(a.used_for) || line(a.description), a.url ?? ''].filter(Boolean).join(': ')))}`] : []),
         f.back,
     ].join('\n\n');
     return { ok: true, prompt, language: lang };

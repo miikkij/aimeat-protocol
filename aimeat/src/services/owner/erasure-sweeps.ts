@@ -12,6 +12,7 @@
  * @structure ErasedAccount · SweepOutcome · lineAfterCommit(storage, name) · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-24 — What a team's record took in the person's name beside the cascade (team/erasure.ts).
  *   2026-12-24 — lineAfterCommit is exported, for the erasure's late steps outside the sweeps (security
  *     review, item 51.4b).
  *   2026-12-24 — The service namespace of an account on a node whose id is a single word is swept too.
@@ -54,6 +55,7 @@ import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
+import { forgetPersonInTeams } from '../team/erasure.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { eraseFromMatters } from '../matters/store.js';
 import { emitChange } from '../event-bus.js';
@@ -291,6 +293,11 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
       const watched = await forgetPersonInWatch(storage, nodeId, { name, ghii }, account.pseudonym, { line: incidentLine })
         .catch(err => { failed.push('usage_watch_after_commit'); logger.warn('owner-erasure: the usage watch was not swept after the commit', { name, error: String(err) }); return 0; });
       if (watched) deletionLog.push(`usage_watch_after_commit:${watched}`);
+    }
+    if (incidentLine) {
+      const teams = await forgetPersonInTeams(storage, { nodeId }, { name, ghii }, account.pseudonym, { line: incidentLine })
+        .catch(err => { failed.push('team_records_after_commit'); logger.warn('owner-erasure: the teams\' records were not swept after the commit', { name, error: String(err) }); return 0; });
+      if (teams) deletionLog.push(`team_records_after_commit:${teams}`);
     }
     const incidents = incidentLine
       ? await forgetPersonInIncidents(storage, { nodeId }, { name, ghii }, account.pseudonym, { line: incidentLine, includeReserved: failed.length === 0 })

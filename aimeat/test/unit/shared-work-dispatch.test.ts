@@ -8,6 +8,7 @@
  *   so the fields of the other actions are measured here.
  * @usage pnpm exec vitest run test/unit/shared-work-dispatch.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-24 — aimeat_team_tools: every action.
  *   v1.2.0 — 2026-12-24 — aimeat_team_handover: every action.
  *   v1.1.0 — 2026-12-24 — aimeat_team_unit: every action.
  *   v1.0.0 — 2026-12-23 — Initial.
@@ -110,6 +111,18 @@ describe('aimeat_team_handover on the CLI dispatch', () => {
     expect(await work({ action: 'return', id: 'h1', reason: 'No date', checks })).toEqual(post('/h1', { action: 'return', reason: 'No date', checks }));
     expect(await work({ action: 'done', id: 'h1', answer: 'Delivered' })).toEqual(post('/h1', { action: 'done', answer: 'Delivered' }));
     expect(await work({ action: 'withdraw', id: 'h1' })).toEqual(post('/h1', { action: 'withdraw' }));
+  });
+});
+
+describe('aimeat_team_tools on the CLI dispatch', () => {
+  const tools = (input: JsonObject) => run('aimeat_team_tools', { organism_id: 't 1', app: 'bob/a.html', note: 'N', on: false, ...input });
+  const post = (body: unknown) => [{ method: 'POST', path: '/v1/teams/t%201/tools', body }];
+
+  it('each action reaches its route with its own fields', async () => {
+    expect(await tools({})).toEqual([{ method: 'GET', path: '/v1/teams/t%201/tools', body: undefined }]);
+    expect(await tools({ action: 'add' })).toEqual(post({ action: 'add', app: 'bob/a.html', note: 'N' }));
+    expect(await tools({ action: 'remove' })).toEqual(post({ action: 'remove', app: 'bob/a.html' }));
+    expect(await tools({ action: 'everyone' })).toEqual(post({ action: 'everyone', app: 'bob/a.html', on: false }));
   });
 });
 

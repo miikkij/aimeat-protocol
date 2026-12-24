@@ -15,17 +15,21 @@
  * @structure ListingFacts · listingFactsOf
  * @usage const facts = await listingFactsOf(storage, nodeId, apps, { principal, owner, operator });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `team_use` for a signed-in viewer: whether teams use the app, and how many.
  *   v1.0.1 — 2026-12-17 — A private organism is named only to a reader who may see it: GET /v1/apps
  *     gave its id and name to every reader, anonymous included (security review portion 24, coherence C4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import { isActiveMember, managesOrganism } from './gate.js';
+import { appUse, stateOf, useKey, type ToolState } from '../../team/tools-store.js';
 
 export interface ListingFacts {
   stable_id: string;
   organism?: { id: string; name: string; manages: boolean };
   custody?: string;
+  /** For a signed-in viewer: none while no team uses it, and how many teams do. */
+  team_use?: { state: ToolState; teams: number };
   /** With `withSpace` (the operator's Apps page): the space's figures, its last read and its unused mark. */
   space?: { bytes: number; keys: number; files: number; rows: number; last_read_at: string | null; unused_at: string | null };
 }
@@ -45,10 +49,13 @@ export async function listingFactsOf(
   const identities = (await storage.listAppIdentitiesOfOwners([...new Set(apps.map(a => a.ownerGaii))], 5000))
     .filter(id => wanted.has(`${id.ownerGhii} ${id.filename}`));
   const totals = opts.withSpace ? new Map((await storage.appSpaceTotalsFor(identities.map(i => i.appId))).map(t => [t.appId, t])) : null;
+  // `principal` is empty for the shared anonymous account and a visitor of another node; `owner` is not.
+  const use = viewer.principal ? await appUse(storage) : null;
   const organisms = new Map<string, { record: OrganismRecord; manages: boolean; member: boolean } | null>();
   for (const id of identities) {
     const key = `${id.ownerGhii} ${id.filename}`;
     const facts: ListingFacts = { stable_id: id.appId };
+    if (use) { const used = use.get(useKey(id.ownerGhii, id.filename)); facts.team_use = { state: stateOf(used), teams: used?.teams.length ?? 0 }; }
     if (totals) {
       const t = totals.get(id.appId);
       facts.space = {

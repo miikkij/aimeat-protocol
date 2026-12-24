@@ -16,6 +16,7 @@
  *   2026-12-24 -- Step 3 starts from the data model (aimeat-model): the kit's list, form and record view
  *     read it, and the draft write says what a changed field reaches. Additive, in one line, because
  *     SKILL.md stays under the standard's 500.
+ *   2026-12-24 -- Step 2 shows the person the similar apps the overview answers. Additive.
  *   2026-12-21 -- Step 7: the keyboard walk's findings become the accessibility statement (format
  *     statement, services/app/accessibility-statement.ts). Additive.
  *   2026-12-21 -- Step 3 names the sign-in card's own Sign in button and signInWhy (kit 0.77.0).
@@ -405,7 +406,7 @@ changed after you fetched it says so.
    each genre is and gives an address to LOOK at each; send the links, or recommend one and say
    why. A fixed genre can be made to follow by moving its colours to the theme's \`--ak-*\` tokens,
    shown in both modes beside the original before the owner decides.
-2. **Research first** — \`aimeat_appdev_overview\` with \`needs\` (what the app must do, in the person's words; use the \`library_matches\` it answers before you write a mechanism yourself), existing apps and skills, the pitfalls, and
+2. **Research first** — \`aimeat_appdev_overview\` with \`needs\` (what the app must do, in the person's words; use the \`library_matches\` it answers before you write a mechanism yourself, and show the person the \`similar_apps\` before you build: opening or copying one may be all they need), existing apps and skills, the pitfalls, and
    **on an app that already exists, its design spec** (\`aimeat_app_manage\` \`{ action: "spec",
    owner, filename }\`: what it is for, its screens, where its data lives, what was decided and what
    is open; after the publish, write it back with \`spec_set\`), **its structure page**

@@ -34,6 +34,7 @@
  * @usage
  *   const apps = pickByPurpose(all, ctx.filters.q, a => ({ name: a.manifest.name, lead: a.manifest.description }), limit);
  * @version-history
+ *   v1.0.1 — 2026-12-24 — isCommonWord is exported for the comparison of apps (services/app/similar.ts).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 
@@ -86,6 +87,9 @@ const COMMON_WORDS: ReadonlySet<string> = new Set([
   // The node's own name is on most things here, so it tells none of them apart.
   'aimeat',
 ]);
+
+/** Whether the word says nothing about a job: a caller that must not search with such words alone asks here. */
+export const isCommonWord = (word: string): boolean => COMMON_WORDS.has(word) || word.length <= 1;
 
 function wordsOf(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];

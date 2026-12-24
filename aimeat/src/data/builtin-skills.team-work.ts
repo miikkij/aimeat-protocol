@@ -5,9 +5,11 @@
  * @description The skill `aimeat-team-work`: how an AI brings what happened in its owner's work to
  *   their team (aimeat_team_proposal, services/team/proposals.ts), and how a lead's AI gets a team that
  *   has not started going (aimeat_team_start_message, services/team/start-message.ts), and how blockers and
- *   decisions travel between a team and its unit (aimeat_team_unit, services/team/unit-*.ts).
+ *   decisions travel between a team and its unit (aimeat_team_unit, services/team/unit-*.ts), and how an app
+ *   one person made becomes the team's (aimeat_team_tools, services/team/tools.ts).
  * @structure TEAM_WORK_SKILL_ENTRY
  * @version-history
+ *   v1.3.0 — 2026-12-24 — An app one person made becomes the team's (aimeat_team_tools).
  *   v1.2.0 — 2026-12-24 — Work that goes on in another team (aimeat_team_handover).
  *   v1.1.0 — 2026-12-24 — Blockers and risks, and the unit a team belongs to (aimeat_team_unit).
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -19,7 +21,7 @@ export const TEAM_WORK_SKILL_ENTRY: BuiltinSkill = {
   visibility: 'members',
   skillMd: `---
 name: aimeat-team-work
-description: "How to bring what happened in your owner's work to their team, and how to get a team going. Use at the end of a conversation, a meeting note or a mail that touched a team of theirs, when they say \\"tell the team\\", \\"write this down for the team\\", \\"what of this belongs to the team\\", when they paste a prompt a team lead sent them, when a project is stuck on something its team cannot settle, when a decision should reach every team of a unit, when work goes on in another team or came from one, or when a lead says that nothing happens in the team."
+description: "How to bring what happened in your owner's work to their team, and how to get a team going. Use at the end of a conversation, a meeting note or a mail that touched a team of theirs, when they say \\"tell the team\\", \\"write this down for the team\\", \\"what of this belongs to the team\\", when they paste a prompt a team lead sent them, when a project is stuck on something its team cannot settle, when a decision should reach every team of a unit, when work goes on in another team or came from one, when an app somebody made would help the others too, when they ask what tools the team has, or when a lead says that nothing happens in the team."
 license: MIT
 metadata:
   audience: agent
@@ -129,6 +131,22 @@ and what went out, and carries the work across.
 - **A lead whose team gets unclear work:** \`action: "intake"\` with what the team takes in and three to five
   terms, taken from what they had to ask last time. The most missing term in the answer says which one to
   word better.
+
+## An app one person made, for everybody
+
+Somebody makes an app for their own work, and two others in the same company make the same thing again.
+\`aimeat_team_tools { organism_id }\` shows the apps the team uses and the ones it could take into use.
+
+- **Your owner made something useful:** ask once whether the others in the team would need it too. On their
+  yes, \`add\` it with a \`note\` that says what the team uses it for. When the answer is NOT_OPEN_TO_TEAM, tell
+  your owner who could open it to the team, and open it only on their word.
+- **Your owner is about to build something:** look here first, then at \`similar_apps\` in
+  \`aimeat_appdev_overview { needs }\`. Show what you found and how it differs from what they need. Using one, or
+  asking its maker for a small change, is often enough. When they want their own, build it.
+- **An app nobody uses any more:** \`remove\` takes it out of the team's use. The app stays with its maker.
+- **The lead of a unit** takes an app into use for every team with \`everyone\`. Do it for an app that already
+  works in one team, and say that the teams' leads are told.
+- Never compare people by how many apps they made, or by how many teams use them.
 
 ## What not to do
 

@@ -173,7 +173,7 @@ export async function readTeamRecord(storage: Storage, orgId: string): Promise<T
  * other's pending leads. Answers false when the version moved.
  */
 export async function writeTeamRecord(
-    storage: Storage, config: AimeatConfig, orgId: string, team: TeamRecord,
+    storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, orgId: string, team: TeamRecord,
     prev: { version: number; ownerGaii: string } | null, creatorOwner: string,
 ): Promise<boolean> {
     const now = new Date().toISOString();
@@ -197,7 +197,7 @@ export async function writeTeamRecord(
  * may run again on a newer record, so it reads nothing but its argument; what it throws writes nothing.
  * Answers the written record, or null when there is no team or other writers kept winning.
  */
-export async function updateTeamRecord(storage: Storage, config: AimeatConfig, orgId: string, change: (team: TeamRecord) => void): Promise<TeamRecord | null> {
+export async function updateTeamRecord(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, orgId: string, change: (team: TeamRecord) => void): Promise<TeamRecord | null> {
     for (let attempt = 0; attempt < 8; attempt++) {
         const read = await readTeamRecordWithVersion(storage, orgId);
         if (!read) return null;

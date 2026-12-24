@@ -15,9 +15,11 @@
  *   around mono words, the legal one in the body face (the old sheet's later .dtl-chip rule overrode
  *   its sun and coral variants, and .lg-chip inherited the body's font), so they carry no tone here
  *   and PageHead `thing` draws that look.
- * @structure DetailHead({ d }) · DetailBand({ d }) · fmtSize(bytes)
+ * @structure useChip(app) · DetailHead({ d }) · DetailBand({ d }) · fmtSize(bytes)
  * @usage html`<${DetailHead} d=${d} /><${DetailBand} d=${d} />`
  * @version-history
+ *   v1.7.0 — 2026-12-24 — A chip says who uses the app: n teams, or every team of a unit; an app of an
+ *     organisation that no team uses yet says so (team_use).
  *   v1.6.0 — 2026-12-08 — An organism's app: the "Organisation app · <organism>" chip, the wait for a
  *     responsible person, and the line names the responsible person (app space phase 4).
  *   v1.5.0 — 2026-12-02 — The legal chip names what the law still asks of the app (d.compliance): the
@@ -47,7 +49,7 @@ import { Note } from '/components/Note.js';
 import { NumberBand } from '/components/NumberBand.js';
 import { date } from '/js/format.js';
 import { x, xn } from '/views/appcat/i18n.js';
-import { stateOf, openToSentenceKey } from '/views/appcat/model.js';
+import { stateOf, openToOf, openToSentenceKey } from '/views/appcat/model.js';
 import { signedInOnly } from '/js/site.js';
 
 const html = htm.bind(h);
@@ -76,6 +78,17 @@ function lawChip(d, legalMissing) {
   return html`<${Mark} key="legal" onClick=${() => d.scrollTo('legal')}>■ ${x('legal.chip', { n: legalMissing })}<//>`;
 }
 
+/**
+ * Whether teams use the app. "Not yet used by a team" is said only of an app made for an organisation: on an app for
+ * everybody, that no team here uses it says nothing about it.
+ */
+function useChip(app) {
+  const use = app.team_use;
+  if (!use) return null;
+  if (use.state === 'none') return app.organism || openToOf(app) === 'organism' ? { key: 'use', label: x('teamUse.none') } : null;
+  return { key: 'use', label: use.state === 'everyone' ? x('teamUse.everyone') : xn('teamUse.team', use.teams) };
+}
+
 export function DetailHead({ d }) {
   const { app, meta, work } = d;
   const own = d.isOwn ? app : null;
@@ -102,6 +115,7 @@ export function DetailHead({ d }) {
     // An organism's app (app space phase 4): the organism it belongs to, and a wait for a responsible person.
     app.organism ? { key: 'org', label: x('organismApp.mark', { org: app.organism.name }) } : null,
     app.organism && app.custody === 'organism' ? { key: 'custody', label: x('organismApp.waitsMark') } : null,
+    useChip(app),
   ];
 
   const line = [

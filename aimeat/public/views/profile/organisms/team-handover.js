@@ -18,6 +18,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
 import { date } from '/js/format.js';
+import { writerName } from '/js/page-authorship.js';
 import { swallowed } from '/js/swallowed.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { Section } from '/components/Section.js';
@@ -107,7 +108,7 @@ function IncomingBox({ orgId, row, view, members, me, busy, act }) {
   return html`
     <${Box} tone="decide" name=${row.title ?? w('notReadable')} doors=${doors}>
       <${Stack} gap="medium">
-        <${Note}>${w('cameFrom', { team: row.team, who: row.by, date: date(row.changed_at) })}<//>
+        <${Note}>${w('cameFrom', { team: row.team, who: writerName(row.by), date: date(row.changed_at) })}<//>
         ${row.missing.length ? html`<${Note}>${w('missingTerms', { terms: row.missing.join(' · ') })}<//>` : null}
         ${open || back ? html`<${Whole} work=${work} />` : null}
         ${!back && view.you_lead && members.length > 1 ? html`<${Select} label=${w('whoTakes')} value=${who} onChange=${setWho} options=${members.map((m) => [m, m === me ? w('meNamed', { name: m }) : m])} />` : null}
@@ -122,7 +123,7 @@ function IncomingBox({ orgId, row, view, members, me, busy, act }) {
 
 const rowWords = (row, out) => {
   const state = row.state === 'returned' ? w('row.returned', { reason: row.reason ?? '' })
-    : row.state === 'taken' ? w('row.taken', { who: row.who }) : row.state === 'done' ? (row.answer ? w('row.answered', { answer: row.answer }) : w('row.done')) : w('row.sent');
+    : row.state === 'taken' ? w('row.taken', { who: writerName(row.who) }) : row.state === 'done' ? (row.answer ? w('row.answered', { answer: row.answer }) : w('row.done')) : w('row.sent');
   return [w(out ? 'to' : 'from', { team: row.team }), state, date(row.changed_at)].join(' · ');
 };
 

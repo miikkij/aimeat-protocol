@@ -14,6 +14,8 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-24 — With needs, similar_apps: the apps the caller can open that already do something like it
+ *     (services/app/similar.ts).
  *   2026-12-19 — opts.needs (what the app must do): the answer carries library_matches, the libraries
  *     that do it (library-need.ts).
  *   2026-12-10 — secrets_note: one key for every user, the installer's own (shared_vault_secrets).
@@ -94,6 +96,8 @@ const CAP = 25;
 // In models/ since 2026-10-05: the tool catalog states them (secaudit 2026-10, M3).
 import { OVERVIEW_SECTIONS } from '../../models/tool-input-vocabulary.js';
 import { librariesForNeed } from './library-need.js';
+import { similarApps, SIMILAR_NOTE } from '../app/similar.js';
+import type { AudienceAuth } from '../audience.js';
 export { OVERVIEW_SECTIONS };
 export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];
 
@@ -112,6 +116,8 @@ export interface AppdevOverviewOpts {
      * the libraries of this node that do it, each with its include lines and its smallest example.
      */
     needs?: string;
+    /** Whose apps `needs` is compared with: the caller, for the apps they may open. Without it no app is named. */
+    asker?: { auth: AudienceAuth; ownerGhii: string };
     /**
      * Who reads the owner-scope sections, for ownerScopeView: the caller's principal and whether it
      * reads as the owner (services/owner/scope-read.ts readsAsOwner). Without it the caller is read
@@ -214,7 +220,10 @@ export async function buildAppdevOverview(
 
     // ── The libraries that do what the app needs (services/appdev/library-need.ts) ──
     // Answered whatever the sections say: it is the question the caller asked.
-    if (opts.needs?.trim()) out.library_matches = librariesForNeed(opts.needs, config.baseUrl);
+    if (opts.needs?.trim()) {
+        out.library_matches = librariesForNeed(opts.needs, config.baseUrl);
+        if (opts.asker) out.similar_apps = { items: await similarApps({ storage, config }, opts.asker, opts.needs), note: SIMILAR_NOTE };
+    }
 
     // ── Library packs (registry index + per-model proof summary) ──
     if (wanted.has('library_packs')) {

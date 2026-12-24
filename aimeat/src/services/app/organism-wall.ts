@@ -30,6 +30,7 @@
  * @structure WALL_LIMIT · WallApp · OrganismWall · organismWall(deps, who, organismId, lang)
  * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi');
  * @version-history
+ *   v1.2.0 — 2026-12-24 — `state` and `teams_using`: whether teams use the app (services/team/tools-store.ts).
  *   v1.1.1 — 2026-12-17 — An author's teams are named only in this organism and the organisms the
  *     reader is an active member of (security review portion 24, F-018c85ad76).
  *   v1.1.0 — 2026-12-08 — The organism's own apps first, marked `own` with their custody (app space phase 4).
@@ -43,6 +44,7 @@ import { getLibraryPackIndex } from '../../data/library-packs.js';
 import { queryUsageRollupLive } from '../usage/usage-read.js';
 import { listTeamsOf } from '../team/status.js';
 import { teamDisplayName } from '../team/record.js';
+import { appUse, stateOf, useKey, type ToolState } from '../team/tools-store.js';
 import { resolveAppUrls } from './urls.js';
 import { logger } from '../../utils/logger.js';
 import { toLocale } from '../../i18n.js';
@@ -70,6 +72,10 @@ export interface WallApp {
   /** The author's teams, in the reader's language. */
   teams: string[];
   capabilities: WallCapability[];
+  /** none: no team uses it · team: at least one does · everyone: a unit took it into use for all its teams. */
+  state: ToolState;
+  /** How many teams use it. */
+  teams_using: number;
   /** True for an app that belongs to the organism (app space phase 3b); listed first. */
   own?: boolean;
   /** With `own`: whether it waits for a responsible person (custody 'organism'). */
@@ -118,11 +124,12 @@ export async function organismWall(
   if (apps.length === 0) return { ok: true, wall: { organism: { id: organismId, name: gate.organism.name }, apps: [], day } };
 
   const refs = apps.map(a => ({ ownerGaii: a.ownerGaii, filename: a.filename }));
-  const [downloads, index, urls, today] = await Promise.all([
+  const [downloads, index, urls, today, use] = await Promise.all([
     storage.getAppDownloadsForApps(refs),
     dependencyIndex(storage),
     resolveAppUrls(config, storage, apps.map(a => ({ owner: a.ownerName, filename: a.filename }))),
     opensToday(storage, day, new Set(apps.map(a => `${a.ownerName}/${a.filename}`))),
+    appUse(storage),
   ]);
 
   const titles = new Map(getLibraryPackIndex(lang).map(p => [p.id, p.title]));
@@ -141,6 +148,7 @@ export async function organismWall(
       ...(req?.cortex ?? []).map(c => ({ id: c.name, title: titles.get(c.name) ?? c.name, kind: 'cortex' as const })),
       ...(req?.extensions ?? []).map(e => ({ id: e.name, title: e.name, kind: 'extension' as const })),
     ];
+    const used = use.get(useKey(a.ownerGaii, a.filename));
     const manifest = a.manifest as { name?: string; description?: string; icon?: string };
     return {
       owner: a.ownerName,
@@ -154,6 +162,8 @@ export async function organismWall(
       opens_today: today.get(ref) ?? 0,
       teams: teamsOf.get(a.ownerName) ?? [],
       capabilities,
+      state: stateOf(used),
+      teams_using: used?.teams.length ?? 0,
       ...(boundByKey.has(`${a.ownerGaii} ${a.filename}`) ? { own: true, custody: boundByKey.get(`${a.ownerGaii} ${a.filename}`)!.custody ?? null } : {}),
     };
   });

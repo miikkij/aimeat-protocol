@@ -11,6 +11,7 @@
  * @usage import { AGENT_PEOPLE_MD } from './agent-people.js';
  * @version-history
  *   v1.1.1 — 2026-12-24 — help:decide (security review, item 50.5f).
+ *   v1.5.0 — 2026-12-24 — The apps a team uses.
  *   v1.4.0 — 2026-12-24 — Work that goes from one team to another.
  *   v1.3.0 — 2026-12-24 — A team and its unit: blockers go up, decisions come down.
  *   v1.2.0 — 2026-12-24 — Bringing work to a team, and the message that starts a team.
@@ -66,4 +67,8 @@ only what the team chose to show.
 
 **Work that goes on in another team.** \`aimeat_team_handover\` sends work to a team that takes work in: that
 team has written what it needs before it starts, and the sender answers each point. The work stays with the
-sender until somebody there takes it by name; a return says what must be corrected.`;
+sender until somebody there takes it by name; a return says what must be corrected.
+
+**An app somebody made that others need too.** \`aimeat_team_tools\` shows the apps a team uses and takes one
+into its use; a unit's lead does it for every team. Before your owner builds a new app, look there and at
+\`similar_apps\` in \`aimeat_appdev_overview { needs }\`.`;

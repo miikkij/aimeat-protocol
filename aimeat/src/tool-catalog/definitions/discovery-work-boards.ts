@@ -13,6 +13,7 @@
  *     setting its permission covers, in either direction (security review, item 50.5a).
  *   2026-12-24 — aimeat_admin_security_overview names now.settings_out_of_range (security review, item 45.3).
  *   2026-12-24 — aimeat_discover takes `uses` and says what `terms` holds (content reuse).
+ *   2026-12-24 — aimeat_admin_teams answers how many apps the teams use (apps).
  *   2026-12-24 — The five aimeat_admin_federation* tools moved to ./admin-federation.ts (pure extraction).
  *   2026-12-23 — aimeat_discover: finds by what should get done, scope "all", type "agent".
  *   2026-12-23 — The aimeat_datapackage_* definitions moved unchanged to datapackages.ts (800-line limit).
@@ -449,7 +450,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_teams',
-        description: 'Operator-only. Every team on the node with counts only: the leads, how many members and how many of them for a set time, how many have their own AI connected, when the team last changed, its last day, and the decisions, open matters and waiting items of the last seven days. No team content: that is read by the team\'s members. Use it when the operator asks which teams exist, which ones have had no activity, or where AIs are not connected yet.',
+        description: 'Operator-only. Every team on the node with counts only: the leads, how many members and how many of them for a set time, how many have their own AI connected, when the team last changed, its last day, and the decisions, open matters and waiting items of the last seven days. `apps` says how many apps the teams use and how many of those more than one team uses. No team content: that is read by the team\'s members. Use it when the operator asks which teams exist, which ones have had no activity, or where AIs are not connected yet.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Teams', readOnlyHint: true },

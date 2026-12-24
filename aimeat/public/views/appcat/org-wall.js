@@ -19,6 +19,7 @@
  * @structure SIDES · wallPrompt(app, me) · groupBy(apps, side) · OrgWall({ owner })
  * @usage html`<${OrgWall} owner=${me} />`   // from views/appcat.js when view === 'org'
  * @version-history
+ *   v1.2.0 — 2026-12-24 — Each app says whether teams use it: not yet, in use by n teams, or by everyone.
  *   v1.1.0 — 2026-12-08 — The organism's own apps first, in a section of their own on the newest side,
  *     with the wait for a responsible person; the apps opened to it below (app space phase 4).
  *   v1.0.0 — 2026-11-20 — Initial (wish-organisaation-oma-appisein-kollegoiden-apit-n-kyviin-eri-kul).
@@ -150,7 +151,7 @@ export function OrgWall({ owner }) {
   const row = (a) => html`
     <${Row} key=${a.owner + '/' + a.filename}>
       <${Name} href=${a.url || undefined} newTab desc=${a.description}
-        after=${a.own && a.custody === 'organism' ? html` <${Mark} kind="status" tone="attention">${t('appcat.organismApp.waitsMark')}<//>` : null}>${a.icon ? a.icon + ' ' : ''}${a.name}<//>
+        after=${html`${a.own && a.custody === 'organism' ? html` <${Mark} kind="status" tone="attention">${t('appcat.organismApp.waitsMark')}<//>` : null} <${Mark} kind="status" tone=${a.state === 'everyone' ? 'fine' : undefined} title=${t('appcat.teamUse.hint')}>${a.state === 'team' ? tn('appcat.teamUse.team', a.teams_using) : t('appcat.teamUse.' + a.state)}<//>`}>${a.icon ? a.icon + ' ' : ''}${a.name}<//>
       <${Cell} meta sub=${a.teams.join(', ')}>${a.owner}<//>
       <${Cell}><${Marks}>${a.capabilities.map((c) => html`<${Mark} key=${c.id} small>${c.title}<//>`)}<//><//>
       <${Cell} meta sub=${a.opens_today ? w('todayN', { n: a.opens_today }) : ''}>${tn('appcat.orgWall.opensN', a.opens)}<//>

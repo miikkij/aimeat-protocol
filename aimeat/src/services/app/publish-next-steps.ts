@@ -18,6 +18,7 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.16.0 — 2026-12-24 — `similar_apps` on an app's first publish: other people's apps that look alike (similar.ts).
  *   v1.15.2 — 2026-12-21 — `legal_pages` says, when the accessibility statement is missing, that it is
  *     set from facts (format statement). Additive.
  *   v1.15.1 — 2026-12-07 — The face and the tool manifest are found at the signed-in level on a closed
@@ -119,6 +120,7 @@ import { acceptanceOf, criteriaCounts, type AppCriterion } from './acceptance-cr
 import { boundSkillIssues } from './freshness.js';
 import { needsProof } from './declared-needs.js';
 import { publishStep } from '../cultivar/copies.js';
+import { similarStep } from './similar.js';
 
 /**
  * The post-publish reflection: does this app have its agent face and its bound skill yet, and what
@@ -246,6 +248,11 @@ export async function buildPublishNextSteps(
       ? (await boundSkillIssues(storage, config, ownerName, filename)).filter(s => s.tool_field_issues.length > 0)
       : [];
 
+    // On the first publish only: the next ones are of an app its owner has already compared.
+    const similar = published?.versionNumber === 1 && appRec
+      ? await similarStep({ storage, config }, ownerName, { filename, name: appRec.manifest.name, description: appRec.manifest.description })
+      : undefined;
+
     return {
       ...(size ? { size } : {}),
       ...(track === 'atelier' && level ? { level } : {}),
@@ -332,6 +339,7 @@ export async function buildPublishNextSteps(
       ...(recordsOfProcessing ? { register: recordsOfProcessing } : {}),
       // Present only for an app that holds a part, or one a large part just left.
       ...(cultivar ? { cultivar } : {}),
+      ...(similar ?? {}),
       template_proposal_hint: 'If anything here generalizes, record it: aimeat_app_template_propose (with your model id). Learnings that would cause problems for the next builder go to aimeat_appdev_pitfall_report.',
     };
   } catch (err) {

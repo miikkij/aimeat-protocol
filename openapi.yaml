@@ -6562,6 +6562,12 @@ components:
             name: { type: string }
             manages: { type: boolean }
         custody: { type: string, description: "`operator` or `organism` while the app waits for someone to answer for it. Told to the app's owner, the operator and the members of its organism only." }
+        team_use:
+          type: object
+          description: "In the listing, for a signed-in viewer: whether teams use the app. none: no team does. team: at least one does. everyone: a unit took it into use for all its teams. No team is named."
+          properties:
+            state: { type: string, enum: [none, team, everyone] }
+            teams: { type: integer, description: How many teams use it }
         space:
           type: object
           description: "GET /v1/admin/apps only: the app's own space (both sides), its last read and its unused mark."
@@ -25272,7 +25278,10 @@ paths:
           description: >-
             What the app must do, in the person's own words and language. The answer then carries
             `library_matches`: the libraries of this node that do it, each with its include lines, its
-            smallest working example and where its guide is read.
+            smallest working example and where its guide is read; and `similar_apps`: `items`, the apps the
+            caller can open that already do something like it ({ app, name, description, url, made_by, yours, state,
+            teams, forkable }, `state` as in GET /v1/teams/{id}/tools), and `note`, what to do with them. It only
+            suggests: nothing refuses a second app of the same kind.
       responses:
         '200':
           description: >-
@@ -50801,7 +50810,8 @@ paths:
         of them for a set time, how many have their own AI connected, when the team's shape last
         changed, its last day when it has one, and the number of decisions, open matters and
         waiting items of the last seven days. No record, title or team context is returned: a
-        team's content is read by its members.
+        team's content is read by its members. `apps` says how many apps the teams took into use and how
+        many of them more than one team uses, as sums without an app's or a team's name.
 
         At most 1000 organisms are looked through; `complete` says whether that was all of them.
         Reserved to the node operator; the MCP twin is `aimeat_admin_teams`.
@@ -50845,6 +50855,11 @@ paths:
                                 created_at: { type: string, format: date-time }
                           count: { type: integer }
                           complete: { type: boolean }
+                          apps:
+                            type: object
+                            properties:
+                              used: { type: integer, description: Apps at least one team uses }
+                              by_many: { type: integer, description: Apps more than one team uses }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -68546,7 +68561,9 @@ paths:
         Catalog shows), `opens_today` (today's UTC day, summed over every viewer, so nobody who opened it
         is named), `teams` (the author's teams in this organism and in the organisms the reader is an
         active member of, in `lang`) and `capabilities` (the served libraries,
-        cortexes and extensions its source uses, each `{ id, title, kind }`). An app its owner made
+        cortexes and extensions its source uses, each `{ id, title, kind }`), `state` (`none` while no team
+        uses the app, `team` from the first team on, `everyone` when a unit took it into use for all its teams)
+        and `teams_using`, how many teams use it. An app its owner made
         unlisted, or the operator hid, is left out. There is no popularity order. A training is an
         organism of its own, so the apps of a training are this app list of that organism. The MCP tool
         aimeat_organism_apps answers the same. A non-member is refused with 403 ACCESS_DENIED.
@@ -78649,6 +78666,61 @@ paths:
               required: [on]
               properties:
                 on: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/teams/{id}/tools:
+    get:
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      operationId: teamTools
+      summary: The apps a team uses
+      description: >-
+        Every member of the team reads it. `tools` are the apps the team took into use and the ones its unit took into
+        use for all its teams, each with its address, who made it, what the team uses it for, `state` (`none` while no
+        team uses the app, `team` from the first one on, `everyone` when a unit took it into use for all its teams) and
+        `teams`, how many use it. An app the caller cannot open is not named, only counted in `not_open_to_you`.
+        `candidates` are apps the whole team can open and does not use yet, the ones used by the most teams of the
+        same unit first. The MCP twin is aimeat_team_tools.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: changeTeamTools
+      summary: Take an app into the team's use, or take it out
+      description: >-
+        `add`: any member; the whole team must be able to open the app, otherwise NOT_OPEN_TO_TEAM. The app's owner is
+        told that a team took it into use, without the team's name. `remove`: whoever added it, or a lead; the app
+        itself stays. `everyone`: the lead of a unit takes the app into use for all the unit's teams, whose leads are
+        told; `on: false` ends that. NO_TEAMS when no team belongs to the unit, TOO_MANY_TOOLS past 100 apps.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, app]
+              properties:
+                action: { type: string, enum: [add, remove, everyone] }
+                app: { type: string, maxLength: 2000, description: '"<owner>/<app>", or the address the app opens at.' }
+                note: { type: string, maxLength: 300, description: 'For add: what the team uses it for. An empty text clears it.' }
+                on: { type: boolean, default: true, description: 'For everyone: false ends the use for all the teams.' }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }

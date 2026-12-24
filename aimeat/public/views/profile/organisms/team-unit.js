@@ -19,6 +19,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost, apiDelete } from '/js/api.js';
 import { date } from '/js/format.js';
+import { writerName } from '/js/page-authorship.js';
 import { swallowed } from '/js/swallowed.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { Section } from '/components/Section.js';
@@ -100,8 +101,8 @@ function TakeBox({ row, members, me, busy, act }) {
     <//>`;
 }
 
-const takenWords = (b) => (b.done ? u('done') : b.taken?.answer ? u('answered', { who: b.taken.who, answer: b.taken.answer })
-  : b.taken ? u('takenBy', { who: b.taken.who, date: date(b.taken.at) }) : u('nobody'));
+const takenWords = (b) => (b.done ? u('done') : b.taken?.answer ? u('answered', { who: writerName(b.taken.who), answer: b.taken.answer })
+  : b.taken ? u('takenBy', { who: writerName(b.taken.who), date: date(b.taken.at) }) : u('nobody'));
 
 /** A blocker with an owner in the unit; the lead writes the answer when it is settled. */
 function TakenRow({ row, canAnswer, busy, act }) {
@@ -184,7 +185,7 @@ function OurTeams({ view, members, me, busy, act }) {
         <${YesNo} key=${tm.organism_id} name=${u('asks', { name: tm.name })} yes=${u('accept')} no=${u('refuse')} sendNo=${u('sendNo')} reasonLabel=${u('reasonForTeam')} busy=${busy}
           onYes=${() => act(`/teams/${encodeURIComponent(tm.organism_id)}`, { accept: true })}
           onNo=${(reason) => act(`/teams/${encodeURIComponent(tm.organism_id)}`, { accept: false, reason })}>
-          <${Note}>${u('askedBy', { who: tm.by, date: date(tm.at) })} ${u(`willSee.${tm.shares.blockers ? (tm.shares.decisions ? 'both' : 'blockers') : (tm.shares.decisions ? 'decisions' : 'nothing')}`)}<//>
+          <${Note}>${u('askedBy', { who: writerName(tm.by), date: date(tm.at) })} ${u(`willSee.${tm.shares.blockers ? (tm.shares.decisions ? 'both' : 'blockers') : (tm.shares.decisions ? 'decisions' : 'nothing')}`)}<//>
         <//>`)}
       ${untaken(view).map((b) => html`<${TakeBox} key=${`${b.tm.organism_id}/${b.id}`} row=${b} members=${members} me=${me} busy=${busy} act=${act} />`)}
       ${active.length ? html`<${Note}>${active.map((tm) => tm.name).join(', ')}<//>` : null}
