@@ -35,6 +35,7 @@ import { audienceProof } from '../../src/services/signed-node-request.js';
 import { mintLinkInvite } from '../../src/services/link-invites.js';
 import { createNetwork } from '../../src/services/federation/network/store.js';
 import { presence, presenceSignString, type PresenceUpdate } from '../../src/services/presence.js';
+import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 type Keys = { publicKey: string; privateKey: string };
@@ -362,10 +363,11 @@ describe('what a stranger learns of a private peer', () => {
 
   it('is answered at once however long the address in the request is, and the incident keeps 500 characters of it', async () => {
     await seed({ peerMode: 'private' } as Partial<PeerInfo>, 'contact');
-    const began = performance.now();
-    expect(brief(await exchange(stranger, { node_url: `http://127.0.0.1:9${'/'.repeat(300_000)}x` }))).toEqual({ status: 403, code: 'FORBIDDEN' });
-    // The slow comparison took over ten seconds here; the bound leaves room for a busy machine.
-    expect(performance.now() - began).toBeLessThan(5_000);
+    const ms = await cpuMsAsync(async () => {
+      expect(brief(await exchange(stranger, { node_url: `http://127.0.0.1:9${'/'.repeat(300_000)}x` }))).toEqual({ status: 403, code: 'FORBIDDEN' });
+    });
+    // The slow comparison took over ten seconds of this thread's own time.
+    expect(ms).toBeLessThan(5_000);
     await vi.waitFor(async () => {
       const rows = (await securityIncidentsOfType(storage, config, 'federation_peer')) as Array<{ value: { detail?: unknown } }>;
       const detail = rows.map(r => String(r.value.detail)).find(d => d.includes(PEER));
