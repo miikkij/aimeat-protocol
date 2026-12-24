@@ -27,6 +27,7 @@
  *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
  *   2026-12-25 -- Add e2e-compliance-report-retention.ts: how long a stored compliance report is kept, and an erased account in one (security review, item 52.3).
  *   2026-12-24 -- Add e2e-app-data-model.ts: the data map made from an app's data model, and what a changed field reaches.
+ *   2026-12-24 -- Add e2e-refusals-teams.ts: the refusal of each team route and of the permission to use AI.
  *   2026-12-24 -- Add e2e-ai-permission.ts: which AI may have an organism's material, on REST, MCP and the CLI.
  *   2026-12-24 -- Add e2e-team-tools.ts: the apps a team uses, and one taken into use for every team of a unit.
  *   2026-12-24 -- Add e2e-team-handovers.ts: work goes from one team to another, comes back and is taken.
@@ -2262,6 +2263,7 @@ const ALL_SUITES = [
     'test/e2e-refusals-checkout.ts',
     'test/e2e-refusals-federation.ts',
     'test/e2e-refusals-organisms.ts',
+    'test/e2e-refusals-teams.ts',
     'test/e2e-company-verification.ts',
     'test/e2e-outbound.ts',
     'test/e2e-signals.ts',

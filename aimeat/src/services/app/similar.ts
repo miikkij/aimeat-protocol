@@ -19,6 +19,7 @@ import { listPublicAppTools } from '../../commerce/app-tool-catalog.js';
 import { isCommonWord, purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
 import { appUse, stateOf, useKey, type ToolState } from '../team/tools-store.js';
 import { logger } from '../../utils/logger.js';
+import { appDisplayName } from './app-ref.js';
 import { listingAudienceOf } from './catalogue-page.js';
 import { resolveAppUrls } from './urls.js';
 
@@ -74,7 +75,7 @@ export async function similarApps(
   const rows = [...new Map([...shown.apps, ...own.apps].map(a => [refOf(a), a])).values()].filter(a => refOf(a) !== opts.except);
   const needed = query.words.length <= 2 ? 1 : Math.max(2, Math.ceil(query.words.length * SHARE));
   const best = rankByPurpose(rows, query, a => ({
-    name: `${a.manifest.name ?? ''} ${a.filename.replace(/\.html$/i, '')}`, tags: a.manifest.tags ?? [], lead: a.manifest.description ?? '', body: toolWords.get(refOf(a)) ?? '',
+    name: `${a.manifest.name ?? ''} ${appDisplayName(a.filename)}`, tags: a.manifest.tags ?? [], lead: a.manifest.description ?? '', body: toolWords.get(refOf(a)) ?? '',
   })).filter(r => r.met >= needed).slice(0, opts.limit ?? MAX_SIMILAR);
   if (!best.length) return [];
   const [use, urls] = await Promise.all([

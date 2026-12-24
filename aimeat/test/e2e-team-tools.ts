@@ -133,7 +133,10 @@ await test('w07 refusals: an outsider, a member for everyone, an app that is not
     assert((await read(project, reader)).status === 200, 'an agent that may read reads');
     assert((await post(project, reader, { action: 'remove', app: app() })).status === 403, 'an agent without organism:write removes');
     const readerAi = await openSession(BASE, reader.token, 'reader-ai');
-    assert((await callTool(readerAi, 'aimeat_team_tools', { action: 'remove', organism_id: project, app: app() })).isError, 'the same agent removes through MCP');
+    const refused = await callTool(readerAi, 'aimeat_team_tools', { action: 'remove', organism_id: project, app: app() });
+    assert(refused.isError, 'the same agent removes through MCP');
+    const kept = await view(project, alice);
+    assert(kept.tools.some((t: any) => t.app === app()), 'the refused remove took the app out');
     assert((await post(project, alice, { action: 'add', app: app(), by: 'someone' })).status === 400, 'a field that is not in the contract');
     assert((await json(`/v1/teams/${project}/tools`)).status === 401, 'no token');
     assert(JSON.stringify([(await view(project, alice)).tools, (await view(unit, bob)).tools]) === before, 'a refusal changed something');

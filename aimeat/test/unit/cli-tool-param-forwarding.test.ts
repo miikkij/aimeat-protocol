@@ -191,6 +191,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // actions are measured in test/unit/shared-work-dispatch.test.ts.
     aimeat_team_unit: { shaped: { action: 'take' }, always: { action: 'take', organism_id: 'zqxorgzqx', team: 'zqxteamzqx', item: 'zqxitemzqx' } },
     aimeat_team_tools: { shaped: { action: 'add' }, always: { action: 'add', organism_id: 'zqxorgzqx', app: 'zqxappzqx' } },
+    // Held at 'set', the only action that carries the rule in the body of POST /v1/organisms/:id/ai-permission.
+    aimeat_ai_permission: { shaped: { action: 'set', programs: ['zqxprogramszqx'] }, always: { action: 'set', organism_id: 'zqxorgzqx' } },
     aimeat_team_handover: {
         shaped: { action: 'send', refs: ['zqxrefszqx'], checks: [{ term: 'zqxcheckszqx', state: 'met', basis: 'x' }] },
         always: { action: 'send', organism_id: 'zqxorgzqx' },

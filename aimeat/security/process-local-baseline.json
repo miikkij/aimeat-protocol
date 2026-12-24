@@ -2420,6 +2420,10 @@
     "src/services/exchange/package-versions.ts :: map :: tables": {
       "count": 1,
       "reason": "What the stored files of a data package say about its versions, so a read under a contract does not open every version's descriptor again. A table belongs to one version of the package's own record in storage, which every publish and withdrawal writes, so a second process builds its own and sees a new version at once; a file removed by retention in another process stays in the range for at most a minute, and never as the version a read opens by itself (2026-12-22)."
+    },
+    "src/services/ai-permission/ending.ts :: interval :: schedulePermissionSweep": {
+      "count": 1,
+      "reason": "The hourly notice that a permission to use AI ends or has ended. Every process ticks, and claimedSweep (services/process-lease.ts) lets one of them run each round, so the managers are told once. Whether a permission has ended is reckoned from its stored day on every read, never from this timer (2026-12-24)."
     }
   }
 }

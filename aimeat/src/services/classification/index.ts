@@ -18,7 +18,7 @@
  *   a module outside the family that imports the family at run time. `pnpm check:family-index`
  *   refuses the change that breaks it and prints the path. A new file that needs such a module
  *   goes to services/classification-run/ and imports the family from here.
- * @structure export * from each of the family's 33 files
+ * @structure export * from each of the family's 34 files
  * @usage
  *   import { ClassificationError, systemReader, type ClassificationLabel } from '../classification/index.js';
  * @version-history
@@ -51,6 +51,7 @@ export * from './levels.js';
 export * from './mcp-egress.js';
 export * from './owner-scope-labels.js';
 export * from './packs.js';
+export * from './permission-gate.js';
 export * from './policy-admin.js';
 export * from './policy.js';
 export * from './present-memory.js';

@@ -12,7 +12,7 @@
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
  *   2026-12-24 — RequestContext.barred: the notice that material was left out of the answer because of
- *     the permission written down for it (services/ai-permission/gate.ts).
+ *     the permission written down for it (services/classification/permission-gate.ts).
  *   2026-12-23 — currentCall(): the MCP tool or the endpoint of the request, for the owner's feed line
  *     of an act done without asking (services/ai-standing/use.ts; security review portion 38).
  *   2026-12-23 — RequestContext.appGrant and currentAppGrant(): the app grant of the request, so the
@@ -111,7 +111,7 @@ export interface RequestContext {
   tool?: string;
   /**
    * What the answer left out because of the permission written down for the material, one notice per
-   * organism and workspace (services/ai-permission/gate.ts). The envelope and the MCP answer carry it,
+   * organism and workspace (services/classification/permission-gate.ts). The envelope and the MCP answer carry it,
    * so a missing record does not read as "there is nothing".
    */
   barred?: BarredNotice[];

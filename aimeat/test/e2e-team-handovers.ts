@@ -21,7 +21,6 @@ import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const stamp = Date.now().toString(36).slice(-5);
 const TEAM_WORDS = ['organism:write', 'organism:read', 'organism:invite', 'memory:read', 'memory:write'];
-const TOOL = 'aimeat_team_handover';
 
 console.log('\n=== Team handovers E2E (send, return, take, done) ===\n');
 
@@ -39,7 +38,7 @@ const homeOf = async (who: { token: string }) => ((await json('/v1/home/waiting'
 const promptOf = async (org: string, who: { token: string }) => String((await json(`/v1/teams/${org}/prompt`, { headers: auth(who.token) })).body.data.prompt);
 const told = async (who: { token: string }, kind: string) => JSON.stringify((await json('/v1/notifications', { headers: auth(who.token) })).body.data).includes(kind);
 const cli = async (token: string, input: Record<string, unknown>) => {
-    const tool = CONNECT_CLI_TOOLS.find(t => t.name === TOOL)!;
+    const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_team_handover')!;
     return await tool.handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' }, input as never) as any;
 };
 const team = async (ai: McpSession, name: string, members: string[]) => {
@@ -69,9 +68,9 @@ await test('h01 a sales team that Alice leads and a delivery team that Bob leads
 });
 
 await test('h02 Bob\'s AI writes what the team needs, and Alice\'s AI reads it by the page\'s address', async () => {
-    const r = await callTool(bobAi, TOOL, { action: 'intake', organism_id: delivery, on: true, takes: 'Sold projects', terms: ['The contact person is named', 'The budget is agreed'], receivers: [carol.name] });
+    const r = await callTool(bobAi, 'aimeat_team_handover', { action: 'intake', organism_id: delivery, on: true, takes: 'Sold projects', terms: ['The contact person is named', 'The budget is agreed'], receivers: [carol.name] });
     assert(!r.isError, `intake: ${r.text.slice(0, 300)}`);
-    const seen = await callTool(aliceAi, TOOL, { organism_id: sales, to: `${BASE}/v1/profile?tab=organisms&org=${delivery}#team-handovers` });
+    const seen = await callTool(aliceAi, 'aimeat_team_handover', { organism_id: sales, to: `${BASE}/v1/profile?tab=organisms&org=${delivery}#team-handovers` });
     assert(!seen.isError && seen.data.team === 'Delivery team' && seen.data.takes === 'Sold projects' && seen.data.terms.length === 2, `terms: ${seen.text.slice(0, 300)}`);
     assert(!('receivers' in seen.data), 'the sender reads who receives');
     [contact, budget] = seen.data.terms.map((t: { id: string }) => t.id);
@@ -80,14 +79,14 @@ await test('h02 Bob\'s AI writes what the team needs, and Alice\'s AI reads it b
 });
 
 await test('h03 a point without an answer stops the sending, and nothing goes', async () => {
-    const r = await callTool(aliceAi, TOOL, { action: 'send', organism_id: sales, to: delivery, item: matter, checks: [{ term: contact, state: 'met', basis: 'The offer' }] });
+    const r = await callTool(aliceAi, 'aimeat_team_handover', { action: 'send', organism_id: sales, to: delivery, item: matter, checks: [{ term: contact, state: 'met', basis: 'The offer' }] });
     assert(r.isError && r.text.includes('TERMS_OPEN') && r.text.includes('The budget is agreed'), `open: ${r.text.slice(0, 300)}`);
     assert((await view(delivery, bob)).incoming.length === 0 && (await view(sales, alice)).outgoing.length === 0, 'something went');
     assert((await promptOf(sales, alice)).includes('Web shop for the harbour'), 'the matter left the team\'s open matters');
 });
 
 await test('h04 Alice\'s AI sends the matter; Carol is told, reads it whole, and Alice\'s team no longer has it open', async () => {
-    const r = await callTool(aliceAi, TOOL, { action: 'send', organism_id: sales, to: delivery, item: matter, text: 'Two languages. Must open in March.', refs: ['https://example.org/offer'], checks: checks('missing') });
+    const r = await callTool(aliceAi, 'aimeat_team_handover', { action: 'send', organism_id: sales, to: delivery, item: matter, text: 'Two languages. Must open in March.', refs: ['https://example.org/offer'], checks: checks('missing') });
     assert(!r.isError && r.data.missing.length === 1, `send: ${r.text.slice(0, 300)}`);
     work = r.data.id;
     assert(await told(carol, 'team_work_sent') && !(await told(bob, 'team_work_sent')), 'the named receiver is told, and only they');
@@ -141,7 +140,7 @@ await test('h07 refusals before anybody takes it: an outsider, the wrong team, a
 });
 
 await test('h08 Bob\'s AI gives it to Carol: it is the team\'s open matter, and Alice sees who has it', async () => {
-    const r = await callTool(bobAi, TOOL, { action: 'take', organism_id: delivery, id: work, who: carol.name });
+    const r = await callTool(bobAi, 'aimeat_team_handover', { action: 'take', organism_id: delivery, id: work, who: carol.name });
     assert(!r.isError && r.data.who === carol.name, `take: ${r.text.slice(0, 300)}`);
     assert((await promptOf(delivery, carol)).includes('Web shop for the harbour'), 'the work is not in the receiving team\'s shared work');
     const row = (await view(sales, alice)).outgoing[0];
@@ -165,7 +164,7 @@ await test('h10 new work that is withdrawn is the sending team\'s own open matte
     const sent = await cli((await makeAgent(BASE, alice, TEAM_WORDS)).token, { action: 'send', organism_id: sales, to: delivery, title: 'Maintenance of the shop', text: 'From April on', checks: checks('met') });
     assert(sent?.ok !== false && sent?.data?.id, `send: ${JSON.stringify(sent).slice(0, 300)}`);
     assert((await homeOf(carol)).length === 1, 'it waits for Carol');
-    const r = await callTool(aliceAi, TOOL, { action: 'withdraw', organism_id: sales, id: sent.data.id });
+    const r = await callTool(aliceAi, 'aimeat_team_handover', { action: 'withdraw', organism_id: sales, id: sent.data.id });
     assert(!r.isError && r.data.withdrawn === true, `withdraw: ${r.text.slice(0, 300)}`);
     assert((await promptOf(sales, alice)).includes('Maintenance of the shop'), 'it is not among Alice\'s open matters');
     assert(!(await view(delivery, bob)).incoming.some((x: any) => x.id === sent.data.id) && (await homeOf(carol)).length === 0, 'it still waits in the other team');

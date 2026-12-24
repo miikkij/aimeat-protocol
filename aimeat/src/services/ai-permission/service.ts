@@ -29,7 +29,7 @@ import { organismOwners } from '../organism/ownership.js';
 import { listWorkspaces } from '../structure/workspace-list.js';
 import { parseDay } from '../team/expiry.js';
 import { ProposalRefusal } from '../team/proposals.js';
-import { LOG_KEY, PERMISSION_LABEL, programOfAgent } from './gate.js';
+import { LOG_KEY, PERMISSION_LABEL, programOfAgent } from '../classification/permission-gate.js';
 import { AI_ALLOW, changeAiPermission, namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionRule, type LiveRule } from './record.js';
 import { RESULT_LABEL } from './results.js';
 

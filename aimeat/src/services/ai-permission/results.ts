@@ -14,7 +14,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { recordClassificationAudit } from '../classification/audit.js';
-import { placeKey, programOfAgent } from './gate.js';
+import { placeKey, programOfAgent } from '../classification/permission-gate.js';
 import { readAiPermission, ruleAt } from './record.js';
 
 export const RESULT_LABEL = 'permission-result';

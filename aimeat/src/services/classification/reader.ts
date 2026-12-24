@@ -62,7 +62,7 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
- *   v2.13.0 — 2026-12-24 — What the one whose material it is allowed AI to do (services/ai-permission/gate.ts)
+ *   v2.13.0 — 2026-12-24 — What the one whose material it is allowed AI to do (permission-gate.ts)
  *     is asked after the label and before the regulated domain: show() and leave() for an AI or anonymous
  *     reader, useForAi() for every call to a model (wish-asiakkaan-lupa-ohjaa-teko-ly).
  *   v2.12.0 — 2026-12-14 — show() takes `opts.whole` from a caller that serves the content as it is
@@ -129,7 +129,7 @@ import { recordClassificationAudit, type ClassificationAuditEvent } from './audi
 import { activeExceptionsFor, recordAutoException, recordExceptionUse, type ClassificationException } from './exceptions.js';
 import { HELD, regulatedGate, regulatedRefusalMessage, type Covers, type ShowPath } from './regulated-gate.js';
 import { noteAiContentRank } from './ai-use-rank.js';
-import { permissionGate } from '../ai-permission/gate.js';
+import { permissionGate } from './permission-gate.js';
 
 /** The credential fields a reader is made from. `req.auth` fits. */
 export interface ReaderAuth {
@@ -348,7 +348,7 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
   // label's own decisions, for what they let through.
   const regulated = regulatedGate(deps, who, external);
   // The permission of the one whose material it is, for the organism or the workspace it sits in. No
-  // exception and no app opens it: only a new permission does (ai-permission/gate.ts).
+  // exception and no app opens it: only a new permission does (permission-gate.ts).
   const permission = permissionGate(deps, { kind: who.kind, principal: who.principal, account: ownerName }, external);
   const warnings: ContentReader['warnings'] = [];
   const audit = (d: Decided, action: ClassificationAuditEvent['action'], purpose?: string) => recordClassificationAudit({

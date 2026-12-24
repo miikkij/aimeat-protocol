@@ -172,7 +172,10 @@ await test('p08 refusals: an outsider, a member, a wrong rule, an agent without 
     assert((await read(reader)).status === 200, 'an agent that may read reads');
     assert((await post(reader, { action: 'clear' })).status === 403, 'an agent without organism:write clears');
     const readerAi = await openSession(BASE, reader.token, 'claude-code');
-    assert((await callTool(readerAi, 'aimeat_ai_permission', { action: 'clear', organism_id: team })).isError, 'the same agent clears through MCP');
+    const refused = await callTool(readerAi, 'aimeat_ai_permission', { action: 'clear', organism_id: team });
+    assert(refused.isError, 'the same agent clears through MCP');
+    const kept = await view(alice);
+    assert(kept.rule?.allow === 'named', 'the refused clear took the rule away');
     assert((await json(path())).status === 401, 'no token');
     assert(JSON.stringify((await view(alice)).rule) === before, 'a refusal changed the rule');
 });

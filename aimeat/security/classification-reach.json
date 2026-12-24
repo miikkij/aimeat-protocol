@@ -5110,6 +5110,43 @@
         "getMemory": 1
       },
       "why": "Written 2026-12-24, the node's own read: the manifests of organisms and workspaces, read once to take off the AI rules the project template wrote. Nothing of them is shown to anyone."
+    },
+    "src/services/ai-permission/record.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the permission records under the platform namespace `ai-permission`, which say who may read an organism's material with an AI. The classification reader itself asks them; no organism's material is in them."
+    },
+    "src/services/team/handovers.ts": {
+      "reads": {
+        "listAllMemory": 2
+      },
+      "why": "Reviewed 2026-12-24: readItem hands the item it finds to the caller through reader.show. The other read is the node's own, when a receiving team is deleted: the sender's item that names the ended handover is written back as an open matter of its own team, and nothing of it is shown to anyone."
+    },
+    "src/services/team/proposals-store.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the proposal rows of a deleted organism, found by key only to delete them."
+    },
+    "src/services/team/start-store.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: when each member was sent the start message, for the lead's count over the group and for the deletion of the rows with the organism. The rows are in service namespaces and hold no workspace content."
+    },
+    "src/services/team/tools-store.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: which app a team uses, under the platform namespace `team-tools`. An app is shown only to a caller who may open it; no workspace content is in the rows."
+    },
+    "src/services/team/unit-view.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24: readMatters passes every row it reads through the caller's reader.show before anything is answered."
     }
   }
 }

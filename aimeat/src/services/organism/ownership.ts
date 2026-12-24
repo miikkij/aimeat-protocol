@@ -31,6 +31,7 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   2026-12-24 — organismOwners and isOrganismOwner moved to owners.ts, re-exported here.
  *   2026-12-23 — repairOrganismOwnership writes the operator trail for each owner the organism had, so
  *     REST and MCP both record who gave somebody else rights over it (security review portion 45,
  *     F-419b7b5afd).
@@ -59,21 +60,11 @@ import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
 import { emitChange } from '../event-bus.js';
+import { isOrganismOwner, organismOwners } from './owners.js';
 import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
 import { logger } from '../../utils/logger.js';
 
-/**
- * Everyone who holds this organism. Falls back to the deprecated single field for a record written
- * before the split, which had exactly one owner and named them there.
- */
-export function organismOwners(organism: Pick<OrganismRecord, 'owners' | 'creatorGhii'>): string[] {
-  return organism.owners?.length ? organism.owners : [organism.creatorGhii];
-}
-
-/** Does this bare owner name hold the organism? The authorization test — never `=== creatorGhii`. */
-export function isOrganismOwner(organism: Pick<OrganismRecord, 'owners' | 'creatorGhii'>, name: string): boolean {
-  return !!name && organismOwners(organism).includes(name);
-}
+export { isOrganismOwner, organismOwners };
 
 export type OwnershipOutcome =
   | {

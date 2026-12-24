@@ -200,7 +200,7 @@
         "aimeat/src/services/team/start-message.ts",
         "aimeat/src/services/team/start-store.ts"
       ],
-      "digest": "sha256:044fdb5b9888611ebd9ce5b6",
+      "digest": "sha256:b8c8ef9510f6d538fe7ec387",
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {
@@ -1402,7 +1402,7 @@
       "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
     },
     "node:aimeat-team-work": {
-      "aimeat/src/services/team/proposals.ts": "af48650859c64b46",
+      "aimeat/src/services/team/proposals.ts": "2dc3310805ec94cc",
       "aimeat/src/services/team/proposals-store.ts": "96b8180476bf1a2a",
       "aimeat/src/services/team/start-message.ts": "cb734f7a4a280de8",
       "aimeat/src/services/team/start-store.ts": "1f71b795a82816af"

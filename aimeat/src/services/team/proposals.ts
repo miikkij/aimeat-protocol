@@ -32,7 +32,7 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { MAX_PROPOSALS_AT_ONCE, TEAM_PROPOSAL_KINDS, type TeamProposalKind } from '../../models/team-proposal-schemas.js';
 import { localAccountOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { readerFor } from '../classification/reader.js';
-import { programOfAgent } from '../ai-permission/gate.js';
+import { programOfAgent } from '../classification/permission-gate.js';
 import { noteResultApproved } from '../ai-permission/results.js';
 import { emitChange } from '../event-bus.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';

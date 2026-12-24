@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An MCP tool's answer says when material was left out of it because of the permission
- *   written down for that material (services/ai-permission/gate.ts): one more text block, with the
+ *   written down for that material (services/classification/permission-gate.ts): one more text block, with the
  *   reason and whom to ask. The REST envelope carries the same notice (middleware/envelope.ts), and the
  *   connector passes that one on, so all three surfaces say it.
  * @structure withPermissionNotice(register)

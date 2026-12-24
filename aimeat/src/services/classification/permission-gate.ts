@@ -1,9 +1,9 @@
 /**
- * @file src/services/ai-permission/gate.ts
+ * @file src/services/classification/permission-gate.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What the permission of record.ts holds back, asked by the one classification reader
- *   (classification/reader.ts) for whatever its label let through.
+ * @description What the permission to use AI on an organism's material (ai-permission/record.ts)
+ *   holds back, asked by the one classification reader (reader.ts) for whatever its label let through.
  *
  *   - barred(): what an AI reads or sends out. A person on their own screen is never asked about: the
  *     permission is about AI. An anonymous reader is read as an AI, because nothing says who is behind
@@ -35,14 +35,14 @@ import { isGEAI, isValidGAII, parseGaiiLoose } from '../../utils/gaii.js';
 import { noteBarredByPermission } from '../../utils/request-context.js';
 import { programApproved } from '../ai-tools-inventory/approved-clients.js';
 import { programIdOf } from '../ai-tools-inventory/program-id.js';
-import { recordClassificationAudit } from '../classification/audit.js';
-import { containersOf } from '../classification/containers.js';
-import { isLocalModelRef, type ExternalAiCheck } from '../classification/external-ai.js';
-import { scopeOrganism } from '../classification/policy.js';
-import type { ReaderKind } from '../classification/reader-kind.js';
-import { organismOwners } from '../organism/ownership.js';
-import { namesProgram, readAiPermission, ruleAt, type AiPermissionRecord, type LiveRule } from './record.js';
-import { barredText, whyBarred, type Barred } from './words.js';
+import { namesProgram, readAiPermission, ruleAt, type AiPermissionRecord, type LiveRule } from '../ai-permission/record.js';
+import { barredText, whyBarred, type Barred } from '../ai-permission/words.js';
+import { organismOwners } from '../organism/owners.js';
+import { recordClassificationAudit } from './audit.js';
+import { containersOf } from './containers.js';
+import { isLocalModelRef, type ExternalAiCheck } from './external-ai.js';
+import { scopeOrganism } from './policy.js';
+import type { ReaderKind } from './reader-kind.js';
 
 export interface PermissionGateDeps {
   storage: Storage;

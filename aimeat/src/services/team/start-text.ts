@@ -106,7 +106,7 @@ ${END_FI(f)}`,
     subjectWithout: team => `${team}: what are you working on right now?`,
     lead: {
       waiting: (team, title) => `One thing in the team ${team} waits for you: "${title}".`,
-      yours: (team, title) => `You have this under way in the team ${team}: "${title}".`,
+      yours: (team, title) => `This work of yours is in progress in the team ${team}: "${title}".`,
       open: (team, title) => `The team ${team} has an open matter that nobody has taken yet: "${title}".`,
       decision: (team, title) => `The latest decision of the team ${team}: "${title}". What does it mean for your work?`,
     },
