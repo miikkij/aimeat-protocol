@@ -17,13 +17,15 @@
  *   is announced as a `contentclass` change on the owner's event stream, at most once a second, so a
  *   page follows it without polling.
  *
- *   WHO STARTED IT, NOW. A scan can work for a long time after its start. Before each item an agent's or
- *   an ecosystem app's scan asks whether its starter is still there and still holds what the scan needs
- *   (workflow/trigger-authority.ts saverAuthority, which schedules ask too); when not, the scan ends
- *   with the reason, and the facts already stored stay.
- * @structure ScanOptions · ScanState · startScan · getScan · startedBy · runningScanOf · MAX_SCAN_ITEMS
+ *   WHO STARTED IT, NOW. A scan can work for a long time after its start. Before each item it asks whether
+ *   the agent or the app that started it is still there and still holds what the scan needs
+ *   (workflow/starter-now.ts, which a decision run and a refinery batch ask too); when not, the scan ends
+ *   with the reason, and the facts already stored stay. The person's own scan ends only when the account
+ *   is deactivated.
+ * @structure ScanNeed · ScanOptions · ScanState · startScan · getScan · startedBy · runningScanOf · MAX_SCAN_ITEMS
  * @usage const { scan } = startScan(deps, caller, { kinds: ['image'], stages: ['describe'], needs: ['storage:read', 'ai:use'] });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A scan an app started ends with the app's permission; the question is starterNow's.
  *   v1.1.0 — 2026-12-23 — The starter is asked again before each item; startedBy says whether a caller
  *     started a scan; the removal of gone items' facts is facts-store.ts pruneFacts; `mayUseAi` (security
  *     review portion 41: the open condition at scan.ts:189, F-9240ab0ad0, F-4565364089).
@@ -39,9 +41,8 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { saverAuthority } from '../workflow/trigger-authority.js';
+import { starterNow, type StarterNow } from '../workflow/starter-now.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { inspectSource, ContentError } from './pipeline.js';
 import { contentKindOf } from './kind.js';
@@ -56,6 +57,9 @@ export const MAX_SCAN_ITEMS = 2000;
 const KEEP_MS = 60 * 60 * 1000;
 const STALL_MS = 6 * 60 * 60 * 1000;
 
+/** A permission a scan can need. */
+export type ScanNeed = 'storage:read' | 'memory:read' | 'ai:use';
+
 export interface ScanOptions {
   /** Exactly these stored files of the caller (keys). */
   keys?: string[];
@@ -69,8 +73,10 @@ export interface ScanOptions {
   limit?: number;
   /** Remove the facts of items that no longer exist. */
   prune?: boolean;
-  /** The permission words the scan works on (service.ts scanFor): asked again of an agent before each item. */
-  needs?: string[];
+  /** The permission words the scan works on (service.ts scanFor): asked again of an agent or an app before each item. */
+  needs?: ScanNeed[];
+  /** `owner/file.html` when an app grant started it: the app acts under the person's own name, so only this names it. */
+  appRef?: string;
   /** false: the starter may not spend on an AI model, so no risk step asks one (marks-stage.ts). */
   mayUseAi?: boolean;
 }
@@ -103,15 +109,24 @@ export function startedBy(caller: CallerContext, state: ScanState): boolean {
   return scans.get(state.id)?.starter === starterOf(caller);
 }
 
-/** Why the scan's starter may not go on, or null. A person in the browser and an app under the person's name go on. */
-async function starterStops(deps: Deps, caller: CallerContext, opts: ScanOptions, startedAt: string): Promise<string | null> {
-  if (caller.kind !== 'agent' && caller.kind !== 'ecosystem') return null;
-  const now = await saverAuthority(deps.storage, { kind: caller.kind, id: caller.principal });
-  const record = now.gone || caller.kind !== 'agent' ? null : await deps.storage.getAgent(caller.principal);
-  if (now.gone || madeAfter(record?.createdAt, recordIssuedAt(startedAt))) return 'The agent that started this scan was removed, so the scan ended.';
-  // The words its credential held at the start and does not hold now: what it never held is not asked here.
-  const lost = (opts.needs ?? []).filter((w) => caller.has(w) && !scopeIsCovered(now.scopes, w));
-  return lost.length ? `The agent that started this scan no longer has the permission ${lost.join(', ')}, so the scan ended.` : null;
+/** What each permission a scan can need is for, as a person reads it after "your permission". */
+const NEED_WORDS: Readonly<Record<ScanNeed, string>> = {
+  'storage:read': 'to read files', 'memory:read': 'to read memory', 'ai:use': 'to use AI',
+};
+
+/** Whether the scan's starter may go on, as a decision run and a refinery batch ask it. */
+function starterOfScanNow(deps: Deps, caller: CallerContext, opts: ScanOptions, startedAt: string): Promise<StarterNow> {
+  return starterNow(deps.storage, {
+    ownerGhii: caller.ownerGhii, principal: caller.principal, inPerson: caller.inPerson, startedAt, ...(opts.appRef ? { appRef: opts.appRef } : {}),
+  }, {
+    // The words its credential held at the start: what it never held is not asked here.
+    needs: (opts.needs ?? []).filter((scope) => caller.has(scope)).map((scope) => ({ scope, to: NEED_WORDS[scope] })),
+    after: {
+      reactivated: 'The facts it wrote stay. Start a scan again after the operator reactivates it.',
+      gone: 'The facts it wrote stay. Start a scan again for the rest.',
+      lost: 'The facts it wrote stay. Give the permission again and start a scan for the rest, or start one yourself.',
+    },
+  });
 }
 
 function sweep(): void {
@@ -196,12 +211,14 @@ export function startScan(deps: Deps, caller: CallerContext, opts: ScanOptions):
     const items = await chooseItems(deps, caller, opts);
     state.n = items.length; tick(true);
     for (const s of items) {
-      const stops = await starterStops(deps, caller, opts, state.startedAt);
-      if (stops) { state.status = 'failed'; state.error = stops; return; }
+      const now = await starterOfScanNow(deps, caller, opts, state.startedAt);
+      if ('stop' in now) { state.status = 'failed'; state.error = now.stop; return; }
+      // An agent that lost ai:use since the start of a scan that did not need it: no risk step asks a model.
+      const mayUseAi = now.scopes && !scopeIsCovered(now.scopes, 'ai:use') ? false : opts.mayUseAi;
       state.i += 1; state.current = s.key; tick();
       try {
         const r = await inspectSource(deps, caller, s, {
-          ...(opts.stages ? { stages: opts.stages } : {}), ...(opts.force ? { force: true } : {}), ...(opts.mayUseAi === undefined ? {} : { mayUseAi: opts.mayUseAi }),
+          ...(opts.stages ? { stages: opts.stages } : {}), ...(opts.force ? { force: true } : {}), ...(mayUseAi === undefined ? {} : { mayUseAi }),
         });
         if (r.ran.length) state.counts.inspected += 1; else state.counts.skipped += 1;
       } catch (err) {

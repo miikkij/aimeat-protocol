@@ -18,6 +18,7 @@
  * @structure CONTENT_CLASSES_SKILL_ENTRY
  * @usage import { CONTENT_CLASSES_SKILL_ENTRY } from './builtin-skills.content-classes.js';
  * @version-history
+ *   2026-12-24 — When a scan ends before its last item.
  *   2026-12-23 — unaccept sends content_hash too.
  *   2026-12-23 — A held item is not written back as it was given (409 CONTENT_HELD), and a list names it
  *     by its id, without its title.
@@ -131,7 +132,9 @@ answers the model steps in \`skipped\` with the reason. Tell the person that, in
 \`aimeat_content_scan {}\` reads every file of the person (and their agents') that has no facts yet;
 \`kinds\`, \`keys\` and \`memory_prefix\` narrow it, \`stages\` adds model steps (ask first), \`prune: true\`
 also removes the facts of items that are gone. It answers at once; follow it with
-\`aimeat_content_scan { scan_id }\`. One scan per account at a time. Use a scan for many files: single
+\`aimeat_content_scan { scan_id }\`. One scan per account at a time. It ends before the next item when the
+agent or the app that started it is removed or loses a permission it needs; \`error\` says why, and the
+facts already written stay. Use a scan for many files: single
 inspects read two files of an account at a time, and \`RATE_LIMITED\` says when to ask again.
 
 A listing (\`aimeat_content_facts\` without \`key\`) that answers \`left_out\` left memory records out

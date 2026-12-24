@@ -10,6 +10,7 @@
  * @structure contentRouter(config, storage)
  * @usage app.use(contentRouter(config, storage));
  * @version-history
+ *   v1.6.2 — 2026-12-24 — POST /v1/content/scans hands on the app that asks; an AI call limit's refusal carries Retry-After.
  *   v1.6.1 — 2026-12-23 — The unaccept route takes `content_hash` too.
  *   v1.6.0 — 2026-12-23 — The accept and release routes take `content_hash`, the words the decision was
  *     made on (security review portion 41).
@@ -38,6 +39,7 @@ import { logger } from '../utils/logger.js';
 import { z } from 'zod';
 import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
+import { retryAfterOf } from '../services/account/limits.js';
 import {
   factsViewFor, textFor, inspectFor, correctFor, scanFor, scanStatusFor, settingsFor, updateSettingsFor, classesFor, setClassFor,
   removeClassFor, proposalsFor, decideProposalFor, ontologyFor, overviewFor, listFactsFor, riskItemsFor, acceptFor, unacceptFor, releaseFor,
@@ -75,6 +77,8 @@ export function contentRouter(config: AimeatConfig, storage: Storage): Router {
       }
       const e = err as { code?: unknown; status?: unknown; message?: unknown };
       if (typeof e?.status === 'number' && typeof e?.code === 'string') {
+        const limited = retryAfterOf(err);
+        if (limited !== undefined) res.setHeader('Retry-After', String(limited));
         res.status(e.status).json(error(config.nodeId, e.code, String(e.message ?? e.code)));
         return;
       }
@@ -130,7 +134,8 @@ export function contentRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── POST /v1/content/scans ── start a scan; answers at once with it, 202.
   router.post('/v1/content/scans', requireAuth(), requireScope('storage:read'), run(async (req, res) => {
-    const { scan, already } = await scanFor(deps, callerOf(req, config.nodeId, storage), (req.body ?? {}) as Record<string, unknown>);
+    const appRef = (req.auth as { app?: string } | undefined)?.app;
+    const { scan, already } = await scanFor(deps, callerOf(req, config.nodeId, storage), (req.body ?? {}) as Record<string, unknown>, appRef);
     res.status(already ? 200 : 202).json(success(config.nodeId, { scan, already_running: already }, [
       { description: 'Follow the scan', method: 'GET', url: `/v1/content/scans/${scan.id}` },
     ]));

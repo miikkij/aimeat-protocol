@@ -12,6 +12,8 @@
  *   real code on a real SQLite storage.
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-pipeline-writes.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A scan an app started: it ends with the app's permission, and its start counts
+ *     one AI call; a scan of the person or an agent counts nothing.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -294,5 +296,83 @@ describe('a scan', () => {
     await w.storage.setAgentScopesIf(SCOUT, ['storage:read'], words);
     expect((await run(true)).status).toBe('failed');
     expect(prompts).toHaveLength(5);
+  });
+
+  const KEYS = ['s1.txt', 's2.txt', 's3.txt'];
+  const WORDS = ['storage:read', 'ai:use'];
+  const appOf = (owner: string) => `${owner}/reader.html`;
+  const app = (owner: string, ...scopes: string[]) => callerFromAuth({ sub: ghii(owner), owner, roles: ['app'], scopes }, NODE, w.storage);
+  const grant = (owner: string) => w.storage.createAppGrant({
+    grantId: `grant-${owner}`, app: appOf(owner), appName: 'Reader', appOrigin: 'https://reader.test', owner, gaii: ghii(owner), scopes: WORDS,
+    createdAt: new Date().toISOString(), revoked: false,
+  } as never);
+  const ask = (force = true) => ({ keys: KEYS, stages: ['technical', 'describe'], missing_only: false, force });
+
+  it('an app\'s scan ends before the next item when its permission is taken back or lacks a word, and runs to its end otherwise', async () => {
+    await grant('alice');
+    for (const k of KEYS) await file(k, `${PLAIN} ${k}`);
+    const run = async () => settled((await scanFor(w.deps, app('alice', ...WORDS), ask(), appOf('alice'))).scan.id);
+    expect(await run()).toMatchObject({ status: 'done', counts: { inspected: 3 } });
+    expect(prompts).toHaveLength(3);
+
+    during = async () => { await w.storage.updateAppGrant('grant-alice', { scopes: ['storage:read'] }); };
+    expect(await run()).toMatchObject({ status: 'failed', error: expect.stringContaining('ai:use'), counts: { inspected: 1 } });
+    expect(prompts).toHaveLength(4);
+
+    await w.storage.updateAppGrant('grant-alice', { scopes: WORDS });
+    during = async () => { await w.storage.updateAppGrant('grant-alice', { revoked: true }); };
+    expect(await run()).toMatchObject({ status: 'failed', error: expect.stringContaining('no longer connected'), counts: { inspected: 1 } });
+    expect(prompts).toHaveLength(5);
+  });
+
+  it('a scan the person started goes on when an app or an agent loses its permission', async () => {
+    await grant('alice');
+    await makeScout(...WORDS);
+    for (const k of KEYS) await file(k, `${PLAIN} ${k}`);
+    during = async () => {
+      await w.storage.updateAppGrant('grant-alice', { revoked: true });
+      await w.storage.deleteAgent(SCOUT);
+    };
+    expect(await settled((await scanFor(w.deps, alice(), ask())).scan.id)).toMatchObject({ status: 'done', counts: { inspected: 3 } });
+    expect(prompts).toHaveLength(3);
+  });
+
+  it('an app\'s start counts one AI call when it uses a model; a person\'s, an agent\'s and one without a model count nothing', async () => {
+    const carol = 'carol';
+    const SCOUT_C = `scout#${ghii(carol)}`;
+    w.deps.config = { ...w.deps.config, rateLimits: { ...w.deps.config.rateLimits, openrouter: { windowMs: 60_000, max: 2 } } };
+    await grant(carol);
+    await w.storage.createAgent({
+      name: 'scout', owner: carol, gaii: SCOUT_C, publicKey: 'pk-scout-carol', trustScore: 50, morselBalance: 0, capabilities: [],
+      defaultScopes: WORDS, createdAt: '2026-12-01T00:00:00.000Z', lastSeen: '2026-12-01T00:00:00.000Z', registeredBy: carol,
+    } as never);
+    for (const owner of [ghii(carol), SCOUT_C]) for (const k of KEYS) await file(k, `${PLAIN} ${k}`, owner);
+    const ended = async (start: ReturnType<typeof scanFor>) => {
+      const { id } = (await start).scan;
+      for (let i = 0; i < 400; i++) {
+        const s = await scanStatusFor(w.deps, w.decider(carol), id);
+        if (s.status !== 'running') return s.status;
+        await new Promise((r) => { setTimeout(r, 10); });
+      }
+      throw new Error('the scan did not end');
+    };
+    const agent = callerFromAuth({ sub: SCOUT_C, owner: carol, roles: ['agent'], scopes: WORDS }, NODE, w.storage);
+    const byApp = (more: Record<string, unknown> = {}) => scanFor(w.deps, app(carol, ...WORDS), { ...ask(), ...more }, appOf(carol));
+
+    for (let i = 0; i < 3; i++) expect(await ended(scanFor(w.deps, w.decider(carol), ask()))).toBe('done');
+    for (let i = 0; i < 3; i++) expect(await ended(scanFor(w.deps, agent, ask()))).toBe('done');
+    // Asked again while its own scan runs: the running one answers, and nothing more is counted.
+    const first = byApp();
+    await first;
+    expect((await byApp()).already).toBe(true);
+    expect(await ended(first)).toBe('done');
+    expect(await ended(byApp())).toBe('done');
+
+    const asked = prompts.length;
+    await expect(byApp()).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429, details: { retry_after_sec: expect.any(Number) } });
+    expect(prompts).toHaveLength(asked);
+    expect(await ended(byApp({ stages: ['technical'] }))).toBe('done');
+    expect(await ended(scanFor(w.deps, w.decider(carol), ask()))).toBe('done');
+    expect(await ended(scanFor(w.deps, agent, ask()))).toBe('done');
   });
 });

@@ -97209,7 +97209,9 @@ paths:
         facts of items that are gone. Answers at once, 202; follow it with GET
         /v1/content/scans/{id}, or listen for the `contentclass` change on your event stream. One
         scan per account at a time: a second start answers 200 with the one running. A scan ends when
-        the agent that started it is removed or loses a permission the scan needs. The keys of its
+        the agent or the app that started it is removed, or loses a permission the scan needs; the
+        facts already written stay. An app's start of a scan that calls an AI model counts as one call
+        against the account's AI call limit. The keys of its
         items are shown to the caller that started it and to the account holder; another agent of the
         account gets the progress and the counts.
       tags: [ContentClasses]
@@ -97248,6 +97250,8 @@ paths:
           description: A token without storage:read (memory:read for a memory prefix, both when keys name files beside it), or without ai:use for a model stage or for the risk stage where the rules in force say rules+ai.
         '404':
           description: Content classes are off on this node.
+        '429':
+          description: "RATE_LIMITED: an app asked for a scan that calls an AI model and the account's AI call limit is used up; Retry-After says when to ask again. Nothing started."
   /v1/content/scans/{id}:
     get:
       operationId: getContentScan

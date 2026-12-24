@@ -19,6 +19,8 @@
  *   ontologyFor · overviewFor · listFactsFor · riskItemsFor · acceptFor · unacceptFor · releaseFor · RESERVED_WORD
  * @usage const out = await inspectFor(deps, caller, { source: { kind: 'file', key: 'a.pdf' } });
  * @version-history
+ *   2026-12-24 — scanFor takes the app that asks: its scan ends with its permission, and its start of a scan
+ *     that calls a model counts one AI call.
  *   2026-12-23 — unacceptFor takes the content hash, as accept and release do.
  *   2026-12-23 — correctFor hands the app that asks to the correction, which names it as the reviewer of the
  *     model's decision (coherence review of portion 42, C2).
@@ -60,6 +62,7 @@ import { itemsSeen, ownsPlace, readsRecord, readWord, seesItem, seesWholeAccount
 import { openRef, riskItemsAsSeen, type RiskItemView } from './marked-item-access.js';
 import { allowAddressFor, heldNotOnToken, renewTokenText } from '../permission-ask.js';
 import { noteAgentRefusal } from '../agent/refusals.js';
+import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { inspectSource, stagesToRun, ContentError, type InspectResult } from './pipeline.js';
 import { startScan, getScan, runningScanOf, startedBy, type ScanOptions, type ScanState } from './scan.js';
 import { correctFacts, type KeptCorrections } from './correct.js';
@@ -315,8 +318,15 @@ export async function correctFor(
   return { facts, review: out.review, ...kept, ...(facts.profile ? { fingerprint: fingerprintTag(facts.profile) } : {}) };
 }
 
-/** Start a scan of the caller's account. */
-export async function scanFor(deps: Deps, caller: CallerContext, input: Record<string, unknown>): Promise<{ scan: ScanState; already: boolean }> {
+/**
+ * Start a scan of the caller's account. `appRef` (`owner/file.html`) names the app that asks: its scan
+ * ends when the owner takes its permission back. An app's start of a scan that calls a model counts one
+ * call against the AI call limit, as the start of a decision run and of a refinery batch does: over it,
+ * RATE_LIMITED (429) and nothing starts. The person's own start and an agent's count nothing.
+ */
+export async function scanFor(
+  deps: Deps, caller: CallerContext, input: Record<string, unknown>, appRef?: string,
+): Promise<{ scan: ScanState; already: boolean }> {
   assertOn(deps); assertLocal(caller);
   const memoryPrefix = typeof input.memory_prefix === 'string' ? input.memory_prefix.trim() : '';
   const keys = Array.isArray(input.keys) ? (input.keys as unknown[]).filter((k): k is string => typeof k === 'string' && !!k && k.length <= KEY_MAX) : undefined;
@@ -344,9 +354,15 @@ export async function scanFor(deps: Deps, caller: CallerContext, input: Record<s
     ...(keys?.length ? { keys } : {}), ...(kinds?.length ? { kinds } : {}), ...(memoryPrefix ? { memoryPrefix } : {}),
     ...(stages ? { stages } : {}), ...(limit ? { limit } : {}),
     missingOnly: input.missing_only !== false, force: input.force === true, prune: input.prune === true,
-    needs: [...(memoryPrefix ? ['memory:read'] : []), ...(!memoryPrefix || keys?.length ? ['storage:read'] : []), ...(usesAi ? ['ai:use'] : [])],
-    mayUseAi: caller.has('ai:use'),
+    needs: [
+      ...(memoryPrefix ? ['memory:read' as const] : []), ...(!memoryPrefix || keys?.length ? ['storage:read' as const] : []),
+      ...(usesAi ? ['ai:use' as const] : []),
+    ],
+    mayUseAi: caller.has('ai:use'), ...(appRef ? { appRef } : {}),
   };
+  // Meeting a scan that is already working starts nothing, so it counts nothing.
+  const isApp = caller.kind === 'app' || caller.kind === 'ecosystem';
+  if (isApp && usesAi && !runningScanOf(caller.ownerGhii)) await requireAiCallTurnOnNode(deps.config, caller.ownerGhii, undefined);
   const { scan, already } = startScan(deps, caller, opts);
   return { scan: scanAsSeen(caller, scan), already };
 }

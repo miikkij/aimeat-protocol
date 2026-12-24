@@ -37,6 +37,7 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-content-class.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-content-class.ts
  * @version-history
+ *   2026-12-24 — Test 14: a scan an app started ends with the app's permission.
  *   2026-12-23 — Test 9c: an app's correction reviews the model's decision under the app's name, a later
  *     verdict of an agent is in force after it, and the person's own correction stands above both
  *     (coherence review of portion 42, C2). The file fixtures moved to helpers/content-class-fixtures.ts.
@@ -828,6 +829,28 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
       const after = await facts();
       assert(after.status === 404, `${door}: the deleted document's fingerprint stayed ${after.status} ${JSON.stringify(after.body?.data?.shared)}`);
     }
+  });
+
+  await test('14. a scan an app started ends when the owner takes the app\'s permission back; the owner\'s own and an agent\'s run to their end', async () => {
+    const S = await setupOwner('s');
+    const n = 60;
+    for (let i = 0; i < n; i++) await store(S, `scan/${i}.txt`, Buffer.from(`Report ${i} of the shop, with the numbers of the week.`), 'text/plain');
+    const app = await appTokenByGrant(BASE, { owner: S.name, ownerToken: S.token, filename: 'scan-reader.html', scope: 'storage:read ai:use' });
+    const agent = await connectAgent(S, `ccscan${Date.now()}`, ['*']);
+    await store({ ...S, token: agent }, 'own.txt', Buffer.from('A note of the agent about the shop.'), 'text/plain');
+    const start = async (token: string, body: Record<string, unknown>) => {
+      const r = await json('/v1/content/scans', { method: 'POST', headers: auth(token), body: JSON.stringify({ stages: ['describe'], force: true, ...body }) });
+      assert(r.status === 202, `scan ${r.status} ${JSON.stringify(r.body?.error)}`);
+      return async () => { for (let i = 0; ; i++) { const s = (await json(`/v1/content/scans/${r.body.data.scan.id}`, { headers: auth(S.token) })).body.data.scan; if (s.status !== 'running' || i > 600) return s; await sleep(100); } };
+    };
+    const grants = (await json('/v1/app-grants', { headers: auth(S.token) })).body.data.grants as any[];
+    const grant = grants.find((g) => g.app === `${S.name}/scan-reader.html`).grant_id;
+    const byApp = await start(app, { limit: n });
+    const revoked = await json(`/v1/app-grants/${grant}`, { method: 'DELETE', headers: auth(S.token) });
+    assert(revoked.status === 200, `revoke ${revoked.status}`);
+    const stopped = await byApp();
+    assert(stopped.status === 'failed' && /no longer connected/.test(stopped.error) && stopped.i < n, `the app's scan ${JSON.stringify(stopped)}`);
+    for (const [who, token, body] of [['agent', agent, { keys: ['own.txt'] }], ['owner', S.token, { limit: 5 }]] as const) assert((await (await start(token, body))()).status === 'done', `the ${who}'s scan`);
   });
 
   await stopServer(server);
