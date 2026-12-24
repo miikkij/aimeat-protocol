@@ -23,6 +23,7 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const net = { publication: null as unknown };
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', async () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: async () => {

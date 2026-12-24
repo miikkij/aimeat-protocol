@@ -28,6 +28,7 @@
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
  * @version-history
+ *   2026-12-24 — A join and a connect go through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — A join the hub keeps waiting says when to join again with the same code (security review portion 47).
  *   2026-12-23 — An operator's own link stays theirs while it is down too, a withdrawal reaches a link
  *     that is down, and a network's link is made only under the node's own key (node-keys.ts); the
@@ -57,6 +58,7 @@ import { sign } from '../../../auth/keypair.js';
 import { audienceProof, checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { signMemberRequest } from './member-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
 import { readNodeCard } from '../../node/card.js';
 import { emitChange } from '../../event-bus.js';
@@ -222,7 +224,7 @@ export async function joinNetwork(
     ...(await audienceProof(nodeKey.privateKey, signed, card.nodeId)),
     ...(input.code ? { invite_token: token } : { open_network: input.network }),
   };
-  const answer = await peerFetch(`${hubUrl}/v1/federation/peer/introduce`, {
+  const answer = await peerFetchNamed(`${hubUrl}/v1/federation/peer/introduce`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }, { timeoutMs: deps.config.federationTimeoutMs * 3 });
   if (!answer.ok) return refuse(502, 'HUB_UNREACHABLE', answer.message);
@@ -343,7 +345,7 @@ export async function connectToMember(
   const card = await readNodeCard(url, deps.config.federationTimeoutMs);
   if (!card.ok) return refuse(502, 'MEMBER_UNREACHABLE', `The member did not answer with its card: ${card.detail}`);
   const headers = await signNodeRequest(deps.storage, deps.config, card.nodeId, { network: m.network, serial: m.serial, hub: m.hub });
-  const answer = await peerFetch(`${url}/v1/federation/network/connect`, {
+  const answer = await peerFetchNamed(`${url}/v1/federation/network/connect`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ network: m.network, hub: m.hub, credential: m.credential }),
   }, { timeoutMs: deps.config.federationTimeoutMs * 2 });

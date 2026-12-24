@@ -21,6 +21,7 @@ interface Call { method: string; url: string; headers: Record<string, string>; b
 /** The requests the member sent; each is answered as by a hub that is away, unless a test says otherwise. */
 const calls: Call[] = [];
 let answer: ((c: Call) => { status: number; json: unknown } | null) | null = null;
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {

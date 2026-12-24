@@ -27,6 +27,7 @@
  *   partner's partner (W9).
  * @structure activeAgreements() · lookupAcross() · answerPartnerLookup() · relayAcross() · relayFromPartner()
  * @version-history
+ *   2026-12-24 — A message to a partner hub goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — A partner network's envelopes are counted at the receiving hub, for each sending node and
  *     in all (security review portion 47).
  *   2026-12-23 — A lookup says 503 when a partner hub did not answer, not that there is no such member
@@ -42,7 +43,7 @@ import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { signNodeRequest } from '../../signed-node-request.js';
-import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { MEMBERSHIP_KIND, readSignedDocument, relationBetween, type MembershipCredential, type SignedDocument } from './documents.js';
 import { getHubNetwork, type HubMember, type HubNetwork } from './store.js';
@@ -67,7 +68,7 @@ export async function activeAgreements(storage: Storage, network: string, now = 
 async function toPartner(deps: Deps, a: AgreementRecord, path: string, body: Record<string, unknown>): Promise<{ ok: true; status: number; json: unknown } | Refusal> {
   const headers = await signNodeRequest(deps.storage, deps.config, a.partner.hub, { agreement_id: a.id, body_hash: bodyHash(body) });
   if (!headers['x-signature']) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
-  const answer = await peerFetch(`${stripTrailingSlashes(a.partner.hub_url)}${path}`, {
+  const answer = await peerFetchNamed(`${stripTrailingSlashes(a.partner.hub_url)}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
   }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
   if (!answer.ok) return refuse(502, 'HUB_UNREACHABLE', `The partner hub ${a.partner.hub} did not answer: ${answer.message}.`);

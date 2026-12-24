@@ -18,6 +18,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 /** Hubs that are away, hubs of the version before, and something that runs after a message arrived, before its answer does. */
 const net: { down: Set<string>; older: Set<string>; after: { path: string; run: () => Promise<unknown> } | null } = { down: new Set(), older: new Set(), after: null };
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string, init: { body?: string; headers?: Record<string, string> } = {}) => {

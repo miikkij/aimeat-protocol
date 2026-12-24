@@ -21,6 +21,7 @@
  *   rules are read; the agreement id is one of the signed fields.
  * @structure memberGrantRefusal() · memberGrantUrl() · MemberGrantAsker
  * @version-history
+ *   2026-12-24 — The request for a file goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — An asker is held to the key this node knows it by (node-keys.ts), and to the direct link
  *     this node also has with it, as its messages are (security review portion 47).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
@@ -32,7 +33,7 @@ import type { Storage, DirectMessageRecord, DirectMessageAttachment } from '../.
 import type { PeerInfo } from '../../federation.js';
 import { directLinkRefusal } from '../peer-gate.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
-import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { logger } from '../../../utils/logger.js';
 import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, type MembershipCredential } from './documents.js';
@@ -138,7 +139,7 @@ export async function memberGrantUrl(
     ...(found.across ? { agreement: found.across.agreement } : {}),
   };
   const headers = await signNodeRequest(ctx.storage, ctx.config, att.originNodeId, grantFields(body));
-  const r = await peerFetch(`${stripTrailingSlashes(found.credential.node_url)}/v1/federation/network-storage/grant`, {
+  const r = await peerFetchNamed(`${stripTrailingSlashes(found.credential.node_url)}/v1/federation/network-storage/grant`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
   }, { timeoutMs: ctx.config.federationTimeoutMs });
   if (!r.ok) { logger.warn('relay-attachments: the sender\'s node did not answer the grant', { node: att.originNodeId, error: r.message }); return null; }

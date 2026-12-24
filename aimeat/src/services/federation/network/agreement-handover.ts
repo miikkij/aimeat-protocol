@@ -28,6 +28,7 @@
  *   joinByHandover() · tellMoved() · receiveMoved() · retireMoved() · handoversToFollow()
  * @usage await handOver(deps, agreementId, by)   // on hub B
  * @version-history
+ *   2026-12-24 — A request to a partner hub, or to the hub a network was handed to, goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — An agreement holds one handover: the partner's does not take the place of this network's own,
  *     and of two made at the same moment the one signed first stands on both hubs. A member that is being
  *     checked when the agreement ends is not admitted (change-prover run of portion 47).
@@ -46,6 +47,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { PeerInfo } from '../../federation.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { logger } from '../../../utils/logger.js';
 import { emitChange } from '../../event-bus.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
@@ -228,7 +230,7 @@ export async function handoverJoinRefusal(
   if (c.network !== rec.partner.network || c.hub !== rec.partner.hub) return refuse(403, 'INVALID_CREDENTIAL', 'The credential is not of the network that was handed over.');
   if (Date.parse(c.expires_at) <= Date.now()) return refuse(403, 'CREDENTIAL_EXPIRED', 'The credential has expired.');
   // B's withdrawals, from hub B, signed by it: a member B withdrew does not move.
-  const rev = await peerFetch(`${stripTrailingSlashes(rec.partner.hub_url)}/v1/federation/networks/${encodeURIComponent(rec.partner.network)}/revocations`, {}, { timeoutMs: deps.config.federationTimeoutMs });
+  const rev = await peerFetchNamed(`${stripTrailingSlashes(rec.partner.hub_url)}/v1/federation/networks/${encodeURIComponent(rec.partner.network)}/revocations`, {}, { timeoutMs: deps.config.federationTimeoutMs });
   const revSigned = rev.ok && rev.status === 200 ? (rev.json as { data?: { revocations?: unknown } } | undefined)?.data?.revocations : null;
   const revRead = revSigned ? await readSignedDocument<NetworkRevocations>(revSigned, REVOCATIONS_KIND, partnerKeys) : null;
   if (!revRead?.ok) return refuse(503, 'PARTNER_UNREACHABLE', 'The withdrawals of the handed-over network could not be checked; try again later.');
@@ -308,7 +310,7 @@ export async function joinByHandover(deps: MemberDeps, m: Membership, h: Awaited
   const key = await checkNodeKey(deps, { node: h.to.hub, key: h.to.keys.publicKey, voucher: refOf(m), via: refOf(m), issuedAt: new Date().toISOString() });
   if (!key.ok) return key;
   const headers = await signNodeRequest(deps.storage, deps.config, h.to.hub, { network: h.to.network, agreement: h.id, serial: m.serial });
-  const answer = await peerFetch(`${stripTrailingSlashes(h.to.hub_url)}/v1/federation/networks/${encodeURIComponent(h.to.network)}/handover-join`, {
+  const answer = await peerFetchNamed(`${stripTrailingSlashes(h.to.hub_url)}/v1/federation/networks/${encodeURIComponent(h.to.network)}/handover-join`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ agreement: h.id, credential: m.credential }),
   }, { timeoutMs: deps.config.federationTimeoutMs * 2 });

@@ -20,6 +20,7 @@ type Wire = { url: string; path: string; body: Record<string, unknown> };
 /** What a test does to the network: run something while a request is on its way, lose an answer, or take a hub down. */
 const net: { during: ((w: Wire) => Promise<void>) | null; loseAnswerOf: string | null; down: Set<string>; lookupDelays: number[]; page: { status: number } | null } = { page: null, during: null, loseAnswerOf: null, down: new Set(), lookupDelays: [] };
 
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string, init: { body?: string; headers?: Record<string, string> } = {}) => {

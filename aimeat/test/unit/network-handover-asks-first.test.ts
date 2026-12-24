@@ -20,6 +20,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 /** Hubs that do not answer, and hubs of a version that has no route for the answer to a handover. */
 const down = new Set<string>();
 const older = new Set<string>();
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string, init: { body?: string; headers?: Record<string, string> } = {}) => {

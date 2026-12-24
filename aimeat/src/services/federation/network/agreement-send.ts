@@ -9,6 +9,7 @@
  * @structure AgreementDeps · bodyHash() · sendToHub() · nextTry()
  * @usage const sent = await sendToHub(deps, rec.partner.hub_url, rec.partner.hub, '/v1/federation/agreements/end', { kind: 'end', … });
  * @version-history
+ *   2026-12-24 — A message to a partner hub goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   v1.0.0 — 2026-12-23 — Initial: sendToHub and nextTry moved from agreement-hub.ts as they were; the handover
  *     had a copy of its own (security review portion 47).
  */
@@ -16,7 +17,7 @@ import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
-import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { signNodeRequest } from '../../signed-node-request.js';
 
 export interface AgreementDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs'> }
@@ -30,7 +31,7 @@ export const bodyHash = (b: unknown): string => createHash('sha256').update(JSON
 export async function sendToHub(deps: AgreementDeps, url: string, hub: string, path: string, body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | Refusal> {
   const headers = await signNodeRequest(deps.storage, deps.config, hub, { agreement_id: typeof body.agreement_id === 'string' ? body.agreement_id : '', body_hash: bodyHash(body) });
   if (!headers['x-signature']) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
-  const answer = await peerFetch(`${stripTrailingSlashes(url)}${path}`, {
+  const answer = await peerFetchNamed(`${stripTrailingSlashes(url)}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
   }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
   if (!answer.ok) return refuse(502, 'HUB_UNREACHABLE', `The other hub did not answer (${answer.reason}).`);

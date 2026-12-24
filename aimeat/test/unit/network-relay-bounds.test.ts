@@ -18,6 +18,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 }));
 /** Every outbound request, answered 200; no network. */
 const sent: string[] = [];
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string) => { sent.push(url); return { ok: true, status: 200, json: { data: { ok: true } } }; }),

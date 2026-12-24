@@ -5,12 +5,14 @@
  *   real HTTP server on loopback (secaudit 2026-10, C6).
  * @usage pnpm test -- peer-fetch
  * @version-history
+ *   v1.1.0 — 2026-12-24 — peerFetchNamed answers in the same way, and never opens a private address.
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, C6).
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { peerFetch } from '../../src/utils/peer-fetch.js';
+import { peerFetchNamed } from '../../src/utils/peer-fetch-named.js';
 
 let server: Server;
 let base = '';
@@ -43,5 +45,27 @@ describe('peerFetch', () => {
   it('refuses an answer over the ceiling and times out a slow peer', async () => {
     expect(await peerFetch(`${base}/big`, {}, { maxBytes: 1_000 })).toMatchObject({ ok: false, reason: 'too-large' });
     expect(await peerFetch(`${base}/slow`, {}, { timeoutMs: 100 })).toMatchObject({ ok: false, reason: 'timeout' });
+  });
+});
+
+describe('peerFetchNamed', () => {
+  // A node on this machine is reached only where the operator allows it, as every test network does.
+  beforeEach(() => { vi.stubEnv('AIMEAT_ALLOW_PRIVATE_EGRESS', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('answers as peerFetch does: the body, a refusal, a redirect, the ceiling and the timeout', async () => {
+    expect(await peerFetchNamed(`${base}/json`)).toMatchObject({ ok: true, status: 200, json: { ok: true } });
+    expect(await peerFetchNamed(`${base}/refuse`)).toMatchObject({ ok: true, status: 404, json: { error: 'no' } });
+    expect(await peerFetchNamed(`${base}/redirect`)).toMatchObject({ ok: false, reason: 'redirect' });
+    expect(await peerFetchNamed(`${base}/redirect`, { method: 'POST', body: '{}' })).toMatchObject({ ok: false, reason: 'redirect' });
+    expect(await peerFetchNamed(`${base}/big`, {}, { maxBytes: 1_000 })).toMatchObject({ ok: false, reason: 'too-large' });
+    expect(await peerFetchNamed(`${base}/slow`, {}, { timeoutMs: 100 })).toMatchObject({ ok: false, reason: 'timeout' });
+  });
+
+  it('refuses a private address and says that nothing was sent', async () => {
+    vi.stubEnv('AIMEAT_ALLOW_PRIVATE_EGRESS', 'false');
+    vi.stubEnv('AIMEAT_DEV_MODE', 'false');
+    expect(await peerFetchNamed(`${base}/json`)).toMatchObject({ ok: false, reason: 'unreachable', notSent: true });
+    expect(await peerFetchNamed('http://10.0.0.5/json')).toMatchObject({ ok: false, reason: 'unreachable', notSent: true });
   });
 });

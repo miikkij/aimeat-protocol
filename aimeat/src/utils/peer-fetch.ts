@@ -17,12 +17,18 @@
  *   its own Ed25519 signature, as each signed request type has its own message; this adds the
  *   ML-DSA-65 signature over the whole request beside it (auth/pq-request.ts), so every request to a
  *   peer carries the post-quantum half without each caller writing it.
- * @structure PEER_ANSWER_MAX_BYTES · PeerAnswer · peerFetch(url, init, opts)
+ *
+ *   AN ADDRESS ANOTHER PARTY NAMED goes through peerFetchNamed (utils/peer-fetch-named.ts), which never
+ *   opens a private address. The parts both share are exported here.
+ * @structure PEER_ANSWER_MAX_BYTES · PeerAnswer · peerHeaders(url, init) · peerFailure(err, timeoutMs) ·
+ *   readPeerAnswer(res, maxBytes) · peerFetch(url, init, opts)
  * @usage
  *   const out = await peerFetch(`${peer.url}/v1/federation/card`, { headers }, { timeoutMs: 10_000 });
  *   if (!out.ok) return refuse(out.reason);
  *   const card = out.json;
  * @version-history
+ *   2026-12-24 — peerHeaders, peerFailure and readPeerAnswer taken out as they were, for peerFetchNamed. The
+ *     addresses a request names go there, so code scanning 1884 no longer ends at this call (1936).
  *   2026-12-24 — A home computer's URL goes through the connection it holds open here (utils/home-route.ts).
  *   v1.4.0 — 2026-12-23 — A peer once reached at a public address is not reached at a private one later:
  *     its name could change what it answers and this node's heartbeat went to a host of the internal
@@ -67,6 +73,43 @@ function neverConnected(err: unknown): boolean {
   return false;
 }
 
+/** The caller's headers with the post-quantum half of a request to a peer (auth/pq-request.ts), over the whole request. */
+export function peerHeaders(url: string, init: RequestInit): Headers {
+  const headers = new Headers(init.headers);
+  for (const [k, v] of Object.entries(pqRequestHeaders(url, { method: init.method, body: init.body, headers: init.headers }))) headers.set(k, v);
+  return headers;
+}
+
+/** Why a request to a peer brought no answer. `refusedNote` is added when the connect-time guard refused the address. */
+export function peerFailure(err: unknown, timeoutMs: number, refusedNote = ''): PeerAnswer {
+  const e = err as { name?: string; message?: string; cause?: { message?: string } };
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {
+    return { ok: false, reason: 'timeout', message: `The peer did not answer within ${timeoutMs} ms.` };
+  }
+  const refused = connectRefusal(err);
+  if (refused) return { ok: false, reason: 'unreachable', notSent: true, message: `${refused.message}${refusedNote}` };
+  // fetch reports a refused redirect as a TypeError whose cause names it.
+  if (/redirect/i.test(String(e?.cause?.message ?? err))) {
+    return { ok: false, reason: 'redirect', message: 'The peer answered with a redirect, which a peer request does not follow.' };
+  }
+  // safeFetch refused the address before it connected.
+  const notSent = neverConnected(err) || /^Fetch blocked: /.test(e?.message ?? '');
+  return { ok: false, reason: 'unreachable', message: `The peer could not be reached: ${String(err).slice(0, 200)}`, ...(notSent ? { notSent: true as const } : {}) };
+}
+
+/** The peer's answer, its body read under `maxBytes`. */
+export async function readPeerAnswer(res: Response, maxBytes: number): Promise<PeerAnswer> {
+  const body = await readBodyCapped(res, maxBytes);
+  if (body === null) {
+    return { ok: false, reason: 'too-large', status: res.status, message: `The peer's answer passed ${maxBytes} bytes.` };
+  }
+  const text = body.toString('utf8');
+  let json: unknown;
+  // eslint-disable-next-line aimeat/no-silent-catch -- a body that is not JSON is answered as text: `json` undefined is the answer
+  try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
+  return { ok: true, status: res.status, headers: res.headers, text, json };
+}
+
 /**
  * One request to a peer node. `ok` is about the transport, not the status: a 404 from the peer is
  * `{ ok: true, status: 404 }`, so a caller reads the peer's own refusal. `json` is the parsed body,
@@ -77,9 +120,7 @@ export async function peerFetch(
   opts: { timeoutMs?: number; maxBytes?: number } = {},
 ): Promise<PeerAnswer> {
   const timeoutMs = opts.timeoutMs ?? 10_000;
-  // The post-quantum half of every request to a peer (auth/pq-request.ts), over the whole request.
-  const headers = new Headers(init.headers);
-  for (const [k, v] of Object.entries(pqRequestHeaders(url, { method: init.method, body: init.body, headers: init.headers }))) headers.set(k, v);
+  const headers = peerHeaders(url, init);
   // A peer whose address passes the outbound check connects through the connect-time guard, so the
   // name cannot answer a private address when the socket opens (DNS rebinding). A peer the operator
   // placed on a private network does not pass the check and connects as before. One this node has
@@ -90,11 +131,6 @@ export async function peerFetch(
   const guarded = !home && (publicNow || isPublicOrigin(url));
   let res: Response;
   try {
-    // CodeQL js/request-forgery (code scanning 1884) reports this call because three callers pass an
-    // address from a request body: a network agreement's partner hub, a hub to join, a member to
-    // connect to. Each caller checks that address with validateOutboundUrl and reads the node's card
-    // through safeFetch before it calls here, and the guard above holds the connect to the checked
-    // addresses, so the alert is dismissed as a false positive with this reason.
     const signal = init.signal ?? AbortSignal.timeout(timeoutMs);
     if (home) res = await homeFetch(url, { ...init, headers, signal });
     else res = await fetch(url, {
@@ -102,30 +138,9 @@ export async function peerFetch(
       ...(guarded ? { dispatcher: guardedDispatcher() } as Record<string, unknown> : {}),
     });
   } catch (err) {
-    const e = err as { name?: string; cause?: { message?: string } };
-    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {
-      return { ok: false, reason: 'timeout', message: `The peer did not answer within ${timeoutMs} ms.` };
-    }
-    const refused = connectRefusal(err);
-    if (refused) {
-      return { ok: false, reason: 'unreachable', notSent: true, message: publicNow ? refused.message
-        : `${refused.message}. This peer had a public address before. If the peer moved to a private network, the operator saves its address again: PUT /v1/federation/peers/<node id> { "url": "…" }.` };
-    }
-    // fetch reports a refused redirect as a TypeError whose cause names it.
-    if (/redirect/i.test(String(e?.cause?.message ?? err))) {
-      return { ok: false, reason: 'redirect', message: 'The peer answered with a redirect, which a peer request does not follow.' };
-    }
-    return { ok: false, reason: 'unreachable', message: `The peer could not be reached: ${String(err).slice(0, 200)}`, ...(neverConnected(err) ? { notSent: true as const } : {}) };
+    return peerFailure(err, timeoutMs, publicNow ? ''
+      : '. This peer had a public address before. If the peer moved to a private network, the operator saves its address again: PUT /v1/federation/peers/<node id> { "url": "…" }.');
   }
   if (publicNow) reachedPublic(url);
-  const maxBytes = opts.maxBytes ?? PEER_ANSWER_MAX_BYTES;
-  const body = await readBodyCapped(res, maxBytes);
-  if (body === null) {
-    return { ok: false, reason: 'too-large', status: res.status, message: `The peer's answer passed ${maxBytes} bytes.` };
-  }
-  const text = body.toString('utf8');
-  let json: unknown;
-  // eslint-disable-next-line aimeat/no-silent-catch -- a body that is not JSON is answered as text: `json` undefined is the answer
-  try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
-  return { ok: true, status: res.status, headers: res.headers, text, json };
+  return readPeerAnswer(res, opts.maxBytes ?? PEER_ANSWER_MAX_BYTES);
 }

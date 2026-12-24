@@ -20,6 +20,7 @@
  * @structure trustAnchor() · untrustAnchor() · vouchForNetwork() · vouchForAnchor() · revokeVouch() ·
  *   anchorPublication() · syncAnchors() · anchorStatus()
  * @version-history
+ *   2026-12-24 — An anchor's publication is read through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   v1.2.0 — 2026-12-23 — One anchor's unreadable publication is that anchor's error only, and the links always get
  *     their relations again; a publication without the revocation list, or with an older one, keeps the held one; an
  *     anchor's vouch for its own network is left out (security review portion 46).
@@ -32,7 +33,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { logger } from '../../../utils/logger.js';
-import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
 import { emitChange } from '../../event-bus.js';
 import { readNodeCard } from '../../node/card.js';
@@ -211,7 +212,7 @@ async function readPublication(
   const now = new Date().toISOString();
   const check = await validateOutboundUrl(anchor.url);
   if (!check.valid) return failed(`The address is not allowed: ${check.reason ?? 'blocked'}.`);
-  const answer = await peerFetch(`${stripTrailingSlashes(anchor.url)}/v1/federation/anchor`, { method: 'GET' }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
+  const answer = await peerFetchNamed(`${stripTrailingSlashes(anchor.url)}/v1/federation/anchor`, { method: 'GET' }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
   if (!answer.ok) return failed(answer.message);
   const pub = (answer.json as { data?: Partial<AnchorPublication> } | null)?.data;
   if (answer.status !== 200 || !pub || pub.node_id !== anchor.node_id || !Array.isArray(pub.vouches)) return failed(`The anchor answered ${answer.status} without its publication.`);

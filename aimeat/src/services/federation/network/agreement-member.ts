@@ -28,6 +28,7 @@
  *   const checked = await crossConnectRefusal(deps, req.headers, req.body);   // the 'network-connect' credential
  *   await connectAcrossAgreement(deps, { network, memberUrl, agreement });
  * @version-history
+ *   2026-12-24 — A request to a partner network's member or hub goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — A connection across an agreement holds the partner's key claim to node-keys.ts;
  *     usableAgreements moved to agreement-usable.ts (security review portion 47).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
@@ -36,7 +37,7 @@
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
-import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { logger } from '../../../utils/logger.js';
 import { emitChange } from '../../event-bus.js';
 import { readNodeCard } from '../../node/card.js';
@@ -141,7 +142,7 @@ export async function connectAcrossAgreement(
   const card = await readNodeCard(url, deps.config.federationTimeoutMs);
   if (!card.ok) return refuse(502, 'MEMBER_UNREACHABLE', `The member did not answer with its card: ${card.detail}`);
   const headers = await signNodeRequest(deps.storage, deps.config, card.nodeId, { network: m0.network, serial: m0.serial, hub: m0.hub });
-  const answer = await peerFetch(`${url}/v1/federation/network/connect`, {
+  const answer = await peerFetchNamed(`${url}/v1/federation/network/connect`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ network: m0.network, hub: m0.hub, credential: m0.credential, agreement: a.id }),
   }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
@@ -166,7 +167,7 @@ export async function connectAcrossAgreement(
 
 /** Fetch the partner network's revocations from its hub, signed by it; keep them when they hold. */
 async function fetchPartnerRevocations(deps: MemberDeps, m: Membership, a: UsableAgreement): Promise<void> {
-  const answer = await peerFetch(`${stripTrailingSlashes(a.theirs.hub_url)}/v1/federation/networks/${encodeURIComponent(a.theirs.network)}/revocations`, {}, { timeoutMs: deps.config.federationTimeoutMs });
+  const answer = await peerFetchNamed(`${stripTrailingSlashes(a.theirs.hub_url)}/v1/federation/networks/${encodeURIComponent(a.theirs.network)}/revocations`, {}, { timeoutMs: deps.config.federationTimeoutMs });
   if (!answer.ok || answer.status !== 200) return;
   const signed = (answer.json as { data?: { revocations?: unknown } } | undefined)?.data?.revocations;
   const read = await readSignedDocument<NetworkRevocations>(signed, REVOCATIONS_KIND, { publicKey: a.theirs.hub_key, pqPublicKey: a.theirs.hub_pq_key ?? null });

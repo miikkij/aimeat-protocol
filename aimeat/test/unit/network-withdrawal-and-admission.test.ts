@@ -19,6 +19,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 }));
 /** What the hub answers a sync with; null is a hub that does not answer. */
 let hubDocuments: (() => unknown) | null = null;
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string) => (hubDocuments && url.includes('/documents')

@@ -23,6 +23,7 @@ type HubAnswer = { credential: unknown } | 'none' | 'silent';
 const hubs = new Map<string, () => HubAnswer>();
 /** Every outbound request; a POST is answered 200. */
 const sent: Array<{ url: string; method: string; body: unknown }> = [];
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string, init: { method?: string; body?: string } = {}) => {

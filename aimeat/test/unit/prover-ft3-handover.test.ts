@@ -18,6 +18,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 /** What a test does to the wire: a hub that is away, an answer that is lost, something that runs while a message is on its way. */
 const net: { down: Set<string>; loseAnswerOf: string | null; before: { path: string; run: () => Promise<unknown> } | null } = { down: new Set(), loseAnswerOf: null, before: null };
+vi.mock('../../src/utils/peer-fetch-named.js', async () => ({ peerFetchNamed: (await import('../../src/utils/peer-fetch.js')).peerFetch }));
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   PEER_ANSWER_MAX_BYTES: 4 * 1024 * 1024,
   peerFetch: vi.fn(async (url: string, init: { body?: string; headers?: Record<string, string> } = {}) => {

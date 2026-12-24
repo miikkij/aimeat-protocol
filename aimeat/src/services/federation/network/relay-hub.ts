@@ -17,6 +17,7 @@
  *   back refused, per network and day, for the Federation page; the count names no sender and no text.
  * @structure lookupMember() · relayEnvelope() · carriesHeldCredential() · postToMember() · credentialOfMember() · liveMember() · rulesOf() · relayCounts() · RELAY_PATH
  * @version-history
+ *   2026-12-24 — An envelope to a member goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-16 — A message, receipt or reaction a member could not take is kept for its next sync, answered 202 held (federation phase B.4).
  *   v1.3.0 — 2026-12-15 — A work step passes on when the two roles' relation gives routed work (allowRouting),
  *     and a lookup answers for a member the asker may message or send work to (federation phase 5.3).
@@ -30,7 +31,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { signNodeRequest } from '../../signed-node-request.js';
-import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
 import { updateRecord } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
@@ -185,7 +186,7 @@ export async function postToMember(
   const check = await validateOutboundUrl(base);
   if (!check.valid) return refuse(502, 'MEMBER_UNREACHABLE', `The member's address is not one this hub may reach: ${check.reason ?? 'blocked'}.`);
   const headers = await signNodeRequest(deps.storage, deps.config, target.nodeId, { network: network.id, envelope: id });
-  const answer = await peerFetch(`${base}${RELAY_PATH}`, {
+  const answer = await peerFetchNamed(`${base}${RELAY_PATH}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ envelope }),
   }, { timeoutMs: deps.config.federationTimeoutMs });
   if (!answer.ok) {

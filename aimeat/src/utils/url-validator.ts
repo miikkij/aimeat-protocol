@@ -10,6 +10,8 @@
  *   the request to an internal target.
  * @usage const resp = await safeFetch(url, { method, headers, body });
  * @version-history
+ *   2026-12-24 — A `toPeer` answer through the guard notes the origin as public (utils/public-origin.ts), so
+ *     peerFetch does not follow its name to a private address after its card was read (code scanning 1936).
  *   2026-12-24 — A home computer's URL is valid, and safeFetch reaches it only with `toPeer` (utils/home-route.ts).
  *   2026-12-19 -- isLinkLocalHost reads every spelling of an address that carries a link-local one
  *     (`::ffff:a9fe:a9fe`, NAT64, 6to4) through blockedIpReason; it read only the dotted forms, so an
@@ -63,6 +65,7 @@ import { logger } from '../utils/logger.js';
 import { blockedIpReason, isLoopbackIp, isLoopbackLiteral, loopbackEgressAllowed } from './blocked-ip.js';
 import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
 import { homeFetch, homeIdOf } from './home-route.js';
+import { reachedPublic } from './public-origin.js';
 
 /**
  * Whether an address is link-local (169.254/16, fe80::/10). The cloud metadata service lives there,
@@ -314,6 +317,8 @@ export async function safeFetch(urlStr: string, init: SafeFetchInit = {}): Promi
       if (refused) throw new Error(refused.message, { cause: err });
       throw err;
     }
+    // A node that answered here is on the public internet: a later peerFetch to it stays guarded.
+    if (toPeer && !operatorOrigin) reachedPublic(target);
     if (resp.status >= 300 && resp.status < 400 && resp.headers.has('location')) {
       const next = new URL(resp.headers.get('location') as string, target).toString();
       // THE BODY. Every hop repeated the method and the body, so an OAuth token call's client_secret
