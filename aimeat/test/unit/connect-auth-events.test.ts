@@ -10,6 +10,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/connect-auth-events.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial.
+ *   v1.1.0 — 2026-12-24 — A failed poll prints the command's own text and nothing of the token endpoint's.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -104,6 +105,20 @@ describe('aimeat connect --events json', () => {
     it('a request that ran out is TIMEOUT', async () => {
         poll = { status: 400, body: { error: 'expired_token', error_description: 'This authorization request has expired.' } };
         expect((await connect('json')).events.at(-1)).toMatchObject({ event: 'failed', code: 'TIMEOUT' });
+    });
+
+    // The token endpoint is the one that answers with credentials, so no text of its answer is printed.
+    it.each([
+        ['expired_token', 'TIMEOUT', 'has expired, or its credentials were already collected'],
+        ['invalid_grant', 'FAILED', 'does not know this authorization request'],
+        ['server_error', 'FAILED', 'unrecognized response'],
+    ])('a poll that ends in %s says so in the command\'s own words', async (error, code, words) => {
+        poll = { status: 400, body: { error, error_description: `text of the server ${TOKEN}` } };
+        const run = await connect('json');
+        expect(run.events.at(-1)).toMatchObject({ event: 'failed', code, message: expect.stringContaining(words) });
+        expect(run.printed).not.toContain('text of the server');
+        expect(run.printed).not.toContain(TOKEN);
+        expect(run.exit).toBe(1);
     });
 
     it('a request the node refused is FAILED with the node\'s own words', async () => {

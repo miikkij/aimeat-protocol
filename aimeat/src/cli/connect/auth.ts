@@ -32,6 +32,7 @@
  * @version-history v2.3.2 -- 2026-10-27 -- ownerHandleFrom accepts only one plain path segment as the owner handle and runAuth stops before writing anything otherwise: the handle names the token, key and config files and is read back into generated scripts (secaudit2026oct26, node-owner-handle-in-local-paths).
  * @version-history v2.3.3 -- 2026-10-31 -- The token and key held under <agent>@<owner> are sent and used only toward the node their settings name (heldNodeUrl, the address the serve daemon sends them to). A connect to another address with the same names starts a fresh device request there without the bearer and without a return proof, and says which node holds those names and how to keep both; the proof's node id came from the contacted server, so it did not bind against a second node (secaudit2026oct31w2 round 10, W2-2).
  * @version-history v2.4.0 -- 2026-12-23 -- `--events json`: the approval address and the result as lines another program reads (auth-events.ts), for AIMEAT Desktop's Connect button.
+ * @version-history v2.4.1 -- 2026-12-24 -- A failed poll prints a text of this command chosen from the error code, never the token endpoint's error_description (CodeQL alert 1925).
  */
 import { AimeatClient } from './api-client.js';
 import { authEvents, type AuthFailure } from './auth-events.js';
@@ -115,11 +116,6 @@ export function approvalUrl(d: { user_code: string; verification_uri: string; ve
   return url.toString();
 }
 
-interface OAuthErrorResponse {
-  error: string;
-  error_description?: string;
-}
-
 /** The node's id as its discovery document says it, for the return proof; null when it does not answer. */
 async function nodeIdAt(client: AimeatClient, warn: (msg: string) => void): Promise<string | null> {
   try {
@@ -177,12 +173,24 @@ function isDeviceTokenResponse(value: unknown): value is DeviceTokenResponse {
     && typeof value.name === 'string';
 }
 
-function getOAuthError(value: unknown): OAuthErrorResponse | null {
-  if (!isRecord(value) || typeof value.error !== 'string') return null;
-  return {
-    error: value.error,
-    error_description: typeof value.error_description === 'string' ? value.error_description : undefined,
-  };
+/** The error code of a refused poll (RFC 8628); undefined when the answer holds none. */
+function pollErrorCode(value: unknown): string | undefined {
+  return isRecord(value) && typeof value.error === 'string' ? value.error : undefined;
+}
+
+/**
+ * What the command says when the poll ends in an error. The token endpoint also answers with the
+ * credentials, so nothing of its answer is printed: the code only chooses one of these texts.
+ */
+function pollFailureText(code: string | undefined): string {
+  switch (code) {
+    case 'expired_token':
+      return 'The authorization request has expired, or its credentials were already collected. Run the command again to start a new request.';
+    case 'invalid_grant':
+      return 'The node does not know this authorization request. Run the command again to start a new request.';
+    default:
+      return 'Token endpoint returned an unrecognized response. No credentials were printed.';
+  }
 }
 
 function buildNextStepsMessage(agentInstruction: string): string {
@@ -434,16 +442,14 @@ export async function runAuth(args: AuthArgs): Promise<void> {
       tokenData = pollResp.data;
       break;
     }
-    const oauthError = getOAuthError(pollResp);
-    const errCode = oauthError?.error;
+    const errCode = pollErrorCode(pollResp);
     if (errCode === 'access_denied') {
       s.stop('Authorization denied.');
       stop('The owner denied the authorization request.', 'DENIED');
     }
     if (errCode !== 'authorization_pending' && errCode !== 'slow_down') {
       s.stop('Unexpected error.');
-      stop(oauthError?.error_description ?? 'Token endpoint returned an unrecognized response. No credentials were printed.',
-        errCode === 'expired_token' ? 'TIMEOUT' : 'FAILED');
+      stop(pollFailureText(errCode), errCode === 'expired_token' ? 'TIMEOUT' : 'FAILED');
     }
   }
 
