@@ -16,6 +16,7 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.12.0 — 2026-12-24 — `ai_permission` on the read of one team: what is written down about using AI on its material.
  *   v1.11.0 — 2026-12-24 — `tools` on the read of one team: the apps it uses (tools.ts).
  *   v1.10.0 — 2026-12-24 — `handover_waiting` on the read of one team (handover-view.ts).
  *   v1.9.0 — 2026-12-24 — `unit` and `unit_waiting` on the read of one team (unit-view.ts, unit-waiting.ts).
@@ -50,6 +51,7 @@ import { heldRecords } from '../content/risk-titles.js';
 import { teamWeekRecords } from './weekly-report.js';
 import type { UnitView } from './unit-view.js';
 import { startResult } from './start-store.js';
+import { permissionLine, type PermissionLine } from '../ai-permission/in-short.js';
 import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 
 export const MAX_TEAMS_LISTED = 50;
@@ -73,6 +75,8 @@ export interface TeamStatus {
     ai_connected: number;
     workspaces: TeamRecord['workspaces'];
     skill: string | null;
+    /** On the read of one team: the permission to use AI on its material, or null when none is written down. */
+    ai_permission?: PermissionLine | null;
     /** `held`: kept back from this AI reader for its content risk marks; the summary and the core are then empty. */
     context: { key: string; summary: string; core: string; updated_at: string | null; held?: true } | null;
     invitations?: { who: string; lead: boolean; sent_at: string }[];
@@ -231,6 +235,7 @@ export async function teamStatusFor(storage: Storage, config: AimeatConfig, read
         const people = status.members.map(m => localAccountOf(m.account)).filter(a => a !== null).map(a => `${a}@${config.nodeId}`);
         // The same object: its context record is found by it (withoutHeldContexts).
         status.work = await teamWorkDigest(storage, people);
+        status.ai_permission = await permissionLine(storage, orgId);
         return withoutHeldContexts(storage, config, reader, [status], records);
     }
     const teams = await listTeamsOf(storage, owner);

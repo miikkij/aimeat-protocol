@@ -10,7 +10,7 @@
  *   Used by whatever compares with the team's records or quotes them: the prompt for an AI without a
  *   connection (prompt.ts), the proposals (proposals.ts) and the message that starts the work
  *   (start-message.ts).
- * @structure TeamMatter · isOpenMatter · latestRecords · TeamMatters · teamMatters
+ * @structure TeamMatter · ReadMatter · isOpenMatter · latestRecords · withoutHeld · TeamMatters · teamMatters
  * @version-history
  *   v1.2.0 — 2026-12-24 — isOpenMatter: a work on its way to another team is no open matter of its own.
  *   v1.1.0 — 2026-12-24 — A matter carries when it was first written (`created`).

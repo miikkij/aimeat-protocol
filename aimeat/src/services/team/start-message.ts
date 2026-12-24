@@ -16,6 +16,7 @@
  *   they do.
  * @structure pickExample · sendStartMessages · setWeeklyStart · runWeeklyStartMessages
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Not sent when the permission keeps the team's material from the members' own AIs (ai-permission/in-short.ts).
  *   v1.0.0 — 2026-12-24 — Initial (wish-viesti-tai-s-hk-posti-her-tt-yhteiseen-ty-h-n).
  */
 import type { Storage, OrganismRecord, GHIIRecord } from '../../storage/interface.js';
@@ -33,6 +34,7 @@ import { mintMessageProvenance } from '../message/provenance.js';
 import { sendMail } from '../mail-gate.js';
 import { nodeContext } from '../node/context.js';
 import { appendMailLog, readNotificationSettings } from '../notifications/settings.js';
+import { chatLimit, chatRefusal, chatRule } from '../ai-permission/in-short.js';
 import { isOrganismOwner } from '../organism/ownership.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { teamAgentGate } from './action-gate.js';
@@ -104,7 +106,7 @@ export interface StartRow {
 interface Sender { account: string; ghii: string; name: string; agent?: { gaii: string; name: string } }
 interface Prepared { row: StartRow; facts: StartFacts; ghii: string; person: GHIIRecord }
 /** One sending: whose, in which team, and what the sender may read of it. */
-interface Sending { deps: Deps; organism: OrganismRecord; team: TeamRecord; sender: Sender; senderReads: TeamMatters; note: string; now: number }
+interface Sending { deps: Deps; organism: OrganismRecord; team: TeamRecord; sender: Sender; senderReads: TeamMatters; note: string; now: number; programs: string[] | null }
 
 async function prepare(s: Sending, account: string): Promise<Prepared | null> {
   const { storage, config } = s.deps;
@@ -122,7 +124,7 @@ async function prepare(s: Sending, account: string): Promise<Prepared | null> {
     ghii, person,
     facts: {
       lang, team: teamDisplayName(team, lang, organism.name), orgId: organism.id,
-      about: plain(team.descriptionByLang?.[lang] ?? organism.description, 400), example, note: s.note, sender: s.sender.name,
+      about: plain(team.descriptionByLang?.[lang] ?? organism.description, 400), example, note: s.note, aiLimit: chatLimit(s.programs, lang), sender: s.sender.name,
       teamUrl: `${base}${teamProposalPath(organism.id)}`, connectUrl: connected ? null : `${base}${TOOLS_QUESTION_PAGE}`,
       settingsUrl: `${base}/v1/profile?tab=email`,
     },
@@ -198,7 +200,9 @@ export async function sendStartMessages(
   const accounts = [...new Set(named)];
   if (!accounts.length) throw new ProposalRefusal(400, 'NOBODY_TO_SEND', 'The team has no other members yet.');
   const sender = await senderOf(deps, caller);
-  const sending: Sending = { deps, organism, team, sender, senderReads: await mattersOf(deps, caller.owner, orgId, team), note, now: Date.now() };
+  const rule = await chatRule(deps.storage, deps.config, orgId, Object.values(team.workspaces));
+  if (rule.refused) throw new ProposalRefusal(409, 'AI_NOT_ALLOWED', chatRefusal(rule.refused, teamLang((await deps.storage.getGHIIByOwner(caller.owner))?.locale ?? null) ?? team.language));
+  const sending: Sending = { deps, organism, team, sender, senderReads: await mattersOf(deps, caller.owner, orgId, team), note, now: Date.now(), programs: rule.programs };
   const none = (account: string): StartRow => ({ account, name: account, result: 'no_account', example: null, email: false });
   if (input.dryRun) {
     const people: StartRow[] = [];
@@ -256,7 +260,10 @@ async function sendWeek(deps: Deps, organism: OrganismRecord, now: number): Prom
   const lead = await storage.getGHIIByOwner(by);
   if (!lead) return null;
   const sender: Sender = { account: by, ghii: `${by}@${config.nodeId}`, name: lead.displayName || by };
-  const sending: Sending = { deps, organism, team, sender, senderReads: await mattersOf(deps, by, organism.id, team), note: '', now };
+  // The message is made of prompts for the members' own AIs: with none allowed there is nothing to send this week.
+  const rule = await chatRule(storage, config, organism.id, Object.values(team.workspaces));
+  if (rule.refused) return null;
+  const sending: Sending = { deps, organism, team, sender, senderReads: await mattersOf(deps, by, organism.id, team), note: '', now, programs: rule.programs };
   let sent = 0;
   for (const account of await othersIn(storage, organism.id, by)) {
     const last = await startRecordOf(storage, `${account}@${config.nodeId}`, organism.id);

@@ -9,6 +9,7 @@
  *   secrets and before the app grants, so what matches first is unchanged.
  * @structure mountPeopleRouters(app, config, storage)
  * @version-history
+ *   v1.5.0 — 2026-12-24 — aiPermissionRouter: the permission to use AI on an organism's material (routes/organisms/ai-permission.ts).
  *   v1.4.0 — 2026-12-24 — teamToolsRouter: the apps a team uses (routes/organisms/team-tools.ts).
  *   v1.3.0 — 2026-12-24 — teamHandoversRouter: work between teams (routes/organisms/team-handovers.ts).
  *   v1.2.0 — 2026-12-24 — teamUnitRouter: a team and the unit it belongs to (routes/organisms/team-unit.ts).
@@ -27,6 +28,7 @@ import { teamWorkRouter } from '../routes/organisms/team-work.js';
 import { teamUnitRouter } from '../routes/organisms/team-unit.js';
 import { teamHandoversRouter } from '../routes/organisms/team-handovers.js';
 import { teamToolsRouter } from '../routes/organisms/team-tools.js';
+import { aiPermissionRouter } from '../routes/organisms/ai-permission.js';
 
 export function mountPeopleRouters(app: express.Express, config: AimeatConfig, storage: Storage): void {
   app.use(helpRouter(config, storage)); // Ask someone who knows (/v1/help/*)
@@ -38,4 +40,5 @@ export function mountPeopleRouters(app: express.Express, config: AimeatConfig, s
   app.use(teamUnitRouter(config, storage)); // a team and the unit it belongs to (/v1/teams/:id/unit)
   app.use(teamHandoversRouter(config, storage)); // work from one team to another (/v1/teams/:id/handovers)
   app.use(teamToolsRouter(config, storage)); // the apps a team uses (/v1/teams/:id/tools)
+  app.use(aiPermissionRouter(config, storage)); // which AI may have an organism's material (/v1/organisms/:id/ai-permission)
 }

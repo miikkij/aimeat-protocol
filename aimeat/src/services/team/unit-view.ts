@@ -19,6 +19,7 @@
  *   answerRecordId · decisionAnswer
  * @usage const view = await readUnitView(deps, caller, orgId);
  * @version-history
+ *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
 import { createHash } from 'node:crypto';
@@ -28,7 +29,7 @@ import type { CallerContext } from '../caller-context.js';
 import { memoryTarget } from '../classification/labels.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { isOrganismOwner } from '../organism/ownership.js';
-import { latestRecords, type TeamMatter } from './matters-read.js';
+import { latestRecords, withoutHeld, type TeamMatter } from './matters-read.js';
 import { teamOfCaller } from './proposals.js';
 import { readTeamRecord, teamDisplayName, type TeamRecord, type TeamShares } from './record.js';
 import { activeLink, teamUnitPath } from './unit-links.js';
@@ -50,10 +51,10 @@ type Kind = 'items' | 'decisions';
 const PLACE = { items: { ws: 'shared', ns: 'shared.items' }, decisions: { ws: 'decisions', ns: 'shared.decisions' } } as const;
 
 /** A team's items or decisions through the caller's classification reader. The caller of this function has settled the right to ask. */
-export async function readMatters(storage: Storage, reader: ContentReader, orgId: string, team: TeamRecord, kind: Kind): Promise<TeamMatter[]> {
+export async function readMatters(deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, kind: Kind): Promise<TeamMatter[]> {
   const prefix = `organism.${orgId}.w.${team.workspaces[PLACE[kind].ws]}.${PLACE[kind].ns}.`;
-  const { items } = await storage.listAllMemory({ prefix, limit: 5000, excludeVersionRows: true });
-  return latestRecords(await reader.show(items, r => memoryTarget(r.ownerGaii, r.key)), prefix);
+  const { items } = await deps.storage.listAllMemory({ prefix, limit: 5000, excludeVersionRows: true });
+  return withoutHeld(deps, reader, latestRecords(await reader.show(items, r => memoryTarget(r.ownerGaii, r.key)), prefix));
 }
 
 /** The unit's own record of a blocker it took: one id per team and matter, so it is taken once. */
@@ -147,10 +148,10 @@ async function unitOfTeam(deps: Deps, caller: CallerContext, reader: ContentRead
   }
   const marked = (held.unit.forTeams ?? []);
   const [items, unitItems, decisions, unitDecisions] = await Promise.all([
-    link.blockers ? readMatters(storage, reader, orgId, team, 'items') : [],
-    link.blockers ? readMatters(storage, reader, link.organism_id, held.unit, 'items') : [],
-    marked.length ? readMatters(storage, reader, orgId, team, 'decisions') : [],
-    marked.length ? readMatters(storage, reader, link.organism_id, held.unit, 'decisions') : [],
+    link.blockers ? readMatters(deps, reader, orgId, team, 'items') : [],
+    link.blockers ? readMatters(deps, reader, link.organism_id, held.unit, 'items') : [],
+    marked.length ? readMatters(deps, reader, orgId, team, 'decisions') : [],
+    marked.length ? readMatters(deps, reader, link.organism_id, held.unit, 'decisions') : [],
   ]);
   return {
     organism_id: link.organism_id, name: teamDisplayName(held.unit, locale, held.unitOrg.name), state: 'active', reason: '', shares,
@@ -177,8 +178,8 @@ export async function readUnitView(deps: Deps, caller: CallerContext, orgId: str
   if (!lead) return view;
   const marked = team.forTeams ?? [];
   const parts = (team.parts ?? []).filter(p => p.state !== 'declined');
-  const ownItems = parts.length ? await readMatters(storage, reader, orgId, team, 'items') : [];
-  const ownDecisions = parts.length || marked.length ? await readMatters(storage, reader, orgId, team, 'decisions') : [];
+  const ownItems = parts.length ? await readMatters(deps, reader, orgId, team, 'items') : [];
+  const ownDecisions = parts.length || marked.length ? await readMatters(deps, reader, orgId, team, 'decisions') : [];
   const teams: UnitTeam[] = [];
   const answers = new Map<string, { name: string; state: DecisionAnswer['state']; reason: string }[]>(marked.map(m => [m.id, []]));
   const took: { at: string; taken: string }[] = [];
@@ -189,8 +190,8 @@ export async function readUnitView(deps: Deps, caller: CallerContext, orgId: str
     const active = part.state === 'active';
     const shares = { blockers: child.partOf.blockers, decisions: child.partOf.decisions };
     const [items, decisions] = await Promise.all([
-      active && shares.blockers ? readMatters(storage, reader, part.organism_id, child, 'items') : [],
-      active && (shares.decisions || marked.length) ? readMatters(storage, reader, part.organism_id, child, 'decisions') : [],
+      active && shares.blockers ? readMatters(deps, reader, part.organism_id, child, 'items') : [],
+      active && (shares.decisions || marked.length) ? readMatters(deps, reader, part.organism_id, child, 'decisions') : [],
     ]);
     const childName = teamDisplayName(child, locale, org.name);
     const blockers = blockersOf(part.organism_id, items, ownItems, now);

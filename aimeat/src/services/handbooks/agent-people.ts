@@ -11,6 +11,7 @@
  * @usage import { AGENT_PEOPLE_MD } from './agent-people.js';
  * @version-history
  *   v1.1.1 — 2026-12-24 — help:decide (security review, item 50.5f).
+ *   v1.6.0 — 2026-12-24 — The permission to use AI on a customer's material.
  *   v1.5.0 — 2026-12-24 — The apps a team uses.
  *   v1.4.0 — 2026-12-24 — Work that goes from one team to another.
  *   v1.3.0 — 2026-12-24 — A team and its unit: blockers go up, decisions come down.
@@ -71,4 +72,8 @@ sender until somebody there takes it by name; a return says what must be correct
 
 **An app somebody made that others need too.** \`aimeat_team_tools\` shows the apps a team uses and takes one
 into its use; a unit's lead does it for every team. Before your owner builds a new app, look there and at
-\`similar_apps\` in \`aimeat_appdev_overview { needs }\`.`;
+\`similar_apps\` in \`aimeat_appdev_overview { needs }\`.
+
+**Material that a customer owns.** \`aimeat_ai_permission\` says which AI may have the material of an organism
+or of one workspace, who allowed it and until when. The server follows it: when an answer says that material was
+left out because of a permission, tell your owner whom to ask, and do not look for the material another way.`;

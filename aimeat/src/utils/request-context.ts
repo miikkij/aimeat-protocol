@@ -8,9 +8,11 @@
  *   without a cycle, and a test that replaces the logger module still has it.
  * @structure RequestContext · RequestScope · CredentialIds · requestContext · currentRequestId() ·
  *   onRequestPath() · currentCredentialIds() · currentAppGrant() · noteHeldNotOnToken() · heldNotOnTokenFor() ·
- *   currentCall() · noteCurrentTool()
+ *   currentCall() · noteCurrentTool() · noteBarredByPermission() · barredByPermission()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-24 — RequestContext.barred: the notice that material was left out of the answer because of
+ *     the permission written down for it (services/ai-permission/gate.ts).
  *   2026-12-23 — currentCall(): the MCP tool or the endpoint of the request, for the owner's feed line
  *     of an act done without asking (services/ai-standing/use.ts; security review portion 38).
  *   2026-12-23 — RequestContext.appGrant and currentAppGrant(): the app grant of the request, so the
@@ -107,6 +109,30 @@ export interface RequestContext {
   readonly route?: string;
   /** The MCP tool that runs in this request, `tool <name>` (noteCurrentTool). */
   tool?: string;
+  /**
+   * What the answer left out because of the permission written down for the material, one notice per
+   * organism and workspace (services/ai-permission/gate.ts). The envelope and the MCP answer carry it,
+   * so a missing record does not read as "there is nothing".
+   */
+  barred?: BarredNotice[];
+}
+
+/** One notice: the place, and the sentence for the AI and its person. */
+export interface BarredNotice { organism_id: string; ws?: string; says: string }
+
+export function noteBarredByPermission(notice: BarredNotice): void {
+  const store = requestContext.getStore();
+  if (!store?.scope?.open) return;
+  const known = (store.barred ??= []);
+  if (known.length < 5 && !known.some(n => n.organism_id === notice.organism_id && n.ws === notice.ws)) known.push(notice);
+}
+
+/** The notices of the request being answered, or undefined. `take` clears them, for an MCP answer that carries them itself. */
+export function barredByPermission(take = false): BarredNotice[] | undefined {
+  const store = requestContext.getStore();
+  const notices = store?.scope?.open && store.barred?.length ? store.barred : undefined;
+  if (take && store) store.barred = undefined;
+  return notices;
 }
 
 /** Name the MCP tool the request runs now (mcp/tool-usage-wrap.ts). */

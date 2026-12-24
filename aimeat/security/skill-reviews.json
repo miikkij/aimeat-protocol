@@ -32,7 +32,7 @@
         "aimeat/src/tool-catalog/definitions/teams.ts",
         "aimeat/src/routes/organisms/teams.ts"
       ],
-      "digest": "sha256:941d6fa97951a557aaace5a6"
+      "digest": "sha256:ffaf7a24798e4de340352c89"
     },
     "node:aimeat-quote-to-payment": {
       "reviewedOn": "2026-12-24",
@@ -200,7 +200,7 @@
         "aimeat/src/services/team/start-message.ts",
         "aimeat/src/services/team/start-store.ts"
       ],
-      "digest": "sha256:c51a6974b06e0680e8779c38",
+      "digest": "sha256:044fdb5b9888611ebd9ce5b6",
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {
@@ -242,7 +242,7 @@
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:bdad52f41195ae8c52e43ac5",
+      "digest": "sha256:6c10c7e7b8c7c6e45e332d52",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -1130,7 +1130,7 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "a5ff33120b8890aa",
-      "aimeat/src/services/organism/lifecycle.ts": "79a2efa4cabfddee",
+      "aimeat/src/services/organism/lifecycle.ts": "dac0697407eea8c2",
       "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-workspace-contracts": {
@@ -1293,7 +1293,7 @@
       "aimeat/src/tool-catalog/definitions/goals.ts": "37fa47ebd999c4bc",
       "aimeat/src/services/journey-state.ts": "c28751945d885f84",
       "aimeat/src/services/ai-standing/view.ts": "ef3df22a33993c33",
-      "aimeat/src/services/app/organism-wall.ts": "a2ffc2014664a5a2",
+      "aimeat/src/services/app/organism-wall.ts": "ff24bd692cc6fabe",
       "aimeat/public/views/goal-start.js": "8b792e8fafb6271f"
     },
     "node:aimeat-game-sounds": {
@@ -1337,7 +1337,7 @@
     "node:aimeat-ai-onboarding": {
       "aimeat/src/services/ai-literacy/personal.ts": "0722c57cc4b07559",
       "aimeat/src/services/team/onboarding.ts": "6da146ff39860b19",
-      "aimeat/src/services/team/status.ts": "f862b684cc73fbb4",
+      "aimeat/src/services/team/status.ts": "3b9a984cf4d51b39",
       "aimeat/src/tool-catalog/definitions/teams.ts": "0e9442ec85c5c7d1",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
@@ -1400,6 +1400,12 @@
     "node:aimeat-past-conversations": {
       "aimeat/public/views/profile/past-chats/material.js": "acda851f442f289c",
       "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
+    },
+    "node:aimeat-team-work": {
+      "aimeat/src/services/team/proposals.ts": "af48650859c64b46",
+      "aimeat/src/services/team/proposals-store.ts": "96b8180476bf1a2a",
+      "aimeat/src/services/team/start-message.ts": "cb734f7a4a280de8",
+      "aimeat/src/services/team/start-store.ts": "1f71b795a82816af"
     }
   }
 }

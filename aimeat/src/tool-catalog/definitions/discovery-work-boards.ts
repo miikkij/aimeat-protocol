@@ -450,7 +450,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_teams',
-        description: 'Operator-only. Every team on the node with counts only: the leads, how many members and how many of them for a set time, how many have their own AI connected, when the team last changed, its last day, and the decisions, open matters and waiting items of the last seven days. `apps` says how many apps the teams use and how many of those more than one team uses. No team content: that is read by the team\'s members. Use it when the operator asks which teams exist, which ones have had no activity, or where AIs are not connected yet.',
+        description: 'Operator-only. Every team on the node with counts only: the leads, how many members and how many of them for a set time, how many have their own AI connected, when the team last changed, its last day, and the decisions, open matters and waiting items of the last seven days. `apps` says how many apps the teams use and how many of those more than one team uses, and `ai_permissions` how many teams have a written permission to use AI on their material. No team content: that is read by the team\'s members. Use it when the operator asks which teams exist, which ones have had no activity, or where AIs are not connected yet.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Teams', readOnlyHint: true },

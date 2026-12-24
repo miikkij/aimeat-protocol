@@ -20,6 +20,7 @@
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
  *   readItem · receiversOf · forgetHandovers · teamHandoverPath
  * @version-history
+ *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-ty-siirtyy-tiimilt-toiselle-ilman-aukkoja).
  */
 import { randomBytes } from 'node:crypto';
@@ -37,7 +38,7 @@ import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { keepLabel } from './copy-label.js';
-import { latestRecords, type TeamMatter } from './matters-read.js';
+import { latestRecords, withoutHeld, type TeamMatter } from './matters-read.js';
 import { ProposalRefusal, teamOfCaller } from './proposals.js';
 import { readTeamRecord, teamDisplayName, updateTeamRecord, type HandoverCheck, type IncomingWork, type TeamRecord } from './record.js';
 import { organismIdFrom, requireLead } from './unit-links.js';
@@ -70,10 +71,11 @@ export const teamHandoverPath = (orgId: string) => `/v1/profile?tab=organisms&or
 const itemsPrefix = (orgId: string, team: TeamRecord) => `organism.${orgId}.w.${team.workspaces.shared}.shared.items.`;
 
 /** One item of a team through a reader, or null when it is gone or withheld. The caller has settled the right to ask. */
-export async function readItem(storage: Storage, reader: ContentReader, orgId: string, team: TeamRecord, id: string): Promise<TeamMatter | null> {
+export async function readItem(deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, id: string): Promise<TeamMatter | null> {
   const prefix = itemsPrefix(orgId, team);
-  const { items } = await storage.listAllMemory({ prefix: `${prefix}${id}`, limit: 1000, excludeVersionRows: true });
-  return latestRecords(await reader.show(items, r => memoryTarget(r.ownerGaii, r.key)), prefix).find(m => m.id === id) ?? null;
+  const { items } = await deps.storage.listAllMemory({ prefix: `${prefix}${id}`, limit: 1000, excludeVersionRows: true });
+  const found = latestRecords(await reader.show(items, r => memoryTarget(r.ownerGaii, r.key)), prefix).filter(m => m.id === id);
+  return (await withoutHeld(deps, reader, found))[0] ?? null;
 }
 
 /** The record a receiving team makes of a work it took. */
@@ -100,7 +102,7 @@ async function tellReaders(deps: Deps, caller: CallerContext, to: string[], plac
   for (const account of to) {
     if (account === caller.owner) continue;
     const reader = readerFor(deps, { sub: account, owner: account, roles: ['owner'] });
-    (await readItem(deps.storage, reader, place.orgId, place.team, place.item) ? may : not).push(account);
+    (await readItem(deps, reader, place.orgId, place.team, place.item) ? may : not).push(account);
   }
   await send(may, title);
   await send(not, '…');
@@ -223,7 +225,7 @@ export async function sendWork(deps: Deps, caller: CallerContext, orgId: string,
 
   const reader = readerFor(deps, caller.auth);
   const itemId = earlier?.entry.item ?? oneLine(input.item, INPUT_LIMITS.id);
-  const live = itemId ? await readItem(storage, reader, orgId, team, itemId) : null;
+  const live = itemId ? await readItem(deps, reader, orgId, team, itemId) : null;
   if (itemId && !live) throw new ProposalRefusal(404, 'NOT_FOUND', 'The team has no open matter with that id.');
   if (live && !earlier) {
     if (live.value.status === 'done') throw new ProposalRefusal(409, 'ALREADY_DONE', 'That matter is marked done.');
@@ -274,7 +276,7 @@ export async function withdrawWork(deps: Deps, caller: CallerContext, orgId: str
   const sent = await outgoing(storage, team, orgId, id);
   if (sent.entry.by !== caller.owner && !isOrganismOwner(organism, caller.owner)) throw new ProposalRefusal(403, 'NOT_YOURS', 'Whoever sent the work, or a lead of the team, withdraws it.');
   if (sent.entry.state === 'taken') throw new ProposalRefusal(409, 'TAKEN', `${sent.entry.decided?.who ?? 'Somebody'} has taken this work already.`);
-  const live = await readItem(storage, readerFor(deps, caller.auth), orgId, team, sent.entry.item);
+  const live = await readItem(deps, readerFor(deps, caller.auth), orgId, team, sent.entry.item);
   const drop = async () => {
     const next = await updateTeamRecord(storage, config, sent.orgId, t => {
       if (t.incoming?.find(e => e.id === id)?.state === 'taken') throw new ProposalRefusal(409, 'TAKEN', 'Somebody took this work at the same moment.');
@@ -291,7 +293,7 @@ export async function withdrawWork(deps: Deps, caller: CallerContext, orgId: str
 export async function workOf(deps: Deps, reader: ContentReader, orgId: string, entry: IncomingWork): Promise<{ from: TeamRecord; fromOrg: OrganismRecord; item: TeamMatter } | null> {
   const [fromOrg, from] = await Promise.all([deps.storage.getOrganism(entry.organism_id), readTeamRecord(deps.storage, entry.organism_id)]);
   if (!fromOrg || !from) return null;
-  const item = await readItem(deps.storage, reader, entry.organism_id, from, entry.item);
+  const item = await readItem(deps, reader, entry.organism_id, from, entry.item);
   const to = item?.value.to as { organism_id?: unknown; handover?: unknown } | undefined;
   return item && to?.organism_id === orgId && to.handover === entry.id ? { from, fromOrg, item } : null;
 }
@@ -374,7 +376,7 @@ export async function finishWork(deps: Deps, caller: CallerContext, orgId: strin
   const { team, organism, name } = await teamOfCaller(deps, caller, orgId);
   const entry = entryOf(team, id);
   if (entry.state !== 'taken') throw new ProposalRefusal(409, 'NOT_TAKEN', 'Nobody has taken this work yet.');
-  const item = await readItem(deps.storage, readerFor(deps, caller.auth), orgId, team, takenItemId(id));
+  const item = await readItem(deps, readerFor(deps, caller.auth), orgId, team, takenItemId(id));
   if (!item) throw noWork();
   if (str(item.value.owner) !== caller.owner && !isOrganismOwner(organism, caller.owner)) throw new ProposalRefusal(403, 'NOT_YOURS', 'Whoever has the work, or a lead of the team, marks it done.');
   const answer = text(input.answer, 2000);

@@ -13,6 +13,7 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.9.0 -- 2026-12-24 -- "Permission to use AI" follows the place's own section (ai-permission.js); an ended one is in the band.
  *   v4.8.0 -- 2026-12-24 -- A team's page has "Apps" after the work between teams: the apps the team uses (team-tools.js).
  *   v4.7.0 -- 2026-12-24 -- A team's page has "Work between teams" after the unit (team-handover.js).
  *   v4.6.0 -- 2026-12-24 -- A team's page has "Unit and teams" after what waits: the unit the team belongs to and the teams that belong to it (team-unit.js).
@@ -91,6 +92,7 @@ import { useProposals, TeamProposals, TeamStart } from '/views/profile/organisms
 import { useUnit, unitShown, unitWaits, TeamUnit } from '/views/profile/organisms/team-unit.js';
 import { useHandovers, handoverWaits, TeamHandovers } from '/views/profile/organisms/team-handover.js';
 import { useTools, TeamTools } from '/views/profile/organisms/team-tools.js';
+import { usePermission, AiPermission } from '/views/profile/organisms/ai-permission.js';
 import { OrgApprovals } from './approvals-section.js';
 import { OrgApprovalsExport } from './approvals-export-section.js';
 import { PlaceStopSection, usePlaceStop } from './place-stop.js';
@@ -138,6 +140,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const unit = useUnit(team ? org.id : null);
   const work = useHandovers(team ? org.id : null);
   const tools = useTools(team ? org.id : null);
+  const permission = usePermission(org.id);
   // The stop of the agents' work in this place (place-stop.js): a lead always has the section, a
   // member has it while a stop is in force.
   const placeStop = usePlaceStop(org.id);
@@ -253,6 +256,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
     ...waitingParts,
     { id: 'og-people', label: t('organisms.place.peopleTitle'), count: memberCount + agentCount },
     { id: 'og-about', label: t('organisms.place.aboutTitle'), count: '→' },
+    ...(permission.view ? [{ id: 'ai-permission', label: t('organisms.aiPermission.title'), count: '·' }] : []),
     // The three sections the 2026-12 features add follow the place's own, in the order of the page's
     // accepted design: the approvals and decision log, the stop of the agents' work, the handed-over knowledge.
     // For those who run the place: how the decision log is kept, and the export of its approvals.
@@ -274,10 +278,12 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   // What waits for this person, said in the band under the figures. Red only for what this person
   // decides: a request to join or an approval in a place they run.
   const teamWaits = team ? team.items.length + team.approvals.length : 0;
+  const permissionEnded = permission.view?.you_manage && [permission.view.rule, ...permission.view.workspaces.map((x) => x.rule)].some((r) => r?.ended);
   const waits = [
     proposed > 0 ? { key: 'proposed', tone: 'danger', words: tn('organisms.place.bandProposed', proposed), go: () => scrollToSection('team-proposals') } : null,
     team && unitWaits(unit.view) > 0 ? { key: 'unit', tone: 'danger', words: tn('organisms.place.bandUnit', unitWaits(unit.view)), go: () => scrollToSection('team-unit') } : null,
     team && handoverWaits(work.view, ghii) > 0 ? { key: 'work', tone: 'danger', words: tn('organisms.place.bandWork', handoverWaits(work.view, ghii)), go: () => scrollToSection('team-handovers') } : null,
+    permissionEnded ? { key: 'permission', tone: 'danger', words: t('organisms.aiPermission.bandEnded'), go: () => scrollToSection('ai-permission') } : null,
     canEdit && pendingJoin > 0 ? { key: 'join', tone: 'danger', words: tn('organisms.place.bandJoin', pendingJoin), go: () => goTo('members', 'og-members') } : null,
     !team && approvalCount > 0 ? { key: 'appr', tone: canEdit ? 'danger' : 'attention', words: tn('organisms.place.bandApprovals', approvalCount), go: () => scrollToSection('og-approvals') } : null,
     teamWaits > 0 ? { key: 'team', tone: team.approvals.length ? 'danger' : 'attention', words: tn('organisms.place.bandTeam', teamWaits), go: () => scrollToSection('og-team-waiting') } : null,
@@ -337,6 +343,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
           onOpenWs=${onOpenWs} id="og-approvals" num=${numOf('og-approvals')} onCount=${setApprovalCount} />`}
       ${peopleSection({ ...peopleProps, num: numOf('og-people') })}
       ${aboutSection({ ...aboutProps, num: numOf('og-about') })}
+      <${AiPermission} orgId=${org.id} permission=${permission} confirm=${confirm} num=${numOf('ai-permission')} />
       ${canEdit ? html`<${OrgApprovalsExport} org=${org} confirm=${confirm} showToast=${showToast} id="org-approvals-export" num=${numOf('org-approvals-export')} />` : null}
       ${placeStop.shown ? html`<${PlaceStopSection} org=${org} stop=${placeStop} id="og-agent-stop" num=${numOf('og-agent-stop')} showToast=${showToast} />` : null}
       <${OrgHandover} org=${org} id="og-handover" num=${numOf('og-handover')} onCount=${setHandoverCount} onOpenWs=${onOpenWs} />

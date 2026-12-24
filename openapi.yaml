@@ -50860,6 +50860,7 @@ paths:
                             properties:
                               used: { type: integer, description: Apps at least one team uses }
                               by_many: { type: integer, description: Apps more than one team uses }
+                          ai_permissions: { type: integer, description: Teams that have a permission to use AI written down }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -78727,6 +78728,67 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/organisms/{id}/ai-permission:
+    get:
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      operationId: aiPermission
+      summary: Which AI may be given the material of an organism
+      description: >-
+        Every active member reads it, their AI included, even when the permission keeps the material from that AI.
+        `rule` holds for the whole organism and is null when nothing is written down, which limits nothing;
+        `workspaces` are the ones the caller may read, each with its own `rule` or null when the organism's holds
+        there. A rule has `allow` (`none`: no AI; `local`: a model on this server's own machine; `named`: the
+        `programs`; `approved`: every AI this node takes in), `given_by`, `until` (its last day, after which
+        `allow` reads `none` and `ended` is true), `note`, and who wrote it down and when. `your_ai` says for an
+        AI caller what it may read. For whoever manages the organism also `programs` (the AI programs the members
+        connect with, how many use each), `use` (what each program did with the material in 90 days: `read`,
+        `used`, `refused`), `results` (AI-written work a person approved) and `history`. The node enforces the
+        permission on every read by an AI and on every call to a model: an answer that left something out says so in
+        `data.ai_permission` (`meta.ai_permission` when data is a list). The MCP twin is aimeat_ai_permission.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: changeAiPermission
+      summary: Write down which AI may be given the material, or take a permission away
+      description: >-
+        For whoever manages the organism (MANAGERS_ONLY otherwise), in person or through their agent. `set` writes
+        the rule of the organism, or of the workspace `ws`, in place of the one before. `clear` takes that rule away.
+        The other managers are told of every change. Answers the same as the read.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [set, clear] }
+                ws: { type: string, nullable: true, maxLength: 200, description: 'A workspace id. Left out, the rule is the whole organism''s.' }
+                allow: { type: string, enum: [none, local, named, approved], description: 'For set, required.' }
+                programs: { type: array, maxItems: 20, items: { type: string, maxLength: 200 }, description: 'For allow named: the AI programs, such as claude or copilot.' }
+                given_by: { type: string, maxLength: 200, description: 'For set: who gave the permission. Required unless allow is none.' }
+                until: { type: string, nullable: true, maxLength: 10, description: 'For set: the last day it holds, YYYY-MM-DD.' }
+                note: { type: string, maxLength: 500, description: 'For set: the terms in short, or where the permission is written.' }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/teams/{id}/unit:
     get:

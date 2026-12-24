@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The erasure of an account in the records a team keeps: the team record (who asked,
  *   answered, sent, took and returned work, who receives it, the end date of a membership), the
- *   onboarding record, and the apps the team uses. The team's records stay with what was done and when.
+ *   onboarding record, the apps the team uses, and the permission to use AI on an organism's material. The team's records stay with what was done and when.
  *   A name in them takes the erasure's pseudonym, because an account name is free for reuse after an
  *   erasure and the next holder would be shown as the one who decided.
  *
@@ -18,17 +18,19 @@
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii }, pseudonym);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The permission to use AI on an organism's material (ai-permission/record.ts).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
+import { renameInAiPermissions } from '../ai-permission/record.js';
 import { literacyKey } from './onboarding.js';
 import { readTeamRecordWithVersion, TEAM_ORGANISM_TYPES, updateTeamRecord, type TeamRecord } from './record.js';
 import { renameInUses } from './tools-store.js';
 
 const PAGE = 200;
 /** The fields of these records whose value is an account or its principal. */
-const ACCOUNT_FIELDS = new Set(['by', 'who', 'createdBy', 'account']);
+const ACCOUNT_FIELDS = new Set(['by', 'who', 'createdBy', 'account', 'agent']);
 
 type Person = { name: string; ghii: string };
 type Rename = <T>(value: T) => T;
@@ -81,7 +83,7 @@ export async function forgetPersonInTeams(
       if (list.length < PAGE) break;
     }
   }
-  return changed + await renameInUses(storage, rename);
+  return changed + await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
 }
 
 /** Who went through the team's guide, and who answered the question about AI tools. */

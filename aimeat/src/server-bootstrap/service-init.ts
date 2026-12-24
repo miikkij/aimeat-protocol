@@ -224,6 +224,7 @@ import { sweepMemoryBin } from '../services/memory-bin-sweep.js';
 import { sweepUndisclosedPublicContent } from '../services/ai/disclosure-sweep.js';
 import { scheduleAgreementSweep } from '../services/compliance/agreements-gaps.js';
 import { scheduleGoalSweep } from '../services/goals/goals-sweep.js';
+import { schedulePermissionSweep } from '../services/ai-permission/ending.js';
 import { startTaskPush } from '../services/agent/task-push.js';
 import { scheduleOwnerExports } from '../services/owner-export/runner.js';
 import { sweepHeldPushes, sweepNotificationDigests } from '../services/notifications/sweeps.js';
@@ -795,6 +796,7 @@ export async function initializeServices(
   // Hourly: the shortest clock is a day.
   scheduleAgreementSweep({ storage, config });
   scheduleGoalSweep({ storage, config });
+  schedulePermissionSweep({ storage, config }); // tells the managers before a permission to use AI ends, and when it has
   // A runnable agent task reaches the agent's v2 push targets as well as its tunnel.
   startTaskPush(storage);
   // The data export queue, one export at a time on the node, and the hourly removal of expired ones.

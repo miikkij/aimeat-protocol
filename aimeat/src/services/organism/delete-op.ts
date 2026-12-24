@@ -25,6 +25,7 @@
  *   const out = await deleteWorkspaceOp({ storage, config }, callerOf(req, nodeId, storage), id, ws);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-24 — wipeWorkspaceStores removes the workspace's own rule of the permission to use AI (ai-permission/record.ts).
  *   2026-12-23 — KYC_RECORDS_RETAINED gives no count of cards or suspicions (security review portion 44).
  *   2026-12-21 — wipeWorkspaceStores: the workspace wipe's removal steps, moved unchanged out of
  *     deleteWorkspaceOp so a set install's removal runs the same ones (security review portion 29,
@@ -34,6 +35,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
+import { forgetWorkspacePermission } from '../ai-permission/record.js';
 import { isOrganismOwner } from './ownership.js';
 import { deleteOrganismRecords } from './lifecycle.js';
 import { retainedUntil } from '../kyc/store.js';
@@ -135,6 +137,7 @@ export async function wipeWorkspaceStores(deps: Deps, id: string, ws: string | u
   // deleted again and would show up in a later workspace with the same id (incident 2026-10-23).
   const rows = await storage.deleteWorkspaceRowsOf(id, ws);
   await dropWorkspaceWorkflows(deps, id, ws ?? null); // its installed workflows live outside its key root (services/workflow/team-teardown.ts)
+  await forgetWorkspacePermission(storage, id, ws);
   const registryCopies = ws ? await removeWorkspaceRegistration(storage, id, ws) : 0;
   return { memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions, registryCopies };
 }

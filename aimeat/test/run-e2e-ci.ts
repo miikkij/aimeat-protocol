@@ -27,6 +27,7 @@
  *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
  *   2026-12-25 -- Add e2e-compliance-report-retention.ts: how long a stored compliance report is kept, and an erased account in one (security review, item 52.3).
  *   2026-12-24 -- Add e2e-app-data-model.ts: the data map made from an app's data model, and what a changed field reaches.
+ *   2026-12-24 -- Add e2e-ai-permission.ts: which AI may have an organism's material, on REST, MCP and the CLI.
  *   2026-12-24 -- Add e2e-team-tools.ts: the apps a team uses, and one taken into use for every team of a unit.
  *   2026-12-24 -- Add e2e-team-handovers.ts: work goes from one team to another, comes back and is taken.
  *   2026-12-24 -- Add e2e-team-unit.ts: a team belongs to a unit.
@@ -3126,6 +3127,8 @@ const ALL_SUITES = [
     'test/e2e-team-unit.ts',
     'test/e2e-team-handovers.ts',
     'test/e2e-team-tools.ts',
+    // The permission to use AI on an organism's material, followed when an AI reads.
+    'test/e2e-ai-permission.ts',
     // Which copy of an organism's record counts: the team record, the onboarding record, the README,
     // the registry; a role change keeps what was set; side routes of a workspace a member may not read.
     'test/e2e-organism-meta-copies.ts',

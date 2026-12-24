@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-24 — A person's publish of what an AI drafted is logged where a permission to use AI is
+ *     written down (ai-permission/results.ts).
  *   2026-12-24 — publishDraft stores the version copy and .latest in one transaction, and prunes the older
  *     versions after it (security review portion 41).
  *   2026-12-23 — The version copy is stored after the published record's content risk entry, and a publish
@@ -175,6 +177,7 @@ import { validateArchiveTarget } from './archive-op.js';
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, listWorkspaceMemberRoles, type WsRole, type WsGrantSource, type WsMemberRole } from '../workspace/roles.js';
 import { listVersionRefs, versionRefsByBase, maxVersionOf, pruneVersionsAfterPublish, effectiveMaxVersions, versionRefsToPrune } from '../workspace/versions.js';
 import { readPublishSpace, type UndeclaredSpaceRefusal } from '../workspace/write-items.js';
+import { noteResultApproved } from '../ai-permission/results.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader, workspaceRegistrations } from '../workspace/meta.js';
 import { createPublicCollectors } from '../workspace/public-collectors.js';
 import { logger } from '../../utils/logger.js';
@@ -470,6 +473,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // has decided it already (content/risk-publish.ts).
     checkPublished({ storage, config }, { kind: 'memory', owner: latestOwner, key: `${base}.latest` },
       risk.checks.get(`${base}.latest`), draft.ownerGaii || publisher);
+    // A person's publish of what an AI drafted, where a permission to use AI is written down.
+    void noteResultApproved(storage, { orgId: organismId, ws: ws ?? null, writer: draft.ownerGaii, statement: provenanceId, approver: publisher, what: namespace });
     // Consume the draft — it was the proposal-for-publishing; now it's a frozen version + the new
     // .latest. Re-editing the published instance starts a fresh draft. (Without this the workspace
     // shows a stale draft alongside the identical published copy.) EVERY copy: see draftCopies.
@@ -552,7 +557,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     const now = new Date().toISOString();
     const toUpsert: MemoryRecord[] = [];
     const toDelete: { ownerGaii: string; key: string }[] = [];
-    const toEmit: Array<{ owner: string; key: string; value: unknown; writer: string }> = [];
+    const toEmit: Array<{ owner: string; key: string; value: unknown; writer: string; statement?: string }> = [];
     const toCarry: HolderChange[] = [];
     // The published drafts, whose content risk entries go to the published records (content/risk-publish.ts).
     const fromDrafts: DraftPublish[] = [];
@@ -676,7 +681,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       // Consume the draft (none for a direct import) — EVERY copy of it, see draftCopies.
       if (!direct) for (const d of draftCopies(items, base)) toDelete.push({ ownerGaii: d.ownerGaii, key: `${base}.draft` });
       // The writer the content risk reads is the draft's author, as publishDraft names it (F-4c5000ef59).
-      toEmit.push({ owner: latestOwner, key: `${base}.latest`, value: draftValue, writer: draft.ownerGaii || publisher });
+      toEmit.push({ owner: latestOwner, key: `${base}.latest`, value: draftValue, writer: draft.ownerGaii || publisher, ...(provenanceId && !direct ? { statement: provenanceId } : {}) });
       if (opts?.fromOutside) arrived.push({ owner: latestOwner, key: `${base}.latest` });
       toScope.push(draftValue);
       results.push({ instance, ok: true, version: n });
@@ -711,6 +716,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       emitMemoryWritten(e.owner, e.key);
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
       if (!opts?.fromOutside) checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, risk.checks.get(e.key), e.writer);
+      void noteResultApproved(storage, { orgId: organismId, ws: ws ?? null, writer: e.writer, statement: e.statement, approver: publisher, what: namespace });
     }
     for (const at of arrived) contentRiskAfterWrite({ storage, config }, { kind: 'memory', ...at }, { point: 'intake' });
     // The memory bands for every principal the batch wrote keys for (see publishDraft).

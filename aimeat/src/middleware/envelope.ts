@@ -14,6 +14,8 @@
  *   - error: build an ok:false envelope with a code/message and default docs hints
  *
  * @version-history
+ *   2026-12-24 — An answer that left material out because of the permission written down for it says so:
+ *     `data.ai_permission` (`meta.ai_permission` for a list), or the end of an error's message.
  *   2026-12-22 — A QUOTA_EXCEEDED for full storage carries `details.quota` (the setting and the figures), read
  *     back from the one sentence that says them (services/quota/full-words.ts).
  *   2026-10-16 — request_id is the id of the request the envelope answers (X-Request-Id and the log
@@ -25,7 +27,7 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import { generateRequestId } from '../utils/tracking-code.js';
-import { currentRequestId } from '../utils/request-context.js';
+import { barredByPermission, currentRequestId, type BarredNotice } from '../utils/request-context.js';
 import type { AiProvenance } from '../models/ai-provenance-schemas.js';
 
 import { nextStepFor } from './message-audience.js';
@@ -75,9 +77,20 @@ export interface EnvelopeMeta {
   per_page?: number;
   total?: number;
   provenance?: { id: string; record: AiProvenance; recordUrl: string };
+  /** What an AI's answer left out because of the permission written down for the material, when `data` is a list. */
+  ai_permission?: BarredNotice[];
+}
+
+/** The answer with the permission notices of its request: in `data`, where the connector's tools read, else in `meta`. */
+function withBarred<T>(data: T, meta: EnvelopeMeta | undefined): { data: T; meta: EnvelopeMeta | undefined } {
+  const barred = barredByPermission();
+  if (!barred) return { data, meta };
+  if (data && typeof data === 'object' && !Array.isArray(data)) return { data: { ...data, ai_permission: barred }, meta };
+  return { data, meta: { ...meta, ai_permission: barred } };
 }
 
 export function success<T>(nodeId: string, data: T, hints?: HintAction[], meta?: AimeatResponse['meta']): AimeatResponse<T> {
+  const said = withBarred(data, meta);
   return {
     ok: true,
     protocol: 'aimeat',
@@ -85,9 +98,9 @@ export function success<T>(nodeId: string, data: T, hints?: HintAction[], meta?:
     node: nodeId,
     timestamp: new Date().toISOString(),
     request_id: envelopeRequestId(),
-    data,
+    data: said.data,
     hints: hints ? { next_actions: hints, help_url: '/v1/docs' } : undefined,
-    meta,
+    meta: said.meta,
   };
 }
 
@@ -138,7 +151,7 @@ export function error(nodeId: string, code: string, message: string, httpStatus?
     timestamp: new Date().toISOString(),
     request_id: envelopeRequestId(),
     // A full quota's figures go with every such refusal, so a page says it in the reader's language.
-    error: { code, message, details: details ?? quotaDetailsOf(code, message) },
+    error: { code, message: [message, ...(barredByPermission() ?? []).map(n => n.says)].join(' '), details: details ?? quotaDetailsOf(code, message) },
     hints: {
       next_actions: [
         // The FLOOR: when a route has not said where to go, the code usually can. 696 of the 855

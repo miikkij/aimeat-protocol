@@ -9,8 +9,10 @@
  *     0. declared answer size (mcp/declared-answer-size.ts) adds the size of a text answer the
  *        client may pass to the model to the tool's `_meta`; it changes the entry in tools/list and
  *        leaves the handler as it is. Not on the chat surface (`declareAnswerSize: false`).
+ *     0b. AI permission notice (mcp/ai-permission-notice.ts) adds to the finished answer what was left
+ *        out of it because of the permission written down for the material.
  *     1. deferred-scope notice (mcp/deferred-scope-notice.ts) counts a call made without a word the
- *        tool names for a later release; outermost, so it sees the call itself.
+ *        tool names for a later release; outside every check, so it sees the call itself.
  *     2. next step (mcp/error-next-step.ts) appends what to do next to every failing result.
  *     2b. area rate limit (mcp/area-rate-limit.ts) counts a tool of a limited area (memory, work,
  *        boards, flags, appeals, catalogue) against the same limit as its REST path, and answers
@@ -33,6 +35,7 @@
  * @structure toolRegistrar(register, deps)
  * @usage const measuredTool = toolRegistrar(originalTool, { scopes: () => scopes, principal: () => agentGaii, storage, config });
  * @version-history
+ *   2026-12-24 — The AI permission notice (mcp/ai-permission-notice.ts), nearest the SDK.
  *   2026-12-14 — The area rate limit (mcp/area-rate-limit.ts), inside the next step (coherence C-7).
  *   2026-12-13 — The member node forward (mcp/member-node-forward.ts), between the organism agent gate and
  *     the app reference (federation phase 3).
@@ -51,6 +54,7 @@ import { withAppRefInput } from './app-ref-input.js';
 import { withMemberNodeForward } from './member-node-forward.js';
 import { withDeclaredAnswerSize } from './declared-answer-size.js';
 import { withAreaRateLimit } from './area-rate-limit.js';
+import { withPermissionNotice } from './ai-permission-notice.js';
 import { declaredResultChars } from '../models/answer-budget.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
@@ -74,7 +78,7 @@ export function toolRegistrar(register: AnyFn, deps: ToolRegistrarDeps): AnyFn {
   const declared = deps.declareAnswerSize === false
     ? register
     : withDeclaredAnswerSize(register, () => declaredResultChars(deps.config));
-  const noticed = withDeferredScopeNotice(declared, deps.scopes);
+  const noticed = withDeferredScopeNotice(withPermissionNotice(declared), deps.scopes);
   const stepped = withErrorNextStep(noticed);
   const limited = withAreaRateLimit(stepped, { principal: deps.principal, roles: deps.roles });
   const faulted = withToolFault(limited, { storage: deps.storage, config: deps.config, principal: deps.principal });

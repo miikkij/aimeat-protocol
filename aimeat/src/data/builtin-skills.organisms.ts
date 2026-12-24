@@ -14,6 +14,7 @@
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
  *   2026-12-24 — A structure change waits only where the person asked for it.
+ *   2026-12-24 — "Which AI may have the material": the permission a manager writes down (aimeat_ai_permission).
  *   2026-12-16 — An email invitation can bring in an outsider (sign_in, external_days), who creates no
  *     organism (federation phase D.1).
  *   2026-12-15 — Groups: an owner removes an identity provider an operator bound to the organism
@@ -181,6 +182,11 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   (\`aimeat_app_transfer\` action offer) or, when they hold it, keeps it (\`aimeat_app_organism\` action
   keep). Deleting or archiving the organism unbinds its apps, which stay with the people who answer
   for them.
+- **Which AI may have the material**: when the material belongs to a customer or a partner, a manager
+  writes down which AI may have it, who allowed it and until when (\`aimeat_ai_permission\`), for the
+  organism or for one workspace. The server follows it on every read by an AI; people always see the
+  material themselves. An answer that left something out because of it says whom to ask: tell your person
+  that and do not look for the material another way. Deleting the workspace or the organism removes it.
 - **Inviting** another person happens with \`aimeat_organism_invite\` or by email
   (\`aimeat_organism_invite_email\`); the invited person accepts on their own page. To invite someone
   from outside the company, name how they sign in with \`sign_in\` (\`home\` with their account on their

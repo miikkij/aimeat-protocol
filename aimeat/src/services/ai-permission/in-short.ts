@@ -1,0 +1,90 @@
+/**
+ * @file src/services/ai-permission/in-short.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The permission in short, for what is not a read through the reader:
+ *
+ *   - permissionLine(): the line in the read of a whole team, and of work that came from another team.
+ *   - chatRule(): a prompt a person copies into an AI of their own. The node cannot see which AI gets it,
+ *     so the prompt is made only when some AI outside this node may have the material, and it names the
+ *     programs when only some may. The strictest of the places it is made from decides.
+ * @structure PermissionLine · permissionLine · ChatRule · chatRule · chatRefusal · chatLimit
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
+ */
+import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
+import type { TeamLang } from '../../data/team-kit.js';
+import { readAiPermission, ruleAt, type AiAllow, type AiPermissionRule } from './record.js';
+
+export interface PermissionLine {
+  /** What holds today for the whole organism; null when only some of its workspaces have a rule. */
+  allow: AiAllow | null;
+  programs: string[]; given_by: string; until: string | null; ended: boolean;
+  /** The workspaces with a rule of their own, which holds there in place of this one. */
+  own_in_workspaces: string[];
+}
+
+/** Null when nothing is written down. */
+export async function permissionLine(storage: Storage, orgId: string): Promise<PermissionLine | null> {
+  const record = await readAiPermission(storage, orgId);
+  const live = ruleAt(record, null);
+  const own = Object.keys(record.workspaces);
+  if (!live && !own.length) return null;
+  return {
+    allow: live?.allow ?? null, programs: live?.rule.programs ?? [], given_by: live?.rule.given_by ?? '', until: live?.rule.until ?? null,
+    ended: live?.ended ?? false, own_in_workspaces: own,
+  };
+}
+
+export interface ChatRule {
+  /** Set when the material may go to no AI outside this node: the rule that says so. */
+  refused: Pick<AiPermissionRule, 'given_by' | 'until'> & { ended: boolean } | null;
+  /** The programs the prompt may be pasted into, or null for any. */
+  programs: string[] | null;
+}
+
+export async function chatRule(
+  storage: Storage, config: Pick<AimeatConfig, 'approvedClients' | 'approvedClientList'>, orgId: string, wsIds: readonly string[],
+): Promise<ChatRule> {
+  const record = await readAiPermission(storage, orgId);
+  let programs: string[] | null = null;
+  for (const ws of [null, ...wsIds]) {
+    const live = ruleAt(record, ws);
+    if (!live) continue;
+    const allowed = live.allow === 'named' ? live.rule.programs
+      : live.allow === 'approved' ? (config.approvedClients ? [...config.approvedClientList] : null) : [];
+    if (allowed) programs = programs ? programs.filter(p => allowed.includes(p)) : allowed;
+    if (programs && !programs.length) return { refused: { given_by: live.rule.given_by, until: live.rule.until, ended: live.ended }, programs };
+  }
+  return { refused: null, programs };
+}
+
+const WORDS: Record<TeamLang, { refused: (giver: string) => string; ended: (day: string, giver: string) => string; next: string; only: (programs: string) => string }> = {
+  fi: {
+    refused: g => `Tämän tiimin aineistoa ei saa antaa omalle tekoälylle${g ? ` (luvan antaja: ${g})` : ''}.`,
+    ended: (d, g) => `Lupa käyttää tekoälyä tämän tiimin aineistoon päättyi ${d}${g ? ` (luvan antaja: ${g})` : ''}.`,
+    next: 'Siksi kehotetta ei tehdä. Tiimin vetäjä voi kirjata uuden luvan, kun aineiston omistaja on antanut sen.',
+    only: p => `Tämän tiimin aineistoa saa antaa vain näille tekoälyohjelmille: ${p}. Älä liitä kehotetta muihin.`,
+  },
+  en: {
+    refused: g => `This team's material may not be given to an AI of your own${g ? ` (permission given by ${g})` : ''}.`,
+    ended: (d, g) => `The permission to use AI on this team's material ended on ${d}${g ? ` (given by ${g})` : ''}.`,
+    next: 'That is why no prompt is made. A lead of the team can write down a new permission when the one whose material it is has given it.',
+    only: p => `This team's material may be given only to these AI programs: ${p}. Do not paste the prompt into any other.`,
+  },
+  es: {
+    refused: g => `El material de este equipo no se puede dar a una IA propia${g ? ` (permiso dado por ${g})` : ''}.`,
+    ended: (d, g) => `El permiso para usar IA con el material de este equipo terminó el ${d}${g ? ` (dado por ${g})` : ''}.`,
+    next: 'Por eso no se crea el prompt. Quien dirige el equipo puede anotar un permiso nuevo cuando lo haya dado el dueño del material.',
+    only: p => `El material de este equipo solo se puede dar a estos programas de IA: ${p}. No pegues el prompt en ningún otro.`,
+  },
+};
+
+/** Why no prompt is made, in the reader's language. */
+export function chatRefusal(refused: NonNullable<ChatRule['refused']>, lang: TeamLang): string {
+  const w = WORDS[lang];
+  return `${refused.ended ? w.ended(refused.until ?? '', refused.given_by) : w.refused(refused.given_by)} ${w.next}`;
+}
+/** The line that says which programs may get the prompt, or null when any may. */
+export const chatLimit = (programs: readonly string[] | null, lang: TeamLang): string | null => (programs ? WORDS[lang].only(programs.join(', ')) : null);

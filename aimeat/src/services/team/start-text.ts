@@ -14,6 +14,7 @@
  *   not. It carries no text of a record beyond the matter the reader may see.
  * @structure StartExample · StartFacts · startMessageText · startMail · continuePrompt · findPrompt
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `aiLimit`: which AI programs the prompts may be pasted into, when only some may have the team's material.
  *   v1.0.0 — 2026-12-24 — Initial (wish-viesti-tai-s-hk-posti-her-tt-yhteiseen-ty-h-n).
  */
 import type { TeamLang } from '../../data/team-kit.js';
@@ -35,6 +36,8 @@ export interface StartFacts {
   note: string;
   /** The shown name of the person who sends it. */
   sender: string;
+  /** Which AI programs may have the team's material, as a sentence, or null when any may (ai-permission/in-short.ts). */
+  aiLimit: string | null;
   /** Where the reader goes through what their AI proposes, and pastes an answer. */
   teamUrl: string;
   /** Where the reader connects an AI, when none of theirs is connected. */
@@ -196,6 +199,7 @@ export function startMessageText(f: StartFacts): StartText {
     ...(f.note ? [f.note] : []),
     lead,
     w.how,
+    ...(f.aiLimit ? [`**${f.aiLimit}**`] : []),
     ...(cont ? [`**${w.continueTitle}**`, `\`\`\`\n${cont}\n\`\`\``, `**${w.findTitle}**`] : [`**${w.findTitleOnly}**`]),
     `\`\`\`\n${findPrompt(f)}\n\`\`\``,
     ...(f.connectUrl ? [w.connect(f.connectUrl)] : []),
@@ -216,6 +220,7 @@ export function startMail(f: StartFacts): { subject: string; html: string; text:
     ${f.note ? `<p>${esc(f.note).replace(/\n/g, '<br>')}</p>` : ''}
     <p>${esc(lead)}</p>
     <p>${esc(w.how)}</p>
+    ${f.aiLimit ? `<p><strong>${esc(f.aiLimit)}</strong></p>` : ''}
     ${cont ? block(w.continueTitle, cont) : ''}
     ${block(cont ? w.findTitle : w.findTitleOnly, findPrompt(f))}
     <p style="text-align: center;"><a href="${esc(f.teamUrl)}" class="btn">${esc(w.button)}</a></p>
@@ -223,7 +228,7 @@ export function startMail(f: StartFacts): { subject: string; html: string; text:
     <p>${esc(w.why(f.sender, f.team))} <a href="${esc(f.settingsUrl)}">${esc(w.off)}</a>.</p>
   `, f.lang);
   const text = [
-    ...(f.note ? [f.note, ''] : []), lead, '', w.how, '',
+    ...(f.note ? [f.note, ''] : []), lead, '', w.how, '', ...(f.aiLimit ? [f.aiLimit, ''] : []),
     ...(cont ? [`${w.continueTitle}:`, '', cont, '', `${w.findTitle}:`] : [`${w.findTitleOnly}:`]), '', findPrompt(f), '',
     ...(f.connectUrl ? [w.connect(f.connectUrl), ''] : []), w.after(f.teamUrl), '',
     w.why(f.sender, f.team), `${w.off}: ${f.settingsUrl}`,

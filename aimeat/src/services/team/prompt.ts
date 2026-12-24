@@ -16,6 +16,7 @@
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — No prompt when the permission keeps the material from an AI of the person's own; the programs are named when only some may have it (ai-permission/in-short.ts).
  *   v1.2.0 — 2026-12-24 — The apps the team uses are in the prompt, so the AI proposes one of them before a new one.
  *   v1.2.0 — 2026-12-24 — BLOCKER: a pasted matter that stops the work, which the team's unit can take forward.
  *   v1.1.0 — 2026-12-24 — The team's records are read by matters-read.ts; a pasted answer counts as a
@@ -27,6 +28,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
+import { chatLimit, chatRefusal, chatRule } from '../ai-permission/in-short.js';
 import { readerFor } from '../classification/reader.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
@@ -69,6 +71,9 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const lang = teamLang(locale) ?? 'en';
     const [team] = (await teamStatusFor(storage, deps.config, reader, caller.owner, locale, orgId)) ?? [];
     if (!team) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
+    const rule = await chatRule(storage, deps.config, orgId, Object.values(team.workspaces));
+    if (rule.refused) return { ok: false, status: 409, code: 'AI_NOT_ALLOWED', message: chatRefusal(rule.refused, lang) };
+    const limit = chatLimit(rule.programs, lang);
     const who = { sub: caller.principal, ownerName: caller.owner, accessorGaii: caller.ownerGhii };
     const matters = await teamMatters(deps, reader, who, orgId, team.workspaces);
     const decisions = matters.decisions.map(m => m.value).slice(0, 10);
@@ -79,6 +84,7 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const list = (rows: string[]) => (rows.length ? rows.map(r => `- ${r}`).join('\n') : f.none);
     const prompt = [
         f.intro(team.name),
+        ...(limit ? [limit] : []),
         `## ${f.context}\n${team.context?.core?.trim() || f.none}`,
         `## ${f.decisions}\n${list(decisions.map(d => [line(d.title), line(d.decision), line(d.why)].filter(Boolean).join(': ')))}`,
         `## ${f.open}\n${list(open.map(o => line(o.title)))}`,

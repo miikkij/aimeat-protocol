@@ -30,6 +30,7 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-24 — A read that the place's permission to use AI refuses answers AI_NOT_ALLOWED with the reason, not "no manifest".
  *   2026-12-23 — An item opened beside its draft has `draft_content_risk` only when the draft is marked,
  *     held or not completely checked (security review portion 41).
  *   2026-12-23 — The index names an entry held from an AI reader by its id, with `held` and no title, and
@@ -224,6 +225,7 @@ import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } fro
 import { memoryContentBytes, documentContentBytes } from '../../utils/memory-content.js';
 import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from './record-key.js';
 import { logger } from '../../utils/logger.js';
+import { barredByPermission } from '../../utils/request-context.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
 import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
 import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
@@ -329,6 +331,9 @@ export async function readWorkspaceOp(
     // The meta records are the copies that count (services/workspace/meta.ts), for the gate and the answer.
     const metaReader = got.meta as WorkspaceMetaReader;
     const manRec = got.manRec;
+    // The place's permission to use AI keeps the whole workspace from this reader: the refusal says so.
+    const barred = manRec ? undefined : barredByPermission()?.find(n => n.organism_id === organismId);
+    if (barred) return refuse(403, 'AI_NOT_ALLOWED', barred.says);
     if (!manRec) return refuse(404, 'NOT_FOUND', `No manifest at ${root}.meta.manifest — empty workspace, wrong ws id, or no access (request access with aimeat_workspace_access).`);
     const manifest = manRec.value as Manifest;
 

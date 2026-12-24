@@ -16,6 +16,7 @@
  *   here: a unit never writes into a team, nor a team into its unit.
  * @structure takeBlocker · markForTeams · answerDecision
  * @version-history
+ *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -61,11 +62,11 @@ export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: str
   const link = teamId ? await activeLink(storage, teamId, unitId) : null;
   if (!link) throw noLink();
   const reader = readerFor(deps, caller.auth);
-  const matter = link.team.partOf!.blockers ? (await readMatters(storage, reader, teamId, link.team, 'items')).find(m => m.id === itemId) : undefined;
+  const matter = link.team.partOf!.blockers ? (await readMatters(deps, reader, teamId, link.team, 'items')).find(m => m.id === itemId) : undefined;
   if (!matter || (matter.value.kind !== 'blocker' && matter.value.kind !== 'risk')) throw new ProposalRefusal(404, 'NOT_FOUND', 'The team shows no blocker or risk with that id.');
 
   const id = takenRecordId(teamId, itemId);
-  const before = (await readMatters(storage, reader, unitId, unit, 'items')).find(m => m.id === id);
+  const before = (await readMatters(deps, reader, unitId, unit, 'items')).find(m => m.id === id);
   const held = str(before?.value.owner);
   if (!before && matter.value.status === 'done') throw new ProposalRefusal(409, 'ALREADY_DONE', 'The team has marked this one done.');
   const named = oneLine(input.who, INPUT_LIMITS.id);
@@ -86,7 +87,7 @@ export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: str
     status: answer ? 'done' : str(before?.value.status) || 'open',
   } }, 'team.blocker');
   // Two leads who took it at the same moment: the record names one of them, and the other hears it here.
-  const now = str((await readMatters(storage, reader, unitId, unit, 'items')).find(m => m.id === id)?.value.owner);
+  const now = str((await readMatters(deps, reader, unitId, unit, 'items')).find(m => m.id === id)?.value.owner);
   if (now && now !== who) throw new ProposalRefusal(409, 'TAKEN', `${now} took this at the same moment.`);
   emitChange('organisms');
 
@@ -112,7 +113,7 @@ export async function markForTeams(deps: Deps, caller: CallerContext, unitId: st
   const { storage, config } = deps;
   const { team: unit } = await requireLead(deps, caller, unitId);
   const id = oneLine(input.decision, INPUT_LIMITS.id);
-  const decision = (await readMatters(storage, readerFor(deps, caller.auth), unitId, unit, 'decisions')).find(d => d.id === id);
+  const decision = (await readMatters(deps, readerFor(deps, caller.auth), unitId, unit, 'decisions')).find(d => d.id === id);
   if (input.on && (!decision || ['withdrawn', 'not_adopted'].includes(str(decision.value.status)))) {
     throw new ProposalRefusal(404, 'NOT_FOUND', 'No decision with that id is in force in the unit.');
   }
@@ -157,13 +158,13 @@ export async function answerDecision(deps: Deps, caller: CallerContext, orgId: s
   if (!unitId || !link) throw new ProposalRefusal(409, 'NO_UNIT', 'The team belongs to no unit.');
   const id = oneLine(input.decision, INPUT_LIMITS.id);
   const reader = readerFor(deps, caller.auth);
-  const source = link.unit.forTeams?.some(m => m.id === id) ? (await readMatters(storage, reader, unitId, link.unit, 'decisions')).find(d => d.id === id) : undefined;
+  const source = link.unit.forTeams?.some(m => m.id === id) ? (await readMatters(deps, reader, unitId, link.unit, 'decisions')).find(d => d.id === id) : undefined;
   if (!source) throw new ProposalRefusal(404, 'NOT_FOUND', 'The unit has no decision with that id for its teams.');
   const reason = str(input.reason).trim().slice(0, 1000);
   if (!input.adopt && !reason) throw new ProposalRefusal(400, 'INVALID_INPUT', 'A no needs its reason: the unit\'s lead reads it.');
   const title = str(source.value.title) || str(source.value.decision);
   const state = input.adopt ? 'adopted' as const : 'not_adopted' as const;
-  const own = await readMatters(storage, reader, orgId, team, 'decisions');
+  const own = await readMatters(deps, reader, orgId, team, 'decisions');
   const answered = decisionAnswer(own, unitId, id);
   const base = answerRecordId(unitId, id, input.adopt);
   if (answered.state === state && answered.reason === (input.adopt ? '' : reason)) return { team: name, title, state, record: base };

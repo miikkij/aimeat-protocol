@@ -9,6 +9,7 @@
  * @structure SendForm({ orgId, targets, matters, again, busy, act, onClose })
  * @usage html`<${SendForm} orgId=${orgId} targets=${view.targets} matters=${view.sendable} act=${act} onClose=${close} />`
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The prompt says which AI programs may have the team's material, and is not offered when none may (`rule`).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { h } from 'preact';
@@ -38,9 +39,9 @@ const earlier = (again) => Object.fromEntries((again?.terms ?? []).flatMap((term
 
 /**
  * @param {{ orgId: string, targets?: { organism_id: string, name: string }[], matters?: { id: string, title: string, text: string }[],
- *   again?: any, busy: boolean, act: (path: string, body: any) => Promise<boolean>, onClose: () => void }} props
+ *   again?: any, rule?: { refused: string | null, limit: string | null }, busy: boolean, act: (path: string, body: any) => Promise<boolean>, onClose: () => void }} props
  */
-export function SendForm({ orgId, targets = [], matters = [], again, busy, act, onClose }) {
+export function SendForm({ orgId, targets = [], matters = [], again, rule, busy, act, onClose }) {
   const [to, setTo] = useState('');
   const [target, setTarget] = useState(again ? { name: again.team, terms: again.terms } : null);
   const [item, setItem] = useState('');
@@ -102,17 +103,18 @@ export function SendForm({ orgId, targets = [], matters = [], again, busy, act, 
     });
     if (ok) onClose();
   };
-  const prompt = w('promptForm', {
+  const prompt = (rule?.limit ? `${rule.limit}\n\n` : '') + w('promptForm', {
     team: target.name, title: title || '-', text: text || '-', terms: target.terms.map((x, i) => `${i + 1}. ${x.text}`).join('\n'),
     back: again?.reason ? w('promptBack', { reason: again.reason }) : '',
   });
   return html`
     <${Stack} gap="medium">
       ${again ? null : html`<${Note}>${w('goesTo', { team: target.name })} ${target.takes ? w('theyTake', { takes: target.takes }) : ''}<//>`}
-      <${Actions}>
-        <${Action} small copy=${prompt} copiedLabel=${t('organisms.team.copied')}>${w('copyPrompt')}<//>
-        <${Action} small onClick=${() => setPasting((p) => !p)}>${w('pasteAnswer')}<//>
-      <//>
+      ${rule?.refused ? html`<${Note} kind="quiet">${rule.refused}<//>` : html`
+        <${Actions}>
+          <${Action} small copy=${prompt} copiedLabel=${t('organisms.team.copied')}>${w('copyPrompt')}<//>
+          <${Action} small onClick=${() => setPasting((p) => !p)}>${w('pasteAnswer')}<//>
+        <//>`}
       ${pasting ? html`
         <${PasteBox} id=${`handover-paste-${again?.id ?? 'new'}`} label=${w('pasteLabel')} rows="6" value=${pasted} onInput=${(e) => setPasted(e.currentTarget.value)} />
         <${Actions}><${Loud} control disabled=${!pasted.trim()} onClick=${fill}>${w('fill')}<//><//>` : null}

@@ -43,6 +43,8 @@ export interface TeamProposal {
   state: 'proposed' | 'dismissed';
   /** The shown name of the AI that noticed it; empty when the person wrote it. */
   by: string;
+  /** The program that AI says it is, for the log of approved results (ai-permission/results.ts). */
+  program?: string;
   created_at: string;
   dismissed_at?: string;
   reason?: string;

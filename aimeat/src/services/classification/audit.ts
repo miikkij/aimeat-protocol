@@ -55,6 +55,7 @@
  *   recordClassificationAudit({ scope, ownerGaii, kind: 'memory', key, label: 'luottamuksellinen',
  *     reader: 'claude#alice@node', readerKind: 'ai', action: 'used', purpose: 'chat:anthropic/claude' });
  * @version-history
+ *   2026-12-24 -- A waiting row matches a filter's keyPrefix (services/ai-permission).
  *   v1.6.0 -- 2026-11-21 -- The action `regulated` is evidence: a mark of regulated content that went to
  *     an outside model is never evicted (feature audit item 1.3, compliance/regulated-ai.ts).
  *   v1.5.0 -- 2026-11-13 -- A flush, a storage delete of audit rows and the merged read are ordered:
@@ -382,6 +383,7 @@ function matches(r: ClassificationAuditRow, f: ClassificationAuditFilter): boole
     && (!f.ownerGaiis || (r.ownerGaii !== null && f.ownerGaiis.includes(r.ownerGaii)))
     && (!f.scope || r.scope === f.scope)
     && (!f.since || r.lastAt >= f.since)
+    && (!f.keyPrefix || r.key.startsWith(f.keyPrefix))
     && (!f.action || r.action === f.action);
 }
 

@@ -10,6 +10,7 @@
  * @structure useHandovers · handoverWaits · TeamHandovers
  * @usage const work = useHandovers(team ? org.id : null); … html`<${TeamHandovers} orgId=${org.id} work=${work} me=${ghii} members=${…} num=${…} />`
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Work that came in says what the sending team may do with AI on it; the prompt of the form follows the team's own permission.
  *   v1.0.0 — 2026-12-24 — Initial (wish-ty-siirtyy-tiimilt-toiselle-ilman-aukkoja).
  */
 import { h } from 'preact';
@@ -33,6 +34,7 @@ import { Select } from '/components/Select.js';
 import { TextArea } from '/components/TextField.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { SendForm } from '/views/profile/organisms/team-handover-send.js';
+import { permissionWords } from '/views/profile/organisms/ai-permission.js';
 
 const html = htm.bind(h);
 const w = (key, vars) => t(`organisms.team.handovers.${key}`, vars);
@@ -84,6 +86,7 @@ function Whole({ work }) {
       <${Facts} wide rows=${[
         work.text ? { key: 'text', k: w('work'), v: work.text, pre: true } : null,
         ...work.checks.map((c, i) => ({ key: `c${i}`, k: c.term, v: checkWords(c), warn: c.state === 'missing' })),
+        work.sender_ai_permission ? { key: 'ai', k: t('organisms.aiPermission.senderRule'), v: permissionWords(work.sender_ai_permission), sub: t('organisms.aiPermission.senderRuleHint') } : null,
         work.refs.length ? { key: 'refs', k: w('refs'), v: work.refs.join('\n'), pre: true } : null,
         ...work.returns.map((r, i) => ({ key: `r${i}`, k: w('returnedOn', { date: date(r.at) }), v: r.reason, sub: r.checks.filter((c) => c.state === 'missing').map((c) => c.text).join(' · ') || undefined })),
       ]} />
@@ -151,7 +154,7 @@ function WorkRow({ orgId, row, out, view, me, busy, act }) {
 }
 
 /** The sender's work that came back: the reason, and the same form with what was sent before. */
-function ReturnedBox({ orgId, row, busy, act }) {
+function ReturnedBox({ orgId, row, rule, busy, act }) {
   const [open, setOpen] = useState(false);
   const work = useWork(orgId, row, open);
   const doors = open ? null : html`
@@ -162,7 +165,7 @@ function ReturnedBox({ orgId, row, busy, act }) {
       <${Stack} gap="medium">
         <${Note}>${w('cameBack', { team: row.team, reason: row.reason ?? '' })}<//>
         ${open && !work ? html`<${Note} kind="loading" />` : null}
-        ${open && work ? html`<${SendForm} orgId=${orgId} again=${work} busy=${busy} act=${act} onClose=${() => setOpen(false)} />` : null}
+        ${open && work ? html`<${SendForm} orgId=${orgId} again=${work} rule=${rule} busy=${busy} act=${act} onClose=${() => setOpen(false)} />` : null}
       <//>
     <//>`;
 }
@@ -239,11 +242,11 @@ export function TeamHandovers({ orgId, work, members, me, num }) {
       ${said.text ? html`<${Note} kind="message" error=${said.error}>${said.text}<//>` : null}
       ${empty ? html`<${Note}>${w('lede')}<//>` : null}
       ${waiting(view).map((row) => html`<${IncomingBox} key=${row.id} orgId=${orgId} row=${row} view=${view} members=${members} me=${me} busy=${busy} act=${act} />`)}
-      ${back.map((row) => html`<${ReturnedBox} key=${row.id} orgId=${orgId} row=${row} busy=${busy} act=${act} />`)}
+      ${back.map((row) => html`<${ReturnedBox} key=${row.id} orgId=${orgId} row=${row} rule=${view.prompt_rule} busy=${busy} act=${act} />`)}
       ${going.length ? html`<${SubHeading}>${w('underWay')}<//>` : null}
       ${going.map(({ row, out }) => html`<${WorkRow} key=${`${out ? 'o' : 'i'}${row.id}`} orgId=${orgId} row=${row} out=${out} view=${view} me=${me} busy=${busy} act=${act} />`)}
       <${SubHeading}>${w('sendTitle')}<//>
-      ${sending ? html`<${SendForm} orgId=${orgId} targets=${view.targets} matters=${view.sendable} busy=${busy} act=${act} onClose=${() => setSending(false)} />`
+      ${sending ? html`<${SendForm} orgId=${orgId} targets=${view.targets} matters=${view.sendable} rule=${view.prompt_rule} busy=${busy} act=${act} onClose=${() => setSending(false)} />`
         : html`<${Actions}><${Action} small onClick=${() => setSending(true)}>${w('startSending')}<//><//>`}
       <${SubHeading}>${w('intakeTitle')}<//>
       <${IntakePart} view=${view} members=${members} busy=${busy} act=${act} />

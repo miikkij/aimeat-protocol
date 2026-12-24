@@ -19,6 +19,7 @@
  *   import OrganismsTab from '/views/profile/organisms-tab.js';
  *   <OrganismsTab session={session} showToast={showToast} onStats={onStats} />
  * @version-history
+ *   v2.43.3 -- 2026-12-24 -- A link to another shared place opens it clean: the page no longer asks the new place for the previous one's workspaces.
  *   v2.43.2 -- 2026-12-22 -- A refused import is said in the reader's language, as a failure.
  *   v2.43.1 -- 2026-12-13 -- The visibility select's fallback label is "Visibility".
  *   v2.43.0 -- 2026-12-05 -- A link from another page can open a workspace on one of its spaces (session key aimeat.ws.openSpace, read once).
@@ -631,7 +632,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
               <${Action} key=${id} control onClick=${() => openAiSetup(id)}>${label.startsWith('organisms.') ? tOr(label, id) : label}<//>`)}
           <//>
         <//>` : null}
-      <${OrganismHome} org=${org} ghii=${ghii} showToast=${showToast}
+      <${OrganismHome} key=${org.id} org=${org} ghii=${ghii} showToast=${showToast}
         initialSettings=${openSettings}
         onOpenWs=${(wsId, space) => { setOpenSpace(space || null); setOpenWs(wsId); }}
         onBack=${() => { setOpenId(null); setOpenSettings(false); loadData(); }}

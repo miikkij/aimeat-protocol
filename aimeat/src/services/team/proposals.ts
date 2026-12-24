@@ -21,6 +21,7 @@
  * @structure ProposalRefusal · teamOfCaller · readProposals · proposeToTeam · acceptProposals ·
  *   dismissProposals · setProposalMode · proposalsWaiting · teamProposalPath
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A person's yes to what their AI proposed is logged where a permission to use AI is written down (ai-permission/results.ts).
  *   v1.1.0 — 2026-12-24 — Kinds `blocker` and `risk`: an open matter of the team that stops or threatens the work.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tiimin-tila-t-yttyy-ty-st).
  */
@@ -31,6 +32,8 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { MAX_PROPOSALS_AT_ONCE, TEAM_PROPOSAL_KINDS, type TeamProposalKind } from '../../models/team-proposal-schemas.js';
 import { localAccountOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { readerFor } from '../classification/reader.js';
+import { programOfAgent } from '../ai-permission/gate.js';
+import { noteResultApproved } from '../ai-permission/results.js';
 import { emitChange } from '../event-bus.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
@@ -161,6 +164,7 @@ async function writeToTeam(deps: Deps, caller: CallerContext, orgId: string, tea
       await settleWritten(deps, caller, orgId, written);
       throw new ProposalRefusal(got.status ?? 400, got.code ?? 'REFUSED', `${got.message ?? 'The team refused the write.'}${written.length ? ` Already in the team: ${written.length}.` : ''}`);
     }
+    for (const { p, r } of group) if (p.program) await noteResultApproved(deps.storage, { orgId, ws, program: p.program, approver: caller.principal, what: `shared.${r.space}` });
     written.push(...group.map(({ p, r }) => ({ id: p.id, kind: p.kind, title: p.title, workspace: ws, record: r.id })));
   }
   await settleWritten(deps, caller, orgId, written);
@@ -188,6 +192,7 @@ export async function proposeToTeam(deps: Deps, caller: CallerContext, orgId: st
   const lines = await teamLines(deps, caller, orgId, team);
   const members = new Set((await deps.storage.listMembers(orgId)).filter(m => m.status === 'active').map(m => m.ghii));
   const by = caller.inPerson ? '' : (parseGaiiLoose(caller.principal).agent ?? '');
+  const program = by ? programOfAgent(await deps.storage.getAgent(caller.principal)) || 'unknown' : '';
   const at = new Date().toISOString();
   const before: LeftOut[] = [];
   const fresh: TeamProposal[] = [];
@@ -202,7 +207,7 @@ export async function proposeToTeam(deps: Deps, caller: CallerContext, orgId: st
     if (who && !members.has(who)) { before.push({ title, reason: 'no_such_member' }); continue; }
     const same = lines.find(l => l.kind === spaceOf(kind) && l.plain === plain);
     if (same) { before.push({ title, reason: 'in_team', record: same.id }); continue; }
-    fresh.push({ id: proposalIdOf(kind, title), kind, title, detail: words(i.detail, 2000), who, source: oneLine(i.source, 200), state: 'proposed', by, created_at: at });
+    fresh.push({ id: proposalIdOf(kind, title), kind, title, detail: words(i.detail, 2000), who, source: oneLine(i.source, 200), state: 'proposed', by, ...(program ? { program } : {}), created_at: at });
   }
   let added: TeamProposal[] = [];
   let leftNow: LeftOut[] = [];

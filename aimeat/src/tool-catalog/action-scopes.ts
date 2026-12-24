@@ -16,6 +16,7 @@
  *   const word = requiredScopeForAction('aimeat_app_manage', 'settings'); // 'app:write'
  * @version-history
  *   2026-12-24 — aimeat_reuse: each action's word (definitions/reuse.ts).
+ *   2026-12-24 — aimeat_ai_permission: read needs organism:read, the rest organism:write (definitions/ai-permission.ts).
  *   2026-12-24 — aimeat_team_tools: read needs organism:read, the rest organism:write (definitions/team-tools.ts).
  *   2026-12-24 — aimeat_team_handover: read needs organism:read, the rest organism:write (definitions/team-handover.ts).
  *   2026-12-24 — aimeat_team_unit: read needs organism:read, the rest organism:write (definitions/team-unit.ts).
@@ -59,6 +60,7 @@ import { TEAM_PROPOSAL_ACTION_SCOPES } from './definitions/team-work.js';
 import { TEAM_UNIT_ACTION_SCOPES } from './definitions/team-unit.js';
 import { TEAM_HANDOVER_ACTION_SCOPES } from './definitions/team-handover.js';
 import { TEAM_TOOLS_ACTION_SCOPES } from './definitions/team-tools.js';
+import { AI_PERMISSION_ACTION_SCOPES } from './definitions/ai-permission.js';
 import { WORK_DISPUTE_ACTIONS } from './definitions/work-dispute.js';
 
 /** tool → action → permission word (null: the action needs none). Built from each tool's own table. */
@@ -81,6 +83,7 @@ export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> =
     aimeat_team_unit: { ...TEAM_UNIT_ACTION_SCOPES },
     aimeat_team_handover: { ...TEAM_HANDOVER_ACTION_SCOPES },
     aimeat_team_tools: { ...TEAM_TOOLS_ACTION_SCOPES },
+    aimeat_ai_permission: { ...AI_PERMISSION_ACTION_SCOPES },
     // The routes take any of the work words; this is the one the owner is asked for when none is held.
     aimeat_work_dispute: Object.fromEntries(Object.entries(WORK_DISPUTE_ACTIONS).map(([a, spec]) => [a, a === 'read' ? 'work:read' : spec.side === 'provider' ? 'work:accept' : 'work:request'])),
 };

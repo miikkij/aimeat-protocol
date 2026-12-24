@@ -68,6 +68,8 @@ export interface ClassificationAuditFilter {
   scope?: string;
   since?: string;
   action?: string;
+  /** Rows whose key starts with this: the log of an AI permission (services/ai-permission/gate.ts). */
+  keyPrefix?: string;
   /** The last row of the previous page: only rows after it in the read's order (lastAt newest first, then id). */
   before?: { lastAt: string; id: string };
   /** Defaults to 200, capped at 1000. */

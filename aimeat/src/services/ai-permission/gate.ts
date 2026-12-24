@@ -1,0 +1,174 @@
+/**
+ * @file src/services/ai-permission/gate.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What the permission of record.ts holds back, asked by the one classification reader
+ *   (classification/reader.ts) for whatever its label let through.
+ *
+ *   - barred(): what an AI reads or sends out. A person on their own screen is never asked about: the
+ *     permission is about AI. An anonymous reader is read as an AI, because nothing says who is behind
+ *     it, so an open link shows nothing while the permission is none, local or named.
+ *   - use(): content on its way to a model through this node, whoever asked, an app and a scheduled run
+ *     included. The model decides: a local model, a model whose reference names a program of the rule
+ *     ("anthropic" in `openrouter:anthropic/…`), or any model this node calls under `approved`.
+ *
+ *   WHAT THE NODE KNOWS OF AN AI. The program name an agent states about itself, or an ecosystem app's
+ *   own name. A program that states another's name passes, so this keeps ordinary use to the permission
+ *   and stops no deliberate forger. The server learns no country either.
+ *
+ *   NAMES STAY. The organism and its workspaces are not material (kinds organism and workspace), so an AI
+ *   can say what it may not read and whom to ask.
+ *
+ *   THE LOG. One audit row per minute, place and program with a count: which AI programs were given the
+ *   material and which were not, and never which member's. Label `permission:<allow>`.
+ *
+ *   COST. A reader asks once per organism it meets; content outside an organism asks nothing.
+ * @structure PermissionGateDeps · PermissionReader · PermissionGate · permissionGate · programOfAgent ·
+ *   PERMISSION_LABEL · LOG_KEY · placeKey
+ * @usage const gate = permissionGate(deps, who, external); const why = await gate.barred(targets);
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
+ */
+import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
+import { isGEAI, isValidGAII, parseGaiiLoose } from '../../utils/gaii.js';
+import { noteBarredByPermission } from '../../utils/request-context.js';
+import { programApproved } from '../ai-tools-inventory/approved-clients.js';
+import { programIdOf } from '../ai-tools-inventory/program-id.js';
+import { recordClassificationAudit } from '../classification/audit.js';
+import { containersOf } from '../classification/containers.js';
+import { isLocalModelRef, type ExternalAiCheck } from '../classification/external-ai.js';
+import { scopeOrganism } from '../classification/policy.js';
+import type { ReaderKind } from '../classification/reader-kind.js';
+import { organismOwners } from '../organism/ownership.js';
+import { namesProgram, readAiPermission, ruleAt, type AiPermissionRecord, type LiveRule } from './record.js';
+import { barredText, whyBarred, type Barred } from './words.js';
+
+export interface PermissionGateDeps {
+  storage: Storage;
+  config: Pick<AimeatConfig, 'nodeId'> & Partial<Pick<AimeatConfig, 'approvedClients' | 'approvedClientList'>>;
+}
+
+/** The reader as the gate needs it. `account` is its account on this node, or null. */
+export interface PermissionReader { kind: ReaderKind | 'system'; principal: string; account: string | null }
+
+export interface PermissionGate {
+  /** For each target, why the reader does not get it, or null. */
+  barred(targets: ReadonlyArray<ContentLabelTarget | null>): Promise<Array<string | null>>;
+  /** Whether the call may go to the model. `accept` writes the log of a call every check let through. */
+  use(targets: ReadonlyArray<ContentLabelTarget | null>, use: { capability: string; model?: string }): Promise<{ refusal: string | null; accept(): void }>;
+}
+
+export const PERMISSION_LABEL = 'permission:';
+export const LOG_KEY = 'ai-permission:';
+/** The key of a log row: the workspace, or the organism outside its workspaces. No record is named. */
+export const placeKey = (ws: string | null): string => `${LOG_KEY}${ws ?? '*'}`;
+/** What the log calls a reader that states no program. */
+const ANY_PROGRAM = 'unknown';
+
+/** The program an agent states: the client its MCP session named, else the platform it reported. '' for none. */
+export function programOfAgent(agent: { mcpClient?: string | null; platform?: string } | null | undefined): string {
+  if (!agent) return '';
+  return programIdOf((agent.mcpClient && agent.mcpClient !== 'unknown' ? agent.mcpClient : '') || agent.platform || '');
+}
+
+interface Hit { target: ContentLabelTarget; org: string; ws: string | null; live: LiveRule }
+
+export function permissionGate(deps: PermissionGateDeps, who: PermissionReader, external: ExternalAiCheck): PermissionGate {
+  const records = new Map<string, Promise<AiPermissionRecord>>();
+  const recordOf = (org: string) => {
+    const known = records.get(org);
+    if (known) return known;
+    const read = readAiPermission(deps.storage, org);
+    records.set(org, read);
+    return read;
+  };
+  let program: Promise<string> | null = null;
+  const programOf = () => (program ??= (async () => {
+    if (isGEAI(who.principal)) return programIdOf(parseGaiiLoose(who.principal).agent ?? '');
+    return isValidGAII(who.principal) ? programOfAgent(await deps.storage.getAgent(who.principal)) : '';
+  })());
+
+  /** The rule in force for each target, with no read for content outside an organism. */
+  async function hits(targets: ReadonlyArray<ContentLabelTarget | null>): Promise<Array<Hit | null>> {
+    return Promise.all(targets.map(async (target): Promise<Hit | null> => {
+      const org = target && target.kind !== 'organism' && target.kind !== 'workspace' ? scopeOrganism(target.scope) : null;
+      if (!target || !org) return null;
+      const ws = containersOf(target).find(c => c.from === 'workspace')?.target.key ?? null;
+      const live = ruleAt(await recordOf(org), ws);
+      return live ? { target, org, ws, live } : null;
+    }));
+  }
+
+  function log(rows: readonly Hit[], action: 'shown' | 'used' | 'refused', reader: string, purpose: string): void {
+    const groups = new Map<string, Hit[]>();
+    for (const h of rows) groups.set(`${h.org}\u0000${h.ws ?? ''}`, [...(groups.get(`${h.org}\u0000${h.ws ?? ''}`) ?? []), h]);
+    for (const list of groups.values()) {
+      const h = list[0]!;
+      recordClassificationAudit({
+        scope: h.target.scope, ownerGaii: null, kind: 'memory', key: placeKey(h.ws), label: `${PERMISSION_LABEL}${h.live.allow}`,
+        reader, readerKind: who.kind, action, purpose, count: list.length,
+      });
+    }
+  }
+
+  /** Tell a member's AI what was left out and whom to ask. Anybody else learns nothing of the permission. */
+  async function notice(h: Hit, why: string): Promise<void> {
+    if (!who.account || (await deps.storage.getMembership(h.org, who.account))?.status !== 'active') return;
+    const organism = await deps.storage.getOrganism(h.org);
+    if (organism) noteBarredByPermission({ organism_id: h.org, ...(h.ws ? { ws: h.ws } : {}), says: barredText(why, organismOwners(organism)) });
+  }
+
+  return {
+    async barred(targets) {
+      const out: Array<string | null> = targets.map(() => null);
+      if (who.kind !== 'ai' && who.kind !== 'anonymous') return out;
+      const found = await hits(targets);
+      if (!found.some(Boolean)) return out;
+      const outside = await external.isOutside();
+      const name = await programOf();
+      const reasonOf = ({ allow, ended, rule }: LiveRule): Barred | null => {
+        if (allow === 'none') return ended ? 'ended' : 'none';
+        if (!outside) return null;
+        if (allow === 'local') return 'local';
+        if (allow === 'named') return namesProgram(rule.programs, name) ? null : 'named';
+        // Under `approved` an open link stays open: what the organism published is for every AI.
+        const config = { approvedClients: deps.config.approvedClients ?? false, approvedClientList: deps.config.approvedClientList ?? [] };
+        return who.kind === 'anonymous' || programApproved(config, { name }) ? null : 'approved';
+      };
+      const passed: Hit[] = [];
+      const kept: Hit[] = [];
+      found.forEach((h, i) => {
+        if (!h) return;
+        const why = reasonOf(h.live);
+        if (why) { out[i] = whyBarred(why, h.live, name); kept.push(h); } else passed.push(h);
+      });
+      const reader = who.kind === 'anonymous' ? 'anonymous' : `program:${name || ANY_PROGRAM}`;
+      log(passed, 'shown', reader, 'read by an AI the permission allows');
+      log(kept, 'refused', reader, 'kept from an AI the permission does not allow');
+      const first = found.findIndex((h, i) => !!h && out[i] !== null);
+      if (first >= 0) await notice(found[first]!, out[first]!);
+      return out;
+    },
+
+    async use(targets, use) {
+      const found = (await hits(targets)).filter((h): h is Hit => !!h);
+      if (!found.length) return { refusal: null, accept: () => {} };
+      const parts = (use.model ?? '').split(/[:/]/).map(programIdOf).filter(Boolean);
+      const reasonOf = ({ allow, ended, rule }: LiveRule): Barred | null => {
+        if (allow === 'none') return ended ? 'ended' : 'none';
+        if (isLocalModelRef(use.model) || allow === 'approved') return null;
+        if (allow === 'local') return 'local';
+        return parts.some(p => rule.programs.includes(p)) ? null : 'named';
+      };
+      const reader = `model:${use.model || ANY_PROGRAM}`.slice(0, 200);
+      const kept = found.filter(h => reasonOf(h.live) !== null);
+      if (kept.length) {
+        log(kept, 'refused', reader, `refused for an AI call (${use.capability})`);
+        const why = whyBarred(reasonOf(kept[0]!.live)!, kept[0]!.live, use.model ?? '');
+        return { refusal: `${kept.length} of the items for this AI call may not go to it. ${why} Leave them out, or ask the one whose material it is.`, accept: () => {} };
+      }
+      return { refusal: null, accept: () => log(found, 'used', reader, `given to a model (${use.capability})`) };
+    },
+  };
+}

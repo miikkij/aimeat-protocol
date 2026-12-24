@@ -14,11 +14,14 @@
  *   was taken without a return, from three on, and the term that was missing most often.
  * @structure HandoverRow · HandoverView · readHandovers · readIntake · readHandover · handoverWaiting
  * @version-history
+ *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-ty-siirtyy-tiimilt-toiselle-ilman-aukkoja).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
+import { chatLimit, chatRefusal, chatRule, permissionLine, type PermissionLine } from '../ai-permission/in-short.js';
+import { teamLang } from '../../data/team-kit.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { isOrganismOwner } from '../organism/ownership.js';
 import { readItem, receiversOf, takenItemId, teamHandoverPath, workOf } from './handovers.js';
@@ -71,6 +74,8 @@ export interface HandoverView {
   /** Share (0-1) of the work of 90 days that was taken without a return. Null under three. */
   first_time: number | null;
   most_missing: { text: string; count: number } | null;
+  /** What the permission to use AI on the team's material says of a prompt copied into an AI of one's own: why none may be, or which programs may have it. */
+  prompt_rule: { refused: string | null; limit: string | null };
   url: string;
 }
 
@@ -140,7 +145,7 @@ export async function readHandovers(deps: Deps, caller: CallerContext, orgId: st
     if (!names.has(id)) names.set(id, (async () => { const [o, t] = await Promise.all([storage.getOrganism(id), readTeamRecord(storage, id)]); return o ? teamDisplayName(t, locale, o.name) : ''; })());
     return names.get(id)!;
   };
-  const taken = (e: IncomingWork, there: TeamRecord, id: string) => (e.state === 'taken' ? readItem(storage, reader, id, there, takenItemId(e.id)) : null);
+  const taken = (e: IncomingWork, there: TeamRecord, id: string) => (e.state === 'taken' ? readItem(deps, reader, id, there, takenItemId(e.id)) : null);
   const incoming = Promise.all(listed(team.incoming ?? []).map(async e => {
     const [work, own, from] = await Promise.all([workOf(deps, reader, orgId, e), taken(e, team, orgId), nameOf(e.organism_id)]);
     return rowOf(e, { id: e.organism_id, name: from }, work?.item.value, own?.value);
@@ -148,15 +153,18 @@ export async function readHandovers(deps: Deps, caller: CallerContext, orgId: st
   const sent = await sentBy(storage, orgId, team);
   const keep = new Set(listed(sent.map(s => s.entry)));
   const outgoing = Promise.all(sent.filter(s => keep.has(s.entry)).map(async ({ org, there, entry }) => {
-    const [item, own] = await Promise.all([readItem(storage, reader, orgId, team, entry.item), taken(entry, there, org.id)]);
+    const [item, own] = await Promise.all([readItem(deps, reader, orgId, team, entry.item), taken(entry, there, org.id)]);
     return rowOf(entry, { id: org.id, name: teamDisplayName(there, locale, org.name) }, item?.value, own?.value);
   }));
   const sorted = (rows: HandoverRow[]) => rows.filter(shown(now)).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.changed_at.localeCompare(b.changed_at));
+  const rule = await chatRule(storage, config, orgId, Object.values(team.workspaces));
+  const lang = teamLang(locale) ?? team.language;
   return {
     organism_id: orgId, team: name, you_lead: isOrganismOwner(organism, caller.owner), intake: intakeOf(team),
+    prompt_rule: { refused: rule.refused ? chatRefusal(rule.refused, lang) : null, limit: chatLimit(rule.refused ? null : rule.programs, lang) },
     incoming: sorted(await incoming).sort((a, b) => Number(b.state === 'sent') - Number(a.state === 'sent')), outgoing: sorted(await outgoing),
     targets: await targetsOf(deps, caller, orgId, team, locale),
-    sendable: (await readMatters(storage, reader, orgId, team, 'items')).filter(m => isOpenMatter(m.value) && !m.value.from)
+    sendable: (await readMatters(deps, reader, orgId, team, 'items')).filter(m => isOpenMatter(m.value) && !m.value.from)
       .slice(0, SENDABLE).map(m => ({ id: m.id, title: str(m.value.title), text: str(m.value.notes) })), ...figures(team.incoming ?? [], now),
     url: `${config.baseUrl.replace(/\/$/, '')}${teamHandoverPath(orgId)}`,
   };
@@ -181,6 +189,11 @@ export interface HandoverDetail extends HandoverRow {
   returns: { at: string; by: string; reason: string; checks: HandoverCheck[] }[];
   /** The receiving team's terms now: what a corrected sending answers. */
   terms: Intake['terms'];
+  /**
+   * For work that came in: the permission to use AI on the sending team's material, or null when none is
+   * written down there. It does not travel with the work, so the receiver writes the same one down.
+   */
+  sender_ai_permission?: PermissionLine | null;
 }
 
 /** One work whole, for a member of the team that sent it or of the team that got it. */
@@ -193,9 +206,9 @@ export async function readHandover(deps: Deps, caller: CallerContext, orgId: str
   const sent = mine ? undefined : (await sentBy(storage, orgId, team)).find(s => s.entry.id === id);
   const entry = mine ?? sent?.entry;
   if (!entry) throw new ProposalRefusal(404, 'NOT_FOUND', 'No handed-over work with that id in this team.');
-  const work = mine ? (await workOf(deps, reader, orgId, entry))?.item : await readItem(storage, reader, orgId, team, entry.item);
+  const work = mine ? (await workOf(deps, reader, orgId, entry))?.item : await readItem(deps, reader, orgId, team, entry.item);
   const receiver = mine ? { id: orgId, team } : { id: sent!.org.id, team: sent!.there };
-  const taken = entry.state === 'taken' ? await readItem(storage, reader, receiver.id, receiver.team, takenItemId(id)) : null;
+  const taken = entry.state === 'taken' ? await readItem(deps, reader, receiver.id, receiver.team, takenItemId(id)) : null;
   const other = mine ? await storage.getOrganism(entry.organism_id) : sent!.org;
   const otherTeam = mine ? await readTeamRecord(storage, entry.organism_id) : sent!.there;
   const v = work?.value ?? taken?.value;
@@ -205,6 +218,7 @@ export async function readHandover(deps: Deps, caller: CallerContext, orgId: str
     refs: Array.isArray(v?.refs) ? (v.refs as unknown[]).map(str).filter(Boolean) : [],
     checks: Array.isArray(v?.checks) ? (v.checks as Value[]).map(c => ({ term: str(c.term), state: str(c.state), basis: str(c.basis) })) : [],
     returns: entry.returns, terms: receiver.team.intake?.terms ?? [],
+    ...(mine ? { sender_ai_permission: await permissionLine(storage, entry.organism_id) } : {}),
   };
 }
 
@@ -220,7 +234,7 @@ export async function handoverWaiting(deps: Deps, caller: CallerContext, only?: 
     const row = async (needs: HandoverWaiting['needs'], list: { entry: IncomingWork; from: string; team: TeamRecord }[]) => {
       const oldest = [...list].sort((a, b) => a.entry.changed_at.localeCompare(b.entry.changed_at))[0];
       if (!oldest) return;
-      const item = await readItem(storage, reader, oldest.from, oldest.team, oldest.entry.item);
+      const item = await readItem(deps, reader, oldest.from, oldest.team, oldest.entry.item);
       out.push({ organism_id: organism.id, team: teamDisplayName(team, null, organism.name), needs, count: list.length, first: str(item?.value.title), at: oldest.entry.changed_at });
     };
     const waits = (team.incoming ?? []).filter(e => e.state === 'sent');

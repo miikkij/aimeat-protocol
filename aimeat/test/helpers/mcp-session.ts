@@ -25,6 +25,7 @@
  *   const s = await openSession(BASE, agent.token);
  *   const r = await callTool(s, 'aimeat_memory_list', {});      // { isError, offered, data, text }
  * @version-history
+ *   2026-12-24 — openSession takes the User-Agent, by which the node tells the AI programs apart.
  *   2026-12-15 — With AIMEAT_E2E_TOOL_SURFACE=cli, callTool runs the tool's CLI dispatch handler instead
  *     (test/helpers/cli-surface.ts), so the MCP suites run against the third surface unchanged.
  *   2026-10-17 — `offered: false` from SCOPE_DENIED reads the absence of the allow address
@@ -57,8 +58,8 @@ export interface McpAgent {
     scopes: string[];
 }
 
-/** One session on /v1/mcp: the bearer token and the session id the initialize answer set. */
-export interface McpSession { base: string; token: string; sessionId?: string; label: string }
+/** One session on /v1/mcp: the bearer token and the session id the initialize answer set. `userAgent` is what names the AI program to the node. */
+export interface McpSession { base: string; token: string; sessionId?: string; label: string; userAgent?: string }
 
 async function postJson(base: string, path: string, body: unknown, token?: string): Promise<{ status: number; body: any }> {
     for (let attempt = 0; ; attempt++) {
@@ -111,6 +112,7 @@ export async function mcpRpc(session: McpSession, method: string, params: Record
             'Content-Type': 'application/json',
             Accept: 'application/json, text/event-stream',
             Authorization: `Bearer ${session.token}`,
+            ...(session.userAgent ? { 'User-Agent': session.userAgent } : {}),
             ...(session.sessionId ? { 'mcp-session-id': session.sessionId, 'mcp-protocol-version': '2025-03-26' } : {}),
         },
         body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
@@ -127,8 +129,8 @@ export async function mcpRpc(session: McpSession, method: string, params: Record
 }
 
 /** Open a session with `token` (an agent's or an owner's) and send `initialize`. Throws when no session id comes back. */
-export async function openSession(base: string, token: string, label = 'e2e-mcp'): Promise<McpSession> {
-    const session: McpSession = { base, token, label };
+export async function openSession(base: string, token: string, label = 'e2e-mcp', userAgent?: string): Promise<McpSession> {
+    const session: McpSession = { base, token, label, ...(userAgent ? { userAgent } : {}) };
     const init = await mcpRpc(session, 'initialize', {
         protocolVersion: '2025-03-26', capabilities: {},
         clientInfo: { name: label, version: '1.0.0' },

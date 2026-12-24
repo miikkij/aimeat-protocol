@@ -62,6 +62,9 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.13.0 — 2026-12-24 — What the one whose material it is allowed AI to do (services/ai-permission/gate.ts)
+ *     is asked after the label and before the regulated domain: show() and leave() for an AI or anonymous
+ *     reader, useForAi() for every call to a model (wish-asiakkaan-lupa-ohjaa-teko-ly).
  *   v2.12.0 — 2026-12-14 — show() takes `opts.whole` from a caller that serves the content as it is
  *     after asking, and the regulated domain's check then holds protect and drop content back rather
  *     than protect a copy the caller does not serve (coherence review 2026-12, C4).
@@ -126,6 +129,7 @@ import { recordClassificationAudit, type ClassificationAuditEvent } from './audi
 import { activeExceptionsFor, recordAutoException, recordExceptionUse, type ClassificationException } from './exceptions.js';
 import { HELD, regulatedGate, regulatedRefusalMessage, type Covers, type ShowPath } from './regulated-gate.js';
 import { noteAiContentRank } from './ai-use-rank.js';
+import { permissionGate } from '../ai-permission/gate.js';
 
 /** The credential fields a reader is made from. `req.auth` fits. */
 export interface ReaderAuth {
@@ -199,7 +203,8 @@ export interface AiUse {
 interface ReaderDeps {
   storage: Storage;
   /** `regulatedAiModes` is the operator's mode per regulated domain; absent, every domain is notify. */
-  config: Pick<AimeatConfig, 'classificationMode' | 'nodeId'> & { regulatedAiModes?: readonly string[] };
+  config: Pick<AimeatConfig, 'classificationMode' | 'nodeId'> & { regulatedAiModes?: readonly string[] }
+    & Partial<Pick<AimeatConfig, 'approvedClients' | 'approvedClientList'>>;
 }
 
 /** What the reader decided about one target: nothing (classification off there), or its label. */
@@ -342,6 +347,9 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
   // A regulated data domain's mode for an outside model (feature audit item 1.3): asked after the
   // label's own decisions, for what they let through.
   const regulated = regulatedGate(deps, who, external);
+  // The permission of the one whose material it is, for the organism or the workspace it sits in. No
+  // exception and no app opens it: only a new permission does (ai-permission/gate.ts).
+  const permission = permissionGate(deps, { kind: who.kind, principal: who.principal, account: ownerName }, external);
   const warnings: ContentReader['warnings'] = [];
   const audit = (d: Decided, action: ClassificationAuditEvent['action'], purpose?: string) => recordClassificationAudit({
     scope: d.target.scope, ownerGaii: auditOwnerOf(d.target.scope), kind: d.target.kind, key: d.target.key,
@@ -429,7 +437,9 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         pass(items[i]);
       }
       if (shown.length) auditShown(shown);
-      const gated = await regulated.show(passed.map(p => p.item), passed.map(p => targets[p.i]), covers(decided, passed.map(p => p.i)), opts);
+      const barred = await permission.barred(passed.map(p => targets[p.i]));
+      const allowed = passed.filter((_, k) => !barred[k]);
+      const gated = await regulated.show(allowed.map(p => p.item), allowed.map(p => targets[p.i]), covers(decided, allowed.map(p => p.i)), opts);
       return gated.filter((x): x is typeof items[number] => x !== HELD);
     },
 
@@ -476,6 +486,8 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         throw new ClassificationError('CLASSIFIED', 403,
           head + (toOutsideModel ? ' Content whose label refuses an outside model reaches only a model on this machine (a local: model).' : ''));
       }
+      const perm = await permission.use(targets, use);
+      if (perm.refusal) throw new ClassificationError('CLASSIFIED', 403, perm.refusal);
       // A regulated data domain's mode decides next, for what the label let through; an app does not
       // open it either (regulated-gate.ts).
       const reg = await regulated.use(targets, use, covers(decided, targets.map((_, i) => i)));
@@ -483,6 +495,7 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       // Recorded only once the call is accepted: a refused call sends nothing to the AI, so it has
       // no automatic exception to record (secaudit 2026-10-10 I10).
       reg.accept();
+      perm.accept();
       for (const { d, n } of appActs.values()) {
         const appId = who.auth?.app ?? who.principal;
         await recordAutoException(deps, {
@@ -579,9 +592,10 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       }
       // A regulated data domain whose mode an AI reader may not read keeps the item behind too.
       const held = await regulated.leave(keptAt.map(i => targets[i]), covers(decided, keptAt));
+      const barred = await permission.barred(keptAt.map(i => targets[i]));
       const out: typeof items[number][] = [];
       keptAt.forEach((i, k) => {
-        const reason = held[k];
+        const reason = barred[k] ?? held[k];
         if (!reason) { out.push(items[i]); return; }
         const d = decided[i];
         left.push({ item: items[i], label: d?.label.id ?? '', from: d?.from ?? 'own', reason });

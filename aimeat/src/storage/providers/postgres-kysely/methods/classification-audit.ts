@@ -13,6 +13,7 @@
  *   listClassificationAudit · pruneClassificationAudit · deleteClassificationAuditByScope
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-24 — listClassificationAudit takes `keyPrefix`, as the SQLite twin does.
  *   2026-12-13 — listClassificationAudit takes `before` (keyset pages), as the SQLite twin does.
  *   v1.2.0 — 2026-11-10 — listClassificationAudit takes ownerGaiis (IN), as the SQLite twin does.
  *   v1.1.0 — 2026-09-29 — An older row no longer overwrites a newer row's label (compare lastAt).
@@ -107,6 +108,7 @@ export const classificationAuditMethods = {
     if (filter.scope) q = q.where('scope', '=', filter.scope);
     if (filter.since) q = q.where('lastAt', '>=', filter.since);
     if (filter.action) q = q.where('action', '=', filter.action);
+    if (filter.keyPrefix) q = q.where(sql<boolean>`starts_with("key", ${filter.keyPrefix})`);
     if (filter.before) {
       const b = filter.before;
       q = q.where(eb => eb.or([eb('lastAt', '<', b.lastAt), eb.and([eb('lastAt', '=', b.lastAt), eb('id', '>', b.id)])]));

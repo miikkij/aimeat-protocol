@@ -148,6 +148,7 @@ import { readTeamRecord } from '../team/record.js';
 import { forgetTeamLinks } from '../team/unit-links.js';
 import { forgetHandovers } from '../team/handovers.js';
 import { forgetTeamTools } from '../team/tools-store.js';
+import { forgetAiPermission } from '../ai-permission/record.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
 
@@ -773,6 +774,7 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   await forgetTeamProposals(storage, organismId, `system@${nodeId}`);
   await forgetTeamStart(storage, organismId, `system@${nodeId}`);
   await forgetTeamTools(storage, organismId);
+  await forgetAiPermission(storage, organismId);
   if (team) {
     await forgetTeamLinks(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
     await forgetHandovers(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
