@@ -287,7 +287,7 @@
         "aimeat/src/services/app/size-health.ts",
         "aimeat/src/services/app/publish-next-steps.ts"
       ],
-      "digest": "sha256:07441332bc6d22bb5857ba5e"
+      "digest": "sha256:cb60cb5fa68967ca66252e3c"
     },
     "node:aimeat-app-builder": {
       "reviewedOn": "2026-12-08",
@@ -915,7 +915,7 @@
     },
     "node:aimeat-app-workstation": {
       "aimeat/src/services/app/size-health.ts": "905fba7ed8d0e386",
-      "aimeat/src/services/app/publish-next-steps.ts": "9d0dfc5fde934369"
+      "aimeat/src/services/app/publish-next-steps.ts": "54ae2fbfec40f8f5"
     },
     "node:aimeat-app-builder": {
       "aimeat/src/services/builder/app-layers.ts": "cd660abae0242bce",
