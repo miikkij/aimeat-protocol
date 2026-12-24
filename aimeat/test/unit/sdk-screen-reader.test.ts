@@ -12,6 +12,7 @@
  *   source was seen in a browser on production: three presses, dialog open, nothing said.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-screen-reader.test.ts
  * @version-history
+ *   2026-12-24 -- The note about a second Escape is an alert: the first VoiceOver run on the fixes.
  *   2026-12-23 -- The wordmark link has one text for a screen reader, a hidden AIMEAT: the second NVDA run.
  *   2026-12-22 -- The wordmark link is named by an image inside it, on every page that writes one.
  *   2026-12-22 -- Initial.
@@ -110,8 +111,11 @@ describe('the dialog\'s message lines', () => {
     expect([err.role, msg.role]).toEqual(['alert', 'status']);
   });
 
-  it('has its Escape line on the page before it has words', () => {
-    expect(speech.ESC_NOTE_HTML).toMatch(/id="aimeat-esc-note"[^>]*role="status"[^>]*><\/p>$/);
+  // A status waits for the speech before it and can be dropped: with the error "Enter your password."
+  // showing, VoiceOver never read the note (Chrome 159 on macOS 27, 2026-12-24). It answers a key press
+  // that seems to do nothing, so it is an alert, as the error lines are, which both readers did read.
+  it('has its Escape line on the page before it has words, as an alert', () => {
+    expect(speech.ESC_NOTE_HTML).toMatch(/id="aimeat-esc-note"[^>]*role="alert"[^>]*><\/p>$/);
   });
 });
 

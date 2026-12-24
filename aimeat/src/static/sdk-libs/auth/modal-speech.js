@@ -19,12 +19,15 @@
  *   speakMessages(modal);                       // in wireModal, after each drawing
  *   closeOnEscape(modal, { locked, typed, words });   // once, when the dialog opens
  * @version-history
+ *   v1.0.1 -- 2026-12-24 -- The note about a second Escape is an alert. As a status it waited for other
+ *     speech, and with an error showing VoiceOver did not read it at all.
  *   v1.0.0 -- 2026-12-22 -- Initial: the first run with NVDA and VoiceOver.
  */
 
 /** The line that says what a second Escape does. In the markup from the start: a live region has to
- *  be on the page before its text changes, or the change is not read. */
-export var ESC_NOTE_HTML = '<p id="aimeat-esc-note" class="aimeat-esc-note" role="status"></p>';
+ *  be on the page before its text changes, or the change is not read. An alert, not a status: it
+ *  answers a key press that seems to do nothing, and VoiceOver dropped the status while an error showed. */
+export var ESC_NOTE_HTML = '<p id="aimeat-esc-note" class="aimeat-esc-note" role="alert"></p>';
 
 /** Give every message line in `root` the role that makes a screen reader read it when it changes. */
 export function speakMessages(root) {
