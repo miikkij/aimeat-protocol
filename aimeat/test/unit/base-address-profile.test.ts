@@ -11,9 +11,10 @@
  * @structure hostScope · the default profile · the proxy trust · the start warnings
  * @usage pnpm exec vitest run test/unit/base-address-profile.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The node whose proxy trust is read boots through test/helpers/boot-node.ts.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50).
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ app: null as null | { get(name: string): unknown } }));
 // createServer registers its app first and runs its bootstrap steps after the proxy trust is set.
@@ -22,7 +23,7 @@ vi.mock('../../src/services/request/injector.js', async (importOriginal) => ({
 }));
 vi.mock('../../src/server-bootstrap/config-init.js', () => ({ initializeConfig: async () => { throw new Error('stop here'); } }));
 
-import { createServer } from '../../src/server.js';
+import { bootNode } from '../helpers/boot-node.js';
 import { defaultSecurityProfile, isPrivateHost } from '../../src/config/private-host.js';
 import { securityPostureWarnings } from '../../src/config/posture.js';
 import { loadConfig } from '../../src/config.js';
@@ -89,9 +90,14 @@ describe('this machine, a private network, the internet', () => {
 });
 
 describe('the proxy trust of the server', () => {
-  /** The `trust proxy` value createServer sets: it is set before the first bootstrap step, which stops here. */
+  // The helper names its node in the environment, which the tests below read their configuration from.
+  const env = { ...process.env };
+  afterEach(() => { process.env = { ...env }; });
+
+  /** The `trust proxy` value the server sets: it is set before the first bootstrap step, which stops here. */
   const trustOf = async (over: Partial<AimeatConfig>) => {
-    await expect(createServer({ ...loadConfig({ checkSettings: false }).config, trustProxy: '', ...over } as AimeatConfig)).rejects.toThrow('stop here');
+    const configure = (c: AimeatConfig) => { Object.assign(c, { trustProxy: '', ...over }); };
+    await expect(bootNode({ port: 40050, nodeId: 'aimeat-test-001-proxy', dbTag: 'proxy-trust', configure })).rejects.toThrow('stop here');
     return h.app!.get('trust proxy');
   };
 

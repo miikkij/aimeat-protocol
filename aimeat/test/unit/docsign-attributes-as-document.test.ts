@@ -8,13 +8,15 @@
  *   document holds that is not such a set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/docsign-attributes-as-document.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-24 — The cost of a large document is compared with a walk of its headers, not with a time.
  *   v1.1.0 — 2026-12-24 — Attributes whose values are damaged, large or of open length; large documents.
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 51).
  */
 import { createSign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { validateCmsFile } from '../../src/services/docsign/validate.js';
-import { cpuMsAsync } from '../helpers/thread-cpu.js';
+import { outlineAt } from '../../src/services/docsign/ber.js';
+import { cpuMs, cpuMsAsync } from '../helpers/thread-cpu.js';
 import { der, parts, putTogether, signerFields, takeApart } from '../fixtures/docsign/cms-forms.js';
 import { useOwnAnchor } from '../fixtures/docsign/own-anchor.js';
 import { buildCmsX } from '../fixtures/docsign/trust-fixtures.js';
@@ -91,17 +93,23 @@ describe('whatever the values of her attributes hold', () => {
 describe('a large document that begins with the byte of a set', () => {
   const MB = 1024 * 1024;
   const name = Buffer.from('300306012a', 'hex');
+  const names = der(0x31, Buffer.alloc(8 * MB * name.length, name));
+  /** One walk over the headers of eight million names on this machine: the look reads two headers of each. */
+  const walk = (): void => {
+    const set = outlineAt(names, 0, names.length)!;
+    for (let at = set.from; at < set.to;) at = outlineAt(names, at, set.to)!.end;
+  };
   it.each<[string, Buffer]>([
     ['a text', Buffer.alloc(40 * MB, '1. The parties agree.\n')],
     ['a set of forty million bytes', der(0x31, der(0x04, Buffer.alloc(40 * MB)))],
     ['an open length and no end', Buffer.concat([Buffer.from('3180', 'hex'), Buffer.alloc(40 * MB, 0x05)])],
-    ['a set of eight million names', der(0x31, Buffer.alloc(8 * MB * name.length, name))],
+    ['a set of eight million names', names],
   ])('%s: valid, and the look at it is cheap', async (_, content) => {
     const cms = direct(content);
     const other = Buffer.concat([Buffer.from([0x30]), content.subarray(1)]);
     const plain = await cpuMsAsync(async () => { await check(cms, other); });
     const ms = await cpuMsAsync(async () => { expect(await check(cms, content)).toEqual(VALID); });
-    expect(ms - plain).toBeLessThan(1_000);
+    expect(ms - plain).toBeLessThan(10 * cpuMs(walk));
   });
 });
 

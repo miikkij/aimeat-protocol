@@ -18,19 +18,18 @@
  *   answers that stay · Phase 2: what is no longer called valid · Phase 3: the work of one check
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=docsign-trust-path
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The node boots through test/helpers/boot-node.ts.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 51).
  */
-import { randomBytes, type KeyObject } from 'node:crypto';
+import type { KeyObject } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer } from '../src/server.js';
-import { loadConfig } from '../src/config.js';
 import { BASE, assert, finish, test } from './helpers/harness.js';
 import { suitePort } from './helpers/free-port.js';
-import { ownNodeDb } from './helpers/own-node-db.js';
+import { bootNode } from './helpers/boot-node.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
@@ -120,19 +119,18 @@ async function run(): Promise<void> {
     try {
         writeFileSync(join(dir, 'anchors.pem'), pem(root.cert));
         const port = suitePort(32600, BASE);
-        nodeUrl = `http://127.0.0.1:${port}`;
-        Object.assign(process.env, {
-            AIMEAT_PORT: String(port), AIMEAT_DEV_MODE: 'true' /* loopback egress for safeFetch */, AIMEAT_TEST_MODE: 'true',
-            AIMEAT_ADMIN_PASSWORD: randomBytes(16).toString('base64url'), AIMEAT_NODE_ID: `aimeat-test-001-dtp${Date.now() % 100000}`, AIMEAT_BASE_URL: nodeUrl,
+        // The helper's dev mode lets safeFetch reach the loopback address of the trust server.
+        const booted = await bootNode({
+            port, nodeId: `aimeat-test-001-dtp${Date.now() % 100000}`, dbTag: 'docsign-trust-path',
+            configure: (config) => {
+                Object.assign(config, {
+                    docsignEnabled: true, docsignOnlineChecks: true,
+                    docsignLotlUrl: `${trustUrl}/none.xml`, docsignLotlSignerSha256: [], docsignTrustAnchorsPath: join(dir, 'anchors.pem'),
+                });
+            },
         });
-        const { config } = loadConfig({});
-        Object.assign(config, (await ownNodeDb('docsign-trust-path', { memory: true })).config);
-        Object.assign(config, {
-            port, baseUrl: nodeUrl, devMode: true, testMode: true, docsignEnabled: true, docsignOnlineChecks: true,
-            docsignLotlUrl: `${trustUrl}/none.xml`, docsignLotlSignerSha256: [], docsignTrustAnchorsPath: join(dir, 'anchors.pem'),
-        });
-        const { app } = await createServer(config);
-        node = await new Promise<Server>((resolve) => { const s = app.listen(port, '127.0.0.1', () => resolve(s)); });
+        node = booted.server;
+        nodeUrl = booted.baseUrl;
         const owner = await registerOwner(nodeUrl, `dtpalice${Date.now() % 100000}`);
         const agent = await makeAgent(nodeUrl, owner, ['memory:read', 'storage:read']);
         session = await openSession(nodeUrl, agent.token);
