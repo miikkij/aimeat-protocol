@@ -11,6 +11,8 @@
  *   the sentences, beside one app, its skill, its capability and one agent.
  * @usage pnpm exec vitest run test/unit/discovery-by-purpose.test.ts
  * @version-history
+ *   2026-12-24 — An agent that may write capabilities changes and deletes every capability of its account
+ *     (security review portion 33; Jouni, 2026-12-24); another account's stay out of its reach.
  *   v1.0.0 — 2026-12-23 — Initial (wish-teko-ly-l-yt-kyvyn-tarkoituksesta-ilman-sovelluksen-nime-dis).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -247,18 +249,24 @@ describe('the handbook lists the person\'s own skills', () => {
 
 describe('a person manages what their agent registered', () => {
   const as = (gaii: string) => ({ gaii, isOperator: false });
-  it('the owner may update it; a sibling agent and another person may not', async () => {
-    expect((await updateCapability({ storage, config }, as(SIBLING), capabilityId, { summary: 'x' })).ok).toBe(false);
-    expect((await updateCapability({ storage, config }, as(BOB), capabilityId, { summary: 'x' })).ok).toBe(false);
+  it('the owner and a sibling agent may update it; another person and their agent may not', async () => {
+    expect((await updateCapability({ storage, config }, as(SIBLING), capabilityId, { usage: 'by a sibling' })).ok).toBe(true);
+    expect((await storage.getCapability(capabilityId))?.usage).toBe('by a sibling');
+    for (const outsider of [BOB, `gpt#${BOB}`]) {
+      expect((await updateCapability({ storage, config }, as(outsider), capabilityId, { usage: 'by an outsider' })).ok).toBe(false);
+      expect((await deleteCapability({ storage, config }, as(outsider), capabilityId)).ok).toBe(false);
+    }
+    expect((await storage.getCapability(capabilityId))?.usage).toBe('by a sibling');
     expect((await updateCapability({ storage, config }, as(ALICE), capabilityId, { tags: ['sales'] })).ok).toBe(true);
   });
 
-  it('an agent may not change what the owner registered', async () => {
+  it('an agent may change and delete what the owner registered', async () => {
     const own = await createCapability({ storage, config }, as(ALICE), { name: 'Own', summary: 'by the owner', visibility: 'private', status: 'active', callable: true });
     expect(own.ok).toBe(true);
     if (!own.ok) return;
-    expect((await updateCapability({ storage, config }, as(AGENT), own.value.id, { summary: 'x' })).ok).toBe(false);
-    expect((await deleteCapability({ storage, config }, as(AGENT), own.value.id)).ok).toBe(false);
-    expect((await deleteCapability({ storage, config }, as(ALICE), own.value.id)).ok).toBe(true);
+    expect((await updateCapability({ storage, config }, as(AGENT), own.value.id, { summary: 'by the agent' })).ok).toBe(true);
+    expect((await storage.getCapability(own.value.id))?.summary).toBe('by the agent');
+    expect((await deleteCapability({ storage, config }, as(AGENT), own.value.id)).ok).toBe(true);
+    expect(await storage.getCapability(own.value.id)).toBeNull();
   });
 });

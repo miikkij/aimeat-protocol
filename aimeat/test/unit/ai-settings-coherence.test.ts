@@ -12,6 +12,8 @@
  *   - a provider's model list has a time limit (F-b83430d65e).
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-settings-coherence.test.ts
  * @version-history
+ *   2026-12-24 — The ecosystem app of the ledger case is connected and names the decision service in its data
+ *     map, as the node asks of an outside app before a decision (Jouni, 2026-12-24); what the case expects is unchanged.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, FX2).
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
@@ -36,6 +38,8 @@ import { queryModels } from '../../src/services/ai/catalog/query.js';
 import { assertDataOwnerPolicy, type PayContext } from '../../src/services/ai-functions/pay.js';
 import type { AiFunctionDefinition } from '../../src/services/ai-functions/definition.js';
 import { decideForOwner } from '../../src/services/decide/service.js';
+import { OUTSIDE_APP_MAP_KEY } from '../../src/services/data-map/outside-app-map.js';
+import { DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
 import { completeOwner, resolveOwnerModel } from '../../src/services/notebook/ai.js';
 import { operatorAiConfig } from '../../src/services/ai/operator-ai-config.js';
 import { listModels } from '../../src/services/openrouter.js';
@@ -120,6 +124,15 @@ describe('the decision model (C3, remark 14)', () => {
   });
 
   it('the ledger names the ecosystem app that asked, and the owner for a call of their own', async () => {
+    const at = new Date().toISOString();
+    await node.storage.createEcosystemApp({
+      app: 'news', owner: 'alice', geai: `eco:news#${ALICE}`, displayName: 'News', publicKey: 'pk-news', scopes: ['ai:use'], status: 'active', morselBalance: 0,
+      createdAt: at, lastSeen: at,
+    } as never);
+    await node.record(OUTSIDE_APP_MAP_KEY, {
+      spec: DATA_MAP_SPEC, what: 'News', usedFor: 'A digest', form: 'private', arrangement: 'Outside.', machinery: [], held: [], elsewhere: [],
+      leaves: [{ what: 'the scrubbed text', to: 'TypeSafe (decision model)', recallable: false }], source: 'declared', at: '2026-12-24',
+    }, `eco:news#${ALICE}`);
     await decide({ principal: `eco:news#${ALICE}`, isOwner: false });
     await decide();
     const askers = node.ledger.map(r => (r as unknown as { agentGaii: string }).agentGaii);

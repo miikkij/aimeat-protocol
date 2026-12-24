@@ -17,6 +17,7 @@ e2e-agent-stop-all
 e2e-agent-v2-a2a
 e2e-agent-work-reads
 e2e-ai-app-list
+e2e-ai-decide-answers
 e2e-ai-decide-register
 e2e-ai-gen-rules
 e2e-ai-image-references
