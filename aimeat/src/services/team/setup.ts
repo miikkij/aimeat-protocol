@@ -30,6 +30,7 @@
  *   const parsed = parseTeamSetup(req.body, callerLocale);
  *   const out = await planOrApplyTeams({ storage, config }, caller, parsed, dryRun);
  * @version-history
+ *   v1.4.2 — 2026-12-24 — An agent the organism does not admit changes nothing in its team.
  *   2026-12-15 — createEmailInvitation is imported from invitation/email.ts, where it moved.
  *   v1.4.1 — 2026-12-11 — The caller carries `inPerson`: `approval_gate: false` from an agent or an app
  *     waits for a lead's approval (changes.ts).
@@ -47,6 +48,7 @@ import { logger } from '../../utils/logger.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { createOrganismRecord } from '../organism/lifecycle.js';
 import { applyOrganismShape } from '../organism/shape-apply.js';
+import { agentBarred, agentBarredMessage } from '../organism/agent-access.js';
 import { addOrganismOwner, isOrganismOwner } from '../organism/ownership.js';
 import { createNameInvitation, InvitationError, inviteEmailHash } from '../invitations.js';
 import { createEmailInvitation } from '../invitation/email.js';
@@ -340,6 +342,7 @@ export async function planOrApplyTeams(deps: Deps, caller: Caller, teams: TeamIn
             org = await storage.getOrganism(t.organismId);
             read = org ? await readTeamRecordWithVersion(storage, org.id) : null;
             if (!org || org.archived) { out.problems.push('NOT_FOUND: no team with that organism_id'); continue; }
+            if (agentBarred(org, caller.principal)) { out.problems.push(`AGENT_NOT_ADMITTED: ${agentBarredMessage(org, caller.principal)}`); continue; }
             if (!isOrganismOwner(org, caller.owner)) { out.problems.push('FORBIDDEN: only a lead of the team may change it'); continue; }
             if (!read) { out.problems.push('NOT_A_TEAM: that organism was not set up as a team'); continue; }
             out.names = { ...read.team.names, ...t.names };

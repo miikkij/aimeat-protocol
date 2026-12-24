@@ -10,9 +10,11 @@
  *   Each refusal sits beside the rightful caller's same call being accepted, and a refused write is
  *   followed by a read that shows the stored state as it was. An outsider's 404 on the same routes is in
  *   the suites of the features (e2e-team-work, e2e-team-unit, e2e-team-handovers, e2e-ai-permission).
- * @structure 1..8 in order; each later test reads what the earlier ones made.
+ *   The last test is about the organism's own list of agents: one that is not on it finds no team.
+ * @structure 1..9 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-teams
  * @version-history
+ *   v1.1.0 — 2026-12-24 — 9: an organism that admits listed agents only.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { BASE, assert, finish, test } from './helpers/harness.js';
@@ -225,6 +227,32 @@ await test('8. the permission to use AI: neither the agent without organism:writ
     const clear = await call('POST', `/v1/organisms/${project}/ai-permission`, carol.token, { action: 'clear' });
     assert(clear.status === 403 && clear.code === 'MANAGERS_ONLY', `carol takes the permission away: ${show(clear)}`);
     assert((await rule())?.allow === 'named', 'a refused call took the permission away');
+    const ownClear = await call('POST', `/v1/organisms/${project}/ai-permission`, alice.token, { action: 'clear' });
+    assert(ownClear.status === 200, `alice takes the permission away: ${show(ownClear)}`);
+});
+
+await test('9. an organism that admits listed agents only: the lead\'s other agent finds no team', async () => {
+    const other = await makeAgent(BASE, alice, TEAM_WORDS);
+    const listed = await makeAgent(BASE, alice, TEAM_WORDS);
+    const set = await call('PUT', `/v1/organisms/${project}`, alice.token, { agent_access: 'listed' });
+    assert(set.status === 200, `alice admits listed agents only: ${show(set)}`);
+    const attach = await call('POST', `/v1/organisms/${project}/agents`, alice.token, { agent_gaii: listed.gaii });
+    assert(attach.status === 201, `alice lists one agent: ${show(attach)}`);
+    for (const path of ['proposals', 'unit', 'handovers', 'tools']) {
+        const refused = await call('GET', `/v1/teams/${project}/${path}`, other.token);
+        assert(refused.status === 404 && refused.code === 'NOT_FOUND', `the agent off the list reads ${path}: ${show(refused)}`);
+        for (const [who, token] of [['alice', alice.token], ['the listed agent', listed.token]]) {
+            const own = await call('GET', `/v1/teams/${project}/${path}`, token!);
+            assert(own.status === 200, `${who} reads ${path}: ${show(own)}`);
+        }
+    }
+    const item = { items: [{ kind: 'open', title: 'Written from outside the list' }], accept: true };
+    const write = await call('POST', `/v1/teams/${project}/proposals`, other.token, item);
+    assert(write.status === 404 && write.code === 'NOT_FOUND', `the agent off the list writes: ${show(write)}`);
+    const status = await call('GET', `/v1/teams/status?organism_id=${project}`, other.token);
+    assert(!JSON.stringify(status.body).includes('Harbour project'), `the agent off the list reads the status: ${show(status)}`);
+    const all = await call('GET', '/v1/teams/status', other.token);
+    assert(!JSON.stringify(all.body).includes('Harbour project'), 'the agent off the list finds the team in its list');
 });
 
 finish();

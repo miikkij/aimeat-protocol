@@ -15,10 +15,12 @@
  *
  *   NO NAME-BY-NAME COMPARISON. The one figure is how many days it takes from a blocker being written to
  *   the unit taking it: the middle value over the unit's teams together, from three on.
- * @structure readMatters · Blocker · UnitDecision · UnitView · readUnitView · takenRecordId ·
+ * @structure readMatters · readOwnMatters · readMatter · Blocker · UnitDecision · UnitView · readUnitView · takenRecordId ·
  *   answerRecordId · decisionAnswer
  * @usage const view = await readUnitView(deps, caller, orgId);
  * @version-history
+ *   v1.0.1 — 2026-12-24 — A member's own team is read by their right to its workspace, and a blocker whose
+ *     record in the unit is withheld from the reader is shown as taken.
  *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
@@ -29,7 +31,7 @@ import type { CallerContext } from '../caller-context.js';
 import { memoryTarget } from '../classification/labels.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { isOrganismOwner } from '../organism/ownership.js';
-import { latestRecords, withoutHeld, type TeamMatter } from './matters-read.js';
+import { identityOf, latestRecords, matterById, mayReadPlace, withoutHeld, type TeamMatter } from './matters-read.js';
 import { teamOfCaller } from './proposals.js';
 import { readTeamRecord, teamDisplayName, type TeamRecord, type TeamShares } from './record.js';
 import { activeLink, teamUnitPath } from './unit-links.js';
@@ -50,12 +52,31 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 type Kind = 'items' | 'decisions';
 const PLACE = { items: { ws: 'shared', ns: 'shared.items' }, decisions: { ws: 'decisions', ns: 'shared.decisions' } } as const;
 
+const prefixOf = (orgId: string, team: TeamRecord, kind: Kind) => `organism.${orgId}.w.${team.workspaces[PLACE[kind].ws]}.${PLACE[kind].ns}.`;
+
+/** What the reader gets of a team's items or decisions, and when each record that is there was first written, withheld ones included. */
+async function mattersAndIds(deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, kind: Kind): Promise<{ matters: TeamMatter[]; stored: Map<string, string> }> {
+  const prefix = prefixOf(orgId, team, kind);
+  const { items } = await deps.storage.listAllMemory({ prefix, limit: 5000, excludeVersionRows: true });
+  return {
+    matters: await withoutHeld(deps, reader, latestRecords(await reader.show(items, r => memoryTarget(r.ownerGaii, r.key)), prefix)),
+    stored: new Map(latestRecords(items, prefix).map(m => [m.id, m.created])),
+  };
+}
+
 /** A team's items or decisions through the caller's classification reader. The caller of this function has settled the right to ask. */
 export async function readMatters(deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, kind: Kind): Promise<TeamMatter[]> {
-  const prefix = `organism.${orgId}.w.${team.workspaces[PLACE[kind].ws]}.${PLACE[kind].ns}.`;
-  const { items } = await deps.storage.listAllMemory({ prefix, limit: 5000, excludeVersionRows: true });
-  return withoutHeld(deps, reader, latestRecords(await reader.show(items, r => memoryTarget(r.ownerGaii, r.key)), prefix));
+  return (await mattersAndIds(deps, reader, orgId, team, kind)).matters;
 }
+
+/** The same for the caller's OWN team: nothing for a member who may not read the workspace they are in. */
+export async function readOwnMatters(deps: Deps, caller: CallerContext, reader: ContentReader, orgId: string, team: TeamRecord, kind: Kind): Promise<TeamMatter[]> {
+  return await mayReadPlace(deps, identityOf(caller), orgId, team.workspaces[PLACE[kind].ws]) ? readMatters(deps, reader, orgId, team, kind) : [];
+}
+
+/** One item or decision by its id, as stored and as this reader gets it (matters-read.ts matterById). */
+export const readMatter = (deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, kind: Kind, id: string) =>
+  matterById(deps, reader, prefixOf(orgId, team, kind), id);
 
 /** The unit's own record of a blocker it took: one id per team and matter, so it is taken once. */
 export const takenRecordId = (teamId: string, itemId: string): string =>
@@ -79,7 +100,7 @@ export function decisionAnswer(decisions: TeamMatter[], unitId: string, decision
 
 export interface Blocker {
   id: string; kind: 'blocker' | 'risk'; title: string; notes: string; done: boolean; at: string;
-  /** Who in the unit takes it forward, since when, and what they answered. Null while nobody has it. */
+  /** Who in the unit takes it forward, since when, and what they answered. Null while nobody has it; `who` is empty when somebody has it and you may not read their record. */
   taken: { who: string; at: string; answer: string } | null;
 }
 export interface UnitDecision { id: string; title: string; decision: string; why: string; date: string; /** When it was marked for the teams. */ at: string; state: DecisionAnswer['state']; reason: string }
@@ -105,14 +126,16 @@ export interface UnitView {
 const finished = (m: TeamMatter) => m.value.status === 'done';
 
 /** A team's blockers and risks, the open ones first, each with what the unit did with it. */
-function blockersOf(teamId: string, items: TeamMatter[], unitItems: TeamMatter[], now: number): Blocker[] {
+function blockersOf(teamId: string, items: TeamMatter[], unit: { matters: TeamMatter[]; stored: Map<string, string> }, now: number): Blocker[] {
   return items
     .filter(m => (m.value.kind === 'blocker' || m.value.kind === 'risk') && (!finished(m) || now - Date.parse(m.at) < DONE_SHOWN_MS))
     .map(m => {
-      const mine = unitItems.find(u => u.id === takenRecordId(teamId, m.id));
+      const record = takenRecordId(teamId, m.id);
+      const mine = unit.matters.find(u => u.id === record);
+      const withheld = mine ? undefined : unit.stored.get(record);
       return {
         id: m.id, kind: m.value.kind as Blocker['kind'], title: str(m.value.title), notes: str(m.value.notes), done: finished(m), at: m.created,
-        taken: mine ? { who: str(mine.value.owner), at: mine.created, answer: str(mine.value.answer) } : null,
+        taken: mine ? { who: str(mine.value.owner), at: mine.created, answer: str(mine.value.answer) } : withheld !== undefined ? { who: '', at: withheld, answer: '' } : null,
       };
     })
     .sort((a, b) => Number(a.done) - Number(b.done) || a.at.localeCompare(b.at));
@@ -146,10 +169,11 @@ async function unitOfTeam(deps: Deps, caller: CallerContext, reader: ContentRead
     const name = membership?.status === 'active' ? teamDisplayName(unit, locale, org.name) : null;
     return { organism_id: link.organism_id, name, state: part.state, reason: part.reason ?? '', shares, blockers: [], decisions: [] };
   }
-  const marked = (held.unit.forTeams ?? []);
+  // The unit's decisions are for the team's own Decisions: a member who may not read those gets none of them.
+  const marked = await mayReadPlace(deps, identityOf(caller), orgId, team.workspaces.decisions) ? held.unit.forTeams ?? [] : [];
   const [items, unitItems, decisions, unitDecisions] = await Promise.all([
-    link.blockers ? readMatters(deps, reader, orgId, team, 'items') : [],
-    link.blockers ? readMatters(deps, reader, link.organism_id, held.unit, 'items') : [],
+    link.blockers ? readOwnMatters(deps, caller, reader, orgId, team, 'items') : [],
+    link.blockers ? mattersAndIds(deps, reader, link.organism_id, held.unit, 'items') : { matters: [], stored: new Map<string, string>() },
     marked.length ? readMatters(deps, reader, orgId, team, 'decisions') : [],
     marked.length ? readMatters(deps, reader, link.organism_id, held.unit, 'decisions') : [],
   ]);
@@ -178,7 +202,8 @@ export async function readUnitView(deps: Deps, caller: CallerContext, orgId: str
   if (!lead) return view;
   const marked = team.forTeams ?? [];
   const parts = (team.parts ?? []).filter(p => p.state !== 'declined');
-  const ownItems = parts.length ? await readMatters(deps, reader, orgId, team, 'items') : [];
+  // The lead manages the organism, so its workspaces are open to them; an agent it does not admit was refused above.
+  const ownItems = parts.length ? await mattersAndIds(deps, reader, orgId, team, 'items') : { matters: [], stored: new Map<string, string>() };
   const ownDecisions = parts.length || marked.length ? await readMatters(deps, reader, orgId, team, 'decisions') : [];
   const teams: UnitTeam[] = [];
   const answers = new Map<string, { name: string; state: DecisionAnswer['state']; reason: string }[]>(marked.map(m => [m.id, []]));

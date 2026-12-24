@@ -32,7 +32,7 @@
         "aimeat/src/tool-catalog/definitions/teams.ts",
         "aimeat/src/routes/organisms/teams.ts"
       ],
-      "digest": "sha256:ffaf7a24798e4de340352c89"
+      "digest": "sha256:974509a073ca0cb28c27b9da"
     },
     "node:aimeat-quote-to-payment": {
       "reviewedOn": "2026-12-24",
@@ -200,7 +200,7 @@
         "aimeat/src/services/team/start-message.ts",
         "aimeat/src/services/team/start-store.ts"
       ],
-      "digest": "sha256:b8c8ef9510f6d538fe7ec387",
+      "digest": "sha256:c056c31885baa28a202727c0",
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {
@@ -1229,7 +1229,7 @@
     },
     "node:aimeat-context": {
       "aimeat/src/services/context/index-line.ts": "baff948c35385ae4",
-      "aimeat/src/services/mcp/build-inputs.ts": "793f922cd18e6630",
+      "aimeat/src/services/mcp/build-inputs.ts": "94c661e4615ecee9",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/context/check.ts": "04a1a93ae63315a5",
       "aimeat/src/services/memory-versions/history.ts": "367dde961113a4b9"
@@ -1336,8 +1336,8 @@
     },
     "node:aimeat-ai-onboarding": {
       "aimeat/src/services/ai-literacy/personal.ts": "0722c57cc4b07559",
-      "aimeat/src/services/team/onboarding.ts": "6da146ff39860b19",
-      "aimeat/src/services/team/status.ts": "3b9a984cf4d51b39",
+      "aimeat/src/services/team/onboarding.ts": "8a60e9669b2d1624",
+      "aimeat/src/services/team/status.ts": "5757105f6ac91c70",
       "aimeat/src/tool-catalog/definitions/teams.ts": "0e9442ec85c5c7d1",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
@@ -1402,9 +1402,9 @@
       "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
     },
     "node:aimeat-team-work": {
-      "aimeat/src/services/team/proposals.ts": "2dc3310805ec94cc",
+      "aimeat/src/services/team/proposals.ts": "eeede9c998df658c",
       "aimeat/src/services/team/proposals-store.ts": "96b8180476bf1a2a",
-      "aimeat/src/services/team/start-message.ts": "cb734f7a4a280de8",
+      "aimeat/src/services/team/start-message.ts": "2245b24e579a1979",
       "aimeat/src/services/team/start-store.ts": "1f71b795a82816af"
     }
   }

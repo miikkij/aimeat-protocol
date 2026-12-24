@@ -16,6 +16,7 @@
  *   here: a unit never writes into a team, nor a team into its unit.
  * @structure takeBlocker · markForTeams · answerDecision
  * @version-history
+ *   v1.0.1 — 2026-12-24 — A record withheld from the caller is refused, never taken for one that is not there.
  *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
@@ -33,7 +34,7 @@ import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { ProposalRefusal } from './proposals.js';
 import { teamDisplayName, updateTeamRecord, type TeamRecord } from './record.js';
 import { activeLink, leadsOf, requireLead, teamUnitPath } from './unit-links.js';
-import { answerRecordId, decisionAnswer, readMatters, takenRecordId } from './unit-view.js';
+import { answerRecordId, decisionAnswer, readMatter, readMatters, takenRecordId } from './unit-view.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -48,6 +49,9 @@ async function write(deps: Deps, caller: CallerContext, orgId: string, ws: strin
   const got = await writeWorkspaceDraftsOp(deps, opsCaller, { organismId: orgId, ws, items: [item], pipeline });
   if (!got.ok) throw new ProposalRefusal(got.status ?? 400, got.code ?? 'REFUSED', got.message ?? 'The team refused the write.');
 }
+
+/** A record is there and withheld from this caller: they neither write over it nor act as if it were not there. */
+const unreadable = (what: string) => new ProposalRefusal(409, 'NOT_READABLE', `${what}, and you may not read its record. Somebody who may read it goes on with it.`);
 
 const noLink = () => new ProposalRefusal(404, 'NOT_FOUND', 'No team with that id belongs to this unit.');
 
@@ -66,7 +70,9 @@ export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: str
   if (!matter || (matter.value.kind !== 'blocker' && matter.value.kind !== 'risk')) throw new ProposalRefusal(404, 'NOT_FOUND', 'The team shows no blocker or risk with that id.');
 
   const id = takenRecordId(teamId, itemId);
-  const before = (await readMatters(deps, reader, unitId, unit, 'items')).find(m => m.id === id);
+  const own = await readMatter(deps, reader, unitId, unit, 'items', id);
+  if (own.stored && !own.shown) throw unreadable('The unit has this one already');
+  const before = own.shown;
   const held = str(before?.value.owner);
   if (!before && matter.value.status === 'done') throw new ProposalRefusal(409, 'ALREADY_DONE', 'The team has marked this one done.');
   const named = oneLine(input.who, INPUT_LIMITS.id);
@@ -87,7 +93,7 @@ export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: str
     status: answer ? 'done' : str(before?.value.status) || 'open',
   } }, 'team.blocker');
   // Two leads who took it at the same moment: the record names one of them, and the other hears it here.
-  const now = str((await readMatters(deps, reader, unitId, unit, 'items')).find(m => m.id === id)?.value.owner);
+  const now = str((await readMatter(deps, reader, unitId, unit, 'items', id)).stored?.value.owner);
   if (now && now !== who) throw new ProposalRefusal(409, 'TAKEN', `${now} took this at the same moment.`);
   emitChange('organisms');
 
@@ -167,6 +173,8 @@ export async function answerDecision(deps: Deps, caller: CallerContext, orgId: s
   const own = await readMatters(deps, reader, orgId, team, 'decisions');
   const answered = decisionAnswer(own, unitId, id);
   const base = answerRecordId(unitId, id, input.adopt);
+  const earlier = await readMatter(deps, reader, orgId, team, 'decisions', base);
+  if (earlier.stored && !earlier.shown) throw unreadable('The team has answered this one already');
   if (answered.state === state && answered.reason === (input.adopt ? '' : reason)) return { team: name, title, state, record: base };
   // Decisions are only added to: an answer that changes is a new record beside the earlier one.
   const record = own.some(d => d.id === base) ? `${base.slice(0, 108)}-${Date.now().toString(36)}` : base;

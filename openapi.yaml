@@ -78800,7 +78800,8 @@ paths:
         unit's decisions marked for the teams with this team's own answer. A lead also reads `teams`: the teams that
         belong to this one or ask to, each with only what its lead chose to show; `for_teams`: the marked decisions
         with every team's answer; and `days_to_taken`: the middle value of the days from a blocker being written to
-        the unit taking it, null under three. The MCP twin is aimeat_team_unit.
+        the unit taking it, null under three. A blocker's `taken.who` is empty when somebody has it and the caller may
+        not read the unit's record of it. The MCP twin is aimeat_team_unit.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -78927,7 +78928,7 @@ paths:
       description: >-
         The unit gets a matter of its own with the named member as its owner, and the team sees who has it. With
         `answer` the team reads how it was settled. The team's own record is changed by the team. TAKEN when somebody
-        else has it.
+        else has it, NOT_READABLE when the unit has a record of it already that the caller may not read.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -78992,7 +78993,8 @@ paths:
       summary: Adopt a decision of the unit, or say why not
       description: >-
         `adopt: true` copies the decision into the team's own decisions with where it came from. `adopt: false` needs
-        a reason, which the unit's lead reads. The latest answer counts.
+        a reason, which the unit's lead reads. The latest answer counts. NOT_READABLE when the team has answered
+        already in a record the caller may not read.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -79026,8 +79028,9 @@ paths:
         `incoming`, `outgoing` (each a title, a state sent, taken, returned or done, and names), the team's own
         `intake` (what it takes in and its terms), `targets` (teams the caller can send to), `sendable` (open matters
         of the team), and two figures about the intake over 90 days, from three works on. With `to` it answers what
-        that other team takes in and on which terms, before sending. A work the caller may not read has no title. The
-        MCP twin is aimeat_team_handover.
+        that other team takes in and on which terms, before sending. A work the caller may not read has no title and
+        no `reason`, and that is every work for a member who may not read the team's shared knowledge. The MCP twin is
+        aimeat_team_handover.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -79043,10 +79046,11 @@ paths:
       operationId: sendTeamWork
       summary: Send work to another team
       description: >-
-        Any member of the sending team sends. `item` sends an open matter of the team, `title` and `text` a new one,
-        and `id` a returned work again. Every term of the receiving team needs an answer in `checks`; a term answered
-        `missing` does not stop the sending. TERMS_OPEN names the terms without an answer, NO_INTAKE when the other
-        team takes no work in, INTAKE_FULL when too many wait there.
+        Any member of the sending team who may read its shared knowledge sends. `item` sends an open matter of the
+        team, `title` and `text` a new one, and `id` a returned work again. Every term of the receiving team needs an
+        answer in `checks`; a term answered `missing` does not stop the sending. TERMS_OPEN names the terms
+        without an answer, NO_INTAKE when the other team takes no work in, INTAKE_FULL when too many wait there,
+        VERSION_CONFLICT when somebody else sends the same matter at that moment.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -79143,7 +79147,8 @@ paths:
       description: >-
         A member of the receiving team takes it (`who` names the member who goes on with it, the caller when left out) or
         returns it with a `reason`. The one who has it marks it done, and the sender reads the `answer`. The sending team
-        withdraws a work nobody has taken. TAKEN when somebody was faster.
+        withdraws a work nobody has taken. TAKEN when somebody was faster, NOT_READABLE when the caller may not read the
+        work they withdraw. A member who may not read the team's shared knowledge does none of these.
       tags: [Organisms]
       security:
         - BearerAuth: []

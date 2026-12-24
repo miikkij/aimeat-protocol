@@ -28205,6 +28205,7 @@
         "take": "Ocuparse",
         "nobody": "nadie se ocupa todavía",
         "takenBy": "{who} se ocupa desde el {date}",
+        "takenHidden": "alguien de la unidad se ocupa desde el {date}",
         "answered": "{who} respondió: {answer}",
         "done": "resuelto",
         "answer": "Escribir la respuesta",

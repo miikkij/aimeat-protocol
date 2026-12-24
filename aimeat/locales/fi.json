@@ -28205,6 +28205,7 @@
         "take": "Ota hoidettavaksi",
         "nobody": "kukaan ei ole ottanut tätä",
         "takenBy": "{who} on hoitanut tätä {date} alkaen",
+        "takenHidden": "joku yksikössä on hoitanut tätä {date} alkaen",
         "answered": "{who} vastasi: {answer}",
         "done": "valmis",
         "answer": "Kirjoita vastaus",

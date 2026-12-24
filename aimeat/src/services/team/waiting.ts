@@ -16,6 +16,7 @@
  * @structure WaitingItem · WaitingApproval · teamWaitingFor
  * @usage const out = await teamWaitingFor(deps, caller);
  * @version-history
+ *   2026-12-24 — An agent hears nothing of a team whose organism does not admit it, its approvals included.
  *   2026-12-23 — A record held from an AI reader for its content risk marks is listed by its id, `held`,
  *     with no title and no detail (security review portion 41).
  *   v1.1.0 — 2026-11-15 — decide_url opens the team's Waiting for you workspace, where its approvals are decided (T7).
@@ -27,7 +28,7 @@ import type { CallerContext } from '../caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
 import { isOrganismOwner } from '../organism/ownership.js';
-import { listTeamsOf } from './status.js';
+import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 import { teamDisplayName } from './record.js';
 import { heldRecords } from '../content/risk-titles.js';
 
@@ -77,7 +78,7 @@ export async function teamWaitingFor(
     /** The record of each item, in the same order: one hold question for all the teams, below. */
     const from: MemoryRecord[] = [];
     const approvals: WaitingApproval[] = [];
-    for (const { organism, team } of await listTeamsOf(storage, owner)) {
+    for (const { organism, team } of await listTeamsOf(storage, owner, MAX_TEAMS_LISTED, caller.principal)) {
         const name = teamDisplayName(team, locale, organism.name);
         const lead = isOrganismOwner(organism, owner);
         const got = await loadWorkspaceContent(deps, reader, { sub: caller.principal, ownerName: owner, accessorGaii: caller.ownerGhii }, { organismId: organism.id, ws: team.workspaces.waiting });

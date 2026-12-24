@@ -27270,6 +27270,7 @@
         "take": "Take it forward",
         "nobody": "nobody has taken it",
         "takenBy": "{who} has taken it forward since {date}",
+        "takenHidden": "somebody in the unit has taken it forward since {date}",
         "answered": "{who} answered: {answer}",
         "done": "done",
         "answer": "Write the answer",

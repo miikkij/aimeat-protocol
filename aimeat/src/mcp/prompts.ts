@@ -192,7 +192,7 @@ export function registerPromptsTools(
                         readerForAgent({ storage, config }, getAgentGaii(), session.scopes))
                     : null;
                 // The teams the person is in, the same lines the handshake carried.
-                const teams = session && session.has('memory:read') ? await teamIndexLine(storage, ownerName) : null;
+                const teams = session && session.has('memory:read') ? await teamIndexLine(storage, ownerName, getAgentGaii()) : null;
                 // Every rule the person approved for the AIs they use; the handshake carried those that fit.
                 const rules = await learnedRulesLine(storage, config, ownerName, getAgentGaii(), { all: true });
                 const text = [rules, handbookForRole(which), skills, welcome, journey, contexts, teams, guidance].filter(Boolean).join('\n\n');

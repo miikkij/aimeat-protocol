@@ -84,7 +84,7 @@ async function personLines(storage: Storage, config: AimeatConfig, owner: string
     const [situation, contexts, teams] = await Promise.all([
         situationIndexLine(storage, config, owner, sameOwnerReaderOf(reader), reader.content),
         contextIndexLine(storage, config, owner, sameOwnerReaderOf(reader), now, reader.content),
-        teamIndexLine(storage, owner),
+        teamIndexLine(storage, owner, reader.identity),
     ]);
     // The picture first: it is one short paragraph, and a client that cuts the instructions keeps it.
     return { rules, contexts: [situation, contexts, teams].filter(Boolean).join('\n\n') || null };

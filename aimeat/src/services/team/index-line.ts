@@ -14,8 +14,9 @@
  *
  *   NEVER FAILS A BUILD. Any trouble reading answers null and the instructions say what they said.
  * @structure TEAM_INDEX_MAX · teamIndexLine
- * @usage const line = await teamIndexLine(storage, ownerName);
+ * @usage const line = await teamIndexLine(storage, ownerName, agentGaii);
  * @version-history
+ *   v1.0.1 — 2026-12-24 — A team whose organism does not admit the agent is not named to it.
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T5).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -26,10 +27,10 @@ import { teamDisplayName } from './record.js';
 /** At most this many teams are named; the rest are in aimeat_team_status. */
 export const TEAM_INDEX_MAX = 12;
 
-export async function teamIndexLine(storage: Storage, owner: string | undefined): Promise<string | null> {
+export async function teamIndexLine(storage: Storage, owner: string | undefined, principal?: string): Promise<string | null> {
     if (!owner) return null;
     try {
-        const teams = await listTeamsOf(storage, owner, TEAM_INDEX_MAX + 1);
+        const teams = await listTeamsOf(storage, owner, TEAM_INDEX_MAX + 1, principal);
         if (!teams.length) return null;
         const locale = (await storage.getGHIIByOwner(owner))?.locale ?? null;
         const lines = teams.slice(0, TEAM_INDEX_MAX).map(({ organism, team }) =>

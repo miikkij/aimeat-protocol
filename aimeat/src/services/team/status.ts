@@ -16,6 +16,7 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.12.1 — 2026-12-24 — An agent the organism does not admit gets no team of it, as in the organism list.
  *   v1.12.0 — 2026-12-24 — `ai_permission` on the read of one team: what is written down about using AI on its material.
  *   v1.11.0 — 2026-12-24 — `tools` on the read of one team: the apps it uses (tools.ts).
  *   v1.10.0 — 2026-12-24 — `handover_waiting` on the read of one team (handover-view.ts).
@@ -39,6 +40,7 @@
  */
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { agentBarred } from '../organism/agent-access.js';
 import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
 import { leadInvitationHolds } from './leads.js';
 import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from './record.js';
@@ -127,8 +129,11 @@ export interface TeamStatus {
     };
 }
 
-/** The organisms the owner is an active member of that are teams, newest membership first. */
-export async function listTeamsOf(storage: Storage, owner: string, limit = MAX_TEAMS_LISTED): Promise<{ organism: OrganismRecord; team: TeamRecord }[]> {
+/**
+ * The organisms the owner is an active member of that are teams, newest membership first. With
+ * `principal`, only the ones that admit it: an agent an organism does not admit gets nothing of it.
+ */
+export async function listTeamsOf(storage: Storage, owner: string, limit = MAX_TEAMS_LISTED, principal?: string): Promise<{ organism: OrganismRecord; team: TeamRecord }[]> {
     const memberships = (await storage.listMembershipsByGhii(owner))
         .filter(m => m.status === 'active')
         .sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt)));
@@ -138,7 +143,7 @@ export async function listTeamsOf(storage: Storage, owner: string, limit = MAX_T
         const team = await readTeamRecord(storage, m.organismId);
         if (!team) continue;
         const organism = await storage.getOrganism(m.organismId);
-        if (organism && !organism.archived) out.push({ organism, team });
+        if (organism && !organism.archived && !agentBarred(organism, principal)) out.push({ organism, team });
     }
     return out;
 }
@@ -229,7 +234,7 @@ export async function teamStatusFor(storage: Storage, config: AimeatConfig, read
         const membership = await storage.getMembership(orgId, owner);
         const organism = membership?.status === 'active' ? await storage.getOrganism(orgId) : null;
         const team = organism && !organism.archived ? await readTeamRecord(storage, orgId) : null;
-        if (!organism || !team) return null;
+        if (!organism || !team || agentBarred(organism, reader.principal)) return null;
         const status = await statusOf(storage, config, reader, organism, team, owner, locale, records);
         // The members are account names; a shared matter names its people by their full identity.
         const people = status.members.map(m => localAccountOf(m.account)).filter(a => a !== null).map(a => `${a}@${config.nodeId}`);
@@ -238,7 +243,7 @@ export async function teamStatusFor(storage: Storage, config: AimeatConfig, read
         status.ai_permission = await permissionLine(storage, orgId);
         return withoutHeldContexts(storage, config, reader, [status], records);
     }
-    const teams = await listTeamsOf(storage, owner);
+    const teams = await listTeamsOf(storage, owner, MAX_TEAMS_LISTED, reader.principal);
     const out: TeamStatus[] = [];
     for (const { organism, team } of teams) out.push(await statusOf(storage, config, reader, organism, team, owner, locale, records));
     return withoutHeldContexts(storage, config, reader, out, records);

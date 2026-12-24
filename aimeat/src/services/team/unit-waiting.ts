@@ -7,13 +7,14 @@
  *   Home page's rows and aimeat_home_waiting. A team with no unit and no teams in it costs no read.
  * @structure UnitWaiting · unitWaiting
  * @version-history
+ *   v1.0.1 — 2026-12-24 — An agent the organism does not admit gets no row of the team.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { isOrganismOwner } from '../organism/ownership.js';
-import { listTeamsOf } from './status.js';
+import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 import { readUnitView, type UnitView } from './unit-view.js';
 
 export interface UnitWaiting { organism_id: string; team: string; needs: 'ask' | 'blocker' | 'decision'; count: number; first: string; at: string }
@@ -33,7 +34,7 @@ export function waitingIn(view: UnitView): UnitWaiting[] {
 
 export async function unitWaiting(deps: { storage: Storage; config: AimeatConfig }, caller: CallerContext): Promise<UnitWaiting[]> {
   const out: UnitWaiting[] = [];
-  for (const { organism, team } of await listTeamsOf(deps.storage, caller.owner)) {
+  for (const { organism, team } of await listTeamsOf(deps.storage, caller.owner, MAX_TEAMS_LISTED, caller.principal)) {
     if (!isOrganismOwner(organism, caller.owner) || (!team.partOf && !team.parts?.length)) continue;
     out.push(...waitingIn(await readUnitView(deps, caller, organism.id)));
   }

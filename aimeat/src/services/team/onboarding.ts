@@ -33,6 +33,7 @@
  *   recordTeamOnboarding · recordToolAnswer · literacySummary · toolAnswerSummary · dropKeptToolNames
  * @usage const out = await recordTeamOnboarding(deps, caller, orgId, { aiTools: ['Claude', 'Cursor'] });
  * @version-history
+ *   v1.1.1 — 2026-12-24 — An agent the organism does not admit records nothing in its team.
  *   v1.0.1 — 2026-12-05 — The description states Article 4 in its wording since 27 July 2026. A person
  *     in no team records against the node's guide (services/ai-literacy/personal.ts).
  *   v1.1.0 — 2026-12-05 — The answer to "which AI tools do you use at work" (wish-varjoagenttien-kartoitus).
@@ -44,6 +45,7 @@ import type { CallerContext } from '../caller-context.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { siemEmit } from '../node-admin/siem-export.js';
+import { agentBarred } from '../organism/agent-access.js';
 import { resolveSkillRef } from '../skills.js';
 import { logger } from '../../utils/logger.js';
 import { readTeamRecordWithVersion, teamDisplayName } from './record.js';
@@ -179,7 +181,7 @@ async function teamOfCaller(storage: Storage, caller: CallerContext, orgId: stri
     const membership = await storage.getMembership(orgId, caller.owner);
     const read = membership?.status === 'active' ? await readTeamRecordWithVersion(storage, orgId) : null;
     const organism = read ? await storage.getOrganism(orgId) : null;
-    if (!read || !organism || organism.archived) return { ok: false as const, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
+    if (!read || !organism || organism.archived || agentBarred(organism, caller.principal)) return { ok: false as const, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
     return { ok: true as const, read, organism, owner: caller.owner };
 }
 

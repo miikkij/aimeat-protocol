@@ -16,6 +16,7 @@
  *   they do.
  * @structure pickExample · sendStartMessages · setWeeklyStart · runWeeklyStartMessages
  * @version-history
+ *   v1.1.1 — 2026-12-24 — Sent through an AI, the example is one that AI may read as well.
  *   v1.1.0 — 2026-12-24 — Not sent when the permission keeps the team's material from the members' own AIs (ai-permission/in-short.ts).
  *   v1.0.0 — 2026-12-24 — Initial (wish-viesti-tai-s-hk-posti-her-tt-yhteiseen-ty-h-n).
  */
@@ -38,7 +39,7 @@ import { chatLimit, chatRefusal, chatRule } from '../ai-permission/in-short.js';
 import { isOrganismOwner } from '../organism/ownership.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { teamAgentGate } from './action-gate.js';
-import { isOpenMatter, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
+import { identityOf, isOpenMatter, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
 import { ProposalRefusal, teamOfCaller, teamProposalPath } from './proposals.js';
 import { readTeamRecord, readTeamRecordWithVersion, teamDisplayName, writeTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
 import { giveWeekBack, sentThisWeek, startRecordOf, takeWeek, START_WEEK_MS } from './start-store.js';
@@ -202,7 +203,9 @@ export async function sendStartMessages(
   const sender = await senderOf(deps, caller);
   const rule = await chatRule(deps.storage, deps.config, orgId, Object.values(team.workspaces));
   if (rule.refused) throw new ProposalRefusal(409, 'AI_NOT_ALLOWED', chatRefusal(rule.refused, teamLang((await deps.storage.getGHIIByOwner(caller.owner))?.locale ?? null) ?? team.language));
-  const sending: Sending = { deps, organism, team, sender, senderReads: await mattersOf(deps, caller.owner, orgId, team), note, now: Date.now(), programs: rule.programs };
+  // What the CALLER reads: the answer shows the texts, so an AI gets no matter in them that it may not read itself.
+  const senderReads = await teamMatters(deps, readerFor(deps, caller.auth), identityOf(caller), orgId, team.workspaces);
+  const sending: Sending = { deps, organism, team, sender, senderReads, note, now: Date.now(), programs: rule.programs };
   const none = (account: string): StartRow => ({ account, name: account, result: 'no_account', example: null, email: false });
   if (input.dryRun) {
     const people: StartRow[] = [];

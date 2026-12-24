@@ -21,6 +21,7 @@
  * @structure ProposalRefusal · teamOfCaller · readProposals · proposeToTeam · acceptProposals ·
  *   dismissProposals · setProposalMode · proposalsWaiting · teamProposalPath
  * @version-history
+ *   v1.3.0 — 2026-12-24 — An agent the organism does not admit gets no team; a yes never writes over a record that is there.
  *   v1.2.0 — 2026-12-24 — A person's yes to what their AI proposed is logged where a permission to use AI is written down (ai-permission/results.ts).
  *   v1.1.0 — 2026-12-24 — Kinds `blocker` and `risk`: an open matter of the team that stops or threatens the work.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tiimin-tila-t-yttyy-ty-st).
@@ -35,9 +36,10 @@ import { readerFor } from '../classification/reader.js';
 import { programOfAgent } from '../classification/permission-gate.js';
 import { noteResultApproved } from '../ai-permission/results.js';
 import { emitChange } from '../event-bus.js';
+import { agentBarred } from '../organism/agent-access.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
-import { teamMatters } from './matters-read.js';
+import { identityOf, matterById, teamMatters } from './matters-read.js';
 import { readTeamRecord, teamDisplayName, type TeamRecord } from './record.js';
 import {
   allProposals, changeProposals, proposalIdOf, proposalsOf, proposalText, FROM_WORK_PREFIX, MAX_WAITING_PROPOSALS, type TeamProposal,
@@ -64,7 +66,8 @@ export async function teamOfCaller(deps: Deps, caller: CallerContext, orgId: str
   const membership = await deps.storage.getMembership(orgId, caller.owner);
   const organism = membership?.status === 'active' ? await deps.storage.getOrganism(orgId) : null;
   const team = organism && !organism.archived ? await readTeamRecord(deps.storage, orgId) : null;
-  if (!organism || !team) throw new ProposalRefusal(404, 'NOT_FOUND', 'No team with that organism_id that you are in.');
+  // An agent the organism does not admit is no member of it, whoever its owner is.
+  if (!organism || !team || agentBarred(organism, caller.principal)) throw new ProposalRefusal(404, 'NOT_FOUND', 'No team with that organism_id that you are in.');
   const locale = (await deps.storage.getGHIIByOwner(caller.owner))?.locale ?? null;
   return { organism, team, name: teamDisplayName(team, locale, organism.name) };
 }
@@ -75,7 +78,7 @@ const wordsOf = (plain: string) => new Set(plain.split(' ').filter(w => w.length
 
 /** Every matter of the team the caller may read, with the words it is compared on. */
 async function teamLines(deps: Deps, caller: CallerContext, orgId: string, team: TeamRecord): Promise<TeamLine[]> {
-  const m = await teamMatters(deps, readerFor(deps, caller.auth), { sub: caller.principal, ownerName: caller.owner, accessorGaii: caller.ownerGhii }, orgId, team.workspaces);
+  const m = await teamMatters(deps, readerFor(deps, caller.auth), identityOf(caller), orgId, team.workspaces);
   const line = (kind: TeamProposalKind) => (r: { id: string; value: Record<string, unknown> }): TeamLine[] => {
     const title = typeof r.value.title === 'string' ? r.value.title : '';
     const plain = proposalText(title);
@@ -145,6 +148,10 @@ function recordOf(p: TeamProposal, team: TeamRecord, owner: string): { ws: strin
   return { ws: team.workspaces.shared, space: 'item', id, value: { id, title: p.title, status: 'open', ...(p.kind === 'open' ? {} : { owner: p.who || owner }), ...(p.kind === 'blocker' || p.kind === 'risk' ? { kind: p.kind } : {}), ...(p.detail ? { notes: p.detail } : {}) } };
 }
 
+/** The namespace each space of a team keeps its records under (data/team-kit.ts). */
+const SPACE_NS: Record<string, string> = { decision: 'shared.decisions', waiting: 'shared.waiting', item: 'shared.items' };
+
+/** `record`: the team's record of it, which was there already when somebody else said yes to the same words first. */
 export interface WrittenProposal { id: string; kind: TeamProposalKind; title: string; workspace: string; record: string }
 
 /** Write the proposals into the team. A workspace that refuses stops with its own code and reason, naming what is already written. */
@@ -156,7 +163,18 @@ async function writeToTeam(deps: Deps, caller: CallerContext, orgId: string, tea
     byWs.set(r.ws, [...(byWs.get(r.ws) ?? []), { p, r }]);
   }
   const written: WrittenProposal[] = [];
-  for (const [ws, group] of byWs) {
+  const reader = readerFor(deps, caller.auth);
+  for (const [ws, all] of byWs) {
+    const group: typeof all = [];
+    for (const { p, r } of all) {
+      // The id comes from the words, so another member's yes to the same words may have made the record already.
+      const { stored, shown } = await matterById(deps, reader, `organism.${orgId}.w.${ws}.${SPACE_NS[r.space]}.`, r.id);
+      if (shown) written.push({ id: p.id, kind: p.kind, title: p.title, workspace: ws, record: r.id });
+      // Withheld from this caller: a record of its own, so that the one they cannot see stays as it is.
+      else if (stored) { const id = `${r.id}-${Date.now().toString(36)}`; group.push({ p, r: { ...r, id, value: { ...r.value, id } } }); }
+      else group.push({ p, r });
+    }
+    if (!group.length) continue;
     const got = await writeWorkspaceDraftsOp(deps, opsCaller, {
       organismId: orgId, ws, items: group.map(({ r }) => ({ space: r.space, id: r.id, value: r.value })), pipeline: 'team.proposal',
     });

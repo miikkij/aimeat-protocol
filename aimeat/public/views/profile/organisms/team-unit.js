@@ -11,6 +11,7 @@
  * @structure useUnit · unitWaits · TeamUnit
  * @usage const unit = useUnit(team ? org.id : null); … html`<${TeamUnit} orgId=${org.id} unit=${unit} members=${…} num=${…} />`
  * @version-history
+ *   v1.0.1 — 2026-12-24 — A blocker whose record in the unit the reader may not read says that somebody has it.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
 import { h } from 'preact';
@@ -101,15 +102,16 @@ function TakeBox({ row, members, me, busy, act }) {
     <//>`;
 }
 
+// The node names nobody when the reader may not read the unit's own record of the blocker.
 const takenWords = (b) => (b.done ? u('done') : b.taken?.answer ? u('answered', { who: writerName(b.taken.who), answer: b.taken.answer })
-  : b.taken ? u('takenBy', { who: writerName(b.taken.who), date: date(b.taken.at) }) : u('nobody'));
+  : b.taken && !b.taken.who ? u('takenHidden', { date: date(b.taken.at) }) : b.taken ? u('takenBy', { who: writerName(b.taken.who), date: date(b.taken.at) }) : u('nobody'));
 
 /** A blocker with an owner in the unit; the lead writes the answer when it is settled. */
 function TakenRow({ row, canAnswer, busy, act }) {
   const [form, setForm] = useState(false);
   const [answer, setAnswer] = useState('');
   const send = async () => { if (await act('/blockers', { team: row.tm.organism_id, item: row.id, answer: answer.trim() })) setForm(false); };
-  const doors = !canAnswer || row.done || !row.taken || row.taken.answer ? null : form ? html`
+  const doors = !canAnswer || row.done || !row.taken?.who || row.taken.answer ? null : form ? html`
     <${Loud} control disabled=${busy || !answer.trim()} onClick=${send}>${u('sendAnswer')}<//>
     <${Action} small control onClick=${() => setForm(false)}>${u('cancel')}<//>`
     : html`<${Action} small onClick=${() => setForm(true)}>${u('answer')}<//>`;

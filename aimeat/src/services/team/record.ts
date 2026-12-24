@@ -18,6 +18,7 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.4.1 — 2026-12-24 — moving: the items somebody sends or takes back at this moment (handovers.ts).
  *   v1.4.0 — 2026-12-24 — partOf, parts and forTeams: the unit a team belongs to and what each side
  *     chose to show the other (unit-links.ts); updateTeamRecord changes the live record on its version.
  *   v1.3.1 — 2026-12-11 — The team record is read from an owner's own copy, then the organism's own, and
@@ -97,6 +98,8 @@ export interface TeamRecord {
     incoming?: IncomingWork[];
     /** The teams this team has sent work to, the latest first. */
     sentTo?: string[];
+    /** Items somebody is sending or taking back at this moment, so that one item goes one way at a time (handovers.ts). */
+    moving?: { item: string; token: string; at: string }[];
     createdBy: string;
     createdAt: string;
     updatedAt: string;

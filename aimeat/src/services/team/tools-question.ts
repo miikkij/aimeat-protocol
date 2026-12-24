@@ -15,6 +15,7 @@
  *   myToolsQuestion
  * @usage const standing = await toolsQuestionStanding(storage);
  * @version-history
+ *   2026-12-24 — myToolsQuestion names no team whose organism does not admit the agent that asks.
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -24,7 +25,7 @@ import { notify } from '../notify.js';
 import { readInvitations, type ToolInvitation } from '../ai-tools-inventory/invite.js';
 import { readTeamRecord, teamDisplayName, TEAM_ORGANISM_TYPES } from './record.js';
 import { readTeamToolAnswers, toolAnswerSummary } from './onboarding.js';
-import { listTeamsOf } from './status.js';
+import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -100,7 +101,7 @@ export async function myToolsQuestion(deps: Deps, caller: CallerContext): Promis
     if (!caller.owner || caller.visitor) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Teams belong to an account of this node' };
     const locale = (await deps.storage.getGHIIByOwner(caller.owner))?.locale ?? null;
     const teams: MyToolsQuestion['teams'] = [];
-    for (const { organism, team } of await listTeamsOf(deps.storage, caller.owner)) {
+    for (const { organism, team } of await listTeamsOf(deps.storage, caller.owner, MAX_TEAMS_LISTED, caller.principal)) {
         const { answered, tools } = toolAnswerSummary(await readTeamToolAnswers(deps.storage, organism.id));
         const mine = tools.get(caller.owner);
         teams.push({
