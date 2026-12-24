@@ -19,6 +19,8 @@
  *
  *   IT FOLLOWS THE DATA. While something listens (`on`), a change made elsewhere arrives over
  *   AIMEAT.live, when aimeat-live is on the page, and the records are read again. Nothing polls.
+ *   A PICTURE GOES WITH ITS RECORD. One that no record shows any more is deleted after the Undo has
+ *   passed (model-pictures.js).
  * @structure Collection (items, get, text, check, rule, form, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, loaded, today(), workspace(), reload() }
  * @usage
  *   const { loan } = AIMEAT.data.model();
@@ -31,6 +33,7 @@ import { id as newId } from '../_core/id.js';
 import { onAccountChange } from '../_core/account-change.js';
 import { readModelBlock, words, fieldsOf, toView, patchBetween, applyPatch, plainText, problemOf, orderOf, dayNow, datedValues, say } from './model-fields.js';
 import { ruleContext, nameOnly, inOwnWords } from './model-rules.js';
+import { pictureCare } from './model-pictures.js';
 import { StoreWaits, mineStore, publicStore, teamPlace, teamStore, appStore } from './model-stores.js';
 
 /** How soon a live event may cause the next read of the same collection. */
@@ -188,6 +191,7 @@ export class Collection {
       this.state = 'ready';
       this.error = null;
       this.model.followStore(this);
+      this.model.pictures.later();
       if (before === JSON.stringify(Array.from(this.stored.values()))) return;
     } catch (e) {
       // A read that fails after records were shown keeps them: old records with a warning beat none.
@@ -221,9 +225,7 @@ export class Collection {
    */
   async save(rec) {
     const id = rec.id ? String(rec.id) : newId();
-    if (this.asks && this.store.guarded) return this.saveGuarded(id, rec);
-    // A store that cannot refuse on a version gets the rule on records read just before the save.
-    if (this.asks && this.raw.store === 'team') await this.load();
+    if (this.store.guarded && (this.asks || this.store.whole)) return this.saveGuarded(id, rec);
     const change = this.change(id, rec, Array.from(this.stored.values()));
     if (!change.patch) return change.next;
     const old = this.stored.get(id);
@@ -239,6 +241,7 @@ export class Collection {
       this.stored.set(String(answer.id), answer);
     } else this.stored.set(id, whole);
     this.state = 'ready';
+    this.letGo(old, this.stored.get(answer && answer.id ? String(answer.id) : id));
     this.tell();
     return this.get(answer && answer.id ? String(answer.id) : id);
   }
@@ -275,18 +278,29 @@ export class Collection {
 
   /** @private @param {string} id @param {any} rec */
   async saveGuarded(id, rec) {
-    const known = this.stored.has(id);
+    const old = this.stored.get(id) || null;
+    // Only what the person changed goes on the newest record: a form gives back every field it shows, and
+    // the ones they left alone may have been changed on another device.
+    const shown = old ? toView(old, this.fields) : null;
+    /** @type {any} */
+    const asked = shown ? {} : rec;
+    if (shown) {
+      const given = this.dated(rec);
+      Object.keys(given).forEach(function (k) { if (JSON.stringify(given[k] ?? null) !== JSON.stringify(shown[k] ?? null)) asked[k] = given[k]; });
+    }
     /** @type {any} */
     let patch = null;
     const rows = await /** @type {any} */ (this.store).guarded(id, (/** @type {any[]} */ now) => {
-      if (known && !now.some(function (r) { return String(r.id) === id; })) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
-      patch = this.change(id, rec, now).patch;
+      if (old && !now.some(function (r) { return String(r.id) === id; })) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
+      patch = this.change(id, asked, now).patch;
       return patch;
-    });
+    }, !!this.asks);
     // The newest records came along, so what another device changed is on the screen too.
     this.stored = new Map(rows.map(function (/** @type {any} */ r) { return [String(r.id), r]; }));
-    if (patch) this.stored.set(id, applyPatch(this.stored.get(id) || {}, patch));
+    const before = this.stored.get(id);
+    if (patch) this.stored.set(id, applyPatch(before || {}, patch));
     this.state = 'ready';
+    this.letGo(before, this.stored.get(id));
     this.tell();
     return this.get(id);
   }
@@ -347,7 +361,20 @@ export class Collection {
     const key = this.model.app + '-' + this.name + '-' + newId() + (ext ? '.' + ext : '');
     const stored = await storage.upload(file, Object.assign({ key: key }, this.store.files ? this.store.files() : { visibility: 'owner' }));
     // The owner goes with the key, so a member of the team reads another member's picture by the same value.
-    return stored.owner_gaii ? stored.owner_gaii + '/' + stored.key : stored.key;
+    const value = stored.owner_gaii ? stored.owner_gaii + '/' + stored.key : stored.key;
+    // A form that is never sent leaves its picture without a record.
+    if (this.raw.store !== 'app') this.model.pictures.unsaved(value);
+    return value;
+  }
+
+  /** @private The pictures a record had and has no more. What the app's server code keeps is its own to clean. @param {any} before @param {any} [after] */
+  letGo(before, after) {
+    if (!before || this.raw.store === 'app') return;
+    const had = toView(before, this.fields);
+    const has = after ? toView(after, this.fields) : {};
+    Object.keys(this.raw.fields).forEach((f) => {
+      if (this.raw.fields[f].type === 'picture' && had[f] && has[f] !== had[f]) this.model.pictures.dropped(had[f]);
+    });
   }
 
   /** An address that shows a stored picture, also one that is not public. @param {any} value @returns {Promise<string>} */
@@ -394,6 +421,7 @@ export class Collection {
     if (!old) return null;
     await this.byServer(this.store.remove(id, old));
     this.stored.delete(id);
+    this.letGo(old);
     this.tell();
     return old;
   }
@@ -487,7 +515,7 @@ export function appModel(data, opts) {
 
   /** Read every collection that something has asked for again. */
   const readAgain = function () { return Promise.all(collections.filter(function (c) { return c.state !== 'idle'; }).map(function (c) { return c.load(); })); };
-  const inner = { app: block.app, follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
+  const inner = { app: block.app, pictures: pictureCare(block.app, collections), follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
   const lookup = new Proxy(inner, { get: function (t, k) { return k in t ? /** @type {any} */ (t)[k] : model[k]; } });
   names.forEach(function (name) {
     const raw = block.kinds[name];

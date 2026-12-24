@@ -160,6 +160,11 @@ export function boundForm(spec) {
   const asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
   const fieldsNow = function () { const rec = held(); return asked.map(function (/** @type {any} */ f) { return fieldFor(col, f, rec); }).filter(Boolean); };
 
+  /** The record as the form was drawn with it: what differs from it at the end is what the person changed. */
+  const drawnFrom = function () { const rec = id && col.get(id); return rec ? Object.assign({}, rec) : null; };
+  let opened = drawnFrom();
+  const same = function (/** @type {any} */ a, /** @type {any} */ b) { return JSON.stringify(a == null || a === '' ? null : a) === JSON.stringify(b == null || b === '' ? null : b); };
+
   let fields = fieldsNow();
   const handle = form(Object.assign({}, spec, {
     fields: fields, schema: spec.schema,
@@ -177,9 +182,15 @@ export function boundForm(spec) {
       });
       if (!id) next = Object.assign({}, given(), next);
       if (spec.prepare) next = (await spec.prepare(next, held())) || next;
+      if (opened && !spec.onSubmit && col.get(id)) {
+        // A field left as it was is not sent: another device may have changed it while the form was open.
+        const was = opened;
+        Object.keys(next).forEach(function (n) { if (same(next[n], was[n])) delete next[n]; });
+      }
       if (id) next.id = id;
       const saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next);
       if (saved === false) return;
+      opened = drawnFrom();
       if (!id) { fields = fieldsNow(); handle.set({ fields: fields }); }
       if (spec.onSaved) spec.onSaved(saved || next);
     },

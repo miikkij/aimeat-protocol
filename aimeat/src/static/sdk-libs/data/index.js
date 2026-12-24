@@ -14,7 +14,8 @@
  *   await AIMEAT.data.set('key', { value }); await AIMEAT.data.get('key');
  * @version-history
  *   v1.11.0 — 2026-12-24 — model(): the data model the page declares, as one live collection per kind of
- *     record, which the Atelier components take as `from` (model.js, model-fields.js, model-stores.js).
+ *     record, which the Atelier components take as `from` (model.js, model-fields.js, model-stores.js,
+ *     model-pictures.js).
  *   v1.10.1 — 2026-12-12 — get() reads the app creator's public seed only when the reader is someone
  *     else: for the creator it was their own absent key read again, anonymously, which a signed-in-only
  *     place answered with a 401 in the console (Corp Home on a sold place).

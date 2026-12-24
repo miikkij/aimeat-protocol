@@ -8,13 +8,15 @@
  *           so two open tabs, or a tab and an AI, do not write over each other.
  *   public  the same record, public: every user keeps their own, and a list reads everybody's.
  *   team    a workspace of an organism: one space per kind, the workspace the app remembers
- *           (AIMEAT.organism.recall, chosen in the kit's workspacePicker).
+ *           (AIMEAT.organism.recall, chosen in the kit's workspacePicker). A record goes whole, so each
+ *           save names the version it was made on, and is made again on the newest when that has changed.
  *   app     the app's own server code: the calls the app gives to AIMEAT.data.model().
  * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains }
  * @usage const store = mineStore(data, 'lent-items', 'loan'); await store.list();
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
+import { applyPatch } from './model-fields.js';
 
 /**
  * @typedef {object} Store
@@ -22,10 +24,12 @@
  * @property {(id: string, patch: Record<string, any>, whole: any, isNew: boolean) => Promise<any>} save
  *   `patch` is what changed, `whole` the record after it; answers the stored record when the store
  *   made changes of its own, else nothing
- * @property {(id: string, make: (rows: any[]) => Record<string, any>|null) => Promise<any[]>} [guarded]
+ * @property {(id: string, make: (rows: any[]) => Record<string, any>|null, fresh: boolean) => Promise<any[]>} [guarded]
  *   save for a kind with a rule: `make` gets the records as stored at this moment and answers the
  *   patch, or throws to refuse. The patch is stored only on those records, so when another device wrote
- *   in between, the newest are read and `make` is asked again. Answers the records it was made on
+ *   in between, the newest are read and `make` is asked again. `fresh` asks for a read before the first
+ *   try where the store would else use its last one. Answers the records it was made on
+ * @property {boolean} [whole]  a save replaces the whole record, so every save goes through `guarded`
  * @property {(patches: Record<string, any>) => Promise<any>} [saveAll]  changes to many records in one write
  * @property {(id: string, rec: any) => Promise<any>} remove
  * @property {() => string[]} domains  the live domains that say a record changed; [] until known
@@ -49,22 +53,47 @@ function rowsOf(value) {
 /** How often a save starts again on newer records before it gives up. */
 const TRIES = 5;
 
+/** The signed-in person, as their records and files name them. */
+export function myName() {
+  const auth = /** @type {any} */ (window).AIMEAT && /** @type {any} */ (window).AIMEAT.auth;
+  const session = auth && auth.getSession && auth.getSession();
+  return (session && session.ghii) || '';
+}
+
+/** What the workspace read adds to a record (`_version`, `_updatedAt`) is not the record's, and is never stored in it. @param {any} v */
+function withoutRead(v) {
+  /** @type {any} */
+  const out = {};
+  Object.keys(v || {}).forEach(function (k) { if (k.charAt(0) !== '_') out[k] = v[k]; });
+  return out;
+}
+
 /** One memory record that holds the collection. @param {any} data @param {string} key @param {'owner'|'public'} visibility */
 function collectionRecord(data, key, visibility) {
   let exists = false;
-  /** @param {Record<string, any>} items */
+  /**
+   * The visibility is said when the record is made and not again, so a person who changed it keeps that.
+   * Whether it is there is asked of the record itself: a list of public records leaves a private one out.
+   * @param {Record<string, any>} items
+   */
   const write = async function (items) {
-    // The visibility is said when the record is made and not again, so a person who shared it keeps that.
-    await data.patch(key, { items: items }, exists ? {} : { visibility: visibility });
+    if (!exists) exists = !!(await data.getEntry(key));
+    try {
+      await data.patch(key, { items: items }, exists ? {} : { visibility: visibility, ifVersion: 0 });
+    } catch (e) {
+      // Another device made the record in between, so this is a change to it.
+      if (exists || /** @type {any} */ (e).code !== 'VERSION_CONFLICT') throw e;
+      await data.patch(key, { items: items }, {});
+    }
     exists = true;
   };
   return {
     async read() {
-      const value = await data.get(key);
-      exists = value !== null && value !== undefined;
-      return rowsOf(value);
+      // The person's own record alone: get() would answer the app maker's public one where there is none.
+      const entry = await data.getEntry(key);
+      exists = !!entry;
+      return rowsOf(entry && entry.value);
     },
-    seen(/** @type {boolean} */ v) { exists = v; },
     /** @param {string} id @param {Record<string, any>} patch */
     async save(id, patch) { await write({ [id]: patch }); },
     /** @param {Record<string, any>} patches */
@@ -72,7 +101,7 @@ function collectionRecord(data, key, visibility) {
     /** @param {string} id @param {(rows: any[]) => Record<string, any>|null} make */
     async guarded(id, make) {
       for (let n = 1; ; n++) {
-        const entry = exists ? await data.getEntry(key) : null;
+        const entry = await data.getEntry(key);
         const rows = rowsOf(entry && entry.value);
         const patch = make(rows);
         if (!patch) return rows;
@@ -83,7 +112,6 @@ function collectionRecord(data, key, visibility) {
           return rows;
         } catch (e) {
           if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;
-          exists = true;
         }
       }
     },
@@ -108,19 +136,16 @@ export function publicStore(data, app, kind) {
   let theirs = [];
   return {
     async list() {
-      const rows = (await data.discover(key, { limit: 200 })).filter(function (/** @type {any} */ r) { return r.key === key; });
-      const next = new Set();
-      /** @type {any[]} */
-      const others = [];
-      const out = rows.flatMap(function (/** @type {any} */ r) {
-        const items = rowsOf(r.value);
-        if (r.mine) { rec.seen(true); items.forEach(function (i) { next.add(i.id); }); }
-        else others.push.apply(others, items);
-        return items;
-      });
-      own = next;
-      theirs = others;
-      return out;
+      // The person's own record is read beside the public ones, so they see it also when they made it private.
+      const read = await Promise.all([data.list({ prefix: key }), data.discover(key, { limit: 200, includeMine: false })]);
+      const me = myName();
+      const rows = function (/** @type {any[]} */ found) { return found.filter(function (r) { return r.key === key; }); };
+      const mine = rows((read[0] && read[0].items) || []).filter(function (r) { return r.visibility === 'public' || !r.owner_gaii || r.owner_gaii === me; });
+      const from = new Set(mine.map(function (r) { return r.owner_gaii; }));
+      const items = mine.flatMap(function (r) { return rowsOf(r.value); });
+      own = new Set(items.map(function (i) { return i.id; }));
+      theirs = rows(read[1]).filter(function (r) { return !from.has(r.owner_gaii); }).flatMap(function (r) { return rowsOf(r.value); });
+      return items.concat(theirs);
     },
     async save(id, patch) { await rec.save(id, patch); own.add(id); },
     async guarded(id, make) {
@@ -170,25 +195,69 @@ export function teamPlace(organism, app) {
 
 /** @param {any} organism @param {ReturnType<typeof teamPlace>} place @param {string} kind @returns {Store} */
 export function teamStore(organism, place, kind) {
+  /** The records as last read or saved, each with the version it has there. @type {Map<string, { rec: any, version: number|undefined }>} */
+  let known = new Map();
+  let knownIn = '';
+
+  const read = async function () {
+    const w = await place.where();
+    const answer = await place.read();
+    const space = (answer.spaces || []).find(function (/** @type {any} */ s) { return s.namespace === kind || s.name === kind; });
+    known = new Map((space ? space.items : []).map(function (/** @type {any} */ i) {
+      // A record that is only a draft has no published version yet.
+      return [String(i.id), { rec: Object.assign(withoutRead(i.latest || i.draft), { id: i.id }), version: i.latest ? i.latest._version : 0 }];
+    }));
+    knownIn = w.orgId + '/' + w.wsId;
+    return rows();
+  };
+  const rows = function () { return Array.from(known.values()).map(function (k) { return k.rec; }); };
+
   /** The bulk calls answer 200 with a refusal inside. @param {any} res @param {string} id */
   const check = function (res, id) {
-    const rows = [].concat((res && res.results) || [], Array.isArray(res && res.failed) ? res.failed : []);
-    const bad = /** @type {any} */ (rows.find(function (/** @type {any} */ r) { return r && (r.id || r.instance) === id && (r.ok === false || r.reason); }));
-    if (bad) throw Object.assign(new Error(bad.message || bad.reason || bad.error || 'The record was not saved.'), { code: bad.code });
+    const all = [].concat((res && res.results) || [], Array.isArray(res && res.failed) ? res.failed : []);
+    const row = /** @type {any} */ (all.find(function (/** @type {any} */ r) { return r && (r.id || r.instance) === id; }));
+    if (!row || !(row.ok === false || row.reason)) return row || {};
+    const why = (row.violations || [])[0] || {};
+    const stale = row.code === 'VERSION_CONFLICT' || why.schema_rule === 'write_guard_version_mismatch';
+    throw Object.assign(new Error(row.message || why.message || row.reason || row.error || 'The record was not saved.'), { code: stale ? 'VERSION_CONFLICT' : row.code });
   };
+
+  /** @type {NonNullable<Store['guarded']>} */
+  const guarded = async function (id, make, fresh) {
+    const w = await place.where();
+    if (fresh || knownIn !== w.orgId + '/' + w.wsId) await read();
+    for (let n = 1; ; n++) {
+      const before = rows();
+      const patch = make(before);
+      if (!patch) return before;
+      const old = known.get(id);
+      const at = old ? old.version : 0;
+      const value = applyPatch(old ? old.rec : { id: id }, patch);
+      try {
+        // Version 0 is "not there yet"; the node refuses any version but the newest.
+        const done = check(await organism.publishRecords(w.orgId, w.wsId, kind, [{ id: id, value: value }], { [id]: at }), id);
+        // An unchanged record keeps its version. A wrong guess here costs one more read, never a change.
+        known.set(id, { rec: value, version: done.skipped || at === undefined ? at : at + 1 });
+        return before;
+      } catch (e) {
+        if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;
+        await read();
+      }
+    }
+  };
+
   return {
-    async list() {
-      const read = await place.read();
-      const space = (read.spaces || []).find(function (/** @type {any} */ s) { return s.namespace === kind || s.name === kind; });
-      return space ? space.items.map(function (/** @type {any} */ i) { return Object.assign({}, i.latest || i.draft, { id: i.id }); }) : [];
-    },
-    async save(id, patch, whole) {
-      const w = await place.where();
-      check(await organism.publishRecords(w.orgId, w.wsId, kind, [{ id: id, value: whole }]), id);
+    list: read,
+    whole: true,
+    guarded: guarded,
+    async save(id, patch, whole, isNew) {
+      // A record that another device deleted is not made again from the one field changed here.
+      await guarded(id, function (now) { return isNew || now.some(function (r) { return String(r.id) === id; }) ? patch : null; }, false);
     },
     async remove(id) {
       const w = await place.where();
       check(await organism.deleteRecords(w.orgId, w.wsId, kind, [id]), id);
+      known.delete(id);
     },
     domains: place.domains,
     files: place.files,

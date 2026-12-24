@@ -255,6 +255,19 @@ describe('two dates asked as one choice of days', () => {
     own.destroy();
   });
 
+  it('leaves a field the person did not touch as another device changed it meanwhile', async () => {
+    const m = await model();
+    await m.loan.load();
+    const f = form.boundForm({ target: host(), from: m.loan, id: 'a', fields: ['who', 'due'] });
+    rows[0].due = '2026-12-31';
+    await m.loan.load();
+    f.setValues({ who: 'dave' });
+    f.el.dispatchEvent({ type: 'submit', preventDefault() {} });
+    await settle();
+    expect(saved[0]).toMatchObject({ id: 'a', who: 'dave', due: '2026-12-31' });
+    f.destroy();
+  });
+
   it('strikes the days of the records that hold them, and stores the first and the last day', async () => {
     const m = await model();
     await m.loan.load();

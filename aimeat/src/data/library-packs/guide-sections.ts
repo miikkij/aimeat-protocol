@@ -49,6 +49,7 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'run(name, task, { onProgress?(task, events)', title: 'Run, cancel and refresh', what: 'Commission and wait in one call, cancel a task or a whole run, and drop the caches.' },
     { at: 'TAG WHAT YOU COMMISSION: createTask(agent', title: 'Finding results again', what: 'Tag the tasks an app gives, show a schedule, and read a deliverable that names no key.' },
     { at: 'AIMEAT.spend (attached by this bundle, shared', title: 'Confirming a cost', what: 'Ask the person before a paid call, and keep one press from sending it twice.' },
+  ],
   'aimeat-data': [
     { at: 'THE DATA MODEL (1.11.0)', title: 'The data model', what: 'Declare the kinds of record the app keeps, and read, check, save and follow each as a live collection.' },
     { at: 'APP CONFIG: an app that needs values', title: 'App config and app workspace', what: 'Values the app\'s owner sets, and the organism workspace an install made for the app.' },
