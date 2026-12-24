@@ -31,6 +31,8 @@
  *     the first copy the store returned (F-52703ee65b).
  *   2026-12-23 -- A hit carries content_risk to an AI reader, and a hit held from that reader gives its id
  *     and no title or snippet, as GET /v1/memory/search answers (security review portion 41, C2).
+ *   2026-12-24 -- A hit held from the reader is given only when the query is in its id: the match alone tells
+ *     what the held words are, as the librarian and discovery decide (content/risk-titles.ts keyHasQuery).
  */
 import type { ArchiveFilter, Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import { withoutFlagHiddenMemory } from '../moderation-flags.js';
@@ -43,6 +45,7 @@ import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { recordRowAt, isNodeReservedPart } from '../workspace/record-key.js';
 import { recordsForReader, riskReaderOfContent } from '../content/risk-read.js';
+import { heldRecords, keyHasQuery } from '../content/risk-titles.js';
 import type { ContentRisk } from '../content/risk-types.js';
 
 export interface OrganismSearchHit {
@@ -161,7 +164,11 @@ export async function searchOrganismContent(
     if (better) byInstance.set(k, { ws: parsed.ws, space: ot.name, namespace: ot.ns, id: instanceId, rec: hit.record, role, score: hit.score });
   }
 
-  const top = [...byInstance.values()].sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS);
+  // Before the page is cut, so `truncated` counts no hit that is left out.
+  const candidates = [...byInstance.values()];
+  const held = await heldRecords({ storage, config }, riskReaderOfContent(opts.reader), candidates.map(h => h.rec));
+  const shown = candidates.filter(h => !held.has(h.rec) || keyHasQuery(q, h.id));
+  const top = shown.sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS);
   const asked = await recordsForReader({ storage, config }, riskReaderOfContent(opts.reader), top.map(h => h.rec));
   const results = top.map((h, i): OrganismSearchHit => {
     const place = { ws: h.ws, wsName: wsName.get(h.ws), space: h.space, namespace: h.namespace, id: h.id };
@@ -175,5 +182,5 @@ export async function searchOrganismContent(
     return { ...place, title, snippet, score: h.score, ...marks };
   });
 
-  return { results, truncated: byInstance.size > MAX_RESULTS, warning: asked.warning };
+  return { results, truncated: shown.length > MAX_RESULTS, warning: asked.warning };
 }
