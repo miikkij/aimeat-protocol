@@ -30,6 +30,8 @@
  *   - GET    /v1/compliance/agreements/:id/document       a version's PDF (format=text: its canonical text; format=json: that text in the envelope)
  * @usage app.use(complianceAgreementsRouter(config, storage));   // server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-24 — POST .../notice takes delivered_by and POST .../breach-notice takes not_affected
+ *     (security review portion 52, F-375cfdc746, F-d54dd6f725).
  *   2026-12-06 — The agreement download is named through attachmentDisposition: a name with a letter
  *     outside Latin-1 (an ä is inside it, an Š is not) answered 500, and a quote in it broke the header.
  *   2026-10-27 — POST .../confirm takes uploaded_at, the copy the operator reviewed (secaudit2026oct26).
@@ -83,8 +85,8 @@ export function complianceAgreementsRouter(config: AimeatConfig, storage: Storag
 
   router.post('/v1/compliance/agreements/breach-notice', requireAuth(), requireScope(COMPLIANCE_WRITE_SCOPE), async (req, res) => {
     try {
-      const { agreements, title, discovered_at, summary, breach_id } = req.body ?? {};
-      res.json(success(config.nodeId, await breachNoticeOp(deps, who(req), { agreements, title, discovered_at, summary, breach_id })));
+      const { agreements, title, discovered_at, summary, breach_id, not_affected } = req.body ?? {};
+      res.json(success(config.nodeId, await breachNoticeOp(deps, who(req), { agreements, title, discovered_at, summary, breach_id, not_affected })));
     } catch (err) { fail(res, err); }
   });
 
@@ -108,7 +110,7 @@ export function complianceAgreementsRouter(config: AimeatConfig, storage: Storag
   });
 
   router.post('/v1/compliance/agreements/:id/notice', requireAuth(), requireScope(COMPLIANCE_WRITE_SCOPE), async (req, res) => {
-    try { res.json(success(config.nodeId, await noticeOp(deps, who(req), req.params.id as string))); } catch (err) { fail(res, err); }
+    try { res.json(success(config.nodeId, await noticeOp(deps, who(req), req.params.id as string, { delivered_by: req.body?.delivered_by }))); } catch (err) { fail(res, err); }
   });
 
   router.post('/v1/compliance/agreements/:id/object', requireAuth(), requireScope(COMPLIANCE_WRITE_SCOPE), async (req, res) => {

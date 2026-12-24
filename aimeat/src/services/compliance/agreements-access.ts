@@ -13,9 +13,13 @@
  *     their own session, or something acting for them that holds the same word. They read their own
  *     agreements, sign, send a signed copy back and object to a change; they never edit one.
  *   Anyone else is told the agreement does not exist (404), so its existence is not told.
- * @structure AgreementRole · operatorAccess() · counterpartyHolds() · agreementAccess() · ownerGhiiOf()
+ * @structure AgreementRole · operatorAccess() · counterpartyHolds() · releasedAccounts() · agreementAccess() · ownerGhiiOf()
  * @usage const who = await agreementAccess(deps, caller, agreement, 'read');
  * @version-history
+ *   2026-12-24 — A counterparty reads the versions made with its account, also after a later version
+ *     names another one, and no version made with somebody else (AgreementRole.sees); releasedAccounts;
+ *     AgreementError moved to agreements-error.ts and exported from here as before (security review
+ *     portion 52, F-e387024963, F-f738d526f4).
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements-access.ts to src/services/compliance/agreements-access.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-27 — The counterparty is the account that held the name when the operator named it
  *     (counterpartyHolds); a later holder of a released name gets 404 (secaudit2026oct26,
@@ -28,16 +32,20 @@ import { isForeignPrincipal, localAccountName } from '../../utils/gaii.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { actsForSomeone, type OperatorCaller } from '../operator/principal.js';
 import { complianceDocAccess } from './docs-access.js';
+import { AgreementError } from './agreements-error.js';
+import { erasedAccounts, viewForAccount } from './agreements.js';
 import type { Agreement } from './agreements-schemas.js';
 import { heldSince } from '../account/instance.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
-export class AgreementError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message); this.name = 'AgreementError'; }
-}
+export { AgreementError };
 
-export type AgreementRole = { role: 'operator' | 'counterparty'; by: string; ownerGhii: string };
+export type AgreementRole = {
+  role: 'operator' | 'counterparty'; by: string; ownerGhii: string;
+  /** The agreement as this caller may see it: the operator all of it, a counterparty the versions made with it. */
+  sees: (a: Agreement) => Agreement;
+};
 
 /** The account behind a caller, as name@node. */
 export function ownerGhiiOf(caller: OperatorCaller, nodeId: string): string | null {
@@ -49,7 +57,7 @@ export function ownerGhiiOf(caller: OperatorCaller, nodeId: string): string | nu
 export async function operatorAccess(deps: Deps, caller: OperatorCaller, mode: 'read' | 'write'): Promise<AgreementRole> {
   const a = await complianceDocAccess(deps.storage, caller, { kind: 'node' }, mode);
   if (!a.ok) throw new AgreementError(a.status, a.code, a.message);
-  return { role: 'operator', by: a.by, ownerGhii: ownerGhiiOf(caller, deps.config.nodeId) ?? a.by };
+  return { role: 'operator', by: a.by, ownerGhii: ownerGhiiOf(caller, deps.config.nodeId) ?? a.by, sees: x => x };
 }
 
 /**
@@ -67,19 +75,32 @@ export async function counterpartyHolds(storage: Storage, a: Agreement): Promise
   return heldSince(storage, a.counterparty.account, named);
 }
 
+/**
+ * The account names on this agreement that nobody holds for the counterparty any more: an erased
+ * account, and a name somebody else registered after the operator named it. Annex I may still carry
+ * such a name, and it neither signs nor is asked to sign (security review portion 52, F-f738d526f4).
+ */
+export async function releasedAccounts(storage: Storage, a: Agreement): Promise<Set<string>> {
+  const gone = erasedAccounts(a);
+  if (a.counterparty.account && !await counterpartyHolds(storage, a)) gone.add(a.counterparty.account);
+  return gone;
+}
+
 /** The operator or this agreement's counterparty, or 404. */
 export async function agreementAccess(deps: Deps, caller: OperatorCaller, a: Agreement, mode: 'read' | 'write'): Promise<AgreementRole> {
   if (isForeignPrincipal(caller)) throw new AgreementError(403, 'FOREIGN_VISITOR', 'A visitor from another node reads no agreements here.');
   const ownerGhii = ownerGhiiOf(caller, deps.config.nodeId);
-  if (a.counterparty.account && ownerGhii === a.counterparty.account && await counterpartyHolds(deps.storage, a)) {
+  // The versions made with this account, each judged by when its own terms named it.
+  const own = ownerGhii ? viewForAccount(a, ownerGhii) : null;
+  if (ownerGhii && own && await counterpartyHolds(deps.storage, own)) {
     const word = mode === 'read' ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE;
     if (actsForSomeone(caller) && !scopeIsCovered(caller.scopes ?? [], word)) {
       throw new AgreementError(403, 'SCOPE_DENIED', `This needs the "${word}" permission. The person grants it per agent, and "Full access" does not include it.`);
     }
-    return { role: 'counterparty', by: caller.sub, ownerGhii };
+    return { role: 'counterparty', by: caller.sub, ownerGhii, sees: x => viewForAccount(x, ownerGhii) ?? own };
   }
   const op = await complianceDocAccess(deps.storage, caller, { kind: 'node' }, mode);
-  if (op.ok) return { role: 'operator', by: op.by, ownerGhii: ownerGhii ?? op.by };
+  if (op.ok) return { role: 'operator', by: op.by, ownerGhii: ownerGhii ?? op.by, sees: x => x };
   if (op.code === 'SCOPE_DENIED') throw new AgreementError(op.status, op.code, op.message);
   throw new AgreementError(404, 'NOT_FOUND', 'No such agreement, or it is not one of yours.');
 }

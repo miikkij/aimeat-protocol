@@ -23,10 +23,15 @@
  *
  *   The e-mails of sent, notice, breach and ended go out whatever the person's notification settings
  *   say, because the agreement requires them; the bell follows the person's own settings as always.
- *   A step is told once; the caller writes what went out into the agreement's history.
- * @structure AgreementEvent · tellAgreement()
+ *   A step is told once; the caller writes what went out into the agreement's history. Whether it
+ *   reached the counterparty is asked with reached(told), and nowhere else.
+ * @structure AgreementEvent · Told · reached() · howReached() · tellAgreement()
  * @usage const told = await tellAgreement(deps, agreement, 'sent', { pdf });
  * @version-history
+ *   2026-12-24 — Security review portion 52: reached() is the one answer to whether a step reached the
+ *     counterparty, and the operator is told when a change or breach notice did not (F-b19b13a63e,
+ *     F-375cfdc746); a change notice names the security measures it changes (F-e387024963); "attached" is
+ *     said only when a PDF is; a released account name gets no notice (F-f738d526f4).
  *   2026-12-23 — The Finnish notices address the other company in the plural, and a name is no longer
  *     inflected with a colon.
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements-notify.ts to src/services/compliance/agreements-notify.ts (codebase analysis 2026-11-03, item D-h).
@@ -50,8 +55,10 @@ import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail, type MailIntent, type MailMessage } from '../mail-gate.js';
 import { wrapHtml, esc } from '../email/templates.js';
 import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
-import { inForce, newest } from './agreements.js';
-import type { Agreement } from './agreements-schemas.js';
+import { inForce, newest, operatorAccountOf } from './agreements.js';
+import { counterpartyHolds } from './agreements-access.js';
+import { LABELS } from './agreements-render.js';
+import { MEASURE_AREAS, type Agreement, type AgreementVersion } from './agreements-schemas.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Lang = 'fi' | 'en';
@@ -69,12 +76,24 @@ export interface TellExtra {
 
 export interface Told { counterpartyEmail: boolean; counterpartyBell: boolean; operatorBell: boolean; operatorEmail: boolean }
 
+/** Did the step reach the counterparty? The one answer for a step that counts only when it did. */
+export const reached = (told: Told): boolean => told.counterpartyEmail || told.counterpartyBell;
+
+/** How it reached them, for a history line. */
+export const howReached = (told: Told): string =>
+  [told.counterpartyEmail ? 'by e-mail' : '', told.counterpartyBell ? 'by a notice on their account' : ''].filter(Boolean).join(' and ');
+
 const L = (lang: Lang, fi: string, en: string): string => (lang === 'fi' ? fi : en);
 /** A calendar date in a message: written the way the reader asked, else the agreement's language's way. */
 type DayFn = (iso: string | undefined, lang: Lang) => string;
 
-/** What one step says to each side, in the agreement's language. */
-function words(a: Agreement, ev: AgreementEvent, x: TellExtra, day: DayFn): { cp?: { subject: string; lines: string[] }; op?: { subject: string; lines: string[] } } {
+interface Words { subject: string; lines: string[] }
+
+/**
+ * What one step says to each side, in the agreement's language. `opMissed` is what the operator reads
+ * in place of `op` when the counterparty was not reached.
+ */
+function words(a: Agreement, ev: AgreementEvent, x: TellExtra, day: DayFn): { cp?: Words; op?: Words; opMissed?: Words } {
   const lang = a.language;
   const v = newest(a);
   const opName = v0(a);
@@ -105,20 +124,33 @@ function words(a: Agreement, ev: AgreementEvent, x: TellExtra, day: DayFn): { cp
     case 'copy-rejected': return {
       cp: { subject: L(lang, 'Allekirjoitettua kopiota ei voitu hyväksyä', 'The signed copy could not be accepted'), lines: [x.reason ?? '', L(lang, 'Voit allekirjoittaa uudelleen samasta linkistä.', 'You can sign again from the same link.')] },
     };
+    // "Attached" is said only when the PDF is: a version from before PDFs were kept, or one whose stored
+    // file is not the one that was sent, goes out without it.
     case 'in-force': return {
-      cp: { subject: L(lang, 'Käsittelysopimus on voimassa', 'The data processing agreement is in force'), lines: [L(lang, `Sopimus on voimassa ${day(inForce(a)?.effectiveFrom, lang)} alkaen. Allekirjoitettu sopimus on liitteenä.`, `The agreement is in force from ${day(inForce(a)?.effectiveFrom, lang)}. The signed agreement is attached.`)] },
-      op: { subject: L(lang, `Sopimus on voimassa: ${cp}`, `The agreement with ${cp} is in force`), lines: [L(lang, 'Valmis sopimus on liitteenä.', 'The finished agreement is attached.')] },
+      cp: { subject: L(lang, 'Käsittelysopimus on voimassa', 'The data processing agreement is in force'), lines: [
+        L(lang, `Sopimus on voimassa ${day(inForce(a)?.effectiveFrom, lang)} alkaen.${x.pdf ? ' Allekirjoitettu sopimus on liitteenä.' : ''}`, `The agreement is in force from ${day(inForce(a)?.effectiveFrom, lang)}.${x.pdf ? ' The signed agreement is attached.' : ''}`)] },
+      op: { subject: L(lang, `Sopimus on voimassa: ${cp}`, `The agreement with ${cp} is in force`), lines: [x.pdf ? L(lang, 'Valmis sopimus on liitteenä.', 'The finished agreement is attached.') : L(lang, 'Sopimus on sopimuksen sivulla.', "The agreement is on the agreement's page.")] },
     };
     case 'notice': return {
-      cp: { subject: L(lang, `Alikäsittelijä muuttuu ${day(v.notice?.objectionUntil, lang)}`, `A sub-processor changes on ${day(v.notice?.objectionUntil, lang)}`), lines: [
-        L(lang, `Sopimuksemme mukaan kerromme ${v.options.noticeDays} päivää etukäteen, jos alikäsittelijät muuttuvat. Teidän ei tarvitse tehdä mitään, jos muutos sopii. Jos se ei sovi, voitte vastustaa sitä ${day(v.notice?.objectionUntil, lang)} asti.`,
-          `Under our agreement we tell you ${v.options.noticeDays} days in advance when the sub-processors change. You need to do nothing if the change suits you. If it does not, you can object until ${day(v.notice?.objectionUntil, lang)}.`),
-        ...changedSubprocessors(a, lang),
-      ] },
+      cp: changesSubprocessors(a)
+        ? { subject: L(lang, `Alikäsittelijä muuttuu ${day(v.notice?.objectionUntil, lang)}`, `A sub-processor changes on ${day(v.notice?.objectionUntil, lang)}`), lines: [
+          L(lang, `Sopimuksemme mukaan kerromme ${v.options.noticeDays} päivää etukäteen, jos alikäsittelijät muuttuvat. Teidän ei tarvitse tehdä mitään, jos muutos sopii. Jos se ei sovi, voitte vastustaa sitä ${day(v.notice?.objectionUntil, lang)} asti.`,
+            `Under our agreement we tell you ${v.options.noticeDays} days in advance when the sub-processors change. You need to do nothing if the change suits you. If it does not, you can object until ${day(v.notice?.objectionUntil, lang)}.`),
+          ...changedSubprocessors(a, lang), ...changedMeasures(a, lang),
+        ] }
+        : { subject: L(lang, `Turvatoimet muuttuvat ${day(v.notice?.objectionUntil, lang)}`, `The security measures change on ${day(v.notice?.objectionUntil, lang)}`), lines: [
+          L(lang, `Kerromme ${v.options.noticeDays} päivää etukäteen, että sopimuksen liitteessä III kuvatut turvatoimet muuttuvat. Teidän ei tarvitse tehdä mitään, jos muutos sopii. Jos se ei sovi, voitte vastustaa sitä ${day(v.notice?.objectionUntil, lang)} asti.`,
+            `We tell you ${v.options.noticeDays} days in advance that the security measures in Annex III of our agreement change. You need to do nothing if the change suits you. If it does not, you can object until ${day(v.notice?.objectionUntil, lang)}.`),
+          ...changedMeasures(a, lang),
+        ] },
       op: { subject: L(lang, `Ilmoitus muutoksesta lähetettiin: ${cp}`, `Change notice sent: ${cp}`), lines: [L(lang, `Vastustusaika päättyy ${day(v.notice?.objectionUntil, lang)}.`, `The objection period ends on ${day(v.notice?.objectionUntil, lang)}.`)] },
+      opMissed: { subject: L(lang, `Ilmoitus muutoksesta ei mennyt perille: ${cp}`, `The change notice did not reach ${cp}`), lines: [L(lang, 'Muutos ei tule voimaan, ennen kuin ilmoitus on perillä. Korjaa sähköpostiosoite ja lähetä ilmoitus uudelleen.', 'The change does not take effect until the notice is delivered. Correct the e-mail address and send the notice again.')] },
     };
     case 'notice-reminder': return {
-      cp: { subject: L(lang, `Muistutus: alikäsittelijä muuttuu ${day(v.notice?.objectionUntil, lang)}`, `Reminder: a sub-processor changes on ${day(v.notice?.objectionUntil, lang)}`), lines: changedSubprocessors(a, lang) },
+      cp: { subject: changesSubprocessors(a)
+        ? L(lang, `Muistutus: alikäsittelijä muuttuu ${day(v.notice?.objectionUntil, lang)}`, `Reminder: a sub-processor changes on ${day(v.notice?.objectionUntil, lang)}`)
+        : L(lang, `Muistutus: turvatoimet muuttuvat ${day(v.notice?.objectionUntil, lang)}`, `Reminder: the security measures change on ${day(v.notice?.objectionUntil, lang)}`),
+      lines: [...changedSubprocessors(a, lang), ...changedMeasures(a, lang)] },
     };
     case 'objection': return {
       op: { subject: L(lang, `${cp} vastustaa alikäsittelijän muutosta`, `${cp} objects to the sub-processor change`), lines: [x.reason ?? '', L(lang, 'Muutos ei tule voimaan tälle asiakkaalle, ennen kuin asia on ratkaistu.', 'The change does not take effect for this customer until it is settled.')] },
@@ -129,6 +161,7 @@ function words(a: Agreement, ev: AgreementEvent, x: TellExtra, day: DayFn): { cp
         L(lang, 'Kuitatkaa tämä viesti. Teidän 72 tunnin määräaikanne ilmoittaa loukkauksesta valvontaviranomaiselle alkaa.', 'Please acknowledge this message: your 72-hour deadline towards the supervisory authority starts.'),
       ] },
       op: { subject: L(lang, `Ilmoitus tietoturvaloukkauksesta lähetettiin: ${cp}`, `Breach notice sent: ${cp}`), lines: [x.breach?.title ?? ''] },
+      opMissed: { subject: L(lang, `Ilmoitus tietoturvaloukkauksesta ei mennyt perille: ${cp}`, `The breach notice did not reach ${cp}`), lines: [L(lang, 'Kerro loukkauksesta muulla tavalla tai korjaa sähköpostiosoite ja lähetä ilmoitus uudelleen.', 'Tell them another way, or correct the e-mail address and send the notice again.')] },
     };
     case 'ended': return {
       cp: { subject: L(lang, 'Käsittelysopimus päättyi', 'The data processing agreement ended'), lines: [
@@ -158,6 +191,22 @@ function changedSubprocessors(a: Agreement, lang: Lang): string[] {
     ...added.map(s => L(lang, `Uusi: ${s}`, `New: ${s}`)),
     ...removed.map(n => L(lang, `Poistuu: ${n}`, `Removed: ${n}`)),
   ];
+}
+
+/** Whether an announced version adds or drops a sub-processor, or changes what one does. */
+const changesSubprocessors = (a: Agreement): boolean =>
+  subprocessorLines(newest(a)) !== subprocessorLines(inForce(a)) || !changedMeasures(a, 'en').length;
+
+const subprocessorLines = (v: AgreementVersion | null): string =>
+  (v?.annexes.IV.subprocessors ?? []).map(s => [s.name, s.country, s.address, s.contact, s.description].join('|')).sort().join('\n');
+
+/** The areas of Annex III whose text the announced version changes, by the template's own names. */
+function changedMeasures(a: Agreement, lang: Lang): string[] {
+  const textOf = (v: AgreementVersion | null, area: string) => (v?.annexes.III.measures ?? []).filter(m => m.area === area).map(m => m.text.trim()).filter(Boolean).join(' ');
+  const [now, before] = [newest(a), inForce(a)];
+  const names = MEASURE_AREAS.flatMap((area, i) => (textOf(now, area) === textOf(before, area) ? [] : [LABELS[lang].areas[i]!]));
+  if ((before?.annexes.III.assistance ?? '').trim() !== now.annexes.III.assistance.trim()) names.push(LABELS[lang].assistanceHeading);
+  return names.map(n => L(lang, `Turvatoimi muuttuu: ${n}`, `Security measure changed: ${n}`));
 }
 
 /**
@@ -198,6 +247,8 @@ export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent
   const told: Told = { counterpartyEmail: false, counterpartyBell: false, operatorBell: false, operatorEmail: false };
   try {
     const lang = a.language;
+    // A name somebody else holds by now is not the counterparty's account (counterpartyHolds).
+    if (a.counterparty.account && !await counterpartyHolds(deps.storage, a)) a = { ...a, counterparty: { ...a.counterparty, account: undefined } };
     // The counterparty's own date format when it has an account and said one; else the agreement language's.
     const own = a.counterparty.account ? await displayPrefsFor(deps.storage, a.counterparty.account) : null;
     const prefs = { locale: null, timezone: own?.timezone ?? null, region: own?.region ?? (lang === 'fi' ? 'fi-FI' : 'en-GB') };
@@ -207,8 +258,8 @@ export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent
     const cpLink = a.counterparty.account ? `/v1/profile?tab=agreements#agreements/${a.id}` : null;
     const opLink = `/v1/admin?tab=compliance#agreements/${a.id}`;
     const email = nodeContext().email;
-    const created = a.history.find(h => h.event === 'created');
-    const operatorAccount = created?.by && created.by.includes('@') && !created.by.includes('#') ? created.by : null;
+    const made = operatorAccountOf(a);
+    const operatorAccount = made && made.includes('@') && !made.includes('#') ? made : null;
 
     if (w.cp) {
       const to = await counterpartyMail(deps.storage, a);
@@ -224,11 +275,13 @@ export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent
         told.counterpartyBell = r.stored;
       }
     }
+    const missed = !!w.opMissed && !reached(told);
+    if (missed) w.op = w.opMissed;
     if (w.op) {
       if (operatorAccount) {
         const r = await notify(deps.storage, operatorAccount, {
           type: `agreement_${ev.replace(/-/g, '_')}`, title: w.op.subject, body: w.op.lines.filter(Boolean)[0] ?? '', link: opLink,
-          i18n: { key: `agreement_${ev.replace(/-/g, '_')}_op`, vars: { counterparty: a.counterparty.name, agreement: a.id } },
+          i18n: { key: `agreement_${ev.replace(/-/g, '_')}${missed ? '_missed' : ''}_op`, vars: { counterparty: a.counterparty.name, agreement: a.id } },
         });
         told.operatorBell = r.stored;
       }

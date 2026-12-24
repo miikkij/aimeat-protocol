@@ -6,6 +6,7 @@
  *   MCP: a thin REST proxy over /v1/compliance/agreements/*, so the node decides everything (plan
  *   doc-mvmr4i2wdk0p, D1.5). Each action is one route; the action table below is the whole mapping.
  * @version-history
+ *   2026-12-24 — notice forwards input, which may hold delivered_by (security review portion 52).
  *   2026-10-27 — confirm forwards uploaded_at (secaudit2026oct26).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p, D1.5).
  */
@@ -33,7 +34,7 @@ export const complianceAgreementCliTools: ConnectCliToolDefinition[] = [
         case 'update': return client.patch(at(), body);
         case 'new_version': return client.post(`${at()}/versions`, {});
         case 'send': { const message = optionalString(input, 'message'); return client.post(`${at()}/send`, message ? { message } : {}); }
-        case 'notice': return client.post(`${at()}/notice`, {});
+        case 'notice': return client.post(`${at()}/notice`, body);
         case 'object': return client.post(`${at()}/object`, reason ? { reason } : {});
         case 'signed_copy': {
           const party = optionalString(input, 'party');

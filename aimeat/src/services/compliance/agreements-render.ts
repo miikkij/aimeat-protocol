@@ -17,12 +17,15 @@
  * @structure LABELS · canonicalText() · textHashOf() · versionTag() · renderAgreementPdf()
  * @usage const text = canonicalText(agreement, version); const pdf = await renderAgreementPdf(agreement, version);
  * @version-history
+ *   v1.0.2 — 2026-12-24 — A version is printed with the language and subject it was sent with
+ *     (agreements.ts termsOf; security review portion 52, F-e387024963).
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/compliance-agreements-render.ts to src/services/compliance/agreements-render.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p, D2.1).
  */
 import { createHash } from 'node:crypto';
 import PDFDocument from 'pdfkit';
 import { SCC_2021_915, SCC_2021_915_SHA256 } from '../../data/legal/eu-scc-2021-915.js';
+import { termsOf } from './agreements.js';
 import { MEASURE_AREAS, type Agreement, type AgreementParty, type AgreementVersion } from './agreements-schemas.js';
 
 type Lang = 'fi' | 'en';
@@ -137,12 +140,12 @@ export function versionTag(a: Agreement, v: AgreementVersion): string {
  * signature block stays "…", so the hash is the same before and after signing.
  */
 export function canonicalText(a: Agreement, v: AgreementVersion): string {
-  const lang = a.language;
+  const { language: lang, subject } = termsOf(a, v);
   const t = LABELS[lang];
   const o = v.options;
   const ax = v.annexes;
   const out: string[] = [];
-  out.push(`# ${t.title}`, '', `${t.id}: ${a.id} · ${t.version} ${v.n}`, '', `${t.subject}: ${a.subject}`, '');
+  out.push(`# ${t.title}`, '', `${t.id}: ${a.id} · ${t.version} ${v.n}`, '', `${t.subject}: ${subject}`, '');
   out.push(`## ${t.choices}`, '', `- ${t.choice1a}`, `- ${t.choice5[o.dockingClause ? 1 : 0]}`, `- ${t.choice77(o.subprocessorAuthorisation === 'general', o.noticeDays)}`, '');
   out.push(`## ${t.additional}`, '', t.additionalLead, '', `- ${t.breach(o.breachNoticeHours)}`, `- ${t.deletion(o.deletionDays)}`, '');
   out.push(`## ${t.clauses}`, '', t.officialText(SCC_2021_915_SHA256[lang]), '', SCC_2021_915[lang].clauses.trim(), '');
@@ -197,8 +200,9 @@ const M = 56;
 export function renderAgreementPdf(a: Agreement, v: AgreementVersion): Promise<Buffer> {
   const text = canonicalText(a, v);
   const tag = versionTag(a, v);
+  const { language, subject } = termsOf(a, v);
   return new Promise((resolvePdf, rejectPdf) => {
-    const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, info: { Title: `${LABELS[a.language].title} ${a.id} v${v.n}`, Subject: a.subject, Keywords: tag } });
+    const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, info: { Title: `${LABELS[language].title} ${a.id} v${v.n}`, Subject: subject, Keywords: tag } });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     doc.on('end', () => resolvePdf(Buffer.concat(chunks)));

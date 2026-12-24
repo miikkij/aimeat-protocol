@@ -15,10 +15,18 @@
  *   one waiting, a notice whose objection period has run out. finalizeNotices() turns such a notice
  *   into the version in force on the next write, and the sweep does the same once an hour.
  * @structure AGREEMENT_PREFIX · agreementKey() · newAgreementId() · readAgreement() · listAgreements() ·
- *   writeNewAgreement() · updateAgreement() · inForce() · newest() · statusOf() · summaryOf() ·
- *   finalizeNotices() · releaseCounterpartyAccount() · historyEntry()
- * @usage const a = await updateAgreement(storage, nodeId, id, cur => ({ ...cur, ... }));
+ *   listStoredAgreements() · writeNewAgreement() · AgreementWrite · updateAgreement() · ended() ·
+ *   termsOf() · fixTerms() · changedTerms() · viewForAccount() · erasedAccounts() ·
+ *   releaseCounterpartyAccount() · historyEntry() · withHistory() · operatorAccountOf() · inForce() ·
+ *   newest() · finalizeNotices() · statusOf() · summaryOf()
+ * @usage const w = await updateAgreement(storage, nodeId, id, cur => ({ ...cur, ... })); if (w?.changed) …
  * @version-history
+ *   2026-12-24 — Security review portion 52: updateAgreement refuses a step on an agreement that has
+ *     ended and answers whether this call wrote it (F-c400e5f3db, F-709e0d9a1a, F-c0ad584a9a); every
+ *     read answers the version in force after an objection period (coherence C8); a notice that reached
+ *     nobody starts no period (F-375cfdc746); a sent version keeps the terms it was sent with
+ *     (F-e387024963); a long history loses only passing lines (F-bf7213b48c); an erasure clears the
+ *     account in the terms and in Annex I of an open version (F-f738d526f4).
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements.ts to src/services/compliance/agreements.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-29 — statusOf and summaryOf read a version signed only in test (`test-signed`): the agreement
  *     reads `test-signed` unless an earlier version is in force, and the operator acts next
@@ -34,7 +42,8 @@ import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { systemGhiiFor } from './register.js';
-import { AgreementSchema, type Agreement, type AgreementStatus, type AgreementVersion } from './agreements-schemas.js';
+import { AgreementError } from './agreements-error.js';
+import { AgreementSchema, HISTORY_MAX, type Agreement, type AgreementStatus, type AgreementTerms, type AgreementVersion } from './agreements-schemas.js';
 
 export const AGREEMENT_PREFIX = 'compliance.agreement.';
 const ID = /^dpa-[a-z0-9]{6,20}$/;
@@ -55,14 +64,25 @@ const parse = (v: unknown): Agreement | null => {
   return p.success ? p.data : null;
 };
 
+/**
+ * One agreement as it is now: a version whose objection period has ended is the one in force, also
+ * before a write has recorded it, so every reader gives the same answer.
+ */
 export async function readAgreement(storage: Storage, nodeId: string, id: string): Promise<Agreement | null> {
   const key = agreementKey(id);
   if (!key) return null;
   const rec = await storage.getMemory(systemGhiiFor(nodeId), key);
-  return rec ? parse(rec.value) : null;
+  const a = rec ? parse(rec.value) : null;
+  return a ? finalizeNotices(a) : null;
 }
 
+/** Every agreement as readAgreement answers one, the last changed first. */
 export async function listAgreements(storage: Storage, nodeId: string): Promise<Agreement[]> {
+  return (await listStoredAgreements(storage, nodeId)).map(a => finalizeNotices(a));
+}
+
+/** The agreements as they are stored: for the hourly pass, which has to know what is not written yet. */
+export async function listStoredAgreements(storage: Storage, nodeId: string): Promise<Agreement[]> {
   const owner = systemGhiiFor(nodeId);
   const { items } = await storage.listAllMemory({ ownerPrefix: owner, prefix: AGREEMENT_PREFIX, limit: 2000, excludeVersionRows: true });
   const out: Agreement[] = [];
@@ -86,52 +106,187 @@ export async function writeNewAgreement(storage: Storage, nodeId: string, a: Agr
   return out as Agreement;
 }
 
+/** What one updateAgreement call did. */
+export interface AgreementWrite {
+  /** The agreement as it is after the call, whoever wrote it. */
+  agreement: Agreement;
+  /** This call wrote it. A step is told to the parties only by the call that made it. */
+  changed: boolean;
+  /**
+   * The agreement as it came into force, when this write is the one that recorded the end of an
+   * objection period: the caller tells the parties (agreements-sign.ts tellLapsed).
+   */
+  lapsed: Agreement | null;
+}
+
 /**
  * Change one agreement on its version. `fn` gets the stored agreement with any lapsed notice already
- * turned into the version in force; returning UNCHANGED writes nothing.
+ * turned into the version in force; returning UNCHANGED writes nothing, and throwing refuses the step.
+ *
+ * AN AGREEMENT THAT HAS ENDED TAKES NO STEP: 409 ENDED, asked here so that no step can leave it out.
+ * `afterEnd` is for what is still recorded then: the deletion, a breach of the data it held, an
+ * erased account, and a read of the signing request, which decides on its own.
  */
 export async function updateAgreement(
-  storage: Storage, nodeId: string, id: string, fn: (cur: Agreement) => Agreement | typeof UNCHANGED,
-): Promise<Agreement | null> {
+  storage: Storage, nodeId: string, id: string, fn: (cur: Agreement) => Agreement | typeof UNCHANGED, opts: { afterEnd?: boolean } = {},
+): Promise<AgreementWrite | null> {
   const key = agreementKey(id);
   if (!key) return null;
   let missing = false;
+  let changed = false;
+  let lapsed: Agreement | null = null;
   const out = await updateRecord(storage, systemGhiiFor(nodeId), key, v => (v ? parse(v) : null), cur => {
-    if (!cur) { missing = true; return UNCHANGED; }
-    const next = fn(finalizeNotices(cur));
+    missing = !cur;
+    changed = false;
+    lapsed = null;
+    if (!cur) return UNCHANGED;
+    if (cur.endedAt && !opts.afterEnd) throw ended();
+    const due = finalizeNotices(cur);
+    const next = fn(due);
     if (next === UNCHANGED) return UNCHANGED;
-    const checked = AgreementSchema.parse({ ...next, updatedAt: new Date().toISOString() });
-    return checked;
+    changed = true;
+    if (due !== cur) lapsed = due;
+    return AgreementSchema.parse({ ...next, updatedAt: new Date().toISOString() });
   }, { tag: 'compliance', tags: ['compliance', 'agreement'], visibility: 'private' });
   if (missing) return null;
-  emitChange('compliance');
-  return out as Agreement;
+  if (changed) emitChange('compliance');
+  return { agreement: finalizeNotices(out as Agreement), changed, lapsed };
 }
+
+/** The refusal of a step on an agreement that has ended. */
+export const ended = (): AgreementError => new AgreementError(409, 'ENDED', 'This agreement has ended.');
+
+// ── what a version is signed with ──
+
+/** The language, product, subject and counterparty of a version: its own when it keeps them, else the agreement's. */
+export function termsOf(a: Agreement, v: AgreementVersion): AgreementTerms {
+  return v.terms ?? {
+    language: a.language, product: a.product, subject: a.subject, counterparty: a.counterparty,
+    ...(a.counterpartyNamedAt ? { counterpartyNamedAt: a.counterpartyNamedAt } : {}),
+  };
+}
+
+/**
+ * The versions that were sent, each with the terms it was sent with. The agreement's own fields are the
+ * newest version's: without this a new draft would change the text of the version in force, and who
+ * may read it (security review portion 52, F-e387024963). Called before a draft may change them.
+ */
+export function fixTerms(a: Agreement): Agreement {
+  if (a.versions.every(v => v.status === 'draft' || v.terms)) return a;
+  return { ...a, versions: a.versions.map(v => (v.status === 'draft' || v.terms ? v : { ...v, terms: termsOf(a, v) })) };
+}
+
+/** The agreement's fields that a version in `v`'s place would change against `prev`; each needs a signature. */
+export function changedTerms(a: Agreement, prev: AgreementVersion, v: AgreementVersion): Array<'subject' | 'language' | 'product'> {
+  const [p, q] = [termsOf(a, prev), termsOf(a, v)];
+  return (['subject', 'language', 'product'] as const).filter(k => p[k] !== q[k]);
+}
+
+/**
+ * The agreement as the counterparty account `ghii` may see it, or null: the versions made with that
+ * account, with the fields and the history of their time. An agreement whose versions name one account
+ * is answered whole. A version that names no account belongs to the account the agreement names now.
+ */
+export function viewForAccount(a: Agreement, ghii: string): Agreement | null {
+  const accountOf = (v: AgreementVersion) => termsOf(a, v).counterparty.account ?? a.counterparty.account;
+  const mine = a.versions.filter(v => accountOf(v) === ghii);
+  if (!mine.length) return null;
+  if (mine.length === a.versions.length) return a;
+  const first = mine[0]!;
+  const last = mine[mine.length - 1]!;
+  const t = termsOf(a, last);
+  const from = first.n === a.versions[0]!.n ? null : termsOf(a, first).counterpartyNamedAt ?? first.createdAt;
+  const after = a.versions.find(v => v.n > last.n);
+  const until = after ? termsOf(a, after).counterpartyNamedAt ?? after.createdAt : null;
+  return {
+    ...a, language: t.language, product: t.product, subject: t.subject,
+    counterparty: { ...t.counterparty, account: ghii }, counterpartyNamedAt: t.counterpartyNamedAt ?? a.counterpartyNamedAt,
+    versions: mine, history: a.history.filter(h => (!from || h.at >= from) && (!until || h.at < until)),
+  };
+}
+
+const counterpartySide = (a: Agreement): 'controller' | 'processor' => (a.ourRole === 'processor' ? 'controller' : 'processor');
+
+/** Annex I without the counterparty's account. */
+function withoutAnnexAccount(a: Agreement, v: AgreementVersion): AgreementVersion {
+  const side = counterpartySide(a);
+  return { ...v, annexes: { ...v.annexes, I: { ...v.annexes.I, [side]: { ...v.annexes.I[side], account: undefined } } } };
+}
+
+/** The accounts an erasure took off this agreement. Their names are free, so a later holder is somebody else. */
+export function erasedAccounts(a: Agreement): Set<string> {
+  const out = new Set<string>();
+  for (const h of a.history) {
+    const m = h.event === ACCOUNT_ERASED ? /^The account (\S+) was erased;/.exec(h.detail ?? '') : null;
+    if (m && m[1] !== a.counterparty.account) out.add(m[1]!);
+  }
+  return out;
+}
+
+const ACCOUNT_ERASED = 'counterparty-account-erased';
 
 /**
  * The account erasure of `ghii`: every agreement that names it as the counterparty's account keeps
  * the party (the operator's legal record) without the account, with a history line. The name is
  * released for reuse, and the next holder is not the counterparty (services/name-bound-grants-erasure.ts).
+ * Every place that gives a right by the account name lets go of it: the agreement's own field, the terms
+ * a sent version keeps, and Annex I of a version that is not signed yet, whose account signs for the
+ * party (security review portion 52, F-f738d526f4). Annex I of a signed version stays as it was signed.
  * Answers how many agreements changed.
  */
 export async function releaseCounterpartyAccount(storage: Storage, nodeId: string, ghii: string): Promise<number> {
+  const open = (v: AgreementVersion) => v.status === 'draft' || v.status === 'sent' || v.status === 'review';
+  const inAnnex = (a: Agreement, v: AgreementVersion) => open(v) && v.annexes.I[counterpartySide(a)].account === ghii;
+  const names = (a: Agreement) => a.counterparty.account === ghii
+    || a.versions.some(v => v.terms?.counterparty.account === ghii || inAnnex(a, v));
   let n = 0;
-  for (const a of await listAgreements(storage, nodeId)) {
-    if (a.counterparty.account !== ghii) continue;
+  for (const a of await listStoredAgreements(storage, nodeId)) {
+    if (!names(a)) continue;
     const saved = await updateAgreement(storage, nodeId, a.id, cur => {
-      if (cur.counterparty.account !== ghii) return UNCHANGED;
+      if (!names(cur)) return UNCHANGED;
       return {
-        ...cur, counterparty: { ...cur.counterparty, account: undefined }, counterpartyNamedAt: undefined,
-        history: [...cur.history, historyEntry('system', 'counterparty-account-erased', `The account ${ghii} was erased; the agreement keeps the party without it.`)].slice(-500),
+        ...cur,
+        ...(cur.counterparty.account === ghii ? { counterparty: { ...cur.counterparty, account: undefined }, counterpartyNamedAt: undefined } : {}),
+        versions: cur.versions.map(v => {
+          const x = inAnnex(cur, v) ? withoutAnnexAccount(cur, v) : v;
+          return x.terms?.counterparty.account === ghii
+            ? { ...x, terms: { ...x.terms, counterparty: { ...x.terms.counterparty, account: undefined }, counterpartyNamedAt: undefined } } : x;
+        }),
+        history: withHistory(cur, historyEntry('system', ACCOUNT_ERASED, `The account ${ghii} was erased; the agreement keeps the party without it.`)),
       };
-    });
-    if (saved) n++;
+    }, { afterEnd: true });
+    if (saved?.changed) n++;
   }
   return n;
 }
 
-export function historyEntry(by: string, event: string, detail?: string): Agreement['history'][number] {
-  return { at: new Date().toISOString(), by, event, ...(detail ? { detail: detail.slice(0, 600) } : {}) };
+export function historyEntry(by: string, event: string, detail?: string, ref?: string): AgreementHistoryLine {
+  return { at: new Date().toISOString(), by, event, ...(detail ? { detail: detail.slice(0, 600) } : {}), ...(ref ? { ref: ref.slice(0, 200) } : {}) };
+}
+
+type AgreementHistoryLine = Agreement['history'][number];
+
+/** Lines that may leave a long history: work on a draft, a copy that came in, a reminder. */
+const PASSING = new Set(['edited', 'copy-received', 'reminder', 'notice-reminder']);
+/** Above this many lines the oldest passing ones leave. */
+const HISTORY_LONG = 500;
+
+/**
+ * The history with `lines` added. Who made, sent, signed, objected to and ended the agreement is the
+ * legal record, so when the history grows long only PASSING lines leave it, the oldest first
+ * (security review portion 52, F-bf7213b48c).
+ */
+export function withHistory(a: Agreement, ...lines: AgreementHistoryLine[]): AgreementHistoryLine[] {
+  const all = [...a.history, ...lines];
+  let over = all.length - HISTORY_LONG;
+  if (over <= 0) return all;
+  const kept = all.filter(h => !(over > 0 && PASSING.has(h.event) && over--));
+  return kept.length <= HISTORY_MAX ? kept : [kept[0]!, ...kept.slice(1 - HISTORY_MAX)];
+}
+
+/** The account that made the agreement, which signs for the operator's side and gets its notices. */
+export function operatorAccountOf(a: Agreement): string | null {
+  return a.operatorAccount ?? a.history.find(h => h.event === 'created')?.by ?? null;
 }
 
 /** The version in force: the newest signed one. */
@@ -146,17 +301,18 @@ export function newest(a: Agreement): AgreementVersion {
 
 /**
  * A notice whose objection period ended with no objection makes its version the one in force, and
- * the one before it superseded. Pure: the caller writes the result.
+ * the one before it superseded. A notice that reached nobody has started no period, and an agreement
+ * that has ended takes no new version. Pure: the caller writes the result.
  */
 export function finalizeNotices(a: Agreement, now = Date.now()): Agreement {
   const v = newest(a);
-  if (v.status !== 'sent' || !v.notice || v.notice.objectedAt || Date.parse(v.notice.objectionUntil) > now) return a;
+  if (a.endedAt || v.status !== 'sent' || !v.notice || v.notice.objectedAt || v.notice.delivered === false || Date.parse(v.notice.objectionUntil) > now) return a;
   const at = v.notice.objectionUntil;
   const versions = a.versions.map(x => {
     if (x.n === v.n) return { ...x, status: 'signed' as const, signedAt: at, effectiveFrom: at };
     return x.status === 'signed' ? { ...x, status: 'superseded' as const } : x;
   });
-  return { ...a, versions, history: [...a.history, historyEntry('system', 'notice-lapsed', `Version ${v.n} is in force: no objection by ${at}.`)].slice(-500) };
+  return { ...a, versions, history: withHistory(a, historyEntry('system', 'notice-lapsed', `Version ${v.n} is in force: no objection by ${at}.`)) };
 }
 
 /** The agreement's state as one word, the one the processor list, fleet and the page read. */

@@ -21,9 +21,17 @@
  *   checks, and confirmOp() is the operator's yes or no. Nothing the model says signs anything.
  *   The version is signed when both the controller and the processor have a signature; the version
  *   in force before it is superseded.
- * @structure docsignLevel · signedLine · signedPdfLevel · acceptedCopyLevel · testSignaturesInForce · completeIfSigned · syncDocsign · signedCopyOp · confirmOp
+ * @structure docsignLevel · signedLine · signedPdfLevel · acceptedCopyLevel · testSignaturesInForce · completeIfSigned · syncDocsign ·
+ *   tellInForce · tellLapsed · storedPdf · MAX_COPIES_WAITING · signedCopyOp · confirmOp
  * @usage const a = await syncDocsign(deps, agreement);
  * @version-history
+ *   2026-12-24 — Security review portion 52. An ended agreement takes no signature and no copy
+ *     (F-c400e5f3db); only the call that recorded a step tells it (F-c0ad584a9a); the stored PDF is
+ *     compared with the hash of the one sent (F-ea2b5edcaa); a returned PDF is tied to the version only by
+ *     the version's own bytes and signatures after them (F-6ff7eb7185); a counterparty sends at most
+ *     MAX_COPIES_WAITING undecided copies (F-bf7213b48c); the check of a scan runs as whoever asks
+ *     (F-042b94cc58) and reads a workspace file's label where the workspace keeps it; the node's copy
+ *     carries its source's label; a released account name signs for nobody (F-f738d526f4).
  *   2026-12-22 — A signed copy whose uploader's account is erased while it is checked is not recorded:
  *     no review, no kept copy, no history line (ai/account-watch.ts; security review portion 31).
  *   2026-12-22 — The review answer's JSON is found by llm-strip.ts jsonObjectIn, in linear time.
@@ -48,13 +56,16 @@ import { UNCHANGED } from '../record-cas.js';
 import { readRequestRecord } from '../docsign/records.js';
 import { readOwnFile } from '../docsign/files.js';
 import { validatePdf, type ValidationReport } from '../docsign/validate.js';
+import { PdfChanges } from '../docsign/pdf-changes.js';
 import { completeForOwner } from '../ai/completion.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
+import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
+import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
 import type { Agreement, AgreementReview, AgreementSignature, AgreementVersion } from './agreements-schemas.js';
-import { historyEntry, newest, readAgreement, updateAgreement } from './agreements.js';
-import { AgreementError, agreementAccess, counterpartyHolds, operatorAccess, ownerGhiiOf } from './agreements-access.js';
+import { ended, historyEntry, newest, operatorAccountOf, readAgreement, updateAgreement, withHistory, type AgreementWrite } from './agreements.js';
+import { AgreementError, agreementAccess, operatorAccess, ownerGhiiOf, releasedAccounts } from './agreements-access.js';
 import { versionTag } from './agreements-render.js';
 import { tellAgreement } from './agreements-notify.js';
 import { jsonObjectIn } from '../llm-strip.js';
@@ -62,14 +73,17 @@ import { jsonObjectIn } from '../llm-strip.js';
 type Deps = { storage: Storage; config: AimeatConfig };
 type Party = 'controller' | 'processor';
 
-/** Which side of the agreement an account signs for. */
-function partyOf(a: Agreement, v: AgreementVersion, account: string): Party | null {
+/**
+ * Which side of the agreement an account signs for. `released` are the names nobody holds for the
+ * counterparty any more (agreements-access.ts releasedAccounts): their next holder signs for nobody.
+ */
+function partyOf(a: Agreement, v: AgreementVersion, account: string, released: Set<string>): Party | null {
+  if (released.has(account)) return null;
   if (a.counterparty.account === account) return a.ourRole === 'processor' ? 'controller' : 'processor';
   if (v.annexes.I.controller.account === account) return 'controller';
   if (v.annexes.I.processor.account === account) return 'processor';
   // The operator's own account signs for the operator's side.
-  const created = a.history.find(h => h.event === 'created')?.by;
-  if (created === account) return a.ourRole;
+  if (operatorAccountOf(a) === account) return a.ourRole;
   return null;
 }
 
@@ -99,10 +113,11 @@ export function signedLine(s: AgreementSignature): string {
 /**
  * The level a PDF signed elsewhere proves, from its valid signatures. Pure. A signature whose chain
  * ends at the EU reference wallet's test roots is a test with no legal effect, so a copy whose only
- * valid signatures are such is `test`, never `advanced` (secaudit2026oct26 outside-02b).
+ * valid signatures are such is `test`, never `advanced` (secaudit2026oct26 outside-02b). The validator's
+ * own answer (`test`) decides; the source is read only when it gave none.
  */
-export function signedPdfLevel(valid: { level: string; trust: { source: string | null } }[]): 'qualified' | 'advanced' | 'test' {
-  const real = valid.filter(s => s.trust.source !== 'eudi-test-anchor');
+export function signedPdfLevel(valid: { level: string; test?: boolean; trust: { source: string | null } }[]): 'qualified' | 'advanced' | 'test' {
+  const real = valid.filter(s => !(s.test ?? s.trust.source === 'eudi-test-anchor'));
   if (real.some(s => s.level === 'qualified')) return 'qualified';
   if (!real.length && valid.length) return 'test';
   return 'advanced';
@@ -139,7 +154,7 @@ export function completeIfSigned(a: Agreement, v: AgreementVersion, now: string,
     return {
       ...a,
       versions: a.versions.map(x => (x.n === v.n ? { ...v, status: 'test-signed' as const, signedAt: now } : x)),
-      history: [...a.history, historyEntry('system', 'test-signed', line)].slice(-500),
+      history: withHistory(a, historyEntry('system', 'test-signed', line)),
     };
   }
   const signed: AgreementVersion = { ...v, status: 'signed', signedAt: now, effectiveFrom: now };
@@ -148,28 +163,30 @@ export function completeIfSigned(a: Agreement, v: AgreementVersion, now: string,
   return {
     ...a,
     versions: a.versions.map(x => (x.n === v.n ? signed : x.status === 'signed' ? { ...x, status: 'superseded' as const } : x)),
-    history: [...a.history, historyEntry('system', 'in-force', line)].slice(-500),
+    history: withHistory(a, historyEntry('system', 'in-force', line)),
   };
 }
 
 /**
  * Read the AIMEAT signing request of the newest version and record the signatures it holds. Writes
- * only when something new is there; tells the counterparty's receipt and the version coming into force.
+ * only when something new is there; the call that wrote it tells the counterparty's receipt and the
+ * version coming into force, so two reads at once tell it once. An agreement that has ended takes no
+ * signature: the request is closed when it ends (agreements-ops.ts endOp), and one that came late
+ * changes nothing.
  */
 export async function syncDocsign(deps: Deps, a: Agreement): Promise<Agreement> {
   const v = newest(a);
-  if (!v.docsignId || (v.status !== 'sent' && v.status !== 'review')) return a;
+  if (a.endedAt || !v.docsignId || (v.status !== 'sent' && v.status !== 'review')) return a;
   const rec = await readRequestRecord({ storage: deps.storage, config: deps.config }, v.docsignId).catch((err: unknown) => {
     logger.warn('agreements: the signing request could not be read; signatures stay as recorded', { agreement: a.id, request: v.docsignId, error: String(err) });
     return null;
   });
   if (!rec) return a;
-  // A later holder of the counterparty's released name does not sign for the counterparty (counterpartyHolds).
-  const sides = await counterpartyHolds(deps.storage, a) ? a : { ...a, counterparty: { ...a.counterparty, account: undefined } };
+  const released = await releasedAccounts(deps.storage, a);
   const fresh: AgreementSignature[] = [];
   for (const [identity, sig] of Object.entries(rec.signatures)) {
     if (v.signatures.some(s => (s.evidence as { docsign?: string } | undefined)?.docsign === rec.id && s.signer === identity)) continue;
-    const party = partyOf(sides, v, identity.includes('#') ? identity.slice(identity.indexOf('#') + 1) : identity);
+    const party = partyOf(a, v, identity.includes('#') ? identity.slice(identity.indexOf('#') + 1) : identity, released);
     if (!party || v.signatures.some(s => s.party === party)) continue;
     const wallet = sig.wallet;
     const level = docsignLevel(wallet);
@@ -180,16 +197,18 @@ export async function syncDocsign(deps: Deps, a: Agreement): Promise<Agreement> 
   }
   if (!fresh.length) return a;
   const before = new Set(v.signatures.map(s => s.party));
-  const saved = await updateAgreement(deps.storage, deps.config.nodeId, a.id, cur => {
+  const w = await updateAgreement(deps.storage, deps.config.nodeId, a.id, cur => {
     const n = newest(cur);
-    if (n.n !== v.n || (n.status !== 'sent' && n.status !== 'review')) return UNCHANGED;
+    if (cur.endedAt || n.n !== v.n || (n.status !== 'sent' && n.status !== 'review')) return UNCHANGED;
     const add = fresh.filter(f => !n.signatures.some(s => s.party === f.party));
     if (!add.length) return UNCHANGED;
     const next = { ...n, signatures: [...n.signatures, ...add] };
-    const withHistory = { ...cur, history: [...cur.history, ...add.map(s => historyEntry(s.signer, 'signed', signedLine(s)))].slice(-500) };
-    return completeIfSigned(withHistory, next, new Date().toISOString(), { testSignaturesInForce: testSignaturesInForce(deps.config) });
-  });
-  if (!saved) return a;
+    const noted = { ...cur, history: withHistory(cur, ...add.map(s => historyEntry(s.signer, 'signed', signedLine(s)))) };
+    return completeIfSigned(noted, next, new Date().toISOString(), { testSignaturesInForce: testSignaturesInForce(deps.config) });
+  }, { afterEnd: true });
+  if (!w) return a;
+  const saved = w.agreement;
+  if (!w.changed) return saved;
   const cpSide: Party = a.ourRole === 'processor' ? 'controller' : 'processor';
   const waits = newest(saved).status === 'sent' || newest(saved).status === 'review';
   if (!before.has(cpSide) && fresh.some(f => f.party === cpSide) && waits) await tellAgreement(deps, saved, 'counterparty-signed');
@@ -197,18 +216,34 @@ export async function syncDocsign(deps: Deps, a: Agreement): Promise<Agreement> 
   return saved;
 }
 
-async function tellInForce(deps: Deps, a: Agreement): Promise<void> {
+/** Tell both sides that the newest version is in force, with its PDF. */
+export async function tellInForce(deps: Deps, a: Agreement): Promise<void> {
   const v = newest(a);
   const data = await storedPdf(deps, a, v);
   await tellAgreement(deps, a, 'in-force', data ? { pdf: { data, name: `${a.id}-v${v.n}.pdf` } } : {});
 }
 
-/** A version's stored PDF, or null when it has none or the read failed (logged). */
-async function storedPdf(deps: Deps, a: Agreement, v: AgreementVersion): Promise<Buffer | null> {
+/** After a write that recorded the end of an objection period: tell that the version is in force. */
+export async function tellLapsed(deps: Deps, w: AgreementWrite): Promise<void> {
+  if (w.changed && w.lapsed) await tellInForce(deps, w.lapsed);
+}
+
+/**
+ * A version's stored PDF, or null when it has none, the read failed, or the file is not the one that was
+ * sent (each logged). The PDF is an ordinary file of the operator's account, which whatever acts for the
+ * operator may write, so its bytes are compared with the hash the version keeps. A version sent before
+ * the hash was kept has nothing to compare (security review portion 52, F-ea2b5edcaa).
+ */
+export async function storedPdf(deps: Deps, a: Agreement, v: AgreementVersion): Promise<Buffer | null> {
   if (!v.pdfKey) return null;
   const at = v.pdfKey.indexOf(':');
   try {
-    return (await deps.storage.getStorageFile(v.pdfKey.slice(0, at), v.pdfKey.slice(at + 1)))?.data ?? null;
+    const data = (await deps.storage.getStorageFile(v.pdfKey.slice(0, at), v.pdfKey.slice(at + 1)))?.data ?? null;
+    if (data && v.pdfSha256 && createHash('sha256').update(data).digest('hex') !== v.pdfSha256) {
+      logger.warn('agreements: the stored PDF is not the one that was sent; it is neither served nor mailed', { agreement: a.id, version: v.n, file: v.pdfKey });
+      return null;
+    }
+    return data;
   } catch (err) {
     logger.warn('agreements: the version\'s stored PDF could not be read', { agreement: a.id, version: v.n, error: String(err) });
     return null;
@@ -225,6 +260,31 @@ function bytesContain(hay: Buffer, needle: string): boolean {
 
 const norm = (s: string | null | undefined): string => (s ?? '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 
+/**
+ * Is a returned PDF this version? Yes only for the version's own bytes, alone or followed by an update
+ * that holds nothing but signatures (docsign/pdf-changes.ts), every one of them valid. A file that only
+ * names the version, and one whose added part changes what a reader sees, can hold another text: the
+ * answer is null, so the operator is asked to compare it (security review portion 52, F-6ff7eb7185).
+ */
+function versionCheck(a: Agreement, v: AgreementVersion, own: Buffer | null, data: Buffer, allValid: boolean): { ok: boolean | null; note: string } {
+  if (own && data.equals(own)) return { ok: true, note: 'The file is this version\'s own PDF.' };
+  if (own && data.length > own.length && data.subarray(0, own.length).equals(own)) {
+    if (allValid && !changesBeyondSignatures(data, own.length)) return { ok: true, note: 'The file is this version\'s own PDF with the signature added after it.' };
+    return { ok: null, note: 'The file starts with this version\'s own PDF, and what was added after it is more than a valid signature, so it can show another text. Compare the text before confirming.' };
+  }
+  return bytesContain(data, `${a.id} v${v.n}`)
+    ? { ok: null, note: 'The file has this version\'s tag, but it is not this version\'s own PDF, so its text can differ. Compare the text before confirming.' }
+    : { ok: null, note: 'The file could not be tied to this version by the node. Look at it before confirming.' };
+}
+
+/** Whether the bytes after `from` change anything a reader sees besides signatures. A file too complex to read counts as yes. */
+function changesBeyondSignatures(data: Buffer, from: number): boolean {
+  try { return new PdfChanges(data.toString('latin1')).after(from).otherChanges; } catch (err) {
+    logger.warn('agreements: what was added to a returned PDF could not be read', { error: String(err) });
+    return true;
+  }
+}
+
 /** The checks of a PDF signed elsewhere. */
 async function checkSignedPdf(deps: Deps, a: Agreement, v: AgreementVersion, data: Buffer, party: Party): Promise<Pick<AgreementReview, 'checks' | 'verdict' | 'level'>> {
   let report: ValidationReport | null = null;
@@ -233,13 +293,7 @@ async function checkSignedPdf(deps: Deps, a: Agreement, v: AgreementVersion, dat
   const valid = sigs.filter(s => s.verdict === 'valid');
   const checks: AgreementReview['checks'] = [];
   checks.push({ id: 'signature', ok: report ? valid.length > 0 : false, note: report ? `${valid.length} of ${sigs.length} signatures valid${sigs[0] ? `: ${sigs[0].summary}` : ''}`.slice(0, 600) : 'The file is not a PDF the node can read.' });
-  const ownBytes = await storedPdf(deps, a, v);
-  const incremental = !!ownBytes && data.length > ownBytes.length && data.subarray(0, ownBytes.length).equals(ownBytes);
-  const tagged = bytesContain(data, `${a.id} v${v.n}`);
-  checks.push({
-    id: 'version', ok: incremental || tagged ? true : null,
-    note: incremental ? 'The file is this version\'s own PDF with the signature added after it.' : tagged ? 'The file has this version\'s tag.' : 'The file could not be tied to this version by the node. Look at it before confirming.',
-  });
+  checks.push({ id: 'version', ...versionCheck(a, v, await storedPdf(deps, a, v), data, sigs.length > 0 && valid.length === sigs.length) });
   const expected = norm(party === 'controller' ? v.annexes.I.controller.signerName : v.annexes.I.processor.signerName);
   const names = valid.map(s => norm(s.signer?.commonName ?? s.signer?.name));
   checks.push({
@@ -252,7 +306,7 @@ async function checkSignedPdf(deps: Deps, a: Agreement, v: AgreementVersion, dat
 }
 
 /** The checks of a scanned copy, by a model, when the content's label lets one read it. */
-async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: AgreementVersion, file: { data: Buffer; mimeType: string; owner: string; key: string }, party: Party, account: AccountWatch): Promise<Pick<AgreementReview, 'checks' | 'verdict' | 'level' | 'checkedBy'>> {
+async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: AgreementVersion, file: { data: Buffer; mimeType: string; owner: string; key: string; workspaceRef?: string | null }, party: Party, account: AccountWatch): Promise<Pick<AgreementReview, 'checks' | 'verdict' | 'level' | 'checkedBy'>> {
   const signer = party === 'controller' ? v.annexes.I.controller.signerName : v.annexes.I.processor.signerName;
   const tag = versionTag(a, v);
   const prompt = [
@@ -270,13 +324,13 @@ async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: Agr
   });
   try {
     await readerFor({ storage: deps.storage, config: deps.config }, caller.auth)
-      .useForAi([fileTarget(file.owner, file.key)], { capability: isPdf ? 'files' : 'image' });
+      .useForAi([fileTarget(file.owner, file.key, file.workspaceRef)], { capability: isPdf ? 'files' : 'image' });
   } catch (err) {
     return unrun(`No model may read this copy (${String((err as Error).message ?? err).slice(0, 200)}). Look at it yourself.`);
   }
   try {
     const out = await completeForOwner(deps.storage, deps.config, ownerGhiiOf(caller.auth, deps.config.nodeId)!, {
-      prompt, caller: 'owner', temperature: 0,
+      prompt, ...aiCallerFromCredential(caller.auth, caller.principal), temperature: 0,
       ...(isPdf ? { files: [{ data: new Uint8Array(file.data), mediaType: 'application/pdf', filename: 'scan.pdf' }] } : { images: [`data:${file.mimeType};base64,${file.data.toString('base64')}`] }),
     });
     const m = jsonObjectIn(out.content);
@@ -303,15 +357,25 @@ async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: Agr
 /**
  * Keep the bytes the node checked beside the version's PDF (the same owner's files), named by the
  * agreement, the version, the party and the hash. Answers `owner:key`, or undefined when the version
- * has no stored PDF or the write failed (logged; the hash still binds the review).
+ * has no stored PDF or the write failed (logged; the hash still binds the review). The copy carries the
+ * label of the file it is a copy of, as every other copy does (classification-exits.ts), and is not kept
+ * when it cannot.
  */
 async function keepCheckedCopy(
-  deps: Deps, a: Agreement, v: AgreementVersion, party: Party, file: { data: Buffer; mimeType: string; sha256: string },
+  deps: Deps, a: Agreement, v: AgreementVersion, party: Party,
+  file: { data: Buffer; mimeType: string; sha256: string; owner: string; key: string; workspaceRef?: string | null },
 ): Promise<string | undefined> {
   if (!v.pdfKey) return undefined;
   const owner = v.pdfKey.slice(0, v.pdfKey.indexOf(':'));
   const ext = file.mimeType === 'application/pdf' ? 'pdf' : (file.mimeType.split('/')[1] ?? 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
   const key = `agreements/${a.id}-v${v.n}-${party}-${file.sha256.slice(0, 16)}.${ext}`;
+  try {
+    await carryFileLabelToCopy(deps, { ownerGaii: file.owner, key: file.key, workspaceRef: file.workspaceRef }, fileTarget(owner, key));
+  } catch (err) {
+    if (!(err instanceof CopyLabelError)) throw err;
+    logger.warn('agreements: the node\'s copy of the signed copy cannot carry its label, so none is kept; the review keeps its hash', { agreement: a.id, version: v.n, error: err.message });
+    return undefined;
+  }
   const w = await writeStorageFile(deps, owner, { key, data: file.data, mimeType: file.mimeType, visibility: 'private', tags: ['agreement', 'signed-copy'] });
   if (!w.ok) {
     logger.warn('agreements: the node could not keep a copy of the signed copy; the review keeps its hash', { agreement: a.id, version: v.n, error: w.message });
@@ -328,6 +392,28 @@ async function checkedCopyHolds(deps: Deps, review: AgreementReview): Promise<bo
   return !!file && createHash('sha256').update(file.data).digest('hex') === review.sha256;
 }
 
+/**
+ * The copies a counterparty may send on one version before the operator decides on one: more than
+ * anybody needs for a page left out or a poor scan. Each copy is a check, a stored file and a notice
+ * for the operator (security review portion 52, F-bf7213b48c).
+ */
+export const MAX_COPIES_WAITING = 10;
+
+const notWaiting = (n: number): AgreementError => new AgreementError(409, 'NOT_WAITING', `Version ${n} does not wait for a signature.`);
+
+/** Count one more copy of the counterparty's on the version, or refuse it, before anything is checked or stored. */
+async function takeCopyPlace(deps: Deps, id: string, n: number): Promise<void> {
+  await updateAgreement(deps.storage, deps.config.nodeId, id, cur => {
+    const v = newest(cur);
+    if (v.n !== n || (v.status !== 'sent' && v.status !== 'review')) throw notWaiting(v.n);
+    const waiting = v.copiesWaiting ?? 0;
+    if (waiting >= MAX_COPIES_WAITING) {
+      throw new AgreementError(409, 'COPIES_WAITING', `${waiting} signed copies of version ${n} already wait, and the last of them is the one that will be looked at. You can send another one when a decision is made on it.`);
+    }
+    return { ...cur, versions: [...cur.versions.slice(0, -1), { ...v, copiesWaiting: waiting + 1 }] };
+  });
+}
+
 /** A signed copy came back: check it, and leave it for the operator to confirm. */
 export async function signedCopyOp(deps: Deps, caller: CallerContext, id: string, body: { storage_key?: unknown; kind?: unknown; party?: unknown }): Promise<Record<string, unknown>> {
   const account = watchAccount(deps.storage, caller.ownerGhii);
@@ -337,27 +423,32 @@ export async function signedCopyOp(deps: Deps, caller: CallerContext, id: string
   const key = typeof body.storage_key === 'string' ? body.storage_key.trim() : '';
   const kind = body.kind === 'scan' ? 'scan' : body.kind === 'pdf' ? 'pdf' : null;
   if (!key || !kind) throw new AgreementError(400, 'INVALID_INPUT', 'storage_key (a file in your storage) and kind (pdf or scan) are needed. Upload the file first with aimeat_storage_upload.');
+  if (a.endedAt) throw ended();
   const v = newest(a);
-  if (v.status !== 'sent' && v.status !== 'review') throw new AgreementError(409, 'NOT_WAITING', `Version ${v.n} does not wait for a signature.`);
+  // A party of an earlier version signs nothing on a version made with somebody else.
+  if ((v.status !== 'sent' && v.status !== 'review') || newest(who.sees(a)).n !== v.n) throw notWaiting(v.n);
   const cpSide: Party = a.ourRole === 'processor' ? 'controller' : 'processor';
   const party: Party = who.role === 'counterparty' ? cpSide : body.party === 'processor' || body.party === 'controller' ? body.party : cpSide;
   let file;
   try { file = await readOwnFile({ storage: deps.storage, config: deps.config }, caller, key); }
   catch (err) { throw new AgreementError((err as { status?: number }).status ?? 400, (err as { code?: string }).code ?? 'NOT_FOUND', (err as Error).message); }
+  if (who.role === 'counterparty') await takeCopyPlace(deps, id, v.n);
+  // Where the file is: a workspace file's label is the workspace's, not its owner's.
+  const from = { owner: caller.principal, key, workspaceRef: (await deps.storage.getStorageFileMeta(caller.principal, key))?.workspaceRef ?? null };
   const result = kind === 'pdf'
     ? await checkSignedPdf(deps, a, v, file.data, party)
-    : await checkScan(deps, caller, a, v, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key }, party, account);
+    : await checkScan(deps, caller, a, v, { data: file.data, mimeType: file.mimeType, ...from }, party, account);
   // The review, the kept copy and the history name the uploader: nothing of it for an account that is gone.
   await account.mustBeThere();
   // The checked bytes are the evidence: their hash, and a copy the node keeps beside the version's PDF.
   // The uploader's own file can be replaced or deleted later (secaudit2026oct26).
   const sha256 = createHash('sha256').update(file.data).digest('hex');
-  const copyKey = await keepCheckedCopy(deps, a, v, party, { data: file.data, mimeType: file.mimeType, sha256 });
+  const copyKey = await keepCheckedCopy(deps, a, v, party, { data: file.data, mimeType: file.mimeType, sha256, ...from });
   const review: AgreementReview = {
     kind, storageKey: key, storageOwner: caller.principal, sha256, ...(copyKey ? { copyKey } : {}),
     uploadedBy: caller.principal, uploadedAt: new Date().toISOString(), party, ...result,
   };
-  const saved = await updateAgreement(deps.storage, deps.config.nodeId, id, cur => {
+  const w = await updateAgreement(deps.storage, deps.config.nodeId, id, cur => {
     const n = newest(cur);
     if (n.n !== v.n || (n.status !== 'sent' && n.status !== 'review')) return UNCHANGED;
     // A copy that waited for the operator is replaced; the history says which one, so the operator sees it.
@@ -365,11 +456,11 @@ export async function signedCopyOp(deps: Deps, caller: CallerContext, id: string
       ? ` It replaces the copy for the ${n.review.party} uploaded at ${n.review.uploadedAt}, which waited for a decision.` : '';
     return {
       ...cur, versions: [...cur.versions.slice(0, -1), { ...n, status: 'review', review }],
-      history: [...cur.history, historyEntry(who.ownerGhii, 'copy-received', `A ${kind === 'pdf' ? 'signed PDF' : 'scanned copy'} for the ${party}; check: ${review.verdict}.${replaces}`)].slice(-500),
+      history: withHistory(cur, historyEntry(who.ownerGhii, 'copy-received', `A ${kind === 'pdf' ? 'signed PDF' : 'scanned copy'} for the ${party}; check: ${review.verdict}.${replaces}`)),
     };
   });
-  if (!saved) throw new AgreementError(409, 'NOT_WAITING', 'The version changed meanwhile.');
-  const told = await tellAgreement(deps, saved, 'copy-received');
+  if (!w?.changed) throw new AgreementError(409, 'NOT_WAITING', 'The version changed meanwhile.');
+  const told = await tellAgreement(deps, w.agreement, 'copy-received');
   return { id, version: v.n, review, status: 'review', told };
 }
 
@@ -381,6 +472,7 @@ export async function confirmOp(deps: Deps, caller: CallerContext, id: string, b
   const who = await operatorAccess(deps, caller.auth, 'write');
   const a = await readAgreement(deps.storage, deps.config.nodeId, id);
   if (!a) throw new AgreementError(404, 'NOT_FOUND', 'No such agreement.');
+  if (a.endedAt) throw ended();
   const v = newest(a);
   if (v.status !== 'review' || !v.review) throw new AgreementError(409, 'NOTHING_TO_CONFIRM', 'No signed copy waits for a decision on this agreement.');
   const accept = body.accept === true;
@@ -394,14 +486,13 @@ export async function confirmOp(deps: Deps, caller: CallerContext, id: string, b
     throw new AgreementError(409, 'COPY_MISSING', 'The copy the node kept of this signed copy is gone or changed, so it cannot be recorded as evidence. Ask the counterparty to send the copy again.');
   }
   const now = new Date().toISOString();
-  let changed = false;
-  const saved = await updateAgreement(deps.storage, deps.config.nodeId, id, cur => {
+  const w = await updateAgreement(deps.storage, deps.config.nodeId, id, cur => {
     const n = newest(cur);
     if (n.status !== 'review' || !n.review) return UNCHANGED;
-    if (n.review.uploadedAt !== seen) { changed = true; return UNCHANGED; }
+    if (n.review.uploadedAt !== seen) throw copyChanged();
     const review: AgreementReview = { ...n.review, decidedBy: who.by, decidedAt: now, decision: accept ? 'accepted' : 'rejected', ...(reason ? { reason } : {}) };
     if (!accept) {
-      return { ...cur, versions: [...cur.versions.slice(0, -1), { ...n, status: 'sent', review }], history: [...cur.history, historyEntry(who.ownerGhii, 'copy-rejected', reason)].slice(-500) };
+      return { ...cur, versions: [...cur.versions.slice(0, -1), { ...n, status: 'sent', review, copiesWaiting: 0 }], history: withHistory(cur, historyEntry(who.ownerGhii, 'copy-rejected', reason)) };
     }
     // The signer is the party's named signer, not whoever uploaded the copy: an operator uploading a
     // customer's scan has not signed for the customer.
@@ -416,12 +507,12 @@ export async function confirmOp(deps: Deps, caller: CallerContext, id: string, b
         confirmedBy: who.by, ...(n.review.checkedBy ? { checkedBy: n.review.checkedBy } : {}),
       },
     };
-    const next: AgreementVersion = { ...n, status: 'sent', review, signatures: [...n.signatures.filter(s => s.party !== sig.party), sig] };
-    const withHistory = { ...cur, history: [...cur.history, historyEntry(who.ownerGhii, 'copy-accepted', `${sig.party} signature recorded (${sig.method}, ${sig.level === 'test' ? noLegalEffect([sig]) : sig.level}).`)].slice(-500) };
-    return completeIfSigned(withHistory, next, now, { testSignaturesInForce: testSignaturesInForce(deps.config) });
+    const next: AgreementVersion = { ...n, status: 'sent', review, copiesWaiting: 0, signatures: [...n.signatures.filter(s => s.party !== sig.party), sig] };
+    const noted = { ...cur, history: withHistory(cur, historyEntry(who.ownerGhii, 'copy-accepted', `${sig.party} signature recorded (${sig.method}, ${sig.level === 'test' ? noLegalEffect([sig]) : sig.level}).`)) };
+    return completeIfSigned(noted, next, now, { testSignaturesInForce: testSignaturesInForce(deps.config) });
   });
-  if (changed) throw copyChanged();
-  if (!saved) throw new AgreementError(409, 'NOTHING_TO_CONFIRM', 'The copy was decided meanwhile.');
+  if (!w?.changed) throw new AgreementError(409, 'NOTHING_TO_CONFIRM', 'The copy was decided meanwhile.');
+  const saved = w.agreement;
   if (!accept) await tellAgreement(deps, saved, 'copy-rejected', { reason });
   else if (newest(saved).status === 'signed') await tellInForce(deps, saved);
   return { id, status: newest(saved).status, version: newest(saved).n, accepted: accept };

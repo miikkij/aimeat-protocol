@@ -15,10 +15,14 @@
  *   EVERY ANNEX FIELD SAYS WHERE IT CAME FROM. `sources` maps a field path to evidence (read from the
  *   node), ai (drafted by a model) or human, as the registers do.
  * @structure AGREEMENT_STATUSES · PartySchema · OptionsSchema · OptionsInputSchema · AnnexesSchema · SignatureSchema ·
- *   ReviewSchema · NoticeSchema · VersionSchema · AgreementSchema · CreateInputSchema · PatchInputSchema ·
+ *   ReviewSchema · NoticeSchema · VersionTermsSchema · VersionSchema · HISTORY_MAX · AgreementSchema · CreateInputSchema · PatchInputSchema ·
  *   the inferred types · MEASURE_AREAS
  * @usage const parsed = CreateInputSchema.safeParse(body);
  * @version-history
+ *   2026-12-24 — A version keeps the terms it was signed with, the hash of its PDF, the send that holds it
+ *     and the count of copies that wait; a notice says whether it was delivered; a history line names its
+ *     breach; the agreement names the operator's account (security review portion 52: F-e387024963,
+ *     F-ea2b5edcaa, F-38c65dc645, F-bf7213b48c, F-375cfdc746, F-d54dd6f725).
  *   2026-11-20 — The Annex II and IV overrides are patchOf() schemas (utils/zod-patch.ts); check:partial-defaults refuses .partial().
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements-schemas.ts to src/services/compliance/agreements-schemas.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-31 — A review's level may be `test`: a PDF signed elsewhere whose valid signatures all chain to the EU reference wallet's test roots (secaudit2026oct26 outside-02b).
@@ -180,6 +184,24 @@ export const NoticeSchema = z.object({
   objectionUntil: iso,
   objectedAt: iso.optional(),
   objection: text(2000).optional(),
+  /**
+   * Whether the notice reached the counterparty. False holds the change back: the period runs only from
+   * a notice that was delivered. Absent on a notice from before this was recorded, which runs as it did.
+   */
+  delivered: z.boolean().optional(),
+});
+
+/**
+ * The parts of an agreement a version is signed with and that its annexes do not hold. A version
+ * without them (an older record, or the newest version) reads the agreement's own fields
+ * (compliance/agreements.ts termsOf).
+ */
+export const VersionTermsSchema = z.object({
+  language: z.enum(['fi', 'en']),
+  product: z.enum(['place', 'box', 'managed', 'custom']),
+  subject: text(300),
+  counterparty: PartySchema,
+  counterpartyNamedAt: iso.optional(),
 });
 
 export const VersionSchema = z.object({
@@ -188,9 +210,17 @@ export const VersionSchema = z.object({
   annexes: AnnexesSchema,
   sources: z.record(z.string(), source).default({}),
   options: OptionsSchema,
+  /** Written when a later version may change them (compliance/agreements.ts fixTerms). */
+  terms: VersionTermsSchema.optional(),
+  /** A send or an announcement holds this draft while it stores the PDF and makes the signing request. */
+  sending: z.object({ id: z.string().max(80), at: iso }).optional(),
   textHash: z.string().max(64).optional(),
   sccSha256: z.string().max(64).optional(),
   pdfKey: z.string().max(500).optional(),
+  /** sha256 of the PDF as it was sent; a stored file with other bytes is not this version's PDF. */
+  pdfSha256: z.string().max(64).optional(),
+  /** Signed copies the counterparty sent since the operator last decided on one (agreements-sign.ts). */
+  copiesWaiting: z.number().int().min(0).max(1000).optional(),
   docsignId: z.string().max(80).optional(),
   createdAt: iso,
   createdBy: z.string().max(300),
@@ -203,7 +233,13 @@ export const VersionSchema = z.object({
   remindersSent: z.array(iso).max(10).default([]),
 });
 
-export const HistorySchema = z.object({ at: iso, by: z.string().max(300), event: z.string().max(60), detail: text(600).optional() });
+/** `ref` names the breach a breach notice was about (its id in the breaches document). */
+export const HistorySchema = z.object({
+  at: iso, by: z.string().max(300), event: z.string().max(60), detail: text(600).optional(), ref: z.string().max(200).optional(),
+});
+
+/** Lines the history holds at most; compliance/agreements.ts withHistory says which ones may leave. */
+export const HISTORY_MAX = 2000;
 
 export const AgreementSchema = z.object({
   id: z.string().regex(/^dpa-[a-z0-9]{6,20}$/).max(INPUT_LIMITS.id),
@@ -221,6 +257,8 @@ export const AgreementSchema = z.object({
    * (compliance-agreements-access.ts counterpartyHolds).
    */
   counterpartyNamedAt: iso.optional(),
+  /** The account that made the agreement; an older record says it in its `created` history line. */
+  operatorAccount: z.string().max(300).optional(),
   registerId: z.string().max(120).optional(),
   /** An outside reference the operator's own systems use: a shop order, a fleet host. */
   externalRef: z.string().max(200).optional(),
@@ -233,7 +271,7 @@ export const AgreementSchema = z.object({
     doneAt: iso.optional(),
     note: text(1000).optional(),
   }).optional(),
-  history: z.array(HistorySchema).max(500).default([]),
+  history: z.array(HistorySchema).max(HISTORY_MAX).default([]),
   createdAt: iso,
   updatedAt: iso,
 });
@@ -281,6 +319,7 @@ export type AgreementAnnexes = z.infer<typeof AnnexesSchema>;
 export type AgreementSignature = z.infer<typeof SignatureSchema>;
 export type AgreementReview = z.infer<typeof ReviewSchema>;
 export type AgreementVersion = z.infer<typeof VersionSchema>;
+export type AgreementTerms = z.infer<typeof VersionTermsSchema>;
 export type Agreement = z.infer<typeof AgreementSchema>;
 export type AgreementCreateInput = z.infer<typeof CreateInputSchema>;
 export type AgreementPatchInput = z.infer<typeof PatchInputSchema>;

@@ -9,6 +9,7 @@
  * @structure registerComplianceAgreementTools(mcp, storage, config, caller)
  * @usage registerComplianceAgreementTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   2026-12-24 — notice takes input { delivered_by } (security review portion 52, F-375cfdc746).
  *   2026-10-27 — confirm passes uploaded_at, the copy reviewed (secaudit2026oct26).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p, D1.5).
  */
@@ -61,7 +62,7 @@ export function registerComplianceAgreementTools(mcp: McpServer, storage: Storag
         case 'update': return ok(await patchOp(deps, c, needId(), input));
         case 'new_version': return ok(await newVersionOp(deps, c, needId()));
         case 'send': return ok(await sendOp(deps, c, needId(), { message: typeof a.message === 'string' ? a.message : undefined }));
-        case 'notice': return ok(await noticeOp(deps, c, needId()));
+        case 'notice': return ok(await noticeOp(deps, c, needId(), input));
         case 'object': return ok(await objectOp(deps, c, needId(), { reason: a.reason }));
         case 'signed_copy': return ok(await signedCopyOp(deps, c, needId(), { storage_key: a.storage_key, kind: a.kind, party: a.party }));
         case 'confirm': return ok(await confirmOp(deps, c, needId(), { accept: a.accept, reason: a.reason, uploaded_at: a.uploaded_at }));
