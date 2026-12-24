@@ -4,6 +4,28 @@
     {
       "date": "2026-12-24",
       "kind": "feature",
+      "id": "2026-12-24-clearer-money-and-your-company-details-in-your-control",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Clearer money, and your company's details in your control",
+        "fi": "Selkeämpi raha ja yrityksen tiedot omassa hallinnassa"
+      },
+      "body": {
+        "en": "You can mark a partner's share as paid when you paid it by bank transfer. You decide whether your company's signatories can be seen with its business ID. When your agent sends an invoice in a new way, it asks you first.",
+        "fi": "Voit merkitä kumppanin osuuden maksetuksi, kun maksoit sen tilisiirtona. Voit päättää, näkyvätkö yrityksesi nimenkirjoittajat Y-tunnuksella. Kun agenttisi lähettää laskun uudella tavalla, se kysyy ensin sinulta."
+      },
+      "summary": {
+        "en": "Mark a partner's share as paid, and decide who sees your company's signatories.",
+        "fi": "Merkitse kumppanin osuus maksetuksi ja päätä, näkyvätkö yrityksesi nimenkirjoittajat."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
       "id": "2026-12-24-answer-your-agent-in-the-app-where-you-gave-the-work",
       "highlight": false,
       "audience": [

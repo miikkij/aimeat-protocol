@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-24 — The paragraph about goals moved to agent-goals.ts, words unchanged (the file had reached the line limit).
  *   2026-12-24 — The account of a home computer that acts here: read and ended with aimeat_own_node.
  *   2026-12-24 — ADDITIVE: aimeat_reuse, material others offer: found by its terms, taken into use with a receipt.
  *   2026-12-24 — Their home computers, listed and removed with aimeat_own_node.
@@ -253,6 +254,7 @@ import { MESSAGING_MD } from './messaging.js';
 import { AGENT_AI_FUNCTIONS_MD } from './agent-ai-functions.js';
 import { AGENT_SELF_MD } from './agent-self.js';
 import { AGENT_PEOPLE_MD } from './agent-people.js';
+import { AGENT_GOALS_MD } from './agent-goals.js';
 
 export const AGENT_HANDBOOK = `# AIMEAT — Agent Surface Handbook
 
@@ -529,24 +531,7 @@ each batch's scores; "version_create" adds a better prompt; "batch_update" recor
 produced. Reading needs memory:read-as-owner and a change memory:write-as-owner, which your owner
 ticks for you; "Full access" does not give the first.
 
-**Goals — what the owner wants done, done by their agents together.** \`aimeat_goal_get\` ·
-\`aimeat_goal_set\` · \`aimeat_goal_work\` · \`aimeat_goal_answer\`. When the person asks for an outcome
-("find out our competitors and write a comparison"), plan it and give it as a goal: \`aimeat_goal_set\`
-action \`propose\`, which waits on the person's home for their one-press yes (\`create\` only when they
-said yes in this conversation). Plan with what they have (\`aimeat_agents_list\`): a work to an agent that
-fits, open work for a skill, or, when no agent or computer fits, \`runner: "model"\`: the node's own model
-does it with the person's key inside the goal's spending limit (writing, summaries, research from what
-the model knows; no tools). Tell them which agent they lack, and why. For a capable agent give the whole
-goal as ONE open work and let agents pass the next work on
-(action \`leave\`); fixed steps are for narrow tool agents. Anything only the person can do is a step of
-kind \`human\` (choose, approve, answer, do with ready links and texts, provide): nothing is a dead end.
-As an agent: \`aimeat_goal_work\` action \`available\` lists open work your tags let you take, \`claim\`
-takes one and gives you a task (complete it as usual), \`leave\` passes the next work to another agent
-(never to yourself). A goal's coordinator is woken by a task when something happens; read the goal,
-decide, and say why in \`reason\`. Ask before a change that \`preview\` says ends running work.
-When you propose a goal, ask one question first: how long the work takes the person without AI (per
-result, per week or per month), or which number it should move; give the answer as \`baseline\`
-({ minutes, per, note?, measure? }). It is what the saving is counted from.
+${AGENT_GOALS_MD}
 
 **What AI gave the person.** \`aimeat_usage_report\` report \`value\` answers "what has AI given us" with
 counts the node made itself: results your agents made, kept as they were, corrected by someone else,
