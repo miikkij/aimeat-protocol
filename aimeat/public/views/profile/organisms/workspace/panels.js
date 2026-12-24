@@ -10,6 +10,7 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderApprovalList, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.32.0 -- 2026-12-24 -- The share tab says when a page it just opened is held from AIs for its risk marks.
  *   v2.31.1 -- 2026-12-13 -- The editing box's fallback name is "Editing".
  *   v2.31.0 -- 2026-12-12 -- The rows waiting for a decision are their own function, renderApprovalList, which the cover draws too, in the red decision box (Box tone 'decide') so they are not missed.
  *   v2.30.1 -- 2026-12-12 -- A review row gives the time beside the date (approval-detail.js v1.3.0).
@@ -248,6 +249,12 @@ export function renderSettingsPanel(ctx) {
 /** How far "Extend" moves a page's end date: the 90 days an HTML page's open link lasts (src/services/html-page.ts). */
 const SHARE_EXTEND_DAYS = 90;
 
+/** The names of the held pages the last change opened, as the list above names them; a page that is not loaded goes by its id. */
+const heldNames = (share, objectsFor) => share.held.map((h) => {
+  const page = objectsFor(h.space).find((d) => d.id === h.id);
+  return page ? recordName(page, undefined, ['title']) : h.id;
+}).join(', ') + (share.held_count > share.held.length ? ' …' : '');
+
 export function renderShareTab(ctx) {
   const { share, docTypes, shareBusy, patchShare, objectsFor, wsT, isDocPublic, sharePw, setSharePw, showToast, anythingPublic, orgId, wsId } = ctx;
   const pwWords = t('organisms.sharePasswordPlaceholder') || 'Share password (4–128 chars)';
@@ -305,6 +312,7 @@ export function renderShareTab(ctx) {
                 <//>`;
             })}
           <//>` : null}
+        ${share?.held?.length ? html`<${Note} kind="aside" size="small" role="status">${t('organisms.shareHeld', { pages: heldNames(share, objectsFor) })} <${Action} small href="/v1/profile?tab=dataWallet&section=dw-risk">${t('organisms.shareHeldOpen')}<//><//>` : null}
         ${share ? html`
           <${Box}>
             <${SubHeading}><${HelpLabel} term="workspace.share_access" label=${t('organisms.shareAccessTitle')}>${t('organisms.shareAccessTitle') || 'Who can open the shared pages'}<//><//>

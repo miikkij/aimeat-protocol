@@ -20,6 +20,7 @@
  * @structure DecideRules({ available, providers }) · toRule / fromRule (the editor's draft ↔ the record)
  * @usage import { DecideRules } from './decide-rules.js'; html`<${DecideRules} available=${true} providers=${view} />`
  * @version-history
+ *   v1.21.0 — 2026-12-24 — Trying a rule says when one of its answers came without a certainty, which holds the outcome at "ask a person" whatever the others gave.
  *   v1.20.0 — 2026-10-02 — A question's threshold that is filled in but not a number refuses the save (toRule, decideRules.thresholdInvalid at the editor); it had gone out as null and come back as the server's BAD_THRESHOLD. An empty threshold stays allowed: the question then has none.
  *   v1.19.0 — 2026-10-02 — The question marks that explain the bands, a question's threshold and the gate: decide.bands and decide.question_threshold on their headings, decide.gate on the Check (components/HelpTip.js); the bands' grey line goes, the explanation carries it. An empty or non-numeric band refuses the save (toRule): Number('') was 0, and the rule then acted on everything.
  *   v1.18.0 — 2026-09-26 — Every part is a kit component (Touch keeps every control 44px; BoxList and BoxLine for the proposals and the rules, the message each door caused after it; the editor in the dashed field Box with TextField, TextArea, Select, Check and Fields, a question in a row Box; SubHeading; Note with a refusal kept one problem per line; Action; Layout): the part writes no class (page group G8).
@@ -248,11 +249,13 @@ function RuleEditor({ draft, isNew, busy, providers, msg, onChange, onSave, onCa
 /**
  * What trying a rule gave. A null result is not 0 %: it means the model returned no certainty at
  * all, so the bands had nothing to cut and the rule sent it to a person. Printing it as zero would
- * read as "the model was sure it is wrong".
+ * read as "the model was sure it is wrong". A result in the act band with the outcome `ask` means that
+ * another thresholded answer had no certainty, so the line says that too.
  */
 function triedWords(tried) {
+  const partly = tried.outcome === 'ask' && tried.result >= tried.bands?.act;
   const result = typeof tried.result === 'number'
-    ? t('decideRules.triedResult', { result: String(Math.round(tried.result * 100)) })
+    ? t(partly ? 'decideRules.triedPartResult' : 'decideRules.triedResult', { result: String(Math.round(tried.result * 100)) })
     : t('decideRules.triedNoResult');
   const answers = Object.entries(tried.answers || {}).map(([id, a]) =>
     `${id}: ${a.type === 'noul' ? `${Math.round(Number(a.value) * 100)} %` : String(a.value)}`).join(' · ');

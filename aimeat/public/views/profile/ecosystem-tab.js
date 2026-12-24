@@ -12,6 +12,7 @@
  * @structure EcosystemTab(default) — loadData, pending poll, connect panel, app cards, revoke modal
  * @usage Registered as a TABS entry in views/profile.js (id 'ecosystem').
  * @version-history
+ *   2026-12-24 -- An app that stated its data map (`data_map` of the list) shows it, with what it sends elsewhere.
  *   v3.30.0 -- 2026-11-27 -- The connected apps' list has a head row, and a row's end says "Open" or
  *     "Close" with the chevron (List RowOpen) instead of the mark alone.
  *   v3.29.1 -- 2026-11-27 -- An app row's open mark draws the Chevron (down while open, right while closed) instead of ▼ ▶.
@@ -167,6 +168,7 @@ import { listEcosystemApps, listAppData, listPending, approve, revoke, listSubsc
 import { ECO_PRESETS, initialTicks, chosenAreas, chosenScopes } from './ecosystem-tab.helpers.js';
 import { EcoPendingAccess } from './ecosystem-tab.pending.js';
 import { EcoAutomationSection, EcoSection } from './ecosystem-tab.automation.js';
+import { DataMap } from '/components/DataMap.js';
 import { EcoDataEntry, EcoSetupGuide, EcoAskInClaude, EcoTechDetails } from './ecosystem-tab.cards.js';
 import { swallowed } from '/js/swallowed.js';
 import { Hint } from '/components/Hint.js';
@@ -216,7 +218,8 @@ export default function EcosystemTab({ onStats, showToast }) {
   // Load (or refresh) the memory a given app wrote. Lazy on first expand, then on the live poll.
   const loadAppData = async (app, geai) => {
     try {
-      const items = await listAppData(app);
+      // The app's data map has a section of its own on the card, so its record is not one of the data rows.
+      const items = (await listAppData(app)).filter(e => e.key !== 'datamap.self');
       setAppData(d => ({ ...d, [geai]: items }));
     } catch (err) {
       // Leave the cached value (if any); a transient failure shouldn't blank the section.
@@ -407,6 +410,11 @@ export default function EcosystemTab({ onStats, showToast }) {
                               <${EcoDataEntry} entry=${entry} key=${entry.key} />`)}
                           <//>`}
                   <//>
+
+                  ${app.data_map && html`
+                    <${EcoSection} title=${t('dataMap.title')}>
+                      <${DataMap} map=${app.data_map} owner=${app.owner} />
+                    <//>`}
 
                   ${app.status !== 'revoked' && html`
                     <${EcoSection} title=${t('profile.ecosystem.disconnectTitle')}>

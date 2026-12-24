@@ -13,6 +13,7 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.19.0 — 2026-12-24 — A share answer keeps the pages it names as held for their risk marks (held_items).
  *   v1.18.1 — 2026-12-23 — The overview chart's own words come from the locale files, without emoji.
  *   v1.18.0 — 2026-12-06 — createWorkspace registers through POST /v1/organisms/:id/workspaces (held by
  *     the organism, as provisioning holds one) and deleteWorkspace leaves the registry to the server,
@@ -584,6 +585,9 @@ const normalizeShare = (s) => ({
   // 2026-10-18, so a page shared with the members alone was said to open for anyone with the link.
   access: s.access === 'password' || s.access === 'account' || s.access === 'organism' ? s.access : 'open',
   has_password: !!s.has_password,
+  // Only the answer to a change names them: the pages it opened that are held from AIs for their risk marks.
+  held: Array.isArray(s.held_items) ? s.held_items : [],
+  held_count: Number(s.held_count) || 0,
 });
 
 /** Current public-sharing state:
@@ -600,7 +604,7 @@ export async function getWorkspaceShare(orgId, ws) {
  *  responses carry only has_password), null clears it, absent keeps the previous one. */
 export async function setWorkspaceShare(orgId, ws, patch) {
   const resp = await apiPut(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/share?ws=${encodeURIComponent(ws)}`, patch);
-  return normalizeShare(resp?.data?.share || {});
+  return normalizeShare({ ...(resp?.data?.share || {}), held_items: resp?.data?.held_items, held_count: resp?.data?.held_count });
 }
 
 /** The public, no-login viewer URL for a workspace (whole space) or a single document. */

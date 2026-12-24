@@ -16,6 +16,7 @@
  *   - ChatView — the page: status, conversations, one live turn
  * @usage import ChatView from '/views/chat.js'
  * @version-history
+ *   2026-12-24: The note after a delete says that AIMEAT deletes the chat tool's copy when the tool stops.
  *   2026-12-23: A message the node refuses goes back to the box with its files (security review portion 42).
  *   2026-11-28: No "New conversation" button while no conversation can start (the chat is off or has
  *     no AI): the reason and the way to connect the person's own AI are the one thing on the screen.
@@ -620,10 +621,10 @@ export default function ChatView() {
 
     const removeThread = useCallback(async (id) => {
         const gone = await chat.deleteThread(id);
-        // The chat tool keeps its own copy of a conversation it has seen, and the node cannot delete
-        // that copy, so the person is told (secaudit2026oct26 round 8c).
+        // The chat tool keeps its own copy of a conversation it has seen until its process ends, so
+        // the person is told (secaudit2026oct26 round 8c).
         setDeleteNote(gone?.data?.chat_tool_copy === 'kept'
-            ? tr('chat.deletedCopyKept', 'The conversation is deleted here. The chat tool that answered in it keeps its own copy of the text on this server, and AIMEAT cannot delete that copy. The operator of this service can remove it.')
+            ? tr('chat.deletedCopyKept', 'The conversation is deleted here. The chat tool that answered in it keeps its own copy of the text on this server while it runs. AIMEAT deletes that copy when the chat tool stops.')
             : '');
         if (thread?.id === id) setThread(null);
         await loadThreads();

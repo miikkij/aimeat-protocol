@@ -22,6 +22,7 @@
  * @structure useContentRisk() → risk · riskCount(risk) · secContentRisk(ctx, num)
  * @usage const risk = useContentRisk({ federated, confirm, toast }); … secContentRisk({ ...ctx, risk }, '08')
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The list opens on the held items when nothing else waits.
  *   v1.2.1 — 2026-12-23 — Taking an acceptance back names the words the person saw too.
  *   v1.2.0 — 2026-12-23 — An accept or a release names the words the person saw (content_hash), and an item
  *     that changed meanwhile says so and is read again; an item that was not checked to its end says so
@@ -62,12 +63,17 @@ export function useContentRisk({ federated, confirm, toast }) {
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState('open');
   const [busy, setBusy] = useState(null);
+  const opened = useRef(false);
 
   const load = useCallback(async () => {
     if (federated) return;
     try {
       const r = await apiGet('/v1/content/risk/items');
-      setItems(r?.data?.items || []);
+      const all = r?.data?.items || [];
+      setItems(all);
+      // The first read alone chooses the tab: later the person's own choice stays.
+      if (!opened.current && !all.some((i) => i.status === 'open') && all.some((i) => i.status === 'held')) setFilter('held');
+      opened.current = true;
       setOff(false);
       setFailed(false);
     } catch (e) {
