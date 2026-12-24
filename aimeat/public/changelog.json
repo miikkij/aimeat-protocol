@@ -48,6 +48,28 @@
     {
       "date": "2026-12-24",
       "kind": "feature",
+      "id": "2026-12-24-a-daily-limit-for-a-workflow-step",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "A daily limit for a workflow step",
+        "fi": "Päiväraja työnkulun vaiheelle"
+      },
+      "body": {
+        "en": "You can limit how many times a day a workspace workflow may run a step in your name.",
+        "fi": "Voit rajata, montako kertaa päivässä työtilan työnkulku saa ajaa vaiheen sinun nimissäsi."
+      },
+      "summary": {
+        "en": "Limit how many times a day a workspace workflow runs a step in your name.",
+        "fi": "Rajaa, montako kertaa päivässä työtilan työnkulku ajaa vaiheen sinun nimissäsi."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
       "id": "2026-12-24-atelier-the-data-model-comes-first",
       "highlight": true,
       "audience": [
