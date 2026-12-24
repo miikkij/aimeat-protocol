@@ -140,7 +140,7 @@ export async function searchOrganismContent(
 
   // Collapse to one hit per (space, instance): prefer the published .latest over a bare write; skip
   // drafts + version history + meta. Keep the best score seen for the instance.
-  const byInstance = new Map<string, { ws: string; space: string; namespace: string; id: string; rec: MemoryRecord; role: string; score: number }>();
+  const copies: Array<{ ws: string; space: string; namespace: string; id: string; rec: MemoryRecord; role: string; score: number }> = [];
   for (const hit of hits) {
     const parsed = parseWsKey(hit.record.key, id);
     if (!parsed) continue;
@@ -157,17 +157,23 @@ export async function searchOrganismContent(
     if (!row || row.copy === 'draft' || row.copy === 'version') continue;
     const instanceId = row.id;
     const role = row.copy === 'latest' ? 'latest' : '';
-    const k = `${parsed.ws}/${ot.name}/${instanceId}`;
-    const prev = byInstance.get(k);
-    // Prefer latest over bare; otherwise keep the higher-scoring hit.
-    const better = !prev || (role === 'latest' && prev.role !== 'latest') || (role === prev.role && hit.score > prev.score);
-    if (better) byInstance.set(k, { ws: parsed.ws, space: ot.name, namespace: ot.ns, id: instanceId, rec: hit.record, role, score: hit.score });
+    copies.push({ ws: parsed.ws, space: ot.name, namespace: ot.ns, id: instanceId, rec: hit.record, role, score: hit.score });
   }
 
-  // Before the page is cut, so `truncated` counts no hit that is left out.
-  const candidates = [...byInstance.values()];
-  const held = await heldRecords({ storage, config }, riskReaderOfContent(opts.reader), candidates.map(h => h.rec));
-  const shown = candidates.filter(h => !held.has(h.rec) || keyHasQuery(q, h.id));
+  // The hold is asked of every copy before one stands for the document: two members can each have a copy
+  // at one key, and a held one must not hide one that is not. And before the page is cut, so `truncated`
+  // counts no hit that is left out.
+  const held = await heldRecords({ storage, config }, riskReaderOfContent(opts.reader), copies.map(h => h.rec));
+  const byInstance = new Map<string, typeof copies[number]>();
+  for (const h of copies) {
+    if (held.has(h.rec) && !keyHasQuery(q, h.id)) continue;
+    const k = `${h.ws}/${h.space}/${h.id}`;
+    const prev = byInstance.get(k);
+    // Prefer latest over bare, then a copy that is not held; otherwise keep the higher-scoring hit.
+    const rank = (x: typeof h): number => (x.role === 'latest' ? 2 : 0) + (held.has(x.rec) ? 0 : 1);
+    if (!prev || rank(h) > rank(prev) || (rank(h) === rank(prev) && h.score > prev.score)) byInstance.set(k, h);
+  }
+  const shown = [...byInstance.values()];
   const top = shown.sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS);
   const asked = await recordsForReader({ storage, config }, riskReaderOfContent(opts.reader), top.map(h => h.rec));
   const results = top.map((h, i): OrganismSearchHit => {
