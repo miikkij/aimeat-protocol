@@ -9,6 +9,7 @@
  * @structure personControl(field, id, describedBy) · pictureControl(field, id, describedBy)
  * @usage const c = pictureControl(field, id, describedBy); c.read(); await c.settled();
  * @version-history
+ *   2026-12-25 — The preview of a chosen file is made as a picture, whatever the file is (code scanning 1952).
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { el } from './dom.js';
@@ -78,7 +79,16 @@ export function pictureControl(field, id, describedBy) {
     if (!file) return;
     const mine = ++turn;
     const before = value;
-    show(URL.createObjectURL(file));
+    // `accept` is a hint the browser may ignore, so any file can come here, and a blob address opened in
+    // a tab of its own runs on the app's origin. So a blob address is made for a picture with no script in
+    // it and nothing else, and an SVG, which may hold a script, gets a data address, which has no origin.
+    if (/^image\/svg\+xml$/i.test(file.type)) {
+      file.text().then(function (svg) { if (mine === turn) show('data:image/svg+xml,' + encodeURIComponent(svg)); })
+        .catch(function (e) { console.warn('[atelier] form: the picture could not be shown', e); });
+    } else {
+      const type = /^image\/[a-z0-9.-]+$/i.test(file.type) ? file.type : 'application/octet-stream';
+      show(URL.createObjectURL(new Blob([file], { type: type })));
+    }
     status.textContent = tb('pictureBusy');
     // A form sent meanwhile waits for this; a failure is said at the field and keeps the earlier picture.
     going = Promise.resolve().then(function () { return field.upload(file); }).then(function (stored) {
