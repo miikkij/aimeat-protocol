@@ -35,7 +35,7 @@
  *   appendRunLog(deps, holderGhii, run)
  * @usage await appendRunLog({ storage, config }, ownerGhii, run);   // engine.ts persist, before saveRun
  * @version-history
- *   v1.7.0 — 2026-12-24 — The produced and failed events of a step name the inputs left out because they are held (`left_out`).
+ *   v1.7.0 — 2026-12-24 — The produced and failed events of a step say how many inputs were left out because they are held (`left_out`).
  *   v1.6.1 — 2026-12-23 — The states that failed, the live run states and the closing of open steps are join-rule.ts's
  *     (security review portion 39, coherence C1). The key an action writes is fresh-keys.ts stepOutputKey's (remark 5).
  *   v1.6.0 — 2026-12-09 — A sub-workflow step's child runs are logged (run-log-children.ts): child-started with the child
@@ -283,8 +283,9 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
       // What the step's agents reported their work cost: as reported, not measured by the node (agent-step-report.ts).
       ...(typeof rs.reportedCostUsd === 'number' && rs.reportedCostUsd > 0 ? { reported_cost_usd: Math.round(rs.reportedCostUsd * 1e6) / 1e6 } : {}),
     };
-    // The inputs the model did not get, because they are held for their content risk marks (ai/inputs.ts).
-    const leftOut = rs.heldInputs?.length ? { left_out: rs.heldInputs.slice(0, 20) } : {};
+    // How many inputs the model did not get, because they are held for their content risk marks (ai/inputs.ts).
+    // The run names them, served as the reader may see them; a key can hold a list's item, and the log keeps no key.
+    const leftOut = rs.heldInputs?.length ? { left_out: rs.heldInputs.length } : {};
     const end = rs.endedAt ?? now;
     // A last step back from a loop's limit question produced once, before the question: no second event.
     if (rs.state === 'green' && !(was?.state === 'waiting-human' && rs.human?.loop)) {

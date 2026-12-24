@@ -31,6 +31,7 @@ const { dispatchAiStep } = await import('../../src/services/workflow/engine-ai-s
 const { buildEvalCtx } = await import('../../src/services/workflow/eval-context.js');
 const { prepareBranches } = await import('../../src/services/workflow/engine-fanout.js');
 const { deriveRunEvents } = await import('../../src/services/workflow/run-log.js');
+const { withoutObservedValues } = await import('../../src/services/workflow/run-redaction.js');
 const { noteAnswer } = await import('../../src/services/workflow/step-outcome.js');
 const { searchOrganismContent } = await import('../../src/services/organism/search.js');
 const { readerFor, readerForAgent } = await import('../../src/services/classification/reader.js');
@@ -103,7 +104,39 @@ describe('an ai step of a workspace workflow', () => {
     expect(out.rs.heldInputs).toEqual([HELD]);
     out.rs.state = 'green';
     const events = deriveRunEvents(undefined, out.run, ghii('alice'), NODE, NOW);
-    expect(events.find((e) => e.kind === 'step-produced')?.detail).toMatchObject({ left_out: [HELD] });
+    expect(events.find((e) => e.kind === 'step-produced')?.detail).toMatchObject({ left_out: 1 });
+  });
+
+  it('the run log counts the left out inputs and names none, so a list item in a key stays out of it', async () => {
+    const s = step(inputs, 'carol');
+    const run = runOf(s);
+    run.steps.s!.heldInputs = Array.from({ length: 20 }, (_, i) => `${ROOT}.shared.notes.patient-4711-${i}-${'x'.repeat(60)}`);
+    run.steps.s!.state = 'output-red';
+    run.steps.s!.failure = { code: 'OUTPUT_MISSING', message: 'nothing came', at: NOW };
+    const event = deriveRunEvents(undefined, run, ghii('alice'), NODE, NOW).find((e) => e.kind === 'step-failed');
+    expect(event?.detail).toMatchObject({ left_out: 20, failure: { code: 'OUTPUT_MISSING' } });
+    expect(JSON.stringify(event)).not.toContain('patient-4711');
+  });
+
+  it('a branch that is run again after the release is no longer named, and another branch stays named', () => {
+    const rs = { state: 'dispatched', attempt: 0, reads: [], writes: [], branches: [
+      { index: 0, value: 'a', state: 'dispatched' }, { index: 1, value: 'b', state: 'dispatched' },
+    ] } as unknown as WorkflowRunStep;
+    noteAnswer(rs, { heldInputs: ['k.a', 'k.shared'] }, rs.branches![0]);
+    noteAnswer(rs, { heldInputs: ['k.b', 'k.shared'] }, rs.branches![1]);
+    expect(rs.heldInputs).toEqual(['k.a', 'k.shared', 'k.b']);
+    noteAnswer(rs, { model: 'm' }, rs.branches![0]);
+    expect(rs.heldInputs).toEqual(['k.b', 'k.shared']);
+    noteAnswer(rs, { model: 'm' }, rs.branches![1]);
+    expect(rs.heldInputs).toBeUndefined();
+  });
+
+  it('a caller that does not read as the owner is not served the keys a branch did not get', () => {
+    const s = step(inputs, 'carol', { for_each: { from_key: 'list', as: 'item', max: 5 } } as never);
+    const run = runOf(s);
+    run.steps.s!.branches = [{ index: 0, value: 'patient-4711', state: 'green', heldInputs: ['notes.patient-4711'] }];
+    run.steps.s!.heldInputs = ['notes.patient-4711'];
+    expect(JSON.stringify(withoutObservedValues(run))).not.toContain('patient-4711');
   });
 
   it.each([['the writer', 'bob'], ['a member who releases it', 'alice']])('gives the words to the AI of %s', async (_what, doer) => {
@@ -178,6 +211,13 @@ describe('the organism search for an AI', () => {
     expect(await search('claude#carol', 'zebra')).toEqual([]);
     expect(await search('claude#carol', 'report')).toEqual([{ id: 'report', title: 'report' }]);
     expect(await search('claude#carol', 'invoices')).toEqual([{ id: 'plain', title: 'Plain' }]);
+  });
+
+  it('gives the hit of another member\'s copy that is not held, when a held copy at the same key matches better', async () => {
+    const key = `${ROOT}.shared.notes.plan.latest`;
+    await w.put(ghii('bob'), key, { title: 'zebra zebra', markdown: `zebra ${INJECTION} zebra zebra zebra` });
+    await w.put(ghii('alice'), key, { title: 'Zebra plan', markdown: 'The zebra plan is on Monday.' }, { version: 2, updatedAt: '2030-01-01T00:00:00.000Z' });
+    expect(await search('claude#carol', 'zebra')).toEqual([{ id: 'plan', title: 'Zebra plan' }]);
   });
 
   it('gives a person, the writer\'s AI and an approver\'s AI the hit with its title, and everybody after the release', async () => {

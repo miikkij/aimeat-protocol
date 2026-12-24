@@ -9852,6 +9852,7 @@ components:
                     startedAt: { type: string, format: date-time }
                     endedAt: { type: string, format: date-time }
                     skipReason: { type: string, description: 'join-cancelled (the join over the branches held with rest cancel) or step-failed (the step failed first).' }
+                    heldInputs: { type: array, items: { type: string }, description: 'The input keys the model did not get in this branch, because their records are held for their content risk marks. Left out for a caller that does not read as the owner.' }
                     failure:
                       type: object
                       properties:

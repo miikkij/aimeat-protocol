@@ -30,6 +30,7 @@ import type { WorkflowRun, WorkflowRunStep, WorkflowStep, StepState } from '../.
 import { template } from './engine-util.js';
 import { innermostLoop } from './loop-validation.js';
 import { loopRoundVar } from '../../models/workflow-loop.js';
+import type { WorkflowRunBranch } from '../../models/workflow-fanout.js';
 
 /** The longest failure message a run record keeps. */
 export const FAILURE_MESSAGE_MAX = 500;
@@ -97,11 +98,14 @@ export function checkFailure(code: string, lead: string, observed: unknown): Ste
 
 /**
  * Keep on the step what the answer said of the model, the provenance record and the held inputs, from the
- * node's own call. `branch`: the answer is one branch's, so its held inputs are added to the others'.
+ * node's own call. `branch`: the answer is this branch's, so the step names what each branch's latest answer did not get.
  */
-export function noteAnswer(rs: WorkflowRunStep, info: AnswerInfo | undefined, branch = false): void {
-  if (info?.heldInputs) rs.heldInputs = [...new Set([...(branch ? rs.heldInputs ?? [] : []), ...info.heldInputs])];
-  else if (info && !branch) delete rs.heldInputs;
+export function noteAnswer(rs: WorkflowRunStep, info: AnswerInfo | undefined, branch?: WorkflowRunBranch): void {
+  if (info) {
+    if (branch) { if (info.heldInputs) branch.heldInputs = info.heldInputs; else delete branch.heldInputs; }
+    const held = branch ? [...new Set((rs.branches ?? []).flatMap(b => b.heldInputs ?? []))] : info.heldInputs ?? [];
+    if (held.length) rs.heldInputs = held; else delete rs.heldInputs;
+  }
   if (info?.model || info?.provider) rs.model = { ...(info.model ? { model: info.model } : {}), ...(info.provider ? { provider: info.provider } : {}), source: 'call' };
   // The model the node's call resolved to, kept with the step's cost across a loop's rounds, so a later run reads
   // this run's cost as an estimate only on the same model (run-cost.ts pastCallUsd; security review of L4b, F1).

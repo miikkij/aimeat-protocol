@@ -108,11 +108,12 @@ export function withoutObservedValues(run: WorkflowRun, opts: { note?: string; o
         if (step?.human) out.steps[id] = { ...out.steps[id]!, human: withoutAnswer(run, id, step.human, items, note) };
         // A fan-out step's items were read out of a record, and a branch's failure can quote it. The keys
         // its branches read and wrote hold the items too, so they are served as their templates. The keys
-        // of a child run started for an item hold the item the same way.
+        // of a child run started for an item hold the item the same way. The step names the inputs a branch
+        // did not get (heldInputs) the same way, so a branch's own list of them is not served.
         const s = out.steps[id];
         if (s?.branches?.length || (s && items.size)) out.steps[id] = withoutItemKeys(run, id, s, items, note);
         if (s?.branches?.length) {
-            out.steps[id] = { ...out.steps[id]!, branches: s.branches.map(b => ({ ...b, value: note, ...(b.failure ? { failure: { ...b.failure, message: note } } : {}) })) };
+            out.steps[id] = { ...out.steps[id]!, branches: s.branches.map(b => ({ ...without(b, 'heldInputs'), value: note, ...(b.failure ? { failure: { ...b.failure, message: note } } : {}) })) };
         }
     }
     if (only) return out;

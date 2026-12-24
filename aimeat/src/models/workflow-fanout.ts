@@ -79,6 +79,8 @@ export interface WorkflowRunBranch {
   skipReason?: string;
   /** A sub-workflow step's branch: its child run (services/workflow/engine-child.ts). */
   child?: WorkflowChildRef;
+  /** The input keys the model did not get in this branch's latest answer, because their records are held; the step's own list is made of these. */
+  heldInputs?: string[];
 }
 
 /**

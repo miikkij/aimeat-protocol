@@ -380,7 +380,7 @@ export async function branchAnswered(
   let ok = a.ok;
   const unwritten = ok ? await writeResultFailure(a.write, `${label} branch ${index}`) : null;
   if (unwritten) ok = false;
-  if (!late) noteAnswer(rs, a.info, true);
+  if (!late) noteAnswer(rs, a.info, b);
   await judgeBranch(fd, step, rs, b, ok, observed => unwritten
     ?? (ok ? checkFailure('OUTPUT_MISSING', 'The branch\'s work ended and the step\'s output check did not hold for it', observed)
       : a.info?.failure ?? { code: 'STEP_FAILED', message: 'The branch\'s work did not succeed.' }));
