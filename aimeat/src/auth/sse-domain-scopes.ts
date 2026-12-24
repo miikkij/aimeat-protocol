@@ -22,6 +22,7 @@
  *   const allow = allowedDomains(req.auth!.scopes);        // Set<string> | null (null = all)
  *   const visible = filterDomains(['memory', 'wallet'], allow);
  * @version-history
+ *   2026-12-24 — `team-proposals` → organism:read (what a person's AI proposes to a team of theirs).
  *   2026-12-23 — `learned-rules` → rules:write (learned rules).
  *   2026-12-23 — `matters` → matters:write (shared matters).
  *   2026-12-22 — One data package has a domain of its own, `datapackage:<name>`: heard with
@@ -192,6 +193,8 @@ export const DOMAIN_SCOPE: Readonly<Record<string, string>> = Object.freeze({
   matters: 'matters:write',
   // Learned rules (services/learned-rules/): a rule of this account was proposed, decided, checked or removed.
   'learned-rules': 'rules:write',
+  // Team proposals (services/team/proposals.ts): what waits for this account's yes changed in a team.
+  'team-proposals': 'organism:read',
 
   // Remote MCP servers. Gated on the READ word rather than the manage word, because the event says
   // "the set of attached servers changed" and that is what a reader of the list needs to hear —

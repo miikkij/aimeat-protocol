@@ -13,6 +13,7 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.5.0 -- 2026-12-24 -- A team's page starts what waits with "From your work to the team" (what the reader's own AI proposes, with a yes and a no) and, for a lead, ends the team's sections with "Invite members to start" (team-work.js).
  *   v4.4.0 -- 2026-12-12 -- What waits for this person's decision under the figures (an approval, a request to join) stands in the red decision box (Box tone 'decide') with a full Show button, in place of a pale line with a small link.
  *   v4.3.0 -- 2026-12-05 -- The three sections of the 2026-12 features stand after the place's own
  *     sections, in the order of the page's accepted design: approvals and decision log, the stop of
@@ -83,6 +84,7 @@ import { loadTimelineRows } from '/views/profile/organisms/timeline-panel.js';
 import { WorkspaceList } from '/views/profile/organisms/workspace-list.js';
 import { OrganismSettings } from '/views/profile/organisms/home-settings.js';
 import { useTeam, TeamSections } from '/views/profile/organisms/team-sections.js';
+import { useProposals, TeamProposals, TeamStart } from '/views/profile/organisms/team-work.js';
 import { OrgApprovals } from './approvals-section.js';
 import { OrgApprovalsExport } from './approvals-export-section.js';
 import { PlaceStopSection, usePlaceStop } from './place-stop.js';
@@ -126,6 +128,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const [timeline, setTimeline] = useState(null);
   const [board, setBoard] = useState(null);   // { n, newest } of the organism's board
   const team = useTeam(org);
+  const mine = useProposals(team ? org.id : null);
   // The stop of the agents' work in this place (place-stop.js): a lead always has the section, a
   // member has it while a stop is in force.
   const placeStop = usePlaceStop(org.id);
@@ -222,12 +225,16 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   // The directive row: for a member when there is one, and always for its creators, who make it.
   const showDirective = canEdit || !!directive.directives;
 
-  // The sections in order, numbered as they are drawn: the workspaces, what waits (a team's three
+  // The sections in order, numbered as they are drawn: the workspaces, what waits (a team's own
   // sections, or the approvals while any wait), the people, and the place itself.
+  const proposed = mine.list?.proposals?.length ?? 0;
+  const canInvite = !!team?.status.start && (org.members || []).length > 1;
   const waitingParts = team ? [
+    { id: 'team-proposals', label: t('organisms.team.proposals.title'), count: proposed },
     { id: 'og-team-waiting', label: t('organisms.team.waitingTitle'), count: team.items.length + team.approvals.length },
     { id: 'og-team-brain', label: t('organisms.team.brainTitle'), count: '·' },
     { id: 'og-team-you', label: t('organisms.team.youTitle'), count: '·' },
+    ...(canInvite ? [{ id: 'team-start', label: t('organisms.team.start.title'), count: '→' }] : []),
   ] : approvalCount > 0 ? [{ id: 'og-approvals', label: t('organisms.approvals.title'), count: approvalCount }] : [];
   const parts = [
     { id: 'og-workspaces', label: tr('organisms.tabWorkspaces', 'Workspaces'), count: wsCount ?? '' },
@@ -256,6 +263,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   // decides: a request to join or an approval in a place they run.
   const teamWaits = team ? team.items.length + team.approvals.length : 0;
   const waits = [
+    proposed > 0 ? { key: 'proposed', tone: 'danger', words: tn('organisms.place.bandProposed', proposed), go: () => scrollToSection('team-proposals') } : null,
     canEdit && pendingJoin > 0 ? { key: 'join', tone: 'danger', words: tn('organisms.place.bandJoin', pendingJoin), go: () => goTo('members', 'og-members') } : null,
     !team && approvalCount > 0 ? { key: 'appr', tone: canEdit ? 'danger' : 'attention', words: tn('organisms.place.bandApprovals', approvalCount), go: () => scrollToSection('og-approvals') } : null,
     teamWaits > 0 ? { key: 'team', tone: team.approvals.length ? 'danger' : 'attention', words: tn('organisms.place.bandTeam', teamWaits), go: () => scrollToSection('og-team-waiting') } : null,
@@ -304,7 +312,10 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
           <${HelpTip} term="concept.workspace" label=${tr('organisms.tabWorkspaces', 'Workspaces')} />
         <//>
       <//>
-      ${team ? html`<${TeamSections} team=${team} me=${ghii} first=${false} num=${(i) => numOf(['og-team-waiting', 'og-team-brain', 'og-team-you'][i - 1])} />` : html`
+      ${team ? html`
+        <${TeamProposals} orgId=${org.id} teamName=${orgName(org)} list=${mine.list} reload=${mine.reload} fromWork=${team.status.week?.from_work ?? 0} num=${numOf('team-proposals')} />
+        <${TeamSections} team=${team} me=${ghii} first=${false} num=${(i) => numOf(['og-team-waiting', 'og-team-brain', 'og-team-you'][i - 1])} />
+        ${canInvite ? html`<${TeamStart} orgId=${org.id} start=${team.status.start} num=${numOf('team-start')} />` : null}` : html`
         <${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin} showToast=${showToast}
           onOpenWs=${onOpenWs} id="og-approvals" num=${numOf('og-approvals')} onCount=${setApprovalCount} />`}
       ${peopleSection({ ...peopleProps, num: numOf('og-people') })}

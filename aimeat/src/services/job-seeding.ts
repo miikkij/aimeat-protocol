@@ -20,6 +20,7 @@
  *   2026-12-22 — Seed core:capability-log-prune (nightly, 03:28): the capability call log past its retention.
  *   2026-12-23 — Seed core:compliance-report-mail (daily 05:45): the compliance report by email.
  *   2026-12-23 — Seed core:app-error-retention (daily 04:37; wish-appivirheiden-kuittaus-yll-pit-j-n-listalta).
+ *   2026-12-24 — Seed core:team-start-weekly (Mondays 08:35): the weekly start message of a team that has it on.
  *   2026-12-20 — Seed core:app-version-retention (daily 04:23; wish-sovellusten-versiohistorian-s-ilytys).
  *   2026-12-15 — Seed core:federation-work-outbox (every minute) and core:federation-work-settlement (daily, 02:35) (federation phase 5.4).
  *   2026-12-11 — Seed core:publish-history-prune (nightly, 03:25): finished publish attempts past their retention.
@@ -225,6 +226,9 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
   jobs.push({ id: 'core:visibility-answer-test', name: 'Visibility Answer Test', coreHandler: 'visibility-answer-test', cron: '23 5 * * *' });
   // The team's week to its leads (services/team/weekly-report.ts), Fridays at 14:05.
   jobs.push({ id: 'core:team-weekly', name: 'Team Weekly Report', coreHandler: 'team-weekly', cron: '5 14 * * 5' });
+  // The weekly start message (services/team/start-message.ts), Mondays at 08:35: sent only in a team
+  // whose lead turned it on.
+  jobs.push({ id: 'core:team-start-weekly', name: 'Team Start Message', coreHandler: 'team-start-weekly', cron: '35 8 * * 1' });
   // The value signals' day rows past 400 days become week rows (services/value/fold.ts), nightly at 03:45.
   jobs.push({ id: 'core:value-fold', name: 'Value Signals Fold', coreHandler: 'value-fold', cron: '45 3 * * *' });
   // The report subscriptions (services/reports/subscriptions.ts), every 15 minutes at :07, :22, :37, :52.

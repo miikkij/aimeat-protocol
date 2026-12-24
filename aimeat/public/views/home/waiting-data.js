@@ -19,6 +19,8 @@
  * @structure WAITING_MAX · WAITING_DOMAINS · waitingKey(max) · waitingPath(max) · useWaiting(on) · waitingByTab(data)
  * @usage const waiting = useWaiting(!!session); // waiting.total, waiting.unread, waiting.byTab.agents
  * @version-history
+ *   v1.4.0 — 2026-12-24 — What the person's AI proposes to a team of theirs counts on the Organisms row
+ *     (live domain `team-proposals`).
  *   v1.3.0 — 2026-12-23 — A shared matter that needs the person counts on the Shared matters row, and
  *     a change to one (live domain `matters`) reads the list again.
  *   v1.2.0 — 2026-12-02 — An agent's task that waits for the person's OK counts on the Agents row, and a
@@ -34,7 +36,7 @@ import { useShared } from '/views/surface/shared-read.js';
 export const WAITING_MAX = 12;
 
 /** The live-update domains that can change what waits. */
-export const WAITING_DOMAINS = ['agents', 'agent-tasks', 'messages', 'help', 'matters', 'learned-rules', 'organisms', 'memory', 'open-items', 'work'];
+export const WAITING_DOMAINS = ['agents', 'agent-tasks', 'messages', 'help', 'matters', 'learned-rules', 'team-proposals', 'organisms', 'memory', 'open-items', 'work'];
 
 export const waitingKey = (max = WAITING_MAX) => `home-waiting|${max}`;
 export const waitingPath = (max = WAITING_MAX) => `/v1/home/waiting?limit=${max}`;
@@ -52,6 +54,7 @@ const TAB_OF_KIND = {
   workflow_input: 'workflows',
   matter: 'matters',
   learned_rule: 'learned-rules',
+  team_proposal: 'organisms',
 };
 
 /**

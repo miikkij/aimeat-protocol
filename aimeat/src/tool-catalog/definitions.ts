@@ -14,6 +14,7 @@
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
  *   v1.x -- 2026-12-24 -- reuseTools: aimeat_reuse (definitions/reuse.ts).
+ *   v1.x -- 2026-12-24 -- teamWorkTools: aimeat_team_proposal and aimeat_team_start_message (definitions/team-work.ts).
  *   v1.x -- 2026-12-23 -- learnedRuleTools: aimeat_learned_rule (definitions/learned-rules.ts).
  *   v1.x -- 2026-12-23 -- matterTools: aimeat_matter (definitions/matters.ts).
  *   v1.x -- 2026-12-23 -- federationRequestTools: aimeat_admin_federation_request_decide (definitions/federation-requests.ts).
@@ -183,6 +184,7 @@ import { dmGroupTools } from './definitions/dm-groups.js';
 import { dmReactionTools } from './definitions/dm-reactions.js';
 import { organismAgentTools } from './definitions/organism-agents.js';
 import { teamTools } from './definitions/teams.js';
+import { teamWorkTools } from './definitions/team-work.js';
 import { organismJoinRequestTools } from './definitions/organism-join-requests.js';
 import { ecosystemAppTools } from './definitions/ecosystem-apps.js';
 import { moderationTools } from './definitions/moderation.js';
@@ -290,6 +292,7 @@ const CATALOG: CatalogTool[] = [
     ...dmReactionTools,
     ...organismAgentTools,
     ...teamTools,
+    ...teamWorkTools,
     ...organismJoinRequestTools,
     ...organismApprovalTools,
     ...organismGroupTools,
@@ -361,7 +364,7 @@ export type CatalogTool =
     | (typeof privacyProofTools)[number]
     | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number] | (typeof appOrganismTools)[number] | (typeof appMscRolesTools)[number]
     | (typeof fileStoreTools)[number] | (typeof eventTargetTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
-    | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
+    | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof teamWorkTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number] | (typeof matterTools)[number] | (typeof learnedRuleTools)[number]

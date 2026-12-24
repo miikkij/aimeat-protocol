@@ -32,6 +32,8 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-24 — Kind `team_proposal`: what the person's AI proposes to a team of theirs, one row per
+ *     team (services/team/proposals.ts).
  *   2026-12-23 — The workflow questions source hands the node's config on, for the workspace read rule (security
  *     review portion 40, F-c0afb3d73c).
  *   2026-12-23 — Kind `learned_rule`: a rule an AI proposed, or one in force to look at again
@@ -78,6 +80,7 @@ import { listProposals } from '../agent/proposals.js';
 import { mailboxReaderOf, readOwnerConversations, readOwnerInbox } from '../owner/mailbox-reads.js';
 import { listInbox } from '../help/questions.js';
 import { teamWaitingFor } from '../team/waiting.js';
+import { proposalsWaiting, teamProposalPath } from '../team/proposals.js';
 import { nameInvitationsOf } from '../organism-read/name-invitations.js';
 import { approvalsToDecideFor, joinRequestsToReviewFor } from '../organism-read/waiting.js';
 import { listPublishRequestsFor } from '../publish-requests/decide.js';
@@ -98,7 +101,7 @@ import { appDisplayName } from '../app/agent-surfaces.js';
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
     | 'invitation' | 'publish_request' | 'workflow_input' | 'open_item' | 'unread'
-    | 'approval' | 'join_request' | 'agent_task' | 'matter' | 'learned_rule';
+    | 'approval' | 'join_request' | 'agent_task' | 'matter' | 'learned_rule' | 'team_proposal';
 
 /** decide: a yes or no · answer: someone waits for words · look: a count to open. */
 export type WaitingGroup = 'decide' | 'answer' | 'look';
@@ -413,6 +416,19 @@ const teams: WaitingSource = {
     },
 };
 
+/** GET /v1/teams/:id/proposals (organism:read): one row per team with what the person's AI proposes to it. */
+const teamProposals: WaitingSource = {
+    kind: 'team_proposal',
+    readable: c => isPersonOrAgent(c) && c.has('organism:read'),
+    async read(deps, caller) {
+        return (await proposalsWaiting(deps, caller)).map(p => ({
+            kind: 'team_proposal' as const, id: p.organism_id, group: 'decide' as const,
+            from: p.team, subject: clip(p.first, DETAIL_MAX), count: p.count, at: p.at,
+            href: teamProposalPath(p.organism_id), act_with: 'aimeat_team_proposal',
+        }));
+    },
+};
+
 /** GET /v1/organisms/invitations/mine (organism:read): invitations into an organism, accepted or declined with one press. */
 const invitations: WaitingSource = {
     kind: 'invitation',
@@ -601,7 +617,7 @@ const unread: WaitingSource = {
 /** Every source, in the order the kinds are listed in `by_kind`. */
 export const WAITING_SOURCES: readonly WaitingSource[] = [
     agentProposals, agentSignIns, agentTasks, invitations, publishRequests, approvals, joinRequests,
-    sharedMatters, learnedRules, replies, helpQuestions, workflowInputs, teams,
+    sharedMatters, learnedRules, teamProposals, replies, helpQuestions, workflowInputs, teams,
     openItems, unread,
 ];
 

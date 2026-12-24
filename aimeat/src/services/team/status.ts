@@ -16,6 +16,8 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.8.0 — 2026-12-24 — `week.from_work`, and for a lead `start`: the start message's weekly sending and
+ *     its result as counts (start-message.ts).
  *   2026-12-23 — A team context held from an AI reader for its content risk marks is given by its key,
  *     `held`, with no summary and no core (security review portion 41).
  *   v1.7.0 — 2026-12-23 — `work`: what the members handed to each other, as counts without names.
@@ -43,6 +45,7 @@ import { teamWorkDigest, type TeamWorkDigest } from '../matters/work.js';
 import { riskReaderOfContent } from '../content/risk-read.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { teamWeekRecords } from './weekly-report.js';
+import { startResult } from './start-store.js';
 import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 
 export const MAX_TEAMS_LISTED = 50;
@@ -75,8 +78,13 @@ export interface TeamStatus {
     depends_on: { organism_id: string; what: string }[];
     /** A lead's view: the last day of each temporary membership, by account (or address hash before they join). */
     member_until?: Record<string, string>;
-    /** Counts only: decisions made in the last seven days, open matters, and what waits for a person. */
-    week: { decided: number; open: number; waiting: number };
+    /** Counts only: decisions made in the last seven days, open matters, what waits for a person, and what the members brought from their work in those days. */
+    week: { decided: number; open: number; waiting: number; from_work: number };
+    /**
+     * A lead's view of the start message (start-message.ts): whether it goes weekly, and of the members
+     * written to in 30 days, how many brought something to the team within a week. Null under three.
+     */
+    start?: { weekly: boolean; result: { sent: number; brought: number } | null };
     /** On: an AI's delete in the team, and a send or payment by an agent working for it, waits for a lead (T7). */
     approval_gate: boolean;
     /**
@@ -166,7 +174,7 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
         context: context?.context ?? null,
         ends_on: team.endsOn ?? null,
         depends_on: team.dependsOn ?? [],
-        week: { decided: counts.decided.length, open: counts.open, waiting: counts.waiting },
+        week: { decided: counts.decided.length, open: counts.open, waiting: counts.waiting, from_work: counts.fromWork },
         approval_gate: teamGateOn(team),
         work: null,
         ai_onboarding: {
@@ -176,6 +184,7 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
         },
     };
     if (youLead) {
+        status.start = { weekly: !!team.startWeekly, result: await startResult(storage, organism.id) };
         status.ai_onboarding.who = [...literacy.latest.values()].filter(e => accounts.includes(e.account))
             .map(e => ({ account: e.account, at: e.at, skill_version: e.skill_version, }));
         // The tools each member named, while the team keeps them (onboarding.ts).

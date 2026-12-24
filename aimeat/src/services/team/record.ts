@@ -61,6 +61,11 @@ export interface TeamRecord {
     noticed?: Record<string, string>;
     /** Teams this team depends on, by organism id, with what it needs from each (the team map). */
     dependsOn?: { organism_id: string; what: string }[];
+    /**
+     * The weekly message that asks each member to bring a matter to the team (start-message.ts), and the
+     * lead it comes from. Absent unless a lead turned it on.
+     */
+    startWeekly?: { by: string; at: string };
     /** The team type the setup made it as (data/team-kit.ts TEAM_TYPES). */
     teamType?: string;
     /**

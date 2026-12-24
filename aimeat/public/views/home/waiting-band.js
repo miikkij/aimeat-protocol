@@ -23,6 +23,7 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.6.0 — 2026-12-24 — Kind `team_proposal`: what the person's AI proposes to a team of theirs.
  *   v1.5.0 — 2026-12-23 — Kind `matter`: a shared matter that needs the person, worded by what it needs.
  *   v1.4.0 — 2026-12-13 — Who asks is said as what it is (`from_kind`): "Your agent X", "The app X". An
  *     agent that came with an app is said to come with it, not proposed by the person to themself. A
@@ -186,6 +187,8 @@ export function wordsOf(item) {
           : fill(tr('home.waiting.kind.ruleLook', 'Does this rule for your AIs still hold? {subject}'), v),
         desc: detail,
       };
+    case 'team_proposal':
+      return { name: fill(tr('home.waiting.kind.teamProposal', 'From your work to the team {from}: {subject}. Waiting for your yes: {n}'), v), desc: detail };
     case 'team':
       return { name: v.subject, desc: fill(tr('home.waiting.kind.team', 'Waiting for you in this team: {n}'), v) };
     case 'invitation':

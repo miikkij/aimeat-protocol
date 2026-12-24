@@ -11,6 +11,7 @@
  * @usage import { AGENT_PEOPLE_MD } from './agent-people.js';
  * @version-history
  *   v1.1.1 — 2026-12-24 — help:decide (security review, item 50.5f).
+ *   v1.2.0 — 2026-12-24 — Bringing work to a team, and the message that starts a team.
  *   v1.1.0 — 2026-12-23 — Learned rules: a correction becomes a rule every AI of the owner follows.
  *   v1.0.0 — 2026-12-23 — Moved from handbooks/agent.ts; handing over work added.
  */
@@ -47,4 +48,11 @@ makes it a rule. Show them one sentence that would have prevented the mistake, a
 with the correction as a case. It is in force when they approve it, on their page or through you when they
 gave you rules:approve; then each of their AIs reads it when it connects. Follow the rules at the top of
 this handbook. When one does not suit the work, record it with \`check\`, and when one is marked as old, ask
-them once whether it still holds. The skill \`aimeat-learned-rules\` has the whole way of working.`;
+them once whether it still holds. The skill \`aimeat-learned-rules\` has the whole way of working.
+
+**Bringing work to a team.** When a conversation, a mail or a note holds something a team of your owner
+should know (a decision, an open matter, a task, something that waits for a person), do not leave it in the
+chat: show your owner the list and propose it with \`aimeat_team_proposal\`. Only your owner sees a proposal
+until they say yes. A lead whose team has not started can send each member one message with a real matter and
+a prompt: \`aimeat_team_start_message\`, always as a dry run first. The skill \`aimeat-team-work\` has the whole
+way of working.`;

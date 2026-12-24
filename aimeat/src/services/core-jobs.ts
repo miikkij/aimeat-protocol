@@ -40,6 +40,7 @@
  *     dispute of work from another server's agent through that server (resolveAcross; federation phase 5.3, V9).
  *   2026-12-14 — intake-thread-retention passes the node config, so a conversation past its keeping
  *     time also leaves the section index of a document space (secaudit 2026-12, portion 9, C2).
+ *   2026-12-24 — team-start-weekly: the start message of the teams that have it weekly (services/team/start-message.ts).
  *   2026-12-13 — gate-expiry also settles the expired grouped requests for changes to public items and
  *     removes held files no request waits for (services/publish-requests/public-update.ts).
  *   2026-12-11 — publish-history-prune: finished publish attempts past their retention (services/connections/publish-prune.ts).
@@ -311,6 +312,11 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('team-weekly', async () => {
     const { runTeamWeeklyReports } = await import('./team/weekly-report.js');
     await runTeamWeeklyReports(storage, config);
+  });
+  // The weekly start message of each team whose lead turned it on (services/team/start-message.ts).
+  scheduler.registerCoreHandler('team-start-weekly', async () => {
+    const { runWeeklyStartMessages } = await import('./team/start-message.js');
+    await runWeeklyStartMessages(storage, config);
   });
   // The report subscriptions that are due (services/reports/subscriptions.ts). A node with none reads
   // one key prefix and stops.

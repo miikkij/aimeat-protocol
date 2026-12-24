@@ -15,6 +15,7 @@
  * @structure renderCover · lettersSub · secAddress · addressBody · secMailboxes · secSent · lettersFold
  * @usage import { renderCover } from './email/cover.js';
  * @version-history
+ *   v1.26.0 -- 2026-12-24 -- A letters row for the email in which a team's lead asks for a first matter (email.teamStart, on unless switched off).
  *   v1.25.3 -- 2026-11-28 -- The head's prompt copy reads common.copyForAi ("Copy the prompt for your
  *     AI"), the one name of a prompt copy.
  *   v1.25.2 -- 2026-11-27 -- A sent mail's line leaves out a recipient with no name (it showed the
@@ -164,13 +165,13 @@ export function renderCover(ctx) {
     <//>`;
 }
 
-/** The emails' row: how many of the four that can be switched are on, and their language. */
+/** The emails' row: how many of the five that can be switched are on, and their language. */
 function lettersSub(ctx) {
   const s = ctx.settings || {};
   const em = s.email || { workflowEnd: true };
-  const on = [em.workflowEnd !== false, !!s.emailDigest?.enabled, em.nudge === true, em.agentAsks !== false].filter(Boolean).length;
+  const on = [em.workflowEnd !== false, !!s.emailDigest?.enabled, em.nudge === true, em.agentAsks !== false, em.teamStart !== false].filter(Boolean).length;
   const lang = (LANGUAGES.find(([k]) => k === (ctx.me?.locale || 'en')) || LANGUAGES[0])[1];
-  return ctx.me?.email_verified_at ? c('lettersSubOn', { n: on, all: 4, lang }) : c('lettersSubWaiting', { lang });
+  return ctx.me?.email_verified_at ? c('lettersSubOn', { n: on, all: 5, lang }) : c('lettersSubWaiting', { lang });
 }
 
 /**
@@ -320,6 +321,7 @@ function lettersFold(ctx) {
         <${Switch} on=${digest.enabled} label=${c('emailWord')} disabled=${off} onToggle=${() => setDigest({ enabled: !digest.enabled })} />`, 'notify.digest')}
       ${row('nudge', html`<${Switch} on=${em.nudge === true} label=${c('emailWord')} disabled=${off} onToggle=${() => ctx.saveSettings({ ...s, email: { ...em, nudge: em.nudge !== true } })} />`, 'email.nudge')}
       ${row('agentAsks', html`<${Switch} on=${em.agentAsks !== false} label=${c('emailWord')} disabled=${off} onToggle=${() => ctx.saveSettings({ ...s, email: { ...em, agentAsks: em.agentAsks === false } })} />`)}
+      ${row('teamStart', html`<${Switch} on=${em.teamStart !== false} label=${c('emailWord')} disabled=${off} onToggle=${() => ctx.saveSettings({ ...s, email: { ...em, teamStart: em.teamStart === false } })} />`)}
     <//>
     <${Hint}>${verified ? c('lettersHint') : c('lettersNeedVerified')}<//>
     ${ctx.mailLog.length ? html`

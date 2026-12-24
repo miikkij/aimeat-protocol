@@ -55,6 +55,26 @@ describe('aimeat_matter on the CLI dispatch', () => {
   });
 });
 
+describe('aimeat_team_proposal and aimeat_team_start_message on the CLI dispatch', () => {
+  const post = (path: string, body: unknown) => [{ method: 'POST', path: `/v1/teams/t%201/${path}`, body }];
+  const team = (input: JsonObject) => run('aimeat_team_proposal', { organism_id: 't 1', ...input });
+
+  it('each action reaches its route with its own fields', async () => {
+    expect(await team({})).toEqual([{ method: 'GET', path: '/v1/teams/t%201/proposals', body: undefined }]);
+    const items = [{ kind: 'open', title: 'Two references are missing' }];
+    expect(await team({ action: 'propose', items, accept: true, reason: 'not its field' })).toEqual(post('proposals', { items, accept: true }));
+    expect(await team({ action: 'accept', ids: ['tp_1'], title: 'New words', detail: 'why' })).toEqual(post('proposals/accept', { ids: ['tp_1'], title: 'New words', detail: 'why' }));
+    expect(await team({ action: 'dismiss', ids: ['tp_1'], reason: 'done', title: 'not its field' })).toEqual(post('proposals/dismiss', { ids: ['tp_1'], reason: 'done' }));
+    expect(await team({ action: 'mode', direct: false })).toEqual(post('proposals/mode', { direct: false }));
+  });
+
+  it('the start message goes as asked, and weekly true or false changes the weekly sending only', async () => {
+    const start = (input: JsonObject) => run('aimeat_team_start_message', { organism_id: 't 1', ...input });
+    expect(await start({ to: ['bob'], note: 'Hi', dry_run: false })).toEqual(post('start-message', { to: ['bob'], note: 'Hi', dry_run: false }));
+    expect(await start({ weekly: false, dry_run: false })).toEqual(post('start-message/weekly', { on: false }));
+  });
+});
+
 describe('aimeat_learned_rule on the CLI dispatch', () => {
   const rule = (input: JsonObject) => run('aimeat_learned_rule', input);
 

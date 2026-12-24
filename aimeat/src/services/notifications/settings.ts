@@ -17,6 +17,8 @@
  * @usage const s = await readNotificationSettings(storage, ghii); const p = prefsFor(s, source, type);
  *   await updateNotificationSettings(storage, ghii, cur => ({ ...cur, lastDigestAt }));
  * @version-history
+ *   v1.8.0 — 2026-12-24 — EmailPrefs.teamStart (on unless switched off) and the mail log kind
+ *     `team_start`: the email in which a team's lead asks for a first matter (services/team/start-message.ts).
  *   v1.7.0 — 2026-12-22 — groupOfNotice: the group of a notice from an app, an agent, an outside app or
  *     an extension comes from its sender, not from the type the sender wrote, so it cannot pass the
  *     quiet hours as a message (security review portion 32, F-0038786625, F-b060119c13).
@@ -69,6 +71,8 @@ export interface EmailPrefs {
   nudge?: boolean;
   /** One of the person's agents asks to be allowed something it was refused (services/permission-ask-notice.ts). On unless switched off. */
   agentAsks: boolean;
+  /** A lead of the person's team asks them to bring a matter to it (services/team/start-message.ts). On unless switched off. */
+  teamStart: boolean;
 }
 export interface NotificationSettings {
   /** The node's own notifications, by group. */
@@ -84,13 +88,13 @@ export interface NotificationSettings {
 }
 
 export function defaultSettings(): NotificationSettings {
-  return { groups: {}, senders: {}, quiet: null, throttleMinutes: 10, emailDigest: { enabled: false, afterHours: 8 }, email: { workflowEnd: true, agentAsks: true }, lastDigestAt: null };
+  return { groups: {}, senders: {}, quiet: null, throttleMinutes: 10, emailDigest: { enabled: false, afterHours: 8 }, email: { workflowEnd: true, agentAsks: true, teamStart: true }, lastDigestAt: null };
 }
 
 /** The last emails the node sent to the owner's own address: what and when, never the content. */
 export const MAIL_LOG_KEY = 'notifications.mail-log';
 /** `agent_narrowed` names entries written from 2026-10-18 to 2026-10-28, when the node narrowed agents by itself. */
-export type MailLogKind = 'verification' | 'password_reset' | 'username' | 'magic_link' | 'workflow_end' | 'digest' | 'nudge' | 'invitation' | 'agent_ask' | 'agent_narrowed' | 'notification' | 'operator_alert';
+export type MailLogKind = 'verification' | 'password_reset' | 'username' | 'magic_link' | 'workflow_end' | 'digest' | 'nudge' | 'invitation' | 'agent_ask' | 'agent_narrowed' | 'notification' | 'operator_alert' | 'team_start';
 export interface MailLogEntry { kind: MailLogKind; subject: string; at: string }
 const MAIL_LOG_MAX = 50;
 
@@ -147,7 +151,7 @@ export function normalizeSettings(raw: unknown): NotificationSettings {
   };
   const em = (o.email && typeof o.email === 'object' ? o.email : {}) as Record<string, unknown>;
   const email: EmailPrefs = {
-    workflowEnd: em.workflowEnd !== false, agentAsks: em.agentAsks !== false,
+    workflowEnd: em.workflowEnd !== false, agentAsks: em.agentAsks !== false, teamStart: em.teamStart !== false,
     ...(typeof em.nudge === 'boolean' ? { nudge: em.nudge } : {}),
   };
   const lastDigestAt = typeof o.lastDigestAt === 'string' ? o.lastDigestAt : null;

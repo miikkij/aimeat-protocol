@@ -209,6 +209,8 @@ Lue tiimin konteksti: \`aimeat_team_status { organism_id: "${a.orgId}" }\`. Se k
 
 Tiimin asia kirjataan tiimin työtilaan, ei henkilön omaan muistiin.
 
+Kun keskustelussa syntyy jotain, mikä kuuluu tiimille, näytä se ihmiselle ja ehdota sitä työkalulla \`aimeat_team_proposal\`. Ehdotuksen näkee vain hän, kunnes hän hyväksyy sen.
+
 ## Mikä odottaa ihmistä
 
 Lähettäminen tiimin ulkopuolelle, maksaminen ja poistaminen odottavat aina ihmisen hyväksyntää. Kirjoita luonnos ja kirjaa se Odottaa sinua -tilaan. Älä lähetä, maksa tai poista itse.
@@ -237,6 +239,8 @@ Read the team context: \`aimeat_team_status { organism_id: "${a.orgId}" }\`. It 
 
 A matter of the team is written in the team's workspaces, not in the person's own memory.
 
+When something in the conversation belongs to the team, show it to the person and propose it with \`aimeat_team_proposal\`. Only they see a proposal until they say yes.
+
 ## What waits for a person
 
 Sending outside the team, paying and deleting always wait for a person's approval. Write a draft and put it in Waiting for you. Do not send, pay or delete yourself.
@@ -264,6 +268,8 @@ Lee el contexto del equipo: \`aimeat_team_status { organism_id: "${a.orgId}" }\`
 - Cuando cambia algo importante, actualiza el contexto del equipo: Conocimiento compartido, espacio \`context\`, registro \`team\`.
 
 Un asunto del equipo se escribe en los espacios de trabajo del equipo, no en la memoria propia de la persona.
+
+Cuando algo de la conversación corresponda al equipo, enséñaselo a la persona y propónlo con \`aimeat_team_proposal\`. Solo ella ve la propuesta hasta que la aprueba.
 
 ## Lo que espera a una persona
 

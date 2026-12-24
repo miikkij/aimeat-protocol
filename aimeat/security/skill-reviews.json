@@ -192,6 +192,17 @@
       "digest": "sha256:27b7bdf33190010fd1cadbed",
       "note": "What a proposal needs, who approves, the limits, when a rule asks to be looked at again and where an AI reads the rules are decided in these four files."
     },
+    "node:aimeat-team-work": {
+      "reviewedOn": "2026-12-24",
+      "watches": [
+        "aimeat/src/services/team/proposals.ts",
+        "aimeat/src/services/team/proposals-store.ts",
+        "aimeat/src/services/team/start-message.ts",
+        "aimeat/src/services/team/start-store.ts"
+      ],
+      "digest": "sha256:37af1e6c914486a27b383039",
+      "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
+    },
     "node:aimeat-past-conversations": {
       "reviewedOn": "2026-12-24",
       "watches": [

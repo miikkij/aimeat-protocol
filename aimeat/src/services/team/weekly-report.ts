@@ -13,6 +13,7 @@
  * @structure weekOf · teamWeekRecords · runTeamWeeklyReports
  * @usage registered as the core job team-weekly (services/core-jobs.ts), Fridays at 14:05.
  * @version-history
+ *   v1.4.0 — 2026-12-24 — teamWeekRecords counts what came from the members' work this week (proposals.ts).
  *   v1.3.0 — 2026-11-20 — teamAiWeek: the report carries what AI made in the team's workspaces this week
  *     and what happened to it, as the team's sums; a week with only AI work is reported too.
  *   v1.2.0 — 2026-11-14 — teamWeekRecords, the counts team status reads for a member's home (T15).
@@ -25,13 +26,14 @@ import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { organismOwners } from '../organism/ownership.js';
 import { readTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
+import { FROM_WORK_PREFIX } from './proposals-store.js';
 import { readerFor } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 
 const WEEK_MS = 7 * 86_400_000;
 
 /** The newest row of each record in a space: `.latest` over `.draft` over the bare key. */
-function latest(rows: MemoryRecord[], prefix: string): { value: Record<string, unknown>; at: string; rec: MemoryRecord }[] {
+function latest(rows: MemoryRecord[], prefix: string): { id: string; value: Record<string, unknown>; at: string; rec: MemoryRecord }[] {
     const rank = (key: string) => key.endsWith('.latest') ? 3 : key.endsWith('.draft') ? 2 : 1;
     const best = new Map<string, { rank: number; value: Record<string, unknown>; at: string; rec: MemoryRecord }>();
     for (const r of rows) {
@@ -42,7 +44,7 @@ function latest(rows: MemoryRecord[], prefix: string): { value: Record<string, u
         const at = r.createdAt ?? r.updatedAt ?? '';
         if ((best.get(id)?.rank ?? 0) < k) best.set(id, { rank: k, value: r.value as Record<string, unknown>, at, rec: r });
     }
-    return [...best.values()];
+    return [...best.entries()].map(([id, v]) => ({ id, value: v.value, at: v.at, rec: v.rec }));
 }
 
 /** The week's figures of one team, and this week's decision records. Only counts leave this function
@@ -57,17 +59,21 @@ export async function weekOf(storage: Storage, organism: OrganismRecord, team: T
 
 /** This week's decision records, and the counts of open matters and of what waits for a person.
  *  Only the counts may leave as they are; a record passes the reader's classification first. */
-export async function teamWeekRecords(storage: Storage, orgId: string, team: TeamRecord, now: number): Promise<{ decided: MemoryRecord[]; open: number; waiting: number }> {
+export async function teamWeekRecords(storage: Storage, orgId: string, team: TeamRecord, now: number): Promise<{ decided: MemoryRecord[]; open: number; waiting: number; fromWork: number }> {
     const rows = async (ws: string, ns: string) => {
         const prefix = `organism.${orgId}.w.${ws}.${ns}.`;
         const { items } = await storage.listAllMemory({ prefix, limit: 5000, excludeVersionRows: true });
         return latest(items, prefix);
     };
     const since = new Date(now - WEEK_MS).toISOString();
-    const decisions = (await rows(team.workspaces.decisions, 'shared.decisions')).filter(d => d.at >= since);
-    const open = (await rows(team.workspaces.shared, 'shared.items')).filter(o => (o.value.status ?? 'open') === 'open');
-    const waiting = (await rows(team.workspaces.waiting, 'shared.waiting')).filter(w => (w.value.status ?? 'open') === 'open');
-    return { decided: decisions.map(d => d.rec), open: open.length, waiting: waiting.length };
+    const [allDecisions, items, waits] = await Promise.all([
+        rows(team.workspaces.decisions, 'shared.decisions'), rows(team.workspaces.shared, 'shared.items'), rows(team.workspaces.waiting, 'shared.waiting'),
+    ]);
+    const decisions = allDecisions.filter(d => d.at >= since);
+    const isOpen = (r: { value: Record<string, unknown> }) => (r.value.status ?? 'open') === 'open';
+    // A record that came from a member's work carries it in its id (proposals.ts FROM_WORK_PREFIX).
+    const fromWork = [...allDecisions, ...items, ...waits].filter(r => r.at >= since && r.id.startsWith(FROM_WORK_PREFIX)).length;
+    return { decided: decisions.map(d => d.rec), open: items.filter(isOpen).length, waiting: waits.filter(isOpen).length, fromWork };
 }
 
 /** Every team's week to its leads. Never throws per team. */

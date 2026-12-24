@@ -189,6 +189,10 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     },
     // Held at 'propose', the POST /v1/learned-rules that carries the rule; the fields of the other
     // actions are measured in test/unit/shared-work-dispatch.test.ts.
+    aimeat_team_proposal: {
+        shaped: { action: 'propose', items: [{ kind: 'open', title: 'zqxitemszqx' }] },
+        always: { action: 'propose', organism_id: 'zqxorgzqx' },
+    },
     aimeat_learned_rule: {
         shaped: { action: 'propose', cases: [{ asked: 'zqxcaseszqx', wrong: 'zqxcaseszqx', right: 'zqxcaseszqx' }] },
         always: { action: 'propose' },
@@ -417,6 +421,16 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         goal: "Same condition (action 'start') and the same test.",
         before: "Conditional, not dropped: it rides only on action='read', in the query of GET /v1/matters/:id. The same test.",
         include_closed: "Conditional, not dropped: it rides only on action='list', in the query of GET /v1/matters. The same test.",
+    },
+    aimeat_team_proposal: {
+        ids: "Conditional, not dropped: it rides only on 'accept' and 'dismiss', in their bodies, and the probe holds `action` at 'propose'. Measured in test/unit/shared-work-dispatch.test.ts.",
+        title: "Conditional, not dropped: it rides only on 'accept'. The same test.",
+        detail: "Conditional, not dropped: it rides only on 'accept'. The same test.",
+        reason: "Conditional, not dropped: it rides only on 'dismiss'. The same test.",
+        direct: "Conditional, not dropped: it rides only on 'mode'. The same test.",
+    },
+    aimeat_team_start_message: {
+        weekly: "Conditional, not dropped: a boolean goes to POST /v1/teams/:id/start-message/weekly in place of the sending. The same test.",
     },
     aimeat_learned_rule: {
         id: "Conditional, not dropped: it names the rule in the path of 'read' and of every act, and the probe holds `action` at 'propose'. Measured in test/unit/shared-work-dispatch.test.ts.",

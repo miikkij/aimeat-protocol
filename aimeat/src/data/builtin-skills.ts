@@ -23,6 +23,7 @@
  *   2026-12-22 -- diagnose-a-workflow: `key-held` among the reasons a provider was left out of an ai step;
  *     a refused key of the node is tried again after a wait (security review portion 31).
  *   2026-12-23 -- +aimeat-learned-rules (builtin-skills.learned-rules.ts).
+ *   2026-12-24 -- +aimeat-team-work (builtin-skills.team-work.ts).
  *   2026-12-23 -- +aimeat-past-conversations (builtin-skills.past-conversations.ts).
  *   2026-12-23 -- +aimeat-shared-matter (builtin-skills.shared-matter.ts).
  *   2026-12-21 -- aimeat-node-guide: POST /v1/ghii/login also takes an invitation code alone as `key`.
@@ -371,6 +372,7 @@ import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
 import { SHARED_MATTER_SKILL_ENTRY } from './builtin-skills.shared-matter.js';
 import { PAST_CONVERSATIONS_SKILL_ENTRY } from './builtin-skills.past-conversations.js';
 import { LEARNED_RULES_SKILL_ENTRY } from './builtin-skills.learned-rules.js';
+import { TEAM_WORK_SKILL_ENTRY } from './builtin-skills.team-work.js';
 import { AI_ONBOARDING_SKILL_ENTRY } from './builtin-skills.ai-onboarding.js';
 import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
 
@@ -393,6 +395,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   SHARED_MATTER_SKILL_ENTRY,
   PAST_CONVERSATIONS_SKILL_ENTRY,
   LEARNED_RULES_SKILL_ENTRY,
+  TEAM_WORK_SKILL_ENTRY,
   AI_ONBOARDING_SKILL_ENTRY,
   HANDOVER_SKILL_ENTRY,
   ORGANISMS_SKILL_ENTRY,

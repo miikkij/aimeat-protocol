@@ -7,6 +7,7 @@
  * @structure c · rel · day · providerWord · kindWord · channelWord · Switch · crumb · pageLinks
  * @usage import { c, rel, Switch, crumb, pageLinks } from './frame.js';
  * @version-history
+ *   v1.8.0 — 2026-12-24 — The mail log kind `team_start`: a team lead asks for a first matter.
  *   v1.7.0 — 2026-12-19 — The mail log kind `operator_alert`: an alert the server mailed to its operators.
  *   v1.6.0 — 2026-11-27 — stateWord reads the server's 'needs_reauth' (it tested 'expired' and 'needs-reauth',
  *     which the server never sends, so a mailbox needing a new sign-in read "not in use").
@@ -35,7 +36,7 @@ export const isSender = (p) => (p?.capabilities || []).includes('send-mail');
 // The server's states are active, needs_reauth and revoked (src/models/connection-schemas.ts); the word
 // for a connection that needs a new sign-in is the locale's state.expired.
 export const stateWord = (conn) => (conn ? c('state.' + (conn.status === 'active' ? 'active' : needsSignIn(conn) ? 'expired' : 'other')) : c('state.none'));
-const MAIL_KINDS = ['verification', 'password_reset', 'username', 'magic_link', 'workflow_end', 'digest', 'nudge', 'invitation', 'agent_ask', 'agent_narrowed', 'notification', 'operator_alert'];
+const MAIL_KINDS = ['verification', 'password_reset', 'username', 'magic_link', 'workflow_end', 'digest', 'nudge', 'invitation', 'agent_ask', 'agent_narrowed', 'notification', 'operator_alert', 'team_start'];
 export const kindWord = (kind) => (MAIL_KINDS.includes(kind) ? c('kind.' + kind) : kind);
 /** Where it went: to an email address, or into a person's AIMEAT inbox. */
 export const channelWord = (m) => c(m?.channel === 'inbox' ? 'via.inbox' : 'via.email');

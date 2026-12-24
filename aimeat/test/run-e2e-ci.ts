@@ -3117,6 +3117,8 @@ const ALL_SUITES = [
     'test/e2e-team-setup.ts',
     'test/e2e-team-changes.ts',
     'test/e2e-team-governance.ts',
+    // A member's work reaches the team (proposals only they see), and the message that starts a team.
+    'test/e2e-team-work.ts',
     // Which copy of an organism's record counts: the team record, the onboarding record, the README,
     // the registry; a role change keeps what was set; side routes of a workspace a member may not read.
     'test/e2e-organism-meta-copies.ts',
