@@ -145,19 +145,24 @@ await test('Workspace read: C\'s agent gets the document\'s id and its marks and
     }
 });
 
-await test('Search: the hit of a held document names it by its id, with no title and no snippet, on REST, MCP and the CLI handler; C in person gets both', async () => {
-    const path = `/v1/organisms/${orgId}/search?q=zebra`;
-    const rest = await call(path, { token: agentC.token });
-    assert(rest.status === 200, `search: ${show(rest)}`);
-    const mcp = await callTool(await openSession(BASE, agentC.token), 'aimeat_organism_search', { organism_id: orgId, q: 'zebra' });
-    assert(!mcp.isError, `MCP search: ${mcp.text.slice(0, 300)}`);
-    const cli = await onCli(agentC.token, 'aimeat_organism_search', { organism_id: orgId, q: 'zebra' });
-    for (const [where, data] of [['REST', rest.body.data], ['MCP', mcp.data], ['CLI', cli.data]] as const) {
-        const hit = (data?.results as Body[] | undefined)?.find(x => x.id === 'report');
-        assert(hit && hit.title === 'report' && hit.snippet === '' && !!hit.content_risk?.held, `${where} hit: ${JSON.stringify(hit ?? data).slice(0, 400)}`);
-        assert(hasNoWords(JSON.stringify(data.results)), `${where} gave words of the held document`);
+// The answer to a word of a held document changed on 2026-12-24 (Jouni, 2026-12-24): the hit by its id alone told
+// that the held words have the word, so an AI gets no hit; a query for the id still finds it.
+await test('Search: a held document is no hit for a word of its own, and is named by its id, with no title and no snippet, when the id is asked for, on REST, MCP and the CLI handler; C in person gets both', async () => {
+    const path = `/v1/organisms/${orgId}/search?q=`;
+    for (const q of ['zebra', 'report']) {
+        const rest = await call(`${path}${q}`, { token: agentC.token });
+        assert(rest.status === 200, `search: ${show(rest)}`);
+        const mcp = await callTool(await openSession(BASE, agentC.token), 'aimeat_organism_search', { organism_id: orgId, q });
+        assert(!mcp.isError, `MCP search: ${mcp.text.slice(0, 300)}`);
+        const cli = await onCli(agentC.token, 'aimeat_organism_search', { organism_id: orgId, q });
+        for (const [where, data] of [['REST', rest.body.data], ['MCP', mcp.data], ['CLI', cli.data]] as const) {
+            const hit = (data?.results as Body[] | undefined)?.find(x => x.id === 'report');
+            if (q === 'zebra') assert(Array.isArray(data?.results) && !hit, `${where} tells that the held words have "zebra": ${JSON.stringify(hit ?? data)}`);
+            else assert(hit && hit.title === 'report' && hit.snippet === '' && !!hit.content_risk?.held, `${where} hit: ${JSON.stringify(hit ?? data).slice(0, 400)}`);
+            assert(hasNoWords(JSON.stringify(data.results)), `${where} gave words of the held document`);
+        }
     }
-    const own = await call(path, { token: C.token });
+    const own = await call(`${path}zebra`, { token: C.token });
     const mine = (own.body.data?.results as Body[] | undefined)?.find(x => x.id === 'report');
     assert(mine?.title === 'Zebra budget' && mine.snippet.length > 0 && mine.content_risk === undefined, `C in person: ${JSON.stringify(mine)}`);
 });
@@ -168,6 +173,28 @@ const indexOf = async (token: string, q?: string): Promise<{ entry?: Body; match
     assert(r.status === 200, `index: ${show(r)}`);
     return { entry: (r.body.data.index.notes as Body[] | undefined)?.find(x => x.id === 'report'), matched: r.body.data.page?.matched?.notes, text: r.text };
 };
+
+await test('Share: A\'s agent and A share the held document over MCP, the CLI handler and REST: the share is stored with no approval, the answer names the page, and a signed-in reader opens it', async () => {
+    const agentA = await makeAgent(BASE, A, ['memory:read', 'memory:write', 'organism:read'], 'crsharer');
+    const page = { organism_id: orgId, ws: WS, space: 'notes', id: 'report' };
+    const path = `/v1/organisms/${orgId}/workspace/share?ws=${WS}`;
+    const off = { token: A.token, method: 'PUT', body: { docs: { 'notes/report': false } } };
+    const surfaces: Array<[string, () => Promise<Body>]> = [
+        ['MCP', async () => { const r = await callTool(await openSession(BASE, agentA.token), 'aimeat_workspace_share', { ...page, shared: true, access: 'account' }); assert(!r.isError, `MCP share: ${r.text.slice(0, 300)}`); return r.data; }],
+        ['CLI', async () => { const r = await onCli(agentA.token, 'aimeat_workspace_share', { ...page, shared: true, access: 'account' }); return r.data; }],
+        ['REST', async () => { const r = await call(path, { token: A.token, method: 'PUT', body: { docs: { 'notes/report': true }, access: 'account' } }); assert(r.status === 200, `REST share: ${show(r)}`); return r.body.data; }],
+    ];
+    for (const [where, share] of surfaces) {
+        const data = await share();
+        assert(JSON.stringify(data?.held_items) === JSON.stringify([{ space: 'notes', id: 'report' }]) && data.held_count === 1 && !data.publish_request, `${where} answer: ${JSON.stringify(data).slice(0, 500)}`);
+        assert(hasNoWords(JSON.stringify(data)), `${where} gave words of the held document`);
+        // The delivered use: somebody who is signed in opens the link's page.
+        const read = await call(`/v1/organisms/${orgId}/workspace/public/documents?ws=${WS}&space=notes&id=report`, { token: B.token });
+        assert(read.status === 200 && read.text.includes(PHRASE), `${where}: the shared page does not open: ${show(read)}`);
+        const closed = await call(path, off);
+        assert(closed.status === 200 && closed.body.data.held_items === undefined, `${where}: closing it: ${show(closed)}`);
+    }
+});
 
 await test('Titles: the workspace index gives C\'s agent the held document by its id, held and with no title, on REST, MCP and the CLI handler, and a title filter does not find it; people in person get the title', async () => {
     const args = { organism_id: orgId, ws: WS };

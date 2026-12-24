@@ -25,6 +25,8 @@
  *   const share = await readShareMetaOf(storage, config, orgId, ws);
  *   if (!isDocPublicAt(share, 'docs', docId)) …
  * @version-history
+ *   v1.11.0 — 2026-12-24 — A call that opens something names the pages it opens that are held from AIs
+ *     for their content risk marks (`held_items`, share-held.ts). The share is stored all the same.
  *   v1.10.2 — 2026-12-22 — A target is read by share-target.ts, for a space of any name. An HTML page of
  *     a space with a space in its name was shared with no end date, and an end for it was refused.
  *   v1.10.1 — 2026-12-13 — isDocPublicAt reads only the share's own entries: a space named after a
@@ -88,6 +90,7 @@ import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import type { PublishGateInput } from '../publish-requests/door.js';
 import { newlyOpened, withholdOpening, fileShareAsk, shareCapRefusal, shareEndPassed } from './share-gate.js';
 import { isShareTarget, pageRecordAt, pagesSharedBy } from './share-target.js';
+import { heldPagesOf, HELD_SHARE_LISTED, HELD_SHARE_NOTE } from './share-held.js';
 import { capByOf } from '../classification/audience-cap.js';
 import { closedNodeLevel, closedNodeWarnings } from '../closed-node-level.js';
 
@@ -432,6 +435,10 @@ async function setWorkspaceShareOnce(
     // An HTML page also has an address that shows it alone in the whole browser window (the viewer's
     // view=page): only the page and its AI label at the bottom-left, as full screen shows it.
     const alone = onePage && await opensHtmlPage(storage, await spacesDeclared(), orgId, ws, sharedNow[0]) ? `${onePage}&view=page` : null;
+    // The pages this call opens that are held from AIs for their risk marks: people with the link read
+    // them, so the one who shares is told. Nothing is asked and nothing is stopped.
+    const opensNow = body.public === true || next.access !== prev.access || [docsIn, (body.spaces as Record<string, boolean> | undefined) ?? {}].some(m => Object.values(m).includes(true));
+    const heldPages = opensNow ? await heldPagesOf(deps, orgId, ws, await spacesDeclared(), (space, id) => isDocPublicAt(next, space, id, nowMs)) : [];
     // A new feed key is in this answer and in no later one: only its hash is kept.
     return {
         ok: true,
@@ -441,6 +448,7 @@ async function setWorkspaceShareOnce(
             ...(alone ? { window_url: `${config.baseUrl}${alone}` } : {}),
             ...(sharedNow.length === 1 && until[sharedNow[0]] ? { ends_at: until[sharedNow[0]] } : {}),
             ...(feedKey ? { ics_key: feedKey.key, ics_url: `/v1/organisms/${orgId}/workspace/public/records?ws=${encodeURIComponent(ws)}&space=<space>&format=ics&key=${feedKey.key}` } : {}),
+            ...(heldPages.length ? { held_items: heldPages.slice(0, HELD_SHARE_LISTED), held_count: heldPages.length, held_note: HELD_SHARE_NOTE } : {}),
             ...(requested.publishRequest ? { publish_request: requested.publishRequest } : {}),
             ...(requested.warnings ? { warnings: requested.warnings } : closedNodeWarnings(closed.warning)),
         },
