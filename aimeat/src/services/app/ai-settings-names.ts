@@ -17,12 +17,16 @@
  *
  *   WHOSE RECORDS. On a delete, everybody's; the app owner's own role bindings stay, because the roles
  *   view marks the app `gone` and the owner removes them there (services/ai/roles-view.ts;
- *   test/e2e-ai-roles.ts test 13 holds it). On a move, everybody's except the former owner's.
+ *   test/e2e-ai-roles.ts test 13 holds it). On a move, everybody's; of the former owner's only the model
+ *   list and the exceptions from the generation rules (LIMITS), because they limit what the app may use on
+ *   that person's AI and must still hold when they use it at its new address. Their role bindings, budgets
+ *   and allow list stay as they are.
  * @structure forgetAppInAiSettings(storage, app) · renameAppInAiSettings(storage, move)
  * @usage
  *   await forgetAppInAiSettings(storage, { ownerGhii, filename, appId: 'alice/shop.html' });
  *   await renameAppInAiSettings(storage, { formerOwnerGhii, filename, fromRef: 'alice/shop.html', toRef: 'bob/shop.html' });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — On a move the former owner's model list and generation-rule exceptions follow the app.
  *   v1.0.0 — 2026-12-23 — Initial: one list for the delete and the move, with the model policy and the
  *     generation rules added (security review portion 38, coherence C2).
  */
@@ -124,13 +128,19 @@ export async function forgetAppInAiSettings(
   );
 }
 
-/** The app has another owner: other people's AI settings name it at its new address. The former owner's stay theirs. */
+/** The records that say what an app may use on a person's AI: they follow the app for its former owner too. */
+const LIMITS: ReadonlySet<string> = new Set([POLICY_KEY, GEN_RULES_KEY]);
+
+/**
+ * The app has another owner: each person's AI settings name it at its new address. The former owner's
+ * role bindings, budgets and allow list stay theirs; their own entries may name the bare filename.
+ */
 export async function renameAppInAiSettings(
   storage: Storage, move: { formerOwnerGhii: string; filename: string; fromRef: string; toRef: string },
 ): Promise<void> {
   await change(
     storage, move.filename,
-    holder => holder !== move.formerOwnerGhii,
-    () => name => (equalAppId(name, move.fromRef) ? move.toRef : name),
+    (holder, key) => holder !== move.formerOwnerGhii || LIMITS.has(key),
+    holder => name => (equalAppId(name, move.fromRef) || (holder === move.formerOwnerGhii && name === move.filename) ? move.toRef : name),
   );
 }

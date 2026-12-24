@@ -14,8 +14,8 @@
  *   behaviour, build notes, data map, audit log and its archives, visitor counts, App Catalog
  *   checkpoints), its icon and screenshots, the platform's records of it (design spec, roadmap, plan,
  *   scope allowance, products, roster and build levels), the people registered to it, its compliance
- *   documents (marked for the new owner to review), its label and origin, and the AI settings of other
- *   people that name it.
+ *   documents (marked for the new owner to review), its label and origin, and the AI settings that name
+ *   it (of the former owner's, the model list and the exceptions from the generation rules only).
  *
  *   WHAT STOPS. Every grant people gave the app is revoked and each person is told the new owner
  *   (ruling 2); push devices subscribed to it are removed; open roster invitations are cancelled; the
@@ -24,7 +24,7 @@
  *
  *   WHAT STAYS WITH THE FORMER OWNER. Receipts and sales records (a buyer's access follows the app
  *   through its former names, services/app/transfer/former-names.ts), the usage ledger, the former
- *   owner's own AI settings, agents and skills (a skill bound to the app is the former owner's
+ *   owner's other AI settings, agents and skills (a skill bound to the app is the former owner's
  *   published work), fork lineage and the site change log.
  *
  *   A RECORD IS WRITTEN AFRESH. A re-keyed platform record gets a new creation time: the design spec
@@ -291,8 +291,8 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
     },
   },
   {
-    // Other people's AI settings that name the app (services/app/ai-settings-names.ts holds the list).
-    // The former owner's own entries stay theirs.
+    // The AI settings that name the app (services/app/ai-settings-names.ts holds the list, and which of
+    // the former owner's follow the app).
     name: 'AI settings',
     run: async c => renameAppInAiSettings(c.storage, { formerOwnerGhii: c.from.ownerGhii, filename: c.filename, fromRef: c.fromRef, toRef: c.toRef }),
   },

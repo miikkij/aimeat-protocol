@@ -9,6 +9,7 @@
  *   its new address (security review portion 38, coherence C2).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-ai-settings-names.test.ts
  * @version-history
+ *   2026-12-24 — The former owner's model list and generation-rule exceptions follow the app at a move.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -122,13 +123,25 @@ describe('the app moves to another owner', () => {
     }
   });
 
-  it('KEPT: bindings, budgets and allow lists follow the app, and the former owner\'s own entries stay', async () => {
+  it('ATTACK: the former owner\'s model list and exceptions still hold for the app they gave away, a bare filename included', async () => {
+    const rules = { rules: { 'people-artistic': true }, exceptions: [{ rule: 'people-artistic', app: 'shop.html', reason: 'the pictures are print proofs' }], updatedAt: OLD };
+    await put('alice', GEN_RULES_KEY, rules);
+    await put('carol', GEN_RULES_KEY, rules);
+    await moveStep();
+    expect(await read<Policy>('alice', POLICY_KEY)).toMatchObject({ apps: { 'bob/shop.html': { allow: ['openai:a'] }, [OTHER]: { allow: ['openai:b'] } } });
+    expect(appsOf(await read<Rules>('alice', GEN_RULES_KEY))).toEqual(['bob/shop.html']);
+    // A bare filename in another person's record is that person's own app.
+    expect(appsOf(await read<Rules>('carol', GEN_RULES_KEY))).toEqual(['shop.html']);
+  });
+
+  it('KEPT: bindings, budgets and allow lists follow the app, and the former owner\'s own of these stay', async () => {
     await moveStep();
     const s = await read<Settings>('carol', 'openrouter.settings');
     expect(s.app_quotas).toEqual({ 'bob/shop.html': { daily_usd: 1 }, [OTHER]: { daily_usd: 2 } });
     expect(s.app_allowlist).toEqual(['bob/shop.html', OTHER]);
     expect((await read<{ bindings: object }>('carol', ROLES_KEY)).bindings).toEqual({ 'bob/shop.html#writer': { model: 'm1' }, [`${OTHER}#writer`]: { model: 'm2' } });
     expect((await read<Settings>('alice', 'openrouter.settings')).app_allowlist).toEqual([APP, OTHER]);
-    expect(Object.keys((await read<Policy>('alice', POLICY_KEY)).apps)).toEqual([APP, OTHER]);
+    expect(Object.keys((await read<Settings>('alice', 'openrouter.settings')).app_quotas)).toEqual([APP, OTHER]);
+    expect(Object.keys((await read<{ bindings: object }>('alice', ROLES_KEY)).bindings)).toEqual([`${APP}#writer`, `${OTHER}#writer`]);
   });
 });
