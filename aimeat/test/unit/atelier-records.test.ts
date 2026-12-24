@@ -35,11 +35,12 @@ const byAttr = (root: any, name: string, value?: string) => all(root).filter((n)
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 const host = () => { const h = document.createElement('div'); document.body.appendChild(h); return h; };
 /** A page has one model, so each test takes the module afresh. */
-const model = async () => {
+const model = async (refusals?: Record<string, unknown>) => {
   vi.resetModules();
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   const { appModel } = await import('../../src/static/sdk-libs/data/model.js');
   return appModel({}, {
+  refusals,
   load: async () => ({ loan: rows.map((r) => ({ ...r })) }),
   save: async (_k: string, rec: any) => { saved.push(rec); return rec; },
   remove: async (_k: string, id: string) => { rows = rows.filter((r) => r.id !== id); },
@@ -208,6 +209,35 @@ describe('an action that asks something first', () => {
     expect(saved[0]).toMatchObject({ id: 'a', state: 'back', due: '2026-12-24' });
     await a.undo(before);
     expect(saved[1]).toMatchObject({ id: 'a', state: 'out', due: '2026-12-20' });
+  });
+});
+
+describe('formDialog(), a step that stands on no row', () => {
+  const open = () => { const d = byAttr(document.body, 'data-ak-part', 'root').find((n) => n.tagName === 'DIALOG') ?? all(document.body).filter((n) => n.tagName === 'DIALOG').pop(); return d; };
+  const submit = async (d: any) => { all(d).find((n) => n.tagName === 'FORM').dispatchEvent({ type: 'submit', preventDefault() {} }); await settle(); };
+  const field = (d: any, name: string) => byAttr(d, 'data-ak-field', name)[0];
+
+  it('keeps the dialog open with the refusal at its field, then answers what the step gave', async () => {
+    const m = await model({ REASON_NEEDED: { field: 'note', message: 'Write why.' } });
+    await m.loan.load();
+    const got: any[] = [];
+    let answer: unknown;
+    form.formDialog({ title: 'Ask', from: m.loan, fields: [{ name: 'note', label: 'Note', type: 'longtext' }, 'due'], run: (v: any) => {
+      got.push(v);
+      if (!v.note) throw Object.assign(new Error('REASON_NEEDED'), { code: 'REASON_NEEDED' });
+      rows = [rows[0]];
+      return { id: 'n1' };
+    } }).then((r: unknown) => { answer = r; });
+    await settle();
+    const d = open();
+    await submit(d);
+    expect(answer).toBeUndefined();
+    expect(byAttr(field(d, 'note'), 'data-ak-part', 'error')[0].textContent).toContain('Write why.');
+    all(field(d, 'note')).find((n) => n.tagName === 'TEXTAREA').value = 'For the trip';
+    await submit(d);
+    expect(got[1]).toMatchObject({ note: 'For the trip', due: null });
+    expect(m.loan.items()).toHaveLength(1);
+    expect(answer).toEqual({ id: 'n1' });
   });
 });
 

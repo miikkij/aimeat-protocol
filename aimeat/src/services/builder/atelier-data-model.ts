@@ -30,7 +30,7 @@ export const ATELIER_RECORD_COMPONENTS: ReadonlyArray<{ id: string; summary: str
   },
   {
     id: 'detail',
-    summary: 'One record of the data model with every field that has a value, its picture and its actions. `openRecord(model.loan, rec)` is the same in a dialog, and `onPick: \'open\'` of records opens it. `editRecord(model.loan, rec)` opens the form of one record, `editRecord(model.loan, null)` that of a new one.',
+    summary: 'One record of the data model with every field that has a value, its picture and its actions. `openRecord(model.loan, rec)` is the same in a dialog, and `onPick: \'open\'` of records opens it. `editRecord(model.loan, rec)` opens the form of one record, `editRecord(model.loan, null)` that of a new one. `formDialog({ title, fields, run })` asks what a step of the app\'s own needs and runs it.',
     example: "AIMEAT.atelier.detail({ target: a.main, from: model.loan, id: id, actions: ['edit', 'remove'] });",
   },
 ];
@@ -89,6 +89,8 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '- **An action that asks something first** takes `fields`, the model\'s own names or a field of its own with `label` and `type`: `{ id: \'agree\', label: t(\'agree\'), fields: [{ name: \'message\', label: t(\'message\'), type: \'longtext\' }], run: function (rec, values) { return call(\'agree\', { id: rec.id, message: values.message }); } }`. '
   + 'The dialog, the button, the refusal at the field and the closing are there; with `set` in place of `run` the answers are stored with it. `title`, `text` (a line above the form) and `fields` take a function of the record too. '
   + '**Write what can be done with a record as one such list**, each with its `when`, and give that list to the rows and to the record\'s own page: `records({ from: model.loan, actions: steps })` and `detail({ target: box, from: model.loan, id: id, actions: steps })`.\n'
+  + '- **A button that stands on no row** (ask for these days, add a thing with what the server must decide) asks with `AIMEAT.atelier.formDialog({ title: t(\'askTitle\'), text: item.name, from: model.loan, fields: [...], submitLabel: t(\'ask\'), done: t(\'asked\'), run: function (values) { return call(\'ask\', values); } })`. '
+  + 'The dialog, the refusal at its field, the reading again, the closing and the word that it is done are there; put no dialog of your own around `form`. Without a record at hand it works without `from` too, and it answers a promise: what `run` gave, or null when the person closed it.\n'
   + '- **What a form of a kind asks is stated once**, beside its rule: `model.loan.form([\'item\', \'who\', { name: \'start\', to: \'due\', min: \'today\', taken: function (l, values) { return l.item === values.item && l.state !== \'back\'; } }])`. Every form that adds or changes a loan then asks that; without it a form asks every field that is not `readonly`. The third field there is two dates as one choice of days: it draws the month with the days of those records struck through, and two presses choose the first and the last day. '
   + 'Without a model it is `form({ fields: [{ name: \'days\', type: \'days\', label: …, taken: [{ from, to }] }] })`, whose value is `2026-12-27/2026-12-29`.\n'
   + '- **Make a component of your own when none of these fits the job**, and say in the build notes which one you tried and what it could not do. How it looks is not a reason: change `layout`, a token, a `look` or a slot. A component of your own still takes its records from `model.<kind>`.\n\n'

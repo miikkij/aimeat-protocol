@@ -13,7 +13,10 @@
  *
  *   A field the app's code sets (`readonly` in the model) is not asked. `values` gives a new record what
  *   the form does not ask, and `prepare(values)` may change what is stored.
- * @structure boundForm(spec) · editRecord(col, rec, opts) · FIELD mapping: toControl(def) · fromControl(def, value)
+ *
+ *   formDialog() is a form in a dialog that runs the app's own step instead of storing a record: what a
+ *   button asks when it stands on no row.
+ * @structure boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: toControl(def) · fromControl(def, value)
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
@@ -21,6 +24,7 @@
  */
 import { form } from './form.js';
 import { dialog } from './dialog.js';
+import { toast } from './parts-ui.js';
 import { splitDays, joinDays } from './days-control.js';
 import { t } from './i18n.js';
 import { tb } from './model-i18n.js';
@@ -223,4 +227,44 @@ export function editRecord(col, rec, opts) {
     onClose: function () { if (drawn) drawn.destroy(); if (o.onClosed) o.onClosed(stored); },
   });
   return box;
+}
+
+/**
+ * A form in a dialog that runs a step of your own: what a button asks when it stands on no row, such as
+ * "Ask for these days". An answer runs `run(values)`; a refusal stands at its field and the dialog stays
+ * open; when the step is done the dialog closes and `done` is said.
+ * @param {{
+ *   title: string, text?: string, fields: any[], submitLabel?: string, done?: string, from?: any, values?: any,
+ *   run: (values: Record<string, any>) => any,
+ * }} spec  `fields` are form()'s own. With `from`, a collection of AIMEAT.data.model(), a field of that kind is
+ *   named by its name alone, the server's refusals come in the words the model gives them, and its records
+ *   are read again after the step. `values` is what those fields hold at first
+ * @returns {Promise<any>}  what `run` answered (true for nothing), or null when the person closed the dialog
+ */
+export function formDialog(spec) {
+  const col = spec.from;
+  return new Promise(function (resolve) {
+    /** @type {any} */
+    let drawn = null;
+    /** @type {any} */
+    let result = null;
+    const step = async function (/** @type {any} */ values) {
+      const went = function () { return spec.run(values); };
+      const said = await (col && typeof col.run === 'function' ? col.run(went) : went());
+      result = said === undefined || said === null ? true : said;
+    };
+    const finish = function () {
+      box.close('done');
+      if (spec.done) toast({ title: spec.done, tone: 'ok' });
+    };
+    const box = dialog({
+      title: spec.title, text: spec.text || undefined, size: 'roomy',
+      body: function (host) {
+        const base = { target: host, fields: spec.fields, submitLabel: spec.submitLabel || t('save'), cancel: { onClick: function () { box.close('cancel'); } } };
+        drawn = col ? boundForm(Object.assign(base, { from: col, values: spec.values, onSubmit: step, onSaved: finish }))
+          : form(Object.assign(base, { onSubmit: async function (/** @type {any} */ values) { await step(values); finish(); } }));
+      },
+      onClose: function () { if (drawn) drawn.destroy(); resolve(result); },
+    });
+  });
 }

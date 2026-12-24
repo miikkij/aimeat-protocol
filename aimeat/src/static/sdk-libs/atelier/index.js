@@ -61,7 +61,8 @@
  *     as rows, cards, a timeline or a table; fields bound by name, Undo or a question in the row, and
  *     uses(), the fields each place reads (wish-atelier-taso-2-rivikomponentti). records and form take
  *     a collection of the app's data model as `from` (AIMEAT.data.model()) and then read and store it
- *     themselves; detail and openRecord show one record of it, editRecord asks one in a dialog.
+ *     themselves; detail and openRecord show one record of it, editRecord asks one in a dialog, formDialog asks
+ *     what a step of the app's own needs.
  *   v0.77.2 — 2026-12-23 — The story rail's label follows the page's language.
  *   v0.77.1 — 2026-12-21 — scene3d: a browser with no WebGL context gets its own hint, not the
  *     library-load one.
@@ -496,7 +497,7 @@ import { list, listDetail } from './list.js';
 import { records } from './records.js';
 import { cardGrid, mediaCard } from './grid.js';
 import { form as plainForm } from './form.js';
-import { boundForm, editRecord } from './model-form.js';
+import { boundForm, editRecord, formDialog } from './model-form.js';
 import { detail, openRecord } from './detail.js';
 import { isCollection } from './model-bind.js';
 import { boundCalendar, boundPlan } from './model-dates.js';
@@ -651,7 +652,7 @@ const atelier = {
   },
 
   // ── Content ──
-  list, listDetail, records, detail, openRecord, editRecord, cardGrid, mediaCard, timeline, chart, matrix, graph, waveform, scene3d,
+  list, listDetail, records, detail, openRecord, editRecord, formDialog, cardGrid, mediaCard, timeline, chart, matrix, graph, waveform, scene3d,
 
   // ── The ops family and the maps (an admin panel is an arrangement, not app code) ──
   health, queue, gauge, console: konsole, atlas, map,
