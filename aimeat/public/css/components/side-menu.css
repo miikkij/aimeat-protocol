@@ -11,6 +11,8 @@
  *   read, under the component's names (UI consolidation phase 5, a move).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.7.1 — 2026-12-24 — Under 900px the open row of the index keeps its own ink on the sun: the strip's
+ *     text colour replaced it, 1.54:1 in the dark theme.
  *   v1.7.0 — 2026-11-30 — The column of marks (.side-menu-item--mark, .side-menu-mark-count,
  *     .side-menu-mark-letter, .side-menu-group--marks): SettingsFrame's middle width.
  *   v1.6.1 — 2026-11-28 — Under 900px the index's strips wrap onto a second line instead of
@@ -128,7 +130,7 @@
     width: auto; flex: 0 0 auto; gap: 6px; padding: 4px 0; border: 0; border-bottom: var(--shape-frame) solid var(--shape-rule-colour);
     font-size: .78rem; font-weight: 800; text-transform: var(--shape-case-action); letter-spacing: .04em; color: var(--text);
   }
-  .side-menu--index .side-menu-item--active, .side-menu--index .side-menu-item--small.side-menu-item--active { padding: 4px 8px; border-bottom: 0; }
+  .side-menu--index .side-menu-item--active, .side-menu--index .side-menu-item--small.side-menu-item--active { padding: 4px 8px; border-bottom: 0; color: var(--on-sun); }
   .side-menu--index .side-menu-label { white-space: nowrap; }
   .side-menu--index .side-menu-more { flex: 0 0 auto; margin-top: 0; border-bottom: 0; text-transform: none; }
   /* The way home and the tags toggle are not strip words: mono coral as on a desktop. */
