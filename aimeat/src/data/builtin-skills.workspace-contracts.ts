@@ -30,6 +30,7 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.9 — 2026-12-24 — Structure changes are free unless a person turned that rule on.
  *   v1.2.8 — 2026-12-21 — The wake report counts `v2` and `reaction` too; those wait on /local/notices/next.
  *   v1.2.7 — 2026-12-21 — Section 10: an agent reads its own by-agent engagements, with no scope.
  *   v1.2.6 — 2026-12-20 — A message written while the connector is connected is counted under `live`.
@@ -370,8 +371,8 @@ of it.
   \`VERSION_CONFLICT\`; read it again and apply your change to that version.
 - **AI rules of the workspace.** \`aimeat_workspace_update { agent_policy: { level, always_ask, rules } }\`
   sets which acts of an AI wait for a person here and the written rules AIs follow; it only tightens
-  the organism's. When the workspace's AI rules hold structure changes, your \`add_spaces\` or
-  \`manifest\` waits too and answers AGENT_APPROVAL_REQUIRED: tell your person where it waits, and after
+  the organism's. Structure changes are free unless a person put \`structure\` on the list or chose L1 or
+  L2; then your \`add_spaces\`, \`schemas\` or \`manifest\` waits too and answers AGENT_APPROVAL_REQUIRED: tell your person where it waits, and after
   they approve send the same call again. A change that lets AIs do more always waits for a person.
 - **The workspace's workflows' agents.** \`aimeat_workspace_update { workflow_agent_model: "required" }\`
   (creator or admin) makes an agent that completes a step of the workspace's workflows say which model

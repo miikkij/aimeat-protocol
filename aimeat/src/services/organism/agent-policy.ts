@@ -30,6 +30,9 @@
  *   decided; the agent's own person or an organism creator or admin approves it, and the same call
  *   then runs once. An agent's change that loosens a policy (a higher level, a class off the list)
  *   always waits, on every level: an AI that widens its own room is the autonomy escalation.
+ *
+ *   A CHANGE OF STRUCTURE WAITS ONLY WHERE A PERSON SAID SO: level L1 or L2, or `structure` (or
+ *   `data-model-change`) in an always-ask list. The default list does not hold it (Jouni, 2026-12-24).
  * @structure AgentAct · AGENT_ACTS · AGENT_POLICY_ACTION_PREFIX · isAgentPolicyAction · actOfKey ·
  *   nodeAgentPolicy · mergeOrganismWorkspacePolicy · readAgentPolicy · decideAgentAct · agentActHold ·
  *   mayDecideAgentAct · AgentPolicyView · HeldTarget
@@ -37,6 +40,7 @@
  *   const held = await agentActHold(deps, caller, { orgId, wsId, act: 'write', parts: key, summary });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.5.0 — 2026-12-24 — A change of structure is off the default always-ask list (gate-policy.ts).
  *   v1.4.0 — 2026-12-12 — agentActHold stores what a structure change does (`change`), for the approver
  *     (services/organism/manifest-change.ts; wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.3.0 — 2026-12-07 — HeldTarget names a delete's items or its whole workspace too

@@ -38328,7 +38328,7 @@
       "autonomy": {
         "title": "AI autonomy (L1 cautious → L5 free)",
         "short": "Sets how much the AI agents working here may do before a person approves. At L1 every act waits for approval; at L5 only the acts that always wait.",
-        "what": "AIMEAT holds an AI agent's acts here by their risk: writing a draft is low risk, publishing and changing the structure are medium, and deleting, sending and paying are high. The level decides which of them wait for a person. A held act does not happen: AIMEAT files an approval, and the person whose AI asked, or an owner or admin of the shared place, approves or declines it on the shared place's page. After the approval the AI makes the same call again, and it then runs once. Some acts always wait, at every level: a change to the data model, a release to the outside, data leaving, spending money, deleting for good, and raising the autonomy. The shared place's level holds in all its workspaces; a workspace's level counts only when it is stricter, and the people who run this AIMEAT may set a floor that no setting of the shared place or the workspace can loosen. An AI that changes these rules to let AIs do more always waits for a person. Your own acts, and what an app does through its own tools, are not held. The publish review on the Review tab is a separate setting and applies at every level.",
+        "what": "AIMEAT holds an AI agent's acts here by their risk: writing a draft is low risk, publishing and changing the structure are medium, and deleting, sending and paying are high. The level decides which of them wait for a person. A held act does not happen: AIMEAT files an approval, and the person whose AI asked, or an owner or admin of the shared place, approves or declines it on the shared place's page. After the approval the AI makes the same call again, and it then runs once. Until you change the list, some acts wait at every level: a release to the outside, data leaving, spending money and deleting. A change to the structure waits at L3 and above only when you tick it yourself. The shared place's level holds in all its workspaces; a workspace's level counts only when it is stricter, and the people who run this AIMEAT may set a floor that no setting of the shared place or the workspace can loosen. An AI that changes these rules to let AIs do more always waits for a person. Your own acts, and what an app does through its own tools, are not held. The publish review on the Review tab is a separate setting and applies at every level.",
         "range": "L1, L2, L3, L4 or L5. With no AI rules set here, in the shared place or by the people who run this AIMEAT, AIs act without asking. When rules are set without a level, L3 applies.",
         "lowLabel": "More approvals",
         "highLabel": "Fewer approvals",
@@ -38353,10 +38353,10 @@
         "title": "Always ask a person first",
         "short": "Acts an AI never does here on its own, whatever the level. A person approves each one first.",
         "what": "When a box is ticked, AIMEAT holds that act of an AI until a person approves it, at every level. The level holds more acts on top: at L3 deleting, sending and paying always wait, and at L2 publishing and structure changes wait too. At L4 and L5 only the ticked acts wait, so at L5 with no box ticked the AIs here act without asking. A workspace may tick more boxes for itself, never fewer. The boxes apply to AI agents; a person who works here is not held.",
-        "range": "Four boxes, all ticked by default. They show when a level is set.",
+        "range": "Four boxes. Deleting, sending and paying are ticked by default; changing the structure is not. They show when a level is set.",
         "ex1": "A team that trusts its AIs to tidy up: L4, Deleting unticked, Paying ticked.",
         "ex2": "Your own test place: L5 and no box ticked, so your AI works without stopping.",
-        "ex3": "A customer register: keep every box ticked, so nothing leaves and nothing is removed without you.",
+        "ex3": "A customer register: tick every box, so nothing leaves, nothing is removed and no field changes without you.",
         "tip": "Untick a box only when a wrong act is easy to put right. A deletion can often be restored from history; a sent message or a payment cannot be taken back."
       },
       "member_changes": {

@@ -9,10 +9,13 @@
  *   workspace never loosens its organism; an agent's change that lets AIs do more always waits; the
  *   person in person is not held; the node's floor holds where nothing else is set; L5 still asks
  *   before a delete until every always-ask box is off; a publish, a reopen or a delete that cannot
- *   happen is answered and files no approval, and a real publish still waits.
- * @structure t01..t12 in order; each later test reads what the earlier ones made.
+ *   happen is answered and files no approval, and a real publish still waits; a change of structure is
+ *   free until a person turns that rule on, and then waits on every code path that makes one.
+ * @structure t01..t16 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
  * @version-history
+ *   v1.4.0 — 2026-12-24 — t15, t16: a change of structure waits only where the rule is on, and there for
+ *     `schemas` alone, a space added and a lock over the memory route too; t11 expects that box off.
  *   2026-12-15 — Rule 2b: t09 reads back the write alice makes in person.
  *   v1.3.0 — 2026-12-07 — t13: agent_policy { level: null } over REST removes the level, and a held act
  *     then runs (wish-agent-policy-level-null-removes-the-ai-level-as-documented).
@@ -169,7 +172,7 @@ await test('t11 L5 still asks before a delete; with every always-ask box off not
     const l5 = await json(`/v1/organisms/${freeOrg}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L5' } }) });
     assert(l5.status === 200, `L5 ${l5.status} ${JSON.stringify(l5.body.error ?? '')}`);
     const on = (await json(`/v1/organisms/${freeOrg}`, { headers: auth(alice.token) })).body.data.agent_policy_settings;
-    assert(['structure', 'delete', 'send', 'pay'].every(a => on?.ask_acts?.[a]?.on === true), `every box on by default: ${JSON.stringify(on)}`);
+    assert(['delete', 'send', 'pay'].every(a => on?.ask_acts?.[a]?.on === true) && on?.ask_acts?.structure?.on === false, `deleting, sending and paying on by default, structure off: ${JSON.stringify(on)}`);
     const where = { organism_id: freeOrg, ws: freeWs };
     const wr = await callTool(ai, 'aimeat_workspace_write', { ...where, space: 'notes', id: `gone-${stamp}`, value: { title: 't', markdown: 'x' } });
     assert(!wr.isError, `L5 write: ${wr.text.slice(0, 200)}`);
@@ -298,6 +301,80 @@ await test('t14 at L1 a row append or restore that cannot happen is answered and
     assert(real.body.error?.code === 'AGENT_APPROVAL_REQUIRED', `a real append waits: ${real.status} ${JSON.stringify(real.body.error ?? real.body.data)}`);
     const one = await filed();
     assert(one.length === 1 && one[0].action === 'agent-policy:write', `one approval for the real append: ${JSON.stringify(one.map(a => a.action))}`);
+});
+
+// Structure waits only where a person turned that rule on (Jouni, 2026-12-24). The project shape used to
+// bring the rule with it, and any level brought it through the default list: on the source before that
+// change t15 stops at its first schema change, and t16 at the first call with `schemas` alone.
+const goalSchema = (extra: string) => ({ type: 'object', properties: { title: { type: 'string' }, [extra]: { type: 'string' } }, additionalProperties: true });
+let project: { org: string; ws: string } | null = null;
+
+await test('t15 in a project made from the shape an agent changes the fields and adds a space at once, with a level set too', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Project ${stamp}`, shape: 'project', visibility: 'private' }) });
+    assert(o.status === 201, `organism ${o.status} ${JSON.stringify(o.body.error ?? '')}`);
+    const org = o.body.data.organism?.id ?? o.body.data.id;
+    const list = await callTool(ai, 'aimeat_workspace_list', { organism_id: org });
+    const ws = (list.data?.workspaces ?? [])[0]?.id;
+    assert(ws, `the shape's workspace: ${list.text.slice(0, 300)}`);
+    const where = { organism_id: org, ws };
+    const settings = (await json(`/v1/organisms/${org}/workspace?ws=${ws}`, { headers: auth(alice.token) })).body.data;
+    assert(settings?.manifest?.policy === undefined, `the shape sets no AI rules: ${JSON.stringify(settings?.manifest?.policy)}`);
+    const fields = await callTool(ai, 'aimeat_workspace_update', { ...where, schemas: { 'meta.goals': goalSchema('owner_note') } });
+    assert(!fields.isError, `fields with no rules: ${fields.text.slice(0, 300)}`);
+    const l3 = await json(`/v1/organisms/${org}/workspace?ws=${ws}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L3' } }) });
+    assert(l3.status === 200, `L3 ${l3.status} ${JSON.stringify(l3.body.error ?? '')}`);
+    const again = await callTool(ai, 'aimeat_workspace_update', { ...where, schemas: { 'meta.goals': goalSchema('deadline') }, add_spaces: [{ name: 'risks', namespace: 'shared.risks', mode: 'records' }] });
+    assert(!again.isError, `fields and a space at L3: ${again.text.slice(0, 300)}`);
+    const read = await callTool(ai, 'aimeat_workspace_read', where);
+    assert(read.data?.schemas?.['meta.goals']?.properties?.deadline && JSON.stringify(read.data).includes('shared.risks'), `both are there: ${JSON.stringify(read.data?.schemas?.['meta.goals'])}`);
+    const waiting = (await json(`/v1/organisms/${org}/approvals?status=pending`, { headers: auth(alice.token) })).body?.data?.approvals ?? [];
+    assert(waiting.length === 0, `nothing waits: ${JSON.stringify(waiting.map((a: any) => a.action))}`);
+    project = { org, ws };
+});
+
+await test('t16 with the structure rule on, every way to change the fields or add a space waits; the approved change runs once', async () => {
+    assert(project, 't15 did not make the project');
+    const { org, ws } = project;
+    const where = { organism_id: org, ws };
+    const on = await json(`/v1/organisms/${org}/workspace?ws=${ws}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L5', always_ask: ['structure'] } }) });
+    assert(on.status === 200, `rule on ${on.status} ${JSON.stringify(on.body.error ?? '')}`);
+    const waits = async () => ((await json(`/v1/organisms/${org}/approvals?status=pending`, { headers: auth(alice.token) })).body?.data?.approvals ?? []) as any[];
+    const schemas = { 'meta.goals': goalSchema('budget') };
+    const update = () => callTool(ai, 'aimeat_workspace_update', { ...where, schemas });
+
+    const byUpdate = await update();
+    assert(byUpdate.isError && byUpdate.text.startsWith('AGENT_APPROVAL_REQUIRED'), `schemas alone: ${byUpdate.text.slice(0, 300)}`);
+    const first = await waits();
+    assert(first.length === 1 && first[0].action === 'agent-policy:structure', `one approval: ${JSON.stringify(first.map(a => a.action))}`);
+    const changed = first[0].context?.change?.spaces?.changed;
+    assert(Array.isArray(changed) && changed.length === 1, `it names the space whose fields change: ${JSON.stringify(first[0].context)}`);
+
+    const space = { ...where, spaces: [{ name: 'log', namespace: 'shared.log', mode: 'records' }] };
+    const byAdd = await callTool(ai, 'aimeat_workspace_space_add', space);
+    assert(byAdd.isError && byAdd.text.startsWith('AGENT_APPROVAL_REQUIRED'), `a space added: ${byAdd.text.slice(0, 300)}`);
+    const lockKey = encodeURIComponent(`organism.${org}.w.${ws}.shared.risks`);
+    const lock = await json(`/v1/memory/${lockKey}/schema`, { method: 'PUT', headers: auth(agent.token), body: JSON.stringify({ schema: goalSchema('x'), apply_to: 'exact' }) });
+    assert(lock.status === 403 && lock.body.error?.code === 'AGENT_APPROVAL_REQUIRED', `a lock over the memory route: ${lock.status} ${JSON.stringify(lock.body.error ?? lock.body.data)}`);
+
+    const before = await callTool(ai, 'aimeat_workspace_read', where);
+    assert(!before.data?.schemas?.['meta.goals']?.properties?.budget && !JSON.stringify(before.data).includes('shared.log'), 'nothing was changed');
+
+    const spaceApproval = (await waits()).find(a => a.context?.change?.spaces?.added?.includes('log'));
+    assert(spaceApproval, `the new space's approval names it: ${JSON.stringify((await waits()).map(a => a.context?.change))}`);
+    for (const id of [first[0].id, spaceApproval.id]) {
+        const ok = await json(`/v1/organisms/${org}/approvals/${id}`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ decision: 'approve' }) });
+        assert(ok.status === 200, `alice approves ${ok.status} ${JSON.stringify(ok.body.error ?? '')}`);
+    }
+    const run = await update();
+    assert(!run.isError, `after the approval: ${run.text.slice(0, 300)}`);
+    const added = await callTool(ai, 'aimeat_workspace_space_add', space);
+    assert(!added.isError, `the space after the approval: ${added.text.slice(0, 300)}`);
+    const after = await callTool(ai, 'aimeat_workspace_read', where);
+    assert(after.data?.schemas?.['meta.goals']?.properties?.budget && JSON.stringify(after.data).includes('shared.log'), 'both changes are there');
+    const same = await update();
+    assert(!same.isError, `the same schema again changes nothing and does not wait: ${same.text.slice(0, 200)}`);
+    const other = await callTool(ai, 'aimeat_workspace_update', { ...where, schemas: { 'meta.goals': goalSchema('other') } });
+    assert(other.isError && other.text.startsWith('AGENT_APPROVAL_REQUIRED'), 'another change needs its own approval');
 });
 
 finish();

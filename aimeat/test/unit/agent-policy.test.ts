@@ -6,6 +6,7 @@
  *   the strictest layer wins, a workspace only tightens its organism, the node's floor holds under
  *   both, each act waits at the level its risk names, and a change that lets AIs do more is a loosening.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A change of structure waits only where somebody asked for it.
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
 import { describe, it, expect } from 'vitest';
@@ -49,8 +50,13 @@ describe('each act waits at the level its risk names', () => {
     it('L3 holds deleting, sending and paying', () => {
         expect(holds(view({ place: { autonomy: 'L3', alwaysGate: [] } }))).toEqual(['delete', 'send', 'pay']);
     });
-    it('L5 with the default list still holds the always-gate classes', () => {
-        expect(holds(view({ place: { autonomy: 'L5' } }))).toEqual(['structure', 'delete', 'send', 'pay']);
+    it('L5 with the default list still holds deleting, sending and paying, and never a change of structure', () => {
+        expect(holds(view({ place: { autonomy: 'L5' } }))).toEqual(['delete', 'send', 'pay']);
+        expect(holds(view({ place: { autonomy: 'L3' } }))).toEqual(['delete', 'send', 'pay']);
+    });
+    it('a change of structure waits where somebody put it on the list, by either name', () => {
+        expect(holds(view({ place: { autonomy: 'L5', alwaysGate: ['structure'] } }))).toEqual(['structure']);
+        expect(holds(view({ place: { autonomy: 'L5', alwaysGate: ['data-model-change'] } }))).toEqual(['structure']);
     });
     it('L5 with an emptied list holds nothing', () => {
         expect(holds(view({ place: { autonomy: 'L5', alwaysGate: [] } }))).toEqual([]);

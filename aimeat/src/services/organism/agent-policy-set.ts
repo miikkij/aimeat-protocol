@@ -19,6 +19,9 @@
  *   const parsed = parseAgentPolicyInput(body.agent_policy);
  *   const out = await setOrganismAgentPolicy(deps, orgId, caller, parsed.input);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — agentPolicyChangeHold takes the record schemas a call locks: with the rule on,
+ *     a change of `schemas` alone was written without the approval. agentSchemaLockHold asks the same
+ *     for a lock set or removed on a space's keys over the memory schema routes.
  *   v1.1.0 — 2026-12-12 — agentPolicyChangeHold fingerprints the whole manifest after the change, not
  *     its policy alone, and stores and summarises what the change does (services/organism/manifest-change.ts;
  *     wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
@@ -28,7 +31,8 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { gatePolicyFromManifest, loosensPolicy, AGENT_RULE_MAX_CHARS, AGENT_RULES_MAX } from '../gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
-import { agentActHold, AGENT_ACTS, type AgentActCaller } from './agent-policy.js';
+import { agentActHold, actOfKey, AGENT_ACTS, type AgentActCaller } from './agent-policy.js';
+import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import type { HeldRefusal } from './held-approval.js';
 import { describeManifestChange, manifestChangeSummary, valueDigest } from './manifest-change.js';
 
@@ -99,12 +103,16 @@ export function applyAgentPolicyInput(manifest: unknown, input: AgentPolicyInput
  * The hold on an agent's change of a policy, asked before anything is written: a change that loosens
  * the policy is an escalation and always waits; any other change of an agent is a change of structure
  * and waits where the policy says so. Null for a person in person.
+ *
+ * `schemas` are the record schemas the same call locks, by namespace: a space's fields are its
+ * structure, so the approval names those spaces and is bound to the schemas too.
  */
 export async function agentPolicyChangeHold(
     deps: Deps, caller: AgentActCaller, where: { orgId: string; wsId: string | null }, before: unknown, after: unknown, key: string,
+    schemas?: Record<string, unknown>,
 ): Promise<HeldRefusal | null> {
     const loosens = loosensPolicy(gatePolicyFromManifest(before), gatePolicyFromManifest(after));
-    const change = describeManifestChange(before, after);
+    const change = describeManifestChange(before, after, schemas ? Object.keys(schemas) : []);
     const place = where.wsId ? 'workspace' : 'organism';
     return agentActHold(deps, caller, {
         orgId: where.orgId, wsId: where.wsId, act: loosens ? 'escalate' : 'structure',
@@ -112,11 +120,34 @@ export async function agentPolicyChangeHold(
         // policy alone was fingerprinted until 2026-12-12, and an approval then passed any manifest the
         // same agent sent with the same AI rules. The manifest stored now is in it too: the description
         // compares with it, so a change made to the manifest after the approval asks again.
-        parts: { key, before: valueDigest(before), after: valueDigest(after) },
+        parts: { key, before: valueDigest(before), after: valueDigest(after), ...(schemas ? { schemas: valueDigest(schemas) } : {}) },
         change,
         summary: loosens
             ? `let AIs do more without asking in this ${place}; ${manifestChangeSummary(change, place)}`
             : manifestChangeSummary(change, place),
+    });
+}
+
+/**
+ * The hold on an agent's lock on an organism's or a workspace's keys (PUT and DELETE
+ * /v1/memory/:key/schema): the fields a space's records must have are its structure. `schema` is null
+ * for a removal. Null for a key outside the organism namespace and for the caller's own member
+ * namespace (actOfKey), and for a person in person.
+ */
+export async function agentSchemaLockHold(
+    deps: Deps, caller: AgentActCaller & { owner: string }, keyPattern: string, applyTo: string, schema: unknown,
+): Promise<HeldRefusal | null> {
+    const m = /^organism\.([^.*]+)(?:\.w\.([^.*]+))?(?:\.(.+))?$/.exec(keyPattern);
+    if (!m || (m[3] && !actOfKey(keyPattern, caller.owner))) return null;
+    const [, orgId, wsId = null, rest] = m;
+    const manifest = wsId
+        ? (await readWorkspaceMetaRecord(deps.storage, orgId!, wsId, 'meta.manifest', deps.config.nodeId))?.value
+        : await readOrganismMetaValue(deps.storage, orgId!, 'meta.manifest');
+    const change = describeManifestChange(manifest, manifest, [rest ?? keyPattern]);
+    return agentActHold(deps, caller, {
+        orgId: orgId!, wsId, act: 'structure', change,
+        parts: { key: keyPattern, applyTo, schema: schema === null ? 'removed' : valueDigest(schema) },
+        summary: manifestChangeSummary(change, wsId ? 'workspace' : 'organism'),
     });
 }
 

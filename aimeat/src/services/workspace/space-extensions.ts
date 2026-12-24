@@ -46,6 +46,7 @@
  *   const r = await nameSpaceExtensions({ storage, config }, caller, { orgId, ws, space, add });
  *   if (isRefusal(r)) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   2026-12-24 — An agent's change asks the agent policy first, as every other change of structure does.
  *   2026-12-13 — The manifest is written on the version read, and read again when another change landed
  *     first, so a manifest change made meanwhile is kept (security audit 2026-12-13, F-5673bcb5ad).
  *   v1.1.0 — 2026-10-25 — An entry `<account>/<name>` names the account's own extension, stored as
@@ -66,6 +67,7 @@ import {
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { callerIsFenced, extensionMarker, fenceOf, DIRECT_WRITE_SCOPE } from '../fenced-space.js';
 import { refusal, type ChangeDeps, type ChangeRefusal } from './change-core.js';
+import { agentPolicyChangeHold } from '../organism/agent-policy-set.js';
 
 /** How many entries one call adds. A space names a handful of extensions, never a catalogue. */
 export const MAX_ENTRIES_PER_CALL = 5;
@@ -234,6 +236,10 @@ async function nameOnce(
     if (!valid.valid) {
         return refusal(400, 'INVALID_INPUT', 'The workspace manifest would not be valid with these entries: ' + JSON.stringify(valid.errors), { violations: valid.errors });
     }
+    // Where the rule on structure changes is on, an agent's change waits for a person.
+    const waits = await agentPolicyChangeHold({ storage, config }, { principal: caller.principal, roles: caller.roles },
+        { orgId, wsId: ws }, value, manifestValue, `${root}.meta.manifest`);
+    if (waits) return refusal(waits.status, waits.code, waits.message, waits.details);
     try {
         await writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man, man.version);
     } catch (e) {

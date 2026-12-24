@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-24 -- dropTemplatePolicyOnce, last: the AI rules the project template wrote leave the places
+ *     where nobody has saved rules of their own (services/workspace/template-policy-drop.ts).
  *   2026-12-23 -- moveRowLabelsBeforeServing: the start waits for the process that moves the row labels
  *     and records an incident when they did not move (security review portion 51, F-fe85d26e6d).
  *   2026-12-23 -- bindDecisionModelKeysOnce, after bindStoredAiKeysOnce: the stored keys of the node's configured
@@ -227,6 +229,7 @@ import { moveAllowancesOnce } from '../services/ai/allowance.js';
 import { movePublishRequestsOnce } from '../services/publish-requests/records.js';
 import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
 import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
+import { dropTemplatePolicyOnce } from '../services/workspace/template-policy-drop.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -542,4 +545,8 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // only at the address: a labelled row must not be served before its label is there. It waits a short
   // time for another process that runs the move, and tells the operator when it did not finish.
   await moveRowLabelsBeforeServing(storage, config);
+  // The AI rules the project template wrote, which nobody chose, leave the manifests that still hold
+  // them unchanged (services/workspace/template-policy-drop.ts): they made an agent's acts wait.
+  await dropTemplatePolicyOnce(storage, config)
+    .catch(err => logger.error('Failed to clear the AI rules of the project template; the next boot tries again', { error: String(err) }));
 }

@@ -19,6 +19,8 @@
  *   const d = shouldGate({ action, risk, rule, policy: gatePolicyFromManifest(manifest) });
  *   if (d.gate) { ...create PendingApproval... } else { ...auto-approve + audit... }
  * @version-history
+ *   v1.4.0 -- 2026-12-24 -- DEFAULT_ALWAYS_GATE no longer holds data-model-change: an agent's change of
+ *     structure waits only where a person turned that rule on.
  *   v1.3.0 -- 2026-12-03 -- stricterAutonomy, loosensPolicy and agentRulesFromManifest for the agent
  *     policy of an organism and a workspace (services/organism/agent-policy.ts): a workspace and the
  *     node only tighten, and an agent's change that loosens a policy waits for a person.
@@ -34,13 +36,15 @@ export type Autonomy = 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
 export type Risk = 'low' | 'medium' | 'high';
 
 /**
- * Action classes that ALWAYS gate regardless of autonomy (research #3 "always-gate"): data
- * egress / external release, money/spend, irreversible/destructive, autonomy escalation, and
- * schema/data-model changes ("AI proposes a data model → I approve"). A manifest can override the
- * list via `policy.alwaysGate` (including emptying it to opt out).
+ * Action classes that ALWAYS gate regardless of autonomy (research #3 "always-gate") when a policy is
+ * set and names no list of its own: data egress / external release, money/spend, irreversible/
+ * destructive, and autonomy escalation. A manifest can override the list via `policy.alwaysGate`
+ * (including emptying it to opt out).
+ *
+ * A change of structure (`data-model-change`) is not in it: it waits only where a person asked for it,
+ * by naming it in the list or by setting level L1 or L2 (Jouni, 2026-12-24).
  */
 export const DEFAULT_ALWAYS_GATE = [
-  'data-model-change',
   'external-release',
   'data-egress',
   'egress',

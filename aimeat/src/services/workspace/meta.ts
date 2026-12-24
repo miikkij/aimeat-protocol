@@ -113,6 +113,8 @@
  *   v1.18.4 — 2026-12-13 — A rename changes only its own entry of the organism's workspace registry, on
  *     the registry's version (updateRecord): written whole from the copy read at the start, it dropped
  *     a workspace registered meanwhile (coherence review 2026-12-13, C5).
+ *   v1.18.5 — 2026-12-24 — updateWorkspaceMeta asks the agent policy about changed `schemas` too: where
+ *     the rule on structure changes is on, a call with `schemas` alone was written without the approval.
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -123,6 +125,7 @@ import {
 } from './meta-read.js';
 import { fenceChangeRefusal, type FenceCaller } from '../fenced-space.js';
 import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../organism/agent-policy-set.js';
+import { valueDigest } from '../organism/manifest-change.js';
 import { isNodeReservedPart } from './record-key.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 
@@ -588,10 +591,16 @@ export async function updateWorkspaceMeta(
     : unionAfter?.added.length ? { ...stored, objectTypes: unionAfter.objectTypes, ...(name ? { name } : {}) }
     : policyOnly ? (name ? { ...policyOnly, name } : policyOnly)
     : undefined;
-  if (heldAfter) {
+  // The schemas that differ from the locked ones: a space's fields are its structure too, so a call
+  // with `schemas` alone meets the same rule. The same schema sent again changes nothing.
+  const locked = schemas ? await readWorkspaceSchemas(storage, orgId, ws) : {};
+  const newSchemas = Object.fromEntries(Object.entries(schemas ?? {})
+    .filter(([ns, s]) => s && typeof s === 'object' && valueDigest(s) !== valueDigest(locked[ns])));
+  const schemasChange = Object.keys(newSchemas).length > 0;
+  if (heldAfter || schemasChange) {
     const held = await agentPolicyChangeHold({ storage, config },
       { principal: opts.caller.principal, roles: opts.caller.roles ?? [], ...(opts.caller.extension ? { extension: opts.caller.extension } : {}) },
-      { orgId, wsId: ws }, manRec?.value, heldAfter, `${root}.meta.manifest`);
+      { orgId, wsId: ws }, manRec?.value, heldAfter ?? manRec?.value, `${root}.meta.manifest`, schemasChange ? newSchemas : undefined);
     if (held) throw new WorkspaceMetaError(held.code as 'AGENT_APPROVAL_REQUIRED', held.message, held.details);
   }
 

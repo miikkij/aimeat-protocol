@@ -30,6 +30,8 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-24 — applySpaces asks the agent policy: where the rule on structure changes is on, an agent's
+ *     new space was written without the approval.
  *   2026-12-17 — validateSpaceRequest refuses a space's schema whose pattern has a shape that can take
  *     exponential time (SCHEMA_PATTERN_UNSAFE, secaudit 2026-12, portion 25, F-266b9b6454).
  *   2026-12-16 — writeSections keeps the former places of deleted documents (sections.ts FormerPlace)
@@ -77,6 +79,7 @@ import { recordRowAt } from './record-key.js';
 import { attachedAsParticipant } from '../organism/agent-access.js';
 import { fenceChangeRefusal } from '../fenced-space.js';
 import { workspaceHolder } from '../organism/own-namespace.js';
+import { agentPolicyChangeHold } from '../organism/agent-policy-set.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 
@@ -328,6 +331,15 @@ export async function applySpaces(
         if (changed) return refusal(changed.status, changed.code, changed.message, changed.details);
         const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
         if (!valid.valid) return refusal(422, 'INVALID_SPACE', 'The workspace structure would not be valid with this space: ' + JSON.stringify(valid.errors), { violations: valid.errors });
+        // Where the rule on structure changes is on, an agent's space waits here as it does on
+        // updateWorkspaceMeta. Compared without the stamp, whose time differs in every call, and asked
+        // once: the approval is used up by the first ask, and a later attempt adds the same spaces.
+        if (attempt === 0) {
+            const asked = { ...value, objectTypes: unionObjectTypes(value, request.spaces).objectTypes };
+            const held = await agentPolicyChangeHold({ storage, config }, { principal: caller.principal, roles: caller.roles },
+                { orgId, wsId: ws }, value, asked, `${root}.meta.manifest`, Object.keys(request.schemas).length ? request.schemas : undefined);
+            if (held) return refusal(held.status, held.code, held.message, held.details);
+        }
         if (!await writtenOnVersion(() => writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man, man.version))) continue;
         // The schema locks come after the manifest write has landed, and only for the namespaces that
         // write added: the entries the union took, not every request entry that shares a name with one

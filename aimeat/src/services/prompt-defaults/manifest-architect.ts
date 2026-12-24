@@ -8,6 +8,7 @@
  * @version-history v1.0.0 — 2026-07-13 — Extracted from prompt-defaults.ts
  *   v1.1.0 — 2026-11-14 — One added sentence: the manifest carries "i18n" labels in en, fi and es
  *     (summary, spaces, fields, choices), which the workspace page shows in the reader's language.
+ *   v1.2.0 — 2026-12-24 — One added line: policy is left out unless the user asks for approvals.
  */
 
 import type { PromptSeedEntry } from '../prompt-defaults.js';
@@ -55,6 +56,7 @@ Required: manifestVersion, id, name, kind, status, objectTypes (at least one).
 - flow?: { stages[], gates[], branches[] }   (stored + validated now; executed in a later phase)
 - sharing?: { publicEntries:[<key>], sharingGroups:[{ groupId, governs:[<pattern>], permissions:read|read-write }] }
 - policy?: { agentAutonomy:L1..L5, alwaysGate:[<string>], budget?, synthesis? }
+  Leave policy out unless the user asks that a person approves an AI's acts: with it, those acts wait.
 
 NAMESPACE + ROLE RULES (these are ENFORCED, not advisory):
 - meta.*  → only the organism creator/admin may WRITE (e.g. meta.goals, meta.plans, meta.decisions, meta.manifest, meta.readme). All members read.

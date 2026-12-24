@@ -18,6 +18,8 @@
  * @structure ORGANISM_SHAPES · shapeById · shapeWorkspaceInput(shape, index, lang) · publicShapes(lang)
  * @usage const input = shapeWorkspaceInput(shapeById('team')!, 0, 'fi');
  * @version-history
+ *   2026-12-24 — The project shape sets no AI rules: its template held four kinds of act for a person
+ *     that nobody had chosen (services/workspace/template-policy-drop.ts clears the stored copies).
  *   2026-12-23 - Approved wording: the company shape's Finnish hint and the readme heading of current matters.
  *   2026-11-14 — A shaped workspace's manifest carries `i18n`: its spaces' and fields' labels in en, fi
  *     and es (data/shape-labels.ts), so every reader sees them in their own language, not as raw names.
@@ -53,7 +55,7 @@ export interface OrganismShape {
     label: L;
     hint: L;
     workspaces: ShapeWorkspace[];
-    /** Manifest fields beyond the spaces, carried as they are (the project template's gate policy). */
+    /** Manifest fields beyond the spaces, carried as they are (the project template's reading order). */
     manifestExtra?: Record<string, unknown>;
 }
 
@@ -171,11 +173,8 @@ export const ORGANISM_SHAPES: OrganismShape[] = [
         workspaces: [{ name: { en: 'Project', fi: 'Projekti', es: 'Proyecto' },
             purpose: { en: 'Goals, plans, deliverables and decisions.', fi: 'Tavoitteet, suunnitelmat, tuotokset ja päätökset.', es: 'Objetivos, planes, entregables y decisiones.' },
             spaces: PROJECT_SPACES }],
-        // As the project template set it: agents may write, and these four wait for a person.
-        manifestExtra: {
-            entry: { loadHint: 'readme -> goals -> plans -> deliverables -> decisions' },
-            policy: { agentAutonomy: 'L3', alwaysGate: ['external-release', 'spend', 'data-egress', 'data-model-change'] },
-        },
+        // No `policy`: an act of an agent waits for a person only where a person set that rule.
+        manifestExtra: { entry: { loadHint: 'readme -> goals -> plans -> deliverables -> decisions' } },
     },
 ];
 

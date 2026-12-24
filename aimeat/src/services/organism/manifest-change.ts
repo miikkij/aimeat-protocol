@@ -21,6 +21,7 @@
  *   const change = describeManifestChange(before, after);
  *   parts = { key, after: valueDigest(after) }; summary = manifestChangeSummary(change, 'workspace');
  * @version-history
+ *   v1.1.0 — 2026-12-24 — describeManifestChange names the spaces whose record schema changes.
  *   v1.0.0 — 2026-12-12 — Initial (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  */
 import { createHash } from 'node:crypto';
@@ -85,12 +86,20 @@ const NODE_FIELDS = new Set(['id']);
 /** Fields described in their own lists. */
 const DESCRIBED = new Set(['name', 'objectTypes', 'objectives', 'policy']);
 
-/** What a manifest change does: before is the stored manifest, after the one that would be written. */
-export function describeManifestChange(before: unknown, after: unknown): ManifestChange {
+/**
+ * What a manifest change does: before is the stored manifest, after the one that would be written.
+ * `schemaNamespaces` are the spaces whose record schema changes with it: each counts as a changed
+ * space, unless the same change adds it.
+ */
+export function describeManifestChange(before: unknown, after: unknown, schemaNamespaces: string[] = []): ManifestChange {
     const a = obj(before);
     const b = obj(after);
     const spaceId = (e: Record<string, unknown>) => str(e.namespace) ?? str(e.name);
     const spaces = diffBy(list(a.objectTypes), list(b.objectTypes), spaceId, (e, id) => cut(str(e.name) ?? id));
+    for (const ns of schemaNamespaces) {
+        const label = cut(str(list(b.objectTypes).find(e => spaceId(e) === ns)?.name) ?? ns);
+        if (!spaces.added.includes(label) && !spaces.changed.includes(label)) spaces.changed.push(label);
+    }
     const objectiveRef = (e: Record<string, unknown>, id: string): ObjectiveRef => {
         const kpis = list(e.kpis).map(k => str(k.name)).filter((x): x is string => !!x).map(cut);
         return { id: cut(id), label: cut(str(e.statement) ?? id), ...(kpis.length ? { kpis: kpis.slice(0, NAMES_MAX) } : {}) };

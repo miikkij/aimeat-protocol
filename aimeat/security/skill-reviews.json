@@ -231,7 +231,7 @@
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:45c036e9b992c595f3eba042",
+      "digest": "sha256:bdad52f41195ae8c52e43ac5",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -1118,7 +1118,7 @@
       "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-organisms": {
-      "aimeat/src/data/organism-shapes.ts": "07deb82d97a6b45a",
+      "aimeat/src/data/organism-shapes.ts": "a5ff33120b8890aa",
       "aimeat/src/services/organism/lifecycle.ts": "79a2efa4cabfddee",
       "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },

@@ -9,6 +9,7 @@
  *   objective; an approval filed before the change field is not read as one.
  * @usage cd aimeat && pnpm exec vitest run test/unit/manifest-change.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A changed record schema names its space.
  *   v1.0.0 — 2026-12-12 — Initial (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  */
 import { describe, it, expect } from 'vitest';
@@ -67,6 +68,12 @@ describe('describeManifestChange', () => {
         expect(c.policy).toEqual(['always_ask', 'level', 'rules']);
         expect(c.name).toEqual({ before: 'Handbook', after: 'Guide' });
         expect(c.other).toEqual(['flow']);
+    });
+
+    it('names a space whose record schema changes, once, and not as changed when the same change adds it', () => {
+        expect(describeManifestChange(base, base, ['shared.items']).spaces).toEqual({ added: [], removed: [], changed: ['item'] });
+        const after = { ...base, objectTypes: [...base.objectTypes, { name: 'log', namespace: 'shared.log', mode: 'records' }] };
+        expect(describeManifestChange(base, after, ['shared.log']).spaces).toEqual({ added: ['log'], removed: [], changed: [] });
     });
 
     it('cuts a long list and counts what it left out', () => {

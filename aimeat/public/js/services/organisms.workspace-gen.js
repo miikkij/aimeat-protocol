@@ -7,6 +7,8 @@
  *   pipeline that turns an AI response into a locked workspace. Extracted from organisms.js.
  * @usage import { buildGeneratorPrompt, parseGenerated, validateGenerated, applyGeneratedWorkspace } from './organisms.workspace-gen.js';
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A generated workspace sets no AI rules: the prompt wrote level L3 into every
+ *     manifest, and an agent's deletes, sends and payments then waited for a person nobody had asked for.
  *   v1.2.0 — 2026-11-14 — The generator asks for the i18n labels in en, fi and es always, with the summary and each enum choice, so every member reads the workspace in their own language.
  *   v1.1.0 — 2026-10-01 — The project template's spaces, schemas and policy moved to the server
  *     (src/data/organism-shapes.ts); applyProjectTemplate reads them from GET /v1/organisms/shapes
@@ -18,7 +20,7 @@ import { wsRoot } from './organisms.shared.js';
 import { swallowed } from '/js/swallowed.js';
 
 // ── Workspace (manifest-driven) ──
-// The "project" template's spaces, schemas and gate policy live on the server since 2026-10-01, as
+// The "project" template's spaces and schemas live on the server since 2026-10-01, as
 // the starting shape `project` (src/data/organism-shapes.ts, GET /v1/organisms/shapes), so this page
 // and a create call over MCP build the same workspace from one definition.
 
@@ -48,8 +50,7 @@ Respond with this shape:
     "kind": "<short-kebab-case kind, e.g. game-dev>",
     "status": "active",
     "objectTypes": [ <one entry per type> ],
-    "i18n": { <UI labels per language — see below> },
-    "policy": { "agentAutonomy": "L3", "alwaysGate": [] }
+    "i18n": { <UI labels per language — see below> }
   },
   "schemas": { <one JSON Schema per RECORDS type, keyed by that type's namespace> },
   "examples": { <1-3 sample records per RECORDS type, keyed by that type's namespace> }
@@ -99,8 +100,7 @@ Worked example — request "track game milestones plus free-form design docs":
     "i18n": {
       "en": { "type.milestone": "Milestones", "type.milestone.desc": "Project milestones and their status", "type.design-doc": "Design docs", "type.design-doc.desc": "Free-form design documents", "shared.milestones.title": "Title", "shared.milestones.title.hint": "A short name for the milestone", "shared.milestones.status": "Status", "shared.milestones.status.hint": "Where this milestone stands", "shared.milestones.due_date": "Due date", "shared.milestones.due_date.hint": "When this should be done" },
       "fi": { "type.milestone": "Virstanpylväät", "type.milestone.desc": "Projektin virstanpylväät ja niiden tila", "type.design-doc": "Suunnitteludokumentit", "type.design-doc.desc": "Vapaamuotoiset suunnitteludokumentit", "shared.milestones.title": "Otsikko", "shared.milestones.title.hint": "Lyhyt nimi virstanpylväälle", "shared.milestones.status": "Tila", "shared.milestones.status.hint": "Missä vaiheessa tämä on", "shared.milestones.due_date": "Määräpäivä", "shared.milestones.due_date.hint": "Milloin tämän pitäisi olla valmis" }
-    },
-    "policy": { "agentAutonomy": "L3", "alwaysGate": [] }
+    }
   },
   "schemas": {
     "shared.milestones": { "type": "object", "required": ["id", "title", "status"], "properties": { "id": { "type": "string" }, "title": { "type": "string", "description": "A short name for the milestone" }, "status": { "type": "string", "enum": ["planned", "in-progress", "done"], "description": "Where this milestone stands" }, "due_date": { "type": "string", "format": "date", "description": "When this should be done" } } }

@@ -1724,7 +1724,7 @@ components:
           nullable: true
           maxItems: 30
           items: { type: string, maxLength: 60 }
-          description: "Acts that always wait: write, publish, structure, delete, send, pay, or the classes destructive, egress, data-egress, spend, money, data-model-change, external-release. Null = the default list."
+          description: "Acts that always wait: write, publish, structure, delete, send, pay, or the classes destructive, egress, data-egress, spend, money, data-model-change, external-release. Null = the default list, which holds delete, send and pay; a structure change (spaces, record schemas, objectives) waits only at L1 and L2 or when it is named here."
         rules:
           type: array
           nullable: true
@@ -60060,6 +60060,9 @@ paths:
         a repeat or a back reference, is refused with 400 INVALID_SCHEMA, the message
         starting with SCHEMA_PATTERN_UNSAFE and naming the pattern. A stored schema's
         patterns run under a time limit on a long input.
+        Under `organism.<id>.`, an agent's new or changed lock is a change of structure: where the
+        organism's or workspace's AI rules hold those, it answers 403 AGENT_APPROVAL_REQUIRED and
+        runs after a person approves (AgentPolicyInput); DELETE does the same.
       tags: [Schema]
       security:
         - BearerAuth: []
@@ -66620,7 +66623,7 @@ paths:
         '202': { description: "Filed as a suggestion (`status: pending_approval`, with `suggestion`); `duplicate: true` when the same one was already waiting." }
         '400': { description: "No `ws`, or a space without a valid name and namespace, or a schema for a space this call does not add" }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "Not an active member, or a member without the contributor role" }
+        '403': { description: "Not an active member, or a member without the contributor role; or an agent where the AI rules hold structure changes (AGENT_APPROVAL_REQUIRED, runs after a person approves)" }
         '404': { description: No such organism or workspace }
         '409': { description: "The workspace is archived, or it has no structure yet" }
         '429': { description: The member already has 20 space suggestions waiting in this workspace }

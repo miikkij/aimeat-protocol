@@ -11,6 +11,8 @@
  *   - PUT /v1/memory/:key/schema: validate the schema, enforce lock ownership, persist + cache-bust
  *
  * @version-history
+ *   2026-12-24 — PUT and DELETE ask the agent policy of the organism or workspace whose keys the lock
+ *     governs: with the rule on structure changes on, an agent's lock was written without the approval.
  *   2026-12-06 — A lock the organism holds on one of its workspace's keys is changed and removed by
  *     that workspace's creator and the organism's creators and admins, signed in themselves
  *     (managesPlaceLock), and a change keeps it the organism's; they were refused once the organism
@@ -59,6 +61,8 @@ import { logger } from '../utils/logger.js';
 import { resolveIdentity, parseGAII, isOwnerInPerson } from '../utils/gaii.js';
 import { isOrganismNamespace } from '../services/organism/own-namespace.js';
 import { managesPlaceHeld } from '../services/workspace/place-held.js';
+import { agentSchemaLockHold } from '../services/organism/agent-policy-set.js';
+import { valueDigest } from '../services/organism/manifest-change.js';
 
 /**
  * Whether the caller is the principal that set a lock. A lock set on this route stores the token's
@@ -94,6 +98,8 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   /** The caller of a read, as the CSM routes take it: null when nobody (or the anonymous identity) is signed in. */
   const readerOf = (req: Request) => (req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage) : null);
+  /** The caller of a change, as the agent policy takes it. */
+  const holdCallerOf = (req: Request) => ({ principal: resolveIdentity(req.auth!, config.nodeId), roles: req.auth!.roles, owner: req.auth!.owner });
 
   // PUT /v1/memory/:key/schema — set a schema for a memory key
   router.put('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), async (req, res) => {
@@ -157,6 +163,16 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
       { ownerOf: existing.lockedBy, area: 'schema', action: 'update', subject: key }))) {
       res.status(403).json(error(config.nodeId, 'SCHEMA_LOCKED_BY_OTHER', `This structure is locked by ${existing.lockedBy}. Ask them to unlock it, or make your own copy.`));
       return;
+    }
+
+    // Where an organism's or a workspace's rule on structure changes is on, an agent's lock on its
+    // keys waits for a person (services/organism/agent-policy-set.ts). The same lock again changes nothing.
+    if (!existing || existing.schemaMode !== mode || valueDigest(existing.schemaJson) !== valueDigest(schema)) {
+      const held = await agentSchemaLockHold({ storage, config }, holdCallerOf(req), key, apply_to, schema);
+      if (held) {
+        res.status(held.status).json(error(config.nodeId, held.code, held.message, held.status, held.details));
+        return;
+      }
     }
 
     // Remove old schema from validator cache if overwriting
@@ -256,6 +272,12 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(notYours.status).json(error(config.nodeId, notYours.code, notYours.message, notYours.status, notYours.details));
         return;
       }
+    }
+
+    const held = await agentSchemaLockHold({ storage, config }, holdCallerOf(req), key, record.applyTo, null);
+    if (held) {
+      res.status(held.status).json(error(config.nodeId, held.code, held.message, held.status, held.details));
+      return;
     }
 
     await storage.deleteSchema(key, record.applyTo);

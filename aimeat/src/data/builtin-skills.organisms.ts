@@ -13,6 +13,7 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-24 — A structure change waits only where the person asked for it.
  *   2026-12-16 — An email invitation can bring in an outsider (sign_in, external_days), who creates no
  *     organism (federation phase D.1).
  *   2026-12-15 — Groups: an owner removes an identity provider an operator bound to the organism
@@ -154,7 +155,9 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   (\`aimeat_organism_update { agent_policy: { level, always_ask, rules } }\`, the same field on
   \`aimeat_workspace_update\`). L1 holds every act, a draft too; L2 publishing, structure changes,
   deleting, sending and paying; L3 deleting, sending and paying; L4 and L5 only the \`always_ask\` acts.
-  The default \`always_ask\` list holds structure changes, deleting, sending and paying; an organism the
+  With no rules set nothing waits. The default \`always_ask\` list holds deleting, sending and paying; a
+  structure change (spaces, fields, objectives) waits only at L1 and L2 or with \`structure\` on the list,
+  so put it there only when the person asks to approve those. An organism the
   person wants fully free is \`{ level: "L5", always_ask: [] }\`, and then nothing waits. The organism's rules hold in every workspace, a workspace only tightens them, and the node's
   operator may set a floor. Your read of the organism or workspace answers \`agent_policy\`: follow its
   \`rules\`, and expect the acts in \`asks_first\` to wait. A held call answers AGENT_APPROVAL_REQUIRED:
