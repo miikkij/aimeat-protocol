@@ -14,17 +14,19 @@
  *   of the module ("git checkout --ours -- aimeat/security/skill-reviews.json" failed from aimeat/),
  *   which is how the first real pnpm ready that used it left the session's worktree off main.
  * @version-history
+ *   2026-12-24 — Two sessions that each change the component facts both land; the case was refused with
+ *     "conflict in aimeat/src/services/ui-library/facts.generated.ts" on the code before.
  *   2026-12-24 — Two sessions' new @version-history entries in one file both stay (security review, item 45.7);
  *     the case was refused with "conflict in aimeat/src/h.ts" on the code before.
  *   2026-12-20 — Initial (wish-pnpm-ready-ei-hylk-ty-t-laskettujen-tiedostojen-ristiriidast).
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { runBatch, type BatchDeps } from '../../scripts/lib/ready-batch.js';
-import { EVERYTHING, MERGED, REVIEWS, rebaseKeepingDerived, stampedReviews } from '../../scripts/lib/ready-derived.js';
+import { EVERYTHING, FACTS, MERGED, REVIEWS,rebaseKeepingDerived, stampedReviews } from '../../scripts/lib/ready-derived.js';
 import type { QueueEntry, Verdict } from '../../scripts/lib/ready-queue.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aimeat-ready-derived-'));
@@ -94,6 +96,11 @@ function lab() {
         writeFileSync(join(repo, EVERYTHING[1]), `${JSON.stringify({ rows })}\n`);
     };
 
+    /** The component library's build: which pages there are, read from the tree as it stands. */
+    const buildUiLibrary = (): void => {
+        writeFileSync(join(repo, FACTS), `export const usedBy = ${JSON.stringify(readdirSync(join(repo, 'aimeat/public/views')).sort())};\n`);
+    };
+
     let asked = 0;
     return {
         repo, git, recorded, builds: () => builds,
@@ -108,7 +115,7 @@ function lab() {
         read: (rev: string, file: string): string => git('show', `${rev}:${file}`),
         deps: (): BatchDeps => ({
             git,
-            rebase: (args) => rebaseKeepingDerived({ git, recordReviews, buildEverything }, args),
+            rebase: (args) => rebaseKeepingDerived({ git, recordReviews, buildEverything, buildUiLibrary }, args),
             log: () => undefined,
             logFile: null,
             fetchMain: () => { git('fetch', '-q', 'origin', 'main'); return git('rev-parse', 'origin/main'); },
@@ -184,6 +191,16 @@ describe('a batch goes through a stop on a computed file', { timeout: 120_000 },
         expect(JSON.parse(l.read('origin/main', EVERYTHING[1])).rows).toEqual(['zero', 'one', 'two', 'three']);
     });
 
+    it('two sessions that each use a component on a page both land, and the component facts are built from the merged pages', async () => {
+        const l = lab();
+        const facts = (pages: string[]): string => `export const usedBy = ${JSON.stringify(pages)};\n`;
+        const alice = l.session('cc-alice-a', { 'aimeat/public/views/alice.js': 'a\n', [FACTS]: facts(['alice.js']) });
+        const bob = l.session('cc-bob-b', { 'aimeat/public/views/bob.js': 'b\n', [FACTS]: facts(['bob.js']) });
+        const v = await runBatch(l.deps(), [alice, bob], 'batch-f1');
+        expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
+        expect(l.read('origin/main', FACTS).trim()).toBe(facts(['alice.js', 'bob.js']).trim());
+    });
+
     it('a commit whose whole change was a stamp main already holds is skipped, and the session lands', async () => {
         const l = lab();
         // Alice's stamp is exactly what the review script writes for gatekeeper on this tree.
@@ -206,7 +223,7 @@ describe('a batch goes through a stop on a computed file', { timeout: 120_000 },
         l.git('checkout', '-q', '-f', '--detach', bob.sha);
         l.git('fetch', '-q', 'origin', 'main');
         const fromPackage = (...args: string[]): string => run(join(l.repo, 'aimeat'), ...args);
-        const notes = rebaseKeepingDerived({ git: fromPackage, recordReviews: () => undefined, buildEverything: () => undefined }, ['rebase', '-q', 'origin/main']);
+        const notes = rebaseKeepingDerived({ git: fromPackage, recordReviews: () => undefined, buildEverything: () => undefined, buildUiLibrary: () => undefined },['rebase', '-q', 'origin/main']);
         expect(notes).toHaveLength(1);
         expect(l.git('log', '--format=%s')).toBe('work of cc-bob-b\nwork of cc-alice-a\nbase');
     });
@@ -262,7 +279,7 @@ describe('a batch goes through a stop on a computed file', { timeout: 120_000 },
         l.git('checkout', '-q', '-f', '--detach', bob.sha);
         l.git('fetch', '-q', 'origin', 'main');
         const inPackage = (...args: string[]): string => run(join(l.repo, 'aimeat'), ...args);
-        rebaseKeepingDerived({ git: inPackage, recordReviews: () => undefined, buildEverything: () => undefined }, ['rebase', '-q', 'origin/main']);
+        rebaseKeepingDerived({ git: inPackage, recordReviews: () => undefined, buildEverything: () => undefined, buildUiLibrary: () => undefined },['rebase', '-q', 'origin/main']);
         const text = readFileSync(join(l.repo, file), 'utf-8');
         expect(text).toContain('alice');
         expect(text).toContain('bob');

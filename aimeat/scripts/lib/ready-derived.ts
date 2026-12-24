@@ -10,7 +10,8 @@
  *
  *   WHAT IS COMPUTED. security/skill-reviews.json (the review stamps, written by
  *   `pnpm check:skill-reviews --record <name>`) and public/data/everything.html, .json and .md (written
- *   by `pnpm build:everything` from docs/AIMEAT-Feature-List.md); and the appended records MERGED
+ *   by `pnpm build:everything` from docs/AIMEAT-Feature-List.md); src/services/ui-library/facts.generated.ts
+ *   (written by `pnpm build:ui-library` from the pages and components); and the appended records MERGED
  *   (security/feature-list-reviews.json, security/it-adoption-reviews.json, public/changelog.json),
  *   merged three ways so both sides' entries stay. Beside them one thing in a file somebody wrote: a
  *   conflict that is only two sessions' new @version-history entries keeps both (scripts/lib/
@@ -25,12 +26,15 @@
  *     checks still refuses one whose watched code changed without a new reading.
  *   - The feature data: main's files are kept and the build writes them again from the feature list,
  *     which merged without a stop (a stop in the list itself is a source conflict and refuses).
+ *   - The component facts: the same, from the merged pages, components and sheets, after every other file.
  *   - A commit whose whole change was a stamp main already had becomes empty, and is skipped.
- * @structure REVIEWS · EVERYTHING · isDerived() · stampedReviews() · rebaseKeepingDerived() · scriptRunners()
+ * @structure REVIEWS · EVERYTHING · FACTS · isDerived() · stampedReviews() · rebaseKeepingDerived() · scriptRunners()
  * @usage
  *   const notes = rebaseKeepingDerived({ git, ...scriptRunners(runScript) }, ['rebase', '-q', tip, sha]);
  *   // throws as git did when a file that is not computed stops it; the rebase is then left open for the caller to abort
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The component library's facts are built again too: green runs of two sessions
+ *     were refused over that file alone, because each had changed a page.
  *   v1.2.0 — 2026-12-24 — A conflict of only new @version-history entries keeps both sides' entries
  *     (scripts/lib/history-merge.ts; security review, item 45.7). The appended records are named from the root too,
  *     so the rebase of a session's own worktree, which runs in aimeat/, merges them as the batch does.
@@ -48,6 +52,9 @@ export const REVIEWS = 'aimeat/security/skill-reviews.json';
 /** What `pnpm build:everything` writes from docs/AIMEAT-Feature-List.md. */
 export const EVERYTHING = ['aimeat/public/data/everything.html', 'aimeat/public/data/everything.json', 'aimeat/public/data/everything.md'];
 
+/** What `pnpm build:ui-library` writes from the pages, the components and their sheets. */
+export const FACTS = 'aimeat/src/services/ui-library/facts.generated.ts';
+
 /** A rebase of a long chain stops at most once a commit; past this many stops something else is wrong. */
 const MAX_STOPS = 200;
 
@@ -58,6 +65,8 @@ export interface DerivedDeps {
     recordReviews: (names: string[]) => void;
     /** Write public/data/everything.* again from the feature list (`pnpm build:everything`); throws on a failure. */
     buildEverything: () => void;
+    /** Write the component library's facts again from the source (`pnpm build:ui-library`); throws on a failure. */
+    buildUiLibrary: () => void;
 }
 
 /**
@@ -66,7 +75,7 @@ export interface DerivedDeps {
  */
 export const MERGED = ['aimeat/security/feature-list-reviews.json', 'aimeat/security/it-adoption-reviews.json', 'aimeat/public/changelog.json'];
 
-export const isDerived = (file: string): boolean => file === REVIEWS || EVERYTHING.includes(file) || MERGED.includes(file);
+export const isDerived = (file: string): boolean => file === REVIEWS || file === FACTS || EVERYTHING.includes(file) || MERGED.includes(file);
 
 /** The ledger's two maps keyed by review name. */
 interface Ledger { skills?: Record<string, unknown>; fileDigests?: Record<string, unknown> }
@@ -165,6 +174,13 @@ function resolveStop(deps: DerivedDeps, conflicted: string[], history: Map<strin
         }
         did.push(`kept both sides' version history in ${[...history.keys()].join(', ')}`);
     }
+    // Last: the build reads the components and their sheets, which must hold no conflict marks by now.
+    if (conflicted.includes(FACTS)) {
+        deps.git('checkout', '--ours', '--', top(FACTS));
+        deps.buildUiLibrary();
+        deps.git('add', '--', top(FACTS));
+        did.push(`wrote ${FACTS} again from the source`);
+    }
     return `commit ${commit.slice(0, 9)}: ${did.join('; ')}`;
 }
 
@@ -202,10 +218,10 @@ export function rebaseKeepingDerived(deps: DerivedDeps, args: string[]): string[
 }
 
 /**
- * The two scripts, run with `runScript(script, args)` in the package folder (aimeat/); a status that
+ * The three scripts, run with `runScript(script, args)` in the package folder (aimeat/); a status that
  * is not 0 throws. `runScript` is the caller's, so a batch logs into its own log.
  */
-export function scriptRunners(runScript: (script: string, args: string[]) => number | null): Pick<DerivedDeps, 'recordReviews' | 'buildEverything'> {
+export function scriptRunners(runScript: (script: string, args: string[]) => number | null): Pick<DerivedDeps, 'recordReviews' | 'buildEverything' | 'buildUiLibrary'> {
     const must = (script: string, args: string[]): void => {
         const status = runScript(script, args);
         if (status !== 0) throw new Error(`${script} ${args.join(' ')} exited ${status}`);
@@ -213,5 +229,6 @@ export function scriptRunners(runScript: (script: string, args: string[]) => num
     return {
         recordReviews: (names) => { for (const n of names) must('scripts/check-skill-reviews.ts', ['--record', n]); },
         buildEverything: () => must('scripts/build-everything.ts', []),
+        buildUiLibrary: () => must('scripts/build-ui-library.ts', []),
     };
 }
