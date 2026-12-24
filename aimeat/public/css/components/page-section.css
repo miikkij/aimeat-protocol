@@ -9,6 +9,8 @@
  *   that draws the kit writes them. Corners, frames, shadows and letter case read the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   2026-12-25 — A lead breaks a word longer than its line: the end of a long server address was cut on
+ *     the page where a person confirms a sign-in there (security review portion 53).
  *   2026-11-27 — A section's headline may shrink and break a long word: "Postilaatikkosi" in a
  *     wide headline face ran 13px past a 360px page (Tiilitaivas).
  *   2026-11-26 — .og-sec--sub: a section whose number has a part (02.1) continues the section before
@@ -86,7 +88,7 @@
 @media (max-width: 560px) { .og-step-body { padding-left: 0; } }
 .pf .og .og-sec h2 small { font-family: var(--font-mono); font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--accent-text); margin-left: .6rem; }
 .og-hint { margin: .6rem 0 0; font-size: .85rem; line-height: 1.5; font-weight: 600; color: var(--text-dim); }
-.og-lead { margin: 0 0 .7rem; font-size: .95rem; line-height: 1.55; }
+.og-lead { margin: 0 0 .7rem; font-size: .95rem; line-height: 1.55; overflow-wrap: break-word; }
 /* A chapter's door row (Actions `chapter`, appcat): the old detail's .dtl-btn-row, its words and its
    slabs at .78rem, the slab 18px in from its ends, a door that cannot be pressed at half strength. */
 .og-doors.og-doors--chapter { gap: 24px; }

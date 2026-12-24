@@ -175,7 +175,9 @@ export function homeBlock(ctx) {
     ${into && toldLine(into) ? html`<${Note}>${toldLine(into)}<//>` : null}
     ${into?.counts?.refused ? html`<${Note} kind="aside" tone="irreversible">${x('home.notTaken', { refused: into.counts.refused, node: into.from.node_id })}<//>` : null}
     ${into ? notMovedLines(into).map(line => html`<${Note} key=${line}>${line}<//>`) : null}
-    ${into?.workflows_waiting?.length ? html`<${Note}>${x('home.workflowsWaiting', { list: namesOf(into.workflows_waiting), node: into.from.node_id })}<//>` : null}
+    ${into?.workflows_waiting?.length ? html`
+      <${Note}>${x('home.workflowsWaiting', { list: into.workflows_waiting.join(', '), node: into.from.node_id })}<//>
+      <${Actions}><${Action} small soft href="/v1/profile?tab=workflows">${x('home.openWorkflows')}<//><//>` : null}
     ${into?.state === 'done' && !d.member_account && !into.by_key ? html`<${Actions}><${Action} small disabled=${busy} onClick=${() => home.arrived()}>${x('home.arrived')}<//><//>` : null}
     ${d.member_account && (!into || into.state === 'failed') ? html`
       <${Note}>${x('home.startHint', { node: d.home.node_id })}<//>
