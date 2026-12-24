@@ -411,7 +411,7 @@
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:b3b43c3a942c69448e44f6c6"
+      "digest": "sha256:7d6ca0cebc71eee811acc9ca"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-24",
@@ -452,7 +452,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:83494c6db46bfdf3fb25eb3c"
+      "digest": "sha256:308bc8350563d64bfd14e7f6"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-24",
@@ -601,7 +601,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:eb476120f120840f87ee8f72",
+      "digest": "sha256:fa4b4ad49fe04670d48de60c",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -973,8 +973,8 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
-      "aimeat/src/routes/ghii/register-login.ts": "34d362f1d37bb48a",
+      "aimeat/src/routes/agents/device-auth.ts": "afdf5537acba13d3",
+      "aimeat/src/routes/ghii/register-login.ts": "c53fc1cdca704c2e",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
     "node:ai-transparency": {
@@ -992,7 +992,7 @@
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
+      "aimeat/src/routes/agents/device-auth.ts": "afdf5537acba13d3",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
       "aimeat/src/tool-catalog/definitions/crew.ts": "73e3f27180c8eb0e",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "8e19c1f7046e6342",
@@ -1140,12 +1140,12 @@
       "aimeat/src/services/extension/schedules.ts": "f0bd6c707f8fbcf9"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "5e103a8723795aab",
+      "aimeat/src/routes/memory/bulk.ts": "e4d07ea957b79ae8",
       "aimeat/src/routes/memory/key.ts": "13ce67b7f9570831",
       "aimeat/src/services/memory/bin.ts": "505b383e4b6327e5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "cc84225b433f5e8b",
+      "aimeat/src/services/owner/erasure.ts": "145837e8f2f8e25f",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "5025ea17ca075b71",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",

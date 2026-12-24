@@ -78,10 +78,10 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    * write holds only over the words it read, so a sign-in, a refresh or a second change at the same
    * moment is read again and decided again (services/scope/list-swap.ts, F-008447ee23).
    */
-  const changeOwnGrant = async (req: Request, res: Response, decide: (grant: AppGrantRecord) => AppGrantDecision<SendAnswer>): Promise<Response> => {
-    const read = (): Promise<AppGrantRecord | null> => storage.getAppGrant(req.params.grantId as string);
+  const changeOwnGrant = async (owner: string, grantId: string, res: Response, decide: (grant: AppGrantRecord) => AppGrantDecision<SendAnswer>): Promise<Response> => {
+    const read = (): Promise<AppGrantRecord | null> => storage.getAppGrant(grantId);
     const answer = await changeAppGrant<SendAnswer>(storage, read, grant =>
-      !grant || grant.owner !== req.auth!.owner || grant.revoked ? refuse(404, 'NOT_FOUND', 'Grant not found') : decide(grant));
+      !grant || grant.owner !== owner || grant.revoked ? refuse(404, 'NOT_FOUND', 'Grant not found') : decide(grant));
     return answer(res);
   };
 
@@ -108,7 +108,7 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    */
   router.patch('/v1/app-grants/:grantId', requireAuth(), requireRole('owner'), async (req: Request, res: Response) => {
     const wanted = (req.body ?? {}).scopes;
-    return changeOwnGrant(req, res, (grant) => {
+    return changeOwnGrant(req.auth!.owner, req.params.grantId as string, res, (grant) => {
       if (!Array.isArray(wanted) || wanted.some((s: unknown) => typeof s !== 'string')) {
         return refuse(400, 'BAD_REQUEST', 'scopes must be a list of the scopes to keep');
       }
@@ -153,7 +153,7 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    * read answers `added: false` and is left as it is.
    */
   router.post('/v1/app-grants/:grantId/read-through', requireAuth(), requireOwnerPrincipal(IN_PERSON), async (req: Request, res: Response) => {
-    return changeOwnGrant(req, res, (grant) => {
+    return changeOwnGrant(req.auth!.owner, req.params.grantId as string, res, (grant) => {
       const held = grant.scopes ?? [];
       if (scopeIsCovered(held, READ_THROUGH_SCOPE)) {
         return { stop: () => res.json(success(config.nodeId, { grant_id: grant.grantId, app: grant.app, added: false, scopes: held, owner_added_scopes: heldOwnerAdded(grant) })) };
@@ -186,7 +186,7 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    * added; everything else stays. Idempotent: a grant without the word answers `removed: false`.
    */
   router.delete('/v1/app-grants/:grantId/read-through', requireAuth(), requireOwnerPrincipal(IN_PERSON), async (req: Request, res: Response) => {
-    return changeOwnGrant(req, res, (grant) => {
+    return changeOwnGrant(req.auth!.owner, req.params.grantId as string, res, (grant) => {
       const held = grant.scopes ?? [];
       if (!held.includes(READ_THROUGH_SCOPE)) {
         return { stop: () => res.json(success(config.nodeId, { grant_id: grant.grantId, app: grant.app, removed: false, scopes: held, owner_added_scopes: heldOwnerAdded(grant) })) };

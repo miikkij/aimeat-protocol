@@ -29,6 +29,8 @@
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
  *   2026-12-25 — Section 6: the lines of the erasure step are joined, so SKILL.md is 500 lines again.
+ *   2026-12-25 — Section 6: what a home move does with stored secrets and with workflows that start by
+ *     themselves (services/identity/moved-made.ts; security review portion 53).
  *   2026-12-24 — Section 6: the server deletes the chat program's own copy of the conversations when that
  *     program stops (services/goose/process-store.ts).
  *   2026-12-24 — Section 6: the person deletes the account on the Data Wallet page and confirms it there;
@@ -609,7 +611,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   limits; their apps and the groups they made stay on the old server, where the account becomes a member account they reach through
   the new one. Every token and session of the account on the old server ends. When they say on the
   new server that everything arrived, the old one removes its copy, and otherwise 30 days after the
-  confirmation; what the new server did not take stays on the old one. A move key (only they hold it) makes a move need the key as well, and with it they move when the old server is gone or refuses: on the new server, in person, with the key and the account export they took earlier (aimeat_account_move action with_key takes the export's person_log.home and agents); their AI then brings the records back with POST /v1/memory/import and the files with aimeat_storage_upload. Their AI reads the
+  confirmation; what the new server did not take stays on the old one. Stored secrets, such as an AI key, do not move: they store them again. A workflow that starts by itself does not start on the new server until they save it there; the old server runs it until they say everything arrived, so they save it after that. A move key (only they hold it) makes a move need the key as well, and with it they move when the old server is gone or refuses: on the new server, in person, with the key and the account export they took earlier (aimeat_account_move action with_key takes the export's person_log.home and agents); their AI then brings the records back with POST /v1/memory/import and the files with aimeat_storage_upload. Their AI reads the
   state with \`aimeat_account_move\` action \`status\` and gives them the page for the rest; it
   starts, confirms and refuses nothing itself.
 - **The node.** First the account export (section 1), the apps backup, and an export of each organism

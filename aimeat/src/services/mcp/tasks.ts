@@ -82,13 +82,17 @@ function write(
     });
 }
 
+/** The principal's task records without their values, all of them or those that carry `tags`. */
+const taskRows = (storage: Storage, principal: string, tags?: string[]) =>
+    storage.listMemoryMeta(principal, { prefix: KEY_PREFIX, ...(tags ? { tags } : {}) });
+
 /**
  * Hold the principal's ended tasks to the two bounds: the most recently ended stay, the rest leave the
  * database. bulkDeleteMemory, because deleteMemory would keep the bytes in the bin. An ended task never
  * becomes live again, so a row this read as ended is safe to remove.
  */
 async function trimEnded(storage: Storage, principal: string): Promise<void> {
-    const ended = (await storage.listMemoryMeta(principal, { prefix: KEY_PREFIX }))
+    const ended = (await taskRows(storage, principal))
         .filter(r => !r.tags.includes(LIVE_TAG))
         .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
     let bytes = 0;
@@ -121,7 +125,7 @@ export async function readMcpTask(storage: Storage, principal: string, taskId: s
 
 /** Live (non-terminal) tasks the principal holds, counted by tag: no stored result is read. */
 export async function countLiveMcpTasks(storage: Storage, principal: string): Promise<number> {
-    return (await storage.listMemoryMeta(principal, { prefix: KEY_PREFIX, tags: [LIVE_TAG] })).length;
+    return (await taskRows(storage, principal, [LIVE_TAG])).length;
 }
 
 /**

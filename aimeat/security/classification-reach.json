@@ -3183,6 +3183,25 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Migration-settled marker records."
     },
+    "src/services/identity/move-copy.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: whether the account already holds a record of the key that a home move brings, and whether it says the same. The value is compared and stays here; the answer is only held, refused or taken. No other principal's record is read."
+    },
+    "src/services/identity/move-new.ts": {
+      "reads": {
+        "listMemoryMeta": 1,
+        "listStorageFiles": 1
+      },
+      "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: how many records and files a home move would carry, and the names of the secrets that stay, shown to the person before they confirm the move. Keys and counts of the person's own account and their agents; no value is read."
+    },
+    "src/services/identity/moved-made.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: whether the account already holds a workflow or a data product of the name that a home move brings, and whether it says the same. The value is compared and stays here. No other principal's record is read."
+    },
     "src/services/identity/move-files.ts": {
       "reads": {
         "readStorageFileRange": 1,
@@ -3492,9 +3511,9 @@
     "src/services/mcp/tasks.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemory": 1
+        "listMemoryMeta": 1
       },
-      "why": "Written 2026-10-26 (MCP Tasks extension), the node's own read: the service-owned task record (mcp.tasks.<id>) in the calling principal's own namespace, read back only to that principal. Its result is the answer of a tool call the same principal made, which the tool already read through its own classification path; the record is never sent to a model."
+      "why": "Written 2026-10-26 (MCP Tasks extension), the node's own read; since 2026-12-24 the list reads keys, tags and sizes, no value: the service-owned task record (mcp.tasks.<id>) in the calling principal's own namespace, read back only to that principal. Its result is the answer of a tool call the same principal made, which the tool already read through its own classification path; the record is never sent to a model."
     },
     "src/services/memory-patch/patch.ts": {
       "reads": {
@@ -4908,10 +4927,11 @@
       "reads": {
         "getMemory": 1,
         "listStorageFiles": 1,
-        "listAllMemory": 1,
+        "listAllMemory": 2,
+        "listMemoryMeta": 1,
         "getStorageFileMeta": 1
       },
-      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
+      "why": "2026-12-25 (security review portion 53): filesSharedPlacesUse lists the same records for the same file references before a home move removes the person's files from the old home; it answers only whether a file of the person is used, and nothing is shown or sent. Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
     },
     "src/services/workspace/place-held.ts": {
       "reads": {

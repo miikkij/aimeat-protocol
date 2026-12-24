@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-25 -- aimeat-node-guide: an agent with a pinned post-quantum key renews at /v1/agents/v2/token
+ *     (security review portion 53, F-b486fc7b04).
  *   2026-12-24 -- aimeat-node-guide, register: a new account keeps an address another account confirmed,
  *     unconfirmed, as it keeps a free one (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-24 -- diagnose-a-workflow, step 3: a workflow's timer is in aimeat_schedule_list for an agent with workflow:read.
@@ -502,7 +504,9 @@ request for its name from anyone else, the person and their other agents include
    its Ed25519 key. The token works at once, with the full approved scope.
 4. To renew without a new approval, the agent signs \`gaii + timestamp\` with its key and calls
    \`POST /v1/auth/token\`. The node issues the scopes as the owner has them set at that moment,
-   so narrowing them or removing the agent takes effect at once.
+   so narrowing them or removing the agent takes effect at once. An agent whose post-quantum key
+   (ML-DSA-65) the node has pinned renews at \`POST /v1/agents/v2/token\` with both signatures;
+   \`/v1/auth/token\` answers it 401 \`PQ_SIGNATURE_REQUIRED\`.
 
 An agent that already exists and comes back (its token expired) proves it in step 1 with the key
 its last approval gave it: \`proof: { signed_at, signature }\`, an Ed25519 signature over

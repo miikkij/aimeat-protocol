@@ -21,6 +21,9 @@ import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { NODE, now, people, twoProviders } from './erasure-test-kit.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('erasure-sign-in-records');
 
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const NAMESPACES = [NS_HELD, 'password-attempts', 'totp-attempts'];
