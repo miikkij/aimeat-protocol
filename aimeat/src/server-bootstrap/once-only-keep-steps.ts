@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-25 -- closeMapsOfClosedAppsOnce, last: the data map records of closed apps, stored public before
+ *     2026-12-24, become private (services/data-map/close-maps-once.ts).
  *   2026-12-24 -- keepAppAiScheduleRecordsOnce and keepAiRecordsForAppsOnce: the ai schedules of apps and the
  *     published apps from before an AI call asked memory:read for the record it names (services/ai/use-reach.ts).
  *   2026-12-24 -- dropTemplatePolicyOnce, last: the AI rules the project template wrote leave the places
@@ -235,6 +237,7 @@ import { movePublishRequestsOnce } from '../services/publish-requests/records.js
 import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
 import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 import { dropTemplatePolicyOnce } from '../services/workspace/template-policy-drop.js';
+import { closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -564,4 +567,8 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // them unchanged (services/workspace/template-policy-drop.ts): they made an agent's acts wait.
   await dropTemplatePolicyOnce(storage, config)
     .catch(err => logger.error('Failed to clear the AI rules of the project template; the next boot tries again', { error: String(err) }));
+  // The data map of an app that is not open to anyone was stored as a public record before 2026-12-24
+  // (services/data-map/close-maps-once.ts). Awaited, so no memory read meets such a record first.
+  await closeMapsOfClosedAppsOnce(storage, config)
+    .catch(err => logger.error('Failed to make the data maps of closed apps private; the next boot tries again', { error: String(err) }));
 }

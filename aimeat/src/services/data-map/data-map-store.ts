@@ -118,17 +118,18 @@ export async function storeMapFromModel(
 /**
  * An app that anyone could open was closed: its public map becomes private with it. An app that is opened
  * again keeps a private map until the next write, and every reader still gets it at GET /v1/datamap/apps.
+ * Answers whether the record changed.
  */
 export async function closeMapWithApp(
   storage: Storage, config: AimeatConfig, app: Pick<AppRecord, 'ownerGaii' | 'parked' | 'accessCode' | 'access'>, appId: string,
-): Promise<void> {
-  if (!mapIsClosed(app)) return;
+): Promise<boolean> {
+  if (!mapIsClosed(app)) return false;
   for (let n = 0; n < MAP_WRITE_TRIES; n++) {
     const now = await readWithVersion(storage, app.ownerGaii, appId);
-    if (!now.map || now.visibility !== 'public') return;
+    if (!now.map || now.visibility !== 'public') return false;
     const put = await writeAppDataMap({ storage, config }, { principal: app.ownerGaii, targetGaii: app.ownerGaii, roles: ['owner'], scopes: [] },
       appId, now.map, { keepPrivate: true, expectedVersion: now.version });
-    if (put.ok) return;
+    if (put.ok) return true;
     if (put.code !== 'VERSION_CONFLICT') throw new Error(`The app's data map could not be made private (${put.code}): ${put.message}`);
   }
   throw new Error('The app\'s data map could not be made private: it kept changing.');

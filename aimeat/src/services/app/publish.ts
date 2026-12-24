@@ -40,6 +40,7 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-25 — A version that closes the app makes the owner's own data map private with it.
  *   2026-12-24 — An app's data model (services/app/data-model.ts) is read: one that does not parse is
  *     refused (APP_MODEL_INVALID), the answer says what the version changed in it, and the data map is
  *     made from it when nobody wrote one (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -219,7 +220,7 @@ import { recordBookParts } from './book-parts.js';
 import { buildPublishNextSteps } from './publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './version-label.js';
-import { mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
+import { closeMapWithApp, mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
 import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
 import { parseAppScopes } from '../protected-resource.js';
@@ -735,6 +736,9 @@ export async function publishApp(
       await storage.updateAppMeta(ownerGhii, filename, { dataMap });
     }
   }
+  // A version that closes the app (a new code, a label's audience cap) closes a map the owner wrote too.
+  await closeMapWithApp(storage, config, { ownerGaii: ownerGhii, ...exposure }, appDataMapId(filename))
+    .catch(err => logger.warn('publishApp: the data map of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
 
   // The detection rules written for apps read its name and description (plan doc-mvdipuyqraas, L1.6).
   classifyContainerAfterWrite({ storage, config }, appTarget(ownerGhii, filename), String(manifest.name || filename), manifest.description);

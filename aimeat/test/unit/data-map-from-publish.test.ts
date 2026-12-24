@@ -6,6 +6,8 @@
  *   publish runs stays, the map of an app that is not open to anyone is private, and an app without a map
  *   may add its model.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A version that closes the app closes the owner's own map, and the records stored
+ *     public before the rule become private once.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,6 +18,7 @@ import { applyOwnerSettingsUpdate } from '../../src/services/app/settings.js';
 import { owedMissing } from '../../src/services/app/owed-gate.js';
 import { stateProgramMap } from '../../src/services/data-map/data-map-access.js';
 import { readAppDataMap } from '../../src/services/data-map/data-map-store.js';
+import { closeMapsOfClosedAppsOnce } from '../../src/services/data-map/close-maps-once.js';
 
 const stores: SqliteStorage[] = [];
 afterEach(() => { for (const s of stores.splice(0)) s.close(); });
@@ -34,11 +37,11 @@ const page = (title: string) => Buffer.from('<!DOCTYPE html><html lang="en"><hea
     kinds: { loan: { label: 'Loan', store: 'mine', why: 'w', fields: { thing: { type: 'text', label: 'Thing' } } } },
   })}</script></head><body><main>${title}</main></body></html>`, 'utf8');
 
-const publish = (storage: SqliteStorage, title: string, callerGaii = ALICE, roadmap?: string) => publishApp(storage, config, {
+const publish = (storage: SqliteStorage, title: string, callerGaii = ALICE, roadmap?: string, code?: string) => publishApp(storage, config, {
   ownerName: 'alice', ownerGhii: ALICE, callerGaii,
   filename: FILE, data: page(title), mimeType: 'text/html',
   requested: { name: 'Lent', description: 'An app.' }, ...(roadmap ? { roadmap } : {}),
-  source: 'inline', accessCode: { mode: 'carry' }, publishGate: null,
+  source: 'inline', accessCode: code ? { mode: 'explicit', value: code } : { mode: 'carry' }, publishGate: null,
 });
 async function setup() {
   const storage = new SqliteStorage(':memory:');
@@ -106,6 +109,35 @@ describe('the data map made from the model', () => {
       `alice/${FILE}`, { ...map, usedFor: 'My own words.' }, new Date().toISOString());
     expect(out).not.toHaveProperty('refusal');
     expect(await storage.getMemory(ALICE, KEY)).toMatchObject({ visibility: 'private', value: { usedFor: 'My own words.' } });
+  });
+
+  it('is made private when a version closes the app, also when the owner wrote it', async () => {
+    const storage = await setup();
+    const map = (await readAppDataMap(storage, ALICE, 'lent'))!;
+    await stateProgramMap(storage, config, { principal: ALICE, ownerName: 'alice', roles: ['owner'], scopes: [], member: true },
+      `alice/${FILE}`, { ...map, usedFor: 'My own words.' }, new Date().toISOString());
+    expect((await storage.getMemory(ALICE, KEY))?.visibility).toBe('public');
+    expect(await publish(storage, 'v2', ALICE, undefined, 'code-1234')).not.toHaveProperty('refusal');
+    expect(await storage.getMemory(ALICE, KEY)).toMatchObject({ visibility: 'private', value: { usedFor: 'My own words.' } });
+  });
+
+  it.each([
+    ['opened to some people', (s: SqliteStorage) => s.setAppAccess(ALICE, FILE, 'signed-in')],
+    ['behind a code', (s: SqliteStorage) => s.updateAppAccessCode(ALICE, FILE, 'code-1234')],
+    ['parked', (s: SqliteStorage) => s.setAppListing(ALICE, FILE, 'unlisted')],
+  ])('stored public before the rule becomes private once, for an app %s', async (_how, close) => {
+    const storage = await setup();
+    await close(storage);
+    expect((await storage.getMemory(ALICE, KEY))?.visibility).toBe('public');
+    expect(await closeMapsOfClosedAppsOnce(storage, config)).toEqual({ closed: 1 });
+    expect(await storage.getMemory(ALICE, KEY)).toMatchObject({ visibility: 'private', value: { usedFor: 'x' } });
+    expect(await closeMapsOfClosedAppsOnce(storage, config)).toBeNull();
+  });
+
+  it('of an open app stays public in that step', async () => {
+    const storage = await setup();
+    expect(await closeMapsOfClosedAppsOnce(storage, config)).toEqual({ closed: 0 });
+    expect((await storage.getMemory(ALICE, KEY))?.visibility).toBe('public');
   });
 
   it('is not owed by an app without a map when this version declares its model', async () => {
