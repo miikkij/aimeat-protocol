@@ -27,6 +27,8 @@
  *   worker.on('message', (m) => ...); worker.postMessage(job);
  *   const { used_heap_size, external_memory } = await worker.getHeapStatistics();
  * @version-history
+ *   v1.0.1 — 2026-12-24 — 'exit' comes after the last message. In a busy process it came first, and the
+ *     bounded readers answered that a file they had read could not be read.
  *   v1.0.0 — 2026-11-14 — Initial: media-read-bounded.ts and pdf-bounded.ts read through it.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -121,8 +123,7 @@ export class ContainedWorker extends EventEmitter {
         }
       });
       this.child.on('error', (err) => this.emit('error', err));
-      this.child.on('exit', (code, signal) => {
-        this.exited = true;
+      const finish = (code: number | null, signal: NodeJS.Signals | null): void => {
         for (const ask of this.heapAsks.values()) ask.reject(new Error('the worker has ended'));
         this.heapAsks.clear();
         if (abortedOnMemory(code, signal)) {
@@ -133,6 +134,13 @@ export class ContainedWorker extends EventEmitter {
         const exitCode = workerExit ?? (typeof code === 'number' ? code : 1);
         this.emit('exit', exitCode);
         resolve(exitCode);
+      };
+      this.child.on('exit', (code, signal) => {
+        this.exited = true;
+        // Node can tell the end of a child before it has read the child's last messages. They are all
+        // delivered before 'disconnect', so the end is told after that.
+        if (this.child.connected) this.child.once('disconnect', () => finish(code, signal));
+        else finish(code, signal);
       });
     });
     this.child.send({ source, workerData: options.workerData, memoryMb });

@@ -12,6 +12,7 @@
  * @structure attack · use kept
  * @usage pnpm exec vitest run test/unit/contained-worker.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The last messages of a worker arrive before its exit, in a busy process too.
  *   v1.0.0 — 2026-11-14 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -80,6 +81,22 @@ describe('the Worker interface the bounded readers use', () => {
     const code = await worker.terminate();
     expect(typeof code).toBe('number');
     await expect(worker.getHeapStatistics()).rejects.toThrow(/ended/);
+  }, 30_000);
+
+  it('delivers every message of a worker that ends at once, while this process is busy', async () => {
+    // The end of the child and its last messages wait together here, and the end was told first: a file
+    // that was read whole counted as a reader that stopped before it answered.
+    const busy = setInterval(() => { const until = Date.now() + 250; while (Date.now() < until); }, 10);
+    try {
+      const source = "const { parentPort } = require('node:worker_threads'); for (let i = 0; i < 20; i++) parentPort.postMessage(i);";
+      const heard = await Promise.all(Array.from({ length: 12 }, () => new Promise<number>((resolve) => {
+        let got = 0;
+        const worker = new ContainedWorker(source);
+        worker.on('message', () => { got++; });
+        worker.on('exit', () => resolve(got));
+      })));
+      expect(heard).toEqual(Array.from({ length: 12 }, () => 20));
+    } finally { clearInterval(busy); }
   }, 30_000);
 
   it('emits exit once when terminated', async () => {

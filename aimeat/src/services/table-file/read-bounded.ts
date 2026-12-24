@@ -11,6 +11,7 @@
  * @structure readTable(bytes, ask, limits) · previewTable(bytes, maxBytes) · READ_SECONDS · READ_MEMORY_MB · MAX_CONCURRENT
  * @usage const table = await readTable(file.data, { kind: 'xlsx', sheet }, tableFileLimits(config));
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A reader that stopped without an answer is named with its exit code.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { createRequire } from 'node:module';
@@ -90,6 +91,6 @@ function oneRead(job: Job, bounds: ReadBounds, onRows: (rows: TableRead['rows'])
         worker.on('error', (err: Error & { code?: string }) => end(() => reject(err.code === 'ERR_WORKER_OUT_OF_MEMORY'
             ? new TableFileError('READ_LIMIT', `Reading the file took more than ${memoryMb} MB of memory, so it was stopped. Nothing was read. Split the file and try again.`)
             : err)));
-        worker.on('exit', () => end(() => reject(new Error('the table reader stopped before it answered'))));
+        worker.on('exit', (code: number) => end(() => reject(new Error(`the table reader stopped before it answered (exit code ${code})`))));
     });
 }
