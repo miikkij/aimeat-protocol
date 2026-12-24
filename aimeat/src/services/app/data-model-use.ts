@@ -48,7 +48,7 @@ const MAX_LINES = 200;
 /** The options that carry a kind's records into a component. */
 const SOURCE_OPTIONS = ['from', 'items', 'rows'];
 /** Options of a bound call that never read a field. */
-const NOT_PLACES = new Set([...SOURCE_OPTIONS, 'with', 'target', 'label', 'look', 'variant', 'layout', 'feel', 'id', 'data', 'submitLabel', 'submitId', 'empty', 'today', 'undoMs', 'sort']);
+const NOT_PLACES = new Set(['from', 'items', 'rows', 'with', 'target', 'label', 'look', 'variant', 'layout', 'feel', 'id', 'data', 'submitLabel', 'submitId', 'empty', 'today', 'undoMs', 'sort']);
 
 /** The line number of an index, from the positions of the line breaks. */
 export function lineCounter(text: string): (index: number) => number {

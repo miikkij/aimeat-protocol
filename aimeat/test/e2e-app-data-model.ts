@@ -10,23 +10,11 @@
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 ed.hashes.sha512 = m => new Uint8Array(createHash('sha512').update(m).digest());
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -91,8 +79,8 @@ await test('setup: an owner, the owner\'s AI with app:write alone, and a strange
 
 await test('FAILURE: a model that cannot be read is refused, says which part, and nothing is published', async () => {
     const r = await publish(owner.token, APP, pageOf(APP, { loan: { ...LOAN, fields: { thing: { type: 'string', label: 'Thing' } } } }));
-    assert(r.status === 422, `expected 422, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
-    assert(r.body.error.code === 'APP_MODEL_INVALID' && String(r.body.error.message).includes('fields.thing.type'), JSON.stringify(r.body.error));
+    expectRefusal(r, 422, 'APP_MODEL_INVALID');
+    assert(String(r.body.error.message).includes('fields.thing.type'), JSON.stringify(r.body.error));
     const got = await json(`/v1/apps/${owner.name}/${APP}?mode=inline`, { headers: auth(owner.token) });
     assert(got.status === 404, `the refused app must not exist, got ${got.status}`);
 });
@@ -132,9 +120,9 @@ await test('the structure page names each field and where it is shown', async ()
 
 await test('FAILURE: a stranger reads neither the structure nor the draft, and writes no draft', async () => {
     const s = await json(`/v1/apps/${owner.name}/${APP}/structure`, { headers: auth(stranger.token) });
-    assert(s.status === 403, `structure ${s.status}`);
+    expectRefusal(s, 403, 'FORBIDDEN');
     const w = await writeDraft(stranger.token, pageOf(APP));
-    assert(w.status === 403, `draft write ${w.status}`);
+    expectRefusal(w, 403, 'FORBIDDEN');
     assert(!JSON.stringify([s.body, w.body]).includes('data_model') && !JSON.stringify(s.body).includes('Back by'), 'the refusal carries nothing of the model');
 });
 
@@ -160,5 +148,4 @@ await test('an app without a model publishes as before and gets no map of its ow
     assert(!m.body.data?.data_map, `no map was made, got ${m.status}: ${JSON.stringify(m.body).slice(0, 300)}`);
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -6482,7 +6482,7 @@ components:
                     description: Lines of the app's own code that read a field of this name, at most 12.
                     items: { type: object, properties: { line: { type: integer }, code: { type: string } } }
                   more_code_lines: { type: integer }
-        problems: { type: array, items: { type: string }, description: What no longer fits together, one sentence each. }
+        problems: { type: array, items: { type: string }, description: 'What no longer fits together, one sentence each.' }
         note: { type: string }
 
     AppSummary:

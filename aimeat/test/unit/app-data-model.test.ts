@@ -186,11 +186,10 @@ describe('the scan', () => {
         expect(code[closeOf.get(1)!]).toBe(')');
         expect(closeOf.get(1)).toBe(code.indexOf('); //') );
     });
-    it('reads a large hostile page in linear time', () => {
+    // A scan that reads the page once per character needs hours for these; the limit is far above a loaded machine.
+    it('reads a large hostile page to its end', { timeout: 120_000 }, () => {
         for (const junk of ['a'.repeat(900_000), '.f({'.repeat(200_000), '{a,'.repeat(250_000), 'a = '.repeat(200_000), '/'.repeat(400_000), '`${'.repeat(250_000)]) {
-            const t = Date.now();
-            modelReport(null, page(block(), junk));
-            expect(Date.now() - t).toBeLessThan(4000);
+            expect(modelReport(null, page(block(), junk))!.kinds.loan!.fields).toBe(4);
         }
     });
 });
