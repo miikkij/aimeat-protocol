@@ -120,12 +120,13 @@ describe('the record as somebody outside the owner\'s side reads it', () => {
 });
 
 describe('an entry the caller may not read', () => {
-  it('answers a telemetry ping as a missing one, and keeps its counters', async () => {
+  it('keeps its counters when somebody else sends a telemetry ping', async () => {
     await create('alice', { id: 'hidden', visibility: 'private' });
-    for (const id of ['hidden', 'no-such-entry']) {
-      expect(await ask('bob', 'POST', `/v1/capabilities/${id}/telemetry`, { status: 'error', error: 'x' }), id).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    for (const status of ['error', 'success']) {
+      expect((await ask('bob', 'POST', '/v1/capabilities/hidden/telemetry', { status, error: 'x' })).status).toBe(204);
     }
-    expect((await ask('alice', 'GET', '/v1/capabilities/hidden')).data).toMatchObject({ stats: { errorCount: 0, lastError: null } });
+    expect(await ask('bob', 'POST', '/v1/capabilities/no-such-entry/telemetry', { status: 'error' })).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect((await ask('alice', 'GET', '/v1/capabilities/hidden')).data).toMatchObject({ stats: { totalInvocations: 0, errorCount: 0, successCount: 0, lastError: null } });
   });
 
   it('a published one takes both, and a vouch comes back after the entry was hidden', async () => {

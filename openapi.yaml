@@ -87038,9 +87038,9 @@ paths:
                   description: The error text. Kept to its first 500 characters, and only from the capability's owner's side.
       responses:
         '204':
-          description: Recorded
+          description: Recorded. A report on a capability this caller may not reach gets the same answer and is not counted.
         '404':
-          description: NOT_FOUND, no such capability, or one this caller may not reach.
+          description: NOT_FOUND, no such capability.
 
   /v1/admin/capabilities:
     get:

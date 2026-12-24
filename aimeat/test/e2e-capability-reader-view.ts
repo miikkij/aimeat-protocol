@@ -7,7 +7,7 @@
  *
  *   WHAT THIS PROVES. Another person's agent reads an entry in its public form; a list without an
  *   account holds published entries only and at most 100 a page; a telemetry ping on a hidden
- *   entry answers as on a missing one; an id the node keeps for its own entries is refused on
+ *   entry is not counted; an id the node keeps for its own entries is refused on
  *   both surfaces; an entry an agent made is managed by its owner; and what a person left in the
  *   registry is in their export and goes with their account.
  *
@@ -94,10 +94,10 @@ await test('a list without an account holds published entries only, at most 100 
     assert(page.status === 200 && page.body.data.capabilities.length <= 100, `a page of ${page.body.data?.capabilities?.length}`);
 });
 
-await test('a telemetry ping on a hidden entry answers as on a missing one, and is not counted', async () => {
-    for (const id of [draftId, `no-such-${suffix}`]) {
-        expectRefusal(await send('POST', `/v1/capabilities/${id}/telemetry`, bob.token, { status: 'success' }), 404, 'NOT_FOUND');
-    }
+await test('a telemetry ping on a hidden entry is not counted', async () => {
+    const ping = await send('POST', `/v1/capabilities/${draftId}/telemetry`, bob.token, { status: 'success' });
+    assert(ping.status === 204, `the ping: ${ping.status}`);
+    expectRefusal(await send('POST', `/v1/capabilities/no-such-${suffix}/telemetry`, bob.token, { status: 'success' }), 404, 'NOT_FOUND');
     const own = await read(draftId, alice.token);
     assert(own.status === 200 && own.body.data.stats.totalInvocations === 0, `the draft is untouched: ${own.text.slice(0, 300)}`);
 });

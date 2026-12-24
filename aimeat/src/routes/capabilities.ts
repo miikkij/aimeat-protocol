@@ -9,9 +9,10 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   2026-12-24 — Telemetry answers 204 again for a capability the caller may not read, and counts nothing.
  *   2026-12-22 — Another owner's row comes in its public form on the list and the read (public-view.ts); a list
  *     without an account names published statuses only and holds at most 100 rows a page (500 with an
- *     account); telemetry answers 404 for a capability the caller may not read; the owner's
+ *     account); telemetry counts nothing for a capability the caller may not read; the owner's
  *     side manages a capability one of the owner's agents made (security review portion 33).
  *   2026-12-16 — The list adds the capabilities for the network and its tags a caller from the network reaches (federation phase C.2).
  *   v1.10.0 — 2026-12-12 — GET /v1/capabilities takes view=list: each row without its input and
@@ -333,10 +334,12 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   // The error TEXT is accepted from the owner only; a third party still counts their failure.
   router.post('/v1/capabilities/:id/telemetry', requireAuth(), requireScope('work:request'), async (req, res) => {
     const capId = req.params.id as string;
-    // A capability this caller may not read answers as a missing one, as GET /:id and invoke do.
+    // A capability this caller may not read keeps its counters: the caller cannot have called it. The answer
+    // is the 204 of any other report, which e2e-refusals-apps-2 states; only a missing id is a 404.
     const viaApp = req.auth?.roles?.includes('app') && typeof req.auth.app === 'string' ? req.auth.app : null;
     const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth, app: viaApp }, capId, 'read');
     if (!found.ok) {
+      if (await storage.getCapability(capId)) { res.status(204).end(); return; }
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
       return;
     }
