@@ -18,6 +18,7 @@
  *   - usageMethods.queryUsageRollup / clearUsageRollupRange
  * @usage Object.assign(PostgresKyselyStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-24 — queryUsageRollup takes UsageRollupFilter.appIds.
  *   2026-12-23 — listFederationMoneyCalls: the calls between two servers metered in money, hot or archived, by (ts, id)
  *     pages, for the settlement's money statement (security review portion 47, F-996a1caa48).
  *   2026-12-23 — advanceUsageRollup locks the cursor and compares it with the one the rows were read
@@ -600,6 +601,8 @@ export const usageMethods = {
     if (filter.to) q = q.where('bucket', '<=', filter.to);
     if (filter.ownerGhii) q = q.where('ownerGhii', '=', filter.ownerGhii);
     if (filter.appId) q = q.where('appId', '=', filter.appId);
+    // One array parameter for the whole list; an empty one matches nothing.
+    if (filter.appIds) { const ids = filter.appIds; q = q.where(sql<boolean>`"appId" = ANY(${ids}::text[])`); }
     if (filter.actorGaii) q = q.where('actorGaii', '=', filter.actorGaii);
     if (filter.counterpartyGhii) q = q.where('counterpartyGhii', '=', filter.counterpartyGhii);
     const limit = Math.min(Math.max(filter.limit ?? 5000, 1), 50_000);

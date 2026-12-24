@@ -10,6 +10,7 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-24 — listAppPublishes: when an owner's apps were published since a time, in one read.
  *   2026-12-17 — getAppForWrite: the live row read under the app's write lock (../helpers.ts
  *     lockAppWrites), and every writer of the app's rows (deleteApp, the access code, updateAppMeta, the
  *     listing, the audience, forking, the operator's hide and search block) takes that lock in its own
@@ -63,7 +64,7 @@ import { mergeLegal, appListedTo } from '../../../types/apps.js';
 import { newAppId } from '../../../../utils/app-id.js';
 import type { Selectable } from 'kysely';
 import type {
-  AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppDraftRecord, AppListOptions, AppForkRecord, AppManifest, AppManifestCortex, AppProtection, AppSeo,
+  AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppPublish, AppDraftRecord, AppListOptions, AppForkRecord, AppManifest, AppManifestCortex, AppProtection, AppSeo,
   AppMarks, AppAuthorship, AppAuthorshipLogEntry, AppLegalKind, AppLegalDoc, AppListing, Storage,
 } from '../../../interface.js';
 import type { App, AppDraft, AppFork } from '../db-types.js';
@@ -502,6 +503,16 @@ export const appMethods = {
       version: (r.manifestVersion ?? undefined) as string | undefined,
       aiProvenanceId: r.aiProvenanceId ?? undefined,
     }));
+  },
+
+  async listAppPublishes(this: PostgresKyselyStorage, ownerName: string, sinceIso: string, limit: number): Promise<AppPublish[]> {
+    // Three columns by name, never the payload; App_ownerName_filename_idx finds the owner's rows.
+    const rows = await this.db.selectFrom('App')
+      .select(['filename', 'versionNumber', 'createdAt'])
+      .where('ownerName', '=', ownerName).where('createdAt', '>=', new Date(sinceIso))
+      .orderBy('createdAt', 'desc').orderBy('filename', 'asc')
+      .limit(Math.max(1, Math.floor(limit))).execute();
+    return rows.map(r => ({ filename: r.filename, versionNumber: r.versionNumber, createdAt: iso(r.createdAt) }));
   },
 
   async getLatestVersionNumber(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<number> {

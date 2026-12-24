@@ -23,6 +23,7 @@
  * @usage
  *   const report = await readUsageReport(storage, { report: 'model', ownerGhii, from, to });
  * @version-history
+ *   2026-12-24 — A row not folded yet is matched against `appIds` too, as the stored rows are.
  *   2026-12-23 — A call being written from the buffer to the store is in the report
  *     (usage-buffer.ts readWithWaitingCalls, security review portion 49).
  *   2026-11-24 — Every group and the totals carry answer_chars_avg, answer_chars_max and
@@ -191,6 +192,7 @@ function deltaMatches(d: UsageRollupDelta, filter: UsageRollupFilter, grain: 'ho
   if (filter.to && d.bucket > filter.to) return false;
   if (filter.ownerGhii && d.ownerGhii !== filter.ownerGhii) return false;
   if (filter.appId && d.appId !== filter.appId) return false;
+  if (filter.appIds && !filter.appIds.includes(d.appId ?? '')) return false;
   if (filter.actorGaii && d.actorGaii !== filter.actorGaii) return false;
   if (filter.counterpartyGhii && d.counterpartyGhii !== filter.counterpartyGhii) return false;
   return true;

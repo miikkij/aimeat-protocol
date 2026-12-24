@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-24 -- visitors without a filename reads GET /v1/apps/visitors for all apps, with limit and offset.
  *   2026-12-23 -- marks forwards `analytics`.
  *   2026-12-21 -- errors without a filename reads GET /v1/apps/errors with no query: every app with errors.
  *   2026-12-21 -- legal passes the statement's facts (format statement) to PATCH /v1/apps/:filename.
@@ -153,10 +154,9 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.post(`/v1/apps/${enc(ownerName)}/${file}/icon`, pick(input, ['icon', 'storage_key']));
         case 'preview_link':
             return client.post(`${app}/draft/preview-token`, {});
-        case 'visitors': {
-            const days = input.days !== undefined ? `&days=${Number(input.days)}` : '';
-            return client.get(`/v1/apps/visitors?filename=${file}${days}`);
-        }
+        case 'visitors':
+            // No app named: the statistics of every app of the account, as the route answers it.
+            return client.get(`/v1/apps/visitors${query(input, ['filename', 'days', 'limit', 'offset'])}`);
         case 'visitors_measure':
             return client.put('/v1/apps/visitors/measurement', pick(input, ['filename', 'on', 'geo']));
         case 'errors':

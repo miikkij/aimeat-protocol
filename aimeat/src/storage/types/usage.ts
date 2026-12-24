@@ -22,6 +22,8 @@
  * @usage
  *   import type { UsageCallInput } from '../storage/interface.js';
  * @version-history
+ *   2026-12-24 — UsageRollupFilter.appIds: the rows of several apps in one read, for the statistics of
+ *     all of one owner's apps (services/app/statistics.ts).
  *   2026-12-16 — UsageCallFilter.mcpServerId: the calls on one remote MCP server by its id, which a grant's
  *     call cap counts (security review portion 21, coherence C3).
  *   2026-12-13 — The surface `federation`: a tool call forwarded to or run for a member-account node.
@@ -248,6 +250,8 @@ export interface UsageRollupFilter {
   /** Owner scoping. Absent means cross-owner and MUST be operator-gated by the caller. */
   ownerGhii?: string;
   appId?: string;
+  /** Any of these apps. An empty list matches nothing. */
+  appIds?: string[];
   actorGaii?: string;
   counterpartyGhii?: string;
   limit?: number;

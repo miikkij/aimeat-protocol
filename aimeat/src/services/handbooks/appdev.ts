@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-24 — The visitors action without a filename: the statistics of all the owner's apps.
  *   2026-12-20 — The design spec paragraph: a replacing spec_set names expected_revision, removed_lines,
  *     spec_history.
  *   2026-12-20 — The structure-page paragraph names the display name rule (DISPLAY_NAME_GUIDANCE): plain
@@ -259,7 +260,9 @@ and the \`seo\` answer gives \`own_words\`.
 **How people and AIs find the owner's apps.** \`aimeat_visibility_report\` covers everything, every
 app at once, with no setup: people by channel (an AI answer, search, social, another site, direct), which
 AI fetched which app because someone asked it or to build its index, who read the llms.txt, AGENTS.md
-and MCP card, and purchases by channel. One app's own opens and places are \`aimeat_app_manage\` visitors.
+and MCP card, and purchases by channel. One app's own opens and places are \`aimeat_app_manage\` visitors with its filename;
+without a filename it answers every app of the owner's beside the whole, which apps grew or fell this week,
+and the apps nobody opened in 30 days.
 
 **What people do on the owner's apps.** \`aimeat_visibility_behaviour\` (with \`app\` for one app and its
 click grid): views by screen size, scroll depth, dead clicks (a click on a button after which nothing

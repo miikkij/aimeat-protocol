@@ -14,6 +14,8 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-24 — listAppPublishes: when each app of one owner was published since a time, in one read,
+ *     for the statistics of all the owner's apps.
  *   2026-12-17 — getAppForWrite: the live row read under the app's write lock, which every writer of
  *     the app's rows takes too (F-34f87f51fd).
  *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt` (secaudit 2026-12, portion 24, F-7d50e9f90f).
@@ -64,7 +66,7 @@
  *   2026-11-04 — Add findOperatorHiddenApps(): which of the named apps the operator hid, for the public
  *     app-tool scan (codebase analysis 2026-11-03, item C7).
  */
-import type { AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppDraftRecord, AppListOptions, AppForkRecord, AppListing } from '../interface.js';
+import type { AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppPublish, AppDraftRecord, AppListOptions, AppForkRecord, AppListing } from '../interface.js';
 
 export interface AppRepository {
     createApp(record: AppRecord): Promise<AppRecord>;
@@ -140,6 +142,12 @@ export interface AppRepository {
      * export, which needs them.
      */
     listAppVersionSummaries(ownerGaii: string, filename: string): Promise<AppVersionSummary[]>;
+    /**
+     * Every kept version of every app of one owner published at or after `sinceIso`, newest first, at
+     * most `limit` rows: filename, version number and time, no payload. One read for the whole
+     * account, where a read of each app's version line is one query per app.
+     */
+    listAppPublishes(ownerName: string, sinceIso: string, limit: number): Promise<AppPublish[]>;
     /**
      * Which of `apps` the operator has hidden: those for which
      * `getAppByOwnerName(ownerName, filename)?.operatorHidden === true` (its newest version row), in

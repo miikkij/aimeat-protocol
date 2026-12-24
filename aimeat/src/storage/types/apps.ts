@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — AppPublish: one publish of one app, for the statistics of all of an owner's apps.
  *   2026-12-23 — AppMarks gains `analytics`: the owner takes their Clarity or Google Analytics off one
  *     app. In the manifest JSON, so no column on either backend.
  *   2026-12-21 — AppLegalDoc.statement and AccessibilityStatementFacts: the facts an accessibility
@@ -618,6 +619,13 @@ export interface AppVersionSummary extends AppVersionSize {
   /** `manifest.version` of that version; undefined when the manifest carries none. */
   version: string | undefined;
   aiProvenanceId: string | undefined;
+}
+
+/** One publish of one app: which app, which version, when. Version 1 is the app's first publish. */
+export interface AppPublish {
+  filename: string;
+  versionNumber: number;
+  createdAt: string;
 }
 
 /**

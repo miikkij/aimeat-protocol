@@ -14,6 +14,7 @@
  *   database from this process, and the node's real job, fired through the operator's door, folds
  *   the fourteen-month one and leaves the twelve-month one and a call of another kind alone.
  * @version-history
+ *   2026-12-24 — Phase 4b: the statistics of every app of the account, read as owner, agent and CLI.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the narrow agent's refused measurement write reads the owner's report unchanged.
@@ -36,6 +37,8 @@ import { readAppVisitors, type AppVisitorsReport } from '../src/services/app/vis
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -425,6 +428,122 @@ await test('19. an agent without the signals scope cannot call either action', a
   const still = (await json(reportUrl(), { headers: authed(A.token) })).body.data.measurement;
   assert(still.on === true, 'and nothing was switched');
 });
+
+console.log('\nPhase 4b — every app of the account in one answer (no app named)');
+
+{
+  const second = `stats${Date.now().toString(36).slice(-5)}.html`;
+  const SECOND_ID = `${A.owner}/${second}`;
+  const secondPath = `/v1/apps/${A.owner}/${second}`;
+  const publishSecond = async (body: string): Promise<void> => {
+    const pub = await json('/v1/apps', {
+      method: 'POST', headers: authed(A.token),
+      body: JSON.stringify({
+        filename: second, content: Buffer.from(`<!doctype html><p>${body}</p>`, 'utf-8').toString('base64'),
+        name: 'Statistics demo', description: 'statistics fixture', category: 'utility', tags: ['demo'],
+      }),
+    });
+    assert(pub.status === 201 || pub.status === 200, `publish failed: ${pub.status} ${JSON.stringify(pub.body)}`);
+  };
+  /** The answer without the instant the counts were last folded, which moves between two reads. */
+  const still = (d: any): any => ({ ...d, computed_through: null });
+  const rowOf = (d: any, app: string): any => d.apps.find((a: any) => a.app === app);
+
+  await test('19a. the owner reads the whole and each app: people, data-centre visits and AIs apart', async () => {
+    await publishSecond('one');
+    const on = await json('/v1/apps/visitors/measurement', {
+      method: 'PUT', headers: authed(A.token), body: JSON.stringify({ app_id: SECOND_ID, on: true, geo: 'city' }),
+    });
+    assert(on.status === 200, `switch failed: ${on.status}`);
+    const helsinki = { 'X-Geo-Country': 'FI', 'X-Geo-Region': 'Uusimaa', 'X-Geo-City': 'Helsinki', 'X-Geo-Lat': '60.1699', 'X-Geo-Lon': '24.9384' };
+    const ashburn = { 'X-Geo-Country': 'US', 'X-Geo-Region': 'Virginia', 'X-Geo-City': 'Ashburn', 'X-Geo-Lat': '39.0438', 'X-Geo-Lon': '-77.4874' };
+    await open(secondPath, CHROME, helsinki);
+    await open(secondPath, CHROME, ashburn);
+    await open(secondPath, CHATGPT_ASKED, ashburn);
+    await settle();
+
+    const rep = await json('/v1/apps/visitors?days=7', { headers: authed(A.token) });
+    assert(rep.status === 200, `expected the statistics, got ${rep.status} ${JSON.stringify(rep.body)}`);
+    const d = rep.body.data;
+    assert(d.days === 7 && d.day_list.length === 8, `seven days and today, got ${d.day_list?.length}`);
+    const row = rowOf(d, SECOND_ID);
+    assert(row, `the second app is listed: ${JSON.stringify(d.apps.map((a: any) => a.app))}`);
+    assert(row.opens.total === 3 && row.opens.series[7] === 3, `three opens, all today: ${JSON.stringify(row.opens)}`);
+    assert(row.visitors.people === 2 && row.visitors.data_centre === 1 && row.visitors.ai === 1,
+      `two people, one of them from a data-centre town, and one AI: ${JSON.stringify(row.visitors)}`);
+    const town = (city: string): any => d.places.find((p: any) => p.city === city);
+    assert(town('Ashburn')?.data_centre === true && town('Helsinki')?.data_centre === false, `the towns are told apart: ${JSON.stringify(d.places)}`);
+    const us = d.countries.find((c: any) => c.country === 'US');
+    assert(us?.people === 1 && us.data_centre === 1, `the country says the same: ${JSON.stringify(us)}`);
+
+    // The whole is the sum of its apps, and each app reads as its own report does.
+    const sumOf = (pick: (a: any) => number): number => d.apps.reduce((n: number, a: any) => n + pick(a), 0);
+    assert(d.totals.opens === sumOf((a) => a.opens.total), `the opens add up: ${d.totals.opens}`);
+    assert(d.totals.people === sumOf((a) => a.visitors?.people ?? 0), `the people add up: ${d.totals.people}`);
+    const one = (await json(reportUrl(7), { headers: authed(A.token) })).body.data;
+    const first = rowOf(d, APP_ID);
+    assert(first.opens.total === one.opens.total && first.opens.signed_in === one.opens.signed_in, 'the first app\'s opens are those of its own report');
+    assert(first.visitors.people === one.visitors.humans && first.visitors.ai === one.visitors.ai, 'and so are its people and AIs');
+    assert(!rep.text.includes(B.owner), 'the signed-in visitor is counted and never named');
+  });
+
+  await test('19b. an app that is not measured has opens and null visitors, and is not counted as measured', async () => {
+    const d = (await json('/v1/apps/visitors', { headers: authed(A.token) })).body.data;
+    const all = [...d.apps, ...d.quiet.apps];
+    assert(d.totals.apps === all.length, `every app is in one of the two lists: ${d.totals.apps} against ${all.length}`);
+    const bare = d.apps.find((a: any) => a.filename.startsWith('unmeasured'));
+    assert(bare && bare.visitors === null && bare.measurement.on === false, `null, not zeros: ${JSON.stringify(bare)}`);
+    assert(d.totals.measured_apps === 2, `two apps are measured, got ${d.totals.measured_apps}`);
+  });
+
+  await test('19c. a day the app was published on carries its newest version and says it was the first day', async () => {
+    await publishSecond('two');
+    const d = (await json('/v1/apps/visitors?days=7', { headers: authed(A.token) })).body.data;
+    const row = rowOf(d, SECOND_ID);
+    assert(sameJson(row.publishes, [{ day: d.to, version: 2, first: true }]), `got ${JSON.stringify(row.publishes)}`);
+    assert(row.new === true, 'an app first published today is new');
+  });
+
+  await test('19d. an agent reads the same over MCP and through the CLI', async () => {
+    const viaRest = (await json('/v1/apps/visitors?days=7', { headers: authed(A.token) })).body.data;
+    const viaMcp = await mcpCall(signalsAgentToken, 'aimeat_app_manage', { action: 'visitors', days: 7 });
+    assert(!viaMcp.isError && viaMcp.parsed, `the tool refused: ${viaMcp.raw} ${JSON.stringify(viaMcp.rpcError)}`);
+    const cli = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_app_manage');
+    assert(!!cli, 'aimeat_app_manage is in the CLI dispatch table');
+    const viaCli = await cli.handler({ client: new AimeatClient(BASE, signalsAgentToken), config: {} as never, agentPath: 'e2e' }, { action: 'visitors', days: 7 }) as any;
+    assert(viaRest.totals.opens > 0, 'there is something to compare');
+    assert(sameJson(still(viaMcp.parsed), still(viaRest)), `MCP differs: ${viaMcp.raw.slice(0, 300)}`);
+    assert(sameJson(still(viaCli?.data), still(viaRest)), `CLI differs: ${JSON.stringify(viaCli).slice(0, 300)}`);
+  });
+
+  await test('19e. a page of one app says where the next begins, and the totals stay whole', async () => {
+    const whole = (await json('/v1/apps/visitors?days=7', { headers: authed(A.token) })).body.data;
+    const seen: string[] = [];
+    let next: number | null = 0;
+    for (let i = 0; next !== null && i < 20; i++) {
+      const d: any = (await json(`/v1/apps/visitors?days=7&limit=1&offset=${next}`, { headers: authed(A.token) })).body.data;
+      assert(d.apps.length <= 1, 'one app at most');
+      assert(sameJson(d.totals, whole.totals), `the totals cover every app: ${JSON.stringify(d.totals)}`);
+      seen.push(...d.apps.map((a: any) => a.app));
+      next = d.next_offset;
+    }
+    assert(sameJson(seen, whole.apps.map((a: any) => a.app)), `the pages hold every app once, in order: ${JSON.stringify(seen)}`);
+    assert((await json('/v1/apps/visitors?limit=0', { headers: authed(A.token) })).status === 400, 'a page of none is 400');
+  });
+
+  await test('19f. another account reads its own apps only, and a caller without the scope reads nothing', async () => {
+    const other = await json('/v1/apps/visitors', { headers: authed(B.token) });
+    assert(other.status === 200 && other.body.data.totals.opens === 0, `B has no opens: ${JSON.stringify(other.body.data?.totals)}`);
+    assert(!other.text.includes(A.owner), 'and nothing of A is in B\'s answer');
+    const agent = await mcpCall(otherOwnersAgentToken, 'aimeat_app_manage', { action: 'visitors' });
+    assert(!agent.isError && agent.parsed?.totals.opens === 0 && !agent.raw.includes(A.owner), `nor in its agent's: ${agent.raw.slice(0, 200)}`);
+    const narrow = await json('/v1/apps/visitors', { headers: authed(narrowAgentToken) });
+    assert(narrow.status === 403 && !narrow.text.includes(second), `expected 403 without signals:read, got ${narrow.status}`);
+    const narrowMcp = await mcpCall(narrowAgentToken, 'aimeat_app_manage', { action: 'visitors' });
+    assert((narrowMcp.isError || narrowMcp.rpcError) && !narrowMcp.raw.includes(second), `expected a refusal, got ${narrowMcp.raw.slice(0, 200)}`);
+    assert((await json('/v1/apps/visitors')).status === 401, 'no token is 401');
+  });
+}
 
 console.log('\nPhase 5 — after thirteen months a visit keeps its count and loses the name');
 

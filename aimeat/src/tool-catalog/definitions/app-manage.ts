@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-24 — visitors without a filename answers the statistics of all the caller's apps, in pages.
  *   2026-12-23 — marks takes `analytics` (the owner's Clarity and Google Analytics tags on the app, absent = on).
  *   2026-12-22 — subdomain_list: heldSince also marks a redirect whose app was removed.
  *   2026-12-21 — scope_allowance_remove says a scope the app's published version declares stays on
@@ -184,9 +185,9 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     language: { type: 'string', enum: ['en', 'fi', 'es'], description: 'For legal with format statement: the language the statement is written in (default en). Write limitations in the same language.' },
     contact: { type: 'string', description: 'For legal with format statement: where a person reports a barrier, an email address or an https address. Without it the statement points to the app\'s support page, and an app with neither is refused.', zod: z.string().max(320) },
     // audit
-    limit: { type: 'number', description: 'For audit and member_audit: how many of the newest entries. Default 50, at most 500. For members: how many people per list on one page. Default 100, at most 500. For parties: how many registered people on one page. Default 200, at most 500.', zod: z.number().int().min(1).max(500) },
+    limit: { type: 'number', description: 'For audit and member_audit: how many of the newest entries. Default 50, at most 500. For members: how many people per list on one page. Default 100, at most 500. For parties: how many registered people on one page. Default 200, at most 500. For visitors without filename: how many apps on one page. Default 50, at most 500.', zod: z.number().int().min(1).max(500) },
     // visitors
-    days: { type: 'number', description: 'For visitors: the trailing window in days, 0 to 360. 0 is today only. Default 30. For member_set: how many days the membership lasts, counted from now; omit it to use the role\'s term from the plan.', zod: z.number().int().min(0).max(36500) },
+    days: { type: 'number', description: 'For visitors: the trailing window in days, 0 to 360 (without filename at most 90). 0 is today only. Default 30. For member_set: how many days the membership lasts, counted from now; omit it to use the role\'s term from the plan.', zod: z.number().int().min(0).max(36500) },
     on: { type: 'boolean', description: 'For visitors_measure: true starts counting who opens the app; false stops and keeps what was counted.' },
     geo: { type: 'string', enum: ['off', 'country', 'region', 'city'], description: 'For visitors_measure: the place kept for each person. Choose the coarsest that answers the question. Omit to keep what it was.' },
     // ui
@@ -243,7 +244,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     email: { type: 'string', description: 'For member_set, instead of account: an email address. When it belongs to a verified account on this server, that person is approved; any other address gets an invitation by email, valid 7 days, with a sign-up link: opening it makes the account with that address and a member at once. When no email could leave, the answer includes acceptUrl, the link to pass on yourself. Open invitations are listed by members and cancelled with member_invite_cancel, which also stops the link.' },
     locale: { type: 'string', enum: ['en', 'fi', 'es'], description: 'For member_set with email: the language of the invitation email. Omit it to use your own language.' },
     q: { type: 'string', description: 'For members: show only people whose account name, display name, email or note contains this text.', zod: z.string().max(100) },
-    offset: { type: 'number', description: 'For members and parties: how many people to skip, for the next page. Default 0.', zod: z.number().int().min(0) },
+    offset: { type: 'number', description: 'For members and parties: how many people to skip, for the next page. For visitors without filename: how many apps to skip (`next_offset`). Default 0.', zod: z.number().int().min(0) },
     before: { type: 'string', description: 'For member_audit: the time of the oldest entry you already have, to read the page before it. For audit_archive: a date or ISO time; the entries older than it move into the archive.' },
     year: { type: 'string', description: 'For audit: read that year\'s archived entries (four digits, e.g. "2026") instead of the active log. The audit answer lists the archived years.', zod: z.string().regex(/^\d{4}$/).max(INPUT_LIMITS.id) },
     keep: { type: 'string', description: 'For audit_keep: "all" keeps every entry of every app\'s audit log (nothing deleted), a whole number such as "1000" keeps that many newest entries per app and deletes the rest, "default" returns to the node default. Omit it to read the setting. A number deletes, so it takes the account:security permission: without it the number is refused, and the account holder sets it on the app page, signed in.', zod: z.string().max(20) },
@@ -446,8 +447,8 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
         summary: 'set the app\'s icon picture: the PNG a phone shows on its home screen when the app is installed (the emoji icon stays for the catalogue). Give icon (base64) or storage_key (a PNG you stored with aimeat_storage_upload). This is the only way to set it: a file you upload with aimeat_storage_upload stays in your own storage and never becomes the icon by itself, whatever its key. marks answers whether the app has one' },
     preview_link: { fields: F(['filename'], ['owner']), scope: 'app:write',
         summary: 'a short-lived link that opens the app\'s unpublished draft' },
-    visitors: { fields: F(['filename'], ['days']), scope: 'signals:read',
-        summary: 'who opened the app and from where; read the answer\'s `reading` block before repeating a number' },
+    visitors: { fields: F([], ['filename', 'days', 'limit', 'offset']), scope: 'signals:read',
+        summary: 'who opened the app and from where; read the answer\'s `reading` block before repeating a number. Without filename: the statistics of all your apps together and each app beside the whole, over at most 90 days: opens, people, AIs and bots per day, countries and places, the change between the last two weeks, when each app was published, and in `quiet` the apps nobody opened in 30 days; a page of `limit` apps (default 50) from `offset`, and every total covers all apps' },
     errors: { fields: F([], ['filename']), scope: 'signals:read',
         summary: 'without filename: every app of yours that has errors, the one that broke last first, each with its counts and newest errors (no stacks). With filename: the app\'s uncaught page errors, each distinct error once with how many times, when first and last, the app versions, the first stack lines, the browsers it happened in, whether the page was signed in or the owner\'s own, and the scripts that had failed to load with their HTTP status (all of them failed: a network or the node, not the app\'s code); no user data. `collecting` says whether new errors arrive (the node\'s switch and the app\'s marks errorReports). Read it when the owner says the app breaks, then fix the code' },
     errors_clear: { fields: F(['filename'], []), scope: 'app:write',

@@ -19,6 +19,7 @@
  *   import { appsVisitorsRouter } from './routes/apps-visitors.js';
  *   app.use(appsVisitorsRouter(config, storage));   // before appsRouter, like appsCostRouter
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The read without an app answers the statistics of all the caller's apps.
  *   v1.1.0 — 2026-11-20 — Both routes take the app named without `.html` (services/app/app-ref.ts).
  *   v1.0.0 — 2026-09-18 — Initial: the Visitors section of the App Catalog.
  */
@@ -36,6 +37,8 @@ import { SIGNAL_GEO_LEVELS } from '../models/signal-schemas.js';
 import {
   AppVisitorsError, clampDays, parseAppId, readAppVisitors, setAppMeasurement, type AppRef,
 } from '../services/app/visitors.js';
+import { STATISTICS_LIMIT_MAX, readAppStatistics } from '../services/app/statistics.js';
+import { callerOf } from '../middleware/caller.js';
 
 const MeasurementSchema = z.object({
   app_id: z.string().min(3).max(300).optional(),
@@ -43,6 +46,11 @@ const MeasurementSchema = z.object({
   on: z.boolean(),
   geo: z.enum(SIGNAL_GEO_LEVELS).optional(),
 }).strict();
+
+const PageSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(STATISTICS_LIMIT_MAX).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
 
 export function appsVisitorsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -77,8 +85,29 @@ export function appsVisitorsRouter(config: AimeatConfig, storage: Storage): Rout
     return false;
   }
 
-  /** GET /v1/apps/visitors?app_id=owner/file.html&days=30 (or ?filename=file.html) — days 0-360, 0 is today only. */
+  /**
+   * GET /v1/apps/visitors?app_id=owner/file.html&days=30 (or ?filename=file.html) — days 0-360, 0 is today only.
+   * With no app named: the statistics of every app of the caller's account (services/app/statistics.ts),
+   * days 0-90, a page of `limit` apps from `offset`.
+   */
   router.get('/v1/apps/visitors', requireAuth(), requireScope('signals:read'), async (req: Request, res: Response) => {
+    if (!req.query.app_id && !req.query.filename) {
+      const caller = callerOf(req, config.nodeId, storage);
+      if (caller.visitor) {
+        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'A session from another node has no app here.'));
+        return;
+      }
+      const page = PageSchema.safeParse({ limit: req.query.limit, offset: req.query.offset });
+      if (!page.success) {
+        res.status(400).json(error(config.nodeId, 'BAD_REQUEST', `limit is 1 to ${STATISTICS_LIMIT_MAX}, offset is 0 or more`));
+        return;
+      }
+      res.json(success(config.nodeId, await readAppStatistics(storage, {
+        ownerGhii: caller.ownerGhii, days: clampDays(req.query.days), ...page.data,
+        geoAvailable: config.geoHeaders, geoAttribution: config.geoAttribution,
+      }), [{ description: 'One app: its places, countries and AIs', method: 'GET', url: '/v1/apps/visitors?filename={filename}' }]));
+      return;
+    }
     const ref = ownApp(req, res, { appId: req.query.app_id, filename: req.query.filename });
     if (!ref) return;
     // `shop` names `shop.html` (services/app/app-ref.ts).

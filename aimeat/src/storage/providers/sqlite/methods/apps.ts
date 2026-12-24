@@ -6,6 +6,7 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-24 — listAppPublishes: when an owner's apps were published since a time, in one read.
  *   2026-12-17 — getAppForWrite: getApp, since a transaction here already keeps every other write out
  *     (the PostgreSQL twin takes the app's write lock; F-34f87f51fd).
  *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt`: a promotion deletes only the draft it published
@@ -57,7 +58,7 @@
 import { mergeLegal } from '../../../types/apps.js';
 import { newAppId } from '../../../../utils/app-id.js';
 import type {
-  AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppDraftRecord, AppManifest, AppManifestCortex,
+  AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppPublish, AppDraftRecord, AppManifest, AppManifestCortex,
   AppListOptions, AppForkRecord, AppProtection, AppSeo, AppMarks, AppAuthorship, AppAuthorshipLogEntry,
   AppLegalKind, AppLegalDoc, AppListing,
 } from '../../../interface.js';
@@ -182,6 +183,14 @@ export const appMethods = {
       version: (r.manifestVersion ?? undefined) as string | undefined,
       aiProvenanceId: r.aiProvenanceId || undefined,
     }));
+  },
+
+  async listAppPublishes(this: SqliteStorage, ownerName: string, sinceIso: string, limit: number): Promise<AppPublish[]> {
+    // Three columns by name, never the payload; idx_apps_ownerName finds the owner's rows.
+    const rows = this.db.prepare(
+      'SELECT filename, versionNumber, createdAt FROM apps WHERE ownerName = ? AND createdAt >= ? ORDER BY createdAt DESC, filename ASC LIMIT ?'
+    ).all(ownerName, sinceIso, Math.max(1, Math.floor(limit))) as { filename: string; versionNumber: number; createdAt: string }[];
+    return rows.map(r => ({ filename: String(r.filename), versionNumber: r.versionNumber, createdAt: String(r.createdAt) }));
   },
 
   async getLatestVersionNumber(this: SqliteStorage, ownerGaii: string, filename: string): Promise<number> {

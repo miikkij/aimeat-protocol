@@ -24,9 +24,12 @@
  *   then forgotten. A per-visitor identity exists only when the SENDER minted an opaque subject
  *   token, which only the sender can map back to a person.
  *
- * @structure SignalError · createStream/listStreams/getStream/deleteStream · recordHit · readReport
+ * @structure SignalError · createStream/listStreams/getStream/deleteStream · recordHit · readReport ·
+ *   readReports (several streams of one owner in batched reads)
  * @usage await recordHit(storage, { ownerGhii, streamId, event: 'open', userAgent });
  * @version-history
+ *   2026-12-24 — readReports: the reports of many streams of one owner in batched reads, for the
+ *     statistics of all the owner's apps. Both readers sum through sumMonths.
  *   2026-12-22 — Security review portion 37. Every list read names the owner in the query, so another
  *     account's streams cannot hide a person's streams or months (F-c939f64d76). saveStream counts and
  *     writes in one queue per owner and on the version (F-edd83ba4f1). deleteStream removes the stream
@@ -570,6 +573,9 @@ export interface ReportOptions {
   toDay?: string;
   /** Include the per-subject roll-up. Off by default: a report is usually read as totals. */
   includeSubjects?: boolean;
+  /** Count the people whose place this names a second time, apart: `markedPeople` in the totals and
+   *  in each day. They stay in the class `human` as well. */
+  markPlace?: (place: SignalPlace) => boolean;
 }
 
 export interface SignalReport {
@@ -586,13 +592,15 @@ export interface SignalReport {
     countries: Record<string, number>;
     places: Record<string, number>;
     dropped: number;
+    /** Only when the caller gave `markPlace`. */
+    markedPeople?: number;
   };
   /** The precision this stream keeps a place at NOW. Earlier days may hold less. */
   geo: SignalGeoLevel;
   /** The regions and cities `totals.places` refers to. */
   places: Record<string, SignalPlace>;
   placesTruncated: boolean;
-  days: Record<string, { total: number; events: Record<string, number>; classes: Record<string, number> }>;
+  days: Record<string, { total: number; events: Record<string, number>; classes: Record<string, number>; markedPeople?: number }>;
   subjects?: Record<string, { firstAt: string; lastAt: string; events: Record<string, number>; lastRef: string | null; machine: boolean }>;
   subjectsTruncated: boolean;
   /**
@@ -603,24 +611,74 @@ export interface SignalReport {
   reading: { opens: string; clicks: string; ai: string; geo: string };
 }
 
-export async function readReport(
-  storage: Storage, ownerGhii: string, streamId: string, opts: ReportOptions = {},
-): Promise<SignalReport> {
-  const stream = await getStream(storage, ownerGhii, streamId);
-  if (!stream) throw new SignalError('NOT_FOUND', 404, 'No such signal stream');
+interface ReportWindow { from: string; to: string; fromDay: string | null; toDay: string | null }
 
+/** The months to read, and the days inside them when the caller named days. */
+function reportWindow(opts: ReportOptions): ReportWindow {
   const thisMonth = monthOf(nowIso());
   const isDay = (d?: string): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
   const fromDay = isDay(opts.fromDay) ? opts.fromDay : null;
   const toDay = isDay(opts.toDay) ? opts.toDay : null;
   const from = fromDay ? monthOf(fromDay) : (opts.from && /^\d{4}-\d{2}$/.test(opts.from) ? opts.from : thisMonth);
   const to = toDay ? monthOf(toDay) : (opts.to && /^\d{4}-\d{2}$/.test(opts.to) ? opts.to : thisMonth);
+  return { from, to, fromDay, toDay };
+}
+
+export async function readReport(
+  storage: Storage, ownerGhii: string, streamId: string, opts: ReportOptions = {},
+): Promise<SignalReport> {
+  const stream = await getStream(storage, ownerGhii, streamId);
+  if (!stream) throw new SignalError('NOT_FOUND', 404, 'No such signal stream');
 
   // The months of this owner's stream by their keys, then only the asked ones with their values.
+  const window = reportWindow(opts);
   const prefix = monthKeyPrefix(streamId);
   const inRange = (await ownKeys(storage, ownerGhii, prefix))
-    .filter((k) => k.slice(prefix.length) >= from && k.slice(prefix.length) <= to);
+    .filter((k) => k.slice(prefix.length) >= window.from && k.slice(prefix.length) <= window.to);
   const rows = await Promise.all(inRange.map((k) => storage.getMemory(ownerGhii, k)));
+  return sumMonths(ownerGhii, stream, rows, window, opts);
+}
+
+/** How many streams' months readReports holds in memory at one time. */
+const REPORT_BATCH = 25;
+
+/**
+ * The report of each of several streams of one owner, over the same window, by stream id. The month
+ * keys follow from the window, so a batch of streams is one read; a month nobody visited has no
+ * record and adds nothing. The months are summed exactly as readReport sums them.
+ */
+export async function readReports(
+  storage: Storage, ownerGhii: string, streams: SignalStreamConfig[], opts: ReportOptions = {},
+): Promise<Map<string, SignalReport>> {
+  const window = reportWindow(opts);
+  const months: string[] = [];
+  for (let m = window.from; m <= window.to && months.length < RETAIN_MONTHS; m = nextMonth(m)) months.push(m);
+  const out = new Map<string, SignalReport>();
+  for (let i = 0; i < streams.length; i += REPORT_BATCH) {
+    const batch = streams.slice(i, i + REPORT_BATCH);
+    const rows = await storage.getMemoryByKeys(ownerGhii, batch.flatMap((s) => months.map((m) => monthKey(s.streamId, m))));
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    for (const stream of batch) {
+      const own = months.map((m) => byKey.get(monthKey(stream.streamId, m)) ?? null);
+      out.set(stream.streamId, sumMonths(ownerGhii, stream, own, window, opts));
+    }
+  }
+  return out;
+}
+
+/** The month after `YYYY-MM`. */
+function nextMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return monthOf(new Date(Date.UTC(y, m, 1)).toISOString());
+}
+
+/** The month records of one stream, summed over the window. */
+function sumMonths(
+  ownerGhii: string, stream: SignalStreamConfig, rows: Array<MemoryRecord | null>,
+  { fromDay, toDay }: ReportWindow, { includeSubjects, markPlace }: ReportOptions,
+): SignalReport {
+  const streamId = stream.streamId;
+  const prefix = monthKeyPrefix(streamId);
   const records = rows
     .map((r) => r?.value as unknown as SignalMonthRecord | undefined)
     .filter((m): m is SignalMonthRecord => !!m && typeof m.month === 'string')
@@ -654,17 +712,22 @@ export async function readReport(
       add(totals.countries, counts.countries ?? {});
       add(totals.places, counts.places ?? {});
       // Only the places this window actually counted: the month's table may hold more.
-      for (const key of Object.keys(counts.places ?? {})) {
+      let marked = 0;
+      for (const [key, n] of Object.entries(counts.places ?? {})) {
         const place = rec.places && Object.hasOwn(rec.places, key) ? rec.places[key] : undefined;
-        if (place) places[key] = place;
+        if (!place) continue;
+        places[key] = place;
+        if (markPlace?.(place)) marked += n;
       }
       days[day] = {
         total: counts.total,
         events: { ...counts.events } as Record<string, number>,
         classes: { ...counts.classes } as Record<string, number>,
+        ...(markPlace ? { markedPeople: marked } : {}),
       };
+      if (markPlace) totals.markedPeople = (totals.markedPeople ?? 0) + marked;
     }
-    if (opts.includeSubjects) {
+    if (includeSubjects) {
       for (const [token, roll] of Object.entries(rec.subjects ?? {})) {
         const prev = subjects[token];
         subjects[token] = prev
@@ -690,7 +753,7 @@ export async function readReport(
     totals, days,
     geo: stream.geo ?? 'off',
     places, placesTruncated,
-    subjects: opts.includeSubjects ? subjects : undefined,
+    subjects: includeSubjects ?subjects : undefined,
     subjectsTruncated: truncated,
     reading: {
       opens: 'An estimate. Mail apps fetch images on the reader\'s behalf (Apple Mail always, and it cannot be told apart from a person), so treat opens as a minimum with machine noise in it. A reader whose browser or mail app asks not to be followed is in the total only, never in opens.',

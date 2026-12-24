@@ -30,6 +30,8 @@
  * @usage
  *   const report = await readAppVisitors(storage, { app, days: 30, geoAvailable: config.geoHeaders });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A place says whether it is a data-centre town. foldAiAgents is its own
+ *     function: the statistics of all apps (statistics.ts) fold the AIs the same way.
  *   v1.1.1 — 2026-09-26 — parseAppId takes the owner's account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.1.0 — 2026-09-25 — Reads a day whose visitors were folded after thirteen months: its opens stay
  *     signed-in, and its people are added from the count the fold kept.
@@ -42,6 +44,7 @@ import { queryUsageRollupLive, usageComputedThrough, dayNDaysAgo } from '../usag
 import { pageStreamId } from '../signals/page-views.js';
 import { getStream, saveStream, readReport, type SignalReport } from '../signals/signal-service.js';
 import { UNKNOWN_COUNTRY, type SignalGeoLevel } from '../../models/signal-schemas.js';
+import { isDataCentrePlace } from './data-centre-places.js';
 
 /** The widest window a report answers. The day rollups are kept longer; a year is what a chart reads. */
 export const VISITOR_DAYS_MAX = 360;
@@ -98,8 +101,9 @@ export interface AppVisitorsReport {
     series: Array<{ day: string; humans: number; ai: number; bots: number }>;
     /** People by ISO 3166-1 alpha-2 country. `ZZ` is a visit whose place could not be told. */
     countries: Array<{ country: string; people: number }>;
-    /** People by region or city, when the author chose that precision. */
-    places: Array<{ country: string; region: string; city: string | null; lat: number | null; lon: number | null; people: number }>;
+    /** People by region or city, when the author chose that precision. `data_centre`: the town is
+     *  known for its server halls, so these are more likely programs (data-centre-places.ts). */
+    places: Array<{ country: string; region: string; city: string | null; lat: number | null; lon: number | null; people: number; data_centre: boolean }>;
     places_truncated: boolean;
     unknown_country: string;
     reading: SignalReport['reading'];
@@ -126,6 +130,21 @@ export function parseAppId(appId: string): AppRef | null {
   if (slash <= 0 || slash === appId.length - 1) return null;
   const owner = appId.slice(0, slash);
   return { owner: localAccountName(owner), filename: appId.slice(slash + 1) };
+}
+
+/** The counted AI keys (`name`, or `name:asked`) as one row per AI, the most frequent first. */
+export function foldAiAgents(counts: Record<string, number>): Array<{ name: string; asked: number; crawled: number }> {
+  const agents = new Map<string, { asked: number; crawled: number }>();
+  for (const [key, n] of Object.entries(counts)) {
+    const asked = key.endsWith(':asked');
+    const name = asked ? key.slice(0, -':asked'.length) : key;
+    const entry = agents.get(name) ?? { asked: 0, crawled: 0 };
+    if (asked) entry.asked += n; else entry.crawled += n;
+    agents.set(name, entry);
+  }
+  return [...agents.entries()]
+    .map(([name, v]) => ({ name, ...v }))
+    .sort((a, b) => (b.asked + b.crawled) - (a.asked + a.crawled));
 }
 
 async function loadApp(storage: Storage, ref: AppRef): Promise<AppRecord> {
@@ -186,22 +205,12 @@ export async function readAppVisitors(storage: Storage, args: {
   let visitors: AppVisitorsReport['visitors'] = null;
   if (stream) {
     const rep = await readReport(storage, ownerGhii, streamId, { fromDay: from, toDay: to });
-    const agents = new Map<string, { asked: number; crawled: number }>();
-    for (const [key, n] of Object.entries(rep.totals.aiAgents)) {
-      const asked = key.endsWith(':asked');
-      const name = asked ? key.slice(0, -':asked'.length) : key;
-      const entry = agents.get(name) ?? { asked: 0, crawled: 0 };
-      if (asked) entry.asked += n; else entry.crawled += n;
-      agents.set(name, entry);
-    }
     visitors = {
       total: rep.totals.hits,
       humans: rep.totals.classes.human ?? 0,
       ai: rep.totals.classes.ai ?? 0,
       bots: rep.totals.classes.bot ?? 0,
-      ai_agents: [...agents.entries()]
-        .map(([name, v]) => ({ name, ...v }))
-        .sort((a, b) => (b.asked + b.crawled) - (a.asked + a.crawled)),
+      ai_agents: foldAiAgents(rep.totals.aiAgents),
       series: Object.entries(rep.days)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([day, c]) => ({ day, humans: c.classes.human ?? 0, ai: c.classes.ai ?? 0, bots: c.classes.bot ?? 0 })),
@@ -211,7 +220,7 @@ export async function readAppVisitors(storage: Storage, args: {
       places: Object.entries(rep.totals.places)
         .map(([key, n]) => ({ place: rep.places[key], people: n }))
         .filter((p) => !!p.place)
-        .map((p) => ({ ...p.place, people: p.people }))
+        .map((p) => ({ ...p.place, people: p.people, data_centre: isDataCentrePlace(p.place) }))
         .sort((a, b) => b.people - a.people),
       places_truncated: rep.placesTruncated,
       unknown_country: UNKNOWN_COUNTRY,

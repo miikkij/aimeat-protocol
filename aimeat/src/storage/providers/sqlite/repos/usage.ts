@@ -18,6 +18,7 @@
  *   - getUsageCursor / setUsageCursor / advanceUsageRollup
  *   - queryUsageRollup / clearUsageRollupRange
  * @version-history
+ *   2026-12-24 — queryUsageRollup takes UsageRollupFilter.appIds.
  *   2026-12-23 — listFederationMoneyCalls: the calls between two servers metered in money, hot or archived, by (ts, id)
  *     pages, for the settlement's money statement (security review portion 47, F-996a1caa48).
  *   2026-12-23 — advanceUsageRollup compares the cursor with the one the rows were read from;
@@ -609,6 +610,8 @@ export function queryUsageRollup(db: Database.Database, filter: UsageRollupFilte
   if (filter.to) { clauses.push('bucket <= ?'); params.push(filter.to); }
   if (filter.ownerGhii) { clauses.push('ownerGhii = ?'); params.push(filter.ownerGhii); }
   if (filter.appId) { clauses.push('appId = ?'); params.push(filter.appId); }
+  // One bound parameter for the whole list, so its length never meets the limit on bound parameters.
+  if (filter.appIds) { clauses.push('appId IN (SELECT value FROM json_each(?))'); params.push(JSON.stringify(filter.appIds)); }
   if (filter.actorGaii) { clauses.push('actorGaii = ?'); params.push(filter.actorGaii); }
   if (filter.counterpartyGhii) { clauses.push('counterpartyGhii = ?'); params.push(filter.counterpartyGhii); }
   const limit = Math.min(Math.max(filter.limit ?? 5000, 1), 50_000);

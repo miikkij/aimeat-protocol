@@ -35119,8 +35119,26 @@ paths:
         measurement: { on, stream_id, geo, geo_available, geo_attribution },
         visitors: null | { total, humans, ai, bots, ai_agents: [{ name, asked, crawled }],
         series: [{ day, humans, ai, bots }], countries: [{ country, people }],
-        places: [{ country, region, city, lat, lon, people }], places_truncated, unknown_country,
-        reading } }`.
+        places: [{ country, region, city, lat, lon, people, data_centre }], places_truncated,
+        unknown_country, reading } }`. `data_centre` marks a town known for its server halls: a visit
+        from there is more likely a program than a person.
+        With neither app_id nor filename it answers the statistics of every app of the caller's
+        account together and one by one, over at most 90 days. Opens are counted for every app;
+        people, AIs, bots and places for the apps whose measurement is on. Every total covers all
+        apps, while `apps` and `quiet.apps` are one page of `limit` apps from `offset`. A `series`
+        holds one number for each day of `day_list`, and the last day is today, so it is not full.
+        `change` compares the last seven full days with the seven before them, whatever `days` is;
+        `quiet` holds the apps nobody opened in 30 days. Response `data` then:
+        `{ days, from, to, day_list, computed_through,
+        totals: { apps, measured_apps, opens, signed_in, anonymous, people, data_centre, ai, bots, countries },
+        series: { opens, people, data_centre, ai, bots }, countries: [{ country, people, data_centre }],
+        places: [{ country, region, city, lat, lon, people, data_centre }], places_total,
+        ai_agents: [{ name, asked, crawled }], apps: [{ app, filename, name, new, measurement: { on, geo },
+        opens: { total, signed_in, anonymous, series }, visitors: null | { people, data_centre, ai, bots,
+        countries, people_series, data_centre_series }, change: { last7, prev7 },
+        publishes: [{ day, version, first }] }], apps_total, next_offset,
+        quiet: { days, total, apps: [{ app, filename, name, lifetime, published }] },
+        measurement: { geo_available, geo_attribution }, unknown_country, reading }`.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -35129,7 +35147,7 @@ paths:
           in: query
           required: false
           schema: { type: string }
-          description: App id ("owner/filename"). The owner half must be the caller's own account. One of app_id and filename is required.
+          description: App id ("owner/filename"). The owner half must be the caller's own account. Without app_id and filename the answer covers all the caller's apps.
         - name: filename
           in: query
           required: false
@@ -35139,7 +35157,17 @@ paths:
           in: query
           required: false
           schema: { type: integer, minimum: 0, maximum: 360, default: 30 }
-          description: The trailing window in days. 0 is today only; larger than 360 is read as 360.
+          description: The trailing window in days. 0 is today only; larger than 360 is read as 360, and larger than 90 as 90 when no app is named.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+          description: Only without an app - how many apps one page holds.
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: Only without an app - how many apps to skip (`next_offset` of the page before).
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/AimeatError' }

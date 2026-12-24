@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-24 — visitors without a filename: the statistics of all the caller's apps (statistics.ts).
  *   2026-12-23 — The marks action passes `analytics`.
  *   2026-12-22 — subdomain_delete passes the config, so an app's own domains follow at once.
  *   2026-12-21 — errors without a filename: every app of the caller's that has errors (error-overview.ts).
@@ -122,6 +123,7 @@ import { storeAppIcon } from '../services/app/icon-store.js';
 import { readerFor } from '../services/classification/reader.js';
 import { mintDraftPreview } from '../services/app/draft-preview.js';
 import { AppVisitorsError, clampDays, readAppVisitors, setAppMeasurement } from '../services/app/visitors.js';
+import { readAppStatistics } from '../services/app/statistics.js';
 import { ownAppErrors } from '../services/app/error-reports.js';
 import { ownerAppErrorsOverview } from '../services/app/error-overview.js';
 import { buildUiCatalogueView } from '../services/app-ui/catalogue-index.js';
@@ -330,6 +332,14 @@ export function registerAppManageTool(
                 return 'refusal' in out ? refusalText(out.refusal) : answer(out);
             }
             case 'visitors':
+                // No app named: every app of the caller's account, as GET /v1/apps/visitors without one.
+                if (!filename) {
+                    return answer(await readAppStatistics(storage, {
+                        ownerGhii, days: clampDays(args.days as number | undefined),
+                        limit: args.limit as number | undefined, offset: args.offset as number | undefined,
+                        geoAvailable: config.geoHeaders, geoAttribution: config.geoAttribution,
+                    }));
+                }
                 return answer(await readAppVisitors(storage, {
                     app: { owner: callerOwner, filename }, days: clampDays(args.days as number | undefined),
                     geoAvailable: config.geoHeaders, geoAttribution: config.geoAttribution,

@@ -6,6 +6,7 @@
  *   end by test/e2e-app-manage.ts.
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
+ *   2026-12-24 — visitors carries limit and offset, and without a filename reads every app.
  *   2026-12-21 — sample values for the accessibility statement's facts (legal, format statement).
  *   2026-12-20 — spec_history reaches GET .../design-spec/history with ?revision=.
  *   2026-12-20 — errors and errors_clear reach GET and DELETE /v1/apps/errors.
@@ -119,7 +120,7 @@ const EXPECT: Record<string, [string, string]> = {
     screenshot_clear: ['DELETE', '/v1/apps/alice/shop.html/screenshot'],
     icon_upload: ['POST', '/v1/apps/alice/shop.html/icon'],
     preview_link: ['POST', '/v1/apps/alice/shop.html/draft/preview-token'],
-    visitors: ['GET', '/v1/apps/visitors?filename=shop.html&days=9'],
+    visitors: ['GET', '/v1/apps/visitors?filename=shop.html&days=9&limit=7&offset=11'],
     visitors_measure: ['PUT', '/v1/apps/visitors/measurement'],
     errors: ['GET', '/v1/apps/errors?filename=shop.html'],
     errors_clear: ['DELETE', '/v1/apps/errors?filename=shop.html'],
@@ -223,6 +224,15 @@ describe('aimeat_app_manage: every action reaches its endpoint with its fields',
             }
         });
     }
+
+    it('visitors without a filename reads every app of the account', async () => {
+        const a = recorder();
+        await appManageCall(a.client, 'me', { action: 'visitors' });
+        expect(a.sent[0]?.path).toBe('/v1/apps/visitors');
+        const b = recorder();
+        await appManageCall(b.client, 'me', { action: 'visitors', days: 14, limit: 200, offset: 200 });
+        expect(b.sent[0]?.path).toBe('/v1/apps/visitors?days=14&limit=200&offset=200');
+    });
 
     it('face_set writes the face of the caller\'s own app through its own route, and a bare name gets .html', async () => {
         const a = recorder();
