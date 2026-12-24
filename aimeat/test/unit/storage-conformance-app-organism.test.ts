@@ -14,6 +14,7 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-app-organism.test.ts
  * @version-history
+ *   2026-12-24 — The conditional write of a grant's words, with the fields that change beside them.
  *   2026-12-09 — The organism's sum counts the key under `appspace.` and not one outside it (app space phase 5).
  *   2026-12-08 — Initial (app space phase 3b: the new repository needs a two-provider case).
  */
@@ -115,5 +116,36 @@ describe('AppOrganismRepository on both providers', () => {
       return { moved, live: live === `bob${p}/team.html`, gone: gone === `Alice${p}/team.html` };
     });
     expect(same(r)).toEqual({ moved: 1, live: true, gone: true });
+  });
+
+  it('writes a grant\'s words and what changes with them over the words that were read, and never on a revoked grant', async () => {
+    const r = await onEach(async (s, p) => {
+      const now = '2026-12-24T10:00:00.000Z';
+      const later = '2026-12-24T11:00:00.000Z';
+      const id = `appgrant-org-${p}-words`;
+      await s.createAppGrant({
+        grantId: id, app: `alice${p}/words.html`, appName: 'Words', appOrigin: 'https://x.example', owner: `erin${p}`,
+        gaii: `erin${p}@n`, scopes: ['memory:read', 'memory:write'], refreshTokenHash: `w-${p}`, createdAt: now, lastUsedAt: null, revoked: false,
+      });
+      const stale = await s.setAppGrantScopesIf(id, ['memory:read'], ['storage:read'], { refreshTokenHash: `stale-${p}` });
+      const untouched = await s.getAppGrant(id);
+      const wrote = await s.setAppGrantScopesIf(id, ['memory:read', 'memory:write'], ['memory:read'], {
+        refreshTokenHash: `new-${p}`, lastUsedAt: later, scopesFixedAt: later, ownerAddedScopes: ['memory:read'], approvedByPat: 'pat-1',
+      });
+      const g = await s.getAppGrant(id);
+      await s.updateAppGrant(id, { revoked: true, refreshTokenHash: null });
+      const ended = await s.setAppGrantScopesIf(id, ['memory:read'], ['memory:read', 'memory:write'], { refreshTokenHash: `after-${p}` });
+      const last = await s.getAppGrant(id);
+      return {
+        stale, untouched: [untouched?.scopes, untouched?.refreshTokenHash === `w-${p}`], wrote,
+        now: [g?.scopes, g?.refreshTokenHash === `new-${p}`, g?.lastUsedAt, g?.scopesFixedAt, g?.ownerAddedScopes, g?.approvedByPat],
+        ended, last: [last?.scopes, last?.refreshTokenHash ?? null, last?.revoked],
+      };
+    });
+    expect(same(r)).toEqual({
+      stale: false, untouched: [['memory:read', 'memory:write'], true], wrote: true,
+      now: [['memory:read'], true, '2026-12-24T11:00:00.000Z', '2026-12-24T11:00:00.000Z', ['memory:read'], 'pat-1'],
+      ended: false, last: [['memory:read'], null, true],
+    });
   });
 });

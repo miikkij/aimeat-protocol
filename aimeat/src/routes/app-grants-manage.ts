@@ -27,6 +27,9 @@
  *   DELETE /v1/app-grants/:grantId
  * @usage app.use(appGrantsManageRouter(config, storage));
  * @version-history
+ *   v1.5.0 — 2026-12-24 — Narrowing, and adding or taking read-through, write only over the words they
+ *     read, so a sign-in or a refresh at the same moment does not bring a removed word back
+ *     (security review portion 53, F-008447ee23).
  *   2026-12-22 — Revoking a grant removes the push devices the person registered for that app
  *     (security review portion 32, F-4b7742f766).
  *   v1.4.0 — 2026-12-14 — Narrowing a grant and taking read-through away apply to the app's live token
@@ -46,14 +49,18 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { AppGrantRecord, Storage } from '../storage/interface.js';
 import { requireAuth, requireRole, requireRoleOrScope, requireOwnerPrincipal } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { READ_THROUGH_SCOPE, heldOwnerAdded } from '../services/app/grant-scopes.js';
 import { endAppGrant } from '../services/app/grant-end.js';
 import { listActiveAppGrants } from '../services/app/grant-list.js';
+import { changeAppGrant, type AppGrantDecision } from '../services/scope/list-swap.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { isForeignPrincipal, localAccountName } from '../utils/gaii.js';
+
+/** Sends one decision's answer. */
+type SendAnswer = (res: Response) => Response;
 
 export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -61,6 +68,22 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
   /** Why the read-through door is the owner's in person: letting an app read mail is consent. */
   const IN_PERSON = 'Letting an app read your mail is your own decision, so only you, signed in yourself, can make it here. '
     + 'An app asks for it on its own consent screen.';
+
+  /** A decision that answers this error and writes nothing. */
+  const refuse = (status: number, code: string, message: string): { stop: SendAnswer } =>
+    ({ stop: res => res.status(status).json(error(config.nodeId, code, message)) });
+
+  /**
+   * One change of the words of the caller's own live grant. `decide` runs on the stored grant and the
+   * write holds only over the words it read, so a sign-in, a refresh or a second change at the same
+   * moment is read again and decided again (services/scope/list-swap.ts, F-008447ee23).
+   */
+  const changeOwnGrant = async (req: Request, res: Response, decide: (grant: AppGrantRecord) => AppGrantDecision<SendAnswer>): Promise<Response> => {
+    const read = (): Promise<AppGrantRecord | null> => storage.getAppGrant(req.params.grantId as string);
+    const answer = await changeAppGrant<SendAnswer>(storage, read, grant =>
+      !grant || grant.owner !== req.auth!.owner || grant.revoked ? refuse(404, 'NOT_FOUND', 'Grant not found') : decide(grant));
+    return answer(res);
+  };
 
   // ── GET /v1/app-grants ── the owner lists the apps they've granted access to.
   // The owner, or an agent the owner gave consent:manage (decided 2026-09-27): reading the list is
@@ -84,38 +107,38 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    * an app), so `applies_within_seconds` is 0; the next refresh mints from the narrowed grant.
    */
   router.patch('/v1/app-grants/:grantId', requireAuth(), requireRole('owner'), async (req: Request, res: Response) => {
-    const owner = req.auth!.owner;
-    const grant = await storage.getAppGrant(req.params.grantId as string);
-    if (!grant || grant.owner !== owner || grant.revoked) {
-      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Grant not found'));
-    }
     const wanted = (req.body ?? {}).scopes;
-    if (!Array.isArray(wanted) || wanted.some((s: unknown) => typeof s !== 'string')) {
-      return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'scopes must be a list of the scopes to keep'));
-    }
-    const keep = [...new Set(wanted as string[])];
-    if (keep.length === 0) {
-      return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'Keep at least one scope, or revoke the grant with DELETE'));
-    }
-    const held = grant.scopes ?? [];
-    const widen = keep.filter(s => !held.includes(s));
-    if (widen.length) {
-      return res.status(400).json(error(config.nodeId, 'SCOPES_WIDEN', `A grant can only be narrowed here; the app has to ask for [${widen.join(', ')}] on its own consent screen`));
-    }
-    const removed = held.filter(s => !keep.includes(s));
-    // A word the owner added by hand and now takes away goes from that list too, or the narrowing to
-    // the app's declaration would keep a word the grant no longer holds.
-    const ownerAddedScopes = heldOwnerAdded(grant).filter(s => keep.includes(s));
-    const updated = await storage.updateAppGrant(grant.grantId, { scopes: keep, ownerAddedScopes, scopesFixedAt: new Date().toISOString() });
-    return res.json(success(config.nodeId, {
-      grant_id: grant.grantId, app: grant.app,
-      scopes: updated?.scopes ?? keep,
-      removed,
-      owner_added_scopes: ownerAddedScopes,
-      scopes_fixed_at: updated?.scopesFixedAt ?? null,
-      // The app's live token reads the narrowed grant on its next request (auth/effective-scopes.ts).
-      applies_within_seconds: 0,
-    }));
+    return changeOwnGrant(req, res, (grant) => {
+      if (!Array.isArray(wanted) || wanted.some((s: unknown) => typeof s !== 'string')) {
+        return refuse(400, 'BAD_REQUEST', 'scopes must be a list of the scopes to keep');
+      }
+      const keep = [...new Set(wanted as string[])];
+      if (keep.length === 0) {
+        return refuse(400, 'BAD_REQUEST', 'Keep at least one scope, or revoke the grant with DELETE');
+      }
+      const held = grant.scopes ?? [];
+      const widen = keep.filter(s => !held.includes(s));
+      if (widen.length) {
+        return refuse(400, 'SCOPES_WIDEN', `A grant can only be narrowed here; the app has to ask for [${widen.join(', ')}] on its own consent screen`);
+      }
+      const removed = held.filter(s => !keep.includes(s));
+      // A word the owner added by hand and now takes away goes from that list too, or the narrowing to
+      // the app's declaration would keep a word the grant no longer holds.
+      const ownerAddedScopes = heldOwnerAdded(grant).filter(s => keep.includes(s));
+      const scopesFixedAt = new Date().toISOString();
+      return {
+        scopes: keep, also: { ownerAddedScopes, scopesFixedAt },
+        answer: () => res.json(success(config.nodeId, {
+          grant_id: grant.grantId, app: grant.app,
+          scopes: keep,
+          removed,
+          owner_added_scopes: ownerAddedScopes,
+          scopes_fixed_at: scopesFixedAt,
+          // The app's live token reads the narrowed grant on its next request (auth/effective-scopes.ts).
+          applies_within_seconds: 0,
+        })),
+      };
+    });
   });
 
   /**
@@ -130,31 +153,31 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    * read answers `added: false` and is left as it is.
    */
   router.post('/v1/app-grants/:grantId/read-through', requireAuth(), requireOwnerPrincipal(IN_PERSON), async (req: Request, res: Response) => {
-    const grant = await storage.getAppGrant(req.params.grantId as string);
-    if (!grant || grant.owner !== req.auth!.owner || grant.revoked) {
-      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Grant not found'));
-    }
-    const held = grant.scopes ?? [];
-    if (scopeIsCovered(held, READ_THROUGH_SCOPE)) {
-      return res.json(success(config.nodeId, { grant_id: grant.grantId, app: grant.app, added: false, scopes: held, owner_added_scopes: heldOwnerAdded(grant) }));
-    }
-    if (!held.includes('connections:use')) {
-      return res.status(409).json(error(config.nodeId, 'NOT_ELIGIBLE',
-        `${grant.appName} may not use your connected accounts, so there is nothing for it to read through. `
-        + 'If it should read your mail, the app asks for connections:read-through on its own consent screen.'));
-    }
-    const scopes = [...held, READ_THROUGH_SCOPE];
-    const ownerAddedScopes = [...heldOwnerAdded(grant), READ_THROUGH_SCOPE];
-    const updated = await storage.updateAppGrant(grant.grantId, { scopes, ownerAddedScopes });
-    return res.json(success(config.nodeId, {
-      grant_id: grant.grantId, app: grant.app, added: true,
-      scopes: updated?.scopes ?? scopes,
-      owner_added_scopes: ownerAddedScopes,
-      // The app's current token was minted before this; its next refresh carries the word.
-      applies_within_seconds: config.accessTtlSeconds,
-    }, [
-      { description: 'Take it away again', method: 'DELETE', url: `/v1/app-grants/${encodeURIComponent(grant.grantId)}/read-through` },
-    ]));
+    return changeOwnGrant(req, res, (grant) => {
+      const held = grant.scopes ?? [];
+      if (scopeIsCovered(held, READ_THROUGH_SCOPE)) {
+        return { stop: () => res.json(success(config.nodeId, { grant_id: grant.grantId, app: grant.app, added: false, scopes: held, owner_added_scopes: heldOwnerAdded(grant) })) };
+      }
+      if (!held.includes('connections:use')) {
+        return refuse(409, 'NOT_ELIGIBLE',
+          `${grant.appName} may not use your connected accounts, so there is nothing for it to read through. `
+          + 'If it should read your mail, the app asks for connections:read-through on its own consent screen.');
+      }
+      const scopes = [...held, READ_THROUGH_SCOPE];
+      const ownerAddedScopes = [...heldOwnerAdded(grant), READ_THROUGH_SCOPE];
+      return {
+        scopes, also: { ownerAddedScopes },
+        answer: () => res.json(success(config.nodeId, {
+          grant_id: grant.grantId, app: grant.app, added: true,
+          scopes,
+          owner_added_scopes: ownerAddedScopes,
+          // The app's current token was minted before this; its next refresh carries the word.
+          applies_within_seconds: config.accessTtlSeconds,
+        }, [
+          { description: 'Take it away again', method: 'DELETE', url: `/v1/app-grants/${encodeURIComponent(grant.grantId)}/read-through` },
+        ])),
+      };
+    });
   });
 
   /**
@@ -163,27 +186,27 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    * added; everything else stays. Idempotent: a grant without the word answers `removed: false`.
    */
   router.delete('/v1/app-grants/:grantId/read-through', requireAuth(), requireOwnerPrincipal(IN_PERSON), async (req: Request, res: Response) => {
-    const grant = await storage.getAppGrant(req.params.grantId as string);
-    if (!grant || grant.owner !== req.auth!.owner || grant.revoked) {
-      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Grant not found'));
-    }
-    const held = grant.scopes ?? [];
-    if (!held.includes(READ_THROUGH_SCOPE)) {
-      return res.json(success(config.nodeId, { grant_id: grant.grantId, app: grant.app, removed: false, scopes: held, owner_added_scopes: heldOwnerAdded(grant) }));
-    }
-    const scopes = held.filter(s => s !== READ_THROUGH_SCOPE);
-    if (scopes.length === 0) {
-      return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'This is the only right the app holds; revoke the grant with DELETE /v1/app-grants/:grantId instead'));
-    }
-    const ownerAddedScopes = heldOwnerAdded(grant).filter(s => s !== READ_THROUGH_SCOPE);
-    const updated = await storage.updateAppGrant(grant.grantId, { scopes, ownerAddedScopes, scopesFixedAt: new Date().toISOString() });
-    return res.json(success(config.nodeId, {
-      grant_id: grant.grantId, app: grant.app, removed: true,
-      scopes: updated?.scopes ?? scopes,
-      owner_added_scopes: ownerAddedScopes,
-      // Taken from the app's live token on its next request, as the narrowing above.
-      applies_within_seconds: 0,
-    }));
+    return changeOwnGrant(req, res, (grant) => {
+      const held = grant.scopes ?? [];
+      if (!held.includes(READ_THROUGH_SCOPE)) {
+        return { stop: () => res.json(success(config.nodeId, { grant_id: grant.grantId, app: grant.app, removed: false, scopes: held, owner_added_scopes: heldOwnerAdded(grant) })) };
+      }
+      const scopes = held.filter(s => s !== READ_THROUGH_SCOPE);
+      if (scopes.length === 0) {
+        return refuse(400, 'BAD_REQUEST', 'This is the only right the app holds; revoke the grant with DELETE /v1/app-grants/:grantId instead');
+      }
+      const ownerAddedScopes = heldOwnerAdded(grant).filter(s => s !== READ_THROUGH_SCOPE);
+      return {
+        scopes, also: { ownerAddedScopes, scopesFixedAt: new Date().toISOString() },
+        answer: () => res.json(success(config.nodeId, {
+          grant_id: grant.grantId, app: grant.app, removed: true,
+          scopes,
+          owner_added_scopes: ownerAddedScopes,
+          // Taken from the app's live token on its next request, as the narrowing above.
+          applies_within_seconds: 0,
+        })),
+      };
+    });
   });
 
   /**

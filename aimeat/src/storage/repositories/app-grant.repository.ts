@@ -10,6 +10,9 @@
  *            token hash, the live (owner, app) lookup, and listing by owner.
  * @usage import type { AppGrantRepository } from './repositories/app-grant.repository.js';
  * @version-history
+ *   2026-12-24 — setAppGrantScopesIf writes a live grant only, and takes the fields that change with the
+ *     words, so a sign-in, a refresh and the owner's narrowing are one conditional statement each
+ *     (security review portion 53, F-008447ee23).
  *   2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its ceiling in
  *     one statement (security review portion 36, F-fba1bbb00d).
  *   2026-12-17 — listAppGrantsForApp: the live grants of one app, compared as revokeAppGrantsForApp
@@ -31,6 +34,9 @@
  *     invariant needs a direct lookup, not list-all + find (which both consent paths did).
  */
 import type { AppGrantRecord } from '../interface.js';
+
+/** What setAppGrantScopesIf writes beside the scope list, in the same statement. */
+export type AppGrantScopeWrite = Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>;
 
 export interface AppGrantRepository {
   createAppGrant(grant: AppGrantRecord): Promise<AppGrantRecord>;
@@ -63,8 +69,13 @@ export interface AppGrantRepository {
   addAppGrantSpend(grantId: string, morsels: number): Promise<boolean>;
   /** Give back morsels addAppGrantSpend counted, for a call that was refused or failed. Never below zero. */
   giveBackAppGrantSpend(grantId: string, morsels: number): Promise<void>;
-  /** The scope list written only if the stored one still equals `expected` (agent.repository.ts setAgentScopesIf). */
-  setAppGrantScopesIf(grantId: string, expected: readonly string[], next: string[]): Promise<boolean>;
+  /**
+   * The scope list written only if the grant is live and the stored list still equals `expected`
+   * (agent.repository.ts setAgentScopesIf). `also` is written with it in the same statement: what a
+   * sign-in, a refresh or the owner's narrowing changes together with the words. False when the list
+   * changed or the grant was revoked, and then nothing is written.
+   */
+  setAppGrantScopesIf(grantId: string, expected: readonly string[], next: string[], also?: AppGrantScopeWrite): Promise<boolean>;
   /**
    * Revoke every live grant for the app `appId` ("owner/filename"), whoever gave it, in one statement,
    * and clear its refresh token hash. The owner part compares without case, the filename with case,

@@ -16,9 +16,15 @@
  *   app it served: a hash of the account name and the account's creation time, so a name registered
  *   again by somebody else is a different owner. A visit that carries a cookie naming another owner
  *   gets `Clear-Site-Data: "storage"` once, with the new cookie. "storage" leaves cookies alone, so the
- *   visitor's sign-in on the node is not touched. A first visit (no cookie) and a visit to an origin
- *   whose owner did not change send no such header; the hold, the release and the reuse of labels are
- *   unchanged. A browser that last visited before this existed carries no cookie and is not cleared.
+ *   visitor's sign-in on the node is not touched. A visit to an origin whose owner did not change, the
+ *   first one included, sends no such header; the hold, the release and the reuse of labels are
+ *   unchanged.
+ *
+ *   ONLY THE ORIGIN ITSELF SAYS THAT IT WAS CLEARED. All labels share one app domain, and a page of one
+ *   may write cookies for the whole domain. So on an https node the cookie's name starts with
+ *   `__Host-`, which a browser takes from this origin only, and a visit without that cookie asks the
+ *   node's own record whether the origin ever had another owner (services/subdomain/origin-holders.ts).
+ *   When it had, the storage is cleared once, for a browser that lost its cookie too.
  *
  *   THE OTHER ORIGIN FAMILIES. The portfolio origin `<username>.portfolio.<apex>` (its label is the
  *   account name, which erasure releases for reuse) and the company origin `{slug}.co.<apex>` (a
@@ -30,6 +36,9 @@
  * @usage await markOriginOwner(req, res, storage, config, app);   // before the app's page is sent
  *   await markOriginOwner(req, res, storage, config, { ownerName: sub });   // a portfolio origin
  * @version-history
+ *   2026-12-24 — The cookie is `__Host-aimeat_origin_owner` on https, the earlier name can no longer stop
+ *     the clearing, and a visit without the cookie asks the node's own record of the origin's holder
+ *     (security review portion 53, F-5667b8bee3).
  *   2026-10-29 — The portfolio and company origins call it too (secaudit2026oct26 round 8c).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
@@ -37,12 +46,17 @@ import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
+import { originChangedHands, KEPT_DAYS } from '../services/subdomain/origin-holders.js';
+import { cookieValue } from '../utils/cookies.js';
 
-/** The cookie that names, as a hash, the owner of the app this origin last served to this browser. */
+/**
+ * The cookie that names, as a hash, the owner of the app this origin last served to this browser. On an
+ * https node its name starts with `__Host-`, so only this origin itself can write it.
+ */
 export const ORIGIN_OWNER_COOKIE = 'aimeat_origin_owner';
 
 /** About 400 days, the longest a browser keeps a cookie. */
-const MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
+const MAX_AGE_MS = KEPT_DAYS * 24 * 60 * 60 * 1000;
 
 /** The owner mark of an app: its account name and that account's creation time, hashed. */
 export async function ownerMark(storage: Pick<Storage, 'getOwner'>, app: Pick<AppRecord, 'ownerName'>): Promise<string> {
@@ -50,22 +64,32 @@ export async function ownerMark(storage: Pick<Storage, 'getOwner'>, app: Pick<Ap
   return createHash('sha256').update(`${app.ownerName.toLowerCase()}|${owner?.createdAt ?? ''}`).digest('base64url').slice(0, 22);
 }
 
-function cookieValue(req: Request): string | null {
-  for (const part of (req.headers.cookie ?? '').split(';')) {
-    const eq = part.indexOf('=');
-    if (eq > 0 && part.slice(0, eq).trim() === ORIGIN_OWNER_COOKIE) return part.slice(eq + 1).trim();
-  }
-  return null;
+/**
+ * The origin this request was routed to, by its family and label (middleware/subdomain.ts read both off
+ * the Host nginx routed on), or null when the request names no label.
+ */
+function servedOrigin(req: Request): string | null {
+  if (!req.subdomain) return null;
+  if (req.appDomain) return `domain:${req.appDomain.domain}`;
+  const family = req.portfolioOrigin ? 'portfolio' : req.coOrigin ? 'company' : req.appOrigin ? 'app' : 'apex';
+  return `${family}:${req.subdomain}`;
 }
 
 /** Set the owner cookie for `app`, and clear this origin's storage when the browser last saw another owner here. */
 export async function markOriginOwner(
-  req: Request, res: Response, storage: Pick<Storage, 'getOwner'>, config: Pick<AimeatConfig, 'baseUrl'>, app: Pick<AppRecord, 'ownerName'>,
+  req: Request, res: Response, storage: Storage, config: Pick<AimeatConfig, 'baseUrl'>, app: Pick<AppRecord, 'ownerName'>,
 ): Promise<void> {
   const mark = await ownerMark(storage, app);
-  const seen = cookieValue(req);
+  const secure = config.baseUrl.startsWith('https:');
+  const name = secure ? `__Host-${ORIGIN_OWNER_COOKIE}` : ORIGIN_OWNER_COOKIE;
+  const seen = cookieValue(req.headers.cookie, name);
   if (seen === mark) return;
-  if (seen) res.setHeader('Clear-Site-Data', '"storage"');
+  // The name of before 2026-12-24 on https: any label's page may have written it, so it can say that the
+  // origin had another holder and it cannot say that the origin had none.
+  const earlier = seen ?? (secure ? cookieValue(req.headers.cookie, ORIGIN_OWNER_COOKIE) : null);
+  const origin = servedOrigin(req);
+  const passedOn = origin ? await originChangedHands(storage, origin, mark) : false;
+  if (seen || (earlier && earlier !== mark) || passedOn) res.setHeader('Clear-Site-Data', '"storage"');
   // No `domain`: host-only, so it reaches only this origin.
-  res.cookie(ORIGIN_OWNER_COOKIE, mark, { httpOnly: true, secure: config.baseUrl.startsWith('https:'), sameSite: 'lax', path: '/', maxAge: MAX_AGE_MS });
+  res.cookie(name, mark, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: MAX_AGE_MS });
 }

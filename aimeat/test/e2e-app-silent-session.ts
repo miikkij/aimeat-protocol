@@ -22,6 +22,8 @@
  *   node's cookie".
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-silent-session
  * @version-history
+ *   2026-12-24 — An app the operator hid gives another person no new token through the bridge or a
+ *     refresh, still signs its owner in, and works again when it is shown (F-aee8b8cc30).
  *   2026-12-21 — The node runs with AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE=false: the refusal is on by
  *     default now, and this suite is about a node that lets an app sign in.
  *   2026-12-15 — A sign-in by a cross-site navigation switches the session, as a browser sends it:
@@ -32,6 +34,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { approveApp } from './helpers/app-grant.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { suitePort } from './helpers/free-port.js';
 import { nodeEntryArgs } from './helpers/node-entry.js';
@@ -191,6 +194,34 @@ try {
         assert(navigated.status === 200 && !!navigated.cookie && navigated.cookie !== own.cookie,
             `the navigation's sign-in sets the node's cookie: ${navigated.status} ${JSON.stringify(navigated.setCookies)}`);
         assert(await refreshOwner(navigated.cookie!) === bn, 'the new cookie signs B in');
+    });
+
+    await test('an app the operator hid gives another person no new token, keeps its owner, and works again when shown', async () => {
+        await approveApp(OWN, { app: `${bn}/app-b.html`, scope: 'memory:read', token: aToken, redirectUri: `${ORIGIN_B}/callback` });
+        const sessionA = await httpsLogin(a, null, null);
+        const sessionB = await httpsLogin(bn, null, null);
+        const before = await silent(ORIGIN_B, 'memory:read', sessionA.cookie!);
+        assert(before.ok === true && tokenOwner(before.access_token) === a, `A opens B's app before it is hidden: ${shownSilent(before)}`);
+
+        const moderate = async (hidden: boolean) => {
+            const r = await api(`/v1/admin/apps/${bn}/app-b.html/moderate`, { method: 'POST', headers: bearer(aToken), body: JSON.stringify({ hidden, reason: 'silent-session suite' }) });
+            assert(r.status === 200, `moderate hidden=${hidden}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        };
+        await moderate(true);
+        const hidden = await silent(ORIGIN_B, 'memory:read', sessionA.cookie!);
+        assert(hidden.ok === false && hidden.error === 'unknown_app' && !hidden.access_token, `the bridge for the hidden app: ${shownSilent(hidden)}`);
+        // The bridge rotated the grant's refresh token above, so the one A holds now is the bridge's.
+        const refreshBody = JSON.stringify({ grant_type: 'refresh_token', refresh_token: before.refresh_token });
+        expectRefusal(await api('/v1/app-grants/token', { method: 'POST', body: refreshBody }), 401);
+        const own = await silent(ORIGIN_B, 'memory:read', sessionB.cookie!);
+        assert(own.ok === true && tokenOwner(own.access_token) === bn, `the app's owner still opens it: ${shownSilent(own)}`);
+
+        // Shown again: the refusals ended nothing, so the refresh token A holds still renews.
+        await moderate(false);
+        const renewed = await api('/v1/app-grants/token', { method: 'POST', body: refreshBody });
+        assert(renewed.status === 200 && tokenOwner(renewed.body.data.access_token) === a, `A's refresh token after: ${renewed.status} ${JSON.stringify(renewed.body?.error)}`);
+        const again = await silent(ORIGIN_B, 'memory:read', sessionA.cookie!);
+        assert(again.ok === true && tokenOwner(again.access_token) === a, `the bridge after the app is shown again: ${shownSilent(again)}`);
     });
 } finally {
     server.kill('SIGTERM');

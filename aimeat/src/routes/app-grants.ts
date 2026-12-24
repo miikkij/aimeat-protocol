@@ -20,6 +20,11 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-24 — An app the operator hid gets no new token except its owner's: the silent bridge, the
+ *     consent, the code exchange and the refresh ask services/app/grant-standing.ts (F-aee8b8cc30). A
+ *     grant's words are written on the words that were read (F-008447ee23), a code approved before a
+ *     revoke or a narrowing gives nothing back (F-174c04d3ba), and a draft's refresh token carries the
+ *     draft's mark itself (F-5359fcaa5f) (security review portion 53).
  *   2026-12-22 — The request answers `unpublished`, true for a draft in a frame, on the draft origin and in
  *     the App Catalog's preview, so the consent page says whose code asks (Jouni, 2026-12-22).
  *   2026-12-22 — An app may ask for datapackage:read:<name>, one data package and nothing else; the
@@ -182,7 +187,9 @@ import { apexOrigin, frameRedirect, bareAppHostRedirectOk } from '../services/ap
 import { parseAppScopes } from '../services/protected-resource.js';
 import { beyondGrant, heldOwnerAdded, narrowToDeclared } from '../services/app/grant-scopes.js';
 import { appAllowanceWords, withAllowance } from '../services/app/scope-allowance-store.js';
-import { hashGrantToken, upsertAppGrant, type GrantSpec } from '../services/app/grant-upsert.js';
+import { grantWrite, hashGrantToken, isDraftRefreshToken, newRefreshToken, type SavedGrant } from '../services/app/grant-upsert.js';
+import { approvalNow, closedToGrantee, draftStays, type CodeApproval } from '../services/app/grant-standing.js';
+import { changeAppGrant } from '../services/scope/list-swap.js';
 import { grantGivenToEarlierAuthor, liveAppGrantFor } from '../services/app/grant-author.js';
 import type { AppGrantRecord } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
@@ -263,7 +270,7 @@ interface PendingRequest {
   expiresAt: number;
 }
 
-interface AuthCode {
+interface AuthCode extends CodeApproval {
   code: string;
   app: string;
   appName: string;
@@ -565,9 +572,15 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     if (viaPat === false) {
       return res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
     }
+    // An app the operator hid is answered as an app that does not exist, except to its owner.
+    if (await closedToGrantee(storage, pending.app, owner)) {
+      return res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No published app "${pending.app}"`));
+    }
     const code = `agc-${randomBytes(24).toString('hex')}`;
+    const approvedAt = Date.now();
+    const standsOn = (await liveAppGrantFor(storage, owner, pending.app))?.grantId ?? null;
     await authCodes.put(code, {
-      code, app: pending.app, appName: pending.appName, appOrigin: pending.appOrigin,
+      approvedAt, standsOn, code, app: pending.app, appName: pending.appName, appOrigin: pending.appOrigin,
       owner, gaii, scopes: grantedScopes, shown: pending.scopes, redirectUri: pending.redirectUri,
       state: pending.state, codeChallenge: pending.codeChallenge, codeChallengeMethod: pending.codeChallengeMethod,
       own, viaPat, unpublished: pending.unpublished, expiresAt: Date.now() + CODE_TTL_MS,
@@ -585,9 +598,8 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     res.json(success(config.nodeId, { redirect_url: url.toString() }));
   });
 
-  // Establish the owner's SINGLE live grant for an app (services/app/grant-upsert.ts). Both consent
-  // paths (silent SSO bridge, authorization_code exchange) go through it so neither can stack duplicates.
-  const upsertGrant = (spec: GrantSpec, existing: AppGrantRecord | null) => upsertAppGrant(storage, spec, existing);
+  // Both consent paths (silent SSO bridge, authorization_code exchange) write the owner's SINGLE live
+  // grant for an app with grantWrite (services/app/grant-upsert.ts), so neither can stack duplicates.
 
   /** Mint a scoped access JWT for a grant: sub = owner GHII, role 'app', granted scopes only. */
   async function issueAccessToken(grant: { gaii: string; owner: string; scopes: string[]; grantId: string; app?: string; draft?: boolean }): Promise<{ token: string; expiresIn: number }> {
@@ -603,14 +615,15 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
   }
 
   /**
-   * Is this address the draft origin of this app? The code exchange asks it of the redirect address,
-   * the refresh of the request's Origin. A forged Origin gains nothing: the draft side still admits
-   * only the app's builders (services/app-space/access.ts).
+   * Which side of this app an address is: its draft origin, its own live origin, or neither. The code
+   * exchange asks it of the redirect address, the refresh of the request's Origin. A forged Origin gains
+   * nothing: the draft side still admits only the app's builders (services/app-space/access.ts), and a
+   * refresh token issued to the draft carries the draft's mark itself (services/app/grant-upsert.ts).
    */
-  async function draftOrigin(address: string, app: string): Promise<boolean> {
-    if (!URL.canParse(address)) return false;
+  async function sideOfAddress(address: string, app: string): Promise<'draft' | 'live' | null> {
+    if (!URL.canParse(address)) return null;
     const r = await resolveAppOriginTarget(config, storage, new URL(address).origin);
-    return r.ok && r.unpublished === true && r.target === app;
+    return r.ok && r.target === app ? (r.unpublished === true ? 'draft' : 'live') : null;
   }
 
   // ── GET /v1/auth/app-grant-silent ── seamless SSO bridge (no visible login). Mounted under
@@ -685,6 +698,9 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     // when no one is logged in — the user logs in there, then approves, in one flow.
     if (!check?.ok) return reply({ ok: false, error: 'login_required', ...(check?.reason === 'two-step-setup-required' ? { reason: 'two_step_setup_required' } : {}), app: grantTarget, app_name: grantName });
     const owner = check.session.owner;
+    // An app the operator hid signs in nobody but its owner: the answer its address and the frame give
+    // (resolveFrameAppTarget), asked here because only now is the person known (F-aee8b8cc30).
+    if (await closedToGrantee(storage, grantTarget, owner)) return reply({ ok: false, error: 'unknown_app' });
 
     // AUDIT H-9: a portfolio target gets the published ceiling and nothing more, before any branch
     // below decides whether to approve it — including the own-app branch, which asks the page what
@@ -725,48 +741,38 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     // by a flag its page adds (secaudit 2026-10 follow-up, A2).
     const unpublishedBytes = req.query.bytes === 'unpublished' || resolvedOrigin.unpublished === true;
     const isOwnApp = owner === grantOwner && !unpublishedBytes && !(await isPackageApp(storage, owner, grantTarget));
-    const existing = await liveAppGrantFor(storage, owner, grantTarget); // not one an earlier author's app got
     const fallback =['memory:read', 'memory:write', 'storage:read', 'storage:write'];
-    const wanted = withAllowance(requested.length ? requested : (existing?.scopes ?? fallback), await appAllowanceWords(storage, grantTarget));
-    const added = existing ? beyondGrant(existing.scopes, wanted) : [];
-    let scopes: string[];
-    // The owner's own app asks the owner after all for words the grant lacks when another account
-    // published the live version or the owner narrowed the grant by hand (services/own-app-consent.ts).
-    const ownNeed = isOwnApp ? await ownAppConsentNeed(storage, owner, grantTarget, existing, wanted) : null;
-    if (ownNeed) {
-      return reply({
-        ok: false, error: 'consent_required', reason: 'app_updated', why: ownNeed.reason, app: grantTarget, app_name: grantName,
-        scope: wanted.join(' '), added: ownNeed.added.join(' '), ...(ownNeed.publisher ? { published_by: ownNeed.publisher } : {}),
-        ...(ownNeed.publisherApp ? { published_by_app: ownNeed.publisherApp } : {}),
-      });
-    } else if (isOwnApp) {
-      scopes = wanted;
-    } else if (!existing) {
-      return reply({ ok: false, error: 'consent_required', app: grantTarget, app_name: grantName, scope: wanted.join(' ') });
-    } else if (added.length === 0) {
-      // Same set, or a narrower one. Take the app at its word and shrink the grant to match.
-      scopes = wanted;
-    } else {
+    const allowance = await appAllowanceWords(storage, grantTarget);
+    const ownerGhii = `${owner}@${config.nodeId}`;
+    // Decided on the live grant (not one an earlier author's app got) and written on the words it was
+    // decided from: when the owner narrows or revokes the grant meanwhile, the whole question is asked
+    // again from what is stored then (services/scope/list-swap.ts, F-008447ee23).
+    const decided = await changeAppGrant<{ ask: Record<string, unknown> } | { minted: SavedGrant }>(storage, () => liveAppGrantFor(storage, owner, grantTarget), async (existing) => {
+      const wanted = withAllowance(requested.length ? requested : (existing?.scopes ?? fallback), allowance);
+      const added = existing ? beyondGrant(existing.scopes, wanted) : [];
+      const ask = (more: Record<string, unknown>) => ({ stop: { ask: { ok: false, error: 'consent_required', app: grantTarget, app_name: grantName, scope: wanted.join(' '), ...more } } });
+      // The owner's own app asks the owner after all for words the grant lacks when another account
+      // published the live version or the owner narrowed the grant by hand (services/own-app-consent.ts).
+      const ownNeed = isOwnApp ? await ownAppConsentNeed(storage, owner, grantTarget, existing, wanted) : null;
+      if (ownNeed) {
+        return ask({ reason: 'app_updated', why: ownNeed.reason, added: ownNeed.added.join(' '),
+          ...(ownNeed.publisher ? { published_by: ownNeed.publisher } : {}), ...(ownNeed.publisherApp ? { published_by_app: ownNeed.publisherApp } : {}) });
+      }
+      if (!isOwnApp && !existing) return ask({});
       // Surface what the app is + what it's asking for, so the SDK can launch the visible consent
       // popup (the authorize flow) without a second round-trip to discover the app identity.
       // NOTE: the visible authorize flow resolves app targets only (owner/file) — a portfolio
       // visitor lands here and stays logged out (safe placeholder); the apex viewer covers them.
-      return reply({
-        ok: false, error: 'consent_required', reason: 'app_updated',
-        app: grantTarget, app_name: grantName, scope: wanted.join(' '),
-        added: added.join(' '),
-      });
-    }
+      if (!isOwnApp && added.length) return ask({ reason: 'app_updated', added: added.join(' ') });
+      // Mint: the owner's own app, or the same set or a narrower one, where the app is taken at its word
+      // and the grant shrinks to match. Reuse this owner's live grant for the app, else create one (one
+      // live grant per app). A word the owner added by hand stays, whatever the app declares.
+      const { answer, ...write } = grantWrite({ app: grantTarget, appName: grantName, appOrigin: grantOrigin, owner, gaii: ownerGhii, scopes: wanted, draft: unpublishedBytes }, existing);
+      return { ...write, answer: { minted: answer } };
+    });
 
-    // Mint: reuse this owner's live grant for the app, else create one (one live grant per app). A
-    // word the owner added by hand stays on the grant through this, whatever the app declares.
-    const ownerGhii = `${owner}@${config.nodeId}`;
-    const minted = await upsertGrant(
-      { app: grantTarget, appName: grantName, appOrigin: grantOrigin, owner, gaii: ownerGhii, scopes },
-      existing,
-    );
-    const { grantId, rawRefresh } = minted;
-    scopes = minted.scopes;
+    if ('ask' in decided) return reply(decided.ask);
+    const { grantId, rawRefresh, scopes } = decided.minted;
     const { token, expiresIn } = await issueAccessToken({ gaii: ownerGhii, owner, scopes, grantId, app: grantTarget, draft: unpublishedBytes });
     // The owner's display name (if set) so the app's login pill can show a human label instead of the
     // raw GHII. Non-sensitive (it's the public profile name); falls back to '' → the SDK shows the GHII.
@@ -803,17 +809,26 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // The approval this code carries decides the grant's mark: the access token whose session
       // approved, or null for the person's own sign-in (services/owner/pat-approvals.ts).
       const viaPat = ac.viaPat ?? null;
-      const { grantId, rawRefresh, scopes } = await upsertGrant(
-        { app: ac.app, appName: ac.appName, appOrigin: ac.appOrigin, owner: ac.owner, gaii: ac.gaii, scopes: ac.scopes, shown: ac.shown, approvedByPat: viaPat },
-        await liveAppGrantFor(storage, ac.owner, ac.app),
-      );
+      const draft = ac.unpublished === true || await sideOfAddress(redirectUri, ac.app) === 'draft';
+      // What the person did after the approval counts: an app hidden, revoked or narrowed since then gets
+      // nothing back from the code (services/app/grant-standing.ts, F-174c04d3ba, F-aee8b8cc30).
+      const saved = await closedToGrantee(storage, ac.app, ac.owner) ? null : await changeAppGrant<SavedGrant | null>(
+        storage, () => liveAppGrantFor(storage, ac.owner, ac.app), async (existing) => {
+          const words = await approvalNow(storage, ac, existing);
+          return words ? grantWrite({
+            app: ac.app, appName: ac.appName, appOrigin: ac.appOrigin, owner: ac.owner, gaii: ac.gaii,
+            scopes: words, shown: ac.shown, approvedByPat: viaPat, draft,
+          }, existing) : { stop: null };
+        });
+      if (!saved) return res.status(400).json(error(config.nodeId, 'INVALID_GRANT', 'This approval no longer holds: the app or its access was closed after it was given. Sign in to the app again'));
+      const { grantId, rawRefresh, scopes } = saved;
       // The approving token revoked before or while the grant was written: the revoke may have read
       // the grants before this one was marked, so the exchange revokes what it wrote.
       if (viaPat && !await patStillLive(storage, viaPat)) {
         await endAppGrantApproval(storage, grantId);
         return res.status(401).json(error(config.nodeId, 'INVALID_GRANT', PAT_GONE));
       }
-      const { token, expiresIn } = await issueAccessToken({ gaii: ac.gaii, owner: ac.owner, scopes, grantId, app: ac.app, draft: ac.unpublished === true || await draftOrigin(redirectUri, ac.app) });
+      const { token, expiresIn } = await issueAccessToken({ gaii: ac.gaii, owner: ac.owner, scopes, grantId, app: ac.app, draft });
       // app + own + display_name: the same metadata the silent bridge returns, so the SDK's login
       // pill shows the same grant-gear state and the same name when the session came through the
       // visible consent flow instead. Without display_name the pill showed the full GHII until a
@@ -833,7 +848,10 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // A grant counts only while the account it was given by holds the owner name and is not newer
       // than the grant (auth/credential-age.ts): the refresh mints nothing for an earlier account's app.
       if (!grant || grant.revoked || !grant.refreshTokenHash || await grantGivenToEarlierAuthor(storage, grant)
-        || ownerRefuses(await storage.getOwner(grant.owner), recordIssuedAt(grant.createdAt))) {
+        || ownerRefuses(await storage.getOwner(grant.owner), recordIssuedAt(grant.createdAt))
+        // An app the operator hid renews for nobody but its owner; the grant and its token stay as they are,
+        // so the app works again when it is shown again (services/app/grant-standing.ts, F-aee8b8cc30).
+        || await closedToGrantee(storage, grant.app, grant.owner)) {
         return res.status(401).json(error(config.nodeId, 'INVALID_GRANT', 'Grant revoked or refresh token invalid'));
       }
       // AUDIT H-9: a page that waits for the owner does not refresh its way into a memory:read token.
@@ -841,8 +859,13 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
         return res.status(403).json(error(config.nodeId, 'PORTFOLIO_READ_WAITS',
           'The welcome page served now waits for its owner before it reads their memory. The owner allows it with the request the node filed (GET /v1/publish-requests).'));
       }
+      // The draft side of the app's space: the refresh token's own mark says it, so a draft's token stays a
+      // draft's whatever this request says or leaves out (F-5359fcaa5f). The request can only add it.
+      const from = await sideOfAddress(String(req.headers.origin ?? ''), grant.app);
+      const marked = isDraftRefreshToken(raw);
+      const draft = req.body?.bytes === 'unpublished' || from === 'draft' || (marked && (from !== 'live' || await draftStays(storage, grant.app, grant.gaii)));
       // Rotate the refresh token (one-time use).
-      const newRaw = randomBytes(32).toString('hex');
+      const newRaw = newRefreshToken(marked || draft);
       // …and bring the grant down to what the app asks for TODAY. This is the second half of the
       // drift fix: the silent bridge only runs on a fresh page load, so an app that lives on refresh
       // tokens would otherwise carry its old snapshot for as long as it keeps refreshing.
@@ -850,18 +873,22 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // NARROWING ONLY. Widening is the consent screen's business, never a side effect of a refresh.
       // And an app that declares NOTHING is left alone rather than shrunk to the default set: a
       // publish that drops the meta tag by accident must not quietly cut an app's reach.
-      const narrowed = await narrowToDeclaration(grant.app, grant.scopes, heldOwnerAdded(grant));
-      await storage.updateAppGrant(grant.grantId, {
-        refreshTokenHash: hashToken(newRaw), lastUsedAt: new Date().toISOString(),
-        ...(narrowed ? { scopes: narrowed } : {}),
+      //
+      // Written on the words that were read: when the owner narrowed or revoked the grant meanwhile, it
+      // is read again and narrowed from there, or refused (services/scope/list-swap.ts, F-008447ee23).
+      let row: AppGrantRecord | null = grant;
+      const held = await changeAppGrant<string[] | null>(storage, async () => { const r = row; row = null; return r ?? storage.getAppGrant(grant.grantId); }, async (now) => {
+        if (!now || now.revoked) return { stop: null };
+        const words = await narrowToDeclaration(now.app, now.scopes, heldOwnerAdded(now)) ?? now.scopes;
+        return { scopes: words, also: { refreshTokenHash: hashToken(newRaw), lastUsedAt: new Date().toISOString() }, answer: words };
       });
-      if (narrowed) grant.scopes = narrowed;
+      if (!held) return res.status(401).json(error(config.nodeId, 'INVALID_GRANT', 'Grant revoked or refresh token invalid'));
       // AUDIT H-9: the same portfolio ceiling, applied at the second door that mints from a stored
       // grant. The silent bridge caps what it writes, so a fresh record can no longer hold more than
       // memory:read for a portfolio — a record written before that cap existed still can, and this
       // stops it refreshing itself back into a wide token.
-      const scopes = isPortfolioTarget(grant.app) ? capPortfolioScopes(grant.scopes) : grant.scopes;
-      const { token, expiresIn } = await issueAccessToken({ gaii: grant.gaii, owner: grant.owner, scopes, grantId: grant.grantId, app: grant.app, draft: req.body?.bytes === 'unpublished' || await draftOrigin(String(req.headers.origin ?? ''), grant.app) });
+      const scopes = isPortfolioTarget(grant.app) ? capPortfolioScopes(held) : held;
+      const { token, expiresIn } = await issueAccessToken({ gaii: grant.gaii, owner: grant.owner, scopes, grantId: grant.grantId, app: grant.app, draft });
       return res.json(success(config.nodeId, {
         access_token: token, token_type: 'Bearer', expires_in: expiresIn,
         refresh_token: newRaw, scope: scopes.join(' '), grant_id: grant.grantId,

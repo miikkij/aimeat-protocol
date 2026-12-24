@@ -8,6 +8,8 @@
  *   the owner's grant list, and revoke. Translated 1:1 from the SQLite/Prisma implementations — `scopes`
  *   is a native Postgres text[] column; timestamps are ISO on the record, Date in the column.
  * @version-history
+ *   v1.11.0 — 2026-12-24 — setAppGrantScopesIf writes a live grant only, with the fields that change
+ *     together with its words (security review portion 53, F-008447ee23).
  *   v1.10.0 — 2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its
  *     ceiling in one statement (security review portion 36, F-fba1bbb00d).
  *   v1.9.0 — 2026-12-17 — listAppGrantsForApp: the live grants of one app in one SELECT (security review
@@ -27,6 +29,7 @@
  */
 import { sql, type Selectable } from 'kysely';
 import type { AppGrantRecord } from '../../../interface.js';
+import type { AppGrantScopeWrite } from '../../../repositories/app-grant.repository.js';
 import type { AppGrant } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { appIdIs, dbError, scopeListIs } from '../helpers.js';
@@ -116,10 +119,16 @@ export const appGrantMethods = {
         .where('grantId', '=', grantId).execute();
     } catch (err) { throw dbError('giveBackAppGrantSpend', err); }
   },
-  async setAppGrantScopesIf(this: PostgresKyselyStorage, grantId: string, expected: readonly string[], next: string[]): Promise<boolean> {
+  async setAppGrantScopesIf(this: PostgresKyselyStorage, grantId: string, expected: readonly string[], next: string[], also: AppGrantScopeWrite = {}): Promise<boolean> {
+    const data: Record<string, unknown> = { scopes: next };
+    if (also.ownerAddedScopes !== undefined) data.ownerAddedScopes = also.ownerAddedScopes;
+    if (also.refreshTokenHash !== undefined) data.refreshTokenHash = also.refreshTokenHash;
+    if (also.lastUsedAt !== undefined) data.lastUsedAt = also.lastUsedAt ? new Date(also.lastUsedAt) : null;
+    if (also.scopesFixedAt !== undefined) data.scopesFixedAt = also.scopesFixedAt ? new Date(also.scopesFixedAt) : null;
+    if (also.approvedByPat !== undefined) data.approvedByPat = also.approvedByPat;
     try {
-      const r = await this.db.updateTable('AppGrant').set({ scopes: next } as never)
-        .where('grantId', '=', grantId).where(scopeListIs('scopes', expected)).executeTakeFirst();
+      const r = await this.db.updateTable('AppGrant').set(data as never)
+        .where('grantId', '=', grantId).where('revoked', '=', false).where(scopeListIs('scopes', expected)).executeTakeFirst();
       return Number(r.numUpdatedRows ?? 0) > 0;
     } catch (err) { throw dbError('setAppGrantScopesIf', err); }
   },

@@ -19,10 +19,13 @@
  * @structure appScopesWidened() · grantApprovedAppScopes()
  * @usage await grantApprovedAppScopes(storage, owner, newInstalledComponents, widened);
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The words are added over the list that was read (services/scope/list-swap.ts),
+ *     so a word the owner takes away at the same moment stays away (security review portion 53).
  *   v1.0.0 — 2026-12-12 — Initial.
  */
 import type { Storage } from '../../../storage/interface.js';
 import { isAppGrantable } from '../../app/grant-vocabulary.js';
+import { changeScopeList } from '../../scope/list-swap.js';
 
 /** The installed parts this reads: which component an app is and the name it was registered as. */
 type InstalledPart = { componentId: string; type: string; registeredAs?: string | null };
@@ -56,7 +59,7 @@ export function appScopesWidened(widened: readonly string[]): Map<string, string
  * receives nothing and is not listed.
  */
 export async function grantApprovedAppScopes(
-  storage: Pick<Storage, 'getAppGrantByOwnerAndApp' | 'updateAppGrant'>,
+  storage: Pick<Storage, 'getAppGrantByOwnerAndApp' | 'getAppGrant' | 'setAppGrantScopesIf'>,
   owner: string, parts: readonly InstalledPart[], widened: readonly string[],
 ): Promise<GrantWidening[]> {
   const byComponent = appScopesWidened(widened);
@@ -69,10 +72,13 @@ export async function grantApprovedAppScopes(
     const app = `${owner}/${part.registeredAs}`;
     const grant = await storage.getAppGrantByOwnerAndApp(owner, app);
     if (!grant || grant.revoked) continue;
-    const added = scopes.filter(s => !grant.scopes.includes(s));
-    if (added.length === 0) continue;
-    await storage.updateAppGrant(grant.grantId, { scopes: [...grant.scopes, ...added] });
-    done.push({ app, added });
+    const missing = (held: readonly string[]): string[] => scopes.filter(s => !held.includes(s));
+    // Written over the words that were read: a word the owner takes away meanwhile is not written back.
+    const wrote = await changeScopeList(storage as Storage, { kind: 'app-grant', id: grant.grantId }, grant.scopes, (held) => {
+      const added = missing(held);
+      return added.length ? [...held, ...added] : null;
+    });
+    if (wrote) done.push({ app, added: missing(wrote.before) });
   }
   return done;
 }

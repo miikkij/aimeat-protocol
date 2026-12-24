@@ -6,6 +6,7 @@
  *   no grant / revoked grant / nothing new left alone, a word outside the vocabulary never added
  * @usage pnpm exec vitest run test/unit/package-update-grants.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The stand-in storage takes the conditional write of the grant's words.
  *   v1.0.0 — 2026-12-12 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -18,9 +19,10 @@ function fakeStorage(grants: Grant[]) {
   return {
     updates,
     getAppGrantByOwnerAndApp: async (_owner: string, app: string) => (grants.find(g => g.app === app) ?? null) as never,
-    updateAppGrant: async (grantId: string, patch: { scopes?: string[] }) => {
-      updates.push({ grantId, scopes: patch.scopes ?? [] });
-      return null;
+    getAppGrant: async (grantId: string) => (grants.find(g => g.grantId === grantId) ?? null) as never,
+    setAppGrantScopesIf: async (grantId: string, _expected: readonly string[], next: string[]) => {
+      updates.push({ grantId, scopes: next });
+      return true;
     },
   };
 }

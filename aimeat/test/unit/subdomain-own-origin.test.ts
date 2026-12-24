@@ -15,6 +15,8 @@
  *   - F-c2f9235fd1, the part left to routes/: an own domain never serves another app of its old label.
  * @usage cd aimeat && pnpm exec vitest run test/unit/subdomain-own-origin.test.ts
  * @version-history
+ *   2026-12-24 — F-5667b8bee3: only the label's own origin acknowledges the clearing of a former holder's
+ *     storage (security review portion 53).
  *   2026-12-22 — C2: an operator's redirect stays a redirect after its app is deleted and published again
  *     (Jouni, 2026-12-22; test/unit/operator-redirects.test.ts holds the rest).
  *   v1.0.0 — 2026-12-22 — Initial.
@@ -133,6 +135,58 @@ describe('the browser storage a former holder of the label left', () => {
         expect(first.body).toContain('a draft');
         expect(first.header('clear-site-data')).toBe('"storage"');
         expect((await get(host, path, `${ORIGIN_OWNER_COOKIE}=${setCookie(first)}`)).header('clear-site-data')).toBeNull();
+    });
+});
+
+describe('the holder\'s mark cannot be written or removed by another origin of the app domain (F-5667b8bee3)', () => {
+    const HOST_COOKIE = `__Host-${ORIGIN_OWNER_COOKIE}`;
+    const markOf = (r: { header(n: string): string | null }) => new RegExp(`${ORIGIN_OWNER_COOKIE}=([^;]+)`).exec(r.header('set-cookie') ?? '')?.[1];
+    /** A label alice's app held and had a visitor on, that bob's app has now. */
+    async function passedOn(): Promise<{ host: string; alices: string }> {
+        await publish('alice', 'swap.html');
+        const l = await label('alice', 'swap.html');
+        const host = `${l}.${APPS}`;
+        const alices = markOf(await get(host))!;
+        expect(alices).toBeTruthy();
+        const row = (await storage.getSubdomainSite(l))!;
+        await publish('bob', 'swap.html');
+        await storage.deleteSubdomainSite(l);
+        await storage.createSubdomainSite({ ...row, target: 'bob/swap.html', createdBy: `bob@${NODE}` });
+        return { host, alices };
+    }
+
+    it('a mark a page of another label wrote for the whole app domain does not stop the clearing', async () => {
+        const { host, alices } = await passedOn();
+        const bobs = markOf(await get(host))!;
+        const planted = await get(host, '/', `${ORIGIN_OWNER_COOKIE}=${bobs}; ${HOST_COOKIE}=${alices}`);
+        expect(planted.body).toContain('app of bob');
+        expect(planted.header('clear-site-data')).toBe('"storage"');
+        // The planted mark alone, after the visitor's own cookie was pushed out of the browser.
+        expect((await get(host, '/', `${ORIGIN_OWNER_COOKIE}=${bobs}`)).header('clear-site-data')).toBe('"storage"');
+        // The new mark is one only this origin can write, and with it nothing is cleared again.
+        expect(planted.header('set-cookie')).toContain(`${HOST_COOKIE}=${bobs}`);
+        expect(planted.header('set-cookie')).toMatch(/Secure/);
+        expect(planted.header('set-cookie')).not.toMatch(/Domain=/i);
+        expect((await get(host, '/', `${HOST_COOKIE}=${bobs}`)).header('clear-site-data')).toBeNull();
+    });
+
+    it('a visit with no mark on a label that passed to another holder clears it', async () => {
+        const { host } = await passedOn();
+        const bare = await get(host);
+        expect(bare.header('clear-site-data')).toBe('"storage"');
+        expect((await get(host, '/', `${HOST_COOKIE}=${markOf(bare)}`)).header('clear-site-data')).toBeNull();
+    });
+
+    it('kept: a label that keeps its holder clears nothing, for a first visit, for the cookie of before this change and for the new one', async () => {
+        await publish('bob', 'steady.html');
+        const host = `${await label('bob', 'steady.html')}.${APPS}`;
+        const first = await get(host);
+        expect(first.header('clear-site-data')).toBeNull();
+        const earlier = await get(host, '/', `${ORIGIN_OWNER_COOKIE}=${markOf(first)}`);
+        expect(earlier.header('clear-site-data')).toBeNull();
+        expect(earlier.header('set-cookie')).toContain(`${HOST_COOKIE}=${markOf(first)}`);
+        expect((await get(host, '/', `${HOST_COOKIE}=${markOf(first)}`)).header('clear-site-data')).toBeNull();
+        expect((await get(host)).header('clear-site-data'), 'a second visitor\'s first visit').toBeNull();
     });
 });
 

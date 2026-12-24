@@ -8,6 +8,8 @@
  * @structure appGrantMethods
  * @usage Object.assign(SqliteStorage.prototype, appGrantMethods) in ../index.ts
  * @version-history
+ *   v1.7.0 — 2026-12-24 — setAppGrantScopesIf writes a live grant only, with the fields that change
+ *     together with its words (security review portion 53, F-008447ee23).
  *   v1.6.0 — 2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its
  *     ceiling in one statement (security review portion 36, F-fba1bbb00d).
  *   v1.5.0 — 2026-12-17 — listAppGrantsForApp: the live grants of one app in one SELECT (security review
@@ -22,6 +24,7 @@
  *     file mirrors postgres-kysely/methods/app-grants.ts (secaudit 2026-10, M8).
  */
 import type { AppGrantRecord } from '../../../interface.js';
+import type { AppGrantScopeWrite } from '../../../repositories/app-grant.repository.js';
 import type { SqliteStorage } from '../index.js';
 import { sameScopeList } from '../../../scope-list.js';
 
@@ -123,12 +126,18 @@ export const appGrantMethods = {
       .run({ grantId, morsels });
   },
 
-  async setAppGrantScopesIf(this: SqliteStorage, grantId: string, expected: readonly string[], next: string[]): Promise<boolean> {
+  async setAppGrantScopesIf(this: SqliteStorage, grantId: string, expected: readonly string[], next: string[], also: AppGrantScopeWrite = {}): Promise<boolean> {
+    const sets: Array<[string, unknown]> = [['scopes', JSON.stringify(next)]];
+    if (also.ownerAddedScopes !== undefined) sets.push(['ownerAddedScopes', JSON.stringify(also.ownerAddedScopes)]);
+    if (also.refreshTokenHash !== undefined) sets.push(['refreshTokenHash', also.refreshTokenHash]);
+    if (also.lastUsedAt !== undefined) sets.push(['lastUsedAt', also.lastUsedAt]);
+    if (also.scopesFixedAt !== undefined) sets.push(['scopesFixedAt', also.scopesFixedAt]);
+    if (also.approvedByPat !== undefined) sets.push(['approvedByPat', also.approvedByPat]);
     // Read, test and write in one immediate transaction with no await between them.
     return this.db.transaction(() => {
-      const row = this.db.prepare('SELECT scopes FROM app_grants WHERE grantId = ?').get(grantId) as { scopes: string | null } | undefined;
+      const row = this.db.prepare('SELECT scopes FROM app_grants WHERE grantId = ? AND revoked = 0').get(grantId) as { scopes: string | null } | undefined;
       if (!row || !sameScopeList(row.scopes ? JSON.parse(row.scopes) as string[] : null, expected)) return false;
-      this.db.prepare('UPDATE app_grants SET scopes = ? WHERE grantId = ?').run(JSON.stringify(next), grantId);
+      this.db.prepare(`UPDATE app_grants SET ${sets.map(([column]) => `${column} = ?`).join(', ')} WHERE grantId = ?`).run(...sets.map(([, value]) => value), grantId);
       return true;
     }).immediate();
   },
