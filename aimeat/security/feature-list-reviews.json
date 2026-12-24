@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:680c593c4c9a1311be60f9fc"
+      "digest": "sha256:c1c8cd338cee8eb8b14d34f0"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-24",
@@ -955,7 +955,7 @@
       "aimeat/src/services/internet-opening/opening-mark.ts": "927535d9d0538388",
       "aimeat/src/services/internet-opening/opening-notify.ts": "f1b63eb7d5640140",
       "aimeat/src/services/internet-opening/opening-policy.ts": "3c441b7f3dd480cf",
-      "aimeat/src/services/internet-opening/opening-registry.ts": "37d9bec847bdcc04",
+      "aimeat/src/services/internet-opening/opening-registry.ts": "35bbd1762c77abd3",
       "aimeat/src/services/internet-opening/opening-service.ts": "8679d3ac23906c32",
       "aimeat/src/services/internet-opening/opening-store.ts": "d11261fc9fb98c01",
       "aimeat/src/services/internet-opening/opening-types.ts": "667b49f6fc9658a9",

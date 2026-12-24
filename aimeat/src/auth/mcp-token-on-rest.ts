@@ -29,6 +29,8 @@
  *   const verdict = mcpTokenOnRestVerdict(req, token, verified, config);
  *   if (verdict === 'refuse') { denyInvalidToken(req, res, MCP_TOKEN_ON_REST_MESSAGE); return; }
  * @version-history
+ *   2026-12-24 — isMcpSurfacePath reads the path in one pass (stripTrailingSlashes): a long run of slashes
+ *     in a request path cost quadratic time.
  *   v1.1.0 — 2026-11-04 — The node's in-process request for the caller's bearer (auth/injected-request.ts)
  *     is accepted as the loopback pass was (codebase analysis 2026-11-03, item D-j).
  *   v1.0.0 — 2026-10-12 — Initial (wish-mcp-tokeni-ei-kelpaa-rest-reiteill-4-0-0-sta-ensin-kolme-mcp,
@@ -41,6 +43,7 @@ import { namesMcpResource, mcpResourceOf } from '../mcp/oauth-binding.js';
 import { removedFrom, noteDeprecatedUse } from '../services/deprecation.js';
 import { LOOPBACK_PASS_HEADER, loopbackPassCovers } from './loopback-pass.js';
 import { injectedRequestCovers } from './injected-request.js';
+import { stripTrailingSlashes } from '../utils/url-validator.js';
 
 /** The release from which a REST route refuses a token bound to the MCP endpoint. */
 export const MCP_TOKEN_ON_REST_REMOVED_IN = '4.0.0';
@@ -55,7 +58,7 @@ export const MCP_TOKEN_ON_REST_MESSAGE =
  * MCP-bound token is the credential these were built for.
  */
 export function isMcpSurfacePath(path: string): boolean {
-  const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  const p = path.length > 1 ? stripTrailingSlashes(path) : path;
   if (p === '/v1/mcp' || p === '/mcp' || p.startsWith('/v1/mcp/')) return true;
   return /^\/v2\/mcp\/[a-z]+$/.test(p);
 }

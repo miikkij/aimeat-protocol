@@ -57,6 +57,8 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-24 — A key's minute window is named by an HMAC the key makes, not by a hash of the key (code
+ *     scanning alert 1929).
  *   2026-12-23 — asking-app.ts: a decision is allowed, capped, held, counted and recorded under the app the
  *     credential names, as a completion is, and under a stated name only when it names none (coherence
  *     review of portion 42, C1).
@@ -115,7 +117,7 @@
  *     record and the list filter: Päätöspaja was recorded as both `paatospaja` and `paatospaja.html`.
  *   v1.0.0 — 2026-09-19 — Initial (TARGET-080).
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type {
   Storage, AiDecisionRow, AiDecisionAnswer, AiDecisionQuestion,
@@ -266,6 +268,9 @@ export function canonicalJson(v: unknown): string {
 }
 
 const sha256 = (s: string): string => `sha256:${createHash('sha256').update(s).digest('hex')}`;
+
+/** The name of a provider key's minute window (pacer.ts): the same for equal keys, and it holds nothing of the key. */
+const windowOfKey = (key: string): string => `hmac:${createHmac('sha256', key).update('decide-minute-window').digest('hex')}`;
 
 /** The person names this node knows for the owner: their accepted contacts' display names. */
 async function knownNamesFor(storage: Storage, gaii: string): Promise<string[]> {
@@ -576,7 +581,8 @@ export async function decideForOwner(
     // The minute window for that key (a keyless provider's window is its address). The operator's key and
     // model serve every account, so each account that asks has a part of the minute (pacer.ts).
     const shared = scope === 'node' || (scope === 'none' && provider.source !== 'owner');
-    const waitMs = takeSlot(sha256(key ?? `${provider.id}\n${provider.url}`), config.decideRequestsPerMinute, Date.now(),
+    const minute = key ? windowOfKey(key) : sha256(`${provider.id}\n${provider.url}`);
+    const waitMs = takeSlot(minute, config.decideRequestsPerMinute, Date.now(),
       shared ? { account: caller.gaii, background: !!caller.work } : undefined);
     if (waitMs > 0) {
       throw new DecideError('RATE_LIMITED', 429,

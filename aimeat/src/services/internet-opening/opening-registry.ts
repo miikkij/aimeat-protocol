@@ -17,8 +17,10 @@
  *     internet too: isAppOpenToInternet, isTargetOpenToInternet and anyOpenings say so.
  *   2026-12-23 — refreshOpenings answers whether the read worked, so the bus reads again after a failed
  *     one (services/bus-relay.ts; security review portion 46, F-177500586e).
+ *   2026-12-24 — isOpenedIntakeRoute reads the path in one pass (stripTrailingSlashes).
  */
 import { logger } from '../../utils/logger.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { servedDomainsOf, anyServedDomains } from '../app-domains/registry.js';
 import { listOpenings, type OpeningCtx } from './opening-store.js';
 import type { InternetOpening, IntakeFormRef } from './opening-types.js';
@@ -99,7 +101,7 @@ export const INTAKE_ROUTE = /^\/v1\/intake\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/
  */
 export function isOpenedIntakeRoute(method: string, rawPath: string): boolean {
   if (openForms.size === 0) return false;
-  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+  const path = rawPath.length > 1 ? stripTrailingSlashes(rawPath) : rawPath;
   const m = INTAKE_ROUTE.exec(path);
   if (!m || m[1] === 'forms') return false;
   const verb = method === 'HEAD' ? 'GET' : method;

@@ -7,7 +7,7 @@
  *   A REQUESTS-PER-MINUTE WINDOW PER KEY. TypeSafe limits requests per minute per key and changes
  *   the number without notice. The node's own key is shared by everyone here, so without a window
  *   one owner's bulk run would spend the whole node's minute and everybody else would get 429s they
- *   did nothing to cause. The window is keyed by a hash of the key, never the key itself.
+ *   did nothing to cause. The window is named by an HMAC the key makes, never the key itself.
  *   A request over the window is refused at once with a wait the caller can honour, rather than
  *   queued: a queued request holds its state in memory, and a refusal holds nothing.
  *

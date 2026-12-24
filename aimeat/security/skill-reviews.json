@@ -87,7 +87,7 @@
         "aimeat/src/services/decide/settings.ts",
         "aimeat/src/services/app/decide-posture.ts"
       ],
-      "digest": "sha256:a128ac72cbc81bd56e4f8a0c"
+      "digest": "sha256:f6f7e2c40a7e79f409441d24"
     },
     "node:aimeat-refinery": {
       "reviewedOn": "2026-12-24",
@@ -1088,7 +1088,7 @@
     },
     "node:aimeat-decide": {
       "aimeat/src/static/sdk-libs/decide/index.js": "a355e01ed1ccf54a",
-      "aimeat/src/services/decide/service.ts": "0d0b10efd8a990df",
+      "aimeat/src/services/decide/service.ts": "a0131cebb203a40d",
       "aimeat/src/services/decide/limits.ts": "cd7cbc969ff9c8da",
       "aimeat/src/services/decide/settings.ts": "ac27daa59a820c54",
       "aimeat/src/services/app/decide-posture.ts": "c5332eca35226463"

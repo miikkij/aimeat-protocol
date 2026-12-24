@@ -18,6 +18,7 @@
  * @usage await followOp(deps, owner, { publisher_url, publication, credential });
  * @version-history
  *   2026-12-24 — A home computer is asked through its connection, and tells the AIMEAT it joined its address there.
+ *   v1.3.1 — 2026-12-24 — The publisher's address is read in one pass (stripTrailingSlashes).
  *   v1.3.0 — 2026-12-23 — A notice is checked with each publisher key held here, inside five minutes and once, and has
  *     one answer when it reaches no follow; a long stream is pulled in parts; a request carries this node's
  *     ML-DSA-65 signature; a follow ends when its publisher's account was erased (security review portion 47).
@@ -35,7 +36,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { readNodeCard } from '../../node/card.js';
-import { safeFetch } from '../../../utils/url-validator.js';
+import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { readTextCapped, OUTBOUND_READ_MAX_BYTES } from '../../../utils/read-capped.js';
 import { logger } from '../../../utils/logger.js';
 import { signedMessageRefusalOnNode, signRequestWithKey } from '../../signed-node-request.js';
@@ -123,7 +124,7 @@ export async function followOp(
   const now = new Date().toISOString();
   const rec: FollowRecord = {
     spec: 'aimeat.follow/1', owner, publisher: card.nodeId, publisher_owner: chain.leaf.owner, publication: input.publication,
-    url: input.publisher_url.replace(/\/+$/, ''), keys: theirKeys, chain: input.credential as SignedDocument[], tags: chain.leaf.tags,
+    url: stripTrailingSlashes(input.publisher_url), keys: theirKeys, chain: input.credential as SignedDocument[], tags: chain.leaf.tags,
     expires_at: chain.leaf.expires_at, since: 0, head: 0, entries: [], followed_at: now, follow_id: randomUUID(),
   };
   const key = keys.follow(owner, card.nodeId, input.publication);

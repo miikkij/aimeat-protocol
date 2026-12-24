@@ -33,6 +33,7 @@
  *   router.use('/v1/scim/v2/:id/Agents', scimAgentList(config, storage));        // before the SCIM gate
  *   router.use('/v1/scim/v2/:id', requireScimConnection(...), scimAgentDiscovery(config), scimmy);
  * @version-history
+ *   v1.0.3 — 2026-12-24 — The request path is read in one pass (stripTrailingSlashes).
  *   v1.0.2 — 2026-12-06 — The service is imported from services/sso/scim-agents.ts, where it moved.
  *   v1.0.1 — 2026-12-06 — Moved from src/routes/scim-agents.ts into the scim domain folder; nothing
  *     else changed.
@@ -45,6 +46,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
 import { AGENT_SCHEMA_ID, agentResourceType, agentSchema, readScimAgents, noteAgentListRead } from '../../services/sso/scim-agents.js';
 import { logger } from '../../utils/logger.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 
 const SCIM_JSON = 'application/scim+json';
 
@@ -89,7 +91,7 @@ export function scimAgentList(config: AimeatConfig, storage: Storage): RequestHa
     // '/v1/scim/v2/<connection>/Agents' without its last segment is the connection's SCIM base path.
     const base = req.baseUrl.slice(0, req.baseUrl.lastIndexOf('/'));
     try {
-      const segment = req.path.replace(/^\/+|\/+$/g, '');
+      const segment = stripTrailingSlashes(req.path).replace(/^\/+/, '');
       const id = segment ? decodeURIComponent(segment) : undefined;
       const body = await readScimAgents({ storage, config, conn }, base, req.query as Record<string, unknown>, id);
       noteAgentListRead(conn.id);
@@ -119,7 +121,7 @@ export function scimAgentDiscovery(config: AimeatConfig): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!config.ssoScimAgentList || req.method !== 'GET') { next(); return; }
     const base = req.baseUrl;
-    const path = req.path.replace(/\/+$/, '');
+    const path = stripTrailingSlashes(req.path);
     const lower = path.toLowerCase();
     const sendOne = (body: unknown): void => {
       res.setHeader('Content-Type', SCIM_JSON);

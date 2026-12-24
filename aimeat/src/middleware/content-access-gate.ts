@@ -49,6 +49,7 @@
  * @version-history
  *   2026-12-24 — The page that allows a home computer to join is open. Its socket is a WebSocket upgrade,
  *     which does not pass this gate and has its own signed credential (services/home-link/upgrade.ts).
+ *   2026-12-24 — isOpenedOriginDocument reads the path in one pass (stripTrailingSlashes).
  *   2026-12-23 — The approval page and the endpoints of an approved backup computer, and a data
  *     export's signed download link, are open: each carries its own credential. They answered 401
  *     SIGN_IN_REQUIRED, so on such a node no computer could be approved and no export link opened.
@@ -146,6 +147,7 @@ import {
 } from '../services/internet-opening/opening-registry.js';
 import { strangerMayLoadCortexLib } from '../services/cortex/lib-open.js';
 import { error } from './envelope.js';
+import { stripTrailingSlashes } from '../utils/url-validator.js';
 
 /** One pattern that matches any of `paths` whole, each taken literally. */
 function wholePaths(paths: readonly string[]): RegExp {
@@ -351,7 +353,7 @@ export function carriesAppAccessGrant(req: Pick<Request, 'headers'>): boolean {
  */
 export function isOpenedOriginDocument(method: string, rawPath: string): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;
-  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+  const path = rawPath.length > 1 ? stripTrailingSlashes(rawPath) : rawPath;
   if (path.startsWith('/v1/')) return false;
   return APP_ORIGIN_DOCUMENT.test(path) || isOpenRoute(method, path);
 }

@@ -15,8 +15,10 @@
  * @structure LicenceFacts · licenceFacts · licenceUrlOf · licenceVocabularyIri · LICENCE_IDS
  * @usage const facts = licenceFacts('CC-BY-4.0');   // { id, url, euIri, names, attribution: true }
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The id a package names is read in one pass (stripTrailingSlashes).
  *   v1.0.0 — 2026-11-01 — Initial (WP10e A3: a licence is a link and a name, not a raw id).
  */
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 
 export interface LicenceFacts {
     /** The id the package names. */
@@ -72,7 +74,7 @@ export const LICENCE_IDS = Object.keys(LICENCES);
 function canonicalId(id: string): string | undefined {
     const s = id.trim();
     if (LICENCES[s]) return s;
-    const lower = s.toLowerCase().replace(/\/+$/, '');
+    const lower = stripTrailingSlashes(s.toLowerCase());
     for (const f of Object.values(LICENCES)) {
         if (f.id.toLowerCase() === lower || (f.url && f.url.replace(/\/+$/, '').replace(/^https?:\/\//, '') === lower.replace(/^https?:\/\//, ''))) return f.id;
     }

@@ -13,10 +13,13 @@
  * @version-history
  *   v1.0.0 — 2026-12-14 — Initial: the one comparison the path lists in cors.ts, app-origin-sign-in.ts,
  *     content-access-gate.ts, auth/middleware.ts and services/openapi-body-contract.ts use.
+ *   v1.0.1 — 2026-12-24 — The path is read in one pass (stripTrailingSlashes): a long run of slashes in it
+ *     cost quadratic time.
  */
+import { stripTrailingSlashes } from '../utils/url-validator.js';
 
 /** `path` lower-cased, its trailing slashes removed; the root stays `/`. */
 export function routePathKey(path: string): string {
   const lower = String(path).toLowerCase();
-  return lower.replace(/\/+$/, '') || '/';
+  return stripTrailingSlashes(lower) || '/';
 }

@@ -42,6 +42,7 @@
  * @usage
  *   app.use(robotsHeader(config));   // after subdomainMiddleware, before static files and routes
  * @version-history
+ *   v2.0.2 — 2026-12-24 — The path is read in one pass (stripTrailingSlashes).
  *   v2.0.1 — 2026-11-01 — /v1/dataset/ decides its own indexing, by the package (WP9b).
  *   v2.0.0 — 2026-09-30 — noindex for every non-HTML response and for every apex HTML page the
  *     public-page registry does not name (wish-bing-noindex-kirjautumissivut-ja-konetiedostot).
@@ -52,6 +53,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { findPublicPage } from '../data/public-pages.js';
+import { stripTrailingSlashes } from '../utils/url-validator.js';
 
 /** What the decision needs to know about one response. */
 export interface RobotsTagInput {
@@ -77,7 +79,7 @@ function isCrawlerInstruction(path: string, indexNowKey?: string): boolean {
 
 /** An apex HTML address the registry names: the page itself or one of its language versions. */
 function isPublicPage(path: string, view?: string): boolean {
-  const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  const clean = path.length > 1 ? stripTrailingSlashes(path) : path;
   if (findPublicPage(clean)) return view === undefined;
   const localized = clean.match(/^(\/v1\/[a-z-]+)\/[a-z]{2}$/);
   return !!localized && !!findPublicPage(localized[1]);
