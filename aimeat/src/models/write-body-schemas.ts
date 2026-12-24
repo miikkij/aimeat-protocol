@@ -22,6 +22,7 @@
  *   SetupSettingsBody · DecideProviderKeyBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   v1.9.0 — 2026-12-24 — ProfileClearBody: POST /v1/admin/ghii/:ghii/profile/clear (security review, item 45.1).
  *   v1.8.0 — 2026-12-22 — DecideProviderKeyBody: PUT /v1/ai/decide/providers/:id/key.
  *   v1.8.0 — 2026-12-22 — ContactInviteCancelBody: POST /v1/contacts/invite/cancel (security review portion 37, C10).
  *   v1.7.0 — 2026-12-16 — SetupSettingsBody: POST /v1/setup/settings.
@@ -225,6 +226,12 @@ export const ProfileUpdateBody = z.looseObject({
     region: word(),
     timezone: word(),
     notification_email: z.string().max(INPUT_LIMITS.email).nullable().optional(),
+});
+
+/** POST /v1/admin/ghii/:ghii/profile/clear: which parts of a person's profile the operator clears, and why. */
+export const ProfileClearBody = z.looseObject({
+    parts: z.array(z.enum(['display_name', 'bio', 'avatar'])).min(1).max(3),
+    reason: safeText(500).nullable().optional(),
 });
 
 /**

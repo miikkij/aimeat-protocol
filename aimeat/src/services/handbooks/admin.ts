@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-24 -- Account lifecycle: reading and clearing what a person's profile shows (security review, item 45.1).
  *   2026-12-24 -- An operator's agent sets the classification switch, the regulated modes and the
  *     enterprise grant either way, and decides on the node policy with classification:decide (security
  *     review, items 50.5a and 50.5d).
@@ -661,6 +662,10 @@ sells nothing new, and what its buyers have already paid for under a contract wo
 account closed for abuse, \`stop_paid_contracts: true\` stops those contracts too and tells each buyer
 once. Ask the operator first: these buyers have paid. On an account that is closed already, true or
 false changes only this, and enable ends it.
+When only what a profile shows is the problem (an offensive name, text or picture), leave the account
+open: \`action: "profile"\` reads what the profile shows, and \`action: "clear_profile"\` with \`parts\`
+(display_name, bio, avatar) clears it. Give a \`reason\`: the person reads it in the notice, the mail
+and their account log, and can write new content at once.
 \`aimeat_admin_owner_delete\` erases an account that is already deactivated, for good: the account,
 its agents, memory and sessions go, and an app others use stays in operator custody. An active
 account answers ACCOUNT_ACTIVE (deactivate it first), and your own account is refused. It cannot be

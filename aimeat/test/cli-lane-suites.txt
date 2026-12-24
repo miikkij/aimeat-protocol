@@ -185,6 +185,7 @@ e2e-memory-read-back-as-owner
 e2e-node-backup-doors
 e2e-notice-permissions
 e2e-operator-app-delete-mcp
+e2e-operator-profile
 e2e-operator-service-phase2
 e2e-operator-service-reads
 e2e-organism-app-wall

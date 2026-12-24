@@ -11,6 +11,8 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-24: operator_acted for profile content the operator cleared, with the parts and the reason
+ *     (security review, item 45.1).
  *   2026-12-24: service_read_entries, the entries the agent of a service the operator set up read as you
  *     (security review, item 49.5).
  *   2026-12-24: operator_acted for a verification level the operator changed by hand names the level before
@@ -240,6 +242,13 @@ export function line(item) {
         if (!d.previous) return tr('home.feed.operatorLevelSet', 'The operator of this server set the verification level of your account. Now: {to}.').replace('{to}', level(d.level));
         return tr('home.feed.operatorLevelChanged', 'The operator of this server changed the verification level of your account. Before: {from}. Now: {to}.')
           .replace('{from}', level(d.previous)).replace('{to}', level(d.level));
+      }
+      if (d.area === 'identity' && d.action === 'profile-clear') {
+        const parts = String(d.parts || '').split(',').filter(Boolean).map((p) => tr(`notiftext.profile_cleared.part.${p}`, p)).join(', ');
+        return (d.reason
+          ? tr('home.feed.operatorClearedProfileReason', 'The operator of this server cleared content of your profile: {parts}. You can write new content in your profile. The operator\'s reason: {reason}')
+          : tr('home.feed.operatorClearedProfile', 'The operator of this server cleared content of your profile: {parts}. You can write new content in your profile.'))
+          .replace('{parts}', () => parts).replace('{reason}', () => d.reason || '');
       }
       if (d.area === 'notice' && d.action === 'send') return tr('home.feed.operatorSentNotice', 'The operator of this server sent you a notice: {title}').replace('{title}', d.title || d.code || '');
       if (d.area === 'capability' && d.action === 'read-calls') return tr('home.feed.operatorReadCapabilityCalls', 'The operator of this server read what you sent to the capability {name}. Calls read: {count}.').replace('{name}', d.name || '').replace('{count}', d.count || '0');

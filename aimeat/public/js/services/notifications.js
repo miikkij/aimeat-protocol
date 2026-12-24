@@ -10,6 +10,7 @@
  *   the page may run with the owner's session (isRunnableActionEndpoint).
  * @usage import * as notif from '/js/services/notifications.js';
  * @version-history
+ *   2026-12-24 — The parts of a profile that the operator cleared are named in the reader's language (readerVars).
  *   2026-12-23 — The question about a handover of a network whose size is not known shares the explanation of the one
  *     whose size is (HELP_ALIAS; security review portion 47).
  *   2026-12-22 — A day and a sum in a notice's words are written as the reader writes them, and a sanctions
@@ -222,6 +223,10 @@ function readerVars(key, vars) {
   // `list_ids` (sanctions lists, comma-joined) become `lists`, each by its name in the reader's language.
   if (typeof vars.list_ids === 'string' && vars.list_ids) {
     out.lists = vars.list_ids.split(',').map((id) => said(`admin.aml.source.${id}`, {}) || id).join(', ');
+  }
+  // `part_ids` (parts of a profile, comma-joined) become `parts`, each by its name in the reader's language.
+  if (typeof vars.part_ids === 'string' && vars.part_ids) {
+    out.parts = vars.part_ids.split(',').map((id) => said(`notiftext.profile_cleared.part.${id}`, {}) || id).join(', ');
   }
   // A service notice stored before it carried `contact` still names whom to ask: it is always the operators.
   if (String(key).startsWith('operator_service') && !out.contact) out.contact = 'support@operators';

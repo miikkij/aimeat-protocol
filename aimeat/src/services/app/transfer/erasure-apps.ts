@@ -24,6 +24,7 @@
  * @structure LegalConsent · LegalRecordsConsentRequired · appsMissingLegalConsent · handAppsOnBeforeErasure
  * @usage const log = await handAppsOnBeforeErasure(deps, { name, ghii, pseudonym, choices, consent });
  * @version-history
+ *   2026-12-24 — The custody account asked for is never the account being erased (security review, item 45.2).
  *   2026-12-24 — appsMissingLegalConsent: the route asks for the missing confirmation before it checks
  *     a password or spends a one-time code.
  *   2026-12-24 — The compliance documents held for an app are its own, not another app's with the same slug
@@ -146,7 +147,7 @@ async function handOnPossible(
     const organism = app.organismId ? await deps.storage.getOrganism(app.organismId) : null;
     return !!organism && !!(await interimHolderOf(deps, organism, app.filename, erasedName));
   }
-  const holder = await custodyAccountOf(deps);
+  const holder = await custodyAccountOf(deps, erasedName);
   return !!holder && !(await deps.storage.getAppIdentityByApp(`${holder.name}@${deps.config.nodeId}`, app.filename));
 }
 

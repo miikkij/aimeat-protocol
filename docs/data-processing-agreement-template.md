@@ -297,7 +297,7 @@ operator can export and erase on request through the same routes. The erasure is
 no undo. It hands on the person's applications: for each one the person chooses deletion, keeping by
 an operator account, or an offer to a named account; without a choice, an application others use
 (opened by someone else in the last 90 days, or holding their grant, membership or registration) goes
-to an operator account (`AIMEAT_APP_CUSTODY_ACCOUNT`, by default the oldest operator account) and the
+to an operator account (`AIMEAT_APP_CUSTODY_ACCOUNT`, by default the oldest active operator account) and the
 rest are deleted; an application bound to an organism goes to that organism's oldest owner. While an
 application is kept this way, its paid calls, sales and AI use are refused. What the person wrote in
 an organism's shared workspaces moves to the organism under a pseudonym, and AI provenance records,

@@ -14,6 +14,8 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-24 -- The status sentence says when the account named for the apps left to the operator is not
+ *     used (now.custody_account; security review, item 45.2).
  *   2026-12-24 -- The status sentence counts the settings in use outside their allowed range
  *     (now.settings_out_of_range; security review, item 45.3; Jouni, 2026-12-24).
  *   2026-12-23 -- The status sentence says when agents' tool permissions are not enforced
@@ -104,6 +106,10 @@ import { Columns } from '/components/Layout.js';
 const html = htm.bind(h);
 const S = (key, params) => t('admin.security.' + key, params);
 
+/** Why the account the setting names does not hold the apps left to the operator, and which one does. */
+const custodyLine = (c) => S('now.custody.' + c.reason, { named: c.named }) + ' '
+  + (c.in_use ? S('now.custody.inUse', { name: c.in_use }) : S('now.custody.none'));
+
 /** The sentence beside the status word: what needs a person, or that nothing does. */
 export function alertLine(ov) {
   const parts = [];
@@ -122,6 +128,9 @@ export function alertLine(ov) {
   // A value from Consul or an earlier stored row that the Config page would refuse; the server runs on it.
   const range = ov.now.settings_out_of_range;
   if (range?.zone === 'watch') parts.push(S('now.lineOutOfRange', { n: num(range.items.filter(i => i.range_kind === 'limit').length) }));
+  // The account the setting names cannot hold the apps left to the operator.
+  const custody = ov.now.custody_account;
+  if (custody?.reason) parts.push(custodyLine(custody));
   // The log is on and nothing is written: its path names a file that is not a refusal log.
   const log = ov.now.log;
   if (log?.not_written) parts.push(S('now.logFault.' + log.not_written, { path: log.path }));

@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-24 -- Add e2e-operator-profile.ts: an operator clears a person's profile content and never deletes the profile of an account that exists (security review, item 45.1).
  *   2026-12-24 -- Add e2e-push-signout.ts and e2e-realtime-participants.ts: a device after the sign-out, and what
  *     the maker of a realtime room decides about its participants (security review, items 32.1, 32.3 and 32.4).
  *   2026-12-24 -- Add e2e-agent-acts-alone.ts: an agent that holds the permission for an act does it alone (security review, items 50.5 and 32.6).
@@ -1763,6 +1764,8 @@ const ALL_SUITES = [
     'test/e2e-admin-restore-trail.ts',
     // What bounds the operator's own acts: a restore by their agent, the erase of an account, their own profile, the public pages (security review portion 45).
     'test/e2e-operator-bounds.ts',
+    // What an operator does with a person's public profile: its content is cleared, its row stays while the account exists (security review, item 45.1).
+    'test/e2e-operator-profile.ts',
     // The realtime upgrade on a node set to signed-in content access admits its own accounts only.
     'test/e2e-realtime-signed-in-only.ts',
     // A room its creator opened to visitors admits a connection with no credential, and nothing else does.

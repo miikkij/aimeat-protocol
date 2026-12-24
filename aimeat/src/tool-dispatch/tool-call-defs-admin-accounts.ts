@@ -1,0 +1,46 @@
+/**
+ * @file src/tool-dispatch/tool-call-defs-admin-accounts.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The CLI handlers of the operator's tools on one account: deactivate it or read and clear its
+ *   profile, open it again, erase it, and take its two-step sign-in off. Moved from tool-call-defs-core.ts
+ *   and spread into coreTools at the place they came from.
+ * @structure adminAccountCliTools[] -- each a proxy over the route that does the work
+ * @usage import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
+ * @version-history
+ *   v1.0.0 -- 2026-12-24 -- Extracted from tool-call-defs-core.ts (max-file-lines).
+ */
+import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalBoolean, optionalArray } from './tool-call-helpers.js';
+
+export const adminAccountCliTools: ConnectCliToolDefinition[] = [
+    {
+        name: 'aimeat_admin_owner_disable',
+        handler: ({ client }, input) => {
+            const stop = optionalBoolean(input, 'stop_paid_contracts');
+            const action = optionalString(input, 'action');
+            const parts = optionalArray(input, 'parts');
+            const reason = optionalString(input, 'reason');
+            const profile = `/v1/admin/ghii/${encodeURIComponent(requiredString(input, 'name'))}/profile`;
+            if (action === 'profile') return client.get(profile);
+            if (action === 'clear_profile') return client.post(`${profile}/clear`, { parts, reason });
+            // An action this tool does not have, or profile parts without the action, never closes the account.
+            if ((action !== undefined && action !== 'deactivate') || parts !== undefined || reason !== undefined) {
+                throw new Error('INVALID_INPUT: action is deactivate, profile or clear_profile, and parts and reason belong to clear_profile. Nothing was changed.');
+            }
+            return client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/disable`, stop === undefined ? {} : { stop_paid_contracts: stop });
+        },
+    },
+    {
+        name: 'aimeat_admin_owner_enable',
+        handler: ({ client }, input) => client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/enable`),
+    },
+    {
+        name: 'aimeat_admin_owner_delete',
+        handler: ({ client }, input) => client.delete(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}`),
+    },
+    {
+        name: 'aimeat_admin_totp_reset',
+        handler: ({ client }, input) => client.delete(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/totp`),
+    },
+];

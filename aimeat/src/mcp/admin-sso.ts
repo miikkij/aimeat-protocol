@@ -11,6 +11,8 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-24 — aimeat_admin_owner_disable: actions `profile` and `clear_profile` read and clear what a
+ *     person's profile shows (services/owner/operator-profile.ts; security review, item 45.1).
  *   2026-12-23 — aimeat_admin_owner_delete says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-22 — aimeat_admin_owner_disable takes `stop_paid_contracts` (services/owner/operator-close.ts,
  *     the same service as POST /v1/admin/owners/:name/disable; Jouni, 2026-12-22).
@@ -46,6 +48,7 @@ import {
   resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL, reactivateOwnerByOperator,
 } from '../services/owner/lifecycle.js';
 import { closeOwnerByOperator } from '../services/owner/operator-close.js';
+import { clearProfileContent, readProfileContent } from '../services/owner/operator-profile.js';
 import { resetTotpByOperator } from '../services/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { erasedChatNote } from '../services/chat/threads.js';
@@ -140,9 +143,21 @@ export function registerAdminSsoTools(
   mcp.registerTool('aimeat_admin_owner_disable', { description: descriptionFor('aimeat_admin_owner_disable'),
     inputSchema: zodShapeFor('aimeat_admin_owner_disable'),
     annotations: annotationsFor('aimeat_admin_owner_disable') },
-    async ({ name, stop_paid_contracts }) => {
+    async ({ name, stop_paid_contracts, action, parts, reason }) => {
       const by = await operatorName();
       if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
+      if (action === 'profile') {
+        const read = await readProfileContent(storage, name);
+        return read.ok ? text(read.content) : toolError(read.code, read.message);
+      }
+      if (action === 'clear_profile') {
+        const done = await clearProfileContent(storage, config, { target: name, principal: agentGaii, parts, reason });
+        return done.ok ? text({ ghii: done.ghii, cleared: done.cleared, person_told: done.told }) : toolError(done.code, done.message);
+      }
+      // A caller that names profile parts did not mean to close the account.
+      if (parts !== undefined || reason !== undefined) {
+        return toolError('INVALID_INPUT', 'parts and reason belong to action "clear_profile". Nothing was changed.');
+      }
       const r = await closeOwnerByOperator(storage, config, { target: name, by, actorGaii: agentGaii, stopPaidContracts: stop_paid_contracts });
       if (!r.ok) return refuse(`${r.code}: ${r.message}`);
       emitChange('ghii');

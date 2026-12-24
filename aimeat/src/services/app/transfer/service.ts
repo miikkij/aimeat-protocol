@@ -25,6 +25,8 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-24 — custodyAccountOf: the account apps.custody_account names must be an active operator
+ *     (security review, item 45.2).
  *   2026-12-23 — The oldest operator who takes an app in custody, and the operators told of it, are active
  *     accounts (services/operators.ts).
  *   2026-12-23 — The notifications are written in the recipient's language (notices.ts).
@@ -52,8 +54,7 @@ import type { Storage, OwnerRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
-import { isOperatorAccount } from '../../../utils/operator-account.js';
-import { activeOperators, oldestActiveOperator } from '../../operators.js';
+import { activeOperators, chooseCustodyAccount } from '../../operators.js';
 import { recordAppAudit } from '../audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';
 import { sendTransferNotice } from './notices.js';
@@ -326,15 +327,14 @@ export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; 
 }
 
 /**
- * The operator account an app in custody goes to: the one `apps.custody_account` names when it is an
- * operator account, else the oldest active operator account (ruling 2026-12-08, item 1). Null when the
- * node has no such account.
+ * The operator account an app in custody goes to: the one `apps.custody_account` names while it is an
+ * active operator account, else the oldest active operator account (ruling 2026-12-08, item 1;
+ * services/operators.ts chooseCustodyAccount). Null when the node has no active operator. `erased` names the
+ * account whose erasure asks: it is passed over, because its apps have to go to somebody else.
  */
-export async function custodyAccountOf(deps: Deps): Promise<OwnerRecord | null> {
-  const owners = await deps.storage.listOwners();
-  const named = deps.config.appCustodyAccount ? owners.filter(isOperatorAccount).find(o => o.name === deps.config.appCustodyAccount) : undefined;
-  if (named) return named;
-  return oldestActiveOperator(owners);
+export async function custodyAccountOf(deps: Deps, erased?: string): Promise<OwnerRecord | null> {
+  const owners = (await deps.storage.listOwners()).filter(o => o.name !== erased);
+  return chooseCustodyAccount(owners, deps.config.appCustodyAccount ?? '').holder;
 }
 
 /**
@@ -343,7 +343,7 @@ export async function custodyAccountOf(deps: Deps): Promise<OwnerRecord | null> 
  * nobody chose to keep them. Null when the node has no operator account to hold it.
  */
 export async function placeInCustody(deps: Deps, app: AppIdentityRow, by: string) {
-  const holder = await custodyAccountOf(deps);
+  const holder = await custodyAccountOf(deps, app.ownerName);
   if (!holder) return null;
   const to = { ownerGhii: `${holder.name}@${deps.config.nodeId}`, ownerName: holder.name };
   if (await deps.storage.getAppIdentityByApp(to.ownerGhii, app.filename)) return null;

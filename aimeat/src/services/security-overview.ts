@@ -27,6 +27,8 @@
  * @usage
  *   const overview = await buildSecurityOverview(config, storage);
  * @version-history
+ *   2026-12-24 -- `now.custody_account`: the account apps.custody_account names cannot hold the apps left to
+ *     the operator, and the account that does, zone watch (security review, item 45.2).
  *   2026-12-24 -- `now.settings_out_of_range`: the settings running on a Consul or stored value outside
  *     their range, zone watch when one breaks a limit (security review, item 45.3; Jouni, 2026-12-24).
  *   2026-12-23 -- `now.tool_permissions`: a public node whose agents' tool permissions are not enforced,
@@ -67,6 +69,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { readRecentAuthFailures, authLogStatus, type AuthFailureLine, type RefusalLogFault } from './auth-audit.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
+import { chooseCustodyAccount, type CustodyChoice } from './operators.js';
 import { listSecurityIncidents, type SecurityIncidentValue } from './security-incident.js';
 import { getStats } from './stats.js';
 import { appIsolationStatus, type AppIsolationStatus } from './app/isolation-status.js';
@@ -153,6 +156,11 @@ export interface SecurityOverview {
     tool_permissions: { enforced: boolean; zone: Zone; message: string | null };
     /** Settings running on a value outside their range (services/config/out-of-range.ts); `watch` when one breaks a limit. */
     settings_out_of_range: { zone: Zone; items: SettingOutOfRange[] };
+    /**
+     * `apps.custody_account` (services/operators.ts chooseCustodyAccount): `named` is the setting, `in_use` the
+     * account that holds the apps left to the operator, `reason` why the named one does not; `watch` then.
+     */
+    custody_account: { named: string | null; in_use: string | null; reason: 'deactivated' | 'not_operator' | 'no_account' | null; zone: Zone; message: string | null };
   };
   refusals: RefusalSummary;
   incidents: { items: SecurityIncidentValue[]; open: number; total: number };
@@ -315,6 +323,15 @@ export function statusOf(input: { open_incidents: number; walled: number; zones:
   return input.zones.includes('unknown') ? 'unknown' : 'quiet';
 }
 
+/** Why the account the setting names does not hold the apps left to the operator, for an AI to read. */
+function custodyMessage(c: CustodyChoice<{ name: string }>): string | null {
+  if (!c.reason) return null;
+  const why = { deactivated: 'is deactivated', not_operator: 'is not an operator account', no_account: 'does not exist' }[c.reason];
+  return `apps.custody_account names the account ${c.named}, which ${why}, so it does not hold the apps left to the operator. `
+    + (c.holder ? `The oldest active operator account, ${c.holder.name}, holds them. ` : 'No operator account is active, so none holds them. ')
+    + 'To change this, name an active operator account in the setting, or leave it empty.';
+}
+
 export async function buildSecurityOverview(config: AimeatConfig, storage: Storage): Promise<SecurityOverview> {
   const now = new Date();
   const log = authLogStatus();
@@ -335,6 +352,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
   const testNetwork = x402TestNetworkOnPublicNode(config);
   const toolPermissions = toolPermissionsNotEnforced(config);
   const outOfRange = settingsOutOfRange(config);
+  const custody = chooseCustodyAccount(owners, config.appCustodyAccount ?? '');
   const topSource = refusals.by_source[0] ?? null;
   const topShare = topSource && refusals.in_window > 0 ? topSource.count / refusals.in_window : null;
   const postQuantum = await buildPostQuantumPosture(config, storage);
@@ -351,6 +369,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
     toolPermissions: (toolPermissions ? 'watch' : 'healthy') as Zone,
     log: (log.not_written ? 'watch' : 'healthy') as Zone,
     outOfRange: (outOfRange.some(s => s.range_kind === 'limit') ? 'watch' : 'healthy') as Zone,
+    custody: (custody.reason ? 'watch' : 'healthy') as Zone,
   };
   const testMoneyActive = testMoneyHandlerActive(config);
   // A loopback test node (the E2E runner, `pnpm sandbox`) runs with the flag as a matter of course: no warning there.
@@ -376,6 +395,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
       x402_test_network: { active: testNetwork !== null, network: testNetwork ? config.x402Network : null, zone: zones.testNetwork, message: testNetwork },
       tool_permissions: { enforced: config.mcpEnforceScopes, zone: zones.toolPermissions, message: toolPermissions },
       settings_out_of_range: { zone: zones.outOfRange, items: outOfRange },
+      custody_account: { named: custody.named, in_use: custody.holder?.name ?? null, reason: custody.reason, zone: zones.custody, message: custodyMessage(custody) },
     },
     refusals,
     incidents,

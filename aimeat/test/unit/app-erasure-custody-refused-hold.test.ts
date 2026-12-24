@@ -7,6 +7,8 @@
  *   deletion is held as before (use kept).
  * @usage pnpm exec vitest run test/unit/app-erasure-custody-refused-hold.test.ts
  * @version-history
+ *   2026-12-24 — An app of an operator who erases the own account goes to another active operator (security
+ *     review, item 45.2). Red on the old code: the erased account was chosen, and the app was deleted.
  *   2026-12-17 — Initial. Red on the old code: no hold record for the refused app's audit log.
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -58,5 +60,22 @@ describe('an app whose custody is refused at the erasure', () => {
     expect(held).toContain('erased-1/shop.html');
     // Use kept: the app planned for deletion is held as before.
     expect(held).toContain('erased-1/gone.html');
+  });
+});
+
+describe('an operator who erases the own account and leaves an app to the operator', () => {
+  it.each([['', 'opal'], ['alice', 'opal'], ['ada', 'opal'], ['opal', 'opal']])('gives it to another active operator (the setting names "%s")', async (named, holder) => {
+    const storage = new SqliteStorage(':memory:'); stores.push(storage);
+    const operator = (name: string, createdAt: string, disabledAt: string | null = null) => storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner', 'operator'], createdAt, disabledAt } as never);
+    await operator('ada', '2026-01-01T00:00:00.000Z');
+    await operator('alice', '2026-02-01T00:00:00.000Z', new Date().toISOString());
+    await storage.updateOwner('alice', { disabledAt: new Date().toISOString() } as never);
+    await operator('opal', '2026-03-01T00:00:00.000Z');
+    await app(storage, `ada@${N}`, 'ada', 'shop.html');
+    const log = await handAppsOnBeforeErasure({ storage, config: { ...config, appCustodyAccount: named } as AimeatConfig }, {
+      name: 'ada', ghii: `ada@${N}`, pseudonym: 'erased-2', by: `ada@${N}`, choices: { 'shop.html': 'operator' },
+    });
+    expect(log).toContain('apps_to_custody:1');
+    expect((await storage.getAppIdentityByApp(`${holder}@${N}`, 'shop.html'))?.custody).toBe('operator');
   });
 });

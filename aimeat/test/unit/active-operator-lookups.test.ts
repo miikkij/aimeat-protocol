@@ -8,6 +8,7 @@
  *   sign in, so nothing new goes to that account; when it is active again it is picked again.
  * @usage cd aimeat && pnpm exec vitest run test/unit/active-operator-lookups.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The account apps.custody_account names must be an active operator (security review, item 45.2).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -54,6 +55,40 @@ describe('the operator a code path picks', () => {
     expect(await resolveOperatorFeeGhii(storage, config)).toBe(`bob@${NODE}`);
     expect(await resolvePlaceOwner(storage, config)).toBe(`bob@${NODE}`);
     expect((await custodyAccountOf({ storage, config }))?.name).toBe('bob');
+  });
+
+  // `apps.custody_account` names an account; the setting stays as written when the account changes (item 45.2).
+  describe('the account apps.custody_account names', () => {
+    const naming = (appCustodyAccount: string) => ({ storage, config: { ...config, appCustodyAccount } as AimeatConfig });
+    const holder = async (name: string) => (await custodyAccountOf(naming(name)))?.name;
+
+    it('holds the apps while it is an active operator, also when another operator is older', async () => {
+      await deactivate('alice', false);
+      expect(await holder('bob')).toBe('bob');
+    });
+
+    it('holds nothing while it is deactivated, and holds them again when it is active', async () => {
+      await deactivate('bob', true);
+      expect(await holder('bob')).toBe('alice');
+      await deactivate('bob', false);
+      expect(await holder('bob')).toBe('bob');
+    });
+
+    it('holds nothing when it is no operator any more, or was erased', async () => {
+      await operator('carol', '2026-05-01T00:00:00.000Z');
+      expect(await holder('carol')).toBe('carol');
+      await storage.updateOwner('carol', { roles: ['owner'] } as never);
+      expect(await holder('carol')).toBe('alice');
+      await storage.deleteOwner('carol');
+      expect(await holder('carol')).toBe('alice');
+    });
+
+    it('is nobody when no operator is active, so the erasure asks for one', async () => {
+      await deactivate('alice', true);
+      await deactivate('bob', true);
+      expect(await holder('bob')).toBeUndefined();
+      await deactivate('bob', false);
+    });
   });
 
   it('is nobody when every operator is deactivated', async () => {

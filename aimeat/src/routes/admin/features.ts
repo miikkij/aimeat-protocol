@@ -12,6 +12,9 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2026-12-24 — DELETE /v1/admin/ghii/:ghii refuses while the account exists (409 ACCOUNT_EXISTS), because the
+ *     row holds the account's sign-in. GET /v1/admin/ghii/:ghii/profile and POST …/profile/clear: the operator
+ *     reads and clears the name, text and picture (services/owner/operator-profile.ts; security review, item 45.1).
  *   2026-12-24 — The genesis view asks for the operator's network statistics (Jouni, 2026-12-24).
  *   2026-12-24 — A change of a person's verification level writes the level before it, in their verification
  *     history and on their account feed; the removal of the e-mail writes a history entry when it lowers the
@@ -77,7 +80,10 @@ import { LOCALES } from '../../i18n.js';
 import { msmHosts, msmActionIds } from '../../services/msm-parser.js';
 import { operatorTrail } from './operator-trail.js';
 import { adminGhiiRow } from './ghii-row.js';
-import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
+import { resolveIdentity } from '../../utils/gaii.js';
+import { validateBody } from '../../models/schemas.js';
+import { ProfileClearBody } from '../../models/write-body-schemas.js';
+import { clearProfileContent, deleteLeftoverProfile, readProfileContent } from '../../services/owner/operator-profile.js';
 import { deleteCsmAs } from '../../services/csm-service.js';
 import { callerOf } from '../../middleware/caller.js';
 import { recordVerification } from '../../services/account/verification-history.js';
@@ -172,21 +178,34 @@ export function adminFeaturesRouter(
     }));
 
     router.delete('/v1/admin/ghii/:ghii', ...auth, handle(async (req, res) => {
-        const ghii = param(req.params.ghii);
-        // The profile holds the sign-in, so an operator who deleted their own was left with an account
-        // they cannot open (security review portion 45, F-9e3ba591e4).
-        if (ghii === ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId))) {
-            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'You cannot delete your own profile here, because you sign in with it. To delete your whole account, open your own account page.'));
+        const r = await deleteLeftoverProfile(storage, config, { ghii: param(req.params.ghii), principal: resolveIdentity(req.auth!, config.nodeId) });
+        if (!r.ok) {
+            res.status(r.status).json(error(config.nodeId, r.code, r.message));
             return;
         }
-        const deleted = await storage.deleteGHII(ghii);
-        if (!deleted) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII not found: ${ghii}`));
-            return;
-        }
-        await identityTrail(req, ghii, 'delete');
-        res.json(success(config.nodeId, { deleted: true, ghii }));
+        res.json(success(config.nodeId, { deleted: true, ghii: r.ghii }));
         emitChange('features');
+    }));
+
+    // What the person's public profile shows, and the operator's act of clearing parts of it.
+    router.get('/v1/admin/ghii/:ghii/profile', ...auth, handle(async (req, res) => {
+        const r = await readProfileContent(storage, param(req.params.ghii));
+        if (!r.ok) {
+            res.status(r.status).json(error(config.nodeId, r.code, r.message));
+            return;
+        }
+        res.json(success(config.nodeId, { ...r.content }));
+    }));
+
+    router.post('/v1/admin/ghii/:ghii/profile/clear', ...auth, validateBody(ProfileClearBody, config.nodeId), handle(async (req, res) => {
+        const r = await clearProfileContent(storage, config, {
+            target: param(req.params.ghii), principal: resolveIdentity(req.auth!, config.nodeId), parts: req.body.parts, reason: req.body.reason,
+        });
+        if (!r.ok) {
+            res.status(r.status).json(error(config.nodeId, r.code, r.message));
+            return;
+        }
+        res.json(success(config.nodeId, { ghii: r.ghii, cleared: r.cleared, person_told: r.told }));
     }));
 
     // PUT /v1/admin/ghii/:ghii/cors — Operator sets/clears CORS for any GHII user. The check, the

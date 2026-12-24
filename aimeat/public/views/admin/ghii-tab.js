@@ -13,9 +13,11 @@
  *   - GhiiTab({ data, reload, switchPage }) — the three sections, the strip and the actions
  *   - tally(): every count the page shows, from the one list the dashboard already loaded
  *   - person: one person as a List row (stacked, with its values named, under 1180px)
- *   - setLevel / doErase / doRemoveEmail / doResetTotp: call admin service
+ *   - setLevel / doErase / doRemoveEmail / doResetTotp / doClear: call admin service
  *
  * @version-history
+ *   v3.3.0 — 2026-12-24 — The row's menu clears the content of a person's profile (ghii-tab.clear.js,
+ *     POST /v1/admin/ghii/:ghii/profile/clear), so every row has the menu (security review, item 45.1).
  *   v3.2.0 — 2026-12-13 — The row's delete erases the whole account, as on the Accounts page, and only an
  *     account already deactivated (EraseOwnerDialog, DELETE /v1/admin/owners/:name). It used to delete the
  *     identity record alone, which left the account, its agents and its data behind with no sign-in, while
@@ -54,7 +56,8 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { num, when, Row, Badge, useToast, Toast } from './shared.js';
-import { updateGhiiLevel, removeGhiiEmail, resetGhiiTotp, eraseOwner } from '/js/services/admin.js';
+import { updateGhiiLevel, removeGhiiEmail, resetGhiiTotp, eraseOwner, clearGhiiProfile } from '/js/services/admin.js';
+import { ClearProfileDialog } from './ghii-tab.clear.js';
 import { EraseOwnerDialog } from './owners-tab.erase.js';
 import { useConfirm } from '/components/Modal.js';
 import { Section } from '/components/Section.js';
@@ -119,6 +122,7 @@ export default function GhiiTab({ data, reload, session, switchPage }) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [erasing, setErasing] = useState(null);
+  const [clearing, setClearing] = useState(null);
 
   // The account behind each identity, from the list the shell already loaded for the Accounts page:
   // the erase is offered only on an account that is deactivated, and never on your own.
@@ -174,6 +178,12 @@ export default function GhiiTab({ data, reload, session, switchPage }) {
     }, { danger: true });
   }
 
+  // What the profile shows goes, the account stays; the server tells the person.
+  async function doClear(u, parts, reason) {
+    try { await clearGhiiProfile(u.ghii, parts, reason); showOk(G('clearDone', { name: u.username || u.ghii })); reload(); }
+    catch (e) { showErr(e.message); }
+  }
+
   /** The status line under the big number, and it has to stay true of whatever is here. One
    *  verified person is the case a plural template gets wrong, and the first one always is one. */
   const statusLine = c.l2 === 1
@@ -197,15 +207,15 @@ export default function GhiiTab({ data, reload, session, switchPage }) {
     disabled: (u.verification_level || 0) === n,
   }))} />`;
 
-  // The two acts a row needs now and then (the mail's removal, the two-step reset) stand in the
+  // The acts a row needs now and then (the profile's clear, the mail's removal, the two-step reset) stand in the
   // row's menu, and the delete on the row itself. On the row all three took up to 390px, in a
   // column of about 120px at a 1500px window, so the list measured its actions past their cell
   // and stacked every row (components/List.js, squeezedCells).
   const rareActs = (u) => {
-    const items = [];
+    const items = [{ label: G('doClear'), onClick: () => setClearing(u), danger: true }];
     if (u.masked_email) items.push({ label: G('doMail'), onClick: () => doRemoveEmail(u), danger: true });
     if (u.totp_enabled) items.push({ label: G('doTotp'), onClick: () => doResetTotp(u), danger: true });
-    return items.length ? items : null;
+    return items;
   };
 
   // Every GHII on this page ends in the same node id. The identity is the name's line, cut to one
@@ -302,6 +312,8 @@ export default function GhiiTab({ data, reload, session, switchPage }) {
       <//>
 
       <${ConfirmUI} />
+      <${ClearProfileDialog} key=${clearing?.ghii || 'closed'} user=${clearing} name=${clearing ? nameOf(clearing) : ''}
+        onClose=${() => setClearing(null)} onClear=${(parts, reason) => doClear(clearing, parts, reason)} />
       <${EraseOwnerDialog} row=${erasing} onClose=${() => setErasing(null)} onErase=${doErase} />
     <//>
   `;

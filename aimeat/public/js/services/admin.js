@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-24 — getGhiiProfile and clearGhiiProfile; deleteGhii goes, nothing called it (security review, item 45.1).
  *   2026-12-24 — The backups of the whole server: getBackups, makeBackup, restoreBackup, removeBackup and
  *     the upload in parts; getBackup goes with its partial file.
  *   2026-12-23 — approvePeeringRequest takes the key of the peer it replaces (security review portion 47).
@@ -287,7 +288,10 @@ export const closeRoom       = (id)     => apiDelete(`/v1/realtime/rooms/${encod
 // ── GHII ──
 export const getGhiiUsers    = ()       => apiGet('/v1/admin/ghii');
 export const updateGhiiLevel = (ghii, level) => apiPut(`/v1/admin/ghii/${encodeURIComponent(ghii)}`, { verificationLevel: level });
-export const deleteGhii      = (ghii)   => apiDelete(`/v1/admin/ghii/${encodeURIComponent(ghii)}`);
+// What the person's public profile shows, and the clear of the parts named (display_name, bio, avatar).
+export const getGhiiProfile  = (ghii)   => apiGet(`/v1/admin/ghii/${encodeURIComponent(ghii)}/profile`);
+export const clearGhiiProfile = (ghii, parts, reason) =>
+  apiPost(`/v1/admin/ghii/${encodeURIComponent(ghii)}/profile/clear`, { parts, ...(reason ? { reason } : {}) });
 export const removeGhiiEmail = (ghii)   => apiDelete(`/v1/admin/ghii/${encodeURIComponent(ghii)}/email`);
 export const clearGhiiCors   = (ghii)   => apiPut(`/v1/admin/ghii/${encodeURIComponent(ghii)}/cors`, { allowed_origins: null });
 // Keyed by the OWNER name, not the GHII: this is the account door, alongside disable/enable.

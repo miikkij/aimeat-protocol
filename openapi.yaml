@@ -103393,6 +103393,18 @@ paths:
                                         range: { type: string }
                                         range_kind: { type: string, enum: [limit, recommended] }
                                         source: { type: string, enum: [consul, database] }
+                              custody_account:
+                                type: object
+                                description: >-
+                                  Which operator account holds the apps left to the operator. When apps.custody_account
+                                  names an account that is not an active operator, reason says why, in_use is the oldest
+                                  active operator that holds the apps in its place, and zone is watch.
+                                properties:
+                                  named: { type: string, nullable: true, description: The setting's value }
+                                  in_use: { type: string, nullable: true }
+                                  reason: { type: string, nullable: true, enum: [deactivated, not_operator, no_account] }
+                                  zone: { type: string, enum: [healthy, watch] }
+                                  message: { type: string, nullable: true }
                           refusals:
                             type: object
                             description: Bounded sample filtered to the last 24 hours, grouped by endpoint, source, credential kind and fingerprint; count_kind=sample, sample_limit=1000, window_total=null; the readable span and its mean per day; the newest 200 lines
@@ -111471,11 +111483,13 @@ paths:
     delete:
       operationId: deleteAdminGhii
       tags: [GHII, Admin]
-      summary: Delete a GHII user
+      summary: Delete the identity profile of an account that no longer exists
       description: |
-        Operator only. Permanently deletes a GHII identity profile, which holds the person's sign-in.
-        It does not erase the account: DELETE /v1/admin/owners/{name} does. The caller's own profile
-        is refused with 400 INVALID_INPUT.
+        Operator only. Permanently deletes a GHII identity profile whose account is gone. The profile
+        holds the person's sign-in, so while the account exists the call is refused with 409
+        ACCOUNT_EXISTS. To clear what the profile shows, use POST /v1/admin/ghii/{ghii}/profile/clear.
+        To erase the whole account, use DELETE /v1/admin/owners/{name}. The caller's own profile is
+        refused with 400 INVALID_INPUT.
       security:
         - BearerAuth: []
       parameters:
@@ -111502,6 +111516,100 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'ACCOUNT_EXISTS: the account exists, and this profile holds its sign-in. Nothing is deleted.' }
+  /v1/admin/ghii/{ghii}/profile:
+    get:
+      operationId: getAdminGhiiProfile
+      tags: [GHII, Admin]
+      summary: What a person's public profile shows
+      description: |
+        Operator only. The display name, the bio and the avatar as the public profile shows them now,
+        and which of them hold something that can be cleared.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: ghii
+          in: path
+          required: true
+          description: The GHII, or the account name.
+          schema: { type: string }
+      responses:
+        '200':
+          description: The profile's content
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          ghii: { type: string }
+                          username: { type: string }
+                          display_name: { type: [string, 'null'], description: 'Null when the profile shows the account name' }
+                          registered_name: { type: [string, 'null'], description: 'The name given at registration, when GET /v1/owners/{name} shows another one than the profile' }
+                          bio: { type: [string, 'null'] }
+                          avatar: { type: [string, 'null'] }
+                          parts: { type: array, items: { type: string, enum: [display_name, bio, avatar] }, description: 'The parts that hold something' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/admin/ghii/{ghii}/profile/clear:
+    post:
+      operationId: clearAdminGhiiProfile
+      tags: [GHII, Admin]
+      summary: Clear content of a person's profile
+      description: |
+        Operator only. Clears the parts named: the display name (the profile then shows the account
+        name), the bio, the avatar. The account, its sign-in, its address and its data stay, and the
+        person can write new content at once. The person gets a notification, a mail when their address
+        is confirmed, and a line in their account log, each with what was cleared and the reason. None
+        of them holds the cleared content, and the clear cannot be undone.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: ghii
+          in: path
+          required: true
+          description: The GHII, or the account name.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parts]
+              properties:
+                parts: { type: array, minItems: 1, items: { type: string, enum: [display_name, bio, avatar] } }
+                reason: { type: [string, 'null'], maxLength: 500, description: 'Why, in words the person reads' }
+      responses:
+        '200':
+          description: Cleared
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          ghii: { type: string }
+                          cleared: { type: array, items: { type: string, enum: [display_name, bio, avatar] }, description: 'The parts that held something and are empty now' }
+                          person_told:
+                            type: object
+                            properties:
+                              notice: { type: boolean, description: 'Whether the notification was stored. False when the operator clears their own profile' }
+                              email: { type: string, description: 'What became of the mail: sent, no_address and the other outcomes of a mail, or not_sent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'NOTHING_TO_CLEAR: the profile shows nothing in the parts named' }
   /v1/admin/ghii/{ghii}/email:
     delete:
       operationId: deleteAdminGhiiEmail

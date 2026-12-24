@@ -18,8 +18,11 @@
  *   - activeOperators(owners) / oldestActiveOperator(owners) — the same rule over account rows
  *   - changeOperatorRole() — gives or takes the role, one change at a time
  *   - keepAnotherOperator() / LastOperatorError — the same rule for an operator who ends an account
+ *   - chooseCustodyAccount(owners, setting) — which account holds the apps left to the operator
  * @usage const operators = await listOperatorGhiis(storage, config);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — chooseCustodyAccount: the account apps.custody_account names holds the apps while it
+ *     is an active operator, and the Security overview says when it is not used (security review, item 45.2).
  *   v1.1.1 — 2026-12-23 — keepAnotherOperator: an operator who deactivates or erases another operator holds
  *     the claim a role change holds. One taking the role from the other while that one ended the first
  *     left the node with none (change-prover, security review portion 45).
@@ -56,6 +59,23 @@ const activeOperatorAccounts = async (storage: Storage) => activeOperators(await
 /** The oldest of them (utils/operator-account.ts oldestOperatorAccount), or null when there is none. */
 export function oldestActiveOperator<T extends OperatorRow>(owners: readonly T[]): T | null {
   return oldestOperatorAccount(activeOperators(owners));
+}
+
+/** Which account holds the apps left to the operator, and why the account the setting names does not. */
+export interface CustodyChoice<T> { holder: T | null; named: string | null; reason: 'deactivated' | 'not_operator' | 'no_account' | null }
+
+/**
+ * The account an app left to the operator goes to: the one `apps.custody_account` names while it is an
+ * active operator, else the oldest active operator, as when the setting names nobody. The app's new
+ * holder is the one who gives it on, which a deactivated account cannot do (security review, item 45.2).
+ */
+export function chooseCustodyAccount<T extends OperatorRow>(owners: readonly T[], setting: string): CustodyChoice<T> {
+  const active = activeOperators(owners);
+  const holder = active.find(o => o.name === setting);
+  if (holder || !setting) return { holder: holder ?? oldestOperatorAccount(active), named: setting || null, reason: null };
+  const row = owners.find(o => o.name === setting);
+  const reason = !row ? 'no_account' : row.disabledAt ? 'deactivated' : 'not_operator';
+  return { holder: oldestOperatorAccount(active), named: setting, reason };
 }
 
 /** What changeOperatorRole answers: done, or why the account keeps the role it has. */

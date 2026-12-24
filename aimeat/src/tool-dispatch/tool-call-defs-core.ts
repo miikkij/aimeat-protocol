@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-24 -- aimeat_admin_owner_disable: actions profile and clear_profile, over /v1/admin/ghii/:ghii/profile
+ *     (security review, item 45.1). The operator's tools on one account: tool-call-defs-admin-accounts.ts.
  *   2026-12-23 -- aimeat_datapackage_export forwards from, to, filter and orderby to the rows read.
  *   2026-12-22 — aimeat_admin_owner_disable forwards stop_paid_contracts (Jouni, 2026-12-22).
  *   2026-12-16 — aimeat_capabilities_list with network: GET /v1/federation/network-directory (federation phase C.3).
@@ -103,6 +105,7 @@
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, requiredValue, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
 import { dataMapCliTools } from './tool-call-defs-data-map.js';
+import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
 import { appFeedbackCliTools } from './tool-call-defs-app-feedback.js';
 import { memoryWriteMode } from '../utils/memory-write-mode.js';
 import { complianceCliTools } from './tool-call-defs-compliance.js';
@@ -569,25 +572,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_admin_sso_scim_token',
         handler: ({ client }, input) => client.post(`/v1/admin/sso/connections/${encodeURIComponent(requiredString(input, 'id'))}/scim-token`),
     },
-    {
-        name: 'aimeat_admin_owner_disable',
-        handler: ({ client }, input) => {
-            const stop = optionalBoolean(input, 'stop_paid_contracts');
-            return client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/disable`, stop === undefined ? {} : { stop_paid_contracts: stop });
-        },
-    },
-    {
-        name: 'aimeat_admin_owner_enable',
-        handler: ({ client }, input) => client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/enable`),
-    },
-    {
-        name: 'aimeat_admin_owner_delete',
-        handler: ({ client }, input) => client.delete(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}`),
-    },
-    {
-        name: 'aimeat_admin_totp_reset',
-        handler: ({ client }, input) => client.delete(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/totp`),
-    },
+    // The operator's tools on one account: tool-call-defs-admin-accounts.ts (max-file-lines).
+    ...adminAccountCliTools,
     {
         name: 'aimeat_admin_security_overview',
         handler: ({ client }) => client.get('/v1/admin/security/overview'),

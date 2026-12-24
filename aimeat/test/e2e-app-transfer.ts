@@ -18,6 +18,8 @@
  *   v1.1.0 — 2026-12-16 — The plan's `outside` names the data map's `elsewhere` rows that have left, on REST and MCP.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  *   2026-12-15 — The erasure plan's `outside`: the data a data map keeps on an outside service or another node.
+ *   2026-12-24 — The account apps.custody_account names holds the apps only while it is an active
+ *     operator (security review, item 45.2).
  *   2026-12-15 — Rule 2b: after the refused offer the named recipient's incoming list holds no offer.
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -244,6 +246,53 @@ type Who = { name: string; token: string };
       assert(ok.status === 200, `erase with consent: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
     } finally {
       await json('/v1/admin/config', { method: 'PUT', headers: auth(operator.token), body: JSON.stringify({ changes: [{ path: 'apps.legal_records', value: 'keep' }] }) });
+    }
+  });
+
+  await test('the account apps.custody_account names holds the apps while it is an active operator; deactivated, the active operator holds them and the Security page says so', async () => {
+    const named = await registerOwner(BASE, `trn${stamp}`);
+    const first = await registerOwner(BASE, `trx${stamp}`);
+    const second = await registerOwner(BASE, `try${stamp}`);
+    const asOperator = (path: string, body: unknown, method = 'POST') => json(path, { method, headers: auth(operator.token), body: JSON.stringify(body) });
+    const grant = await asOperator('/v1/admin/roles/grant', { owner: named.name, role: 'operator' });
+    assert(grant.status === 200, `role: ${grant.status} ${JSON.stringify(grant.body?.error)}`);
+    // With no account named, the overview names the oldest active operator: the holder to fall back to.
+    const unnamed = await json('/v1/admin/security/overview', { headers: auth(operator.token) });
+    const oldest = unnamed.body?.data?.now?.custody_account?.in_use as string | undefined;
+    const on = await asOperator('/v1/admin/config', { changes: [{ path: 'apps.custody_account', value: named.name }] }, 'PUT');
+    assert(on.status === 200, `setting: ${on.status} ${JSON.stringify(on.body?.error)}`);
+    // Erases a person whose app somebody else uses, and answers who holds that app after it.
+    const holderAfterErasing = async (who: Who): Promise<string> => {
+      const f = `held-${who.name}.html`;
+      const id = await publish(who, f);
+      const g = await appConsent(`${who.name}/${f}`, user.token, 'memory:read');
+      assert(g.status === 200, `grant: ${g.status}`);
+      const del = await json(`/v1/owners/${who.name}`, { method: 'DELETE', headers: auth(who.token), body: JSON.stringify({}) });
+      assert(del.status === 200, `erase: ${del.status} ${JSON.stringify(del.body?.error)}`);
+      const list = await json('/v1/me/app-offers', { headers: auth(operator.token) });
+      const row = (list.body?.data?.custody ?? []).find((a: { app_id: string }) => a.app_id === id);
+      return String(row?.app ?? '').split('/')[0]!;
+    };
+    const overview = async () => {
+      const o = await json('/v1/admin/security/overview', { headers: auth(operator.token) });
+      assert(o.status === 200, `overview: ${o.status}`);
+      return o.body.data.now.custody_account as { named: string | null; in_use: string | null; reason: string | null };
+    };
+    try {
+      const before = await overview();
+      assert(oldest !== named.name && !!oldest, `the oldest operator: ${oldest}`);
+      assert(before?.named === named.name && before.in_use === named.name && before.reason === null, `active: ${JSON.stringify(before)}`);
+      const whileActive = await holderAfterErasing(first);
+      assert(whileActive === named.name, `the named operator does not hold the app: ${whileActive}`);
+
+      const off = await asOperator(`/v1/admin/owners/${named.name}/disable`, {});
+      assert(off.status === 200, `disable: ${off.status} ${JSON.stringify(off.body?.error)}`);
+      const afterOff = await holderAfterErasing(second);
+      assert(afterOff === oldest, `a deactivated account was given the app: ${afterOff}`);
+      const now = await overview();
+      assert(now?.named === named.name && now.in_use === oldest && now.reason === 'deactivated', `deactivated: ${JSON.stringify(now)}`);
+    } finally {
+      await asOperator('/v1/admin/config', { changes: [{ path: 'apps.custody_account', value: '' }] }, 'PUT');
     }
   });
 

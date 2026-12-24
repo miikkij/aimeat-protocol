@@ -159,8 +159,9 @@ trail (`aimeat/src/services/operator/access-audit.ts`).
 Apps are the exception to "erased with the account" when other people use them. Before anything is
 deleted, each app is handed on or deleted by the person's choice per app, or by the default: an app
 that someone else opened signed in within 90 days, or that holds a grant, a roster membership or a
-registration, goes to an operator account in custody (`AIMEAT_APP_CUSTODY_ACCOUNT`; empty means the
-oldest operator account); the rest are deleted. The person may also name an account to give an app to,
+registration, goes to an operator account in custody (`AIMEAT_APP_CUSTODY_ACCOUNT`; empty, or the
+name of an account that is not an active operator, means the oldest active operator account); the rest
+are deleted. The person may also name an account to give an app to,
 which takes it when it accepts. An app bound to an organism goes to the organism's oldest owner
 instead. While an app is in custody its paid calls, sales and AI use are refused (423
 `APP_IN_CUSTODY`) until it is given to someone. `aimeat_owner_erasure_plan` answers, before the

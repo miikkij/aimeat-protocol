@@ -220,6 +220,7 @@
         <tr><td>Moderation reports, appeals and dispute records</td><td>Kept as the record of a decision that affected someone, including after the account that filed it is gone</td></tr>
         <tr><td>Authentication-failure log</td><td>A file of refused sign-in attempts, with IP addresses kept as <a href="#usage-watch">section 10.1</a> says. It rotates by size rather than by age, because its volume is chosen by whoever is attacking rather than by this server</td></tr>
         <tr><td>Findings of the usage watch</td><td>{{usageWatchRetentionDays}} days. A finding the operator confirms as a security incident stays with the incident as the record of that decision</td></tr>
+        <tr><td>A ZIP archive you imported that the server stopped as suspicious</td><td>The server can keep a copy for the investigation of the case. There is no end date: the copy stays until the operator has closed the case and deletes it. Only the operator can open it. If you delete your account, the copy is deleted at the same time</td></tr>
         <tr><td>Visit records that name an account</td><td>13 months. After that only counts without names remain, so app owners keep their long-term figures</td></tr>
         <tr><td>A signed-in visitor on an app's member list</td><td>Until they become a member or the owner removes them, and at most 13 months after their last visit</td></tr>
         <tr><td>Server access logs</td><td>30 days</td></tr>
