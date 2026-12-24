@@ -19,6 +19,8 @@
  *   prefixed key would pass against the defect the day the live key happened to be empty.
  * @usage pnpm test -- workflow-ai-step-input-keys
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The stored records name their owner, as every stored record does: the step
+ *     asks who holds an input (content risk hold). The assertions are the same.
  *   v1.1.0 — 2026-09-26 — The engine's stand-in makes the write the answer carries: the step passes
  *     its write to result_to_key to the engine with the answer (engine-ai-step.ts v1.7.0). The setup
  *     follows the code; the assertions are the same (secaudit 2026-09, R4).
@@ -55,9 +57,9 @@ const SANDBOX_VALUE = 'THE-ANSWER-THIS-RUN-JUST-WROTE';
  * test rather than a shape the step is allowed to depend on.
  */
 function storageWithBothKeys(): { storage: unknown; writes: Array<{ key: string; value: unknown }> } {
-    const records = new Map<string, { key: string; value: unknown; version: number; createdAt: string }>([
-        [BARE_KEY, { key: BARE_KEY, value: LIVE_VALUE, version: 1, createdAt: '2026-08-01T00:00:00.000Z' }],
-        [SANDBOX_KEY, { key: SANDBOX_KEY, value: SANDBOX_VALUE, version: 1, createdAt: '2026-08-30T00:00:00.000Z' }],
+    const records = new Map<string, { key: string; ownerGaii: string; value: unknown; version: number; createdAt: string }>([
+        [BARE_KEY, { key: BARE_KEY, ownerGaii: OWNER_GHII, value: LIVE_VALUE, version: 1, createdAt: '2026-08-01T00:00:00.000Z' }],
+        [SANDBOX_KEY, { key: SANDBOX_KEY, ownerGaii: OWNER_GHII, value: SANDBOX_VALUE, version: 1, createdAt: '2026-08-30T00:00:00.000Z' }],
     ]);
     const writes: Array<{ key: string; value: unknown }> = [];
     const storage = {
