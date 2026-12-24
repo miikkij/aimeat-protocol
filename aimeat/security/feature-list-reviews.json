@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:62fd83b8850189f10278f79f"
+      "digest": "sha256:1b49ad91f74c88a07b5e960c"
     },
     "20. Security": {
       "reviewedOn": "2026-12-25",
