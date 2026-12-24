@@ -24299,16 +24299,18 @@ paths:
                               properties:
                                 kind:
                                   type: string
-                                  enum: [agent_proposal, agent_sign_in, agent_task, reply, help_question, team, invitation, publish_request, workflow_input, open_item, unread, approval, join_request, matter, learned_rule, team_proposal]
+                                  enum: [agent_proposal, agent_sign_in, agent_task, reply, help_question, team, invitation, publish_request, workflow_input, open_item, unread, approval, join_request, matter, learned_rule, team_proposal, team_unit]
                                 id: { type: string }
                                 needs:
                                   type: string
-                                  enum: [join, answer, agree, propose_again, task, send, take, fix, approve, look]
+                                  enum: [join, answer, agree, propose_again, task, send, take, fix, approve, look, ask, blocker, decision]
                                   description: >-
                                     On a `matter` row, what the shared matter waits for first. On work handed
                                     over: `send` a draft, `take` it forward or return it, `fix` what came back.
                                     On a `learned_rule` row: `approve` a proposed rule or decline it, or `look`
-                                    whether a rule in force still holds.
+                                    whether a rule in force still holds. On a `team_unit` row, what a lead
+                                    decides: a team that asks to belong to the unit (`ask`), a blocker nobody has
+                                    taken, or a decision of the unit the team has not answered.
                                 group: { type: string, enum: [decide, answer, look] }
                                 from:
                                   type: string
@@ -78391,7 +78393,7 @@ paths:
       summary: The team as a prompt for an AI without MCP
       description: >-
         The team's context, latest decisions, open matters and what waits for the caller as text, in
-        the caller's language, ending with how to tag the answer (DECISION:, OPEN:, WAITING:) that
+        the caller's language, ending with how to tag the answer (DECISION:, OPEN:, BLOCKER:, WAITING:) that
         POST /v1/teams/{id}/paste brings back. Only for a team the caller is an active member of.
       tags: [Organisms]
       security:
@@ -78409,7 +78411,7 @@ paths:
       operationId: teamPaste
       summary: Bring an AI's tagged answer back into the team
       description: >-
-        Reads the DECISION:, OPEN: and WAITING: lines of a pasted answer and, unless dry_run is
+        Reads the DECISION:, OPEN:, BLOCKER: and WAITING: lines of a pasted answer and, unless dry_run is
         true (the default), writes them as drafts in the team's workspaces with the caller's own
         rights. A dry run answers what would be written.
       tags: [Organisms]
@@ -78485,10 +78487,10 @@ paths:
                     additionalProperties: false
                     required: [kind, title]
                     properties:
-                      kind: { type: string, enum: [decision, open, task, waiting] }
+                      kind: { type: string, enum: [decision, open, task, waiting, blocker, risk] }
                       title: { type: string, maxLength: 300 }
                       detail: { type: string, maxLength: 2000 }
-                      who: { type: string, description: 'For task and waiting, the account name of the member. The caller when left out.' }
+                      who: { type: string, description: 'For task, waiting, blocker and risk, the account name of the member. The caller when left out.' }
                       source: { type: string, maxLength: 200, description: 'Where the matter came from, in words the caller recognises.' }
                 accept: { type: boolean, default: false }
       responses:
@@ -78645,6 +78647,233 @@ paths:
               required: [on]
               properties:
                 on: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/teams/{id}/unit:
+    get:
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      operationId: teamUnit
+      summary: The unit a team belongs to, and the teams in it
+      description: >-
+        What every member of the team sees of the unit: who there took each blocker and what they answered, and the
+        unit's decisions marked for the teams with this team's own answer. A lead also reads `teams`: the teams that
+        belong to this one or ask to, each with only what its lead chose to show; `for_teams`: the marked decisions
+        with every team's answer; and `days_to_taken`: the middle value of the days from a blocker being written to
+        the unit taking it, null under three. The MCP twin is aimeat_team_unit.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: askTeamUnit
+      summary: Ask a unit to take the team in
+      description: >-
+        The team's lead asks; the unit's lead accepts or refuses. When the caller leads both, the link holds at once.
+        DECLINED when the unit said no less than seven days ago, CIRCLE when the unit belongs to this team,
+        ALREADY_IN_UNIT when the team belongs to another unit.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit]
+              properties:
+                unit: { type: string, maxLength: 2000, description: 'The organism_id of the unit, or the address of its page.' }
+                blockers: { type: boolean, default: true, description: 'Whether the unit''s lead sees the blockers and risks of the team.' }
+                decisions: { type: boolean, default: false, description: 'Whether the unit''s lead sees the latest decisions of the team.' }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: leaveTeamUnit
+      summary: Take the team out of its unit
+      description: >-
+        The unit sees nothing of the team from then on. What the unit took forward stays in the unit.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/teams/{id}/unit/shares:
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: setTeamUnitShares
+      summary: Choose what the team shows its unit
+      description: >-
+        The team's lead decides this alone, at any time.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                blockers: { type: boolean }
+                decisions: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/teams/{id}/unit/teams/{team}:
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: answerTeamInUnit
+      summary: Accept a team into the unit, or refuse it
+      description: >-
+        The lead of the unit (`id`) answers a team that asked. `accept: false` also ends a link that holds; its reason
+        is needed, and the team's lead reads it.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: team, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accept]
+              properties:
+                accept: { type: boolean }
+                reason: { type: string, maxLength: 300 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/teams/{id}/unit/blockers:
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: takeTeamBlocker
+      summary: Take a team's blocker forward, or answer it
+      description: >-
+        The unit gets a matter of its own with the named member as its owner, and the team sees who has it. With
+        `answer` the team reads how it was settled. The team's own record is changed by the team. TAKEN when somebody
+        else has it.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [team, item]
+              properties:
+                team: { type: string }
+                item: { type: string, description: 'The id of the blocker or risk in the team.' }
+                who: { type: string, description: 'The account name of the member of the unit who takes it. The caller when left out.' }
+                note: { type: string, maxLength: 2000 }
+                answer: { type: string, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/teams/{id}/unit/for-teams:
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: markDecisionForTeams
+      summary: Ask the teams to adopt a decision of the unit
+      description: >-
+        The lead of the unit marks one of the unit's decisions, and the lead of each team in it is told. `on: false`
+        takes the mark away.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, on]
+              properties:
+                decision: { type: string }
+                on: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/teams/{id}/unit/decisions/{decision}:
+    post:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      operationId: answerUnitDecision
+      summary: Adopt a decision of the unit, or say why not
+      description: >-
+        `adopt: true` copies the decision into the team's own decisions with where it came from. `adopt: false` needs
+        a reason, which the unit's lead reads. The latest answer counts.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: decision, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [adopt]
+              properties:
+                adopt: { type: boolean }
+                reason: { type: string, maxLength: 1000 }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }

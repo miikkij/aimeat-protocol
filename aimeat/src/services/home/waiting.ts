@@ -32,6 +32,8 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-24 — Kind `team_unit`: teams that ask to belong to a unit, blockers nobody has taken and the
+ *     unit's decisions without an answer (services/team/unit-waiting.ts).
  *   2026-12-24 — Kind `team_proposal`: what the person's AI proposes to a team of theirs, one row per
  *     team (services/team/proposals.ts).
  *   2026-12-23 — The workflow questions source hands the node's config on, for the workspace read rule (security
@@ -81,6 +83,8 @@ import { mailboxReaderOf, readOwnerConversations, readOwnerInbox } from '../owne
 import { listInbox } from '../help/questions.js';
 import { teamWaitingFor } from '../team/waiting.js';
 import { proposalsWaiting, teamProposalPath } from '../team/proposals.js';
+import { teamUnitPath } from '../team/unit-links.js';
+import { unitWaiting } from '../team/unit-waiting.js';
 import { nameInvitationsOf } from '../organism-read/name-invitations.js';
 import { approvalsToDecideFor, joinRequestsToReviewFor } from '../organism-read/waiting.js';
 import { listPublishRequestsFor } from '../publish-requests/decide.js';
@@ -101,7 +105,7 @@ import { appDisplayName } from '../app/agent-surfaces.js';
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
     | 'invitation' | 'publish_request' | 'workflow_input' | 'open_item' | 'unread'
-    | 'approval' | 'join_request' | 'agent_task' | 'matter' | 'learned_rule' | 'team_proposal';
+    | 'approval' | 'join_request' | 'agent_task' | 'matter' | 'learned_rule' | 'team_proposal' | 'team_unit';
 
 /** decide: a yes or no · answer: someone waits for words · look: a count to open. */
 export type WaitingGroup = 'decide' | 'answer' | 'look';
@@ -127,9 +131,10 @@ export interface HomeWaitingItem {
     at?: string;
     /**
      * What a `matter` row waits for first (joining, an answer, approval, a new proposal, or a task that is
-     * due), and whether a `learned_rule` row is a proposal to approve or a rule in force to look at again.
+     * due), whether a `learned_rule` row is a proposal to approve or a rule in force to look at again, and
+     * on a `team_unit` row what a lead decides: a team that asks to belong, a blocker, or a unit's decision.
      */
-    needs?: MatterWait['what'] | 'approve' | 'look';
+    needs?: MatterWait['what'] | 'approve' | 'look' | 'ask' | 'blocker' | 'decision';
     /** How many, on `look` rows, team rows and approval rows. */
     count?: number;
     /** The path on this node where a person opens it. */
@@ -429,6 +434,19 @@ const teamProposals: WaitingSource = {
     },
 };
 
+/** GET /v1/teams/:id/unit (organism:read): what a lead decides between a unit and its teams, one row per team and need. */
+const teamUnits: WaitingSource = {
+    kind: 'team_unit',
+    readable: c => isPersonOrAgent(c) && c.has('organism:read'),
+    async read(deps, caller) {
+        return (await unitWaiting(deps, caller)).map(w => ({
+            kind: 'team_unit' as const, id: `${w.organism_id}:${w.needs}`, group: 'decide' as const, needs: w.needs,
+            from: w.team, subject: clip(w.first, DETAIL_MAX), count: w.count, at: w.at,
+            href: teamUnitPath(w.organism_id), act_with: 'aimeat_team_unit',
+        }));
+    },
+};
+
 /** GET /v1/organisms/invitations/mine (organism:read): invitations into an organism, accepted or declined with one press. */
 const invitations: WaitingSource = {
     kind: 'invitation',
@@ -617,7 +635,7 @@ const unread: WaitingSource = {
 /** Every source, in the order the kinds are listed in `by_kind`. */
 export const WAITING_SOURCES: readonly WaitingSource[] = [
     agentProposals, agentSignIns, agentTasks, invitations, publishRequests, approvals, joinRequests,
-    sharedMatters, learnedRules, teamProposals, replies, helpQuestions, workflowInputs, teams,
+    sharedMatters, learnedRules, teamProposals, teamUnits, replies, helpQuestions, workflowInputs, teams,
     openItems, unread,
 ];
 

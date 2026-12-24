@@ -33,7 +33,8 @@
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
  *   2026-12-24 — A deleted team takes with it what its members' AIs proposed to it and when each member
- *     was written to (services/team/proposals-store.ts, start-store.ts).
+ *     was written to (services/team/proposals-store.ts, start-store.ts). The unit it belonged to and the teams in it
+ *     are told apart from it (services/team/unit-links.ts).
  *   2026-12-23 — An open join is seated by seatMember in the member-list order, so two joins at once cannot
  *     take the last place together (security review portion 37, change-prover).
  *   2026-12-23 — Deleting an organism removes its customer due diligence settings (security review portion 44, C13).
@@ -142,6 +143,8 @@ import { deleteKycSettings } from '../kyc/store.js';
 import { dropWorkspaceWorkflows } from '../workflow/team-teardown.js';
 import { forgetTeamProposals } from '../team/proposals-store.js';
 import { forgetTeamStart } from '../team/start-store.js';
+import { readTeamRecord } from '../team/record.js';
+import { forgetTeamLinks } from '../team/unit-links.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
 
@@ -750,6 +753,8 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // The route passes the node's settings; a caller below HTTP that has only the node id gets the same
   // removal, and settling a waiting request then reads nothing of the settings but the node id.
   await dropWorkspaceWorkflows({ storage, config: config ?? ({ nodeId } as AimeatConfig) }, organismId, null);
+  // Which unit the team belongs to and which teams belong to it: read before the cascade takes the record.
+  const team = await readTeamRecord(storage, organismId);
   // The cascade deletes the organism's classification audit rows. A row of the organism that waits
   // in memory, or is being written while the cascade runs, would come back after it, so the delete
   // is ordered against the audit's writes (services/classification/audit.ts).
@@ -764,6 +769,7 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // What its members' AIs proposed to it, waiting in each member's service namespace.
   await forgetTeamProposals(storage, organismId, `system@${nodeId}`);
   await forgetTeamStart(storage, organismId, `system@${nodeId}`);
+  if (team) await forgetTeamLinks(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
   // Its classification exceptions are records of system@<node>, which the cascade does not reach.
   await purgeExceptions(storage, nodeId, { organism: organismId });
   // Its compliance documents (plan doc-mvlftkh9zmc9) are records of system@<node> too.

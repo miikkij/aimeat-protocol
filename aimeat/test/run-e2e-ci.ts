@@ -27,6 +27,7 @@
  *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
  *   2026-12-25 -- Add e2e-compliance-report-retention.ts: how long a stored compliance report is kept, and an erased account in one (security review, item 52.3).
  *   2026-12-24 -- Add e2e-app-data-model.ts: the data map made from an app's data model, and what a changed field reaches.
+ *   2026-12-24 -- Add e2e-team-unit.ts: a team belongs to a unit.
  *   2026-12-24 -- Add e2e-compliance-integrity.ts: the compliance records keep what somebody stored, on REST, MCP and the CLI (security review portion 52).
  *   2026-12-23 -- Add e2e-docsign-requests.ts (signing requests of several accounts, their limit and account deletion) and e2e-classified-copies.ts (a copy keeps its label; the hash lookup), on REST and MCP (security review portion 51).
  *   2026-12-23 -- Add e2e-docsign-trust-path.ts: what a signature must rest on before it is called valid, on REST and MCP (security review portion 51).
@@ -3119,6 +3120,8 @@ const ALL_SUITES = [
     'test/e2e-team-governance.ts',
     // A member's work reaches the team (proposals only they see), and the message that starts a team.
     'test/e2e-team-work.ts',
+    // A team belongs to a unit: its blockers go up, the unit's decisions come down.
+    'test/e2e-team-unit.ts',
     // Which copy of an organism's record counts: the team record, the onboarding record, the README,
     // the registry; a role change keeps what was set; side routes of a workspace a member may not read.
     'test/e2e-organism-meta-copies.ts',

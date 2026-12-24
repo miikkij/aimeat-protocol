@@ -21,6 +21,7 @@
  *   const made = await applyOrganismShape(deps, orgId, owner, TEAM_KIT, 'fi');
  *   const md = teamSkillMarkdown({ lang: 'fi', skillName, teamName, orgId, ws });
  * @version-history
+ *   v1.5.0 — 2026-12-24 — An item may be a blocker or a risk, and may carry which team it came from.
  *   v1.4.1 - 2026-12-23 - Approved wording: the team hint, the shared workspace's purpose, team type names,
  *     the context's heading of open matters, and "tiimin taito" for the team skill in Finnish.
  *   v1.4.0 — 2026-12-05 — The onboarding section asks which AI tools the person uses at work, and says what is kept of the answer.
@@ -70,7 +71,14 @@ export const TEAM_KIT: OrganismShape = {
             spaces: [
                 { name: 'page', namespace: 'shared.pages', mode: 'document', writeRole: 'member', versioned: true },
                 { name: 'item', namespace: 'shared.items', mode: 'records', writeRole: 'member', versioned: true,
-                    schema: req(['id', 'title'], { id: str, title: str, status: { type: 'string', enum: ['open', 'done'] }, notes: str, owner: str }) },
+                    // kind: a matter that stops or threatens the work. from and answer: a blocker of
+                    // another team that this team took (services/team/unit-acts.ts). A team made
+                    // earlier gets these fields at start (services/team/kit-fields.ts).
+                    schema: req(['id', 'title'], {
+                        id: str, title: str, status: { type: 'string', enum: ['open', 'done'] }, notes: str, owner: str,
+                        kind: { type: 'string', enum: ['blocker', 'risk'] },
+                        from: { type: 'object', properties: { organism_id: str, team: str, item_id: str } }, answer: str,
+                    }) },
                 { name: 'context', namespace: TEAM_CONTEXT_SPACE, mode: 'records', writeRole: 'member', versioned: true,
                     schema: req(['id', 'core'], { id: str, name: str, summary: str, core: str }) },
             ],

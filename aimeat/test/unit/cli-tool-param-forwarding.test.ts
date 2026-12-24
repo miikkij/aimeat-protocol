@@ -189,6 +189,7 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     },
     // Held at 'propose', the POST /v1/learned-rules that carries the rule; the fields of the other
     // actions are measured in test/unit/shared-work-dispatch.test.ts.
+    aimeat_team_unit: { shaped: { action: 'take' }, always: { action: 'take', organism_id: 'zqxorgzqx', team: 'zqxteamzqx', item: 'zqxitemzqx' } },
     aimeat_team_proposal: {
         shaped: { action: 'propose', items: [{ kind: 'open', title: 'zqxitemszqx' }] },
         always: { action: 'propose', organism_id: 'zqxorgzqx' },
@@ -428,6 +429,16 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         detail: "Conditional, not dropped: it rides only on 'accept'. The same test.",
         reason: "Conditional, not dropped: it rides only on 'dismiss'. The same test.",
         direct: "Conditional, not dropped: it rides only on 'mode'. The same test.",
+    },
+    aimeat_team_unit: {
+        unit: "Conditional, not dropped: it rides only on action='ask', in the body of POST /v1/teams/:id/unit, and the probe holds `action` at 'take'. Measured in test/unit/shared-work-dispatch.test.ts.",
+        blockers: "Conditional, not dropped: it rides only on 'ask' and 'shares'. The same test.",
+        decisions: "Conditional, not dropped: it rides only on 'ask' and 'shares'. The same test.",
+        accept: "Conditional, not dropped: it rides only on 'answer', in the body of POST /v1/teams/:id/unit/teams/:team. The same test.",
+        reason: "Conditional, not dropped: it rides only on 'answer' and 'adopt'. The same test.",
+        decision: "Conditional, not dropped: it rides only on 'for_teams' and 'adopt'. The same test.",
+        on: "Conditional, not dropped: it rides only on 'for_teams'. The same test.",
+        adopt: "Conditional, not dropped: it rides only on 'adopt', in the body of POST /v1/teams/:id/unit/decisions/:decision. The same test.",
     },
     aimeat_team_start_message: {
         weekly: "Conditional, not dropped: a boolean goes to POST /v1/teams/:id/start-message/weekly in place of the sending. The same test.",

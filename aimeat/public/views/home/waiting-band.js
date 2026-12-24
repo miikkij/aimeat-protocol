@@ -23,6 +23,7 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.7.0 — 2026-12-24 — Kind `team_unit`: what a lead decides between a unit and its teams.
  *   v1.6.0 — 2026-12-24 — Kind `team_proposal`: what the person's AI proposes to a team of theirs.
  *   v1.5.0 — 2026-12-23 — Kind `matter`: a shared matter that needs the person, worded by what it needs.
  *   v1.4.0 — 2026-12-13 — Who asks is said as what it is (`from_kind`): "Your agent X", "The app X". An
@@ -140,6 +141,16 @@ function matterWords(needs, v) {
   }
 }
 
+/** What a lead decides between a unit and its teams; `from` is the lead's own team. */
+function unitWords(needs, v) {
+  switch (needs) {
+    case 'ask': return fill(tr('home.waiting.kind.unitAsk', 'A team asks to belong to {from}: {subject}'), v);
+    case 'blocker': return fill(tr('home.waiting.kind.unitBlocker', 'Blockers in the teams of {from} that nobody has taken: {n}. The oldest: {subject}'), v);
+    case 'decision': return fill(tr('home.waiting.kind.unitDecision', 'Does {from} adopt this decision of its unit? {subject}'), v);
+    default: return v.subject;
+  }
+}
+
 /**
  * The sentence of one row and the line under it, from the item's kind.
  * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number, needs?: string }} item
@@ -187,6 +198,8 @@ export function wordsOf(item) {
           : fill(tr('home.waiting.kind.ruleLook', 'Does this rule for your AIs still hold? {subject}'), v),
         desc: detail,
       };
+    case 'team_unit':
+      return { name: unitWords(item.needs, v), desc: detail };
     case 'team_proposal':
       return { name: fill(tr('home.waiting.kind.teamProposal', 'From your work to the team {from}: {subject}. Waiting for your yes: {n}'), v), desc: detail };
     case 'team':

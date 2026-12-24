@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description The skill `aimeat-team-work`: how an AI brings what happened in its owner's work to
  *   their team (aimeat_team_proposal, services/team/proposals.ts), and how a lead's AI gets a team that
- *   has not started going (aimeat_team_start_message, services/team/start-message.ts).
+ *   has not started going (aimeat_team_start_message, services/team/start-message.ts), and how blockers and
+ *   decisions travel between a team and its unit (aimeat_team_unit, services/team/unit-*.ts).
  * @structure TEAM_WORK_SKILL_ENTRY
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Blockers and risks, and the unit a team belongs to (aimeat_team_unit).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -16,7 +18,7 @@ export const TEAM_WORK_SKILL_ENTRY: BuiltinSkill = {
   visibility: 'members',
   skillMd: `---
 name: aimeat-team-work
-description: "How to bring what happened in your owner's work to their team, and how to get a team going. Use at the end of a conversation, a meeting note or a mail that touched a team of theirs, when they say \\"tell the team\\", \\"write this down for the team\\", \\"what of this belongs to the team\\", when they paste a prompt a team lead sent them, or when a lead says that nothing happens in the team."
+description: "How to bring what happened in your owner's work to their team, and how to get a team going. Use at the end of a conversation, a meeting note or a mail that touched a team of theirs, when they say \\"tell the team\\", \\"write this down for the team\\", \\"what of this belongs to the team\\", when they paste a prompt a team lead sent them, when a project is stuck on something its team cannot settle, when a decision should reach every team of a unit, or when a lead says that nothing happens in the team."
 license: MIT
 metadata:
   audience: agent
@@ -40,6 +42,8 @@ Read \`aimeat_team_status { organism_id }\` first: it says what the team does an
 | Something is unsettled and nobody has taken it | \`open\` |
 | Somebody promised to do something | \`task\`, with \`who\` |
 | It cannot go on before one person answers or approves | \`waiting\`, with \`who\` |
+| The team is stopped and cannot settle it alone | \`blocker\`, with what was tried in \`detail\` |
+| Something may stop the team later | \`risk\` |
 
 Leave out what is private, what is about a person (their health, their pay, how they did their work),
 what belongs to another team or customer, and what is only a thought. Five good ones are better than twenty.
@@ -83,6 +87,25 @@ A lead who says "nobody uses this" has a team with nothing in it that matters to
 3. On their yes, the same call with \`dry_run: false\`. Offer \`weekly: true\` when they want it to go on.
 4. Later, \`start\` in the team status says how many got one and how many brought something. These are
    counts about the team. Never guess who did not, and never compare members.
+
+## Between a project, a team and a unit
+
+A project can belong to a team, and a team to a unit or a department. Then a blocker goes to somebody who
+can take it forward, and a decision of the unit reaches every team. \`aimeat_team_unit { organism_id }\` shows
+both directions.
+
+- **A team that is stuck:** write the blocker with your owner so that a person outside the team understands
+  it: what is stopped, what was tried, what is needed and by when. Propose it as \`blocker\`. When the team
+  belongs to no unit, its lead can ask to belong to one: \`{ action: "ask", unit }\`, with the address the
+  unit's lead gives. Say first what the unit will see.
+- **A lead of a unit asks what the teams need:** read out the blockers nobody has taken, the oldest first.
+  For each one ask who takes it, and \`take\` it with that name. When it is settled, \`take\` again with
+  \`answer\`: the team reads it.
+- **A decision for every team:** the unit's lead marks it with \`for_teams\`. Each team's lead adopts it
+  or says why not. A reason that comes back from many teams is worth raising with the unit's lead: the
+  decision may need a change.
+- Never compare the teams with each other by their blockers. A team that writes them down is doing what
+  was asked.
 
 ## What not to do
 

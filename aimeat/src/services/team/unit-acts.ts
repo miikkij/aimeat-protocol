@@ -1,0 +1,177 @@
+/**
+ * @file src/services/team/unit-acts.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What a unit and its teams do for each other (unit-links.ts, unit-view.ts).
+ *
+ *   A BLOCKER IS TAKEN BY SOMEBODY. The unit's lead takes a blocker of a team, for themself or for a member
+ *   of the unit. The unit gets a matter of its own with that person as its owner, and the team sees who
+ *   has it and, in time, the answer. The matter is one of the unit's own blockers from then on, so what
+ *   the unit cannot settle its own unit sees in turn. The team's record is the team's: they mark it done.
+ *
+ *   A DECISION IS ANSWERED. The unit's lead marks a decision for the teams. Each team's lead adopts it, and
+ *   the team's Decisions get a copy that says where it came from, or says no with a reason the unit reads.
+ *
+ *   Every write goes through writeWorkspaceDraftsOp into the writer's own workspaces, so no right is made
+ *   here: a unit never writes into a team, nor a team into its unit.
+ * @structure takeBlocker · markForTeams · answerDecision
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
+ */
+import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import type { CallerContext } from '../caller-context.js';
+import { readerFor } from '../classification/reader.js';
+import { emitChange } from '../event-bus.js';
+import { notify } from '../notify.js';
+import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
+import { workspaceCallerOf } from '../workspace/ops-caller.js';
+import { ProposalRefusal } from './proposals.js';
+import { teamDisplayName, updateTeamRecord, type TeamRecord } from './record.js';
+import { activeLink, leadsOf, requireLead, teamUnitPath } from './unit-links.js';
+import { answerRecordId, decisionAnswer, readMatters, takenRecordId } from './unit-view.js';
+
+type Deps = { storage: Storage; config: AimeatConfig };
+
+/** Decisions marked for the teams at once. Past this nobody goes through them. */
+export const MAX_FOR_TEAMS = 50;
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const oneLine = (v: unknown, max: number) => str(v).replace(/\s+/g, ' ').trim().slice(0, max);
+
+async function write(deps: Deps, caller: CallerContext, orgId: string, ws: string, item: { space: string; id: string; value: Record<string, unknown> }, pipeline: string): Promise<void> {
+  const opsCaller = workspaceCallerOf({ principal: caller.principal, ownerName: caller.owner, roles: [...caller.roles], scopes: caller.scopes }, deps.config);
+  const got = await writeWorkspaceDraftsOp(deps, opsCaller, { organismId: orgId, ws, items: [item], pipeline });
+  if (!got.ok) throw new ProposalRefusal(got.status ?? 400, got.code ?? 'REFUSED', got.message ?? 'The team refused the write.');
+}
+
+const noLink = () => new ProposalRefusal(404, 'NOT_FOUND', 'No team with that id belongs to this unit.');
+
+export interface TakeInput { team: unknown; item: unknown; who?: unknown; note?: unknown; answer?: unknown }
+
+/** The unit takes a team's blocker forward, and later answers it. */
+export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: string, input: TakeInput): Promise<{ team: string; title: string; who: string; answer: string; record: string }> {
+  const { storage, config } = deps;
+  const { team: unit, name: unitName } = await requireLead(deps, caller, unitId);
+  const teamId = oneLine(input.team, INPUT_LIMITS.id);
+  const itemId = oneLine(input.item, INPUT_LIMITS.id);
+  const link = teamId ? await activeLink(storage, teamId, unitId) : null;
+  if (!link) throw noLink();
+  const reader = readerFor(deps, caller.auth);
+  const matter = link.team.partOf!.blockers ? (await readMatters(storage, reader, teamId, link.team, 'items')).find(m => m.id === itemId) : undefined;
+  if (!matter || (matter.value.kind !== 'blocker' && matter.value.kind !== 'risk')) throw new ProposalRefusal(404, 'NOT_FOUND', 'The team shows no blocker or risk with that id.');
+
+  const id = takenRecordId(teamId, itemId);
+  const before = (await readMatters(storage, reader, unitId, unit, 'items')).find(m => m.id === id);
+  const held = str(before?.value.owner);
+  if (!before && matter.value.status === 'done') throw new ProposalRefusal(409, 'ALREADY_DONE', 'The team has marked this one done.');
+  const named = oneLine(input.who, INPUT_LIMITS.id);
+  const who = named ? localAccountOf(named) ?? named : held || caller.owner;
+  if (who !== held && (await storage.getMembership(unitId, who))?.status !== 'active') throw new ProposalRefusal(400, 'NOT_A_MEMBER', 'who is a member of the unit.');
+  const answer = str(input.answer).trim().slice(0, 2000);
+  // An answer may come from any lead of the unit; another person than the one who has it is a new taking.
+  if (held && held !== who && held !== caller.owner) throw new ProposalRefusal(409, 'TAKEN', `${held} has this already. They can hand it on.`);
+  if (held && held === who && !answer) return { team: teamDisplayName(link.team, null, link.teamOrg.name), title: str(matter.value.title), who, answer: str(before!.value.answer), record: id };
+
+  const note = str(input.note).trim().slice(0, 2000) || str(before?.value.notes) || str(matter.value.notes);
+  const teamName = teamDisplayName(link.team, unit.language, link.teamOrg.name);
+  await write(deps, caller, unitId, unit.workspaces.shared, { space: 'item', id, value: {
+    id, title: str(matter.value.title), kind: matter.value.kind, owner: who, ...(note ? { notes: note } : {}),
+    from: { organism_id: teamId, team: teamName, item_id: itemId },
+    ...(answer || str(before?.value.answer) ? { answer: answer || str(before?.value.answer) } : {}),
+    status: answer ? 'done' : str(before?.value.status) || 'open',
+  } }, 'team.blocker');
+  // Two leads who took it at the same moment: the record names one of them, and the other hears it here.
+  const now = str((await readMatters(storage, reader, unitId, unit, 'items')).find(m => m.id === id)?.value.owner);
+  if (now && now !== who) throw new ProposalRefusal(409, 'TAKEN', `${now} took this at the same moment.`);
+  emitChange('organisms');
+
+  // To whoever has the matter in the team; to the leads when it names nobody who is in the team.
+  const owner = str(matter.value.owner);
+  const inTeam = !!owner && (await storage.getMembership(teamId, owner))?.status === 'active';
+  const key = answer ? 'team_blocker_answered' : 'team_blocker_taken';
+  const title = str(matter.value.title);
+  for (const to of inTeam ? [`${owner}@${config.nodeId}`] : leadsOf(link.teamOrg, config)) {
+    if (to === caller.ownerGhii) continue;
+    await notify(storage, to, {
+      type: key, link: teamUnitPath(teamId), existingAccountOnly: true,
+      title: answer ? `Answered: ${title}` : `${who} takes forward: ${title}`,
+      body: answer ? `${unitName}: ${answer}` : `The unit ${unitName} has it. You see the answer on your team's page.`,
+      i18n: { key, vars: { who, title, answer }, orgVars: { org: teamId, unit: unitId } },
+    });
+  }
+  return { team: teamName, title, who, answer, record: id };
+}
+
+/** The unit's lead marks one of the unit's decisions for its teams, or takes the mark away. */
+export async function markForTeams(deps: Deps, caller: CallerContext, unitId: string, input: { decision: unknown; on: boolean }): Promise<{ decision: string; on: boolean; teams: number }> {
+  const { storage, config } = deps;
+  const { team: unit } = await requireLead(deps, caller, unitId);
+  const id = oneLine(input.decision, INPUT_LIMITS.id);
+  const decision = (await readMatters(storage, readerFor(deps, caller.auth), unitId, unit, 'decisions')).find(d => d.id === id);
+  if (input.on && (!decision || ['withdrawn', 'not_adopted'].includes(str(decision.value.status)))) {
+    throw new ProposalRefusal(404, 'NOT_FOUND', 'No decision with that id is in force in the unit.');
+  }
+  let added = false;
+  const written = await updateTeamRecord(storage, config, unitId, u => {
+    const marks = u.forTeams ?? [];
+    added = input.on && !marks.some(m => m.id === id);
+    if (added && marks.length >= MAX_FOR_TEAMS) throw new ProposalRefusal(409, 'TOO_MANY_DECISIONS', `${MAX_FOR_TEAMS} decisions can wait for the teams. Take the mark off the settled ones first.`);
+    u.forTeams = input.on ? (added ? [...marks, { id, by: caller.owner, at: new Date().toISOString() }] : marks) : marks.filter(m => m.id !== id);
+  });
+  if (!written) throw new ProposalRefusal(409, 'VERSION_CONFLICT', 'The team changed at the same moment. Try again.');
+  emitChange('organisms');
+  const active = (written.parts ?? []).filter(p => p.state === 'active');
+  let teams = 0;
+  for (const part of active) {
+    const link = await activeLink(storage, part.organism_id, unitId);
+    if (!link) continue;
+    teams++;
+    if (!added) continue;
+    const title = str(decision!.value.title) || str(decision!.value.decision);
+    for (const to of leadsOf(link.teamOrg, config)) {
+      if (to === caller.ownerGhii) continue;
+      await notify(storage, to, {
+        type: 'team_unit_decision', link: teamUnitPath(part.organism_id), existingAccountOnly: true,
+        title: `A decision for your team: ${title}`, body: 'Adopt it in your team, or say why not.',
+        i18n: { key: 'team_unit_decision', vars: { title }, orgVars: { org: part.organism_id, unit: unitId } },
+      });
+    }
+  }
+  return { decision: id, on: input.on, teams };
+}
+
+/** How a team's own record of a no begins, in the team's working language. */
+const NOT_ADOPTED: Record<TeamRecord['language'], string> = { fi: 'Ei oteta käyttöön', en: 'Not adopted', es: 'No se adopta' };
+
+/** The team's lead answers a decision of the unit: adopt it, or say why not. The latest answer counts. */
+export async function answerDecision(deps: Deps, caller: CallerContext, orgId: string, input: { decision: unknown; adopt: boolean; reason?: unknown }): Promise<{ team: string; title: string; state: 'adopted' | 'not_adopted'; record: string }> {
+  const { storage } = deps;
+  const { team, name } = await requireLead(deps, caller, orgId);
+  const unitId = team.partOf?.organism_id;
+  const link = unitId ? await activeLink(storage, orgId, unitId) : null;
+  if (!unitId || !link) throw new ProposalRefusal(409, 'NO_UNIT', 'The team belongs to no unit.');
+  const id = oneLine(input.decision, INPUT_LIMITS.id);
+  const reader = readerFor(deps, caller.auth);
+  const source = link.unit.forTeams?.some(m => m.id === id) ? (await readMatters(storage, reader, unitId, link.unit, 'decisions')).find(d => d.id === id) : undefined;
+  if (!source) throw new ProposalRefusal(404, 'NOT_FOUND', 'The unit has no decision with that id for its teams.');
+  const reason = str(input.reason).trim().slice(0, 1000);
+  if (!input.adopt && !reason) throw new ProposalRefusal(400, 'INVALID_INPUT', 'A no needs its reason: the unit\'s lead reads it.');
+  const title = str(source.value.title) || str(source.value.decision);
+  const state = input.adopt ? 'adopted' as const : 'not_adopted' as const;
+  const own = await readMatters(storage, reader, orgId, team, 'decisions');
+  const answered = decisionAnswer(own, unitId, id);
+  const base = answerRecordId(unitId, id, input.adopt);
+  if (answered.state === state && answered.reason === (input.adopt ? '' : reason)) return { team: name, title, state, record: base };
+  // Decisions are only added to: an answer that changes is a new record beside the earlier one.
+  const record = own.some(d => d.id === base) ? `${base.slice(0, 108)}-${Date.now().toString(36)}` : base;
+  const now = new Date().toISOString();
+  const from = { organism_id: unitId, team: teamDisplayName(link.unit, team.language, link.unitOrg.name), decision_id: id };
+  await write(deps, caller, orgId, team.workspaces.decisions, { space: 'decision', id: record, value: input.adopt
+    ? { id: record, title, decision: str(source.value.decision) || title, ...(str(source.value.why) ? { why: str(source.value.why) } : {}), date: now.slice(0, 10), from, by: caller.owner, shared_by: caller.owner, shared_at: now }
+    : { id: record, title: `${NOT_ADOPTED[team.language]}: ${title}`, decision: `${NOT_ADOPTED[team.language]}: ${title}`, why: reason, date: now.slice(0, 10), from, by: caller.owner, status: 'not_adopted' } }, 'team.unit-decision');
+  emitChange('organisms');
+  return { team: name, title, state, record };
+}

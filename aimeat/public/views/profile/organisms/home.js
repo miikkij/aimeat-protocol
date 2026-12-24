@@ -13,6 +13,7 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.6.0 -- 2026-12-24 -- A team's page has "Unit and teams" after what waits: the unit the team belongs to and the teams that belong to it (team-unit.js).
  *   v4.5.0 -- 2026-12-24 -- A team's page starts what waits with "From your work to the team" (what the reader's own AI proposes, with a yes and a no) and, for a lead, ends the team's sections with "Invite members to start" (team-work.js).
  *   v4.4.0 -- 2026-12-12 -- What waits for this person's decision under the figures (an approval, a request to join) stands in the red decision box (Box tone 'decide') with a full Show button, in place of a pale line with a small link.
  *   v4.3.0 -- 2026-12-05 -- The three sections of the 2026-12 features stand after the place's own
@@ -85,6 +86,7 @@ import { WorkspaceList } from '/views/profile/organisms/workspace-list.js';
 import { OrganismSettings } from '/views/profile/organisms/home-settings.js';
 import { useTeam, TeamSections } from '/views/profile/organisms/team-sections.js';
 import { useProposals, TeamProposals, TeamStart } from '/views/profile/organisms/team-work.js';
+import { useUnit, unitShown, unitWaits, TeamUnit } from '/views/profile/organisms/team-unit.js';
 import { OrgApprovals } from './approvals-section.js';
 import { OrgApprovalsExport } from './approvals-export-section.js';
 import { PlaceStopSection, usePlaceStop } from './place-stop.js';
@@ -129,6 +131,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const [board, setBoard] = useState(null);   // { n, newest } of the organism's board
   const team = useTeam(org);
   const mine = useProposals(team ? org.id : null);
+  const unit = useUnit(team ? org.id : null);
   // The stop of the agents' work in this place (place-stop.js): a lead always has the section, a
   // member has it while a stop is in force.
   const placeStop = usePlaceStop(org.id);
@@ -232,6 +235,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const waitingParts = team ? [
     { id: 'team-proposals', label: t('organisms.team.proposals.title'), count: proposed },
     { id: 'og-team-waiting', label: t('organisms.team.waitingTitle'), count: team.items.length + team.approvals.length },
+    ...(unitShown(unit.view) ? [{ id: 'team-unit', label: t('organisms.team.unit.title'), count: unitWaits(unit.view) || '·' }] : []),
     { id: 'og-team-brain', label: t('organisms.team.brainTitle'), count: '·' },
     { id: 'og-team-you', label: t('organisms.team.youTitle'), count: '·' },
     ...(canInvite ? [{ id: 'team-start', label: t('organisms.team.start.title'), count: '→' }] : []),
@@ -264,6 +268,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const teamWaits = team ? team.items.length + team.approvals.length : 0;
   const waits = [
     proposed > 0 ? { key: 'proposed', tone: 'danger', words: tn('organisms.place.bandProposed', proposed), go: () => scrollToSection('team-proposals') } : null,
+    team && unitWaits(unit.view) > 0 ? { key: 'unit', tone: 'danger', words: tn('organisms.place.bandUnit', unitWaits(unit.view)), go: () => scrollToSection('team-unit') } : null,
     canEdit && pendingJoin > 0 ? { key: 'join', tone: 'danger', words: tn('organisms.place.bandJoin', pendingJoin), go: () => goTo('members', 'og-members') } : null,
     !team && approvalCount > 0 ? { key: 'appr', tone: canEdit ? 'danger' : 'attention', words: tn('organisms.place.bandApprovals', approvalCount), go: () => scrollToSection('og-approvals') } : null,
     teamWaits > 0 ? { key: 'team', tone: team.approvals.length ? 'danger' : 'attention', words: tn('organisms.place.bandTeam', teamWaits), go: () => scrollToSection('og-team-waiting') } : null,
@@ -315,6 +320,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
       ${team ? html`
         <${TeamProposals} orgId=${org.id} teamName=${orgName(org)} list=${mine.list} reload=${mine.reload} fromWork=${team.status.week?.from_work ?? 0} num=${numOf('team-proposals')} />
         <${TeamSections} team=${team} me=${ghii} first=${false} num=${(i) => numOf(['og-team-waiting', 'og-team-brain', 'og-team-you'][i - 1])} />
+        <${TeamUnit} orgId=${org.id} unit=${unit} me=${ghii} members=${(team.status.members ?? []).map((m) => m.account)} num=${numOf('team-unit')} />
         ${canInvite ? html`<${TeamStart} orgId=${org.id} start=${team.status.start} num=${numOf('team-start')} />` : null}` : html`
         <${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin} showToast=${showToast}
           onOpenWs=${onOpenWs} id="og-approvals" num=${numOf('og-approvals')} onCount=${setApprovalCount} />`}

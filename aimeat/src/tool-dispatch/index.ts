@@ -5,6 +5,7 @@
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
  *   2026-12-24 -- reuseCliTools: aimeat_reuse (tool-call-defs-reuse.ts).
+ *   2026-12-24 -- teamUnitCliTools: aimeat_team_unit (tool-call-defs-team-unit.ts).
  *   2026-12-24 -- teamWorkCliTools: aimeat_team_proposal and aimeat_team_start_message (tool-call-defs-team-work.ts).
  *   2026-12-23 -- learnedRuleCliTools: aimeat_learned_rule (tool-call-defs-learned-rules.ts).
  *   2026-12-23 -- matterCliTools: aimeat_matter (tool-call-defs-matters.ts).
@@ -138,6 +139,7 @@ import { exchangeRunCliTools } from './tool-call-defs-exchange-run.js';
 import { organismOwnerCliTools } from './tool-call-defs-organism-owners.js';
 import { teamCliTools } from './tool-call-defs-teams.js';
 import { teamWorkCliTools } from './tool-call-defs-team-work.js';
+import { teamUnitCliTools } from './tool-call-defs-team-unit.js';
 import { notifyUsageCliTools } from './tool-call-defs-notify-usage.js';
 import { exposureCliTools } from './tool-call-defs-exposure.js';
 import { privacyProofCliTools } from './tool-call-defs-privacy-proof.js';
@@ -238,6 +240,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...organismOwnerCliTools,
     ...teamCliTools,
     ...teamWorkCliTools,
+    ...teamUnitCliTools,
     ...notifyUsageCliTools,
     ...exposureCliTools,
     ...privacyProofCliTools,

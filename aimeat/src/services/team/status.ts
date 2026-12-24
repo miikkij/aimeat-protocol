@@ -16,6 +16,7 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.9.0 — 2026-12-24 — `unit` and `unit_waiting` on the read of one team (unit-view.ts, unit-waiting.ts).
  *   v1.8.0 — 2026-12-24 — `week.from_work`, and for a lead `start`: the start message's weekly sending and
  *     its result as counts (start-message.ts).
  *   2026-12-23 — A team context held from an AI reader for its content risk marks is given by its key,
@@ -45,6 +46,7 @@ import { teamWorkDigest, type TeamWorkDigest } from '../matters/work.js';
 import { riskReaderOfContent } from '../content/risk-read.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { teamWeekRecords } from './weekly-report.js';
+import type { UnitView } from './unit-view.js';
 import { startResult } from './start-store.js';
 import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 
@@ -85,6 +87,12 @@ export interface TeamStatus {
      * written to in 30 days, how many brought something to the team within a week. Null under three.
      */
     start?: { weekly: boolean; result: { sent: number; brought: number } | null };
+    /**
+     * On the read of one team: the unit it belongs to, with its decisions for the teams and who there took
+     * which blocker (unit-view.ts), and what waits for you as a lead between a unit and its teams.
+     */
+    unit?: UnitView['unit'];
+    unit_waiting?: { needs: 'ask' | 'blocker' | 'decision'; count: number; first: string }[];
     /** On: an AI's delete in the team, and a send or payment by an agent working for it, waits for a lead (T7). */
     approval_gate: boolean;
     /**

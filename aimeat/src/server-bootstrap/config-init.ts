@@ -12,6 +12,7 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-24 — A team made earlier gets the record fields the team kit has got since (services/team/kit-fields.ts).
  *   2026-12-23 — A config file the start could not read is an entry on the Security page (services/config/file-incidents.ts; security review portion 50, F-a16d8ed388).
  *   2026-12-23 — The Consul watch brings the agents in line with the "Allow always" settings (services/ai-standing/node-switch.ts).
  *   2026-12-23 — The Consul watch leaves a setting saved on this node alone and starts from the values
@@ -85,6 +86,7 @@ import { settleStoredHookBindings, moveAccountNameHookBindings } from '../servic
 import { applyStoredWhenMissing } from '../services/hooks/when-missing.js';
 import { openHeldNamesIncident, settleInstallsAtStart, settleCredentialsAtStart } from '../services/held-account-names.js';
 import { settleWorkspaceSchemasAtStart } from '../services/workspace/schema-relock.js';
+import { addTeamKitFieldsAtStart } from '../services/team/kit-fields.js';
 import { settleRefreshCookieWindowAtStart } from '../services/owner/session.js';
 import { settleSettingIncidentsAtStart } from '../services/config/setting-incidents.js';
 import { settleFileIncidentsAtStart } from '../services/config/file-incidents.js';
@@ -269,6 +271,8 @@ export async function initializeConfig(
   // no field under the strict lock: that exact schema is re-locked open, anything else that says
   // open and admits nothing goes to the Security page. Every start; a re-locked space is not seen again.
   await settleWorkspaceSchemasAtStart(config, storage);
+  // A team made earlier gets the record fields the team kit has got since (services/team/kit-fields.ts).
+  await addTeamKitFieldsAtStart(storage);
   // A setting whose value loadConfig() did not accept runs its default and gets one incident on the
   // Security page; the incident of a setting accepted now closes. Every start; never stops it.
   if (configSources?.settingFallbacks) await settleSettingIncidentsAtStart(storage, config, configSources.settingFallbacks);

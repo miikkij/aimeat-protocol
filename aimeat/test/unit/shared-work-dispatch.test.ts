@@ -8,6 +8,7 @@
  *   so the fields of the other actions are measured here.
  * @usage pnpm exec vitest run test/unit/shared-work-dispatch.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — aimeat_team_unit: every action.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -21,7 +22,7 @@ async function run(name: string, input: JsonObject): Promise<Sent[]> {
   const ok = { ok: true, data: {} } as never;
   const push = (method: string, path: string, body?: unknown) => { sent.push({ method, path, body }); return Promise.resolve(ok); };
   const ctx = {
-    client: { get: (p: string) => push('GET', p), post: (p: string, b?: unknown) => push('POST', p, b) },
+    client: { get: (p: string) => push('GET', p), post: (p: string, b?: unknown) => push('POST', p, b), delete: (p: string) => push('DELETE', p) },
     config: { agent: 'probe', owner: 'prober', node_url: 'http://node.test' },
     agentPath: 'probe',
   };
@@ -72,6 +73,22 @@ describe('aimeat_team_proposal and aimeat_team_start_message on the CLI dispatch
     const start = (input: JsonObject) => run('aimeat_team_start_message', { organism_id: 't 1', ...input });
     expect(await start({ to: ['bob'], note: 'Hi', dry_run: false })).toEqual(post('start-message', { to: ['bob'], note: 'Hi', dry_run: false }));
     expect(await start({ weekly: false, dry_run: false })).toEqual(post('start-message/weekly', { on: false }));
+  });
+});
+
+describe('aimeat_team_unit on the CLI dispatch', () => {
+  const post = (path: string, body: unknown) => [{ method: 'POST', path: `/v1/teams/t%201/unit${path}`, body }];
+  const unit = (input: JsonObject) => run('aimeat_team_unit', { organism_id: 't 1', ...input });
+
+  it('each action reaches its route with its own fields', async () => {
+    expect(await unit({})).toEqual([{ method: 'GET', path: '/v1/teams/t%201/unit', body: undefined }]);
+    expect(await unit({ action: 'ask', unit: 'u1', blockers: true, decisions: false, reason: 'not its field' })).toEqual(post('', { unit: 'u1', blockers: true, decisions: false }));
+    expect(await unit({ action: 'shares', blockers: false, unit: 'not its field' })).toEqual(post('/shares', { blockers: false }));
+    expect(await unit({ action: 'leave' })).toEqual([{ method: 'DELETE', path: '/v1/teams/t%201/unit', body: undefined }]);
+    expect(await unit({ action: 'answer', team: 't 2', accept: false, reason: 'Another unit' })).toEqual(post('/teams/t%202', { accept: false, reason: 'Another unit' }));
+    expect(await unit({ action: 'take', team: 't2', item: 'it-1', who: 'bob', note: 'On Monday', answer: 'Bought' })).toEqual(post('/blockers', { team: 't2', item: 'it-1', who: 'bob', note: 'On Monday', answer: 'Bought' }));
+    expect(await unit({ action: 'for_teams', decision: 'd 1', on: false })).toEqual(post('/for-teams', { decision: 'd 1', on: false }));
+    expect(await unit({ action: 'adopt', decision: 'd 1', adopt: false, reason: 'We have no lab' })).toEqual(post('/decisions/d%201', { adopt: false, reason: 'We have no lab' }));
   });
 });
 

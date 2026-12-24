@@ -28,7 +28,7 @@ export const TEAM_PROPOSAL_ACTION_SCOPES: Record<string, string> = Object.fromEn
 export const teamWorkTools = [
     {
         name: 'aimeat_team_proposal',
-        description: 'Bring what happened in your owner\'s work to their team without them writing it a second time. When a conversation, a mail or their notes hold something a team of theirs should know (a decision, an open matter, a task somebody took, something that waits for a person), propose it here. Only your owner sees a proposal; it becomes the team\'s when they say yes. '
+        description: 'Bring what happened in your owner\'s work to their team without them writing it a second time. When a conversation, a mail or their notes hold something a team of theirs should know (a decision, an open matter, a task somebody took, something that waits for a person, a blocker that stops the work), propose it here. Only your owner sees a proposal; it becomes the team\'s when they say yes. '
             + 'Actions: "list" (what waits for their yes in one team) · "propose" { items: [{ kind, title, detail?, who?, source? }], accept? } (the node compares each with the team\'s records and answers under `left_out` what the team already has or your owner said no to; `like` names a record that resembles one, so ask whether it is the same matter) · '
             + '"accept" { ids, title?, detail? } (their yes; the words can change at the same time, for one id) · "dismiss" { ids, reason? } (their no; the same matter is not proposed again) · "mode" { direct } (true: what you propose to this team is written at once, false: it waits for a yes each time). '
             + 'Show your owner the proposals as a short list and ask once; send `accept: true` only when they already said yes to these words, and change "mode" only on their word. Propose what concerns the team, in words a member understands without the conversation, and leave out what is private or about a person. Read aimeat_team_status first when you do not know the team. '
@@ -41,7 +41,7 @@ export const teamWorkTools = [
         input: {
             action: { type: 'string', enum: [...TEAM_PROPOSAL_ACTIONS], description: 'What to do. Default "list".' },
             organism_id: { type: 'string', required: true, description: 'The team (from aimeat_team_status).' },
-            items: { type: 'array', description: 'For propose: 1 to 20, each { kind: "decision" | "open" | "task" | "waiting", title, detail?, who?, source? }.', zod: teamProposalItems },
+            items: { type: 'array', description: 'For propose: 1 to 20, each { kind: "decision" | "open" | "task" | "waiting" | "blocker" | "risk", title, detail?, who?, source? }.', zod: teamProposalItems },
             accept: { type: 'boolean', description: 'For propose: true when your owner already said yes to exactly these; they are written into the team at once.' },
             ids: { type: 'array', description: 'For accept and dismiss: the proposals (tp_…), from "list" or "propose".', zod: z.array(z.string().max(INPUT_LIMITS.id)).min(1).max(50) },
             title: { type: 'string', description: 'For accept with one id: the title in your owner\'s changed words.', zod: z.string().max(300) },

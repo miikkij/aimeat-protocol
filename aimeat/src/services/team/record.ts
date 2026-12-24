@@ -13,11 +13,13 @@
  *   or make itself a lead. The record is owned by the organism's creator, as the README is
  *   (services/organism/readme.ts), and written on its version.
  * @structure TEAM_RECORD_TYPE · TeamRecord · PendingLead · teamRecordKey · readTeamRecord ·
- *   writeTeamRecord · teamDisplayName · teamContextKey
+ *   writeTeamRecord · updateTeamRecord · teamDisplayName · teamContextKey
  * @usage
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.4.0 — 2026-12-24 — partOf, parts and forTeams: the unit a team belongs to and what each side
+ *     chose to show the other (unit-links.ts); updateTeamRecord changes the live record on its version.
  *   v1.3.1 — 2026-12-11 — The team record is read from an owner's own copy, then the organism's own, and
  *     for a team organism the oldest copy when neither exists; it was the first copy the store
  *     returned, whoever wrote it (secaudit2026nov23, team copies). An admin's or an agent's copy
@@ -80,10 +82,24 @@ export interface TeamRecord {
      * as sums by tool name in the node's inventory.
      */
     aiToolNames?: boolean;
+    /**
+     * The unit this team belongs to and what its lead chose to show there (unit-links.ts). It holds only
+     * while the unit's own record names this team as an active part.
+     */
+    partOf?: TeamPartOf;
+    /** On a unit: the teams that asked to belong to it, and its lead's answer to each. */
+    parts?: TeamPart[];
+    /** On a unit: its decisions that the teams in it are asked to adopt, by decision id. */
+    forTeams?: { id: string; by: string; at: string }[];
     createdBy: string;
     createdAt: string;
     updatedAt: string;
 }
+
+/** What a team shows its unit: its blockers and risks, and its latest decisions. */
+export interface TeamShares { blockers: boolean; decisions: boolean }
+export interface TeamPartOf extends TeamShares { organism_id: string; by: string; at: string }
+export interface TeamPart { organism_id: string; state: 'asked' | 'active' | 'declined'; by: string; at: string; reason?: string }
 
 export function teamRecordKey(orgId: string): string {
     return `organism.${orgId}.meta.team`;
@@ -149,6 +165,22 @@ export async function writeTeamRecord(
     };
     if (!prev) return (await storage.createMemoryIfAbsent(record)) !== null;
     return (await storage.setMemoryIfVersion(record, prev.version)) !== null;
+}
+
+/**
+ * Change the live team record, on the version it was read at. `change` edits the copy it is given and
+ * may run again on a newer record, so it reads nothing but its argument; what it throws writes nothing.
+ * Answers the written record, or null when there is no team or other writers kept winning.
+ */
+export async function updateTeamRecord(storage: Storage, config: AimeatConfig, orgId: string, change: (team: TeamRecord) => void): Promise<TeamRecord | null> {
+    for (let attempt = 0; attempt < 8; attempt++) {
+        const read = await readTeamRecordWithVersion(storage, orgId);
+        if (!read) return null;
+        const next = structuredClone(read.team);
+        change(next);
+        if (await writeTeamRecord(storage, config, orgId, next, read, read.team.createdBy)) return next;
+    }
+    return null;
 }
 
 /** The organism types a team setup writes (setup.ts); only these are read for a team record. */

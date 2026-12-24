@@ -21,6 +21,7 @@
  * @structure ProposalRefusal · teamOfCaller · readProposals · proposeToTeam · acceptProposals ·
  *   dismissProposals · setProposalMode · proposalsWaiting · teamProposalPath
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Kinds `blocker` and `risk`: an open matter of the team that stops or threatens the work.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tiimin-tila-t-yttyy-ty-st).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
@@ -80,8 +81,8 @@ async function teamLines(deps: Deps, caller: CallerContext, orgId: string, team:
   return [...m.decisions.flatMap(line('decision')), ...m.items.flatMap(line('open')), ...m.waiting.flatMap(line('waiting'))];
 }
 
-/** A task and an open matter are both open matters in the team; the kind of record is what is compared. */
-const spaceOf = (kind: TeamProposalKind) => (kind === 'task' ? 'open' : kind);
+/** A task, a blocker and a risk are open matters in the team; the kind of record is what is compared. */
+const spaceOf = (kind: TeamProposalKind) => (kind === 'decision' || kind === 'waiting' ? kind : 'open');
 /** So large a share of the words of both must be the same before a person is told that two matters resemble each other. */
 const ALIKE = 0.6;
 
@@ -138,7 +139,7 @@ function recordOf(p: TeamProposal, team: TeamRecord, owner: string): { ws: strin
   if (p.kind === 'waiting') {
     return { ws: team.workspaces.waiting, space: 'waiting', id, value: { id, title: p.title, kind: 'other', status: 'open', by: owner, for: p.who || owner, ...(p.detail ? { detail: p.detail } : {}) } };
   }
-  return { ws: team.workspaces.shared, space: 'item', id, value: { id, title: p.title, status: 'open', ...(p.kind === 'task' ? { owner: p.who || owner } : {}), ...(p.detail ? { notes: p.detail } : {}) } };
+  return { ws: team.workspaces.shared, space: 'item', id, value: { id, title: p.title, status: 'open', ...(p.kind === 'open' ? {} : { owner: p.who || owner }), ...(p.kind === 'blocker' || p.kind === 'risk' ? { kind: p.kind } : {}), ...(p.detail ? { notes: p.detail } : {}) } };
 }
 
 export interface WrittenProposal { id: string; kind: TeamProposalKind; title: string; workspace: string; record: string }
@@ -197,7 +198,7 @@ export async function proposeToTeam(deps: Deps, caller: CallerContext, orgId: st
     const plain = proposalText(title);
     if (!plain) { before.push({ title, reason: 'no_title' }); continue; }
     const named = oneLine(i.who, INPUT_LIMITS.id);
-    const who = kind === 'task' || kind === 'waiting' ? (named ? localAccountOf(named) ?? named : caller.owner) : '';
+    const who = kind !== 'decision' && kind !== 'open' ? (named ? localAccountOf(named) ?? named : caller.owner) : '';
     if (who && !members.has(who)) { before.push({ title, reason: 'no_such_member' }); continue; }
     const same = lines.find(l => l.kind === spaceOf(kind) && l.plain === plain);
     if (same) { before.push({ title, reason: 'in_team', record: same.id }); continue; }

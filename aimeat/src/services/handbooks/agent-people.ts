@@ -11,6 +11,7 @@
  * @usage import { AGENT_PEOPLE_MD } from './agent-people.js';
  * @version-history
  *   v1.1.1 — 2026-12-24 — help:decide (security review, item 50.5f).
+ *   v1.3.0 — 2026-12-24 — A team and its unit: blockers go up, decisions come down.
  *   v1.2.0 — 2026-12-24 — Bringing work to a team, and the message that starts a team.
  *   v1.1.0 — 2026-12-23 — Learned rules: a correction becomes a rule every AI of the owner follows.
  *   v1.0.0 — 2026-12-23 — Moved from handbooks/agent.ts; handing over work added.
@@ -55,4 +56,9 @@ should know (a decision, an open matter, a task, something that waits for a pers
 chat: show your owner the list and propose it with \`aimeat_team_proposal\`. Only your owner sees a proposal
 until they say yes. A lead whose team has not started can send each member one message with a real matter and
 a prompt: \`aimeat_team_start_message\`, always as a dry run first. The skill \`aimeat-team-work\` has the whole
-way of working.`;
+way of working.
+
+**A project that is stuck, and a decision for every team.** A project can belong to a team and a team to a
+unit. A \`blocker\` proposed to the team then goes to somebody in the unit who takes it forward, and the
+unit's lead can ask every team to adopt a decision. \`aimeat_team_unit\` shows and does both; the unit sees
+only what the team chose to show.`;

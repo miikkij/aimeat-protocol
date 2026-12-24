@@ -6,7 +6,7 @@
  *   context, its latest decisions, what is open and what waits for the person as TEXT, for Copilot, a
  *   Gemini app outside the United States or any chat without MCP. The person pastes it into their AI,
  *   works there, and brings the result back in one paste: the AI ends its answer with lines tagged
- *   DECISION:, OPEN: and WAITING:, which importTeamPaste() reads. The import shows what it would write
+ *   DECISION:, OPEN:, BLOCKER: and WAITING:, which importTeamPaste() reads. The import shows what it would write
  *   first (a dry run) and writes drafts into the team's workspaces through writeWorkspaceDraftsOp, the
  *   one write path every surface takes, so the person's rights, the schemas and the provenance hold.
  *
@@ -16,6 +16,7 @@
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — BLOCKER: a pasted matter that stops the work, which the team's unit can take forward.
  *   v1.1.0 — 2026-12-24 — The team's records are read by matters-read.ts; a pasted answer counts as a
  *     matter the person brought to the team (start-store.ts).
  *   2026-12-23 — A decision or an open matter held from an AI reader for its content risk marks is not in
@@ -41,17 +42,17 @@ const FRAME: Record<TeamLang, { intro: (team: string) => string; context: string
     fi: {
         intro: team => `Autat minua tiimissä "${team}". Alla on tiimin tilanne. Käytä sitä, kun vastaat ja kirjoitat. Lähettämistä, maksamista ja poistamista et tee itse: kirjoita luonnos.`,
         context: 'Tiimin konteksti', decisions: 'Viimeisimmät päätökset', open: 'Avoimet asiat', waiting: 'Odottaa minua', none: '(ei mitään)',
-        back: 'Kun olemme valmiita, lopeta vastauksesi riveillä, jotka tuon takaisin tiimille. Yksi asia rivillä, ja rivin alkuun aina englanninkielinen merkki:\nDECISION: päätös | perustelu\nOPEN: avoin asia\nWAITING: asia, joka odottaa ihmistä',
+        back: 'Kun olemme valmiita, lopeta vastauksesi riveillä, jotka tuon takaisin tiimille. Yksi asia rivillä, ja rivin alkuun aina englanninkielinen merkki:\nDECISION: päätös | perustelu\nOPEN: avoin asia\nBLOCKER: este, johon työ pysähtyy\nWAITING: asia, joka odottaa ihmistä',
     },
     en: {
         intro: team => `You help me in the team "${team}". Below is where the team stands. Use it when you answer and write. Do not send, pay or delete yourself: write a draft.`,
         context: 'Team context', decisions: 'Latest decisions', open: 'Open matters', waiting: 'Waiting for me', none: '(nothing)',
-        back: 'When we are done, end your answer with lines I bring back to the team. One matter per line, each starting with its tag:\nDECISION: the decision | why\nOPEN: an open matter\nWAITING: something that waits for a person',
+        back: 'When we are done, end your answer with lines I bring back to the team. One matter per line, each starting with its tag:\nDECISION: the decision | why\nOPEN: an open matter\nBLOCKER: something that stops the work\nWAITING: something that waits for a person',
     },
     es: {
         intro: team => `Me ayudas en el equipo "${team}". Abajo está la situación del equipo. Úsala cuando respondas y escribas. No envíes, pagues ni borres por tu cuenta: escribe un borrador.`,
         context: 'Contexto del equipo', decisions: 'Últimas decisiones', open: 'Asuntos abiertos', waiting: 'Pendiente de mí', none: '(nada)',
-        back: 'Cuando terminemos, acaba tu respuesta con líneas que llevo de vuelta al equipo. Un asunto por línea, cada una con su etiqueta en inglés:\nDECISION: la decisión | por qué\nOPEN: un asunto abierto\nWAITING: algo que espera a una persona',
+        back: 'Cuando terminemos, acaba tu respuesta con líneas que llevo de vuelta al equipo. Un asunto por línea, cada una con su etiqueta en inglés:\nDECISION: la decisión | por qué\nOPEN: un asunto abierto\nBLOCKER: algo que detiene el trabajo\nWAITING: algo que espera a una persona',
     },
 };
 
@@ -84,13 +85,13 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     return { ok: true, prompt, language: lang };
 }
 
-export interface PastedEntry { tag: 'DECISION' | 'OPEN' | 'WAITING'; title: string; why?: string }
+export interface PastedEntry { tag: 'DECISION' | 'OPEN' | 'BLOCKER' | 'WAITING'; title: string; why?: string }
 
 /** The tagged lines of a pasted answer. Anything else in the text is left out. */
 export function parsePaste(text: string): PastedEntry[] {
     const out: PastedEntry[] = [];
     for (const raw of String(text ?? '').split(/\r?\n/)) {
-        const m = /^\s*[-*]?\s*(DECISION|OPEN|WAITING)\s*:\s*(.+)$/i.exec(raw);
+        const m = /^\s*[-*]?\s*(DECISION|OPEN|BLOCKER|WAITING)\s*:\s*(.+)$/i.exec(raw);
         if (!m) continue;
         const tag = m[1].toUpperCase() as PastedEntry['tag'];
         const [title, why] = m[2].split('|').map(s => s.trim());
@@ -120,9 +121,9 @@ export async function importTeamPaste(deps: Deps, caller: CallerContext, orgId: 
         if (e.tag === 'DECISION') {
             (byWs.get(team.workspaces.decisions) ?? byWs.set(team.workspaces.decisions, []).get(team.workspaces.decisions)!)
                 .push({ space: 'decision', id, value: { id, title: e.title, decision: e.title, ...(e.why ? { why: e.why } : {}), date: today, by: caller.owner } });
-        } else if (e.tag === 'OPEN') {
+        } else if (e.tag === 'OPEN' || e.tag === 'BLOCKER') {
             (byWs.get(team.workspaces.shared) ?? byWs.set(team.workspaces.shared, []).get(team.workspaces.shared)!)
-                .push({ space: 'item', id, value: { id, title: e.title, status: 'open', owner: caller.owner } });
+                .push({ space: 'item', id, value: { id, title: e.title, status: 'open', owner: caller.owner, ...(e.tag === 'BLOCKER' ? { kind: 'blocker' } : {}) } });
         } else {
             (byWs.get(team.workspaces.waiting) ?? byWs.set(team.workspaces.waiting, []).get(team.workspaces.waiting)!)
                 .push({ space: 'waiting', id, value: { id, title: e.title, kind: 'other', status: 'open', by: caller.owner } });
