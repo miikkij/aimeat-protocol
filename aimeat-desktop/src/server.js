@@ -4,6 +4,7 @@
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
  *   2026-12-21: backup dates in Latin American Spanish when the screen is in Spanish.
  *   2026-12-23: the identifier can change until the first account; the federation page has a button.
+ *   2026-12-24: a button that opens the search for data and content others offer.
  *   2026-12-24: a button that joins an AIMEAT on the internet as a home computer.
  */
 // Tauri v2 exposes the invoke API at window.__TAURI__.core.invoke. Opened in a plain browser
@@ -84,6 +85,7 @@ function applyLanguage() {
   }
   $('lang').value = lang;
   $('openBrowser').textContent = t('openBrowser');
+  $('openMaterial').textContent = t('openMaterial');
   $('signIn').textContent = t('signIn');
   $('signOut').textContent = t('signOut');
   $('scan').textContent = t('scan');
@@ -132,6 +134,7 @@ function showState(s) {
   $('toggle').textContent = running ? t('stop') : t('start');
   $('toggle').disabled = s.state === 'stopping' || backupBusy;
   $('openBrowser').disabled = !s.ready;
+  $('openMaterial').disabled = !s.ready;
   $('joinOnline').disabled = $('openFederation').disabled = !s.ready;
   $('fedAddress').textContent = t('fedAddress', { address: localAddress() });
   $('connectLocal').hidden = !s.ready;
@@ -172,6 +175,9 @@ async function toggle() {
   }
 }
 
+async function openMaterial() {
+  try { await invoke('open_material'); } catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
+}
 async function openBrowser() {
   try { await invoke('open_portal'); } catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
 }
@@ -678,6 +684,7 @@ $('lang').addEventListener('change', (e) => {
 });
 $('toggle').addEventListener('click', toggle);
 $('openBrowser').addEventListener('click', openBrowser);
+$('openMaterial').addEventListener('click', openMaterial);
 $('openFederation').addEventListener('click', () => openFederation(false));
 $('joinOnline').addEventListener('click', () => openFederation(true));
 $('signIn').addEventListener('click', signIn);

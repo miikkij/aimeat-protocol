@@ -140,7 +140,7 @@ async function onNode(fd: ForwardDeps, who: ForwardCaller, node: string, input: 
     const ask = { node, timeoutMs: DISCOVER_NODE_MS };
     let out = await forwardToolCall(fd, who, {
         ...ask, tool: 'aimeat_reuse',
-        input: { action: 'find', where: 'here', limit: REUSE_LIMITS.itemsMax, ...(input.q ? { q: input.q } : {}), ...(input.uses?.length ? { uses: input.uses } : {}), ...(input.free ? { free: true } : {}) },
+        input: { action: 'find', where: ['here'], limit: REUSE_LIMITS.itemsMax, ...(input.q ? { q: input.q } : {}), ...(input.uses?.length ? { uses: input.uses } : {}), ...(input.free ? { free: true } : {}) },
     });
     // A node from before this search existed refuses the tool by name; its packages are still found.
     if (!out.ok && out.code === 'NOT_FORWARDED') {

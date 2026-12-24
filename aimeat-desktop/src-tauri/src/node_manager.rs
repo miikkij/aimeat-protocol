@@ -698,6 +698,13 @@ pub fn open_portal(app: AppHandle) -> Result<(), String> {
     open_own_page(&app, "/v1/portal")
 }
 
+/// Open the node's search for data and content others offer. The search itself is the node's page: it
+/// asks this node, the person's other AIMEATs and the open data catalogues.
+#[tauri::command]
+pub fn open_material(app: AppHandle) -> Result<(), String> {
+    open_own_page(&app, "/v1/profile?tab=discover&reuse=find")
+}
+
 /// Open the Federation page of the node's admin pages. With `join`, the page opens the form that joins
 /// an AIMEAT on the internet as this person's home computer; the join and its state are on that page.
 #[tauri::command]

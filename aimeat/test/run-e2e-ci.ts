@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-24 -- e2e-purpose-reuse.ts joins the list (not the guard tier) and PURPOSE_SUITES: an agent finds material others offer and uses it on its own.
+ *   2026-12-24 -- Add e2e-reuse-nodes.ts: content reuse between two real nodes, from the person's leave to the maker's count.
  *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
  *   2026-12-24 -- Add e2e-compliance-integrity.ts: the compliance records keep what somebody stored, on REST, MCP and the CLI (security review portion 52).
  *   2026-12-23 -- Add e2e-docsign-requests.ts (signing requests of several accounts, their limit and account deletion) and e2e-classified-copies.ts (a copy keeps its label; the hash lookup), on REST and MCP (security review portion 51).
@@ -2313,6 +2315,8 @@ const ALL_SUITES = [
     // Data packages are findable: discover type dataset, DCAT feed, sitemap, schema.org, MCP resource, personal-data guard (plan doc-mvwxcas3dom3, D1).
     'test/e2e-datapackage-discovery.ts',
     'test/e2e-reuse.ts',
+    'test/e2e-reuse-nodes.ts',
+    'test/e2e-purpose-reuse.ts',
     // Data products: a definition builds a package version from six kinds of material (plan doc-mvwxcas3dom3, D9).
     'test/e2e-dataproduct.ts',
     // The canvas capabilities WP9a lacked: a run when a source changes, the AI description draft, the column descriptions from the source (WP9c).
@@ -3508,6 +3512,7 @@ const PURPOSE_SUITES = [
     'test/e2e-purpose-update-keeps.ts',      // a published app that reads data packages keeps working after the update's keep step
     'test/e2e-purpose-agent-work.ts',        // an agent's schedule, workflow and delegated task do their work
     'test/e2e-purpose-access-request.ts',    // a person an app refuses asks for access; the owner approves from the notification, or the owner's AI over MCP
+    'test/e2e-purpose-reuse.ts',             // an agent finds data and content others offer, takes it, buys inside the person's permission, and asks for what is missing
     // Existing suites chosen because they prove a designed use end to end, each green on this lane.
     'test/e2e-secrets-approvals.ts',         // the owner's apps, chat AI and unattended runs make a key's first use; one press for another account's extension; old code keeps its first use (23 to 25)
     'test/e2e-scheduled-ext-files.ts',       // a schedule's extension writes the owner's file; one press re-allows a refused agent; an app schedule made before the update keeps firing (23b to 23d)

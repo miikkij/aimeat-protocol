@@ -56,6 +56,7 @@ fn main() {
             node_manager::clear_node_logs,
             node_manager::node_id_state,
             node_manager::open_portal,
+            node_manager::open_material,
             node_manager::open_federation,
             node_manager::open_external,
             connectors::detect_connectors,

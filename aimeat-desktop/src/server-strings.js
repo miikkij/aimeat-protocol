@@ -5,6 +5,7 @@
  *   2026-12-21: Spanish (es), every key in the same shape as English.
  *   2026-12-23: when the identifier can change, and a Federation section in place of the role.
  *   2026-12-24: joining an AIMEAT on the internet as a home computer.
+ *   2026-12-24: the button that opens the search for data and content.
  */
 const STRINGS = {
   en: {
@@ -18,6 +19,7 @@ const STRINGS = {
     start: 'Start',
     stop: 'Stop',
     openBrowser: 'Open it in your browser',
+    openMaterial: 'Find data and content',
     infoAddress: 'Address',
     infoId: 'Identifier',
     infoData: 'Your data',
@@ -156,6 +158,7 @@ const STRINGS = {
     start: 'Käynnistä',
     stop: 'Pysäytä',
     openBrowser: 'Avaa se selaimessa',
+    openMaterial: 'Etsi dataa ja sisältöä',
     infoAddress: 'Osoite',
     infoId: 'Tunniste',
     infoData: 'Tietosi',
@@ -294,6 +297,7 @@ const STRINGS = {
     start: 'Iniciar',
     stop: 'Detener',
     openBrowser: 'Abrirlo en el navegador',
+    openMaterial: 'Buscar datos y contenido',
     infoAddress: 'Dirección',
     infoId: 'Identificador',
     infoData: 'Tus datos',
