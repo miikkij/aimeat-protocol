@@ -47228,7 +47228,7 @@ paths:
         '404':
           description: NOT_FOUND, no peer with that node id
         '409':
-          description: ONE_UPSTREAM_ONLY, another active peer answers support; or MESSAGING_DISABLED, this peer may not deliver messages here.
+          description: ONE_UPSTREAM_ONLY, another active peer answers support; MESSAGING_DISABLED, this peer may not deliver messages here; or HOME_COMPUTER, the peer is a person's home computer, which never answers support for a server.
 
   /v1/federation/peers/{nodeId}/settlement-ceiling:
     put:

@@ -27,6 +27,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { resolveSupportRoute, SUPPORT_LOCAL_PART } from '../message/alias.js';
 import { noteSupportUpstreamChoice } from './support-upstream.js';
+import { isHomePeer } from './tiers.js';
 
 /** Messages to support at one server that is not the one chosen now. */
 export interface SupportWaiting {
@@ -49,9 +50,15 @@ interface Refusal { status: number; code: string; message: string }
 
 /**
  * Why support cannot be pointed at `nodeId`, or null. One peer at most answers it: a support request
- * that goes to two servers serves neither. A peer that may not deliver messages here cannot answer.
+ * that goes to two servers serves neither. A peer that may not deliver messages here cannot answer,
+ * and neither can a person's home computer.
  */
 export function supportUpstreamRefusal(peers: ReadonlyMap<string, PeerInfo>, nodeId: string, allowMessaging: boolean | undefined): Refusal | null {
+  // As PUT /v1/federation/peers/:nodeId answers: support for everyone here never goes to one person's computer.
+  const named = peers.get(nodeId);
+  if (named && isHomePeer(named)) {
+    return { status: 409, code: 'HOME_COMPUTER', message: 'This is the home computer of a person with an account here, so it cannot answer support for this server. Choose another server.' };
+  }
   const held = [...peers.values()].find(p => p.nodeId !== nodeId && p.status === 'active' && p.supportUpstream);
   if (held) {
     return { status: 409, code: 'ONE_UPSTREAM_ONLY', message: `Support on this node is already answered by ${held.nodeId}. Turn that off before pointing it here.` };
