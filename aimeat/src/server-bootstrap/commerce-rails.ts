@@ -7,6 +7,9 @@
  * @structure registerCommerceRails(config, peers)
  * @usage await registerCommerceRails(config, peers);   // before the commerce routers mount
  * @version-history
+ *   2026-12-22 — The reader of a seller's money mode for a purchase paid with a test payment
+ *     (commerce/test-payment.ts), and the record of a paid invitation that could give nothing (security
+ *     review portion 34, C4, F-9400bcda65).
  *   2026-12-11 — The peers a place's package purchase grants through when the webhook completes it
  *     (services/packages/sale/package-place-purchase.ts setPlacePurchasePeers).
  *   v1.2.0 — 2026-11-27 — The `membership` kind, its subscription source and the paid invitation's
@@ -22,10 +25,14 @@ import { registerPaymentHandler, resetPaymentHandlers } from '../commerce/paymen
 import { stripePaymentHandler } from '../commerce/stripe-handler.js';
 import { stripeCheckoutHandler } from '../commerce/stripe-checkout.js';
 import { subscriptionSellableResolver, registerSubscriptionSource } from '../commerce/subscriptions.js';
-import { membershipSellableResolver, membershipSource, startPaidMembership } from '../commerce/membership-sale.js';
-import { setPaidMembershipStarter } from '../services/app/member-invites.js';
+import { membershipSellableResolver, membershipSource, startPaidMembership, holdMembership, notePaidMembership } from '../commerce/membership-sale.js';
+import { setPaidMembershipRenewal, setPaidMembershipUnused } from '../services/app/member-invites.js';
+import { recordPaidNotGiven } from '../commerce/membership-deliver.js';
 import { invoicePaymentHandler } from '../commerce/invoice-handler.js';
 import { testMoneyHandlerActive } from '../utils/test-money-guard.js';
+import { setSellerMoneyReader } from '../commerce/test-payment.js';
+import { sellerMoneyMode } from '../commerce/seller-money-mode.js';
+import { resolveGhii } from '../utils/ghii-resolver.js';
 import { registerSellableResolver, resetSellableResolvers, offerSellableResolver, appToolSellableResolver, extCallSellableResolver, pacingPackSellableResolver } from '../commerce/sellable-resolvers.js';
 import { packageSellableResolver } from '../services/packages/sale/package-sale-checkout.js';
 import { setPlacePurchasePeers } from '../services/packages/sale/package-place-purchase.js';
@@ -53,7 +60,19 @@ export async function registerCommerceRails(config: AimeatConfig, peers: Map<str
   registerSellableResolver(membershipSellableResolver());
   registerSubscriptionSource('membership', membershipSource);
   // A paid invitation that became a membership gets its renewal (services/app/member-invites.ts).
-  setPaidMembershipStarter((storage, _nodeId, args) => startPaidMembership(storage, config, args));
+  setPaidMembershipRenewal({
+    note: (storage, _nodeId, args) => notePaidMembership(storage, config, args),
+    hold: holdMembership,
+    start: (storage, _nodeId, args) => startPaidMembership(storage, config, args),
+  });
+  // One whose person holds the role with no end already gives nothing: the seller gets the payment's record.
+  setPaidMembershipUnused((storage, _nodeId, a) => recordPaidNotGiven(storage, config, { appId: a.appId, role: a.role, paid: a.paid, buyer: a.account, code: 'MEMBER_WITHOUT_END' }));
+  // Whether a seller takes real or test money now, for a right that is read without a configuration
+  // (a member row, an extension's running plan): commerce/test-payment.ts.
+  setSellerMoneyReader(async (storage, seller) => {
+    const ghii = seller.includes('@') ? seller : await resolveGhii(storage, seller, config);
+    return sellerMoneyMode(config, (await storage.getMemory(ghii, 'commerce.psp'))?.value ?? undefined);
+  });
   // A fake EUR/USD rail with no real PSP, on any node while the flag is on; a public node warns (utils/test-money-guard.ts).
   if (testMoneyHandlerActive(config)) registerPaymentHandler((await import('../commerce/test-money-handler.js')).testMoneyPaymentHandler());
   // x402 stablecoin settlement (TARGET-042): the NON-CUSTODIAL USDC handler for money (USD) sessions.

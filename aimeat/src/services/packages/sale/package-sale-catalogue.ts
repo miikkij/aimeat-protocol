@@ -21,10 +21,16 @@
  *   THE REQUESTS. One record, `requests`, of the sales an offer grants on approval: each waits 30 days
  *   for the seller of record.
  * @structure NS_PACKAGE_SALES · CatalogueEntry · readCatalogue() · catalogueEntry() · setCatalogueEntry()
- *   · Subscription · subscriptionsOf() · subscriptionFor() · putSubscription() · dropSubscription() · setAutoRenew() ·
- *   allSubscriptions() · nodeHolder() · claimNodeHolder() · releaseNodeHolder() · SaleRequest ·
- *   readRequests() · putRequest() · claimRequest()
+ *   · Subscription · subscriptionsOf() · subscriptionFor() · putSubscription() · changeSubscription() ·
+ *   dropSubscription() · holdNodeUpdates() · setAutoRenew() · allSubscriptions() · nodeHolder() ·
+ *   claimNodeHolder() · releaseNodeHolder() · SaleRequest · readRequests() · putRequest() · claimRequest()
  * @version-history
+ *   2026-12-23 — holdNodeUpdates: a renewal and a refund of one node's updates hold one lock, and the
+ *     renewal's claim says what is being charged (security review portion 36).
+ *   2026-12-22 — changeSubscription writes on the stored subscription, and setAutoRenew uses it: a renewal
+ *     that failed or ended while the buyer turned automatic renewal off no longer wrote the other back. A
+ *     subscription keeps the claim, the wait and the unanswered charge of its renewal; allSubscriptions
+ *     reads every page (security review portion 34, F-902f326320, F-16fa8c1f54, coherence C10).
  *   2026-12-12 — dropSubscription: a place's subscription ends when its payment is refunded in full
  *     (package-place-refund.ts).
  *   2026-12-12 — A subscription keeps the key of the node it was bought for (`node_key`), so a place
@@ -49,7 +55,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
+import type { PendingRenewal, RenewalClaim, RenewalWait } from '../../../commerce/renewal-charge.js';
+import { takeLock } from '../../ephemeral-claims.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { listAllMemoryPages } from '../../../storage/memory-pages.js';
 
 export const NS_PACKAGE_SALES = 'package-sales';
 
@@ -193,6 +202,8 @@ export interface Subscription {
     /** The agent (GAII) that turned automatic renewal on. Each renewal is then that agent's purchase
      *  and is held to its daily purchase limit (package-renewals.ts). Absent when the owner turned it on. */
     auto_renew_by?: string;
+    /** When that agent turned it on. Absent on one from before 2026-12-23, where `createdAt` is asked. */
+    auto_renew_at?: string;
     /** Stripe's reference ids for a saved card, never the card: the seller of record's own account. */
     payment?: { handler: string; customer?: string; payment_method?: string };
     /** The public key of the node the package was granted to, as the repository's card check accepted it. */
@@ -203,6 +214,11 @@ export interface Subscription {
     last_order: string;
     /** Set when an automatic charge failed: the owner is told, and it is tried again each day. */
     last_failure?: { at: string; reason: string };
+    /** The renewal that charges this period now: its reference and when it began (package-renewals.ts). */
+    renewing?: RenewalClaim;
+    /** The renewal waits for a deactivated account, or the provider did not say whether it charged (commerce/renewal-charge.ts). */
+    renewal_waits?: RenewalWait;
+    pending_renewal?: PendingRenewal;
     createdAt: string;
     updatedAt: string;
 }
@@ -219,6 +235,15 @@ export async function subscriptionFor(storage: Storage, buyer: string, repositor
     return (await subscriptionsOf(storage, buyer)).find(s => s.repository === repository && s.group_id === groupId && s.node_id === nodeId) ?? null;
 }
 
+/**
+ * The lock on one node's updates of one package: a renewal reads the date, asks the repository and writes
+ * the date, and a refund ends the purchase. Each holds this lock around its whole act, so a refund never
+ * revokes a grant that a renewal at the same moment makes again. False when it was not given in 20 seconds.
+ */
+export function holdNodeUpdates(s: { buyer: string; repository: string; group_id: string; node_id: string }): ReturnType<typeof takeLock> {
+    return takeLock('package-renewal', `${s.buyer}|${subId(s)}`, { standMs: 60_000, waitMs: 20_000 });
+}
+
 type Subs = { subs: Record<string, Subscription> };
 const parseSubs = (v: unknown): Subs => ({ subs: { ...((v as Partial<Subs> | null | undefined)?.subs ?? {}) } });
 
@@ -226,6 +251,23 @@ const parseSubs = (v: unknown): Subs => ({ subs: { ...((v as Partial<Subs> | nul
 export async function putSubscription(storage: Storage, sub: Subscription): Promise<void> {
     await updateRecord(storage, NS_PACKAGE_SALES, subKey(sub.buyer), parseSubs,
         cur => ({ ...cur, subs: { ...cur.subs, [subId(sub)]: sub } }), { tag: 'package-sales-subscriptions' });
+}
+
+/**
+ * Change one stored subscription on the record's version: `change` gets it as it is stored now, so what
+ * another write did to it meanwhile stays (a renewal's failure never turns automatic renewal on again
+ * for a buyer who turned it off). Null when it is not there; UNCHANGED writes nothing.
+ */
+export async function changeSubscription(
+    storage: Storage, of: Pick<Subscription, 'buyer' | 'repository' | 'group_id' | 'node_id'>,
+    change: (cur: Subscription) => Subscription | typeof UNCHANGED,
+): Promise<Subscription | null> {
+    const after = await updateRecord(storage, NS_PACKAGE_SALES, subKey(of.buyer), parseSubs, cur => {
+        const stored = cur.subs[subId(of)];
+        const next = stored ? change(stored) : UNCHANGED;
+        return next === UNCHANGED ? UNCHANGED : { ...cur, subs: { ...cur.subs, [subId(of)]: { ...next, updatedAt: new Date().toISOString() } } };
+    }, { tag: 'package-sales-subscriptions' });
+    return after.subs[subId(of)] ?? null;
 }
 
 /** Remove one subscription from the buyer's record, keeping every other one; false when it was not there. */
@@ -257,10 +299,15 @@ export async function setAutoRenew(
     if (input.auto_renew && !sub.payment?.payment_method) {
         return fail(409, 'NO_SAVED_PAYMENT', 'No card is kept for this subscription. Renew by hand once with automatic renewal turned on, and the card is kept then.');
     }
-    const next: Subscription = { ...sub, auto_renew: input.auto_renew, updatedAt: new Date().toISOString() };
-    if (input.auto_renew && agent) next.auto_renew_by = agent; else delete next.auto_renew_by;
-    await putSubscription(storage, next);
-    return { ok: true, auto_renew: input.auto_renew, updates_until: sub.updates_until };
+    const on = input.auto_renew;
+    // On the stored subscription: a renewal that moved the update date since the read above keeps it.
+    const stored = await changeSubscription(storage, sub, cur => {
+        const next: Subscription = { ...cur, auto_renew: on };
+        if (on && agent) { next.auto_renew_by = agent; next.auto_renew_at = new Date().toISOString(); } else { delete next.auto_renew_by; delete next.auto_renew_at; }
+        return next;
+    });
+    if (!stored) return fail(404, 'NOT_FOUND', 'No subscription of yours names that package and node.');
+    return { ok: true, auto_renew: on, updates_until: stored.updates_until };
 }
 
 // ── Node holders ─────────────────────────────────────────────────────────────────────────────
@@ -312,8 +359,8 @@ export async function releaseNodeHolder(storage: Storage, repository: string, gr
 
 /** Every buyer's subscriptions, for the daily renewal job. */
 export async function allSubscriptions(storage: Storage): Promise<Subscription[]> {
-    const rows = await storage.listMemory(NS_PACKAGE_SALES, { prefix: 'subscriptions.' });
-    return rows.flatMap(r => Object.values(((r.value as { subs?: Record<string, Subscription> } | undefined)?.subs) ?? {}));
+    const { items } = await listAllMemoryPages(storage, { ownerPrefix: NS_PACKAGE_SALES, prefix: 'subscriptions.' });
+    return items.filter(r => r.ownerGaii === NS_PACKAGE_SALES).flatMap(r => Object.values(((r.value as { subs?: Record<string, Subscription> } | undefined)?.subs) ?? {}));
 }
 
 // ── Requests (offers granted on approval) ───────────────────────────────────────────────────

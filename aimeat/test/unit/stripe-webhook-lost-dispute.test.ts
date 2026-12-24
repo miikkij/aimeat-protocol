@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A chargeback the seller loses ends what the payment bought, through the route Stripe calls
- *   (routes/commerce-webhooks.ts, commerce/payment-reversal.ts): a package sold to an account, and a
+ *   (routes/commerce-webhooks.ts, commerce/refund-ends.ts): a package sold to an account, and a
  *   node's package purchase with its grant and its renewal. An open dispute, a won one and an inquiry end
  *   nothing, and neither does another seller's delivery. A locked fiscal year refuses the voucher of a
  *   refund or a chargeback, and the rights end all the same. The membership is in

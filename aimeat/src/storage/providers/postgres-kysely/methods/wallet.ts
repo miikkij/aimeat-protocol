@@ -7,6 +7,7 @@
  *   all balance ops resolve any GAII/GEAI/bare-name to the owner GHII first (agents hold no balance).
  *   Translated 1:1 from the SQLite/Prisma implementations.
  * @version-history
+ *   2026-12-23 — listTransactionsPage: a page and its row count from the database (security review portion 43).
  *   2026-10-31 — sumTransactionsSince takes an optional counterparty, for the per-peer settlement ceiling
  *     (services/settlement-ceiling.ts; secaudit2026oct31w2 round 10).
  *   2026-10-16 — getTransactions breaks a timestamp tie by id, the order SQLite uses (QA audit D4-04).
@@ -67,6 +68,14 @@ export const walletMethods = {
     const identity = (await resolveGhii(this.db, gaii)) ?? gaii;
     const rows = await this.db.selectFrom('Transaction').selectAll().where('gaii', '=', identity).orderBy('timestamp', 'desc').orderBy('id', 'desc').limit(limit).execute();
     return rows.map(mapTx);
+  },
+  async listTransactionsPage(this: PostgresKyselyStorage, gaii: string, page: { type?: string; limit: number; offset?: number }): Promise<{ rows: WalletTransaction[]; total: number }> {
+    let q = this.db.selectFrom('Transaction').where('gaii', '=', (await resolveGhii(this.db, gaii)) ?? gaii);
+    if (page.type !== undefined) q = q.where('type', '=', page.type);
+    const counted = await q.select(sql<string>`count(*)`.as('total')).executeTakeFirst();
+    const rows = await q.selectAll().orderBy('timestamp', 'desc').orderBy('id', 'desc')
+      .limit(page.limit).offset(page.offset ?? 0).execute();
+    return { rows: rows.map(mapTx), total: Number(counted?.total ?? 0) };
   },
   async findTransactionByTrackingCode(this: PostgresKyselyStorage, gaii: string, trackingCode: string, type: string): Promise<WalletTransaction | null> {
     const identity = (await resolveGhii(this.db, gaii)) ?? gaii;

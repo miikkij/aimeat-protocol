@@ -16,6 +16,9 @@
  *   const stripe = fakeStripe();
  *   vi.mock('../../src/utils/url-validator.js', async orig => ({ ...(await orig<object>()), safeFetch: (u: string, i: RequestInit) => stripe.fetch(u, i) }));
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A payment reserved first (capture_method manual), its capture and its release.
+ *   v1.3.0 — 2026-12-22 — A page that keeps the card answers its customer; `testMode` gives card pages the
+ *     id of Stripe's test mode; the lines of a sale on the seller's own Stripe (`lines`).
  *   v1.2.0 — 2026-12-22 — A dispute of a payment, its state, and the refund Stripe refuses for one.
  *   v1.1.0 — 2026-12-22 — A known key with other parameters is refused 400 idempotency_error, as Stripe does.
  *   v1.0.1 — 2026-12-22 — A repeated key answers with the header Idempotent-Replayed, as Stripe does.
@@ -25,7 +28,7 @@ type Obj = Record<string, unknown>;
 
 export interface Charge { id: string; amount: number; amount_refunded: number; refunded: boolean; disputed?: boolean }
 export interface Intent { id: string; status: string; amount: number; currency: string; metadata: Record<string, string>; description: string; charge: Charge }
-export interface Page { id: string; amount: number; currency: string; metadata: Record<string, string>; paid: boolean; intent: Intent | null }
+export interface Page { id: string; amount: number; currency: string; metadata: Record<string, string>; paid: boolean; intent: Intent | null; customer?: string }
 /** One call the fake answers in another way: `lost` does the work and never answers, `down` is a 503. */
 export interface Failure { match: RegExp; how: 'lost' | 'down' | 'refuse'; times: number; /** Only for this card token. */ card?: string }
 
@@ -36,6 +39,10 @@ export interface FakeStripe {
   /** Every request, in order: the method, the path and the form. */
   calls: Array<{ method: string; path: string; form: Record<string, string>; key: string | null }>;
   failures: Failure[];
+  /** The Price ids a checkout of the seller's own Stripe sold, by its id. */
+  lines: Map<string, string[]>;
+  /** Card pages opened from now on carry the id of Stripe's test mode (`cs_test_…`). */
+  testMode: boolean;
   /** Pay a page the node opened, as a person does on Stripe. */
   payPage(id: string): Page;
   /** Refund a payment in the seller's own Stripe. */
@@ -55,6 +62,8 @@ export function fakeStripe(): FakeStripe {
   const answered = new Map<string, { status: number; body: unknown; params: string }>();
   const calls: FakeStripe['calls'] = [];
   const failures: Failure[] = [];
+  const lines = new Map<string, string[]>();
+  const mode = { test: false };
 
   const metadataOf = (form: Record<string, string>): Record<string, string> => Object.fromEntries(
     Object.entries(form).flatMap(([k, v]) => { const m = /^metadata\[(.+)\]$/.exec(k); return m ? [[m[1]!, v]] : []; }));
@@ -73,15 +82,19 @@ export function fakeStripe(): FakeStripe {
   const act = (method: string, path: string, form: Record<string, string>): { status: number; body: unknown } => {
     if (method === 'POST' && path === 'checkout/sessions') {
       n++;
-      const page: Page = { id: `cs_page_${n}`, amount: Number(form['line_items[0][price_data][unit_amount]']), currency: form['line_items[0][price_data][currency]']!, metadata: metadataOf(form), paid: false, intent: null };
+      const page: Page = { id: `cs_${mode.test ? 'test_' : ''}page_${n}`, amount: Number(form['line_items[0][price_data][unit_amount]']), currency: form['line_items[0][price_data][currency]']!, metadata: metadataOf(form), paid: false, intent: null, ...(form.customer_creation === 'always' ? { customer: `cus_page_${n}` } : {}) };
       pages.set(page.id, page);
       return { status: 200, body: { id: page.id, url: `https://checkout.stripe.test/${page.id}` } };
+    }
+    const sold = /^checkout\/sessions\/([^/?]+)\/line_items/.exec(path);
+    if (method === 'GET' && sold) {
+      return { status: 200, body: { data: (lines.get(decodeURIComponent(sold[1]!)) ?? []).map(price => ({ price: { id: price } })) } };
     }
     const read = /^checkout\/sessions\/([^/?]+)/.exec(path);
     if (method === 'GET' && read) {
       const page = pages.get(decodeURIComponent(read[1]!));
       if (!page) return { status: 404, body: { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such checkout.session' } } };
-      return { status: 200, body: { id: page.id, payment_status: page.paid ? 'paid' : 'unpaid', amount_total: page.amount, currency: page.currency, metadata: page.metadata, payment_intent: page.intent ? shown(page.intent) : null } };
+      return { status: 200, body: { id: page.id, payment_status: page.paid ? 'paid' : 'unpaid', amount_total: page.amount, currency: page.currency, metadata: page.metadata, payment_intent: page.intent ? shown(page.intent) : null, ...(page.customer ? { customer: page.customer } : {}) } };
     }
     if (method === 'GET' && path.startsWith('payment_intents/search')) {
       const query = new URLSearchParams(path.split('?')[1]).get('query') ?? '';
@@ -101,7 +114,20 @@ export function fakeStripe(): FakeStripe {
     if (method === 'POST' && path === 'customers') { n++; return { status: 200, body: { id: `cus_${n}` } }; }
     if (method === 'POST' && path === 'payment_intents') {
       if (form.payment_method === 'pm_declined') return { status: 402, body: { error: { type: 'card_error', code: 'card_declined', message: 'Your card was declined.' } } };
-      return { status: 200, body: shown(newIntent(Number(form.amount), form.currency!, metadataOf(form), form.description ?? '')) };
+      const made = newIntent(Number(form.amount), form.currency!, metadataOf(form), form.description ?? '');
+      if (form.capture_method === 'manual') { made.status = 'requires_capture'; made.charge.amount = 0; }
+      return { status: 200, body: shown(made) };
+    }
+    const settled = /^payment_intents\/([^/?]+)\/(capture|cancel)$/.exec(path);
+    if (method === 'POST' && settled) {
+      const intent = intents.get(decodeURIComponent(settled[1]!));
+      if (intent?.status !== 'requires_capture') return { status: 400, body: { error: { type: 'invalid_request_error', code: 'payment_intent_unexpected_state', message: 'The PaymentIntent is not waiting for a capture.' } } };
+      if (settled[2] === 'cancel') { intent.status = 'canceled'; return { status: 200, body: shown(intent) }; }
+      const taken = Number(form.amount_to_capture);
+      if (!(taken > 0 && taken <= intent.amount)) return { status: 400, body: { error: { type: 'invalid_request_error', code: 'amount_too_large', message: 'The amount to capture is over the reserved amount.' } } };
+      intent.status = 'succeeded';
+      intent.charge.amount = taken;
+      return { status: 200, body: shown(intent) };
     }
     if (method === 'POST' && path === 'refunds') {
       const intent = intents.get(form.payment_intent!);
@@ -115,7 +141,9 @@ export function fakeStripe(): FakeStripe {
   };
 
   return {
-    intents, pages, calls, failures,
+    intents, pages, calls, failures, lines,
+    get testMode() { return mode.test; },
+    set testMode(on) { mode.test = on; },
     async fetch(url, init) {
       const path = url.replace('https://api.stripe.com/v1/', '');
       const method = String(init.method ?? 'GET');
@@ -154,6 +182,6 @@ export function fakeStripe(): FakeStripe {
       disputes.set(id, status);
     },
     held: () => [...intents.values()].reduce((sum, i) => sum + (disputes.get(i.id) === 'lost' ? 0 : i.charge.amount - i.charge.amount_refunded), 0),
-    reset() { intents.clear(); pages.clear(); disputes.clear(); answered.clear(); calls.length = 0; failures.length = 0; },
+    reset() { intents.clear(); pages.clear(); disputes.clear(); answered.clear(); lines.clear(); mode.test = false; calls.length = 0; failures.length = 0; },
   };
 }

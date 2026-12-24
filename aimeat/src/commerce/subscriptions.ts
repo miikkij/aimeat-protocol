@@ -26,14 +26,36 @@
  *   each day; the subscription ends at its date by itself. Cancelling stops renewal and keeps the
  *   period that was paid for, also when the cancel lands while a daily run is in progress. A charge
  *   whose period could not be written is refunded, or, when the refund does not go through, kept for
- *   the seller as an undelivered payment and never charged again.
+ *   the seller as an undelivered payment and never charged again. Both sides are told of a renewal. An
+ *   extension plan's renewal books the operator's fee as its first period does (Jouni, 2026-12-22).
+ *
+ *   A RENEWAL THAT CANNOT BE MADE NOW: it waits while the seller's or the buyer's account is deactivated,
+ *   and one the provider did not answer about is asked about again (commerce/renewal-charge.ts). The paid
+ *   period runs to its own date meanwhile.
+ *
+ *   A TEST PAYMENT marks the time it adds (`test_from`), and that time gives no right while the seller
+ *   takes real money (commerce/test-payment.ts; Jouni, 2026-12-22).
  *
  *   READING: an extension sees the caller's running subscriptions to it on `ctx.caller.subscriptions`
  *   (services/extension/invoke.ts); the buyer lists and cancels theirs on /v1/commerce/subscriptions.
  * @structure PLANS_KEY · SUBSCRIPTION_PREFIX · SubscriptionSource · registerSubscriptionSource ·
- *   readSubscription · writeSubscription · updateSubscription · withCharge · readPlan · subscriptionSellableResolver ·
- *   activeSubscriptions · listSubscriptions · cancelSubscription · runSubscriptionRenewals
+ *   readSubscription · updateSubscription · withCharge · runOf · withTerm · keptPaymentFor · readPlan ·
+ *   subscriptionSellableResolver · activeSubscriptions · listSubscriptions · cancelSubscription ·
+ *   runSubscriptionRenewals · renewalPossible · allowRaisedPrice
  * @version-history
+ *   2026-12-23 — A renewal whose subscription ended while the card was being charged (the account was erased, or
+ *     an earlier payment was refunded) gives no period and its charge goes back. A charge is noted before it is
+ *     asked for (renewal-notes.ts): one a stopped process left behind is asked about after the period's end
+ *     too, and goes back when the renewal does not come any more (security review portion 36).
+ *   2026-12-23 — The fee and the shares of a renewal name their payment and say whether it was a test
+ *     payment (security review portion 43, F-52cac75f0b). A purchase after a refund does not carry the
+ *     refunded payments.
+ *   2026-12-22 — A renewal books the seller's income (sale-income.ts).
+ *   2026-12-22 — A renewal waits for a deactivated account and asks again about an unanswered charge, books the
+ *     operator's fee, tells both sides, and reads every page; two purchases at once each add a period; a
+ *     quantity above 1 is refused; a test payment is marked; a subscription belongs to the extension of the
+ *     account that sold it; the plan of an app the operator hid is not sold (security review portion 34,
+ *     F-902f326320, F-c64d9ed2c1, F-16fa8c1f54, F-f00197d594, F-d8e0a997ad, F-d1243c19fb, C1, C4, C10, C11).
  *   2026-12-17 — A plan bought on the checkout keeps its payment's reference in `charges`, as a renewal does,
  *     so a full refund of the purchase ends the subscription (commerce/membership-end.ts; secaudit portion
  *     28, coherence Q3).
@@ -68,18 +90,34 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { reserveAgentPurchase, releaseAgentPurchase } from './agent-purchase-limit.js';
+import { releaseAgentPurchase } from './agent-purchase-limit.js';
+import {
+  buyerAccountOf, chargeRenewal, closedAccountOf, renewalDue, tellSellerOfRenewal, unnotedClaim, type PendingRenewal, type RenewalClaim, type RenewalWait,
+} from './renewal-charge.js';
+import { dropRenewalNote, readRenewalNote } from './renewal-notes.js';
+import { settleLeftRenewals, type LeftRenewalHooks } from './renewal-left-charges.js';
+import { nextPaidPeriod, countedEnd, testPaymentsCount, TEST_PURCHASE, type PaidRun } from './test-payment.js';
+import { isTestPayment, testRailRefusal } from './seller-money-mode.js';
+import { noteSubscriptionCharge, buildChargeIndexOnce } from './charge-index.js';
 import { agentSessionCaller } from '../services/caller-context.js';
 import type { Sellable, SavedPayment, PaymentHandler, CheckoutSessionRecord } from './types.js';
 import { refundCollected, recordUndeliveredPayment, UNDELIVERED_PREFIX } from './undelivered-payment.js';
-import type { SellableResolver } from './sellable-resolvers.js';
+import { requireOneUnit, type SellableResolver } from './sellable-resolvers.js';
 import { CommerceError } from './errors.js';
 import { getPaymentHandler, listPaymentHandlers } from './payment-handlers.js';
-import { integerMicros, percentFee } from './money.js';
+import { integerMicros, percentFee, formatMoneyMajor } from './money.js';
+import { resolveGatedAppRef } from '../services/members-only.js';
+import { appSaleRefused } from '../services/app/purchase-gate.js';
+import { listAllMemoryPages } from '../storage/memory-pages.js';
+import { resolveGhii } from '../utils/ghii-resolver.js';
+import { isSameAccount } from '../utils/same-account.js';
+import { localAccountName } from '../utils/gaii.js';
 import type { DynamicDesignation } from './beneficiary-split.js';
 import { settlePurchase } from './settle-purchase.js';
+import { bookSaleIncome } from './sale-income.js';
+import { takeBackEarlierRefund } from './sale-refund-books.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
-import { notify } from '../services/notify.js';
+import { notify, type NotifyInput } from '../services/notify.js';
 import { emitChange } from '../services/event-bus.js';
 import { logger } from '../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
@@ -94,9 +132,6 @@ export const PLANS_KEY = 'subscription.plans';
 export const SUBSCRIPTION_PREFIX = 'commerce.subscription.';
 /** The split coordinate's action for every plan of one extension. */
 export const SUBSCRIPTION_ACTION = 'subscription';
-/** How many days before the end a kept card is charged. */
-const RENEW_DAYS_BEFORE = 3;
-const DAY_MS = 86_400_000;
 
 export interface SubscriptionPlan {
   id: string;
@@ -131,9 +166,13 @@ export interface SubscriptionRecord {
   period_days: number;
   started_at: string;
   active_until: string;
+  /** What runs after this moment was paid with a test payment, and counts only while the seller takes test money (commerce/test-payment.ts). */
+  test_from?: string;
   auto_renew: boolean;
   /** The agent that bought it, whose daily limit each renewal is held to; absent for a person. */
   bought_by?: string;
+  /** When it did; `started_at` stays from the first purchase. Absent on one bought before 2026-12-23. */
+  bought_at?: string;
   /** The card kept at the payment provider on the seller's account, and the handler that charges it. */
   kept_payment?: { handler: string } & SavedPayment;
   last_order?: string;
@@ -141,19 +180,20 @@ export interface SubscriptionRecord {
   /** The buyer was asked about a raised price for this period (commerce/subscription-price-ask.ts). */
   price_question?: SubscriptionPriceQuestion;
   /** The renewal charging this period now: its reference and when it claimed the period (claimPeriod). */
-  renewing?: { reference: string; at: string };
+  renewing?: RenewalClaim;
   /**
    * A renewal that charged the card, could not record the period and could not return the charge
    * (chargedNotRecorded): no later run charges this reference again. The seller holds the
    * undelivered-payment record under the same reference.
    */
   unsettled_renewal?: { reference: string; tracking_code: string; at: string };
+  /** The renewal waits for a deactivated account, or the provider did not say whether it charged (renewal-charge.ts). */
+  renewal_waits?: RenewalWait;
+  pending_renewal?: PendingRenewal;
   updated_at: string;
 }
 
 const subKey = (ext: string, plan: string): string => `${SUBSCRIPTION_PREFIX}${ext}.${plan}`;
-/** The buyer's record key of one (ext, plan); exported for the membership source. */
-export const subscriptionKey = subKey;
 
 /**
  * Where a subscription's plan comes from, and what follows from a renewal or a cancel. The renewal,
@@ -165,6 +205,8 @@ export interface SubscriptionSource {
   offer(storage: Storage, config: AimeatConfig, sub: SubscriptionRecord): Promise<{ plan: SubscriptionPlan; sellerOwner: string } | null>;
   /** Storage calls only: runs in the renewal's transaction, after the period was extended. */
   extended?(storage: Storage, sub: SubscriptionRecord): Promise<void>;
+  /** After a renewal that came when the paid period had ended already (a wait, an unanswered charge). */
+  resumed?(storage: Storage, config: AimeatConfig, sub: SubscriptionRecord): Promise<void>;
   /** After the buyer's cancel was stored. */
   cancelled?(storage: Storage, sub: SubscriptionRecord): Promise<void>;
   /** No platform fee is taken out of the seller's net (an app's own membership). */
@@ -176,7 +218,8 @@ const extensionSource: SubscriptionSource = {
   async offer(storage, _config, sub) {
     const plan = await readPlan(storage, sub.ext, sub.plan);
     const ext = await storage.getExtension(sub.ext);
-    return plan && ext && ext.status === 'active' ? { plan, sellerOwner: ext.installedBy } : null;
+    // An extension of the same name that another account installed since is not what the buyer subscribed to.
+    return plan && ext && ext.status === 'active' && isSameAccount(ext.installedBy, sub.seller_ghii) ? { plan, sellerOwner: ext.installedBy } : null;
   },
 };
 
@@ -193,10 +236,6 @@ const noSource: SubscriptionSource = { async offer() { return null; } };
 /** The buyer's record of one (ext, plan), or null. */
 export async function readSubscription(storage: Storage, ownerGhii: string, ext: string, plan: string): Promise<SubscriptionRecord | null> {
   return readRecord(storage, ownerGhii, ext, plan);
-}
-/** Write a buyer's record whole (the purchase that makes it). */
-export async function writeSubscription(storage: Storage, rec: SubscriptionRecord): Promise<void> {
-  await putRecord(storage, rec);
 }
 /** Change a buyer's record on its version; storage calls only. */
 export async function updateSubscription(
@@ -233,14 +272,20 @@ function parseRecord(value: unknown): SubscriptionRecord | null {
   return v && typeof v.active_until === 'string' ? v : null;
 }
 
-async function putRecord(storage: Storage, rec: SubscriptionRecord): Promise<void> {
-  const key = subKey(rec.ext, rec.plan);
-  const existing = await storage.getMemory(rec.buyer_ghii, key);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key, ownerGaii: rec.buyer_ghii, value: rec, visibility: 'private', tags: [], ttlHours: null,
-    version: existing ? existing.version + 1 : 1, createdAt: existing ? existing.createdAt : now, updatedAt: now,
-  });
+/** A subscription's paid term (commerce/test-payment.ts), and the record with another one. */
+export const runOf = (sub: SubscriptionRecord): PaidRun => ({ until: sub.active_until, ...(sub.test_from ? { testFrom: sub.test_from } : {}) });
+export function withTerm(rec: SubscriptionRecord, term: PaidRun): SubscriptionRecord {
+  const out = { ...rec, active_until: term.until };
+  if (term.testFrom) out.test_from = term.testFrom; else delete out.test_from;
+  return out;
+}
+
+/** The card a purchase leaves on the record: its own, else the one kept before; a test card is not kept past a real payment. */
+export function keptPaymentFor(
+  before: SubscriptionRecord | null, payment: { handler: string; saved?: SavedPayment } | undefined, test: boolean,
+): SubscriptionRecord['kept_payment'] {
+  if (payment?.saved) return { handler: payment.handler, ...payment.saved };
+  return before?.test_from && !test ? undefined : before?.kept_payment;
 }
 
 /** The plan's payees, as the designations a split reads. */
@@ -258,8 +303,18 @@ export function subscriptionSellableResolver(): SellableResolver {
       const extName = ref.app ?? '';
       const planId = ref.tool ?? ref.offer_id ?? '';
       if (!extName || !planId) throw new CommerceError('INVALID_ITEM', 400, 'subscription items need app: "<extension>" and tool: "<plan id>"');
+      requireOneUnit(ref, 'A subscription is bought one period at a time.');
       const ext = await storage.getExtension(extName);
       if (!ext || ext.status !== 'active') throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${extName}" is not installed/active`);
+      // An app the operator hid opens no new sale, and the plan of the extension that serves it is one
+      // (Jouni, 2026-12-22). A subscription that runs goes on and renews: its source does not ask this.
+      const appRef = await resolveGatedAppRef(storage, ext);
+      if (appRef) {
+        const [appOwner = '', filename = ''] = appRef.split('/');
+        if (appSaleRefused(await storage.getApp(await resolveGhii(storage, appOwner, config), filename))) {
+          throw new CommerceError('APP_NOT_FOUND', 404, `No app ${appRef} on this node.`);
+        }
+      }
       const plan = await readPlan(storage, extName, planId);
       if (!plan) throw new CommerceError('PLAN_NOT_FOUND', 404, `"${extName}" offers no subscription "${planId}"`);
       const currency = ref.currency && ref.currency !== 'morsel' ? ref.currency : plan.currency;
@@ -276,23 +331,35 @@ export function subscriptionSellableResolver(): SellableResolver {
         unitPrice: integerMicros(plan.amount), tollMorsels: 0, psp,
         async fulfill(ctx, { session, item, payment }) {
           const autoRenew = (item.input as { auto_renew?: unknown } | undefined)?.auto_renew !== false;
+          const wrongRail = payment ? testRailRefusal(ctx.config, { handler: payment.handler, psp, liveOnly: true }) : null;
+          if (wrongRail) throw wrongRail;
+          const test = !!payment && isTestPayment(ctx.config, { handler: payment.handler, psp });
+          const charge = payment?.trackingCode;
+          if (charge) await noteSubscriptionCharge(ctx.storage, sellerGhii, charge, { buyer: session.buyerGhii, ext: extName, plan: planId });
           const now = Date.now();
-          const before = await readRecord(ctx.storage, session.buyerGhii, extName, planId);
-          const from = before && Date.parse(before.active_until) > now ? Date.parse(before.active_until) : now;
-          const rec: SubscriptionRecord = {
-            ext: extName, plan: planId, title: plan.title, seller_ghii: sellerGhii, buyer_ghii: session.buyerGhii,
-            amount: plan.amount, currency, period_days: plan.period_days,
-            started_at: before?.started_at ?? new Date(now).toISOString(),
-            active_until: new Date(from + plan.period_days * DAY_MS).toISOString(),
-            auto_renew: autoRenew && !!payment?.saved,
-            ...(session.buyerIdentity && session.buyerIdentity.includes('#') ? { bought_by: session.buyerIdentity } : {}),
-            ...(payment?.saved ? { kept_payment: { handler: payment.handler, ...payment.saved } } : before?.kept_payment ? { kept_payment: before.kept_payment } : {}),
-            last_order: `checkout:${session.id}`,
-            // The payment's reference, so a full refund of it ends the subscription (commerce/membership-end.ts).
-            ...(payment?.trackingCode ? { charges: withCharge(before?.charges, payment.trackingCode) } : before?.charges ? { charges: before.charges } : {}),
-            updated_at: new Date(now).toISOString(),
-          };
-          await putRecord(ctx.storage, rec);
+          // Built from the record it is written over: two purchases at the same moment each add their period.
+          const rec = (await updateSubscription(ctx.storage, session.buyerGhii, extName, planId, cur => {
+            // The same payment delivered again adds nothing.
+            if (cur && charge && !cur.refunded_at && cur.charges?.includes(charge)) return UNCHANGED;
+            // What was sold by another account was for its extension of this name.
+            const before = cur && isSameAccount(cur.seller_ghii, sellerGhii) ? cur : null;
+            const kept = keptPaymentFor(before, payment, test);
+            const paidBefore = before?.refunded_at ? undefined : before?.charges;
+            return withTerm({
+              ext: extName, plan: planId, title: plan.title, seller_ghii: sellerGhii, buyer_ghii: session.buyerGhii,
+              amount: plan.amount, currency, period_days: plan.period_days,
+              started_at: before?.started_at ?? new Date(now).toISOString(),
+              active_until: '',
+              auto_renew: autoRenew && !!payment?.saved,
+              ...(session.buyerIdentity && session.buyerIdentity.includes('#') ? { bought_by: session.buyerIdentity, bought_at: new Date(now).toISOString() } : {}),
+              ...(kept ? { kept_payment: kept } : {}),
+              last_order: `checkout:${session.id}`,
+              // The payment's reference, so a full refund of it ends the subscription (commerce/membership-end.ts). A
+              // refunded record's payments bought nothing of this one: their refund reported again would end it.
+              ...(charge ? { charges: withCharge(paidBefore, charge) } : paidBefore ? { charges: paidBefore } : {}),
+              updated_at: new Date(now).toISOString(),
+            }, nextPaidPeriod({ now, days: plan.period_days, runs: before ? [runOf(before)] : [], test }));
+          }))!;
           emitChange('commerce', session.buyerGhii);
           const named = designationsOf(plan);
           return {
@@ -308,28 +375,54 @@ export function subscriptionSellableResolver(): SellableResolver {
   };
 }
 
-/** The caller's running subscriptions to one extension, for ctx.caller.subscriptions. */
-export async function activeSubscriptions(storage: Storage, ownerGhii: string, ext: string, now = Date.now()): Promise<Array<{ plan: string; active_until: string }>> {
-  const rows = await storage.listMemory(ownerGhii, { prefix: `${SUBSCRIPTION_PREFIX}${ext}.` });
-  return rows
+/** How far a subscription reaches now: the part a test payment bought only while its seller takes test money. */
+async function reachesTo(storage: Storage, sub: SubscriptionRecord): Promise<string> {
+  return sub.test_from ? countedEnd(runOf(sub), await testPaymentsCount(storage, sub.seller_ghii)) : sub.active_until;
+}
+
+/**
+ * The caller's running subscriptions to one extension, for ctx.caller.subscriptions. `seller` is the
+ * account that installed it (a GHII or a bare name): a subscription sold by another account was for its
+ * extension of this name, and pays nothing for this one.
+ */
+export async function activeSubscriptions(
+  storage: Storage, ownerGhii: string, ext: string, now = Date.now(), seller?: string,
+): Promise<Array<{ plan: string; active_until: string }>> {
+  const rows = (await storage.listMemory(ownerGhii, { prefix: `${SUBSCRIPTION_PREFIX}${ext}.` }))
     .map(r => r.value as SubscriptionRecord)
-    .filter(v => v && v.ext === ext && Date.parse(v.active_until) > now)
-    .map(v => ({ plan: v.plan, active_until: v.active_until }));
+    .filter(v => v && v.ext === ext && Date.parse(v.active_until) > now && (!seller || isSameAccount(v.seller_ghii, seller)));
+  const out: Array<{ plan: string; active_until: string }> = [];
+  for (const v of rows) {
+    const until = await reachesTo(storage, v);
+    if (Date.parse(until) > now) out.push({ plan: v.plan, active_until: until });
+  }
+  return out;
 }
 
 /** What the buyer is shown: every subscription of theirs, running or ended, without card ids. */
 export async function listSubscriptions(storage: Storage, ownerGhii: string, now = Date.now()) {
-  const rows = await storage.listMemory(ownerGhii, { prefix: SUBSCRIPTION_PREFIX });
-  return rows.map(r => r.value as SubscriptionRecord).filter(v => v && typeof v.active_until === 'string').map(v => ({
-    // A membership names the app and the role it was bought for (commerce/membership-sale.ts).
-    ...(v.kind === 'membership' ? { kind: v.kind, app: v.app, role: v.role } : {}),
-    ...(v.refunded_at ? { refunded_at: v.refunded_at } : {}),
-    seller: v.seller_ghii,
-    ext: v.ext, plan: v.plan, title: v.title, amount: v.amount, currency: v.currency, period_days: v.period_days,
-    started_at: v.started_at, active_until: v.active_until, active: Date.parse(v.active_until) > now,
-    auto_renew: v.auto_renew, ...(v.last_failure ? { last_failure: v.last_failure } : {}),
-    // A raised price this period's renewal asked the buyer about (subscription-price-ask.ts).
-    ...(v.price_question && v.price_question.period === v.active_until ? { price_question: v.price_question } : {}),
+  const rows = (await storage.listMemory(ownerGhii, { prefix: SUBSCRIPTION_PREFIX }))
+    .map(r => r.value as SubscriptionRecord).filter(v => v && typeof v.active_until === 'string');
+  return Promise.all(rows.map(async v => {
+    const until = await reachesTo(storage, v);
+    return {
+      // A membership names the app and the role it was bought for (commerce/membership-sale.ts).
+      ...(v.kind === 'membership' ? { kind: v.kind, app: v.app, role: v.role } : {}),
+      ...(v.refunded_at ? { refunded_at: v.refunded_at } : {}),
+      seller: v.seller_ghii,
+      ext: v.ext, plan: v.plan, title: v.title, amount: v.amount, currency: v.currency, period_days: v.period_days,
+      started_at: v.started_at, active_until: until, active: Date.parse(until) > now,
+      auto_renew: v.auto_renew, ...(v.last_failure ? { last_failure: v.last_failure } : {}),
+      // Bought with a test payment; `reason` when that is why it does not run (commerce/test-payment.ts).
+      ...(v.test_from ? { test: true } : {}),
+      ...(until !== v.active_until && Date.parse(v.active_until) > now && Date.parse(until) <= now ? { reason: TEST_PURCHASE } : {}),
+      // Its renewal waits: an account is deactivated (whose, and since when), or the provider has not said
+      // whether it charged the card (commerce/renewal-charge.ts).
+      ...(v.auto_renew && v.renewal_waits?.period === v.active_until ? { renewal_waits: { for: v.renewal_waits.who, since: v.renewal_waits.since } } : {}),
+      ...(v.pending_renewal?.reference === renewalReference(v) ? { renewal_unknown: true } : {}),
+      // A raised price this period's renewal asked the buyer about (subscription-price-ask.ts).
+      ...(v.price_question && v.price_question.period === v.active_until ? { price_question: v.price_question } : {}),
+    };
   }));
 }
 
@@ -349,26 +442,67 @@ export interface SubscriptionRenewalOutcome { buyer: string; ext: string; plan: 
 /** Charge and extend every subscription whose renewal is due. Never throws. */
 export async function runSubscriptionRenewals(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<SubscriptionRenewalOutcome[]> {
   const out: SubscriptionRenewalOutcome[] = [];
-  const { items } = await storage.listAllMemory({ prefix: SUBSCRIPTION_PREFIX, limit: 10_000 });
+  const began = Date.now();
+  await buildChargeIndexOnce(storage, SUBSCRIPTION_PREFIX)
+    .catch(err => logger.warn('subscriptions: the payments of older subscriptions were not noted; the next run tries again', { error: String(err) }));
+  // Every page: a read of the first 10 000 records left the subscriptions after them without a renewal.
+  const { items } = await listAllMemoryPages(storage, { prefix: SUBSCRIPTION_PREFIX });
   for (const row of items) {
     const sub = row.value as SubscriptionRecord;
-    if (!sub?.auto_renew || !sub.kept_payment?.payment_method) continue;
-    const until = Date.parse(sub.active_until);
-    if (!Number.isFinite(until) || until <= now || until - now > RENEW_DAYS_BEFORE * DAY_MS) continue;
-    const base = { buyer: sub.buyer_ghii, ext: sub.ext, plan: sub.plan };
+    if (!sub || !renewalPossible(sub, now)) continue;
     const reference = renewalReference(sub);
+    const base = { buyer: sub.buyer_ghii, ext: sub.ext, plan: sub.plan };
     if (sub.last_order === reference) { out.push({ ...base, result: 'skipped', detail: 'already renewed for this period' }); continue; }
     try {
-      out.push({ ...base, ...await renewOne(storage, config, sub, reference) });
+      out.push({ ...base, ...await renewOne(storage, config, sub, reference, now, now + Date.now() - began) });
     } catch (err) {
       logger.warn('subscriptions: one renewal failed, continuing', { ...base, error: String(err) });
       out.push({ ...base, result: 'failed', detail: String(err) });
     }
   }
+  // A charge a stopped run left behind, whose renewal does not come any more, goes back to the buyer.
+  await settleLeftRenewals({ storage, config }, 'subscription', leftRenewals(storage, config), now + Date.now() - began);
   return out;
 }
 
+/** What renewal-left-charges.ts asks this job about a charge that was left behind. */
+const leftRenewals = (storage: Storage, config: AimeatConfig): LeftRenewalHooks => ({
+  async stillDue(note, now) {
+    const sub = await readRecord(storage, note.buyer_ghii, note.of.ext!, note.of.plan!);
+    if (!sub || renewalReference(sub) !== note.reference || sub.last_order === note.reference || !renewalPossible(sub, now)) return false;
+    // Nothing renews while the plan is not offered or an account is closed, and the money does not wait for that.
+    return !!(await sourceOf(sub).offer(storage, config, sub)) && !(await closedAccountOf(storage, { buyer: note.buyer_ghii, sellerGhii: note.seller_ghii }));
+  },
+  async given(note, trackingCode) {
+    return !!(await readRecord(storage, note.buyer_ghii, note.of.ext!, note.of.plan!))?.charges?.includes(trackingCode);
+  },
+  async closed(note) {
+    await updateSubscription(storage, note.buyer_ghii, note.of.ext!, note.of.plan!, cur => (cur
+      && (cur.pending_renewal?.reference === note.reference || cur.renewing?.reference === note.reference) ? withoutClaim(withoutPending(cur)) : UNCHANGED));
+  },
+  notReturned: (note, reference) => notRecordedNotice(note.title, reference),
+  link: () => SUBSCRIPTION_LINK,
+});
+
+/** The notice of a renewal that was charged, gave no period and could not be returned. */
+const notRecordedNotice = (name: string, reference: string): NotifyInput => ({
+  type: 'subscription_renewal_not_recorded',
+  title: `The renewal of ${name} was charged and not saved`,
+  body: 'Your card was charged, and the renewal could not be saved. The refund did not go through, so the money was not returned. '
+    + `Contact the seller, or the people who run this node, and give them the reference ${reference}: the seller has a record of this payment. `
+    + 'This period is not charged again.',
+  i18n: { key: 'subscription_renewal_not_recorded', vars: { name, reference } },
+  link: SUBSCRIPTION_LINK,
+});
+
 const renewalReference = (sub: SubscriptionRecord) => `subrenew:${sub.buyer_ghii}:${sub.ext}:${sub.plan}:${sub.active_until}`;
+
+/** Whether the subscription renews and its renewal is to be made at `now` (renewal-charge.ts renewalDue). */
+export function renewalPossible(sub: SubscriptionRecord, now: number): boolean {
+  return sub.auto_renew === true && !!sub.kept_payment?.payment_method && renewalDue({
+    until: Date.parse(sub.active_until), now, period: sub.active_until, reference: renewalReference(sub), wait: sub.renewal_waits, pending: sub.pending_renewal, claim: sub.renewing,
+  });
+}
 
 /**
  * How long a renewal's claim on its period holds. A run whose process ended during the charge leaves
@@ -386,30 +520,46 @@ const RENEWAL_CLAIM_HOLD_MS = 60 * 60_000;
  * The stored record decides whether the subscription still renews: the daily run reads its list once
  * at its start, so a cancel stored after that read answers 'off' here and nothing is charged
  * (secaudit2026nov08b round 15). A period whose earlier charge was kept and not recorded
- * (unsettled_renewal) is not claimed again.
+ * (unsettled_renewal) is not claimed again. `again`: the claim of an earlier run on this same renewal, from
+ * before charges were noted (renewal-charge.ts unnotedClaim), whose charge may have been made: the provider
+ * is asked for it first.
  */
-async function claimPeriod(storage: Storage, sub: SubscriptionRecord, reference: string): Promise<'claimed' | 'off' | 'taken'> {
-  const out: { answer: 'claimed' | 'off' | 'taken' } = { answer: 'taken' };
+async function claimPeriod(
+  storage: Storage, sub: SubscriptionRecord, reference: string, clock: number,
+): Promise<{ answer: 'claimed' | 'off' | 'taken'; again: RenewalClaim | null }> {
+  const out: { answer: 'claimed' | 'off' | 'taken'; again: RenewalClaim | null } = { answer: 'taken', again: null };
   await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => {
     out.answer = 'taken';
+    out.again = unnotedClaim(cur?.renewing, reference);
     if (cur && (cur.auto_renew !== true || !cur.kept_payment?.payment_method)) { out.answer = 'off'; return UNCHANGED; }
-    const held = cur?.renewing && Date.now() - Date.parse(cur.renewing.at) < RENEWAL_CLAIM_HOLD_MS;
+    const held = cur?.renewing && clock - Date.parse(cur.renewing.at) < RENEWAL_CLAIM_HOLD_MS;
     const claimed = !!cur && cur.active_until === sub.active_until && cur.last_order !== reference && !held
       && cur.unsettled_renewal?.reference !== reference;
     if (!claimed) return UNCHANGED;
     out.answer = 'claimed';
-    const at = new Date().toISOString();
-    return { ...cur!, renewing: { reference, at }, updated_at: at };
+    const at = new Date(clock).toISOString();
+    return { ...cur!, renewing: { reference, at, noted: true as const }, updated_at: at };
   }, { tag: SUBSCRIPTION_ACTION });
-  return out.answer;
-}
-
-/** The record without a renewal's claim on its period. */
-function withoutClaim(rec: SubscriptionRecord): SubscriptionRecord {
-  const out = { ...rec };
-  delete out.renewing;
   return out;
 }
+
+const without = (field: 'renewing' | 'pending_renewal' | 'renewal_waits') => (rec: SubscriptionRecord): SubscriptionRecord => {
+  const out = { ...rec };
+  delete out[field];
+  return out;
+};
+/** What a renewal paid for ended while the card was being charged: the charge goes back and gives no period. */
+class RenewalEndedError extends Error {}
+/** The stored record a charged renewal extends. Throws when the account was erased, or its payment went back, meanwhile. */
+function stillRenewing(cur: SubscriptionRecord | null): SubscriptionRecord {
+  if (!cur) throw new RenewalEndedError('the subscription no longer exists');
+  if (cur.refunded_at) throw new RenewalEndedError('an earlier payment was refunded, which ended the subscription');
+  return cur;
+}
+/** The record without a renewal's claim on its period, without its unanswered charge, without its wait. */
+const withoutClaim = without('renewing');
+const withoutPending = without('pending_renewal');
+const withoutWait = without('renewal_waits');
 
 /**
  * The buyer allowed the raised price they were asked about (publish-requests/apply-subscription-
@@ -436,20 +586,43 @@ export async function allowRaisedPrice(
   return { ok: true, ...out };
 }
 
-async function renewOne(storage: Storage, config: AimeatConfig, sub: SubscriptionRecord, reference: string): Promise<Pick<SubscriptionRenewalOutcome, 'result' | 'detail'>> {
+/** `now` is when the run began, and `clock` the present moment, which a run of many renewals reaches later. */
+async function renewOne(
+  storage: Storage, config: AimeatConfig, sub: SubscriptionRecord, reference: string, now = Date.now(), clock = now,
+): Promise<Pick<SubscriptionRenewalOutcome, 'result' | 'detail'>> {
   // The plan as the extension offers it now: a price it lowered applies from the next period, a price
   // it raised waits for the buyer's yes (subscription-price-ask.ts), and a plan it removed is not renewed.
   const source = sourceOf(sub);
   const offered = await source.offer(storage, config, sub);
   if (!offered) return { result: 'skipped', detail: 'the plan is no longer offered' };
-  const { plan, sellerOwner } = offered;
+  const { sellerOwner } = offered;
+  // A charge the provider did not answer about, or whose process stopped, is asked for again as it was: its
+  // amount and its period.
+  const pending = sub.pending_renewal?.reference === reference ? sub.pending_renewal : null;
+  const noted = await readRenewalNote(storage, 'subscription', reference);
+  const asked = pending ?? noted;
+  const plan: SubscriptionPlan = asked
+    ? { ...offered.plan, amount: asked.amount, currency: asked.currency, period_days: asked.period_days } : offered.plan;
   const handler = getPaymentHandler(sub.kept_payment!.handler);
   if (!handler?.chargeSaved) return { result: 'skipped', detail: `handler ${sub.kept_payment!.handler} cannot charge a kept card` };
   const sellerGhii = `${sellerOwner}@${config.nodeId}`;
-  if (priceRose(sub, plan)) {
+  // Nothing is sold for a deactivated seller, and a deactivated buyer's card is not charged: the renewal
+  // waits, and the paid period runs to its own date (renewal-charge.ts).
+  const closed = await closedAccountOf(storage, { buyer: sub.buyer_ghii, sellerGhii });
+  if (closed) {
+    if (sub.renewal_waits?.period !== sub.active_until || sub.renewal_waits.who !== closed.who) {
+      await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => (cur && cur.active_until === sub.active_until
+        ? { ...cur, renewal_waits: { period: cur.active_until, ...closed, at: new Date().toISOString() }, updated_at: new Date().toISOString() } : UNCHANGED), { tag: SUBSCRIPTION_ACTION });
+    }
+    return { result: 'skipped', detail: `waits: the ${closed.who}'s account was deactivated on ${closed.since}` };
+  }
+  // A subscription bought with a test payment gives no right while the seller takes real money, so it is
+  // not renewed either: the kept card is a test card.
+  if (sub.test_from && !(await testPaymentsCount(storage, sellerGhii))) return { result: 'skipped', detail: 'it was bought with a test payment, and the seller takes real payments now' };
+  if (!asked && priceRose(sub, plan)) {
     return askBuyerForPrice({ storage, config }, sub, plan, sellerGhii, async (q) => {
       await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord,
-        cur => ({ ...(cur ?? sub), price_question: q, updated_at: new Date().toISOString() }), { tag: SUBSCRIPTION_ACTION });
+        cur => (cur ? { ...cur, price_question: q, updated_at: new Date().toISOString() } : UNCHANGED), { tag: SUBSCRIPTION_ACTION });
     });
   }
   // A charge for this period the seller holds as undelivered is not taken again, even when the mark on
@@ -459,38 +632,54 @@ async function renewOne(storage: Storage, config: AimeatConfig, sub: Subscriptio
   }
   // The period is claimed before the charge: another renewal of the same period at the same moment
   // charges nothing (secaudit2026nov08 round 14).
-  const claim = await claimPeriod(storage, sub, reference);
+  const account = await buyerAccountOf(storage, sub.buyer_ghii);
+  // The provider answers in its own time, and nothing is stored for an account that was erased meanwhile.
+  const tell = async (n: NotifyInput): Promise<void> => {
+    if (await account.gone()) return;
+    await notify(storage, sub.buyer_ghii, n);
+    emitChange('notifications', sub.buyer_ghii);
+  };
+  const { answer: claim, again } = await claimPeriod(storage, sub, reference, clock);
   if (claim === 'off') return { result: 'skipped', detail: 'renewal was turned off' };
-  if (claim !== 'claimed') {
+  // A run that charged between the read of the note and this claim: the next run asks about its charge.
+  if (claim !== 'claimed' || (!noted && await readRenewalNote(storage, 'subscription', reference))) {
     return { result: 'skipped', detail: 'already renewed, or being renewed, for this period' };
   }
   const seller = { ghii: sellerGhii, owner: sellerOwner, psp: (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value ?? undefined };
-  // A plan an agent bought renews as that agent's purchase, held to the daily limit its owner set,
-  // checked and counted in one step right before the charge and given back when the charge fails, as
-  // the package renewal does (secaudit2026oct22).
-  const spend = { buyerGhii: sub.buyer_ghii, currency: plan.currency, total: plan.amount };
-  const agent = sub.bought_by ? agentSessionCaller(sub.bought_by, '', [], config.nodeId, storage).auth : null;
-  let trackingCode: string;
-  try {
-    const refusal = await reserveAgentPurchase(storage, config, spend, agent);
-    if (refusal) throw refusal;
-    try {
-      trackingCode = (await handler.chargeSaved({ config, storage }, { amount: plan.amount, currency: plan.currency, reference, saved: sub.kept_payment!, seller })).trackingCode;
-    } catch (err) {
-      await releaseAgentPurchase(storage, spend, agent);
-      throw err;
+  // A plan an agent bought renews as that agent's purchase, held to the daily limit its owner set
+  // (renewal-charge.ts; secaudit2026oct22).
+  const paid = await chargeRenewal({ storage, config }, {
+    handler, reference, amount: plan.amount, currency: plan.currency, periodDays: plan.period_days, saved: sub.kept_payment!, seller, buyerGhii: sub.buyer_ghii,
+    agent: sub.bought_by ? agentSessionCaller(sub.bought_by, '', [], config.nodeId, storage).auth : null, boughtAt: sub.bought_at ?? sub.started_at, pending, noted, again,
+    about: { by: 'subscription', buyer_in_reference: sub.buyer_ghii, title: plan.title, of: { ext: sub.ext, plan: sub.plan } },
+  });
+  if (paid.outcome === 'unknown') {
+    // Not known whether the card was charged: the subscription keeps what it has, and the next daily run
+    // asks about the same charge. The claim ends, so that run is not kept out by it.
+    await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => (cur
+      ? { ...withoutClaim(cur), pending_renewal: paid.pending, updated_at: new Date().toISOString() } : UNCHANGED), { tag: SUBSCRIPTION_ACTION });
+    if (!pending) {
+      const date = sub.active_until.slice(0, 10);
+      await tell({
+        type: 'subscription_renewal_unknown',
+        title: `It is not known yet whether ${plan.title} was renewed`,
+        body: `The card payment provider did not say whether your card was charged for the renewal. This server asks about the same payment again each day, so the card is charged at most once. The period you have paid for runs until ${date}. You do not need to do anything.`,
+        i18n: { key: 'subscription_renewal_unknown', vars: { name: plan.title, date } },
+        link: SUBSCRIPTION_LINK,
+      });
     }
-  } catch (err) {
-    const overLimit = err instanceof CommerceError && err.code.startsWith('PURCHASE_LIMIT_');
-    const reason = err instanceof CommerceError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : String(err);
+    return { result: 'failed', detail: paid.reason };
+  }
+  if (paid.outcome === 'refused') {
+    const { reason, overLimit } = paid;
     const told = sub.last_failure?.reason.startsWith(`[${sub.active_until}]`);
     // The claim ends with the failed charge, so the next daily run tries the period again.
-    await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => ({
-      ...withoutClaim(cur ?? sub), last_failure: { at: new Date().toISOString(), reason: `[${sub.active_until}] ${reason}` }, updated_at: new Date().toISOString(),
-    }), { tag: SUBSCRIPTION_ACTION });
+    await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => (cur ? {
+      ...withoutClaim(withoutPending(cur)), last_failure: { at: new Date().toISOString(), reason: `[${sub.active_until}] ${reason}` }, updated_at: new Date().toISOString(),
+    } : UNCHANGED), { tag: SUBSCRIPTION_ACTION });
     if (!told) {
       const date = sub.active_until.slice(0, 10);
-      await notify(storage, sub.buyer_ghii, {
+      await tell({
         type: 'subscription_renewal_failed',
         title: `The renewal of ${plan.title} did not go through`,
         body: overLimit
@@ -499,42 +688,74 @@ async function renewOne(storage: Storage, config: AimeatConfig, sub: Subscriptio
         i18n: { key: overLimit ? 'subscription_renewal_agent_limit' : 'subscription_renewal_failed', vars: { name: plan.title, date } },
         link: SUBSCRIPTION_LINK,
       });
-      emitChange('notifications', sub.buyer_ghii);
     }
     return { result: 'failed', detail: reason };
   }
-  // The seller's net of the renewal, shared with the plan's payees by the seller's split, as at checkout.
-  // Booked in one transaction with the renewal write (commerce/settle-purchase.ts).
-  // A source that takes no platform fee (an app's own membership) leaves the seller the whole amount.
-  const net = source.feeFree ? plan.amount : plan.amount - percentFee(plan.amount, commerceFeePercent(config));
+  const { trackingCode, countedFor } = paid;
+  const test = isTestPayment(config, { handler: handler.id, psp: seller.psp });
+  // The operator's fee on a renewal, booked as on the first period (Jouni, 2026-12-22); a renewal made
+  // before that day is not booked afterwards. A source that takes no platform fee (an app's own
+  // membership) leaves the seller the whole amount. The seller's net is shared with the plan's payees by
+  // the seller's split, as at checkout. Both are booked in one transaction with the renewal write
+  // (commerce/settle-purchase.ts), and a booking that fails never undoes the period the buyer paid for.
+  const fee = source.feeFree ? 0 : percentFee(plan.amount, commerceFeePercent(config));
   let renewed: SubscriptionRecord | null | undefined;
   try {
     ({ delivered: renewed } = await settlePurchase(storage, config, {
       from: 'paid',
       deliver: async () => {
-        const next = await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => ({
-          ...withoutClaim(cur ?? sub), amount: plan.amount, currency: plan.currency, period_days: plan.period_days, title: plan.title,
-          active_until: new Date(Date.parse((cur ?? sub).active_until) + plan.period_days * DAY_MS).toISOString(),
-          charges: withCharge((cur ?? sub).charges, trackingCode),
-          last_order: reference, updated_at: new Date().toISOString(),
-        }), { tag: SUBSCRIPTION_ACTION });
+        await noteSubscriptionCharge(storage, sellerGhii, trackingCode, { buyer: sub.buyer_ghii, ext: sub.ext, plan: sub.plan });
+        const next = await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => {
+          const base = stillRenewing(cur);
+          return withTerm({
+            ...withoutWait(withoutPending(withoutClaim(base))), amount: plan.amount, currency: plan.currency, period_days: plan.period_days, title: plan.title,
+            seller_ghii: sellerGhii, charges: withCharge(base.charges, trackingCode), last_order: reference, updated_at: new Date().toISOString(),
+          }, nextPaidPeriod({ now, days: plan.period_days, runs: [runOf(base)], test }));
+        }, { tag: SUBSCRIPTION_ACTION });
         // The same transaction carries what follows from the new period (a membership's end date).
         if (next && source.extended) await source.extended(storage, next);
+        await dropRenewalNote(storage, 'subscription', reference);
         return next;
       },
       steps: [{
+        books: [{ kind: 'fee', fee, currency: plan.currency, sellerGhii, buyerRef: sub.buyer_ghii, trackingCode, handler: handler.id, saleTotal: plan.amount, test }],
+        tolerant: { message: 'subscriptions: the operator\'s fee on a renewal was not booked', context: { reference, fee, currency: plan.currency } },
+      }, {
         books: [{
-          kind: 'shares', sellerGhii, ext: sub.ext, action: SUBSCRIPTION_ACTION, net, currency: plan.currency,
+          kind: 'shares', sellerGhii, ext: sub.ext, action: SUBSCRIPTION_ACTION, net: plan.amount - fee, currency: plan.currency,
           designations: designationsOf(plan), trackingCode: `sub_${trackingCode}`, buyerRef: sub.buyer_ghii, reference,
+          payment: trackingCode, saleTotal: plan.amount, test,
         }],
         tolerant: { message: 'subscriptions: the renewal\'s revenue split was not booked; the seller keeps the whole cut', context: { reference } },
       }],
     }));
   } catch (err) {
-    return chargedNotRecorded({ storage, config }, { sub, plan, reference, trackingCode, handler, seller, spend, agent }, err);
+    return chargedNotRecorded({ storage, config }, { sub, plan, reference, trackingCode, handler, seller, countedFor, account, tell }, err);
   }
+  await bookSaleIncome(storage, {
+    sellerGhii, payment: trackingCode, amount: plan.amount, currency: plan.currency,
+    what: `Renewal of ${plan.title} (${reference})`, counterparty: localAccountName(sub.buyer_ghii), test,
+  });
+  if (asked || again) await takeBackEarlierRefund({ storage, config }, { handler, seller, payment: trackingCode, amount: plan.amount });
   const nextUntil = renewed!.active_until;
+  if (Date.parse(sub.active_until) <= now && source.resumed) {
+    await source.resumed(storage, config, renewed!)
+      .catch(err => logger.warn('subscriptions: a late renewal was made, what it resumes was not', { reference, error: String(err) }));
+  }
   emitChange('commerce', sub.buyer_ghii);
+  // A charge the buyer was not present for is told to both sides, once per renewal: what was taken and
+  // how far it reaches, as an update service's renewal does (package-renewals.ts).
+  const amount = `${formatMoneyMajor(plan.amount)} ${plan.currency}`;
+  await tell({
+    type: 'subscription_renewed',
+    title: `${plan.title} was renewed`,
+    body: `Your card was charged ${amount}, and ${plan.title} now runs until ${nextUntil.slice(0, 10)}. You can stop the renewal at any time: the period you have paid for stays.`,
+    i18n: { key: 'subscription_renewed', vars: { name: plan.title, amount, date: nextUntil.slice(0, 10) } },
+    link: SUBSCRIPTION_LINK,
+  });
+  tellSellerOfRenewal(storage, config, {
+    sellerGhii, buyerGhii: sub.buyer_ghii, who: localAccountName(sub.buyer_ghii), reference, amount: plan.amount, currency: plan.currency, what: plan.title, test,
+  });
   return { result: 'renewed', detail: nextUntil };
 }
 
@@ -545,29 +766,36 @@ async function renewOne(storage: Storage, config: AimeatConfig, sub: Subscriptio
  * the period and gives the agent's daily count back, so the next daily run tries it again as after a
  * declined card. A refund that did not go through is kept for the seller and the operator
  * (undelivered-payment.ts) under the renewal's reference, and the period is marked so no later run
- * charges it again. The buyer is told either way.
+ * charges it again. The buyer is told either way. A subscription that ended while the card was being
+ * charged (stillRenewing) has its charge returned the same way, and an account that was erased meanwhile
+ * is named in no record and told nothing.
  */
 async function chargedNotRecorded(
   ctx: { storage: Storage; config: AimeatConfig },
   r: {
     sub: SubscriptionRecord; plan: SubscriptionPlan; reference: string; trackingCode: string; handler: PaymentHandler;
     seller: { ghii: string; owner: string; psp: unknown };
-    spend: Parameters<typeof releaseAgentPurchase>[1]; agent: Parameters<typeof releaseAgentPurchase>[2];
+    /** The agent whose daily limit counts this charge today (renewal-charge.ts). */
+    countedFor: Parameters<typeof releaseAgentPurchase>[2];
+    account: Awaited<ReturnType<typeof buyerAccountOf>>;
+    tell: (n: NotifyInput) => Promise<void>;
   },
   err: unknown,
 ): Promise<Pick<SubscriptionRenewalOutcome, 'result' | 'detail'>> {
   const { storage } = ctx;
+  const ended = err instanceof RenewalEndedError;
   const { sub, plan, reference, trackingCode, handler, seller } = r;
   const reason = err instanceof Error ? err.message : String(err);
   const refund = await refundCollected(ctx, handler, { buyerGhii: sub.buyer_ghii, amount: plan.amount, trackingCode, seller });
   const returned = refund.outcome === 'refunded' || refund.outcome === 'nothing_captured';
   if (returned) {
-    await releaseAgentPurchase(storage, r.spend, r.agent)
+    await releaseAgentPurchase(storage, { buyerGhii: sub.buyer_ghii, currency: plan.currency, total: plan.amount }, r.countedFor)
       .catch(e => logger.warn('subscriptions: could not give back an agent\'s purchase count', { reference, error: String(e) }));
   } else {
+    const buyer = await r.account.forBooks();
     await recordUndeliveredPayment(ctx, {
       session: {
-        id: reference, buyerGhii: sub.buyer_ghii, sellerGhii: seller.ghii, total: plan.amount, currency: plan.currency,
+        id: reference.replace(sub.buyer_ghii, buyer), buyerGhii: buyer, sellerGhii: seller.ghii, total: plan.amount, currency: plan.currency,
         items: [{ title: `Renewal of the subscription ${plan.title}` }],
       } as unknown as CheckoutSessionRecord,
       trackingCode, rail: handler.id, refund, reason: `The renewal was charged and its period could not be recorded: ${reason}`,
@@ -580,7 +808,7 @@ async function chargedNotRecorded(
   const said = returned ? 'the charge was refunded' : `the charge was not returned (${refund.outcome})`;
   try {
     await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => (cur ? {
-      ...withoutClaim(cur),
+      ...withoutClaim(withoutPending(cur)),
       last_failure: { at, reason: `[${sub.active_until}] The renewal was charged and could not be recorded; ${said}.` },
       ...(returned ? {} : { unsettled_renewal: { reference, tracking_code: trackingCode, at } }),
       updated_at: at,
@@ -589,22 +817,21 @@ async function chargedNotRecorded(
     // The seller's undelivered record (read before every claim) still keeps a later run from charging.
     logger.error('subscriptions: the renewal\'s failure could not be written on the subscription', { reference, error: String(e) });
   }
+  await dropRenewalNote(storage, 'subscription', reference)
+    .catch(e => logger.warn('subscriptions: the note of a settled renewal charge was not removed; a daily run removes it', { reference, error: String(e) }));
   const date = sub.active_until.slice(0, 10);
-  await notify(storage, sub.buyer_ghii, returned ? {
+  await r.tell(returned && ended ? {
+    type: 'subscription_renewal_refunded',
+    title: `${plan.title} was not renewed`,
+    body: 'The subscription ended while your card was being charged for its renewal, because an earlier payment was refunded. The charge was refunded too. You do not need to do anything.',
+    i18n: { key: 'subscription_renewal_ended', vars: { name: plan.title } },
+    link: SUBSCRIPTION_LINK,
+  } : returned ? {
     type: 'subscription_renewal_refunded',
     title: `The renewal of ${plan.title} did not go through`,
     body: `Your card was charged, and the renewal could not be saved, so the charge was refunded. The subscription ends on ${date} unless a renewal goes through. The renewal is tried again each day until then.`,
     i18n: { key: 'subscription_renewal_refunded', vars: { name: plan.title, date } },
     link: SUBSCRIPTION_LINK,
-  } : {
-    type: 'subscription_renewal_not_recorded',
-    title: `The renewal of ${plan.title} was charged and not saved`,
-    body: 'Your card was charged, and the renewal could not be saved. The refund did not go through, so the money was not returned. '
-      + `Contact the seller, or the people who run this node, and give them the reference ${reference}: the seller has a record of this payment. `
-      + 'This period is not charged again.',
-    i18n: { key: 'subscription_renewal_not_recorded', vars: { name: plan.title, reference } },
-    link: SUBSCRIPTION_LINK,
-  });
-  emitChange('notifications', sub.buyer_ghii);
+  } : notRecordedNotice(plan.title, reference));
   return { result: 'failed', detail: `${reason}; ${said}` };
 }

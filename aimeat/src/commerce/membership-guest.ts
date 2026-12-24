@@ -29,9 +29,15 @@
  *   complete: commerce/late-card-page.ts) and delivered or failed ones after 30 days. A paid page for a
  *   purchase that will not be delivered (the price changed, the role is no longer sold) is refunded and
  *   the purchase marked failed (refuseAfterPaidPage).
- * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · openGuestPurchase ·
+ * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · guestPurchaseRefusal · openGuestPurchase ·
  *   completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-22 — A given membership books the seller's income (sale-income.ts).
+ *   2026-12-22 — What would keep the membership from being given (every seat taken, no mail, too many
+ *     invitations, a deactivated seller) refuses the purchase before the payment; a purchase that could not
+ *     be given is marked failed; a test payment is marked, and the test money rail never completes a sale
+ *     of a seller with a Stripe key; the seller's feed names the sale (security review portion 34,
+ *     F-a5ac4f0b14, F-902f326320, F-1784766a3b, C4, C7, C10).
  *   2026-12-22 — The buyer's address is checked by the shared isValidEmail (utils/email-validator.ts).
  *   2026-12-17 — A card page paid while it was open and brought back after the purchase's day is delivered
  *     (commerce/late-card-page.ts, the party purchase's rule); it was refused as expired with the money kept.
@@ -53,8 +59,15 @@ import { CommerceError } from './errors.js';
 import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
-import { readSoldRole, type SoldRole } from './membership-sale.js';
-import { deliverPaidMembership } from './membership-deliver.js';
+import { sellerKeyMode } from './stripe-handler.js';
+import { sellerMaySell } from './seller-open.js';
+import { bookSaleIncome } from './sale-income.js';
+import { isTestPayment, testRailRefusal } from './seller-money-mode.js';
+import { readSoldRole, seatRefusal, type SoldRole } from './membership-sale.js';
+import { deliverPaidMembership, notGivenWords } from './membership-deliver.js';
+import { listInvites, MAX_OPEN_INVITES_PER_APP } from '../services/app/member-invites.js';
+import { recordAccountEvent } from '../services/account/events.js';
+import { nodeContext } from '../services/node/context.js';
 import { refundCollected, recordUndeliveredPayment } from './undelivered-payment.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from './late-card-page.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -114,16 +127,46 @@ function asCheckout(p: GuestPurchase, title: string): CheckoutSessionRecord {
   } as unknown as CheckoutSessionRecord;
 }
 
+/** The refusal of a purchase without an account where the server takes no new accounts: the purchase is an invitation. */
+function registrationClosed(config: AimeatConfig): CommerceError | null {
+  const refusal = registrationRefusal(config, 'invitation');
+  return refusal ? new CommerceError('REGISTRATION_CLOSED', 403, `${refusal} Sign in to buy a membership.`) : null;
+}
+
+/**
+ * Why nobody can buy a membership of this seller's apps without an account now, or null: closed
+ * registration, a seller whose account is deactivated, or a server that sends no mail, where the buyer
+ * would pay and never get the invitation. The test money rail needs no mail: nobody pays there.
+ */
+export async function guestPurchaseRefusal(storage: Storage, config: AimeatConfig, sellerGhii: string): Promise<CommerceError | null> {
+  const closed = registrationClosed(config) ?? await sellerMaySell(storage, sellerGhii, { what: 'this membership' });
+  if (closed) return closed;
+  const mail = nodeContext().email;
+  if (!mail || mail.enabled) return null;
+  if (sellerKeyMode(config, (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value ?? undefined) === 'none') return null;
+  return new CommerceError('MAIL_NOT_CONFIGURED', 503, 'This server sends no mail, so it could not send you the membership after the payment. Sign in, or create an account, and buy it there.');
+}
+
+/** An app with as many open invitations as it can have takes no purchase that would become one more. */
+async function roomForInvite(storage: Storage, sold: SoldRole): Promise<CommerceError | null> {
+  if ((await listInvites(storage, sold.appId)).length < MAX_OPEN_INVITES_PER_APP) return null;
+  return new CommerceError('TOO_MANY_INVITES', 409, 'This app cannot invite more people by mail now. Sign in to buy the membership, or tell the owner of the app.');
+}
+
 /** Open the purchase and its card page. `returnUrl` is where the person comes back with `stripe_session`. */
 export async function openGuestPurchase(
   storage: Storage, config: AimeatConfig,
   a: { appRef: string; role: string; email: string; returnUrl: string; autoRenew?: boolean },
 ): Promise<{ purchase: string; url: string | null; testMoney?: true }> {
-  const refusal = registrationRefusal(config, 'invitation');
-  if (refusal) throw new CommerceError('REGISTRATION_CLOSED', 403, `${refusal} Sign in to buy a membership.`);
+  const closed = registrationClosed(config);
+  if (closed) throw closed;
   const email = String(a.email ?? '').trim();
   if (!isValidEmail(email)) throw new CommerceError('INVALID_INPUT', 400, 'Give the email address the membership is for.');
   const sold = await readSoldRole(storage, config, a.appRef, a.role);
+  // Everything that would keep the membership from being given is asked before a card page opens. The
+  // answers are the same for every address, so none of them says whether an address has an account here.
+  const refusal = await guestPurchaseRefusal(storage, config, sold.sellerGhii) ?? await seatRefusal(storage, sold) ?? await roomForInvite(storage, sold);
+  if (refusal) throw refusal;
   const now = new Date();
   const p: GuestPurchase = {
     id: `gm_${randomUUID().replace(/-/g, '').slice(0, 24)}`, appId: sold.appId, role: sold.role,
@@ -134,8 +177,7 @@ export async function openGuestPurchase(
   };
   const psp = (await storage.getMemory(sold.sellerGhii, 'commerce.psp'))?.value ?? undefined;
   // The test money rail, where the node runs it, needs no card page: completion names the handler.
-  const stripeReady = !!(psp as { secretKey?: unknown } | undefined)?.secretKey;
-  if (!stripeReady && getPaymentHandler(TEST_MONEY_HANDLER_ID)) {
+  if (sellerKeyMode(config, psp) === 'none' && getPaymentHandler(TEST_MONEY_HANDLER_ID)) {
     await storage.setMemory(record(p));
     return { purchase: p.id, url: null, testMoney: true };
   }
@@ -227,6 +269,12 @@ export async function completeGuestPurchase(
     throw new CommerceError('PAYMENT_MISMATCH', 409, 'That card payment was not made for this purchase.');
   }
   const psp = (await storage.getMemory(sold.sellerGhii, 'commerce.psp'))?.value ?? undefined;
+  // The test money rail stands in for a card only for a seller with no key of their own.
+  const wrongRail = testRailRefusal(config, { handler: handlerId, psp });
+  if (wrongRail) throw wrongRail;
+  // The seller's account was deactivated after the page was opened: a payment made on it goes back.
+  const sellerClosed = await sellerMaySell(storage, sold.sellerGhii, { what: 'this membership', paid: handlerId === STRIPE_CHECKOUT_HANDLER_ID });
+  if (sellerClosed) await refusedAfterPaid(storage, config, p, instrument, opts.sellerGhii, sellerClosed);
   const seller = { ghii: sold.sellerGhii, owner: sold.owner, psp };
   let collected: Awaited<ReturnType<typeof handler.collect>>;
   try {
@@ -248,17 +296,28 @@ export async function completeGuestPurchase(
   }, { tag: 'app-member' });
   if (!mine) return { status: 'delivered', already: true };
   const renews = p.renews && !!collected.saved;
+  const test = isTestPayment(config, { handler: handlerId, psp, instrument });
+  const start = Date.now();
   try {
     const out = await deliverPaidMembership(storage, config, {
       appId: p.appId, role: p.role, email: p.emailShown,
       paid: {
-        via: 'checkout', until: new Date(Date.now() + p.days * DAY_MS).toISOString(), renews,
+        via: 'checkout', until: new Date(start + p.days * DAY_MS).toISOString(), renews,
+        ...(test ? { testFrom: new Date(start).toISOString() } : {}),
         amount: p.amount, currency: p.currency, periodDays: p.days, charges: [collected.trackingCode], purchase: p.id,
         ...(collected.saved ? { keptPayment: { handler: handler.id, ...collected.saved } } : {}),
       },
     });
-    if (out.outcome === 'refused' || out.outcome === 'owner') throw new Error(`the membership could not be given (${out.detail ?? out.outcome})`);
+    if (out.outcome === 'refused' || out.outcome === 'owner') throw new Error(notGivenWords(out.outcome === 'owner' ? 'OWNER' : out.detail ?? 'REFUSED'));
     await updateRecord(storage, NS_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, outcome: out.outcome } : UNCHANGED), { tag: 'app-member' });
+    await bookSaleIncome(storage, {
+      sellerGhii: sold.sellerGhii, payment: collected.trackingCode, amount: p.amount, currency: p.currency, what: `Membership: ${sold.plan.title}`, test,
+    });
+    // The seller hears of this sale as of every other one (commerce/session-close.ts).
+    void recordAccountEvent(storage, {
+      ownerGhii: sold.sellerGhii, kind: 'payment_received', subject: p.id, link: '/v1/profile?tab=wallet',
+      data: { amount: `${(p.amount / 1_000_000).toFixed(2)} ${p.currency}${test ? ' (test)' : ''}`, what: sold.plan.title.slice(0, 120), who: 'a buyer without an account' },
+    }, config);
   } catch (err) {
     // Paid and not delivered: the payment goes back, or the seller holds it as undelivered.
     const refund = await refundCollected({ config, storage }, handler, { buyerGhii: `guest:${p.id}`, amount: p.amount, trackingCode: collected.trackingCode, seller });
@@ -269,7 +328,12 @@ export async function completeGuestPurchase(
       });
     }
     logger.error('membership-guest: a paid purchase was not delivered', { purchase: id, app: p.appId, refund: refund.outcome, error: String(err) });
-    throw new CommerceError('FULFILLMENT_FAILED', 502, `The membership could not be given, so ${refund.outcome === 'refunded' ? 'the payment was refunded' : 'the seller was told to refund the payment'}.`);
+    // The purchase says so: a second return answered that the membership was delivered.
+    const failure = `The membership could not be given, so ${refund.outcome === 'refunded' ? 'the payment was refunded' : 'the seller was told to refund the payment'}.`;
+    await updateRecord(storage, NS_PURCHASE, keyOf(id), parse, cur => (cur
+      ? { ...cur, status: 'failed' as const, failure, finishedAt: new Date().toISOString() } : UNCHANGED), { tag: 'app-member' })
+      .catch(e => logger.error('membership-guest: the failed purchase could not be marked', { purchase: id, error: String(e) }));
+    throw new CommerceError('FULFILLMENT_FAILED', 502, failure);
   }
   return { status: 'delivered', already: false };
 }

@@ -13,6 +13,8 @@
  * @structure registerPurchaseLimitRoutes(router, config, storage)
  * @usage registerPurchaseLimitRoutes(router, config, storage);
  * @version-history
+ *   2026-12-23 — Shows the limits given to the agent that exists now, never a removed one's of the same
+ *     name (security review portion 34, F-8d8224d48c).
  *   2026-12-16 — `:name` is read as Express 5 decoded it: `%25zz` answers 404, not 500 (security
  *     review portion 18, F-a55501d9b4).
  *   v1.0.0 — 2026-10-02 — Initial.
@@ -25,7 +27,7 @@ import { requireOwnerPrincipal } from '../../auth/account-security.js';
 import { success, error } from '../../middleware/envelope.js';
 import { agentGaiiFromIdentifier, ownerCoordinate } from '../../utils/gaii.js';
 import { isSupportedMoneyCurrency, MONEY_CURRENCIES } from '../../commerce/money.js';
-import { readPurchaseLimits, setPurchaseLimit, spentToday } from '../../commerce/agent-purchase-limit.js';
+import { readPurchaseLimit, setPurchaseLimit, spentToday } from '../../commerce/agent-purchase-limit.js';
 import { emitChange } from '../../services/event-bus.js';
 
 const IN_PERSON = 'A daily limit on spending your money is yours to set, so only you, signed in yourself, can change it here.';
@@ -43,7 +45,7 @@ export function registerPurchaseLimitRoutes(router: Router, config: AimeatConfig
   }
 
   const view = async (ownerGhii: string, gaii: string) => {
-    const limits = (await readPurchaseLimits(storage, ownerGhii))[gaii] ?? {};
+    const limits = await readPurchaseLimit(storage, ownerGhii, gaii);
     const spent = (await spentToday(storage, ownerGhii))[gaii] ?? {};
     const currencies = [...new Set([...Object.keys(limits), ...Object.keys(spent)])].sort();
     return {

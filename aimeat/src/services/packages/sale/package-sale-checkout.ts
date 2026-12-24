@@ -27,6 +27,14 @@
  * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-23 — A renewal whose subscription went with the buyer's account while the repository answered is
+ *     refused, so its payment goes back (security review portion 36).
+ *   2026-12-22 — The payment of a claim-code sale is noted by its order, so a refund ends it (security
+ *     review portion 34, coherence C3).
+ *   2026-12-22 — A quantity above 1 is refused as the line is resolved: it was charged that many times and
+ *     granted once. The sale's record of what was paid holds this line's price, not the cart's total. Two
+ *     renewals of one node's updates at the same moment each add their period, and a renewal is written on
+ *     the stored subscription (security review portion 34, coherence C6, F-f00197d594).
  *   2026-12-17 — A sale or a renewal for a node notes its payment by the PSP reference with the node's
  *     buyer (package-place-refund.ts), so a full refund of an account's purchase or renewal ends the grant
  *     and the automatic renewal, as it did for a place's only (secaudit portion 28, F-271c5e6c35).
@@ -58,13 +66,13 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import type { SellableResolver } from '../../../commerce/sellable-resolvers.js';
+import { requireOneUnit, type SellableResolver } from '../../../commerce/sellable-resolvers.js';
 import type { Sellable } from '../../../commerce/types.js';
 import { CommerceError } from '../../../commerce/errors.js';
 import { listPaymentHandlers } from '../../../commerce/payment-handlers.js';
 import { saleOffer, saleGrant, saleClaim } from './package-sale-client.js';
 import {
-    catalogueEntry, subscriptionFor, putSubscription, putRequest, readRequests, recordReview, claimNodeHolder, releaseNodeHolder, claimRequest,
+    catalogueEntry, subscriptionFor, putSubscription, changeSubscription, putRequest, readRequests, recordReview, claimNodeHolder, releaseNodeHolder, claimRequest, holdNodeUpdates,
     type CatalogueEntry, type Subscription, type SaleRequest,
 } from './package-sale-catalogue.js';
 import { notify } from '../../notify.js';
@@ -180,6 +188,7 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
             const deps: Deps = { storage, config, peers };
             const repository = ref.agent ?? '';
             const groupId = ref.app ?? '';
+            requireOneUnit(ref, 'A package is sold one at a time: open one line for each node it is for.');
             const { entry, offer, line, unitPrice, sellerGhii, psp } = await priceSale(deps, repository, groupId, parsePackageLine(ref.offer_id), buyerOwner, ref.currency);
             return {
                 kind: 'package', agentGaii: repository, agentName: groupId, offerId: ref.offer_id ?? 'buy',
@@ -189,7 +198,8 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
                     const input = (item.input ?? {}) as PackageLineInput;
                     const result = await carryOutSale(deps, {
                         entry, offer, line, buyer: session.buyerOwner, order: session.id, input,
-                        paid: { amount: session.total, currency: session.currency }, payment,
+                        // This line's own price: the session's total counts every line of the cart.
+                        paid: { amount: item.unitPrice * item.quantity, currency: session.currency }, payment,
                         buyerIdentity: session.buyerIdentity,
                     });
                     void ctx;
@@ -205,10 +215,13 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
  * grant and its automatic renewal, for an account's purchase as for a place's (package-place-refund.ts;
  * secaudit portion 28, F-271c5e6c35). After the grant, so it never throws: a failure is logged.
  */
-async function notePaid(storage: Storage, trackingCode: string | undefined, entry: CatalogueEntry, nodeId: string, buyer: string): Promise<void> {
+async function notePaid(storage: Storage, trackingCode: string | undefined, entry: CatalogueEntry, nodeId: string | null, buyer: string, order: string): Promise<void> {
     if (!trackingCode) return;
     try {
-        await notePlacePayment(storage, trackingCode, { repository: entry.repository, group_id: entry.group_id, node_id: nodeId, buyer });
+        // A claim code names no node yet, so the note names the order (package-claims.ts endOrder).
+        await notePlacePayment(storage, trackingCode, {
+            repository: entry.repository, group_id: entry.group_id, buyer, ...(nodeId ? { node_id: nodeId } : { node_id: '', order }),
+        });
     } catch (err) {
         logger.error('package-sale-checkout: a package payment was not noted, so a refund of it will not end the grant', {
             group: entry.group_id, node: nodeId, buyer, trackingCode, error: String(err),
@@ -253,24 +266,47 @@ export async function carryOutSale(
     };
 
     if (line.act === 'renew') {
-        const sub = await subscriptionFor(deps.storage, buyer, entry.repository, entry.group_id, line.nodeId);
-        if (!sub?.renewal) throw new CommerceError('NO_RENEWAL', 404, 'There is no renewal to move.');
-        const from = Math.max(Date.now(), sub.updates_until ? Date.parse(sub.updates_until) : Date.now());
-        const until = new Date(from + days(sub.renewal.period_days)).toISOString();
-        const data = fromRepository(await saleGrant(deps, entry.repository, entry.group_id, line.nodeId, { updates_until: until, note: `renewed, order ${order}` }), 'renewal');
-        // A renewal by hand with automatic renewal asked, paid on a handler that kept the card: the card
-        // is kept now and renews the periods after this one, as setAutoRenew's refusal tells the buyer.
-        const saved = input.auto_renew === true ? args.payment?.saved : undefined;
-        const next: Subscription = { ...sub, updates_until: until, last_order: order, updatedAt: new Date().toISOString() };
-        if (saved && args.payment) {
-            next.auto_renew = true;
-            next.payment = { handler: args.payment.handler, ...saved };
-            if (args.buyerIdentity && isValidGAII(args.buyerIdentity)) next.auto_renew_by = args.buyerIdentity; else delete next.auto_renew_by;
-            if (args.payer) next.renews_by = args.payer; else delete next.renews_by;
+        // One renewal of a node's updates at a time: of two paid at the same moment, each adds its period.
+        // Both read the same date without it, and the later write lost a paid period.
+        const lock = await holdNodeUpdates({ buyer, repository: entry.repository, group_id: entry.group_id, node_id: line.nodeId });
+        if (!lock) throw new CommerceError('RENEWAL_BUSY', 503, 'Another renewal of this package is being made now. Try again in a moment.');
+        try {
+            const sub = await subscriptionFor(deps.storage, buyer, entry.repository, entry.group_id, line.nodeId);
+            if (!sub?.renewal) throw new CommerceError('NO_RENEWAL', 404, 'There is no renewal to move.');
+            const from = Math.max(Date.now(), sub.updates_until ? Date.parse(sub.updates_until) : Date.now());
+            const until = new Date(from + days(sub.renewal.period_days)).toISOString();
+            const data = fromRepository(await saleGrant(deps, entry.repository, entry.group_id, line.nodeId, { updates_until: until, note: `renewed, order ${order}` }), 'renewal');
+            // A renewal by hand with automatic renewal asked, paid on a handler that kept the card: the card
+            // is kept now and renews the periods after this one, as setAutoRenew's refusal tells the buyer.
+            const saved = input.auto_renew === true ? args.payment?.saved : undefined;
+            // On the stored subscription, so automatic renewal turned off while the repository answered stays off.
+            // The automatic renewal's claim, wait and unanswered charge named the period that is renewed now.
+            const moved = await changeSubscription(deps.storage, sub, cur => {
+                const next: Subscription = { ...cur, updates_until: until, last_order: order };
+                delete next.renewing;
+                delete next.renewal_waits;
+                delete next.pending_renewal;
+                if (saved && args.payment) {
+                    next.auto_renew = true;
+                    next.payment = { handler: args.payment.handler, ...saved };
+                    delete next.auto_renew_by; delete next.auto_renew_at;
+                    if (args.buyerIdentity && isValidGAII(args.buyerIdentity)) { next.auto_renew_by = args.buyerIdentity; next.auto_renew_at = new Date().toISOString(); }
+                    if (args.payer) next.renews_by = args.payer; else delete next.renews_by;
+                }
+                return next;
+            });
+            if (!moved) {
+                // The buyer's account was erased while the repository answered: the payment goes back, and the
+                // date with it. A date that stays moved gives the node more updates and nobody pays for them.
+                await saleGrant(deps, entry.repository, entry.group_id, line.nodeId, { updates_until: sub.updates_until, note: `order ${order} was not completed` })
+                    .then(out => { if (!out.ok || out.status >= 300) logger.warn('package-sale-checkout: the date of a renewal that was not completed was not moved back', { group: entry.group_id, node: line.nodeId }); });
+                throw new CommerceError('NO_RENEWAL', 404, 'There is no renewal to move.');
+            }
+            await notePaid(deps.storage, args.payment?.trackingCode, entry, line.nodeId, buyer, order);
+            return { ...record, renewed: true, updates_until: until, entitlement: data.entitlement, ...(saved ? { auto_renew: true } : {}) };
+        } finally {
+            await lock.release();
         }
-        await putSubscription(deps.storage, next);
-        await notePaid(deps.storage, args.payment?.trackingCode, entry, line.nodeId, buyer);
-        return { ...record, renewed: true, updates_until: until, entitlement: data.entitlement, ...(saved ? { auto_renew: true } : {}) };
     }
 
     if (terms.grant === 'approval' && !args.approved) {
@@ -323,7 +359,7 @@ export async function carryOutSale(
             repository: entry.repository, group_id: entry.group_id, node_id: nodeId, buyer,
             terms_id: terms.id, renewal: entry.renewal, updates_until: until, auto_renew: autoRenew,
             // An agent that bought with automatic renewal is named: each renewal is its purchase (A6).
-            ...(autoRenew && args.buyerIdentity && isValidGAII(args.buyerIdentity) ? { auto_renew_by: args.buyerIdentity } : {}),
+            ...(autoRenew && args.buyerIdentity && isValidGAII(args.buyerIdentity) ? { auto_renew_by: args.buyerIdentity, auto_renew_at: now } : {}),
             ...(saved && args.payment ? { payment: { handler: args.payment.handler, ...saved } } : {}),
             ...(input.node?.public_key ? { node_key: input.node.public_key } : {}),
             ...(autoRenew && args.payer ? { renews_by: args.payer } : {}),
@@ -331,7 +367,7 @@ export async function carryOutSale(
         };
         await putSubscription(deps.storage, sub);
     }
-    if (nodeId) await notePaid(deps.storage, args.payment?.trackingCode, entry, nodeId, buyer);
+    await notePaid(deps.storage, args.payment?.trackingCode, entry, nodeId, buyer, order);
     return {
         ...record, updates_until: until, ...granted,
         ...(autoRenew !== undefined ? { auto_renew: autoRenew } : {}),

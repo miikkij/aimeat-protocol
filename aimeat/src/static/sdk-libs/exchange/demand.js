@@ -8,6 +8,7 @@
  *   acceptBid(needId, bidId, opts)
  * @usage await AIMEAT.exchange.postNeed({ appId: 'alice/crm', description: '…', spec: { requiredFields: [...] } });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — needs() takes limit and offset; the node answers a page at a time.
  *   v1.0.0 — 2026-07-28 — Initial (NOSTE prompt 02 — the EXCHANGE browser library, gap G19).
  */
 import { authed, pub, send, qs } from './client.js';
@@ -27,12 +28,13 @@ function pick(...vals) {
 /**
  * Browse needs. Public. Each is enriched with `appContext` — the requesting app's published name
  * and description — so a provider judges the consumer, not just the ask.
- * @param {{ open?: boolean, mine?: boolean }} [opts]  `mine` requires a session.
- * @returns {Promise<{ needs: any[], count: number }>}
+ * @param {{ open?: boolean, mine?: boolean, limit?: number, offset?: number }} [opts]  `mine` requires a
+ *   session. One answer has at most 200 rows, with `total` and `next_offset`.
+ * @returns {Promise<{ needs: any[], count: number, total: number, next_offset: number|null }>}
  */
 export function needs(opts) {
   const o = opts || {};
-  const query = qs({ open: o.open ? '1' : null, mine: o.mine ? '1' : null });
+  const query = qs({ open: o.open ? '1' : null, mine: o.mine ? '1' : null, limit: o.limit, offset: o.offset });
   return o.mine
     ? authed('/v1/exchange/needs' + query, undefined, 'Failed to read your needs')
     : pub('/v1/exchange/needs' + query, 'Failed to browse needs');

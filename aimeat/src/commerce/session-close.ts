@@ -30,6 +30,10 @@
  *   const done = await closeCheckout(storage, config, key, { completed, order, bookings });
  *   await sweepStoppedCheckouts(storage, config);   // hourly, services/app/member-sweep.ts
  * @version-history
+ *   2026-12-23 — A checkout paid with a test payment or on a test network books no income (security review
+ *     portion 43, F-52cac75f0b). A refund reported while the completion ran is taken out of its bookings.
+ *   2026-12-22 — The income voucher of a checkout is booked by sale-income.ts, once per payment
+ *     (security review portion 34, F-6169e0f1d7).
  *   v1.0.1 — 2026-12-22 — A stopped completion keeps every charge that has no answer, not the last one only
  *     (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial: the end of completeSession, moved, and the stopped completions
@@ -41,7 +45,10 @@ import type { CheckoutSessionRecord, PendingPayment } from './types.js';
 import { CommerceError } from './errors.js';
 import { putRecord } from './platform-fee.js';
 import { settlePurchase, type BookingStep } from './settle-purchase.js';
-import { isMoneyCurrency } from './money.js';
+import { bookSaleIncome } from './sale-income.js';
+import { takeBackSaleBooks } from './sale-refund-books.js';
+import { endWhatWasPaid } from './refund-ends.js';
+import { saleMovedNoMoney } from './seller-money-mode.js';
 import { SESSION_KEY_PREFIX, sessionRecordTtlHours } from './session-record.js';
 import { STRIPE_HANDLER_ID, checkoutChargeKey, sellerAccountMark } from './stripe-handler.js';
 import { readPsp } from './psp-record.js';
@@ -68,26 +75,65 @@ const CLOSE_AFTER_MS = 5 * 60_000;
  * The completion write and the sale's bookings commit together (commerce/settle-purchase.ts): a
  * completion that cannot be written leaves no fee and no share booked. Written only while the stored
  * session is `completing`, so of two that try, one does it.
+ *
+ * A refund the payment provider reported while the completion ran is on the stored session (sale-refund-
+ * books.ts noteOnRunningCheckout). It leaves the books in the same transaction that writes them. The
+ * payment provider reports it once, so a full refund also writes on the completed session that what the
+ * lines gave the buyer is still to be ended (`refundEnds`), and the hourly sweep ends what is left.
  */
 async function writeClosing(storage: Storage, config: AimeatConfig, key: string, closing: Closing): Promise<void> {
   const { completed, order } = closing;
-  await settlePurchase(storage, config, {
-    from: 'paid',
-    deliver: async () => {
-      const written = await updateMemoryRecord(storage, completed.buyerGhii, key, rec => {
-        const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
-        if (cur?.status !== 'completing') return UNCHANGED;
-        // A completed session is the buyer's purchase record and is kept (ttlHours null).
-        return { value: completed as unknown as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: sessionRecordTtlHours(completed) };
-      });
-      if (!written) throw new CommerceError('SESSION_NOT_OPEN', 409, 'This checkout was completed by another request. Read it again to see how it ended.');
-      // The seller's orders-received copy, under THEIR GHII (readable without touching buyer data). It
-      // carries the seller's view of each result, never a buyer's one-time token (secrets audit
-      // 2026-10-09, S-3).
-      await putRecord(storage, completed.sellerGhii, `commerce.order.${completed.id}`, order);
-    },
-    steps: closing.bookings as BookingStep[],
+  const refund = await storage.transaction(async () => {
+    let noted: CheckoutSessionRecord['refundReported'];
+    await settlePurchase(storage, config, {
+      from: 'paid',
+      deliver: async () => {
+        const written = await updateMemoryRecord(storage, completed.buyerGhii, key, rec => {
+          const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
+          if (cur?.status !== 'completing') return UNCHANGED;
+          noted = cur.refundReported?.payment === completed.receipt?.trackingCode ? cur.refundReported : undefined;
+          const value: CheckoutSessionRecord = noted?.whole ? { ...completed, refundEnds: 'waiting' } : completed;
+          // A completed session is the buyer's purchase record and is kept (ttlHours null).
+          return { value: value as unknown as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: sessionRecordTtlHours(completed) };
+        });
+        if (!written) throw new CommerceError('SESSION_NOT_OPEN', 409, 'This checkout was completed by another request. Read it again to see how it ended.');
+        // The seller's orders-received copy, under THEIR GHII (readable without touching buyer data). It
+        // carries the seller's view of each result, never a buyer's one-time token (secrets audit
+        // 2026-10-09, S-3).
+        await putRecord(storage, completed.sellerGhii, `commerce.order.${completed.id}`, order);
+      },
+      steps: closing.bookings as BookingStep[],
+    });
+    const back = noted as CheckoutSessionRecord['refundReported'];   // Written in the callback above, which the compiler does not follow.
+    if (back) await takeBackSaleBooks(storage, config, { ...back, sellerGhii: completed.sellerGhii });
+    return back;
   });
+  if (refund?.whole) await endRefundedLines(storage, config, completed);
+}
+
+/**
+ * End what the lines of a completed checkout gave the buyer, when its payment went back in full while they
+ * were delivered: the provider's report ended only what was delivered before it. An end made then is not
+ * made again. The session keeps `refundEnds` until every end is made. Never throws: the sale is written.
+ * No line of a checkout is a package for a place, the one kind that asks another server.
+ */
+async function endRefundedLines(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<boolean> {
+  const payment = done.receipt?.trackingCode;
+  try {
+    const failed = payment ? (await endWhatWasPaid({ storage, config, peers: new Map() }, done.sellerGhii, payment, [payment])).failed : [];
+    if (failed.length) throw new Error(failed.join('; '));
+    await updateMemoryRecord(storage, done.buyerGhii, `${SESSION_KEY_PREFIX}${done.id}`, rec => {
+      const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
+      if (!cur?.refundEnds) return UNCHANGED;
+      const rest = { ...cur };
+      delete rest.refundEnds;
+      return { value: rest as unknown as Record<string, unknown> };
+    });
+    return true;
+  } catch (err) {
+    logger.error('[commerce] what a refunded checkout gave the buyer is not all ended; the next hour tries again', { session: done.id, seller: done.sellerGhii, payment, error: String(err) });
+    return false;
+  }
 }
 
 /** Close a checkout whose lines are delivered. Throws the write's own error when it fails twice; the sweep then finishes it. */
@@ -166,7 +212,7 @@ async function announceSale(storage: Storage, config: AimeatConfig, done: Checko
     subject: done.id, link: `/v1/profile?tab=wallet&checkout=${encodeURIComponent(done.id)}`,
     data: { amount, what },
   }, config);
-  await bookCheckoutIncome(storage, done);
+  await bookCheckoutIncome(storage, config, done);
   // A part that was not delivered: the answer says so, and the buyer may not be the one who read it (an
   // agent completed, or the seller's webhook did).
   if (done.undelivered) {
@@ -193,26 +239,17 @@ async function announceSale(storage: Storage, config: AimeatConfig, done: Checko
  * Best-effort — a voucher failure must never fail the checkout (the money already moved);
  * the books can be reconciled from the payable entries. Amounts here are 6-decimal micros,
  * vouchers are cents. No VAT breakdown is known at checkout level: the voucher lands on the
- * accountant's unclassified list (TILIT puutelista) for classification.
+ * accountant's unclassified list (TILIT puutelista) for classification. A test payment books none.
  */
-export async function bookCheckoutIncome(storage: Storage, done: CheckoutSessionRecord): Promise<void> {
-  if (!isMoneyCurrency(done.currency) || done.total <= 0 || !done.receipt) return;
-  try {
-    const { bookVoucher } = await import('../services/finance/vouchers.js');
-    await bookVoucher(storage, done.sellerGhii, {
-      date: new Date().toISOString().slice(0, 10),
-      description: `Checkout ${done.id}: ${done.items.map((i) => i.title).filter(Boolean).join(', ').slice(0, 200) || 'sale'}`,
-      direction: 'income', source: 'checkout',
-      amountMinor: Math.round(done.total / 10_000),
-      currency: done.currency,
-      counterparty: done.buyerOwner ?? null,
-      trackingCode: done.receipt.trackingCode,
-      externalRef: `checkout:${done.id}`,
-    });
-    emitChange('finance', done.sellerGhii);
-  } catch (e) {
-    logger.error(`checkout voucher booking failed for session ${done.id}: ${(e as Error).message}`);
-  }
+export async function bookCheckoutIncome(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<void> {
+  if (done.total <= 0 || !done.receipt) return;
+  await bookSaleIncome(storage, {
+    sellerGhii: done.sellerGhii, payment: done.receipt.trackingCode, amount: done.total, currency: done.currency,
+    what: `Checkout ${done.id}: ${done.items.map((i) => i.title).filter(Boolean).join(', ').slice(0, 200) || 'sale'}`,
+    counterparty: done.buyerOwner ?? null, ref: `checkout:${done.id}`,
+    // The receipt says it. A completion written before 2026-12-23 has no mark, so its payment is read instead.
+    test: done.receipt.test === true || await saleMovedNoMoney(storage, config, { sellerGhii: done.sellerGhii, handler: done.receipt.handler }),
+  });
 }
 
 /** Tell everybody about a checkout that stopped after its payment and before its delivery was written. */
@@ -274,7 +311,8 @@ async function keepPossibleCharge(storage: Storage, config: AimeatConfig, s: Che
 
 /**
  * End the completions that stopped: finish the delivered ones, tell people about the paid ones whose
- * delivery nobody knows, and open the ones that never collected. Runs every hour. Answers what it did.
+ * delivery nobody knows, and open the ones that never collected. Then end what is left of the refunded
+ * ones (`refundEnds`). Runs every hour. Answers what it did with the stopped ones.
  */
 export async function sweepStoppedCheckouts(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<{ closed: number; told: number; reopened: number }> {
   const out = { closed: 0, told: 0, reopened: 0 };
@@ -321,6 +359,9 @@ export async function sweepStoppedCheckouts(storage: Storage, config: AimeatConf
         });
       }
     }
+  }
+  for (const row of await storage.listAllMemoryByKeyShape(SESSION_KEY_PREFIX, '', { valueEquals: { field: 'refundEnds', value: 'waiting' } })) {
+    await endRefundedLines(storage, config, row.value as unknown as CheckoutSessionRecord);
   }
   return out;
 }

@@ -14,6 +14,8 @@
  *   declineRequest · rosterAuditTrail · cancelInvite
  * @usage const out = await listRoster(storage, config, caller, { owner, filename }, req.query);
  * @version-history
+ *   2026-12-23 — cancelInvite cancels the invitation that was read: one paid for at the same moment answers
+ *     409 INVITE_CHANGED and stays (security review portion 43).
  *   2026-12-17 — A membership request that is already open updates its note and notifies the owner
  *     no more: each repeat rang the owner's bell again (security review portion 25, F-9a2c4a0879). The
  *     answer says `alreadyAsked`, with 200.
@@ -30,7 +32,7 @@ import { memberAddress, appDeepLink, appStem } from './member-approve.js';
 import { reaskRetryAt, suggestRole, parseRosterPaging, memberAuditRows, isManagerRole } from './member-rules.js';
 import { rosterView, memberRosterView, displayNamesOf, sampleRoles } from './member-roster.js';
 import { sendMemberNotice, memberActionLabel } from './member-notices.js';
-import { findInvite, removeInvite, inviteView } from './member-invites.js';
+import { findInvite, removeInvite, inviteView, type AppMemberInvite } from './member-invites.js';
 import { readAppAudit } from './audit.js';
 import { readAllEntries } from './audit-archive.js';
 import { rosterContext, rosterBucketOf, rosterAudit, type RosterCaller } from './roster-context.js';
@@ -261,7 +263,11 @@ export async function cancelInvite(
   const inv = await findInvite(storage, c.appId, inviteId);
   if (!inv) return refuse(404, 'NOT_FOUND', 'No such invitation.');
   if (!c.isOwner && isManagerRole(c.plan, inv.role)) return forbidden(MANAGER_ROLE_MSG);
-  await removeInvite(storage, c.appId, inv.emailHash);
+  // The invitation the caller decided about: one that somebody paid for a moment ago is a purchase they have not seen.
+  const payments = (i: AppMemberInvite) => (i.paid?.charges ?? []).join('\n');
+  if (await removeInvite(storage, c.appId, inv.emailHash, cur => cur.id === inv.id && cur.role === inv.role && payments(cur) === payments(inv)) === 'kept') {
+    return refuse(409, 'INVITE_CHANGED', 'This invitation changed a moment ago, for example because somebody paid for it. Look at it again, and cancel it then if you still want to.');
+  }
   await rosterAudit(storage, config, c, 'invite.cancelled', { account: null, from: inv.role, invite: inv.id, email: inv.emailShown });
   return done({ cancelled: true, invite: inviteView(inv) });
 }

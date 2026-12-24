@@ -40,6 +40,7 @@
  * @structure revokeEntitlementsOfAccount(storage, account, nodeId?) → EntitlementErasure
  * @usage const { asConsumer, asProvider } = await revokeEntitlementsOfAccount(storage, 'bob', config.nodeId);
  * @version-history
+ *   2026-12-22 — The other party of a contract that ends with the account gets the event (coherence C5).
  *   2026-12-22 — The erasure ends what was paid for and marks the contract (endedByErasure), one ended before
  *     included, so the next holder of the name gets nothing of it (change-prover, portion 36).
  *   2026-12-22 — A right is revoked on its stored version (services/record-cas.ts; security review portion 36,
@@ -52,7 +53,7 @@
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { localAccountOf, runAsNode } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { NS_ENTITLEMENT, NS_GRANT_PUBLIC, type MeteredEntitlement } from '../metered/entitlements.js';
+import { NS_ENTITLEMENT, NS_GRANT_PUBLIC, noteContractEnded, type MeteredEntitlement } from '../metered/entitlements.js';
 import { heldSince } from '../metered/holder.js';
 import { endPaidTerm } from '../metered/meter.js';
 
@@ -152,6 +153,8 @@ async function revokeAll(storage: Storage, account: string): Promise<Entitlement
           updatedAt: live.state === 'revoked' ? live.updatedAt : new Date(nowMs).toISOString(),
         }), { tag: 'metered-entitlement' });
       if (ent.state === 'revoked') continue;
+      // The other party of a contract hears that it ended. A grant is a gift and began without an event.
+      if (ns === NS_ENTITLEMENT) await noteContractEnded(storage, ent, who);
       if (asConsumer) result.asConsumer++;
       else result.asProvider++;
     }

@@ -27,6 +27,8 @@
  *   contract from opposite ends: the door calls one of them, never both.
  * @structure settleMeteredCharge · resolvePacingToll · chargePacing · SettlementResult · BeneficiaryAccrual
  * @version-history
+ *   2026-12-23 — The shares of a call name their payment and say whether the rail moved money (security
+ *     review portion 43, F-52cac75f0b).
  *   2026-12-22 — The call is counted on the contract before the money moves (`reservation`), so a meter that
  *     cannot be written leaves no debt behind; the refund asks the meter first and gives the price of a
  *     period or block back only when it ends (security review portion 36, F-559e9a9ae7, F-8158e52bc6).
@@ -241,7 +243,7 @@ type Args = Parameters<typeof settleMeteredCharge>[0];
  */
 function beneficiaryAccrualFor(
   { config, storage, ent, caller, product }: Args,
-  args: { providerCut: number; trackingCode: string; currency: string; reference: string },
+  args: { providerCut: number; trackingCode: string; currency: string; reference: string; price: number; test: boolean },
 ): BeneficiaryAccrual {
   return async (designations = []) => {
     if (args.providerCut <= 0) return null;
@@ -257,6 +259,7 @@ function beneficiaryAccrualFor(
           books: [{
             kind: 'shares', sellerGhii: ent.providerGhii, ext: product.ext, action: product.action, net: args.providerCut,
             currency: args.currency, designations, trackingCode: args.trackingCode, buyerRef: ownerGhiiOf(caller), reference: args.reference,
+            payment: args.trackingCode, saleTotal: args.price, test: args.test,
           }],
           tolerant: { message: ACCRUAL_FAILED, context },
         }],
@@ -350,6 +353,7 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
   const reference = `exchange:${product.ext}:${product.action}:${ent.contractRef}`;
   let trackingCode = '';
   let providerNet = 0;
+  let test = false;
   let bookedInFull = true;
 
   if (price > 0) {
@@ -378,6 +382,7 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
     // What the accrual rail actually credited the provider. Taken from the settlement rather than
     // recomputed, so the two can never disagree about the rake.
     providerNet = settled.net;
+    test = settled.test;
   }
 
   const giveMoneyBack = async (amount: number): Promise<void> => {
@@ -393,7 +398,7 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
   return {
     kind: 'settled', charged: price,
     accrue: beneficiaryAccrualFor(args, {
-      providerCut: providerNet, trackingCode, currency, reference,
+      providerCut: providerNet, trackingCode, currency, reference, price, test,
     }),
     refund: async () => {
       // The meter first: it says whether the money goes back at all. A period or block other calls use as

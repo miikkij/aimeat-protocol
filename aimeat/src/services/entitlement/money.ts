@@ -15,6 +15,13 @@
  *   const s = await settleEntitlementMoney(storage, config, { consumerGhii, providerGhii, priceMicros, currency, feePct, reference });
  *   if (!s.ok) // deny; else keep s.trackingCode for a later refund
  * @version-history
+ *   2026-12-23 — The bookings of one call are a savepoint of a caller's transaction (work-deliver.ts settles a
+ *     task in one; security review portion 36).
+ *   2026-12-23 — What a call books on the test money rail says that no money moved (security review portion
+ *     43, F-52cac75f0b).
+ *   2026-12-22 — A failed paid call gives back the seller's claim and the operator's fee, not only the
+ *     buyer's budget, and a settlement that fails after the seller's claim was booked takes it back
+ *     (security review portion 34, F-6569f17282).
  *   2026-11-04 — The operator's fee is booked through settlePurchase (commerce/settle-purchase.ts), still
  *     strict (codebase analysis 2026-11-03, item B2).
  *   v1.0.0 — 2026-07-20 — Initial money accrual rail for the entitlement gateway (EXCHANGE money unit).
@@ -28,6 +35,9 @@ import { listPaymentHandlers } from '../../commerce/payment-handlers.js';
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
 import { percentFee } from '../../commerce/money.js';
 import { settlePurchase } from '../../commerce/settle-purchase.js';
+import { reversePayable } from '../../commerce/payable-book.js';
+import { reverseMoneyPlatformFee } from '../../commerce/platform-fee.js';
+import { saleMovedNoMoney } from '../../commerce/seller-money-mode.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 
@@ -56,40 +66,52 @@ export async function settleEntitlementMoney(
   storage: Storage,
   config: AimeatConfig,
   args: { consumerGhii: string; providerGhii: string; priceMicros: number; currency: string; feePct: number; reference: string },
-): Promise<{ ok: true; handler: string; trackingCode: string; fee: number; net: number } | { ok: false; reason: string }> {
+): Promise<{ ok: true; handler: string; trackingCode: string; fee: number; net: number; test: boolean } | { ok: false; reason: string }> {
   const handler = resolveAccrualHandler(args.currency);
   if (!handler) return { ok: false, reason: 'no_money_handler' };
+  // The test money rail and a test network move no money, and what they book says so.
+  const test = await saleMovedNoMoney(storage, config, { sellerGhii: args.providerGhii, handler: handler.id });
   const price = Math.max(0, Math.floor(args.priceMicros));
   const fee = percentFee(price, args.feePct);
   const net = price - fee;
   const ctx: PaymentContext = { config, storage };
   const seller = { ghii: args.providerGhii, owner: ownerOf(args.providerGhii) };
+  let trackingCode = '';
   try {
-    const collected = await handler.collect(ctx, {
-      buyerGhii: args.consumerGhii, amount: price, currency: args.currency, reference: args.reference, fee, seller,
-    });
-    if (net > 0) {
-      await handler.payout(ctx, {
-        toGhii: args.providerGhii, amount: net, currency: args.currency,
-        buyerGhii: args.consumerGhii, trackingCode: collected.trackingCode, reference: args.reference,
+    // A savepoint: inside a caller's transaction a failure here leaves the transaction usable for the answer.
+    await storage.savepoint(async () => {
+      ({ trackingCode } = await handler.collect(ctx, {
+        buyerGhii: args.consumerGhii, amount: price, currency: args.currency, reference: args.reference, fee, seller,
+      }));
+      if (net > 0) {
+        await handler.payout(ctx, {
+          toGhii: args.providerGhii, amount: net, currency: args.currency,
+          buyerGhii: args.consumerGhii, trackingCode, reference: args.reference, test,
+        });
+      }
+      // The provider has their net; the operator's fee is booked (commerce/settle-purchase.ts). Strict, as
+      // before: a fee that cannot be booked fails the settlement.
+      await settlePurchase(storage, config, {
+        from: 'delivered',
+        steps: [{ books: [{
+          kind: 'fee', fee, currency: args.currency, sellerGhii: args.providerGhii, buyerRef: args.consumerGhii,
+          trackingCode, handler: handler.id, saleTotal: price, test,
+        }] }],
       });
-    }
-    // The provider has their net; the operator's fee is booked (commerce/settle-purchase.ts). Strict, as
-    // before: a fee that cannot be booked fails the settlement.
-    await settlePurchase(storage, config, {
-      from: 'delivered',
-      steps: [{ books: [{
-        kind: 'fee', fee, currency: args.currency, sellerGhii: args.providerGhii, buyerRef: args.consumerGhii,
-        trackingCode: collected.trackingCode, handler: handler.id,
-      }] }],
     });
-    return { ok: true, handler: handler.id, trackingCode: collected.trackingCode, fee, net };
-  } catch {
+    return { ok: true, handler: handler.id, trackingCode, fee, net, test };
+  } catch (err) {
+    logger.warn('[entitlement-money] a call could not be settled; what was booked for it goes back', { trackingCode, error: String(err) });
+    if (trackingCode) await refundEntitlementMoney(storage, config, { ...args, trackingCode });
     return { ok: false, reason: 'settlement_failed' };
   }
 }
 
-/** Best-effort reverse of a money accrual (post-payment script throw), mirroring the handler's refund leg. */
+/**
+ * Best-effort reverse of a money accrual (post-payment script throw): the handler's refund leg, and what
+ * the call booked, the seller's claim and the operator's fee. A failed call's price goes back whole or not
+ * at all (services/metered/meter.ts uncountCall), so both are reversed whole.
+ */
 export async function refundEntitlementMoney(
   storage: Storage,
   config: AimeatConfig,
@@ -99,9 +121,16 @@ export async function refundEntitlementMoney(
   if (!handler) return;
   const ctx: PaymentContext = { config, storage };
   try {
-    await handler.refund(ctx, {
+    const done = await handler.refund(ctx, {
       buyerGhii: args.consumerGhii, amount: Math.max(0, Math.floor(args.priceMicros)), trackingCode: args.trackingCode,
       seller: { ghii: args.providerGhii, owner: ownerOf(args.providerGhii) },
     });
+    if (done.outcome === 'failed' || done.outcome === 'not_possible') {
+      // The seller still has money that was taken, so their book keeps the entry.
+      logger.error('[entitlement-money] the money of a failed call did not go back', { trackingCode: args.trackingCode, provider: args.providerGhii, outcome: done.outcome, detail: done.detail });
+      return;
+    }
+    await reversePayable(storage, args.providerGhii, args.trackingCode);
+    await reverseMoneyPlatformFee(storage, { sellerGhii: args.providerGhii, trackingCode: args.trackingCode });
   } catch (err) { logger.warn('refundEntitlementMoney: refund is best-effort; the handler contract says it must not throw, but guard anyway', { error: String(err) }); }
 }

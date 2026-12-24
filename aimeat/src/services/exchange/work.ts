@@ -9,7 +9,8 @@
  *   budget — through the SAME G1 entitlement + G2 settlement as a synchronous call (settlement-rail ⊥
  *   pricing-model). Unlike data/app-tool calls (synchronous), the charge fires when the agent delivers, not
  *   on a request. Memory-backed under a system namespace; surfaced to the two parties by the authorised routes.
- * @structure AgentWork · newWorkId · putWork · claimWorkForDelivery · releaseWorkClaim · isOpenForPayment ·
+ * @structure AgentWork · newWorkId · putWork · isOpenForDelivery · claimWorkForDelivery · changeClaimedWork ·
+ *   releaseWorkClaim · WorkClaimLost · isOpenForPayment ·
  *   claimWorkForPayment · settleWorkPayment · releaseWorkPayment · cancelOpenWork · getWork ·
  *   listWorkByConsumer / ByProvider · workView / workViews
  * @usage
@@ -17,6 +18,15 @@
  *   // on delivery the exchange route settles via settleMeteredCoordinate against the consumer.
  *   res.json(success(nodeId, { work: await workView(storage, config, w) }));
  * @version-history
+ *   2026-12-23 — A delivery names its task to the charge, so a charge left by another task's stopped delivery
+ *     does not pay for it (change-prover on portion 36).
+ *   2026-12-22 — A delivery's claim has an id and a time: it is changed and released on the stored version while
+ *     it holds (it was released by writing an old copy back), and it lapses after DELIVERY_CLAIM_HOLD_MS, so work
+ *     whose delivery stopped is delivered again. The claim remembers that the price was settled (security review
+ *     portion 36, F-195c550459, F-25458831ee).
+ *   2026-12-22 — The lists read every work item of the node, not its first 5000 (security review portion 36,
+ *     F-76770e102e), and leave out what an earlier holder of the account name started or was given.
+ *     listOpenWorkOf seeds the count of open work per contract (./work-open.ts, F-f3ab27aead).
  *   2026-12-16 — AgentWork.consumerPin: the key pin of the A2A caller with no account that opened the
  *     work, by which the A2A handler fences it (security review portion 21, F-b14783a1d8).
  *   2026-11-08 — claimWorkForPayment / settleWorkPayment / releaseWorkPayment / cancelOpenWork: an A2A
@@ -39,11 +49,16 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { localAccountName } from '../../utils/gaii.js';
 import type { EntitlementUnit } from '../metered/entitlements.js';
+import { heldSince } from '../metered/holder.js';
 import { loadServedProvenanceMany, provenanceItemBlock, type AiProvenanceItemBlock } from '../ai/provenance-marks.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 
-const NS = 'exchange-work';
+/** The service namespace of the work items and of the count of open ones (./work-open.ts). */
+export const WORK_NS = 'exchange-work';
+const NS = WORK_NS;
 const keyOf = (id: string): string => `xwork.${id}`;
 
 /** One unit of agent work under a contract: started by the consumer, delivered + settled by the provider. */
@@ -73,6 +88,11 @@ export interface AgentWork {
   state: 'open' | 'paying' | 'delivering' | 'delivered' | 'cancelled';
   /** The paid turn holding the `paying` claim: its own id and when it took the claim. */
   payingClaim?: { id: string; at: string };
+  /**
+   * The delivery holding the `delivering` claim. `settled` says that the price is settled (`chargedUnits`). It
+   * stays when a delivery stops, so the next one stores the answer and does not charge again (./work-deliver.ts).
+   */
+  deliveryClaim?: { id: string; at: string; settled?: boolean };
   unit: EntitlementUnit;
   currency: string | null;
   chargedUnits: number;  // amount settled on delivery, in `unit` (0 until delivered)
@@ -109,6 +129,20 @@ export async function putWork(storage: Storage, w: AgentWork): Promise<AgentWork
 }
 
 /**
+ * How long a `delivering` claim holds. A delivery whose process ended leaves its claim behind; after this the
+ * work can be delivered again. Far longer than a settlement waits for a contract that others use (20 s).
+ */
+export const DELIVERY_CLAIM_HOLD_MS = 10 * 60_000;
+
+/** May a delivery claim this work: open, or left `delivering` past the hold? */
+export function isOpenForDelivery(w: AgentWork, nowMs = Date.now()): boolean {
+  if (w.state === 'open') return true;
+  if (w.state !== 'delivering') return false;
+  const at = w.deliveryClaim ? Date.parse(w.deliveryClaim.at) : NaN;
+  return !Number.isFinite(at) || nowMs - at > DELIVERY_CLAIM_HOLD_MS;
+}
+
+/**
  * Move a work item from `open` to `delivering` on the stored record's version (services/record-cas.ts),
  * before its delivery settles anything. Of two deliveries that both read it open, one claims it and
  * goes on; the other gets null and is refused WORK_NOT_OPEN, so the consumer is charged once.
@@ -116,15 +150,44 @@ export async function putWork(storage: Storage, w: AgentWork): Promise<AgentWork
 export async function claimWorkForDelivery(storage: Storage, id: string): Promise<AgentWork | null> {
   const out: { claimed: AgentWork | null } = { claimed: null };
   await updateRecord(storage, NS, keyOf(id), v => (v ?? null) as AgentWork | null, cur => {
-    out.claimed = cur && cur.workId && cur.state === 'open' ? { ...cur, state: 'delivering' } : null;
+    out.claimed = cur && cur.workId && isOpenForDelivery(cur)
+      ? { ...cur, state: 'delivering', deliveryClaim: { ...cur.deliveryClaim, id: randomUUID(), at: new Date().toISOString() } } : null;
     return out.claimed ?? UNCHANGED;
   }, { tag: 'exchange-work' });
   return out.claimed;
 }
 
-/** Put a claimed work item back to `open`, after a refusal that settled nothing. */
-export async function releaseWorkClaim(storage: Storage, w: AgentWork): Promise<void> {
-  await putWork(storage, { ...w, state: 'open' });
+/** Another delivery holds the work by now: this one's claim lapsed. */
+export class WorkClaimLost extends Error {}
+
+/** Change a claimed work item on its stored version, while this delivery holds it. Throws WorkClaimLost when it does not. */
+export async function changeClaimedWork(storage: Storage, claim: AgentWork, change: (w: AgentWork) => AgentWork): Promise<AgentWork> {
+  return updateRecord(storage, NS, keyOf(claim.workId), v => (v ?? null) as AgentWork | null, (cur): AgentWork => {
+    if (!cur || cur.state !== 'delivering' || cur.deliveryClaim?.id !== claim.deliveryClaim?.id) {
+      throw new WorkClaimLost(`Work ${claim.workId} is delivered by another call by now.`);
+    }
+    return change(cur);
+  }, { tag: 'exchange-work' }) as Promise<AgentWork>;
+}
+
+/** The work item without a delivery's claim on it. */
+export function withoutDeliveryClaim(w: AgentWork): AgentWork {
+  const out = { ...w };
+  delete out.deliveryClaim;
+  return out;
+}
+
+/**
+ * Put a claimed work item back to `open`. After a refusal nothing was settled, and the claim goes. `keep`:
+ * the delivery failed after it may have settled, so what the claim remembers of that stays. A claim that is
+ * another delivery's by now is left alone.
+ */
+export async function releaseWorkClaim(storage: Storage, claim: AgentWork, opts: { keep?: boolean } = {}): Promise<void> {
+  try {
+    await changeClaimedWork(storage, claim, cur => ({ ...(opts.keep ? cur : withoutDeliveryClaim(cur)), state: 'open' }));
+  } catch (err) {
+    if (!(err instanceof WorkClaimLost)) throw err;
+  }
 }
 
 /**
@@ -212,19 +275,33 @@ export async function getWork(storage: Storage, id: string): Promise<AgentWork |
 /** Every work item the service wrote: only its own namespace holds one. A record under the same key in
  *  an account's namespace, written through the memory routes, is not a work item (secaudit2026oct26). */
 async function listAllWork(storage: Storage): Promise<AgentWork[]> {
-  const { items } = await storage.listAllMemory({ prefix: 'xwork.', ownerPrefix: NS, limit: 5000 });
+  // Every row, in pages: past the first 5000 of the node a party missed part of its work, and the daily
+  // limit of a buyer with no account counted too little (security review portion 36, F-76770e102e).
+  const { items } = await listAllMemoryPages(storage, { prefix: 'xwork.', ownerPrefix: NS });
   return items.filter(r => r.ownerGaii === NS).map(r => r.value as AgentWork).filter(v => v && v.workId);
 }
 
-export async function listWorkByConsumer(storage: Storage, owner: string): Promise<AgentWork[]> {
-  return (await listAllWork(storage)).filter(v => v.consumerOwner === owner)
+/** The work a buyer's account has open under its contract at one coordinate, for the count kept in ./work-open.ts. */
+export async function listOpenWorkOf(storage: Storage, slot: { consumerGaii: string; ext: string; action: string }): Promise<AgentWork[]> {
+  const owner = localAccountName(slot.consumerGaii);
+  return (await listAllWork(storage)).filter(w => w.consumerOwner === owner && w.ext === slot.ext && w.action === slot.action
+    && (w.state === 'open' || w.state === 'delivering'));
+}
+
+/**
+ * A party's work, newest first. A work item names its parties by account name, and an erased name is free for
+ * the next person: what was started before the present account was made is the earlier holder's, with their
+ * inputs and answers in it (services/metered/holder.ts, the rule the contracts and the proposals follow).
+ */
+async function listWorkOf(storage: Storage, owner: string, party: 'consumerOwner' | 'providerOwner'): Promise<AgentWork[]> {
+  const since = await heldSince(storage, owner);
+  return (await listAllWork(storage)).filter(v => v[party] === owner && new Date(v.createdAt).getTime() >= since)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
-export async function listWorkByProvider(storage: Storage, owner: string): Promise<AgentWork[]> {
-  return (await listAllWork(storage)).filter(v => v.providerOwner === owner)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-}
+export const listWorkByConsumer = (storage: Storage, owner: string): Promise<AgentWork[]> => listWorkOf(storage, owner, 'consumerOwner');
+
+export const listWorkByProvider = (storage: Storage, owner: string): Promise<AgentWork[]> => listWorkOf(storage, owner, 'providerOwner');
 
 /**
  * The wire shape of one work item, for POST /v1/exchange/work*, GET /v1/exchange/work and the

@@ -20,12 +20,24 @@
  *   WHO RAISES WHAT MAY BE SPENT ANSWERS FOR IT. An agent that proposes or accepts, on the buyer's side, a
  *   higher price or a higher cap on a contract in money needs the daily purchase limit its owner sets, as for
  *   a contract it accepts (services/metered/agent-contract-limit.ts), and the contract names it from then on.
- * @structure ContractProposal · newProposalId · proposalView · getProposal · listProposalsForOwner ·
- *   proposeChange · decideProposal · supersedeWithProposal (archive old + write new at the agreed terms)
+ *   An agent that works for a team waits for a lead as well, on the morsel rail too, as it does when it
+ *   accepts a contract; a lower price or cap passes, and a person who acts in person is never held (Jouni,
+ *   2026-12-22).
+ *
+ *   A NEW PRICE ENDS A PAID PERIOD OR BLOCK (Jouni, 2026-12-22). Whoever decides reads that before they accept:
+ *   in the notice and in `gives_up` on the proposal. The contract it makes keeps what ended (`replaced_plan`).
+ * @structure ContractProposal · PENDING_MAX · newProposalId · proposalView · proposalViews (with `gives_up`) ·
+ *   getProposal · listProposalsForOwner · proposeChange · decideProposal ·
+ *   supersedeWithProposal (archive old + write new at the agreed terms)
  * @usage
  *   const made = await proposeChange({ storage, config }, { owner, principal, ext, action, newCapUnits, ... });
  *   const done = await decideProposal({ storage, config }, { id, owner, principal, decision: 'accept' });
  * @version-history
+ *   2026-12-22 — The words of what a change gives up come from givenUpWords (./accept.ts); the text is the same.
+ *   2026-12-22 — A team lead approves a raise (coherence C12); an open proposal says what a new price ends (C4);
+ *     no new contract that costs money while the seller's account is closed (C10); at most PENDING_MAX open
+ *     proposals of one party on one contract, and the note reaches the notice through the contact rule
+ *     (F-0a86fbf23e).
  *   2026-12-22 — A proposal is tied to the agreement it was made on (F-f979f0818b); a decision is claimed
  *     before the contract changes (F-f9beb1c15d); the new contract is built from the live one, so a month paid
  *     at the same moment stays (change-prover); an agent that raises the spending needs a daily limit; a
@@ -47,11 +59,16 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { formatMoneyMajor } from '../../commerce/money.js';
+import { sellerMaySell } from '../../commerce/seller-open.js';
 import { agentAcceptRefusal } from '../metered/agent-contract-limit.js';
 import { sameSeller } from '../metered/coordinate.js';
 import { heldSince, madeByEarlierHolder } from '../metered/holder.js';
 import { changeTerms, readContractForCall, type EntitlementUnit, type MeteredEntitlement } from '../metered/entitlements.js';
+import { asItStands, givenUp, type GivenUp } from '../metered/meter.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { teamAgentGate } from '../team/action-gate.js';
+import { givenUpView, givenUpWords, moneyPriceOf } from './accept.js';
 
 const NS = 'exchange-proposal';
 const keyOf = (id: string): string => `xprop.${id}`;
@@ -91,7 +108,7 @@ export interface ContractProposal {
 }
 
 /** The refusal when the contract a proposal changes was revoked: what happened and what to do. */
-export const CONTRACT_ENDED_TEXT = 'This contract was ended (revoked by the consumer or by an account erasure), so a change to its terms '
+export const CONTRACT_ENDED_TEXT = 'This contract was ended (revoked by the consumer, by the seller or by an account erasure), so a change to its terms '
   + 'cannot apply. The consumer starts a new contract by accepting the offering again; decline this proposal to close it.';
 /** The refusal when the contract is another agreement now than the one the proposal was made on. */
 const CONTRACT_CHANGED_TEXT = 'This proposal was made on an earlier contract: since then the contract has ended or has other terms, so the change '
@@ -99,6 +116,12 @@ const CONTRACT_CHANGED_TEXT = 'This proposal was made on an earlier contract: si
 
 /** The contract ref of the contract a proposal made. */
 const refOf = (p: ContractProposal): string => `proposal:${p.proposalId}`;
+
+/**
+ * The most proposals one party keeps open on one contract. A party that thinks again withdraws the one before;
+ * two or three open at once is a negotiation, and one that never stops is a way to fill the other's list.
+ */
+export const PENDING_MAX = 5;
 
 /** How long an acceptance holds its claim: far longer than changing the contract takes. */
 const ACCEPT_HOLD_MS = 120_000;
@@ -133,9 +156,13 @@ export async function listProposalsForOwner(storage: Storage, owner: string): Pr
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
+const setsPrice = (p: Pick<ContractProposal, 'newPricePerCall'>, live: MeteredEntitlement): boolean => p.newPricePerCall !== null && p.newPricePerCall !== live.pricePerCall;
+
 /** Is the live contract still the agreement this proposal was made on? */
 function sameAgreement(p: ContractProposal, live: MeteredEntitlement): boolean {
   if (!sameSeller(live.providerGhii, p.providerGhii) || live.unit !== p.currentTerms.unit || live.pricePerCall !== p.currentTerms.pricePerCall) return false;
+  // A price the seller offered before ending the contract with its paid term is one they took back by that.
+  if (live.endsWithTerm && p.proposedByRole === 'provider' && p.createdAt <= live.endsWithTerm && setsPrice(p, live)) return false;
   if (p.on) {
     return live.entitlementId === p.on.entitlementId && (live.agreedAt ?? null) === p.on.agreedAt && (live.currency ?? null) === p.on.currency;
   }
@@ -149,6 +176,35 @@ function raisesSpend(p: Pick<ContractProposal, 'newPricePerCall' | 'newCapUnits'
   const price = p.newPricePerCall !== null && p.newPricePerCall > 0
     && (p.newPricePerCall > live.pricePerCall || (live.pricing?.model ?? 'per_call') !== 'per_call');
   return cap || price;
+}
+
+/**
+ * What this change ends for the buyer: the rest of a paid period or the calls left in a block, when the price
+ * changes. Null when it ends nothing. The proposal, its notice, the acceptance and the new contract all say
+ * what this answers.
+ */
+function endedBy(p: Pick<ContractProposal, 'newPricePerCall'>, live: MeteredEntitlement, nowMs: number): GivenUp | null {
+  return setsPrice(p, live) ? givenUp(live.pricing, nowMs) : null;
+}
+
+/** The same in words, for the party that decides. */
+function endedText(g: GivenUp | null, forBuyer: boolean): string {
+  if (!g) return '';
+  return ` If you accept, ${forBuyer ? '' : "the buyer's contract moves to the new price and "}${givenUpWords(g)} ends at once, and nothing of it is paid back.`;
+}
+
+/**
+ * Proposals as they are answered, each open one with `gives_up`: what the buyer loses of a paid period or
+ * block when it is accepted, read from the contract as it is now. Null when nothing is lost.
+ */
+export async function proposalViews(storage: Storage, list: readonly ContractProposal[]): Promise<Array<Record<string, unknown>>> {
+  const nowMs = Date.now();
+  return Promise.all(list.map(async (p) => {
+    const shown = proposalView(p);
+    if (shown.status !== 'pending') return shown;
+    const live = await readContractForCall(storage, p.consumerGaii, p.ext, p.action);
+    return { ...shown, gives_up: givenUpView(live && live.state !== 'revoked' && sameAgreement(p, live) ? endedBy(p, live, nowMs) : null) };
+  }));
 }
 
 export type SupersedeRefusal = 'gone' | 'ended' | 'changed' | 'raises';
@@ -172,9 +228,10 @@ export async function supersedeWithProposal(
   const now = new Date().toISOString();
   const freshId = randomUUID();
   const already: { live: MeteredEntitlement | null } = { live: null };
-  const out = await changeTerms<SupersedeRefusal>(storage, proposal, proposal.proposalId, (live) => {
+  const out = await changeTerms<SupersedeRefusal>(storage, proposal, proposal.proposalId, (kept) => {
     already.live = null;
-    if (!live) return { refuse: 'gone' };
+    if (!kept) return { refuse: 'gone' };
+    const live = asItStands(kept, Date.parse(now));
     if (live.contractRef === ref) { already.live = live; return { refuse: 'changed' }; }
     // A renegotiation changes the terms of a contract; it never brings back one that was switched off.
     // Revoked (by the consumer or by an account erasure) is terminal: the consumer resumes by accepting
@@ -188,14 +245,17 @@ export async function supersedeWithProposal(
     const meter = opts.noLimit && !raises ? { spentUnits: live.budget.spentUnits, calls: live.budget.calls } : { spentUnits: 0, calls: 0 };
     const newPrice = proposal.newPricePerCall ?? live.pricePerCall;
     const priceChanged = newPrice !== live.pricePerCall;
+    // A new price ends what was left of the paid period or block (Jouni, 2026-12-22); the contract says what that was.
+    const dropped = endedBy(proposal, live, Date.parse(now));
     return {
       to: {
-        ...live, callers: undefined, droppedPaid: undefined, entitlementId: freshId, pricePerCall: newPrice, contractRef: ref,
+        ...live, callers: undefined, droppedPaid: dropped ?? undefined, entitlementId: freshId, pricePerCall: newPrice, contractRef: ref,
         // Whoever consents, for the consumer, to spend more answers for the contract from here on.
         consumerGaii: raises && opts.buyer ? opts.buyer : live.consumerGaii,
         // A price change resets to a clean per-call model; otherwise the live pricing state and its paid term go on.
+        // Both agreed to go on at the new price, so an end the seller had set for the paid term is off.
         ...(priceChanged ? {
-          pricing: { model: 'per_call' as const }, term: null,
+          pricing: { model: 'per_call' as const }, term: null, endsWithTerm: undefined,
           priorTerm: live.term ? { id: live.term.id, calls: live.term.calls } : live.priorTerm ?? null,
         } : {}),
         budget: { capUnits: proposal.newCapUnits ?? live.budget.capUnits, ...meter },
@@ -210,10 +270,25 @@ export async function supersedeWithProposal(
 }
 
 type Deps = { storage: Storage; config: AimeatConfig };
-interface Refusal { ok: false; status: number; code: string; message: string }
+interface Refusal { ok: false; status: number; code: string; message: string; details?: unknown }
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
-/** What the other party is told, sent by the surface as the node's own notice. */
-export interface ProposalNotice { to: string; subject: string; body: string }
+/** What the other party is told, sent by the surface with sendExchangeNotice (./notice.ts). */
+export interface ProposalNotice { to: string; subject: string; body: string; note?: { text: string; where: string } }
+
+/** The buyer's agent raises what may be spent: its team's lead answers first, as for a contract it accepts. */
+async function raiseHeld(
+  deps: Deps, principal: string, live: MeteredEntitlement, p: { newPricePerCall: number | null; newCapUnits: number | null }, proposalId?: string,
+): Promise<Refusal | null> {
+  const amount = (n: number): string => (live.unit === 'money' ? `${formatMoneyMajor(n)} ${live.currency ?? 'EUR'}` : `${n} morsels`);
+  const to = [
+    ...(p.newPricePerCall !== null ? [live.unit === 'money' ? `price ${amount(p.newPricePerCall)} per call` : `pacing ${amount(p.newPricePerCall)} per call`] : []),
+    ...(p.newCapUnits !== null ? [`cap ${amount(p.newCapUnits)}`] : []),
+  ].join(', ');
+  const held = await teamAgentGate(deps, principal, 'pay', {
+    contract: live.ext, action: live.action, currency: live.currency ?? null, price: p.newPricePerCall, cap: p.newCapUnits, ...(proposalId ? { proposal: proposalId } : {}),
+  }, `raise the contract for ${live.ext}/${live.action}: ${to}`);
+  return held ? { ok: false, status: held.status, code: held.code, message: held.message, details: held.details } : null;
+}
 
 /** Propose new terms for a live contract, as its consumer or as its provider. */
 export async function proposeChange({ storage, config }: Deps, i: {
@@ -229,16 +304,24 @@ export async function proposeChange({ storage, config }: Deps, i: {
   if (i.newPricePerCall === null && i.newCapUnits === null) {
     return refuse(400, 'BAD_REQUEST', 'Propose at least a new_price_per_call or new_cap_units');
   }
+  const role = isConsumer ? 'consumer' as const : 'provider' as const;
+  const open = (await listProposalsForOwner(storage, owner)).filter(p => p.status === 'pending' && p.proposedByRole === role
+    && p.proposerOwner === owner && p.consumerGaii === ent.consumerGaii && p.ext === i.ext && p.action === i.action);
+  if (open.length >= PENDING_MAX) {
+    return refuse(409, 'TOO_MANY_PROPOSALS', `You have ${open.length} open proposals on this contract, the most one party keeps open. Withdraw one, or wait for the answer.`);
+  }
   if (isConsumer && raisesSpend(i, ent)) {
     const noLimit = await buyerLimit({ storage, config }, principal, i, ent, 'propose this change');
     if (noLimit) return { ok: false, ...noLimit };
+    const held = await raiseHeld({ storage, config }, principal, ent, i);
+    if (held) return held;
   }
   const counterpartyGhii = isConsumer ? ent.providerGhii : ent.consumerGaii;
   const proposal: ContractProposal = {
     proposalId: newProposalId(), consumerGaii: ent.consumerGaii, providerGhii: ent.providerGhii,
     ext: i.ext, action: i.action, capabilityLabel: ent.capabilityLabel,
     on: { entitlementId: ent.entitlementId, agreedAt: ent.agreedAt ?? null, currency: ent.currency ?? null },
-    proposedByRole: isConsumer ? 'consumer' : 'provider', proposedBy: principal,
+    proposedByRole: role, proposedBy: principal,
     proposerGhii: isConsumer ? ent.consumerGaii : ent.providerGhii, proposerOwner: owner,
     counterpartyGhii, counterpartyOwner: ownerOfGaii(counterpartyGhii),
     newPricePerCall: i.newPricePerCall, newCapUnits: i.newCapUnits, note: i.note.slice(0, 2000),
@@ -250,13 +333,16 @@ export async function proposeChange({ storage, config }: Deps, i: {
     version: 1, createdAt: proposal.createdAt, updatedAt: proposal.createdAt,
   });
   const priceLine = i.newPricePerCall === null ? ''
-    : ent.unit === 'money' ? `price → ${i.newPricePerCall} ${ent.currency ?? ''}/call` : `pacing → ${i.newPricePerCall} morsels/call`;
-  const capLine = i.newCapUnits !== null ? `budget cap → ${i.newCapUnits}` : '';
+    : ent.unit === 'money' ? `price → ${formatMoneyMajor(i.newPricePerCall)} ${ent.currency ?? 'EUR'}/call` : `pacing → ${i.newPricePerCall} morsels/call`;
+  const capLine = i.newCapUnits === null ? ''
+    : `budget cap → ${ent.unit === 'money' ? `${formatMoneyMajor(i.newCapUnits)} ${ent.currency ?? 'EUR'}` : i.newCapUnits}`;
   return {
     ok: true, proposal,
     notice: {
       to: proposal.counterpartyOwner, subject: 'EXCHANGE — contract change proposed',
-      body: `${owner} proposed a change to your contract for ${ent.capabilityLabel}: ${[priceLine, capLine].filter(Boolean).join(', ')}. ${proposal.note ? `Note: ${proposal.note}. ` : ''}Review it in the EXCHANGE app (Proposals) to accept or decline.`,
+      body: `${owner} proposed a change to your contract for ${ent.capabilityLabel}: ${[priceLine, capLine].filter(Boolean).join(', ')}.`
+        + `${endedText(endedBy(i, ent, Date.now()), !isConsumer)} Review it in the EXCHANGE app (Proposals) to accept or decline.`,
+      ...(proposal.note ? { note: { text: proposal.note, where: 'the EXCHANGE app (Proposals)' } } : {}),
     },
   };
 }
@@ -264,6 +350,25 @@ export async function proposeChange({ storage, config }: Deps, i: {
 /** The refusal of a buyer's agent that has no daily purchase limit, on a contract in money; null for anyone else. */
 function buyerLimit(deps: Deps, principal: string, p: { newPricePerCall: number | null }, ent: MeteredEntitlement, act: string) {
   return agentAcceptRefusal(deps, { consumerGaii: principal, unit: ent.unit, currency: ent.currency, charge: Math.max(1, p.newPricePerCall ?? ent.pricePerCall), act });
+}
+
+/**
+ * What an acceptance waits for before it is claimed, so a refusal leaves the proposal open: the seller may take
+ * money (no new contract that costs money with a closed account; Jouni, 2026-12-22), and a team lead approved
+ * what the buyer's agent raises. Null when nothing holds it, and when the acceptance is refused for another
+ * reason further on, which then answers.
+ */
+async function acceptHeld(deps: Deps, i: { id: string; owner: string; principal: string }, since: number): Promise<Refusal | null> {
+  const p = await getProposal(deps.storage, i.id);
+  if (!p || p.status !== 'pending' || p.counterpartyOwner !== i.owner || new Date(p.createdAt).getTime() < since) return null;
+  const live = await readContractForCall(deps.storage, p.consumerGaii, p.ext, p.action);
+  if (!live || live.state === 'revoked' || !sameAgreement(p, live)) return null;
+  const newPrice = p.newPricePerCall !== null && p.newPricePerCall !== live.pricePerCall;
+  const next = moneyPriceOf(newPrice ? { ...live, pricePerCall: p.newPricePerCall!, pricing: { model: 'per_call' } } : { ...live, pricing: live.pricing ?? null });
+  const closed = next && next.amount > 0 ? await sellerMaySell(deps.storage, live.providerGhii, { what: live.capabilityLabel }) : null;
+  if (closed) return { ok: false, status: closed.statusCode, code: closed.code, message: closed.message };
+  if (p.proposedByRole !== 'provider' || !raisesSpend(p, live) || await buyerLimit(deps, i.principal, p, live, 'accept this change')) return null;
+  return raiseHeld(deps, i.principal, live, p, p.proposalId);
 }
 
 export type ProposalDecision = 'accept' | 'decline' | 'withdraw';
@@ -278,6 +383,8 @@ export async function decideProposal(deps: Deps, i: {
   const { storage } = deps;
   const { owner, decision } = i;
   const since = await heldSince(storage, owner);
+  const held = decision === 'accept' ? await acceptHeld(deps, i, since) : null;
+  if (held) return held;
   const out: { refusal: Refusal | null; p: ContractProposal | null } = { refusal: null, p: null };
   const nowMs = Date.now();
   await updateRecord<ContractProposal | null>(storage, NS, keyOf(i.id), v => (v ?? null) as ContractProposal | null, async (cur) => {
@@ -328,7 +435,7 @@ export async function decideProposal(deps: Deps, i: {
     if (ent && typeof ent !== 'string') {
       return {
         ok: true, proposal: await settle('accepted'), entitlement: ent,
-        notice: { to: p.proposerOwner, subject: 'EXCHANGE — contract change accepted', body: `${owner} accepted your proposed change to ${p.capabilityLabel}. The new contract is in effect; the previous one is in your contract history.` },
+        notice: { to: p.proposerOwner, subject: 'EXCHANGE — contract change accepted', body: `${owner} accepted your proposed change to ${p.capabilityLabel}. The new contract is in effect; the previous one is in your contract history.${ent.droppedPaid ? ' The new price ended what was left of the paid period or block.' : ''}` },
       };
     }
     await settle('pending');

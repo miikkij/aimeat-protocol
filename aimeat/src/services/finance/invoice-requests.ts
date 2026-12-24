@@ -26,6 +26,11 @@
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
  * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
+ *   2026-12-24 — A seller block means the company of the organism the invoice goes under, so two companies of
+ *     one name keep their own VAT status.
+ *   v1.2.0 — 2026-12-23 — A draft's answers carry content_hash and a send names it: a draft that changed
+ *     after it was shown, or after it was put up for approval, is not sent (send-content.ts). `again` on a
+ *     delivery. The books a draft goes to are checked (booksForWrite) (security review portion 44).
  *   2026-12-23 — SellerSchema: a seller block takes vatStatus, and the company record decides it.
  *   v1.1.4 — 2026-12-06 — A waiting send is filed and read through the one service of invoices and
  *     quotes (send-approval.ts, kind "invoice"); the setting is read from finance-settings.ts.
@@ -55,9 +60,10 @@ import {
   createDraft, updateDraft, send, markPaid, applyOverdue, requireOwnInvoice, type LineInput,
 } from './invoice-service.js';
 import { finvoiceBlockerFor, submitInvoice, refreshDeliveryStatus } from './finvoice-operator.js';
-import { fileSendRequest, clearSendRequest, listSendRequests, type SendRequest } from './send-approval.js';
+import { fileSendRequest, clearSendRequest, listSendRequests, sendRequestView, type SendRequest, type SendRequestView } from './send-approval.js';
+import { assertShown, invoiceContent } from './send-content.js';
 import { readFinanceSettings } from './finance-settings.js';
-import { resolveInvoiceCompanyScope } from './company-scope.js';
+import { booksForWrite, resolveInvoiceCompanyScope } from './company-scope.js';
 import { findBuyers } from './buyer-lookup.js';
 import { withCompanyVatStatus } from './seller-vat-status.js';
 
@@ -93,9 +99,20 @@ export const LineSchema = z.object({
   vatCodeId: z.string().min(1).max(60),
 }).strict();
 
+/** A `content_hash` as a read answered it (send-content.ts). */
+export const ShownHash = z.string().max(64).regex(/^[0-9a-f]{64}$/);
+
 export const SendSchema = z.object({
   delivery_method: z.enum(['finvoice', 'email', 'manual']),
   reference_style: z.enum(['fi', 'rf']).optional(),
+  /** The `content_hash` of the draft the person was shown: a draft that changed since is not sent (409 INVOICE_CHANGED). */
+  content_hash: ShownHash.optional(),
+}).strict();
+
+/** POST /v1/finance/invoices/:id/deliver-finvoice. */
+export const DeliverSchema = z.object({
+  /** Submit it once more although the operator has it, or may have it, or it is paid. */
+  again: z.boolean().optional(),
 }).strict();
 
 const DRAFT_FIELDS = {
@@ -151,12 +168,13 @@ function checkedParty(party: z.infer<typeof SellerSchema>, which: 'seller' | 'bu
 
 /**
  * The invoice's seller party: from the named company's registered legal identity, or from an
- * explicit seller block. An explicit seller wins, so the company is a default.
+ * explicit seller block. An explicit seller wins, so the company is a default. `books` is the organism the
+ * document goes under: it says which of two companies of one name a block means.
  */
 export async function resolveSeller(
-  storage: Storage, ownerGhii: string, companyId: string | undefined, explicit: z.infer<typeof SellerSchema> | undefined,
+  storage: Storage, ownerGhii: string, companyId: string | undefined, explicit: z.infer<typeof SellerSchema> | undefined, books: string | null | undefined,
 ): Promise<InvoiceParty> {
-  if (explicit) return withCompanyVatStatus(storage, ownerGhii, checkedParty(explicit, 'seller'));
+  if (explicit) return withCompanyVatStatus(storage, ownerGhii, checkedParty(explicit, 'seller'), books);
   if (!companyId) throw new FinanceError('INVALID_PARTY', 400, 'Either seller or company_id is required');
   const company = await requireOwnCompany(storage, ownerGhii, companyId);
   return {
@@ -227,15 +245,25 @@ export async function deliveryOptions(deps: FinanceDeps, ownerGhii: string, invo
 export interface InvoiceAnswer {
   invoice: InvoiceRecord;
   delivery: DeliveryOptions;
+  /** The hash of a draft's content: a send that names it goes out only when the draft is still this one. */
+  content_hash?: string;
   /** A send of this draft that waits for the owner (send-approval.ts). */
-  send_request?: SendRequest;
+  send_request?: SendRequestView;
+}
+
+/** The answer about one invoice: which deliveries would work, and for a draft the hash a send can name. */
+export async function invoiceAnswer(deps: FinanceDeps, ownerGhii: string, invoice: InvoiceRecord): Promise<InvoiceAnswer> {
+  return {
+    invoice, delivery: await deliveryOptions(deps, ownerGhii, invoice),
+    ...(invoice.status === 'draft' ? { content_hash: invoiceContent(invoice).hash } : {}),
+  };
 }
 
 /** Who asks for a send: the owner in person sends at once, anything else may have to wait for the owner. */
 export interface SendCaller { inPerson: boolean; principal: string }
 
 /** What a send that waits for the owner answers. */
-export interface WaitingForOwner { reason: string; approve_at: string; request: SendRequest }
+export interface WaitingForOwner { reason: string; approve_at: string; request: SendRequestView }
 
 // ── Draft operations ─────────────────────────────────────────────────────────
 
@@ -254,20 +282,20 @@ export interface DraftAnswer extends InvoiceAnswer {
 export async function draftInvoice(deps: FinanceDeps, ownerGhii: string, b: DraftBody, reach: DraftReach, by?: SendCaller): Promise<DraftAnswer> {
   const { config, storage } = deps;
   if (!b.lines) throw new FinanceError('INVALID_LINES', 400, 'At least one invoice line is required');
-  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
+  const organismId = await booksForWrite(storage, ownerGhii, { organismId: b.organism_id, companyId: b.company_id }) ?? null;
+  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller, organismId);
   const { buyer, from } = await resolveBuyer(storage, ownerGhii, b, reach);
   // An e-invoice that cannot be delivered is refused before anything is stored.
   if (b.send?.delivery_method === 'finvoice') {
-    const blocker = await finvoiceBlockerFor(config, storage, ownerGhii, { seller, buyer });
+    const blocker = await finvoiceBlockerFor(config, storage, ownerGhii, { seller, buyer, organismId });
     if (blocker) throw blocker;
   }
-  const organismId = b.organism_id ?? (b.company_id ? (await requireOwnCompany(storage, ownerGhii, b.company_id)).organismId : null);
   const draft = await createDraft(storage, ownerGhii, {
     organismId, seller, buyer, lines: b.lines as LineInput[],
     currency: b.currency, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
   });
   const fromField = from ? { buyer_from: from } : {};
-  if (!b.send) return { invoice: draft, delivery: await deliveryOptions(deps, ownerGhii, draft), ...fromField };
+  if (!b.send) return { ...(await invoiceAnswer(deps, ownerGhii, draft)), ...fromField };
   try {
     const sent = await sendInvoice(deps, ownerGhii, draft.id, b.send, by);
     return { ...sent, sent: !sent.waiting_for_owner, ...fromField };
@@ -276,7 +304,7 @@ export async function draftInvoice(deps: FinanceDeps, ownerGhii: string, b: Draf
     // The draft is stored. Whether it was sent is read back, because a refused delivery leaves a sent invoice.
     const now = await requireOwnInvoice(storage, ownerGhii, draft.id);
     return {
-      invoice: now, delivery: await deliveryOptions(deps, ownerGhii, now), sent: now.status !== 'draft',
+      ...(await invoiceAnswer(deps, ownerGhii, now)), sent: now.status !== 'draft',
       send_refused: { code: e.code, message: e.message }, ...fromField,
     };
   }
@@ -291,14 +319,27 @@ const lineInputs = (inv: InvoiceRecord): LineInput[] => inv.lines.map((l) => ({
 export async function replaceDraft(deps: FinanceDeps, ownerGhii: string, id: string, b: DraftChangeBody, reach: DraftReach): Promise<InvoiceAnswer> {
   const { storage } = deps;
   if (!b.lines) throw new FinanceError('INVALID_LINES', 400, 'At least one invoice line is required');
-  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
+  const current = await requireOwnInvoice(storage, ownerGhii, id);
+  const moved = await movedBooks(storage, ownerGhii, b);
+  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller, { ...current, ...moved }.organismId);
   const { buyer } = await resolveBuyer(storage, ownerGhii, b, reach);
   const invoice = await updateDraft(storage, ownerGhii, id, {
-    ...(b.organism_id != null ? { organismId: b.organism_id } : {}),
+    ...moved,
     seller, buyer, lines: b.lines as LineInput[],
     currency: b.currency, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
   });
-  return { invoice, delivery: await deliveryOptions(deps, ownerGhii, invoice) };
+  return invoiceAnswer(deps, ownerGhii, invoice);
+}
+
+/**
+ * A draft changed to another company moves to that company's books, as a new draft of it would be; an
+ * organism_id says the same by its organism, and neither keeps the books the draft is in.
+ */
+export async function movedBooks(
+  storage: Storage, ownerGhii: string, b: { organism_id?: string | null; company_id?: string },
+): Promise<{ organismId?: string | null }> {
+  const organismId = await booksForWrite(storage, ownerGhii, { organismId: b.organism_id ?? undefined, companyId: b.company_id });
+  return organismId === undefined ? {} : { organismId };
 }
 
 /** PATCH: only the fields sent change; the rest of the draft stays. Refused on a sent invoice (409 NOT_DRAFT). */
@@ -308,19 +349,15 @@ export async function patchDraft(deps: FinanceDeps, ownerGhii: string, id: strin
   if (current.status !== 'draft') {
     throw new FinanceError('NOT_DRAFT', 409, 'Only a draft invoice can be edited; make corrections with a credit note');
   }
-  const seller = b.seller || b.company_id ? await resolveSeller(storage, ownerGhii, b.company_id, b.seller) : current.seller;
+  const moved = await movedBooks(storage, ownerGhii, b);
+  const seller = b.seller || b.company_id ? await resolveSeller(storage, ownerGhii, b.company_id, b.seller, { ...current, ...moved }.organismId) : current.seller;
   const buyer = b.buyer || b.buyer_name ? (await resolveBuyer(storage, ownerGhii, b, reach)).buyer : current.buyer;
-  // A draft changed to another company moves to that company's books, as a new draft of it would be;
-  // an organism_id sent with it wins, and neither keeps the books the draft is in.
-  const books = b.organism_id != null
-    ? { organismId: b.organism_id }
-    : b.company_id ? { organismId: (await requireOwnCompany(storage, ownerGhii, b.company_id)).organismId } : {};
   const invoice = await updateDraft(storage, ownerGhii, id, {
-    ...books, seller, buyer, lines: (b.lines as LineInput[] | undefined) ?? lineInputs(current), linesKept: !b.lines,
+    ...moved, seller, buyer, lines: (b.lines as LineInput[] | undefined) ?? lineInputs(current), linesKept: !b.lines,
     currency: b.currency, paymentTermsDays: b.payment_terms_days,
     ...(b.notes !== undefined ? { notes: b.notes } : {}),
   });
-  return { invoice, delivery: await deliveryOptions(deps, ownerGhii, invoice) };
+  return invoiceAnswer(deps, ownerGhii, invoice);
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────
@@ -334,13 +371,16 @@ export interface InvoiceSummary {
   invoiceDate: string | null; dueDate: string | null; paidAt: string | null;
   deliveryMethod: InvoiceRecord['deliveryMethod']; deliveryStatus: InvoiceRecord['deliveryStatus'];
   referenceNumber: string | null; creditsInvoiceId: string | null;
+  /** For a draft: what a send names as `content_hash`, so what goes out is this draft and no later one. */
+  contentHash?: string;
   /** A send of this draft that waits for the owner. */
-  sendRequest?: SendRequest;
+  sendRequest?: SendRequestView;
 }
 
 export function invoiceSummary(inv: InvoiceRecord, waiting?: SendRequest): InvoiceSummary {
+  const content = inv.status === 'draft' ? invoiceContent(inv) : undefined;
   return {
-    ...(waiting && inv.status === 'draft' ? { sendRequest: waiting } : {}),
+    ...(content ? { contentHash: content.hash, ...(waiting ? { sendRequest: sendRequestView(waiting, content) } : {}) } : {}),
     id: inv.id, type: inv.type, status: inv.status, invoiceNumber: inv.invoiceNumber,
     buyerName: inv.buyer.name, totalGrossMinor: inv.totalGrossMinor, currency: inv.currency,
     invoiceDate: inv.invoiceDate, dueDate: inv.dueDate, paidAt: inv.paidAt,
@@ -386,7 +426,7 @@ export async function listInvoicePage(storage: Storage, ownerGhii: string, query
 export async function readInvoice(deps: FinanceDeps, ownerGhii: string, id: string): Promise<InvoiceAnswer> {
   const invoice = await applyOverdue(deps.storage, await requireOwnInvoice(deps.storage, ownerGhii, id));
   const waiting = invoice.status === 'draft' ? (await listSendRequests(deps.storage, ownerGhii, 'invoice'))[invoice.id] : undefined;
-  return { invoice, delivery: await deliveryOptions(deps, ownerGhii, invoice), ...(waiting ? { send_request: waiting } : {}) };
+  return { ...(await invoiceAnswer(deps, ownerGhii, invoice)), ...(waiting ? { send_request: sendRequestView(waiting, invoiceContent(invoice)) } : {}) };
 }
 
 // ── Send, pay, deliver ───────────────────────────────────────────────────────
@@ -414,23 +454,34 @@ export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: stri
   // by default it goes out at once. Asked after the checks above, so a send that could never go out
   // is refused instead of filed.
   if (by && !by.inPerson && draft.status === 'draft' && (await readFinanceSettings(storage, ownerGhii)).sendWaitsForOwner) {
-    const request = await fileSendRequest(deps, ownerGhii,
-      { kind: 'invoice', id: draft.id, buyerName: draft.buyer.name, totalGrossMinor: draft.totalGrossMinor },
-      { deliveryMethod: b.delivery_method, referenceStyle: b.reference_style ?? 'fi' }, by.principal);
+    const content = invoiceContent(draft);
+    assertShown('invoice', content, { hash: b.content_hash });
+    const request = sendRequestView(await fileSendRequest(deps, ownerGhii,
+      { kind: 'invoice', id: draft.id, buyerName: draft.buyer.name, totalGrossMinor: draft.totalGrossMinor, content },
+      { deliveryMethod: b.delivery_method, referenceStyle: b.reference_style ?? 'fi' }, by.principal), content);
     return {
-      invoice: draft, delivery: await deliveryOptions(deps, ownerGhii, draft), send_request: request,
+      ...(await invoiceAnswer(deps, ownerGhii, draft)), send_request: request,
       waiting_for_owner: {
         reason: 'The invoice is not sent. Its owner approves each send: they have been told, and they send or decline it on the Profit & loss page, Invoices. Tell the person it waits for them there. The owner chose to approve each send their agents ask for, and can turn that off on the same page.',
         approve_at: '/v1/profile?tab=pnl#pnl-invoices', request,
       },
     };
   }
-  let invoice = await send(storage, ownerGhii, id, b.delivery_method, b.reference_style ?? 'fi');
+  // The owner approving a waiting send approves what was put up for approval, or what they were shown.
+  const asked = by?.inPerson ? (await listSendRequests(storage, ownerGhii, 'invoice'))[id]?.content : undefined;
+  let invoice = await send(storage, ownerGhii, id, b.delivery_method, b.reference_style ?? 'fi',
+    (held) => assertShown('invoice', invoiceContent(held), { hash: b.content_hash, asked }));
+  // Whatever becomes of the delivery, the send that waited is done.
+  await clearSendRequest(storage, ownerGhii, 'invoice', invoice.id);
   if (b.delivery_method === 'finvoice') {
     try {
       invoice = await submitInvoice(config, storage, invoice);
     } catch (e) {
       if (!(e instanceof FinanceError)) throw e;
+      if (e.statusCode === 502) {
+        throw new FinanceError(e.code, e.statusCode,
+          `${e.message} The invoice has its number (${invoice.invoiceNumber}). When the operator or the buyer says it did not arrive, deliver it again with again: true.`);
+      }
       throw new FinanceError(e.code, e.statusCode,
         `${e.message} The invoice has its number (${invoice.invoiceNumber}) and is not delivered: deliver it again (POST /v1/finance/invoices/${invoice.id}/deliver-finvoice, tool action "deliver"), or deliver it another way.`);
     }
@@ -440,7 +491,6 @@ export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: stri
     : b.delivery_method === 'manual'
       ? `The invoice has its number. The person delivers it: GET /v1/finance/invoices/${invoice.id}/pdf is the PDF.`
       : undefined;
-  await clearSendRequest(storage, ownerGhii, 'invoice', invoice.id);
   return { invoice, delivery: await deliveryOptions(deps, ownerGhii, invoice), ...(next ? { next } : {}) };
 }
 
@@ -452,10 +502,13 @@ export async function payInvoice(deps: FinanceDeps, ownerGhii: string, id: strin
   return { invoice };
 }
 
-/** Submit a sent invoice to the e-invoice operator again: the retry after a refused or failed delivery. */
-export async function deliverInvoice(deps: FinanceDeps, ownerGhii: string, id: string): Promise<{ invoice: InvoiceRecord }> {
+/**
+ * Submit a sent invoice to the e-invoice operator again: the retry after a refused or failed delivery.
+ * One the operator has already, or may have, goes once more only with `again` (finvoice-operator.ts).
+ */
+export async function deliverInvoice(deps: FinanceDeps, ownerGhii: string, id: string, b: { again?: boolean } = {}): Promise<{ invoice: InvoiceRecord }> {
   const inv = await requireOwnInvoice(deps.storage, ownerGhii, id);
-  return { invoice: await submitInvoice(deps.config, deps.storage, inv) };
+  return { invoice: await submitInvoice(deps.config, deps.storage, inv, { again: b.again }) };
 }
 
 /** Ask the e-invoice operator how the delivery went, and store the answer when it moved. */

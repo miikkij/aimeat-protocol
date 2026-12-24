@@ -18,6 +18,8 @@
  *   who could make it would sell the author's packages in the node's name.
  * @structure registerPackageSaleRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-22 — DELETE /v1/federation/package-sales/:groupId/orders/:order: a seller node ends a refunded
+ *     claim-code sale.
  *   2026-12-17 — GET /v1/packages/:groupId/offer answers the author by the offer and the package's author
  *     column alike (isOfferAuthor), so an offer an earlier erasure left under a released name is nobody's
  *     (secaudit portion 28, F-88fbe66a7a).
@@ -64,7 +66,7 @@ import { grantEntitlement, revokeEntitlement, type PackageEntitlement } from '..
 import { packageConfigNeeds } from '../services/packages/compose/package-config-needs.js';
 import { saleConfigNeeds, saleGrant, saleRevoke, saleClaim, saleOffer, claimPackageHere } from '../services/packages/sale/package-sale-client.js';
 import { readOffer, setOffer, publicOffer, termsById, offerCapabilities, isOfferAuthor } from '../services/packages/sale/package-offer.js';
-import { createClaim, redeemClaim } from '../services/packages/sale/package-claims.js';
+import { createClaim, redeemClaim, endOrder } from '../services/packages/sale/package-claims.js';
 import {
     readCatalogue, setCatalogueEntry, readRequests, subscriptionsOf, setAutoRenew,
 } from '../services/packages/sale/package-sale-catalogue.js';
@@ -150,6 +152,14 @@ export function registerPackageSaleRoutes(
         const out = await createClaim(storage, { groupId: act.groupId, seller: act.seller, updatesUntil: body.updates_until, channel: body.channel, note: body.note, terms: terms ?? undefined });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.json(success(config.nodeId, { claim_code: out.claim_code, expires_at: out.expires_at }));
+    });
+
+    // The payment of a claim-code sale went back: the seller node ends the order (package-place-refund.ts).
+    router.delete('/v1/federation/package-sales/:groupId/orders/:order', acceptCredential('package-seller', sellerDeps), async (req, res) => {
+        const act = credentialOf(req, 'package-seller');
+        const out = await endOrder(storage, { author: act.author, seller: act.seller, groupId: act.groupId, order: str(req.params.order) });
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        res.json(success(config.nodeId, { codes_ended: out.codes, revoked: out.nodes }));
     });
 
     // A node redeems a claim code, signed with the key its body names: proof that it holds the key it

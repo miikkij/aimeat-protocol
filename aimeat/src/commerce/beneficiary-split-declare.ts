@@ -19,6 +19,9 @@
  *   const out = await declareSplit(storage, { providerGhii, createdBy: principal }, body);
  *   if (!out.ok) refuse(400, out.code, out.message); else answer(splitView(out.split));
  * @version-history
+ *   2026-12-23 — A declaration has a largest weight, text lengths and a number of splits per account, and a
+ *     role name is compared as it is stored. Splits stored before keep working (security review portion 43,
+ *     F-dc545d91dd, F-fc3216e7c9).
  *   v1.1.0 — 2026-10-25 — A split over the provider's own extension is keyed by its stored name,
  *     `<owner>/<name>`, whichever name the declaration used (owner namespaces wish, secaudit2026oct22).
  *     withdrawSplit reaches it by the short name too.
@@ -27,8 +30,10 @@
 import type { Storage } from '../storage/interface.js';
 import { findExtension, isNamespacedName, namespacedName } from '../services/component/address.js';
 import { localAccountName } from '../utils/gaii.js';
+import { BENEFICIARY_WEIGHT_MAX, SPLIT_TEXT_MAX, SPLITS_PER_ACCOUNT_MAX } from '../models/tool-input-vocabulary.js';
 import {
-  putSplit, deleteSplit, BENEFICIARIES_MAX, type BeneficiarySplit, type BeneficiaryShare, type BeneficiaryRole,
+  putSplit, deleteSplit, listSplitsByProvider, readSplit, BENEFICIARIES_MAX,
+  type BeneficiarySplit, type BeneficiaryShare, type BeneficiaryRole,
 } from './beneficiary-split.js';
 
 /** What a split looks like on the wire. Snake-case, like every other commerce surface. */
@@ -92,13 +97,15 @@ export function parseRoles(raw: unknown): { rows: BeneficiaryRole[] } | { bad: s
     if (!item || typeof item !== 'object') return { bad: 'Each role must be an object' };
     const { role, percent, ghii, note } = item as Record<string, unknown>;
     if (typeof role !== 'string' || !role.trim()) return { bad: 'Each role needs a `role` name' };
-    if (seen.has(role)) return { bad: `Role "${role}" is declared twice` };
-    seen.add(role);
+    if (role.trim().length > SPLIT_TEXT_MAX.role) return { bad: `A role name has at most ${SPLIT_TEXT_MAX.role} characters` };
+    // Compared as it is stored, without the spaces around it: "label" and "label " are one role.
+    if (seen.has(role.trim())) return { bad: `Role "${role.trim()}" is declared twice` };
+    seen.add(role.trim());
     const pct = Number(percent);
     if (!Number.isFinite(pct) || pct <= 0 || pct > 100) {
       return { bad: `Role "${role}" needs a \`percent\` between 0 and 100` };
     }
-    if (ghii !== undefined && ghii !== null && (typeof ghii !== 'string' || ghii.indexOf('@') < 1)) {
+    if (ghii !== undefined && ghii !== null && (typeof ghii !== 'string' || ghii.indexOf('@') < 1 || ghii.length > SPLIT_TEXT_MAX.ghii)) {
       return { bad: `Role "${role}" has a \`ghii\` that is not an owner GHII` };
     }
     rows.push({ role: role.trim(), percent: pct, ghii: (ghii as string) ?? null, note: typeof note === 'string' ? note : '' });
@@ -120,11 +127,14 @@ export function parseBeneficiaries(raw: unknown): { rows: BeneficiaryShare[] } |
   for (const item of raw) {
     if (!item || typeof item !== 'object') return { bad: 'Each beneficiary must be an object' };
     const { ghii, weight, note } = item as Record<string, unknown>;
-    if (typeof ghii !== 'string' || ghii.indexOf('@') < 1) {
+    if (typeof ghii !== 'string' || ghii.indexOf('@') < 1 || ghii.length > SPLIT_TEXT_MAX.ghii) {
       return { bad: 'Each beneficiary needs a `ghii` in the form owner@node-id' };
     }
     const w = weight === undefined ? 1 : Number(weight);
     if (!Number.isFinite(w) || w <= 0) return { bad: `Weight for ${ghii} must be a positive number` };
+    if (w > BENEFICIARY_WEIGHT_MAX) {
+      return { bad: `Weight for ${ghii} is at most ${BENEFICIARY_WEIGHT_MAX}. Weights are relative: 3 and 1 divide the pool 75/25.` };
+    }
     rows.push({ ghii, weight: w, note: typeof note === 'string' ? note : '' });
   }
   return { rows };
@@ -158,6 +168,12 @@ export async function declareSplit(
   const named = typeof body.ext === 'string' ? body.ext.trim() : '';
   const action = typeof body.action === 'string' ? body.action.trim() : '';
   if (!named || !action) return refuse('Name the metered coordinate this split applies to: `ext` and `action`');
+  if (named.length > SPLIT_TEXT_MAX.coordinate || action.length > SPLIT_TEXT_MAX.coordinate) {
+    return refuse(`\`ext\` and \`action\` have at most ${SPLIT_TEXT_MAX.coordinate} characters each`);
+  }
+  if (typeof body.capability === 'string' && body.capability.length > SPLIT_TEXT_MAX.capability) {
+    return refuse(`\`capability\` has at most ${SPLIT_TEXT_MAX.capability} characters`);
+  }
   // An extension of the provider's own is keyed by its stored name, `<owner>/<name>`
   // (services/component/address.ts), which is the name a settled call carries.
   const own = await findExtension(storage, named, localAccountName(who.providerGhii), 'manage');
@@ -185,6 +201,12 @@ export async function declareSplit(
       return refuse('A split with no beneficiaries and no `dynamic: true` would divide nothing. Either list who '
         + 'shares it, or set `dynamic: true` so the capability may name them per call.');
     }
+  }
+
+  // A split that exists can always be changed; only a further one is counted.
+  if (!await readSplit(storage, who.providerGhii, ext, action)
+    && (await listSplitsByProvider(storage, who.providerGhii)).length >= SPLITS_PER_ACCOUNT_MAX) {
+    return refuse(`An account has at most ${SPLITS_PER_ACCOUNT_MAX} revenue splits. Remove one that is no longer used, or change an existing one.`);
   }
 
   const split = await putSplit(storage, {

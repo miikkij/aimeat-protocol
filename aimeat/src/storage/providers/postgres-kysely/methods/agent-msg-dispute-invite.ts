@@ -8,6 +8,7 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
+ *   2026-12-23 — lockDispute (FOR UPDATE), listDisputesPage and the reading options of getDisputeAuditLog (security review portion 43).
  *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
  *     renewed invitation's time from its renewal.
  *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
@@ -25,6 +26,7 @@
  */
 import { sql, type Selectable } from 'kysely';
 import type { AgentMessageRecord, DisputeRecord, DisputeAuditEntry } from '../../../interface.js';
+import type { DisputeListPage, DisputeListRow } from '../../../repositories/dispute.repository.js';
 import type { InvitationCondition, InvitationRecord, InvitationWorkspaceGrant } from '../../../repositories/invitation.repository.js';
 import type { AgentMessage, Dispute, DisputeAudit, Invitation } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
@@ -172,6 +174,10 @@ export const disputeMethods = {
     const r = await this.db.selectFrom('Dispute').selectAll().where('trackingCode', '=', tc).executeTakeFirst();
     return r ? toDispute(r) : null;
   },
+  async lockDispute(this: PostgresKyselyStorage, id: string): Promise<DisputeRecord | null> {
+    const r = await this.db.selectFrom('Dispute').selectAll().where('disputeId', '=', id).forUpdate().executeTakeFirst();
+    return r ? toDispute(r) : null;
+  },
   async updateDispute(this: PostgresKyselyStorage, id: string, updates: Partial<DisputeRecord>): Promise<DisputeRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.status) data.status = updates.status;
@@ -195,8 +201,18 @@ export const disputeMethods = {
     } as any).execute();
     return entry;
   },
-  async getDisputeAuditLog(this: PostgresKyselyStorage, disputeId: string): Promise<DisputeAuditEntry[]> {
-    const rows = await this.db.selectFrom('DisputeAudit').selectAll().where('disputeId', '=', disputeId).orderBy('sequence', 'asc').execute();
+  async getDisputeAuditLog(this: PostgresKyselyStorage, disputeId: string, opts: { events?: readonly string[]; withoutData?: boolean } = {}): Promise<DisputeAuditEntry[]> {
+    if (opts.events && opts.events.length === 0) return [];
+    let q = this.db.selectFrom('DisputeAudit').selectAll().where('disputeId', '=', disputeId);
+    if (opts.withoutData) {
+      q = this.db.selectFrom('DisputeAudit')
+        .select(['id', 'disputeId', 'sequence', 'event', 'actor', 'timestamp', 'hash', 'previousHash', sql<Record<string, never>>`'{}'::jsonb`.as('data')])
+        .where('disputeId', '=', disputeId) as unknown as typeof q;
+    }
+    if (opts.events) q = q.where('event', 'in', [...opts.events]);
+    // A log written by two calls at once before 2026-12-23 can hold one number twice; the time and the
+    // row's id then keep the reading in one order.
+    const rows = await q.orderBy('sequence', 'asc').orderBy('timestamp', 'asc').orderBy('id', 'asc').execute();
     return rows.map((r: Selectable<DisputeAudit>) => ({
       sequence: r.sequence, event: r.event, actor: r.actor, timestamp: iso(r.timestamp),
       data: r.data as Record<string, unknown>, hash: r.hash, previousHash: r.previousHash,
@@ -212,6 +228,34 @@ export const disputeMethods = {
   async listAllDisputes(this: PostgresKyselyStorage, limit = 10000): Promise<DisputeRecord[]> {
     const rows = await this.db.selectFrom('Dispute').selectAll().orderBy('createdAt', 'desc').limit(Math.min(limit, 10000)).execute();
     return rows.map(toDispute);
+  },
+  async listDisputesPage(this: PostgresKyselyStorage, page: DisputeListPage): Promise<DisputeListRow[]> {
+    if (page.statuses && page.statuses.length === 0) return [];
+    let q = this.db.selectFrom('Dispute as d').leftJoin('Work as w', 'w.trackingCode', 'd.trackingCode')
+      .selectAll('d')
+      .select(['w.requesterGaii as wRequester', 'w.providerGaii as wProvider', 'w.costBasePrice as wToll'])
+      .select(eb => [
+        eb.selectFrom('DisputeAudit as a').select(x => x.fn.min('a.timestamp').as('t'))
+          .whereRef('a.disputeId', '=', 'd.disputeId').where('a.event', '=', 'timeout_waiting_operator').as('timedOutAt'),
+        eb.selectFrom('DisputeAudit as a').select(x => x.fn.max('a.timestamp').as('t'))
+          .whereRef('a.disputeId', '=', 'd.disputeId').where('a.event', '=', 'escalated').as('escalatedAt'),
+      ]);
+    if (page.statuses) q = q.where('d.status', 'in', [...page.statuses]);
+    if (page.after) {
+      const { createdAt, id } = page.after;
+      q = q.where(eb => eb.or([
+        eb('d.createdAt', '>', new Date(createdAt)),
+        eb.and([eb('d.createdAt', '=', new Date(createdAt)), eb('d.disputeId', '>', id)]),
+      ]));
+    }
+    const rows = await q.orderBy('d.createdAt', 'asc').orderBy('d.disputeId', 'asc')
+      .limit(Math.max(1, Math.min(500, Math.floor(page.limit)))).execute();
+    return rows.map(r => ({
+      dispute: toDispute(r as unknown as Selectable<Dispute>),
+      work: r.wRequester == null ? null : { requesterGaii: r.wRequester, providerGaii: r.wProvider ?? '', toll: Number(r.wToll ?? 0) },
+      timedOutAt: isoOrNull(r.timedOutAt),
+      escalatedAt: isoOrNull(r.escalatedAt),
+    }));
   },
 };
 

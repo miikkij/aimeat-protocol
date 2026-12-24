@@ -12,9 +12,12 @@
  *   them their agents, apps and ecosystem apps — which is how an app answers "is my data being read
  *   from an application, or by an agent directly?".
  * @structure publish(spec) · update(id, patch) · delist(id, opts) · stats(id) · consumers(id) ·
- *   reconcile(opts) · providerHistory() · grants() · grant(spec) · revokeGrant(spec) · normalizeSpec
+ *   buyers(opts) · endContract(row, opts) · reconcile(opts) · providerHistory() · grants() · grant(spec) · revokeGrant(spec) · normalizeSpec
  * @usage await AIMEAT.exchange.publish({ ext: 'prh-api', action: 'validate', title: '…', usageTerms: {…} });
  * @version-history
+ *   v1.2.0 — 2026-12-22 — buyers() and endContract(): the seller sees every buyer's contract and ends one
+ *     in which nothing paid is left, or any contract when its paid term ends ({ when: 'term_ends' }). update() delists only a listing the node replaced: the node now keeps
+ *     the offering id, and taking it down would remove the listing just changed.
  *   v1.1.1 — 2026-12-14 — publish() sends buyersWithoutAccount, perBuyerDailyLimit and deliversData
  *     (camelCase or snake_case) when given; normalizeSpec dropped them, so the node never saw them.
  *     update() carries the listing's own values of them into the republish.
@@ -109,17 +112,18 @@ export async function publish(spec) {
 /**
  * Change a listing's framing. DERIVED — the node has no PATCH route for an offering, deliberately:
  * a listing is a PROJECTION of its source, and the source is where price and coordinate live. So
- * this republishes the same coordinate with `patch` merged over the current framing, then delists
- * the superseded record. Consequences, stated because they are real:
- *   - the offering ID CHANGES. Existing contracts are unaffected (they key on the capability
- *     coordinate, not the listing id), but a link you published to the old id will 404.
+ * this lists the same coordinate again with `patch` merged over the current framing. Consequences,
+ * stated because they are real:
+ *   - the offering id STAYS: the node keeps one listing by hand per product and rail and changes it.
+ *     Only when the source's price moved to another rail or currency is it a new listing, and then the
+ *     superseded one is delisted here.
  *   - price, plans and the metered coordinate are NOT patchable here. They come from the source —
  *     change the extension action, the tool manifest or the agent offer, then call {@link reconcile}.
  *   - a PROJECTED listing (`auto`) is refused with `SOURCE_MANAGED` rather than duplicated, because
  *     the next reconcile would overwrite whatever this wrote. The message names the source to edit.
  * @param {string} id     The offering to replace.
  * @param {Record<string, any>} patch  Framing fields (title, description, tags, usageTerms, provenance, odps).
- * @returns {Promise<any>}  The new offering.
+ * @returns {Promise<any>}  The offering as it stands now.
  */
 export async function update(id, patch) {
   const detail = await getOffering(id);
@@ -161,7 +165,8 @@ export async function update(id, patch) {
   });
   // Publish the replacement FIRST: if it is refused, the seller still has the listing they had.
   const next = await publish({ ...base, ...(patch || {}) });
-  await delist(id).catch(() => { /* the replacement is live; a stale twin is better than no listing */ });
+  // The same id is the listing just changed: taking it down would leave the seller with none.
+  if (next.offeringId !== id) await delist(id).catch(() => { /* the replacement is live; a stale twin is better than no listing */ });
   return next;
 }
 
@@ -206,6 +211,37 @@ export async function stats(id) {
  */
 export function consumers(id) {
   return authed('/v1/exchange/offerings/' + enc(id) + '/consumers', undefined, 'No such offering of yours');
+}
+
+/**
+ * PROVIDER-ONLY: every contract buyers hold with you, for everything you sell, a page at a time. The
+ * rows are those of {@link consumers}; a contract whose listing you took down is here too, because a
+ * contract goes on after its listing is gone.
+ * @param {{ limit?: number, offset?: number }} [opts]  At most 200 rows in one answer.
+ * @returns {Promise<{ consumers: any[], count: number, total: number, next_offset: number|null }>}
+ */
+export function buyers(opts) {
+  const o = opts || {};
+  return authed('/v1/exchange/provider/entitlements' + qs({ limit: o.limit, offset: o.offset }), undefined, 'Failed to read your buyers');
+}
+
+/**
+ * End a buyer's contract as the SELLER. The buyer is told. `when` is one of:
+ *   `now` (the default): works only when nothing the buyer paid for is left (the row's `paidLeft` is
+ *   null); a paid period or block is refused with `CONTRACT_PAID` and says what is left.
+ *   `term_ends`: what is paid works to its end, no new period or block is charged, and the contract then
+ *   ends by itself.
+ *   `keep`: takes a `term_ends` back while the paid term still runs.
+ * @param {{ consumer?: string, consumerGaii?: string, ext: string, action: string }} contract
+ *   A row of consumers() or buyers(), or the buyer and the coordinate.
+ * @param {{ when?: 'now'|'term_ends'|'keep' }} [opts]
+ * @returns {Promise<{ consumer: string, ext: string, action: string, state: string, already_ended: boolean, ends_with_term: any }>}
+ */
+export function endContract(contract, opts) {
+  const c = /** @type {Record<string, any>} */ (contract || {});
+  return send('/v1/exchange/provider/entitlements/end', 'POST', compact({
+    consumer: pick(c.consumer, c.consumerGaii), ext: c.ext, action: c.action, when: (opts || {}).when,
+  }), 'Failed to end the contract');
 }
 
 /**

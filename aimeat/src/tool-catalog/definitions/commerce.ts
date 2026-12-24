@@ -11,6 +11,8 @@
  *   never a price; the two never mix.
  * @usage import { commerceTools } from './definitions/commerce.js';
  * @version-history
+ *   2026-12-23 — The beneficiary payout names its new refusals, the possible payouts the beneficiary's own
+ *     address, and a split's weight has a maximum (security review portion 43).
  *   2026-12-22 — aimeat_checkout_complete says what a session answers when a part of it could not be delivered
  *     (security review portion 34).
  *   2026-12-14 — aimeat_app_tools_get says what an app that publishes no tools answers.
@@ -61,7 +63,7 @@
  *     of it from a chat was a hand-rolled bearer token.
  *   v1.0.0 — 2026-07-14 — Initial commerce MCP tool definitions (9 tools)
  */
-import { BENEFICIARIES_MAX } from '../../models/tool-input-vocabulary.js';
+import { BENEFICIARIES_MAX, BENEFICIARY_WEIGHT_MAX } from '../../models/tool-input-vocabulary.js';
 import { itemShape } from '../input-schemas.js';
 import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
@@ -101,7 +103,7 @@ export const commerceTools = [
             pool_percent: { type: 'number', description: '0-100: the share of YOUR cut routed to beneficiaries', zod: z.number().min(0).max(100) },
             beneficiaries: { type: 'array', required: false, description: 'Standing beneficiaries: [{ ghii, weight?, note? }]. May be empty when dynamic is true.', zod: z.array(z.object({
                 ghii: z.string().min(3).max(200),
-                weight: z.number().positive().optional(),
+                weight: z.number().positive().max(BENEFICIARY_WEIGHT_MAX).optional(),
                 note: z.string().max(2_000).optional(),
             })).max(BENEFICIARIES_MAX) },
             dynamic: { type: 'boolean', required: false, description: 'Let the capability name destinations per call via the _revenue key' },
@@ -189,7 +191,7 @@ export const commerceTools = [
     },
     {
         name: 'aimeat_commerce_beneficiary_payout',
-        description: 'Pay a beneficiary what you owe them, onchain. The last leg, and the one no existing payout could do: neither money handler can push a provider\'s funds to a third party (Stripe has no Connect platform here by design, and x402\'s payout is a no-op because the money moved buyer-to-seller at collect time), so a provider-to-beneficiary transfer is a DIFFERENT payment that its payer has to authorise. Call with no `payment` to QUOTE: you get what is owed plus the x402 exact-scheme requirements to sign with the wallet that holds the funds. Sign them, then call again with the signed `payment` to settle. AGGREGATED across everything released and unpaid in one currency, so one signature clears the balance instead of paying gas on every sub-euro share. The quote is rebuilt server-side on settle, so a signature can only move what is genuinely owed at that instant. Entries become `paid` only after the facilitator confirms, so a failed settlement leaves them payable and a confirmation arriving twice cannot pay twice. A beneficiary who has set no payout address returns BENEFICIARY_NO_ADDRESS and the obligation simply stays owed, which is what an unpaid invoice is. The node holds no key and no funds at any instant.',
+        description: 'Pay a beneficiary what you owe them, onchain. The last leg, and the one no existing payout could do: neither money handler can push a provider\'s funds to a third party (Stripe has no Connect platform here by design, and x402\'s payout is a no-op because the money moved buyer-to-seller at collect time), so a provider-to-beneficiary transfer is a DIFFERENT payment that its payer has to authorise. Call with no `payment` to QUOTE: you get what is owed plus the x402 exact-scheme requirements to sign with the wallet that holds the funds. Sign them, then call again with the signed `payment` to settle. AGGREGATED across everything released and unpaid in one currency, so one signature clears the balance instead of paying gas on every sub-euro share. The quote is rebuilt server-side on settle, so a signature can only move what is genuinely owed at that instant. Entries become `paid` only after the facilitator confirms, so a failed settlement leaves them payable and a confirmation arriving twice cannot pay twice. A beneficiary who has set no payout address returns BENEFICIARY_NO_ADDRESS and the obligation simply stays owed, which is what an unpaid invoice is. BENEFICIARY_UNVERIFIED means the operator has withdrawn the approval since the release. PAYOUT_IN_PROGRESS means another signature is already paying these shares: read the quote again later and do not sign a second one before. X402_OFF and X402_TEST_NETWORK mean this node takes no real stablecoin, so a debt in real money cannot be paid here. The node holds no key and no funds at any instant.',
         caller: 'agent',
         // On the connector the six beneficiary tools are thin proxies over /v1/commerce/beneficiary*
         // (tool-dispatch/tool-call-defs-beneficiaries.ts).
@@ -211,7 +213,7 @@ export const commerceTools = [
     },
     {
         name: 'aimeat_admin_possible_payouts',
-        description: 'Operator-only. The beneficiary payouts whose x402 settlement did not answer, so the transfer from the provider to the beneficiary may or may not have gone out. Call with nothing to LIST the open ones (provider, beneficiary, nonce, amount, payer and payout address, network): look each nonce up on the chain. When the transfer arrived, call again with `provider`, `nonce` and `reference` (the transaction hash or your own case number): the covered entries are recorded as paid with that reference, the possible payout closes, and the beneficiary and the provider are told. The same as GET /v1/commerce/beneficiary/possible-payouts and POST /v1/commerce/beneficiary/possible-payouts/arrived. A transfer that did not arrive is closed by the provider (aimeat_commerce_beneficiary_payout with possible_payment_not_arrived). Returns NOT_FOUND for an unknown nonce, CONFLICT for one already closed or one whose amount the beneficiary\'s book does not show, and an operator-role error for non-operators.',
+        description: 'Operator-only. The beneficiary payouts whose x402 settlement did not answer, so the transfer from the provider to the beneficiary may or may not have gone out. Call with nothing to LIST the open ones (provider, beneficiary, nonce, amount, payer and payout address, network): look each nonce up on the chain. `beneficiary_address` is the address the beneficiary has set now and `address_matches` says whether the transfer went to it: when it is false or null, ask the beneficiary before you record it. When the transfer arrived, call again with `provider`, `nonce` and `reference` (the transaction hash or your own case number): the covered entries are recorded as paid with that reference, the possible payout closes, and the beneficiary and the provider are told. The same as GET /v1/commerce/beneficiary/possible-payouts and POST /v1/commerce/beneficiary/possible-payouts/arrived. A transfer that did not arrive is closed by the provider (aimeat_commerce_beneficiary_payout with possible_payment_not_arrived). Returns NOT_FOUND for an unknown nonce, CONFLICT for one already closed or one whose amount the beneficiary\'s book does not show, and an operator-role error for non-operators.',
         caller: 'operator',
         // On the connector a thin proxy over /v1/commerce/beneficiary/possible-payouts (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
@@ -249,7 +251,7 @@ export const commerceTools = [
     },
     {
         name: 'aimeat_commerce_psp_status',
-        description: 'Check whether YOUR OWNER has PSP credentials configured for money selling. Returns configured true/false, the provider name, and a masked key hint (last 4 characters) — NEVER the secret itself.',
+        description: 'Check whether YOUR OWNER has PSP credentials configured for money selling. Returns configured true/false, the provider name, a masked key hint (last 4 characters) and webhook_configured, which says whether a refund made in Stripe reaches the books here. NEVER the secret itself.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Check PSP Status (masked)', readOnlyHint: true },

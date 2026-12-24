@@ -15,11 +15,17 @@
  *   the provider's "what do I owe" view is a filtered prefix scan on `fromGhii` rather than a second
  *   mirrored copy. Two copies of one obligation is two things that can disagree about money.
  * @structure BeneficiaryEntry · entryView · bookBeneficiaryShares · listBeneficiaryEntries ·
- *   listBeneficiaryObligations · markReleased · reverseAccrual
+ *   listBeneficiaryObligations · settleEntryStatus · reverseAccrual · SaleReturn · partReturned ·
+ *   takeBackShare · claimForPayout · dropPayoutClaims · markEntriesPaid · totalsOf · moneyTotals
  * @usage
  *   await bookBeneficiaryShares(storage, { lines, trackingCode, fromGhii, unit, currency, ... });
  *   const owed = await listBeneficiaryEntries(storage, beneficiaryGhii);
  * @version-history
+ *   2026-12-23 — One account's lines of one sale are one share, so its second role is booked; an entry
+ *     carries the payment, the sale's total and the test mark; takeBackShare takes a refund's part back;
+ *     claimForPayout and dropPayoutClaims hold entries while a payout is settled; moneyTotals leaves test
+ *     shares out for a provider who takes real payments; the obligations read asks the database for the
+ *     provider's records only (security review portion 43).
  *   2026-12-16 — entryView moved here from routes/commerce-beneficiaries.ts as it was, so
  *     aimeat_commerce_beneficiary_earnings answers its fields too (portion 17 coherence remark 18).
  *   2026-10-18 — bookBeneficiaryShares, settleEntryStatus and markEntriesPaid write the record on its
@@ -32,9 +38,9 @@
  *   v1.0.0 — 2026-07-30 — Initial: the accrual half of multi-beneficiary revenue splitting.
  */
 import type { Storage } from '../storage/interface.js';
-import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import type { SplitLine } from './beneficiary-split.js';
+import { testPaymentsCount } from './test-payment.js';
 
 /** One line in a beneficiary's book — a share of one settled call. */
 export interface BeneficiaryEntry {
@@ -76,6 +82,22 @@ export interface BeneficiaryEntry {
   payoutRail?: string;
   /** What proves it: an onchain transaction hash, a bank reference, an invoice number. */
   payoutReference?: string;
+  /** The roles this one share pays, when the split names more than one role for the same account. */
+  roles?: string[];
+  /** The payment provider's id of the sale's payment, so a refund of it finds the share (sale-refund-books.ts). */
+  payment?: string;
+  /** What the payment's sale was in all, in micros: what a partial refund is a part of. */
+  saleTotal?: number;
+  /** The sale was paid with a test payment: no money moved, and no total of money counts it. */
+  test?: true;
+  /** The share as it was booked, once a partial refund made `amount` smaller. */
+  bookedAmount?: number;
+  /** What partial refunds took back of the share while it was accrued. */
+  takenBack?: number;
+  /** How much of the sale had gone back when this entry was last looked at, so one refund counts once. */
+  saleReturned?: number;
+  /** A payout that is being settled, or whose answer never came, holds this entry (beneficiary-payout.ts). */
+  payoutClaim?: { nonce: string; at: string };
   at: string;
 }
 
@@ -101,18 +123,44 @@ export function entryView(e: BeneficiaryEntry & { trackingCode: string }): Recor
     paid_at: e.paidAt ?? null,
     payout_rail: e.payoutRail ?? null,
     payout_reference: e.payoutReference ?? null,
+    roles: e.roles ?? null,
+    test: e.test === true,
+    taken_back: e.takenBack ?? 0,
     at: e.at,
   };
 }
 
 const benefitKey = (trackingCode: string): string => `commerce.benefit.${trackingCode}`;
 
+/** What one account gets of one sale line: every line of the split that names it, as one share. */
+interface PartyShare extends SplitLine { roles: string[] }
+
 /**
- * Book every line of one call's split, each under its own beneficiary.
+ * One share per account. An account that holds two roles of a chain is owed both percents, and the
+ * retry rule below knows a booking by its code and its provider, so two lines of one account under one
+ * code would read as a retry of each other: the second role was never booked (F-4362b082f4).
+ */
+function onePerParty(lines: SplitLine[]): PartyShare[] {
+  const by = new Map<string, PartyShare>();
+  for (const line of lines) {
+    if (line.amount <= 0) continue;
+    const had = by.get(line.ghii);
+    if (!had) { by.set(line.ghii, { ...line, roles: line.role ? [line.role] : [] }); continue; }
+    had.amount += line.amount;
+    had.weight += line.weight;
+    if (line.role && !had.roles.includes(line.role)) had.roles.push(line.role);
+    if (line.note && !had.note.split('; ').includes(line.note)) had.note = had.note ? `${had.note}; ${line.note}` : line.note;
+  }
+  return [...by.values()];
+}
+
+/**
+ * Book every line of one sale line's split, each under its own beneficiary.
  *
- * Idempotent per `(trackingCode, beneficiary)`: a retried accrual finds its own entry and writes
- * nothing. A settlement path that books an obligation twice on a retry has invented money, and a
- * tracking code is the one identifier that is stable across the retry.
+ * Idempotent per `(trackingCode, provider)` in the beneficiary's own record: a retried accrual finds its
+ * own entry and writes nothing. A settlement path that books an obligation twice on a retry has invented
+ * money, and a tracking code is the one identifier that is stable across the retry. The code names one
+ * payment and one line of it (checkout-shares.ts), never two lines.
  */
 export async function bookBeneficiaryShares(
   storage: Storage,
@@ -123,11 +171,13 @@ export async function bookBeneficiaryShares(
     currency: string;
     buyerGhii?: string;
     reference?: string;
+    payment?: string;
+    saleTotal?: number;
+    test?: boolean;
   },
 ): Promise<number> {
   let booked = 0;
-  for (const line of args.lines) {
-    if (line.amount <= 0) continue;
+  for (const line of onePerParty(args.lines)) {
     let added = false;
     await updateBook(storage, line.ghii, args.trackingCode, (value, items) => {
       added = !items.some(i => i.fromGhii === args.fromGhii);   // already booked — a retry, not a second sale
@@ -141,6 +191,10 @@ export async function bookBeneficiaryShares(
         weight: line.weight,
         kind: line.kind,
         note: line.note || undefined,
+        ...(line.roles.length > 1 ? { roles: line.roles } : {}),
+        ...(args.payment ? { payment: args.payment } : {}),
+        ...(args.saleTotal ? { saleTotal: args.saleTotal } : {}),
+        ...(args.test ? { test: true as const } : {}),
         status: 'accrued',
         at: new Date().toISOString(),
       }] };
@@ -182,15 +236,16 @@ export async function listBeneficiaryEntries(
  * What a PROVIDER owes, across every beneficiary.
  *
  * A prefix scan filtered on `fromGhii` rather than a mirrored per-provider record: the obligation has
- * one authoritative row, and both parties read the same one. Same shape `listAllEntitlements` already
- * uses. The scan reads every record under the prefix, page by page (storage/memory-pages.ts): a
- * window of 1000 records across every beneficiary dropped this provider's entries past it.
+ * one authoritative row, and both parties read the same one. The database gives only the records that
+ * contain the provider's name (`valueContains`), so the read does not grow with everybody else's shares
+ * (F-b7d4bf4ca3); the exact test below says which entries are the provider's. Every such record is read:
+ * a window of 1000 records across every beneficiary dropped this provider's entries past it.
  * `limit` caps how many entries come back, after the sort.
  */
 export async function listBeneficiaryObligations(
   storage: Storage, providerGhii: string, limit = Infinity,
 ): Promise<Array<BeneficiaryEntry & { trackingCode: string; beneficiaryGhii: string }>> {
-  const { items } = await listAllMemoryPages(storage, { prefix: 'commerce.benefit.' });
+  const items = await storage.listAllMemoryByKeyShape('commerce.benefit.', '', { valueContains: providerGhii });
   const out: Array<BeneficiaryEntry & { trackingCode: string; beneficiaryGhii: string }> = [];
   for (const rec of items) {
     const trackingCode = rec.key.slice('commerce.benefit.'.length);
@@ -240,6 +295,11 @@ export async function settleEntryStatus(
     if (!entry) return UNCHANGED;
     entry.status = args.to;
     entry.releasedAt = new Date().toISOString();
+    // A share that ends after a partial refund ends as it was booked, as takeBackShare ends one.
+    if (args.to === 'reversed' && entry.bookedAmount !== undefined) {
+      entry.amount = entry.bookedAmount;
+      delete entry.takenBack;
+    }
     if (args.releaseMethod) entry.releaseMethod = args.releaseMethod;
     return { ...value, items };
   });
@@ -267,6 +327,101 @@ export async function reverseAccrual(
   return reversed;
 }
 
+/** How much of a payment's sale has gone back in all, against what the sale was. Both in micros. */
+export interface SaleReturn { sale: number; returned: number }
+
+/** The part of `amount` that `returned` of the sale stands for: all of it once the whole sale went back. */
+export function partReturned(amount: number, r: SaleReturn): number {
+  if (r.returned <= 0 || r.sale <= 0) return 0;
+  return r.returned >= r.sale ? amount : Math.min(amount, Math.round(amount * (r.returned / r.sale)));
+}
+
+/** What one refund did to one share: `taken` came off it, `kept` stays with the beneficiary because it was released or paid. */
+export interface ShareTakenBack { beneficiaryGhii: string; trackingCode: string; currency: string; taken: number; kept: number; test: boolean }
+
+/**
+ * Take a refund's part of a provider's share back (Jouni, 2026-12-23). A share that is still accrued gets
+ * smaller in proportion, and is reversed when the whole sale went back. A share the provider released, or
+ * paid, stays with the beneficiary: the answer says how much of it the refund stands for, for the
+ * provider to settle with them. `returned` is what has gone back in all, so a report that comes twice
+ * changes nothing. Null when it changed nothing.
+ */
+export async function takeBackShare(
+  storage: Storage, args: { beneficiaryGhii: string; trackingCode: string; fromGhii: string; back: SaleReturn },
+): Promise<ShareTakenBack | null> {
+  let done: ShareTakenBack | null = null;
+  await updateBook(storage, args.beneficiaryGhii, args.trackingCode, (value, items) => {
+    done = null;
+    const entry = items.find(i => i.fromGhii === args.fromGhii);
+    const seen = entry?.saleReturned ?? 0;
+    if (!entry || entry.status === 'reversed' || args.back.returned <= seen) return UNCHANGED;
+    const booked = entry.bookedAmount ?? entry.amount;
+    const part = partReturned(booked, args.back) - partReturned(booked, { ...args.back, returned: seen });
+    const now = new Date().toISOString();
+    entry.saleReturned = args.back.returned;
+    if (entry.status === 'accrued') {
+      if (args.back.returned >= args.back.sale) {
+        entry.amount = booked;
+        delete entry.takenBack;
+        entry.status = 'reversed';
+        entry.releasedAt = now;
+      } else {
+        entry.bookedAmount = booked;
+        entry.takenBack = partReturned(booked, args.back);
+        entry.amount = booked - entry.takenBack;
+      }
+    }
+    done = {
+      beneficiaryGhii: args.beneficiaryGhii, trackingCode: args.trackingCode, currency: entry.currency, test: entry.test === true,
+      taken: entry.status === 'released' || entry.status === 'paid' ? 0 : part,
+      kept: entry.status === 'released' || entry.status === 'paid' ? part : 0,
+    };
+    return { ...value, items };
+  });
+  return done;
+}
+
+/** A payout wanted entries that another payout holds, or that changed since they were quoted. */
+export class PayoutEntriesTakenError extends Error {}
+
+/**
+ * Claim released entries for one payout, before its settlement is asked for. Every one of them or none:
+ * the caller runs this in a transaction, and an entry that is claimed already, is no longer released or
+ * has another amount than the one that was signed for throws, which takes the earlier claims back. So of
+ * two payouts at the same moment one reaches the payment service (F-985c8a8305).
+ */
+export async function claimForPayout(
+  storage: Storage,
+  args: { beneficiaryGhii: string; fromGhii: string; nonce: string; entries: Array<{ trackingCode: string; amount: number }> },
+): Promise<void> {
+  const at = new Date().toISOString();
+  // One order for every payout, so two of them at once wait for each other and never in a circle.
+  for (const want of [...args.entries].sort((a, b) => (a.trackingCode < b.trackingCode ? -1 : 1))) {
+    await updateBook(storage, args.beneficiaryGhii, want.trackingCode, (value, items) => {
+      const entry = items.find(i => i.fromGhii === args.fromGhii && i.status === 'released');
+      if (!entry || entry.payoutClaim || entry.amount !== want.amount) {
+        throw new PayoutEntriesTakenError(`The share ${want.trackingCode} is not free to be paid.`);
+      }
+      entry.payoutClaim = { nonce: args.nonce, at };
+      return { ...value, items };
+    });
+  }
+}
+
+/** Give back the claims of a payout that moved no money: its entries can be quoted again. */
+export async function dropPayoutClaims(
+  storage: Storage, args: { beneficiaryGhii: string; fromGhii: string; nonce: string; trackingCodes: string[] },
+): Promise<void> {
+  for (const trackingCode of args.trackingCodes) {
+    await updateBook(storage, args.beneficiaryGhii, trackingCode, (value, items) => {
+      const entry = items.find(i => i.fromGhii === args.fromGhii && i.payoutClaim?.nonce === args.nonce);
+      if (!entry) return UNCHANGED;
+      delete entry.payoutClaim;
+      return { ...value, items };
+    });
+  }
+}
+
 /**
  * Mark released entries as PAID, once a rail has confirmed the money moved.
  *
@@ -276,20 +431,22 @@ export async function reverseAccrual(
  */
 export async function markEntriesPaid(
   storage: Storage,
-  args: { beneficiaryGhii: string; fromGhii: string; trackingCodes: string[]; rail: string; reference: string },
+  args: { beneficiaryGhii: string; fromGhii: string; trackingCodes: string[]; rail: string; reference: string; /** The payout: an entry another payout holds is left to it. */ nonce?: string },
 ): Promise<number> {
   const now = new Date().toISOString();
   let changed = 0;
   for (const trackingCode of args.trackingCodes) {
     let found = false;
     await updateBook(storage, args.beneficiaryGhii, trackingCode, (value, items) => {
-      const entry = items.find(i => i.fromGhii === args.fromGhii && i.status === 'released');
+      const entry = items.find(i => i.fromGhii === args.fromGhii && i.status === 'released'
+        && (!args.nonce || !i.payoutClaim || i.payoutClaim.nonce === args.nonce));
       found = !!entry;
       if (!entry) return UNCHANGED;
       entry.status = 'paid';
       entry.paidAt = now;
       entry.payoutRail = args.rail;
       if (args.reference) entry.payoutReference = args.reference;
+      delete entry.payoutClaim;
       return { ...value, items };
     });
     if (found) changed += 1;
@@ -337,7 +494,25 @@ export function totalsOf(entries: BeneficiaryEntry[]): Record<string, Beneficiar
         const bucket = e.currency;
         const t = totals[bucket] ?? (totals[bucket] = { accrued: 0, released: 0, paid: 0, reversed: 0, entries: 0 });
         t[e.status] += e.amount;
+        // What a partial refund took off a share is reversed money too, beside what is left of the share.
+        t.reversed += e.takenBack ?? 0;
         t.entries += 1;
     }
     return totals;
+}
+
+/**
+ * The totals of a reader's shares, and beside them the shares of sales paid with a test payment. A test
+ * share counts in `totals` only while its provider takes test money, the rule every purchase follows
+ * (test-payment.ts): a provider who takes real payments owes nothing for a sale no money paid
+ * (F-52cac75f0b). `test_totals` is there when any entry is a test one.
+ */
+export async function moneyTotals(
+  storage: Storage, entries: BeneficiaryEntry[],
+): Promise<{ totals: Record<string, BeneficiaryTotals>; test_totals?: Record<string, BeneficiaryTotals> }> {
+  const test = entries.filter(e => e.test);
+  if (!test.length) return { totals: totalsOf(entries) };
+  const counts = new Map<string, boolean>();
+  for (const from of new Set(test.map(e => e.fromGhii))) counts.set(from, await testPaymentsCount(storage, from));
+  return { totals: totalsOf(entries.filter(e => !e.test || counts.get(e.fromGhii))), test_totals: totalsOf(test) };
 }

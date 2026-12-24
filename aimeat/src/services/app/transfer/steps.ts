@@ -41,6 +41,8 @@
  *     another person's model list for the app and exception from the generation rules name its new
  *     address as well (security review portion 38, coherence C2).
  *   2026-12-23 — The notifications are written in the recipient's language (notices.ts).
+ *   2026-12-22 — A buyer with a paid part left in a contract the move ends is told, and the former owner gets a
+ *     record that it is owed (services/exchange/product-ended.ts; Jouni, 2026-12-22).
  *   2026-12-20 — The app's error record (services/app/error-reports.ts) moves with the app.
  *   2026-12-17 — The platform records are the list in services/app/platform-records.ts, which the delete
  *     reads too, and a record still under the legacy segment moves with the app; it stayed under the
@@ -86,6 +88,7 @@ import { moveAppLabels } from '../../held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
+import { tellPaidProductEnded } from '../../exchange/product-ended.js';
 
 const INVITE_NS = 'app-member-invite';
 const INVITE_PREFIX = 'appmeminv.';
@@ -115,6 +118,8 @@ export interface MoveCtx {
    * the app move with it instead of being revoked (spec §19, rule 5).
    */
   keepGrants?: boolean;
+  /** The former owner's account is being deleted: the erasure tells their buyers what was left (services/owner/erasure.ts). */
+  formerErased?: boolean;
 }
 
 type Ref = { ownerGaii: string; key: string };
@@ -325,6 +330,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
       const grants = (await listGrantsByProvider(c.storage, c.from.ownerGhii)).filter(e => exts.has(e.ext) && e.state !== 'revoked');
       for (const e of contracts) await revokeEntitlement(c.storage, e.consumerGaii, e.ext, e.action);
       for (const e of grants) await revokeGrant(c.storage, e.consumerGaii, e.ext, e.action);
+      if (!c.formerErased) await tellPaidProductEnded(c.storage, { sellerGhii: c.from.ownerGhii, why: 'app_transferred', at: new Date().toISOString(), contracts });
       const told = new Set<string>();
       for (const e of [...contracts, ...grants]) {
         const person = ownerGhiiOf(e.consumerGaii);

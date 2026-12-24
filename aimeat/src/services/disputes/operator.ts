@@ -8,9 +8,17 @@
  *   (routes/disputes.ts) and the MCP tools aimeat_admin_disputes and aimeat_admin_dispute_rule
  *   (mcp/disputes.ts) call these, so the ceiling, the once-only claim and the audit entry are written
  *   once.
- * @structure listOperatorDisputes · getOperatorDispute · ruleDispute · DISPUTE_LIST_STATUSES
+ *
+ *   THE LIST is chosen, joined and ordered by the database: the oldest dispute first, a page at a time,
+ *   and `next_cursor` names the next page. THE TRAIL comes with a check of its hash chain, which says
+ *   which entries do not hold and from which entry it holds to the end.
+ * @structure listOperatorDisputes · getOperatorDispute · ruleDispute · DISPUTE_LIST_STATUSES · DISPUTE_PAGE_MAX
  * @usage const r = await ruleDispute(storage, me, id, { ruling, distribution, reason });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The list comes from the database in pages, oldest dispute first (it read every dispute, work
+ *     item and trail of the node); a dispute's trail comes with a chain check; the ruling, the trust score
+ *     and the log entry are written with the move; a refund with nobody to receive it, and one that waits
+ *     for another server, are refused (security review portion 43, F-25f461d782, F-5901e6d4f1, F-77ff9de33c).
  *   v1.1.0 — 2026-12-15 — ruleDispute takes the node config: a dispute of work from an agent of another server
  *     is ruled through that server (resolveAcross), and its copy on the provider's server is ruled at the
  *     requester's server, so the operator here answers RULED_AT_REQUESTER_SERVER (federation phase 5.3, V9).
@@ -18,19 +26,27 @@
  *     moved here from its route unchanged, and the list is new; an operator told that a dispute waits
  *     could rule it only with a hand-written REST call.
  */
-import type { Storage, DisputeAuditEntry, DisputeRecord, WorkRecord } from '../../storage/interface.js';
+import type { Storage, DisputeAuditEntry, DisputeRecord } from '../../storage/interface.js';
+import type { DisputeListRow } from '../../storage/repositories/dispute.repository.js';
 import { disputedAmount, takeBackFromProvider } from '../morsel.js';
-import { refreshTrustScore } from '../trust.js';
-import { appendAuditEntry, resolveDisputeOnce } from './audit.js';
+import { checkAuditChain, resolveDisputeOnce, type AuditChainCheck } from './audit.js';
 import type { AimeatConfig } from '../../config.js';
 import { resolveAcross } from '../federation/work/dispute.js';
+import { outcomeRefusal } from '../federation/work/dispute-refund.js';
 
 /** The list's three readings: what waits for the operator, also what the parties still settle, everything. */
 export const DISPUTE_LIST_STATUSES = ['escalated', 'open', 'all'] as const;
 export type DisputeListStatus = typeof DISPUTE_LIST_STATUSES[number];
 
-/** The audit event the 30-day timeout writes when the provider cannot cover the refund (services/core-jobs.ts). */
-const TIMEOUT_WAITS = 'timeout_waiting_operator';
+const STATUSES_OF: Record<DisputeListStatus, DisputeRecord['status'][] | undefined> = {
+  escalated: ['escalated'],
+  open: ['open', 'contested', 'escalated'],
+  all: undefined,
+};
+
+/** Rows of one page: the default, and the most a caller may ask for. */
+export const DISPUTE_PAGE_DEFAULT = 100;
+export const DISPUTE_PAGE_MAX = 200;
 
 /** One dispute as the operator reads it. */
 export interface OperatorDisputeView {
@@ -48,9 +64,7 @@ export interface OperatorDisputeView {
   ruling: DisputeRecord['ruling'] | null;
 }
 
-function view(d: DisputeRecord, work: WorkRecord | null, log: readonly DisputeAuditEntry[]): OperatorDisputeView {
-  const timeout = log.find(e => e.event === TIMEOUT_WAITS);
-  const escalation = [...log].reverse().find(e => e.event === 'escalated');
+function view({ dispute: d, work, timedOutAt, escalatedAt }: DisputeListRow): OperatorDisputeView {
   return {
     id: d.id,
     tracking_code: d.trackingCode,
@@ -59,40 +73,57 @@ function view(d: DisputeRecord, work: WorkRecord | null, log: readonly DisputeAu
     reason: d.reason,
     requester: work?.requesterGaii ?? null,
     provider: work?.providerGaii ?? null,
-    paid_morsels: work ? disputedAmount(work) : 0,
-    timed_out: Boolean(timeout),
-    waits_since: timeout?.timestamp ?? escalation?.timestamp ?? d.updatedAt,
+    paid_morsels: work ? Math.max(0, work.toll) : 0,
+    timed_out: Boolean(timedOutAt),
+    waits_since: timedOutAt ?? escalatedAt ?? d.updatedAt,
     created_at: d.createdAt,
     ruling: d.ruling ?? null,
   };
 }
 
-/** Does the list reading take this dispute? */
-function wanted(d: DisputeRecord, status: DisputeListStatus): boolean {
-  if (status === 'all') return true;
-  if (status === 'open') return d.status !== 'resolved';
-  return d.status === 'escalated';
+/** The place of a row in the list, as the opaque text a caller hands back for the next page. */
+const cursorOf = (d: DisputeRecord): string => Buffer.from(`${d.createdAt}|${d.id}`).toString('base64url');
+function readCursor(cursor: string): { createdAt: string; id: string } | null {
+  const [createdAt, id, ...rest] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
+  return createdAt && id && rest.length === 0 && !Number.isNaN(Date.parse(createdAt)) ? { createdAt, id } : null;
 }
 
-/**
- * The disputes for one reading, the longest wait first. Each row reads its work item and its audit
- * trail; the waiting disputes are few, and "all" is the operator's own choice to read more.
- */
-export async function listOperatorDisputes(storage: Storage, status: DisputeListStatus = 'escalated'): Promise<OperatorDisputeView[]> {
-  const all = await storage.listAllDisputes();
-  const rows: OperatorDisputeView[] = [];
-  for (const d of all.filter(x => wanted(x, status))) {
-    rows.push(view(d, await storage.getWork(d.trackingCode), await storage.getDisputeAuditLog(d.id)));
-  }
-  return rows.sort((a, b) => a.waits_since.localeCompare(b.waits_since));
+export type DisputeListResult =
+  | { ok: true; disputes: OperatorDisputeView[]; next_cursor: string | null }
+  | { ok: false; message: string };
+
+/** One page of the disputes for one reading, the oldest dispute first. */
+export async function listOperatorDisputes(
+  storage: Storage, asked: { status?: string; limit?: number; cursor?: string } = {},
+): Promise<DisputeListResult> {
+  const status = (asked.status ?? 'escalated') as DisputeListStatus;
+  if (!DISPUTE_LIST_STATUSES.includes(status)) return { ok: false, message: 'status is escalated, open or all' };
+  const limit = asked.limit ?? DISPUTE_PAGE_DEFAULT;
+  if (!Number.isInteger(limit) || limit < 1 || limit > DISPUTE_PAGE_MAX) return { ok: false, message: `limit is a whole number from 1 to ${DISPUTE_PAGE_MAX}` };
+  const after = asked.cursor ? readCursor(asked.cursor) : undefined;
+  if (after === null) return { ok: false, message: 'cursor is the next_cursor of an earlier page' };
+  const statuses = STATUSES_OF[status];
+  const rows = await storage.listDisputesPage({ limit: limit + 1, ...(statuses ? { statuses } : {}), ...(after ? { after } : {}) });
+  const page = rows.slice(0, limit);
+  return { ok: true, disputes: page.map(view), next_cursor: rows.length > limit ? cursorOf(page[page.length - 1]!.dispute) : null };
 }
 
-/** One dispute and its whole audit trail, or null for an unknown id. */
-export async function getOperatorDispute(storage: Storage, id: string): Promise<{ dispute: OperatorDisputeView; entries: DisputeAuditEntry[] } | null> {
-  const d = await storage.getDispute(id);
-  if (!d) return null;
-  const entries = await storage.getDisputeAuditLog(d.id);
-  return { dispute: view(d, await storage.getWork(d.trackingCode), entries), entries };
+/** One dispute, its whole audit trail and the check of its hash chain, or null for an unknown id. */
+export async function getOperatorDispute(storage: Storage, id: string): Promise<{ dispute: OperatorDisputeView; entries: DisputeAuditEntry[]; chain: AuditChainCheck } | null> {
+  const dispute = await storage.getDispute(id);
+  if (!dispute) return null;
+  const entries = await storage.getDisputeAuditLog(dispute.id);
+  const work = await storage.getWork(dispute.trackingCode);
+  return {
+    dispute: view({
+      dispute,
+      work: work ? { requesterGaii: work.requesterGaii, providerGaii: work.providerGaii, toll: disputedAmount(work) } : null,
+      timedOutAt: entries.find(e => e.event === 'timeout_waiting_operator')?.timestamp ?? null,
+      escalatedAt: entries.filter(e => e.event === 'escalated').pop()?.timestamp ?? null,
+    }),
+    entries,
+    chain: checkAuditChain(entries),
+  };
 }
 
 export interface RulingInput {
@@ -108,7 +139,8 @@ export type RulingOutcome =
 /**
  * The operator rules one dispute: shares out what delivery paid the provider and closes it. `me` is
  * the ruling operator's resolved identity, written to the audit trail. The checks run before anything
- * is written, and the claim on the dispute and the morsel move are one transaction (resolveDisputeOnce).
+ * is written, and the claim on the dispute, the morsel move, the verdict, the provider's trust score and
+ * the log entry are one transaction (resolveDisputeOnce).
  */
 export async function ruleDispute(storage: Storage, me: string, disputeId: string, input: RulingInput, config?: AimeatConfig): Promise<RulingOutcome> {
   const dispute = await storage.getDispute(disputeId);
@@ -122,17 +154,10 @@ export async function ruleDispute(storage: Storage, me: string, disputeId: strin
 
   const { to_requester = 0, to_provider = 0, burned = 0 } = distribution;
 
-  // SECURITY (C-3, third site). A ruling DISTRIBUTES the escrow — the word the API uses is
-  // `distribution` and openapi.yaml types it as requester_wins | provider_wins | split, all of
-  // which are ways of dividing what is held. It was the only one of the three money doors on
-  // this route with no ceiling: /offer-partial refuses above the escrow (line 268) and
-  // /accept-partial clamps again, and this one credited whatever integer it was handed, so
-  // `{to_requester: 1000000}` on an 11-morsel escrow minted the difference out of nothing.
-  //
-  // An operator can already mint — but through mintMorsels(), which enforces
-  // config.maxOperatorMintPerDay. A door that creates morsels with no cap at all is not the
-  // same authority just because the same person holds it, and nothing here writes the audit
-  // trail that door writes. Refuse before you write: this sits above every credit below.
+  // SECURITY (C-3). A ruling shares out what the work paid its provider. It credited whatever integer it
+  // was handed, so `{to_requester: 1000000}` on an 11-morsel escrow minted the difference out of nothing.
+  // An operator can mint, but through mintMorsels(), which enforces config.maxOperatorMintPerDay and
+  // writes its own trail. Refuse before you write: this sits above every credit below.
   //
   // What is shared out is what delivery paid the provider: a dispute opens only on delivered
   // work, so the escrow was already settled. cost.inEscrow still read the whole escrow, and the
@@ -146,6 +171,8 @@ export async function ruleDispute(storage: Storage, me: string, disputeId: strin
       details: { paid_morsels: paid },
     };
   }
+  const kept = paid - to_requester - burned;
+  const ruled: RulingOutcome = { ok: true, data: { dispute_id: dispute.id, status: 'resolved', ruling: { ruling, distribution: { to_requester, to_provider: kept, burned }, reason } } };
 
   // Work between two servers (federation phase 5.3, V9): the operator of the requester's server rules,
   // and the provider's server takes the share back from the provider before the requester is credited.
@@ -156,14 +183,18 @@ export async function ruleDispute(storage: Storage, me: string, disputeId: strin
     if (!config) return { ok: false, status: 503, code: 'NODE_CONFIG_MISSING', message: 'This ruling needs the node to reach the provider\'s server.' };
     const across = await resolveAcross({ storage, config }, work, dispute, { toRequester: to_requester, burned, ruling, reason: reason ?? '', actor: me, event: 'operator_ruled' });
     if (!across.ok) return { ok: false, status: across.status, code: across.code, message: across.message, ...(across.details ? { details: across.details as Record<string, unknown> } : {}) };
-    const kept = paid - to_requester - burned;
-    return { ok: true, data: { dispute_id: dispute.id, status: 'resolved', ruling: { ruling, distribution: { to_requester, to_provider: kept, burned }, reason } } };
+    return ruled;
   }
 
   // The requester's share and the burned share come back from the provider in one debit; the
   // provider keeps the rest of what delivery paid.
   const outcome = await resolveDisputeOnce(storage, dispute.id, dispute.trackingCode,
-    () => takeBackFromProvider(storage, work, { toRequester: to_requester, burned }));
+    () => takeBackFromProvider(storage, work, { toRequester: to_requester, burned }), {
+      event: 'operator_ruled', actor: me, providerGaii: work.providerGaii,
+      data: { ruling, distribution: { to_requester, to_provider: kept, burned }, reason },
+      ruling: { ruling, distribution: { toRequester: to_requester, toProvider: kept, burned }, reason },
+    });
+  if (outcome === 'resolved') return ruled;
   if (outcome === 'closed') return { ok: false, status: 409, code: 'DISPUTE_CLOSED', message: 'Dispute already resolved' };
   if (outcome === 'short') {
     return {
@@ -172,17 +203,13 @@ export async function ruleDispute(storage: Storage, me: string, disputeId: strin
       details: { take_back_morsels: to_requester + burned, dispute_id: dispute.id },
     };
   }
-  const keptByProvider = paid - to_requester - burned;
-
-  await storage.updateDispute(dispute.id, {
-    ruling: { ruling, distribution: { toRequester: to_requester, toProvider: keptByProvider, burned }, reason },
-    updatedAt: new Date().toISOString(),
-  });
-  await refreshTrustScore(storage, work.providerGaii);
-  await appendAuditEntry(storage, dispute.id, 'operator_ruled', me, { ruling, distribution: { to_requester, to_provider: keptByProvider, burned }, reason });
-
-  return {
-    ok: true,
-    data: { dispute_id: dispute.id, status: 'resolved', ruling: { ruling, distribution: { to_requester, to_provider: keptByProvider, burned }, reason } },
-  };
+  if (outcome === 'no-receiver') {
+    return {
+      ok: false, status: 409, code: 'REQUESTER_GONE',
+      message: 'The account that asked for this work is not on this node any more, so nobody can get the morsels back. Nothing was written. Rule with 0 to the requester: the provider keeps the morsels, or a share is burned.',
+      details: { dispute_id: dispute.id },
+    };
+  }
+  const { status, code, message } = outcomeRefusal(outcome);
+  return { ok: false, status, code, message };
 }

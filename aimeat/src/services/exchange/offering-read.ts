@@ -9,11 +9,15 @@
  *   written twice before, and REST changes did not reach the MCP copy: a browse by `ext` alone listed
  *   the whole market there, and an agent-work or data-package offering answered the extension call
  *   recipe and no `money_mode` (security review portion 17, coherence C1 and C2).
- * @structure offeringContext · offeringDetail · browseOfferings · OfferingContext · OfferingBrowse
+ * @structure offeringContext · offeringDetail · takenDownOffering · offeringFor · browseOfferings · OfferingContext · OfferingBrowse
  * @usage
  *   const page = await browseOfferings({ storage, config }, { reconcileFor: gaii, ext, action, q, stats });
  *   const detail = await offeringDetail({ storage, config }, offering);
  * @version-history
+ *   v1.1.0 — 2026-12-22 — offeringFor: a listing that was taken down is read by its seller and its buyers only,
+ *     and others read that it is no longer for sale (takenDownOffering, F-a7382e6fd6). The browse answers a
+ *     page, the caller's own listings with `mine`, and the statistics from one read of the contracts
+ *     (F-53a5663534, F-9f5e00e0ad).
  *   v1.0.0 — 2026-12-16 — Moved out of routes/exchange-market.ts (offeringContext, the detail body, the
  *     browse), so aimeat_exchange_offerings and aimeat_exchange_offering_get answer what their REST
  *     twins answer (security review portion 17, coherence C1, C2).
@@ -22,10 +26,15 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { sellerMoneyMode } from '../../commerce/seller-money-mode.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { readContractForCall, readGrantForCall } from '../metered/entitlements.js';
+import { madeByEarlierHolder } from '../metered/holder.js';
 import {
-  type Offering, extActionDeclaredToll, listOfferings, filterOfferings, offeringStats, presentOffering,
+  type Offering, extActionDeclaredToll, getOfferingWithMeta, listOfferings, filterOfferings, presentOffering,
   offeringTollMorsels,
 } from './market.js';
+import { pageOf, type Page } from './market-limits.js';
+import { offeringStats, offeringStatsOf } from './offering-stats.js';
 import { ODPS_VERSION } from './odps.js';
 import { reconcileOwnerOfferingsThrottled } from './projection.js';
 import { packageIfaceApp, DATAPACKAGE_ACTION } from './datapackage.js';
@@ -143,7 +152,8 @@ export async function offeringContext(storage: Storage, o: Offering): Promise<Of
  */
 export async function offeringDetail({ storage, config }: Deps, o: Offering): Promise<Record<string, unknown>> {
   const ctx = await offeringContext(storage, o);
-  const psp = (await storage.getMemory(o.providerGhii, 'commerce.psp'))?.value ?? undefined;
+  // The payment settings are the account's, also for a listing its agent made (F-be69762e83).
+  const psp = (await storage.getMemory(ownerGhiiOf(o.providerGhii), 'commerce.psp'))?.value ?? undefined;
   return {
     offering: presentOffering(config, o, { declaredToll: ctx.tollMorsels }),
     capability: ctx.capability, call_recipe: ctx.callRecipe, stats: ctx.stats,
@@ -165,15 +175,44 @@ export async function offeringDetail({ storage, config }: Deps, o: Offering): Pr
   };
 }
 
-/** A browse of the listed offerings, as every surface answers it. */
-export interface OfferingBrowse { offerings: Array<Record<string, unknown>>; count: number }
+/**
+ * What everyone else reads of a listing that was taken down: its id and that it is no longer for sale, with no
+ * interface, price or use. Null when no offering has the id. The detail and aimeat_exchange_offering_get answer it.
+ */
+export async function takenDownOffering(storage: Storage, id: string): Promise<{ offering: { offeringId: string; state: string } } | null> {
+  const found = await getOfferingWithMeta(storage, id);
+  return found && found.offering.state !== 'listed' ? { offering: { offeringId: found.offering.offeringId, state: found.offering.state } } : null;
+}
 
 /**
- * Browse the listed offerings, matching a capability or free text. `reconcileFor` is the signed-in
- * caller, whose own projections are brought up to date first; null for an anonymous browse.
+ * One offering by its id for `reader` (the resolved identity, null without a session), or null. What is listed
+ * is everyone's to read. A listing that was taken down is read by its seller and by who holds a contract or a
+ * grant on the product, because they need its call recipe; it went on showing the interface, the price and
+ * the use to everyone who had the id (security review portion 36, F-a7382e6fd6). The detail, the ODPS
+ * document and aimeat_exchange_offering_get ask here.
+ */
+export async function offeringFor(storage: Storage, id: string, reader: string | null): Promise<{ offering: Offering; aiProvenanceId?: string } | null> {
+  const found = await getOfferingWithMeta(storage, id);
+  if (!found || found.offering.state === 'listed') return found;
+  if (!reader) return null;
+  const o = found.offering;
+  if (localAccountName(reader) === o.providerOwner) return found;
+  for (const right of [await readContractForCall(storage, reader, o.ext, o.action), await readGrantForCall(storage, reader, o.ext, o.action)]) {
+    if (right && right.state !== 'revoked' && !(await madeByEarlierHolder(storage, right))) return found;
+  }
+  return null;
+}
+
+/** A browse of the listed offerings, as every surface answers it: `count` rows of `total`, and where the next page starts. */
+export interface OfferingBrowse { offerings: Array<Record<string, unknown>>; count: number; total: number; next_offset: number | null }
+
+/**
+ * Browse the listed offerings, matching a capability or free text, a page at a time. `reconcileFor` is the
+ * signed-in caller, whose own projections are brought up to date first; null for an anonymous browse. `mine`
+ * keeps the caller's own listings only.
  */
 export async function browseOfferings({ storage, config }: Deps, q: {
-  reconcileFor: string | null; ext?: string | null; action?: string | null; q?: string | null; stats?: boolean;
+  reconcileFor: string | null; ext?: string | null; action?: string | null; q?: string | null; stats?: boolean; mine?: boolean; page?: Page;
 }): Promise<OfferingBrowse> {
   // Safety net for the source-of-truth model: bring the CALLER's own projections up to date before
   // they read the market (bounded to one owner — a browse never reconciles the whole node).
@@ -185,12 +224,15 @@ export async function browseOfferings({ storage, config }: Deps, q: {
   // ANY supplied filter routes to the matcher. Requiring ext AND action together meant `ext` alone
   // fell through to "list everything", which reads as "this provider sells the whole market". A
   // filter the server accepts and drops is worse than one it rejects.
-  const offerings = ext || action || text
+  const found = ext || action || text
     ? await filterOfferings(storage, { ext: ext || null, action: action || null, text: text || null })
     : await listOfferings(storage);
-  if (q.stats) {
-    const withStats = await Promise.all(offerings.map(async o => ({ ...presentOffering(config, o), stats: await offeringStats(storage, o) })));
-    return { offerings: withStats, count: withStats.length };
-  }
-  return { offerings: offerings.map(o => presentOffering(config, o)), count: offerings.length };
+  const account = q.mine ? (q.reconcileFor ? localAccountName(q.reconcileFor) : '') : null;
+  const { rows, total, nextOffset } = pageOf(account === null ? found : found.filter(o => o.providerOwner === account), q.page);
+  // The contracts of the node are read once for the page, not once for each listing (F-9f5e00e0ad).
+  const stats = q.stats ? await offeringStatsOf(storage, rows) : null;
+  return {
+    offerings: rows.map(o => ({ ...presentOffering(config, o), ...(stats ? { stats: stats.get(o.offeringId) } : {}) })),
+    count: rows.length, total, next_offset: nextOffset,
+  };
 }

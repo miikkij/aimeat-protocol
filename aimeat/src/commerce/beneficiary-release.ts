@@ -37,6 +37,8 @@
  *   const gate = await beneficiaryEligibility(storage, config, beneficiaryGhii);
  *   if (!gate.eligible) return res.status(409).json(error(nodeId, gate.reason, gate.message));
  * @version-history
+ *   2026-12-23 — A release writes the share's status and the payable entry together or not at all, and the
+ *     entry says when the sale was a test payment (security review portion 43, F-6456ea9e73, F-52cac75f0b).
  *   2026-10-27 — An approval verified before the account that holds the name now was registered counts
  *     as unverified (a later holder of a released name), and deleteApprovalOf lets the account erasure
  *     remove the erased person's approval (secaudit2026oct26,
@@ -185,9 +187,8 @@ export type ReleaseResult =
  * Release ONE accrued share, on whichever rail it was accrued in.
  *
  * The gate is re-checked here rather than trusted from the route, because this is the last point
- * before anything is paid out and it is reachable from more than one door. The entry is flipped to `released`
- * BEFORE the morsel transfer and rolled back if the transfer fails, so a crash between the two leaves
- * an unpaid obligation (recoverable) rather than a paid one marked unpaid (payable twice).
+ * before the provider owes it, and a route and an MCP tool both call it. No money moves here: the payout
+ * asks the gate again (beneficiary-payout.ts).
  */
 export async function releaseBeneficiaryShare(
   storage: Storage,
@@ -204,19 +205,24 @@ export async function releaseBeneficiaryShare(
     ok: false, reason: 'NOTHING_ACCRUED',
     message: 'No accrued share from you to this beneficiary under that tracking code. It may already be released',
   };
-  const entry = await settleEntryStatus(storage, {
-    beneficiaryGhii: args.beneficiaryGhii, trackingCode: args.trackingCode,
-    fromGhii: args.providerGhii, to: 'released', releaseMethod: 'payable-booked',
+  // Both records or none: a release whose payable entry failed left a share that said `released` and a
+  // beneficiary whose payable book never heard of it, and a second try found nothing accrued (F-6456ea9e73).
+  const entry = await storage.transaction(async () => {
+    const released = await settleEntryStatus(storage, {
+      beneficiaryGhii: args.beneficiaryGhii, trackingCode: args.trackingCode,
+      fromGhii: args.providerGhii, to: 'released', releaseMethod: 'payable-booked',
+    });
+    if (!released) return null;
+    // Book it onto the beneficiary's own payable book, where `/v1/exchange/earnings` already reads it.
+    // The node moves no fiat — this makes the obligation invoiceable against the provider, and
+    // `beneficiary-payout.ts` is where the money actually moves once the provider signs for it.
+    await bookPayable({ config, storage }, args.beneficiaryGhii, `benef_${args.trackingCode}`, {
+      amount: released.amount, currency: released.currency, buyerGhii: args.providerGhii,
+      reference: released.reference, method: 'beneficiary-share', status: 'pending', ...(released.test ? { test: true as const } : {}),
+    });
+    return released;
   });
   if (!entry) return nothing;
-
-  // Book it onto the beneficiary's own payable book, where `/v1/exchange/earnings` already reads it.
-  // The node moves no fiat — this makes the obligation invoiceable against the provider, and
-  // `beneficiary-payout.ts` is where the money actually moves once the provider signs for it.
-  await bookPayable({ config, storage }, args.beneficiaryGhii, `benef_${args.trackingCode}`, {
-    amount: entry.amount, currency: entry.currency, buyerGhii: args.providerGhii,
-    reference: entry.reference, method: 'beneficiary-share', status: 'pending',
-  });
   return { ok: true, entry, method: 'payable-booked' };
 }
 

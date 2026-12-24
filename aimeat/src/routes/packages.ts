@@ -23,6 +23,8 @@
  * @version-history
  *   2026-12-23 — `places` and the sheet name what an install makes in the language of the reader's
  *     account, as the install writes it (services/install/set-texts.ts).
+ *   2026-12-22 — A buyer whose purchase was a test payment reads in the 402 why it opens nothing now
+ *     (security review portion 34, C4).
  *   2026-12-11 — The selling node's place purchase routes (routes/packages/place-purchases.ts).
  *   2026-12-06 — The package download is named through attachmentDisposition.
  *   2026-12-06 — GET /v1/packages/tab reads the caller's set installs by callerOf(), not req.auth.owner.
@@ -592,7 +594,7 @@ export function packagesRouter(
 
     const pkg = await getPackageVersionFor(storage, groupId, version, req.auth, config);
     if (!pkg) {
-      const unpaid = await listedSaleRefusal(storage, groupId);
+      const unpaid = await listedSaleRefusal(storage, groupId, req.auth?.owner);
       if (unpaid) { res.status(unpaid.status).json(error(config.nodeId, unpaid.code, unpaid.message)); return; }
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Version ${version} not found for package ${groupId}`));
       return;
@@ -638,7 +640,7 @@ export function packagesRouter(
     }
 
     if (!pkg) {
-      const unpaid = await listedSaleRefusal(storage, groupId);
+      const unpaid = await listedSaleRefusal(storage, groupId, req.auth?.owner);
       if (unpaid) { res.status(unpaid.status).json(error(config.nodeId, unpaid.code, unpaid.message)); return; }
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Package not found: ${groupId}`));
       return;

@@ -39,6 +39,8 @@
  *   uncountPlatformFeeRecord
  * @usage await markPlatformFeeWritersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-23 -- The fields the node adds for a refund, a test payment and the sale's total are the node's
+ *     own (security review portion 43).
  *   v1.0.0 -- 2026-10-29 -- Initial (secaudit2026oct26 round 8c, routes/admin.ts:dashboard:any-namespace-platform-fee-records).
  */
 import type { AimeatConfig } from '../config.js';
@@ -62,6 +64,8 @@ const PREFIX = 'commerce.platform-fee.';
 
 /** The value fields recordMoneyPlatformFee writes, and nothing else. */
 const NODE_FIELDS = ['at', 'buyerGhii', 'currency', 'fee', 'handler', 'mode', 'sellerGhii', 'trackingCode'];
+/** The fields the node adds to some of its records since 2026-12-22: the sale, a test payment, a refund (platform-fee.ts). */
+const NODE_EXTRA_FIELDS = new Set(['saleTotal', 'test', 'bookedFee', 'saleReturned', 'reversedAt']);
 
 /** How many records the incident lists as entries; the rest stay as they are. */
 const ENTRY_ROWS = 500;
@@ -80,7 +84,7 @@ function notTheNodesRecord(rec: MemoryRecord): string | null {
   }
   const v = rec.value as Record<string, unknown> | null;
   if (!v || typeof v !== 'object' || Array.isArray(v)) return 'its value is not a fee record';
-  const keys = Object.keys(v).filter(k => k !== 'notCounted').sort();
+  const keys = Object.keys(v).filter(k => k !== 'notCounted' && !NODE_EXTRA_FIELDS.has(k)).sort();
   if (keys.join(',') !== NODE_FIELDS.join(',')) return 'its fields differ from what the node writes';
   const fee = v.fee;
   if (typeof fee !== 'number' || !Number.isFinite(fee) || fee <= 0) return 'its fee is not a positive amount';

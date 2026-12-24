@@ -12,9 +12,11 @@
  *   nothing is sent and nothing is queued. Best-effort: a failed send is logged and the publish or the
  *   withdrawal it follows stands. The mail names the package and the owner, and nothing else of the
  *   owner's.
- * @structure EMAIL_RE · SHARE_MAIL · mailParties · noticeSuperseded · noticeWithdrawn
+ * @structure EMAIL_RE · mailPartyContact · SHARE_MAIL · mailParties · noticeSuperseded · noticeWithdrawn
  * @usage void noticeSuperseded(deps, ownerGhii, name, previousHash, newHash);
  * @version-history
+ *   2026-12-23 — mailPartyContact: one counted mail to one party, for the notice of a paid product that
+ *     ended (services/exchange/product-ended.ts; security review portion 36).
  *   v1.1.0 — 2026-12-23 — One mail per party and event, and each takes a turn of the account's mail
  *     allowance: three shares of one party gave it three mails, and nothing counted them (security
  *     review portion 37, coherence C5).
@@ -36,6 +38,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { isLiveShare, packageOfPattern, shareMetaOf } from '../parties/shares.js';
 import { readParties } from '../parties/store.js';
+import type { PartyRecord } from '../parties/contract.js';
 
 /** The store this needs; ./store.ts imports this file, so its StoreDeps is not imported back. */
 type StoreDeps = { storage: Storage };
@@ -44,6 +47,26 @@ type StoreDeps = { storage: Storage };
 export const EMAIL_RE = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
 
 interface ShareMail { subject: string; body: (partyName: string) => string }
+/**
+ * Mail one party of `ownerGhii` at its contact, one turn of the owner's mail allowance. False when the contact is
+ * no address, the node sends no mail, no turn is left, or the send failed.
+ */
+export async function mailPartyContact(ownerGhii: string, party: PartyRecord, subject: string, body: string): Promise<boolean> {
+    const mail = nodeContext().email;
+    const to = party.contact?.trim();
+    if (!mail?.enabled || !to || !EMAIL_RE.test(to)) return false;
+    try {
+        const turn = await takeMailSendOnNode(ownerGhii);
+        if (!turn.ok) {
+            logger.warn('datapackage share notice: the account has used its mail allowance, the party is not mailed', { owner: ownerGhii, party: party.name });
+            return false;
+        }
+        return await sendMail(mail, { kind: 'third-party', to, count: { turn } }, { form: 'notification', subject, body }) === 'sent';
+    } catch (err) {
+        logger.warn('datapackage share notice: a mail could not be sent', { party: party.name, error: String(err) });
+        return false;
+    }
+}
 
 /**
  * The two mails. A party has no stored language, so they are in the owner's: the owner wrote the

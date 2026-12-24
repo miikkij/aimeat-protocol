@@ -10,9 +10,13 @@
  *   moved here unchanged from routes/commerce.ts so that the REST route and the MCP tool
  *   aimeat_commerce_invoice_set write the invoice choice through one function.
  * @structure PspRecord · readPsp(storage, ownerGhii) · PspStatus · readPspStatus(storage, ownerGhii) ·
- *   writePsp(storage, ownerGhii, next, encKey) · setInvoiceAcceptImmediate(storage, config, ownerGhii, accept)
+ *   changePsp(storage, ownerGhii, change, encKey) · writePsp(storage, ownerGhii, next, encKey) ·
+ *   setInvoiceAcceptImmediate(storage, config, ownerGhii, accept)
  * @usage import { readPsp, readPspStatus, writePsp, setInvoiceAcceptImmediate } from '../commerce/psp-record.js';
  * @version-history
+ *   2026-12-22 — changePsp: every setting is a change of the record as stored, written on its version, so
+ *     two settings saved at the same moment both stay; readPspStatus says whether a webhook secret is
+ *     stored (security review portion 34, F-3ff974ab6d).
  *   2026-12-16 — readPspStatus: the card rail's `configured`, provider and key hint and the invoice choice,
  *     which GET /v1/commerce/payout and aimeat_commerce_psp_status both read; the tool read the record
  *     itself and repeated the rule (portion 17 coherence remark 20).
@@ -23,6 +27,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { sealPspRecord, pspSecretHint, PSP_RECORD_KEY } from './psp-secrets.js';
 import { getEncryptionKey } from '../services/encryption.js';
+import { updateRecord } from '../services/record-cas.js';
 
 export type PspRecord = { provider?: string; secretKey?: unknown; webhookSecret?: unknown; payTo?: string; address?: string; x402?: { address?: string; payTo?: string }; invoiceImmediate?: boolean };
 
@@ -40,6 +45,8 @@ export interface PspStatus {
   configured: boolean;
   provider: string | null;
   keyHint: string | null;
+  /** The signing secret of the seller's Stripe webhook is stored, so refunds made in Stripe reach the books. */
+  webhookConfigured: boolean;
   invoiceAcceptImmediate: boolean;
   updatedAt: string | null;
 }
@@ -57,28 +64,31 @@ export async function readPspStatus(storage: Storage, ownerGhii: string): Promis
     configured: !!psp.secretKey,
     provider: psp.provider ?? null,
     keyHint: pspSecretHint(psp.secretKey),
+    webhookConfigured: !!psp.webhookSecret,
     invoiceAcceptImmediate: psp.invoiceImmediate === true,
     updatedAt: rec?.updatedAt ?? null,
   };
 }
 
 /**
- * Write the seller's payment settings record. Callers pass the WHOLE next record (they merged what
- * they keep), and the version/createdAt of the existing one carry forward — a rail setting must not
- * reset the record's history just because the other rail was edited.
+ * Change the seller's payment settings record. `change` gets the record AS STORED and answers the whole
+ * next one: it runs again when another write came between, so a payout address saved at the same moment as
+ * a card key keeps both. Answers what is stored.
  */
+export async function changePsp(storage: Storage, ownerGhii: string, change: (cur: PspRecord) => PspRecord, encKey: Buffer | null): Promise<PspRecord> {
+  return updateRecord(storage, ownerGhii, PSP_RECORD_KEY, (v) => (v ?? {}) as PspRecord, (cur) => {
+    const next = change(cur);
+    // Every write seals the secrets it carries, including a plain one read back from a record that
+    // predates encryption: a record this door touched never leaves it holding a secret in the clear.
+    // A node with no encryption key cannot seal; the door that SETS a secret refuses on such a node,
+    // so the only plain value that can pass here is one that was already stored.
+    return encKey ? sealPspRecord(encKey, next as Record<string, unknown>).record as PspRecord : next;
+  }, { tag: 'commerce', visibility: 'private' });
+}
+
+/** Write the whole record, whatever is stored: a setup that owns it. A setting goes through changePsp. */
 export async function writePsp(storage: Storage, ownerGhii: string, next: PspRecord, encKey: Buffer | null): Promise<void> {
-  const existing = await storage.getMemory(ownerGhii, PSP_RECORD_KEY);
-  const now = new Date().toISOString();
-  // Every write seals the secrets it carries, including a plain one read back from a record that
-  // predates encryption: a record this door touched never leaves it holding a secret in the clear.
-  // A node with no encryption key cannot seal; the door that SETS a secret refuses on such a node,
-  // so the only plain value that can pass here is one that was already stored.
-  const sealed = encKey ? sealPspRecord(encKey, next as Record<string, unknown>).record : next;
-  await storage.setMemory({
-    key: PSP_RECORD_KEY, ownerGaii: ownerGhii, value: sealed, visibility: 'private', tags: ['commerce'], ttlHours: null,
-    version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
-  });
+  await changePsp(storage, ownerGhii, () => next, encKey);
 }
 
 /**
@@ -88,6 +98,6 @@ export async function writePsp(storage: Storage, ownerGhii: string, next: PspRec
  * the other rails' settings survive. Answers the value now stored.
  */
 export async function setInvoiceAcceptImmediate(storage: Storage, config: AimeatConfig, ownerGhii: string, accept: boolean): Promise<boolean> {
-  await writePsp(storage, ownerGhii, { ...(await readPsp(storage, ownerGhii)), invoiceImmediate: accept }, getEncryptionKey(config));
+  await changePsp(storage, ownerGhii, (cur) => ({ ...cur, invoiceImmediate: accept }), getEncryptionKey(config));
   return accept;
 }

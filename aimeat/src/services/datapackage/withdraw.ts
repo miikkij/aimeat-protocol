@@ -33,6 +33,10 @@
  *   on the record and on the pointer. A purge deletes the package's sale terms record too.
  * @version-history
  *   2026-12-23 — runLatestHooks comes from ./latest-hooks.ts.
+ *   2026-12-23 — Two withdrawals at the same moment go on with one date, so a paid part left is owed and told
+ *     once (security review portion 44).
+ *   2026-12-22 — A buyer with a paid month or paid reads left is told, and the owner gets a record that it is
+ *     owed (services/exchange/product-ended.ts; Jouni, 2026-12-22). The answer lists them (`paidContracts`).
  *   v1.4.2 — 2026-12-22 — An owner whose storage is full withdraws a package, and its shares end: a
  *     pointer with no room for the mark stopped the withdrawal half way (security review portion 34).
  *   v1.4.1 — 2026-11-28 — The anonymous refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
@@ -66,6 +70,10 @@ import { invalidateDatasetFacts } from './catalogue-facts.js';
 import { endSharesListed, packageOfPattern } from '../parties/shares.js';
 import { noticeWithdrawn } from './share-notices.js';
 import { emitPackageChange } from './contract.js';
+import { listEntitlementsByProvider } from '../metered/entitlements.js';
+import { datapackageCoordinate } from '../exchange/datapackage.js';
+import { forgetPackageVersions } from '../exchange/package-versions.js';
+import { tellPaidProductEnded, type PaidLeftRow } from '../exchange/product-ended.js';
 
 /** The caller facts a withdrawal is decided on (services/caller-context.ts CallerContext). */
 export interface WithdrawCaller {
@@ -79,7 +87,9 @@ export interface WithdrawCaller {
 
 export type WithdrawResult =
     | { ok: true; packageId: string; name: string; withdrawnAt: string; purged: boolean; alreadyWithdrawn: boolean;
-        filesDeleted: number; catalogueRemoved: boolean; sharesEnded: number }
+        filesDeleted: number; catalogueRemoved: boolean; sharesEnded: number;
+        /** The contracts with a paid part left: what each buyer had not used, now owed to them. */
+        paidContracts: PaidLeftRow[] }
     | { ok: false; status: 400 | 403 | 404; code: 'INVALID_INPUT' | 'FORBIDDEN' | 'SCOPE_DENIED' | 'NOT_FOUND'; message: string };
 
 /** The permission word a principal of the owner withdraws with. */
@@ -148,7 +158,7 @@ export async function withdrawPackage(
     const earlier = withdrawalOf(trusted);
     // Read before a purge deletes them: a package on sale has its listing follow the withdrawal.
     const sold = await saleTermsOf(storage, config.nodeId, ownerGhii, name, pointer);
-    const withdrawnAt = earlier?.withdrawnAt ?? new Date().toISOString();
+    const asked = earlier?.withdrawnAt ?? new Date().toISOString();
     const catalogueRemoved = await removeCatalogueEntry(deps, ownerGhii, pointer.packageId || packageId);
 
     let filesDeleted = 0;
@@ -160,13 +170,16 @@ export async function withdrawPackage(
         const pointerKey = latestKey(name);
         for (const f of files.filter(x => x.key !== pointerKey)) if (await storage.deleteStorageFile(ownerGhii, f.key)) filesDeleted++;
         if (await storage.deleteStorageFile(ownerGhii, pointerKey)) filesDeleted++;
+        forgetPackageVersions(ownerGhii, name);
         // The package is gone, so are its sale terms; a later publish of the name starts off the market.
         await deleteSaleTerms(storage, ownerGhii, name);
         logger.info('datapackage: purged', { package: packageId, files: filesDeleted });
     }
     // The record's mark is the one the reads decide on (a record with a mark keeps its own); the
     // pointer's is for a reader of the file, and is written again when something cleared it.
-    await recordPackageWithdrawal(storage, ownerGhii, name, withdrawnAt);
+    // From here on its date is the withdrawal's: of two withdrawals at the same moment both go on with the
+    // first one's, so what a buyer is owed is recorded and told once (the record is named by the date).
+    const { at: withdrawnAt } = await recordPackageWithdrawal(storage, ownerGhii, name, asked);
     if (!opts.purge && pointer.status !== 'withdrawn') {
         const next: LatestPointer = { ...pointer, status: 'withdrawn', withdrawnAt };
         const written = await writeStorageFile(deps, ownerGhii, {
@@ -192,10 +205,16 @@ export async function withdrawPackage(
     }
     // A package on EXCHANGE leaves the market with it; its contracts stay as they are (plan D5.1).
     if (sold) await runLatestHooks(storage, ownerGhii, name, { ...pointer, exchange: sold, status: 'withdrawn', withdrawnAt });
+    // They stay for a new publish, and until then they give nothing: what a buyer had paid for is owed.
+    const { ext, action } = datapackageCoordinate(localAccountName(ownerGhii), name);
+    const paidContracts = await tellPaidProductEnded(storage, {
+        sellerGhii: ownerGhii, why: 'withdrawn', at: withdrawnAt,
+        contracts: (await listEntitlementsByProvider(storage, ownerGhii)).filter(e => e.ext === ext && e.action === action),
+    });
     emitChange('files');
     emitPackageChange(ownerGhii, name);
     if (catalogueRemoved) emitChange('memory');
-    return { ok: true, packageId, name, withdrawnAt, purged: opts.purge, alreadyWithdrawn: !!earlier && !opts.purge, filesDeleted, catalogueRemoved, sharesEnded };
+    return { ok: true, packageId, name, withdrawnAt, purged: opts.purge, alreadyWithdrawn: (!!earlier || withdrawnAt !== asked) && !opts.purge, filesDeleted, catalogueRemoved, sharesEnded, paidContracts };
 }
 
 /** Remove the package's catalogue manifest and its per-resource entries. True when anything was removed. */

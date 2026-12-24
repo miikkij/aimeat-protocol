@@ -8,6 +8,7 @@
  * @structure walletMethods
  * @usage Object.assign(SqliteStorage.prototype, walletMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — listTransactionsPage: a page and its row count from the database (security review portion 43).
  *   2026-10-31 — sumTransactionsSince takes an optional counterparty, for the per-peer settlement ceiling
  *     (services/settlement-ceiling.ts; secaudit2026oct31w2 round 10).
  *   2026-10-16 — getTransactions returns newest first, as PostgreSQL does; it reversed its newest-first
@@ -100,6 +101,16 @@ export const walletMethods = {
       'SELECT * FROM wallet_transactions WHERE gaii = ? ORDER BY timestamp DESC, id DESC LIMIT ?'
     ).all(identity, limit) as Record<string, unknown>[];
     return rows.map(r => this.deserializeTransaction(r));
+  },
+
+  async listTransactionsPage(this: SqliteStorage, gaii: string, page: { type?: string; limit: number; offset?: number }): Promise<{ rows: WalletTransaction[]; total: number }> {
+    const where = page.type === undefined ? 'gaii = ?' : 'gaii = ? AND type = ?';
+    const params = [this.resolveGhii(gaii) ?? gaii, ...(page.type === undefined ? [] : [page.type])];
+    const { total } = this.db.prepare(`SELECT COUNT(*) AS total FROM wallet_transactions WHERE ${where}`).get(...params) as { total: number };
+    const rows = this.db.prepare(
+      `SELECT * FROM wallet_transactions WHERE ${where} ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?`,
+    ).all(...params, page.limit, page.offset ?? 0) as Record<string, unknown>[];
+    return { rows: rows.map(r => this.deserializeTransaction(r)), total: Number(total) };
   },
 
   async findTransactionByTrackingCode(this: SqliteStorage, gaii: string, trackingCode: string, type: string): Promise<WalletTransaction | null> {

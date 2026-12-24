@@ -26,6 +26,8 @@
  * @structure ACS_STRIPE_VERSION · intakeAgentOrder · IntakeResult
  * @usage const r = await intakeAgentOrder(storage, config, ownerGhii, sessionObject, event.id);
  * @version-history
+ *   2026-12-22 — An order books the seller's income (sale-income.ts), once with the webhook's own
+ *     report of the payment (security review portion 34, coherence C5).
  *   2026-11-04 — No guard for a storage without createMemoryIfAbsent: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   v1.2.0 — 2026-10-25 — A session Stripe reads back as not paid answers not_yet_paid and takes no
@@ -39,6 +41,9 @@ import type { AimeatConfig } from '../config.js';
 import type { CheckoutSessionRecord, CheckoutLineItem } from './types.js';
 import { openPspSecret } from './psp-secrets.js';
 import { createFulfillmentTask } from './fulfillment.js';
+import { bookSaleIncome } from './sale-income.js';
+import { isTestSale } from './seller-money-mode.js';
+import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { readText } from '../utils/read-capped.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -193,6 +198,14 @@ export async function intakeAgentOrder(
     // The order is already claimed and its tasks exist; a retry would answer already_taken, so a
     // failed update is logged rather than thrown, and the purchase is still counted once.
     logger.error('agent-order: the task ids could not be written to the order', { order: stripeSessionId, taskIds, error: String(e) });
+  }
+  // Without a payment id (nothing to pay) there is no payment to book.
+  if (typeof intent.id === 'string') {
+    await bookSaleIncome(storage, {
+      sellerGhii, payment: intent.id, amount: total, currency: order.currency,
+      what: `Order ${stripeSessionId}: ${order.items.map((i) => i.title).join(', ')}`, counterparty: name ?? email,
+      test: await isTestSale(storage, config, { sellerGhii, handler: STRIPE_CHECKOUT_HANDLER_ID, instrument: stripeSessionId }),
+    });
   }
   recordPurchase(storage, config, { sellerGhii, channel: 'ai', family, via: 'agent', amount: total, currency: order.currency });
   void recordAccountEvent(storage, {

@@ -18,6 +18,9 @@
  * @structure appMembershipRouter
  * @usage app.use(appMembershipRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history
+ *   2026-12-22 — `guest.open` is false also when the server sends no mail or the seller's account is deactivated,
+ *     and `me` says which subscription was bought with a test payment or waits (security review portion 34,
+ *     F-a5ac4f0b14, F-902f326320, C4).
  *   2026-12-16 — The app is looked up by routes/apps/sale-app.ts, shared with products.ts; the
  *     membership page and a new purchase without an account answer 404 NOT_FOUND for an app the
  *     operator hid, and a purchase opened before the hide is completed (security review portion 22, C2,
@@ -38,10 +41,9 @@ import { CommerceError } from '../../commerce/errors.js';
 import { PaymentError } from '../../commerce/payment-handlers.js';
 import { getCarryPlan, getMember, seatsTaken, accountOf } from '../../services/app/members.js';
 import { appDisplayName } from '../../services/app/app-ref.js';
-import { registrationRefusal } from '../../services/owner/provisioning.js';
 import { listSubscriptions } from '../../commerce/subscriptions.js';
 import { membershipExt } from '../../commerce/membership-sale.js';
-import { openGuestPurchase, completeGuestPurchase } from '../../commerce/membership-guest.js';
+import { openGuestPurchase, completeGuestPurchase, guestPurchaseRefusal } from '../../commerce/membership-guest.js';
 import { saleAppOf } from './sale-app.js';
 
 const GuestSchema = z.object({
@@ -104,8 +106,12 @@ export function appMembershipRouter(config: AimeatConfig, storage: Storage): Rou
       const subs = isOwner ? [] : (await listSubscriptions(storage, `${req.auth.owner}@${config.nodeId}`)).filter(s => s.ext === ext);
       me = {
         is_owner: isOwner,
-        member: member ? { role: member.role, expires_at: member.expiresAt, ...(member.paid ? { paid_until: member.paid.until, renews: member.paid.renews } : {}) } : null,
-        subscriptions: subs.map(s => ({ role: s.plan, active_until: s.active_until, auto_renew: s.auto_renew, active: s.active, ext: s.ext })),
+        // The end that counts now: a test payment's time counts only while the seller takes test money.
+        member: member ? { role: member.role, expires_at: member.expiresAt, ...(member.paid ? { paid_until: member.expiresAt ?? member.paid.until, renews: member.paid.renews } : {}) } : null,
+        subscriptions: subs.map(s => ({
+          role: s.plan, active_until: s.active_until, auto_renew: s.auto_renew, active: s.active, ext: s.ext,
+          ...(s.test ? { test: true } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.renewal_waits ? { renewal_waits: s.renewal_waits } : {}),
+        })),
       };
     }
     res.setHeader('Cache-Control', me ? 'private, no-store' : 'public, max-age=60');
@@ -113,8 +119,9 @@ export function appMembershipRouter(config: AimeatConfig, storage: Storage): Rou
       app: app.appId, name: appDisplayName(app.filename),
       seller: { name: app.owner, display_name: seller?.displayName || app.owner },
       for_sale: forSale,
-      // A purchase without an account is an invitation: closed registration refuses it.
-      guest: { open: forSale.some(r => r.buy_here) && registrationRefusal(config, 'invitation') === null },
+      // A purchase without an account is an invitation by mail: closed registration refuses it, and so does
+      // a server that sends no mail and a seller whose account is deactivated.
+      guest: { open: forSale.some(r => r.buy_here) && (await guestPurchaseRefusal(storage, config, app.ownerGhii)) === null },
       me,
     }, [
       { description: 'Buy signed in: a checkout with a membership line', method: 'POST', url: '/v1/commerce/checkout-sessions' },
@@ -149,7 +156,7 @@ export function appMembershipRouter(config: AimeatConfig, storage: Storage): Rou
       // The same answer whether the address had an account or got an invitation.
       res.json(success(config.nodeId, {
         status: out.status, next: 'email',
-        message: 'The membership is paid. Open the message sent to your email address to continue. If you already have an account with that address, sign in: you are a member.',
+        message: 'The membership is paid. Open the message sent to your email address to continue. If you already have an account with that address, sign in: a notification there tells you about the membership.',
       }));
     } catch (err) { fail(res, err); }
   });

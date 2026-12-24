@@ -19,6 +19,12 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-22 — A hold is placed, and released by its buyer, with commerce:buy or contract:spend;
+ *     commerce:sell alone still passes with the Deprecation headers until 5.0.0 (security review
+ *     portion 34, F-1d38fe6068).
+ *   2026-12-22 — The payout settings are changed on the stored record (changePsp), DELETE
+ *     /v1/commerce/payout/stripe removes the webhook's signing secret too, and GET /v1/commerce/payout
+ *     says whether one is stored (security review portion 34, F-3ff974ab6d).
  *   2026-12-22 — The card page route uses or returns a payment the seller still holds from an earlier try
  *     before it opens a page (`already_paid`, or 409 EARLIER_PAYMENT_HELD); opening and changing a session
  *     name the writer, so an owner's own checkout makes room in their bin (security review portion 34).
@@ -106,9 +112,11 @@ import { paymentChallenge, x402ExactAccepts } from '../commerce/x402.js';
 import { decodeXPayment, getX402Network, getX402Asset, x402SettlementCurrencies } from '../commerce/x402-facilitator.js';
 import { X402_HANDLER_ID } from '../commerce/x402-handler.js';
 import { pspSecretHint } from '../commerce/psp-secrets.js';
-import { readPsp, readPspStatus, writePsp, setInvoiceAcceptImmediate, type PspRecord } from '../commerce/psp-record.js';
+import { readPsp, readPspStatus, changePsp, setInvoiceAcceptImmediate, type PspRecord } from '../commerce/psp-record.js';
 import { getEncryptionKey } from '../services/encryption.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
+import { denyScope403 } from '../auth/deny.js';
+import { noteDeprecatedUse, removedFrom } from '../services/deprecation.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
 import { readAppTools } from '../services/app-tools/read.js';
 import { validateBody } from '../models/schemas.js';
@@ -120,14 +128,8 @@ import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../commerce/stri
 import { rememberCardPage } from '../commerce/session-claim.js';
 import { settleBeforeCardPage } from '../commerce/session-card-page.js';
 import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
-import { appCheckoutReach, checkoutSpendRefusal, notOwnMessage, NOT_OWN_CODE, type CartLine } from '../commerce/app-checkout-reach.js';
+import { appCheckoutReach, checkoutSpendRefusal, notOwnMessage, CHECKOUT_SCOPES, HOLD_BUYING_WORD_REQUIRED_IN, NOT_OWN_CODE, type CartLine } from '../commerce/app-checkout-reach.js';
 
-/**
- * The words that open, read and change a checkout: commerce:buy (an agent, a person's session) or
- * contract:spend, the word an app grant can hold (services/app/grant-vocabulary.ts). The money still
- * leaves only at completion, which asks contract:spend of an app and its per-app ceiling.
- */
-const CHECKOUT_SCOPES = ['commerce:buy', 'contract:spend'] as const;
 
 /**
  * `gate`, or an app's own subscription (commerce/app-checkout-reach.ts): an app grant holding neither
@@ -291,6 +293,8 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         configured: status.configured,
         provider: status.provider,
         keyHint: status.keyHint,
+        // Without it Stripe's events are not read here, a refund made in Stripe among them.
+        webhook_configured: status.webhookConfigured,
         currencies: ['EUR', 'USD'],
         note: 'Card settlement in real currency on YOUR OWN Stripe account: you are the merchant of record and the money goes to your balance. This node never holds the key or the funds.',
       },
@@ -333,26 +337,30 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         'This node cannot store a payment secret safely because it has no encryption key. Ask whoever runs it to set AIMEAT_ENCRYPTION_KEY.'));
     }
     const ownerGhii = resolveIdentity(req.auth!, config.nodeId);
-    await writePsp(storage, ownerGhii, {
-      ...(await readPsp(storage, ownerGhii)), provider, secretKey,
-      ...(webhookSecret ? { webhookSecret } : {}),
-    }, encKey);
+    const stored = await changePsp(storage, ownerGhii, (cur) => ({
+      ...cur, provider, secretKey, ...(webhookSecret ? { webhookSecret } : {}),
+    }), encKey);
     return res.json(success(config.nodeId, {
       configured: true, provider, keyHint: pspSecretHint(secretKey),
-      webhook_configured: !!webhookSecret || undefined,
+      webhook_configured: !!stored.webhookSecret || undefined,
       note: 'Money sales now settle on this Stripe account. The secret is never returned by any endpoint.',
     }));
   });
 
-  /** Remove the Stripe credentials only — the x402 address in the same record is untouched. */
+  /**
+   * Remove the Stripe credentials: the key, and the webhook's signing secret, which is a secret of the
+   * same Stripe account and stayed stored and in use until 2026-12-22 (F-3ff974ab6d). The x402 address
+   * in the same record is untouched. The answer says what stops with the webhook.
+   */
   router.delete('/v1/commerce/payout/stripe', requireAuth(), requireRole('owner'), async (req, res) => {
     const ownerGhii = resolveIdentity(req.auth!, config.nodeId);
-    const next: PspRecord = { ...(await readPsp(storage, ownerGhii)) };
-    delete next.secretKey; delete next.provider;
-    await writePsp(storage, ownerGhii, next, getEncryptionKey(config));
+    let hadWebhook = false;
+    await changePsp(storage, ownerGhii, ({ secretKey: _key, provider: _provider, webhookSecret, ...rest }: PspRecord) => { hadWebhook = !!webhookSecret; return rest; }, getEncryptionKey(config));
     return res.json(success(config.nodeId, {
       configured: false,
-      note: 'Card sales now fail until credentials are set again. Stablecoin and invoice settlement are unaffected.',
+      webhook_configured: false,
+      note: 'Card sales now fail until credentials are set again. Stablecoin and invoice settlement are unaffected.'
+        + (hadWebhook ? ' The webhook\'s signing secret was removed too, so this node no longer hears about payments and refunds in that Stripe account: enter a later refund in your books yourself, and end what it paid for.' : ''),
     }));
   });
 
@@ -391,7 +399,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
     // Store the canonical EIP-55 form: mixed case is what a wallet shows, so the seller can compare.
     const canonical = toChecksumAddress(address);
     const ownerGhii = resolveIdentity(req.auth!, config.nodeId);
-    await writePsp(storage, ownerGhii, { ...(await readPsp(storage, ownerGhii)), payTo: canonical }, getEncryptionKey(config));
+    await changePsp(storage, ownerGhii, (cur) => ({ ...cur, payTo: canonical }), getEncryptionKey(config));
     return res.json(success(config.nodeId, {
       configured: true, address: canonical, network: config.x402Network,
       // One address receives every settlement asset this network carries — report them all, so the
@@ -405,11 +413,13 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   /** Remove the payout address only — Stripe credentials in the same record are untouched. */
   router.delete('/v1/commerce/payout/x402', requireAuth(), requireRole('owner'), async (req, res) => {
     const ownerGhii = resolveIdentity(req.auth!, config.nodeId);
-    const psp = await readPsp(storage, ownerGhii);
-    const next: PspRecord = { ...psp };
-    delete next.payTo; delete next.address;
-    if (next.x402) { const x = { ...next.x402 }; delete x.address; delete x.payTo; next.x402 = x; }
-    await writePsp(storage, ownerGhii, next, getEncryptionKey(config));
+    await changePsp(storage, ownerGhii, ({ payTo: _payTo, address: _address, ...rest }: PspRecord) => {
+      if (!rest.x402) return rest;
+      const x402 = { ...rest.x402 };
+      delete x402.address;
+      delete x402.payTo;
+      return { ...rest, x402 };
+    }, getEncryptionKey(config));
     return res.json(success(config.nodeId, { configured: false, note: 'Stablecoin sales now fail until an address is set again. Card/invoice settlement is unaffected.' }));
   });
 
@@ -564,10 +574,30 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
     }).optional(),
   });
 
+  /**
+   * A hold commits the buyer's money, so the buyer's side asks a buying word (CHECKOUT_SCOPES). These
+   * routes asked commerce:sell for both sides before 2026-12-22: an agent that holds only that word
+   * still passes, with the Deprecation headers, until HOLD_BUYING_WORD_REQUIRED_IN. False: refused here.
+   */
+  function mayActAsBuyer(req: Request, res: Response): boolean {
+    const caller = callerOf(req, config.nodeId, storage);
+    if (caller.inPerson || CHECKOUT_SCOPES.some((w) => caller.has(w))) return true;
+    if (removedFrom(HOLD_BUYING_WORD_REQUIRED_IN)) {
+      denyScope403(req, res, [...CHECKOUT_SCOPES], `One of these scopes is required: ${CHECKOUT_SCOPES.join(', ')}`, undefined, true);
+      return false;
+    }
+    noteDeprecatedUse({
+      kind: 'hold_placed_with_commerce_sell', removedIn: HOLD_BUYING_WORD_REQUIRED_IN,
+      notice: `${req.method} /v1/commerce/holds was called for the buyer with commerce:sell and without commerce:buy. The call was allowed.`,
+    }, { principal: caller.principal });
+    return true;
+  }
+
   // POST /v1/commerce/holds — authorize money on the buyer's instrument toward one seller.
-  router.post('/v1/commerce/holds', requireAuth(), requireScope('commerce:sell'), async (req, res) => {
+  router.post('/v1/commerce/holds', requireAuth(), requireAnyScope(...CHECKOUT_SCOPES, 'commerce:sell'), async (req, res) => {
     const parsed = HoldCreateSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json(error(config.nodeId, 'INVALID_HOLD', parsed.error.message)); return; }
+    if (!mayActAsBuyer(req, res)) return;
     try {
       const hold = await createHold(storage, config, {
         buyerOwner: req.auth!.owner as string,
@@ -579,6 +609,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         reference: parsed.data.reference,
         handlerId: parsed.data.payment?.handler,
         instrument: parsed.data.payment?.instrument,
+        caller: { ...callerOf(req, config.nodeId, storage).auth, appGrantId: req.auth!.app_grant ?? null },
       });
       res.status(201).json(success(config.nodeId, { hold }, [
         { description: 'Capture (seller)', method: 'POST', url: `/v1/commerce/holds/${hold.id}/capture` },
@@ -616,8 +647,23 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
     } catch (err) { sendCommerceError(res, config, err); }
   });
 
+  /** Which word releases a hold: the seller's side asks commerce:sell, the buyer's side a buying word. */
+  const holdSideGate: RequestHandler = async (req, res, next) => {
+    try {
+      const asked = await getHold(storage, config, req.auth!.owner as string, req.params.id as string);
+      if (asked.sellerGhii === `${req.auth!.owner}@${config.nodeId}`) {
+        const caller = callerOf(req, config.nodeId, storage);
+        if (!caller.inPerson && !caller.has('commerce:sell')) {
+          denyScope403(req, res, ['commerce:sell'], 'Scope "commerce:sell" is required to release a hold placed toward you.');
+          return;
+        }
+      } else if (!mayActAsBuyer(req, res)) return;
+    } catch (err) { sendCommerceError(res, config, err); return; }
+    next();
+  };
+
   // POST /v1/commerce/holds/:id/release — buyer or seller cancels an open hold.
-  router.post('/v1/commerce/holds/:id/release', requireAuth(), requireScope('commerce:sell'), async (req, res) => {
+  router.post('/v1/commerce/holds/:id/release', requireAuth(), requireAnyScope(...CHECKOUT_SCOPES, 'commerce:sell'), holdSideGate, async (req, res) => {
     try {
       const hold = await releaseHold(storage, config, req.auth!.owner as string, req.params.id as string);
       res.json(success(config.nodeId, { hold }));

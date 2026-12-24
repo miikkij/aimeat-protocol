@@ -8,6 +8,7 @@
  * @structure info() · list(filter) · search(q, filter) · get(id) · odps(id) · odpsYaml(id)
  * @usage const { offerings } = await AIMEAT.exchange.list({ q: 'company', stats: true });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — list() takes mine, limit and offset; the node answers the market a page at a time.
  *   v1.0.2 — 2026-12-14 — info()'s comment names the fields GET /v1/exchange/info answers (pacing,
  *     not morsel_note). Comments only.
  *   v1.0.1 — 2026-11-18 — The node projects ODPS v4.2; comments only.
@@ -30,22 +31,27 @@ export function info() {
 
 /**
  * Browse listed offerings. Every supplied filter NARROWS, independently.
- * @param {{ ext?: string, action?: string, q?: string, stats?: boolean }} [filter]
+ * @param {{ ext?: string, action?: string, q?: string, stats?: boolean, mine?: boolean,
+ *           limit?: number, offset?: number }} [filter]
  *   `q` free-text over title/description/coordinate/tags; `stats: true` folds each listing's usage
- *   (contracts, calls, consumers, settled units, observed p50/p95) into the row.
- * @returns {Promise<{ offerings: any[], count: number }>}
+ *   (contracts, calls, consumers, settled units, observed p50/p95) into the row; `mine: true` answers
+ *   only the signed-in account's own listings. One answer has at most 200 rows: `total` says how many
+ *   there are, and `next_offset` goes back in as `offset` for the next ones.
+ * @returns {Promise<{ offerings: any[], count: number, total: number, next_offset: number|null }>}
  */
 export function list(filter) {
   const f = filter || {};
-  const query = qs({ ext: f.ext, action: f.action, q: f.q, stats: f.stats ? '1' : null });
+  const query = qs({
+    ext: f.ext, action: f.action, q: f.q, stats: f.stats ? '1' : null, mine: f.mine ? '1' : null, limit: f.limit, offset: f.offset,
+  });
   return maybe('/v1/exchange/offerings' + query, 'Failed to browse the marketplace');
 }
 
 /**
  * Free-text search — the same route as {@link list}, named for what an app's search box does.
  * @param {string} q
- * @param {{ ext?: string, action?: string, stats?: boolean }} [filter]
- * @returns {Promise<{ offerings: any[], count: number }>}
+ * @param {{ ext?: string, action?: string, stats?: boolean, mine?: boolean, limit?: number, offset?: number }} [filter]
+ * @returns {Promise<{ offerings: any[], count: number, total: number, next_offset: number|null }>}
  */
 export function search(q, filter) {
   return list({ ...(filter || {}), q });

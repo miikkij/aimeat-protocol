@@ -26,6 +26,8 @@
  *   v1.1.0 — 2026-12-22 — A grant notice goes only to an account that exists and has not blocked the
  *     provider, at most GRANT_NOTICE_LIMIT per provider and person; the grant itself is unchanged
  *     (security review portion 32, F-beb709c3d3, F-ccac36c162).
+ *   2026-12-23 — A right two apps give belongs to both memberships (metered/grant-sources.ts; security review
+ *     portion 43, m47).
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2): membership decisions reach the member.
  *   v1.0.1 — 2026-09-26 — ownerOfPrincipal takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.0.2 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
@@ -35,6 +37,7 @@
 import type { Storage } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import type { MeteredEntitlement } from './metered/entitlements.js';
+import { grantSourcesOf } from './metered/grant-sources.js';
 import { notify } from './notify.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -101,7 +104,7 @@ export async function notifyGrantIssued(
   const already = input.existing.some(g =>
     g.state === 'active'
     && ownerOfPrincipal(g.consumerGaii) === consumerOwner
-    && coalesceKey(g.grant?.reason?.appId ?? g.appId ?? null) === key);
+    && grantSourcesOf(g).some(s => coalesceKey(s.appId) === key));
   if (already) return false;
   // Never notify a provider about themselves; the grant routes refuse self-grants, but an agent of
   // the provider resolving to the same owner would otherwise slip through.
@@ -139,17 +142,20 @@ export async function notifyGrantIssued(
  */
 export async function notifyGrantsRevoked(
   storage: Storage, config: AimeatConfig,
-  input: { providerOwner: string; revoked: MeteredEntitlement[]; remaining: MeteredEntitlement[] },
+  /** `appId` when one app withdrew its part of the rights in `revoked`; without it each right ended whole. */
+  input: { providerOwner: string; revoked: MeteredEntitlement[]; remaining: MeteredEntitlement[]; appId?: string },
 ): Promise<number> {
   /** consumerOwner|key → how many of theirs went */
   const byMembership = new Map<string, { consumerOwner: string; appId: string | null; count: number }>();
   for (const g of input.revoked) {
-    const appId = g.grant?.reason?.appId ?? g.appId ?? null;
     const consumerOwner = ownerOfPrincipal(g.consumerGaii);
-    const id = consumerOwner + '|' + coalesceKey(appId);
-    const prev = byMembership.get(id);
-    if (prev) prev.count += 1;
-    else byMembership.set(id, { consumerOwner, appId, count: 1 });
+    // The memberships this right stood on: the one app that withdrew it, or each of its sources.
+    for (const appId of input.appId ? [input.appId] : grantSourcesOf(g).map(s => s.appId)) {
+      const id = consumerOwner + '|' + coalesceKey(appId);
+      const prev = byMembership.get(id);
+      if (prev) prev.count += 1;
+      else byMembership.set(id, { consumerOwner, appId, count: 1 });
+    }
   }
 
   let sent = 0;
@@ -158,7 +164,7 @@ export async function notifyGrantsRevoked(
     const stillCarried = input.remaining.some(g =>
       g.state === 'active'
       && ownerOfPrincipal(g.consumerGaii) === m.consumerOwner
-      && coalesceKey(g.grant?.reason?.appId ?? g.appId ?? null) === key);
+      && grantSourcesOf(g).some(s => coalesceKey(s.appId) === key));
     if (stillCarried) continue;
     if (m.consumerOwner === String(input.providerOwner).toLowerCase()) continue;
     try {

@@ -59,6 +59,8 @@
  *     its personal columns), written with the version, so it outlives the product's definition.
  *   2026-12-23 — recordPackageAudience's `movedTo` refusal also says whether the record knows the version
  *     it was asked to write, so a refused publish deletes no version another publish made.
+ *   2026-12-23 — recordPackageWithdrawal answers the date the record holds beside whether it wrote it
+ *     (security review portion 44).
  *   2026-12-15 — recordPackageAudience takes `expectCurrent`: an approved publish request writes only
  *     while the package still stands on the version it decided on, asked inside the compare-and-swap,
  *     so an owner's newer version is never moved back by an approval (change-prover, secaudit m13).
@@ -294,16 +296,16 @@ export async function recordVersionFactsOnce(
 /**
  * Record that the owner withdrew `name` at `withdrawnAt` (./withdraw.ts). A package with no record
  * (written past the service) keeps none; its pointer's mark is what withdraws it. A record that has a
- * mark keeps its own. Answers whether this call wrote the mark.
+ * mark keeps its own. Answers whether this call wrote the mark (`wrote`) and the date the package is
+ * withdrawn on (`at`): the record's own, so two withdrawals at the same moment go on with one date.
  */
-export async function recordPackageWithdrawal(storage: Storage, ownerGhii: string, name: string, withdrawnAt: string): Promise<boolean> {
-    let wrote = false;
+export async function recordPackageWithdrawal(storage: Storage, ownerGhii: string, name: string, withdrawnAt: string): Promise<{ wrote: boolean; at: string }> {
+    let out = { wrote: false, at: withdrawnAt };
     await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
-        if (!cur || cur.withdrawnAt) return UNCHANGED;
-        wrote = true;
-        return { ...cur, withdrawnAt };
+        out = { wrote: !!cur && !cur.withdrawnAt, at: cur?.withdrawnAt ?? withdrawnAt };
+        return cur && !cur.withdrawnAt ? { ...cur, withdrawnAt } : UNCHANGED;
     }, { tag: 'datapackage-audience', ttlHours: null });
-    return wrote;
+    return out;
 }
 
 /** The pointer fields a trusted read looks at: the version and audience it names and its withdrawal mark. */

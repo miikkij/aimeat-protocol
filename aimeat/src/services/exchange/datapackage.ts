@@ -40,6 +40,8 @@
  *   const coord = datapackageCoordinate('alice', 'budget');   // { ext: 'datapkg:alice/budget', action: 'read' }
  *   const out = await setPackageExchange(deps, caller, 'alice', 'budget', body);
  * @version-history
+ *   2026-12-22 — contractVersionHashes reads ./package-versions.ts: it listed every file of the seller and
+ *     opened every stored version's descriptor on each read (security review portion 36, F-2ca78e7b0d).
  *   v1.1.1 — 2026-11-28 — The seller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.1.0 — 2026-11-01 — The sale terms live on the service-owned record, and the version and the
  *     withdrawal come from the audience record; packagePointer became packageForSale (WP9e, incident
@@ -51,7 +53,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { OdpsExtrasSchema, ProvenanceSchema } from '../../models/odps-schemas.js';
 import {
-    descriptorKey, validateName, bare,
+    descriptorKey, validateName,
     type DatapackageExchangeTerms, type Descriptor, type LatestPointer,
 } from '../datapackage/contract.js';
 import { trustedPackageOf, type TrustedAudience } from '../datapackage/audience-record.js';
@@ -60,6 +62,7 @@ import { currentNodeId } from '../../utils/gaii.js';
 import { hashDef, getInterfaceVersion, type InterfaceDef } from '../app/tool-interfaces.js';
 import { resolveActionPricing, type OfferingPlan } from './action-pricing.js';
 import type { EntitlementUnit, PricingSpec, DatapackageSurface } from '../metered/entitlements.js';
+import { packageVersionTable, forgetPackageVersions } from './package-versions.js';
 import { dataListingRefusal } from '../data-intermediation/gate.js';
 import { logger } from '../../utils/logger.js';
 
@@ -270,23 +273,20 @@ export function resolveDatapackagePricing(
 /**
  * THE PINNED VERSION RANGE of a contract on interface `ifaceVersion`: the stored versions of the package
  * whose Table Schemas hash to that interface, newest first. Empty when the interface is unknown or no
- * stored version has its schemas any more.
+ * stored version has its schemas any more. The versions come from the package's table (./package-versions.ts);
+ * the newest is looked up in the store, because it is the one a read with no version opens.
  */
 export async function contractVersionHashes(storage: Storage, ownerGhii: string, name: string, ifaceVersion: number): Promise<string[]> {
     const iface = await getInterfaceVersion(storage, ownerGhii, packageIfaceApp(name), DATAPACKAGE_ACTION, ifaceVersion);
     if (!iface) return [];
-    const root = `datapkg/${name}/`;
-    const files = (await storage.listStorageFiles(ownerGhii))
-        .filter(f => f.key.startsWith(root) && f.key.endsWith('/datapackage.json'))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const out: string[] = [];
-    for (const f of files) {
-        const hash = f.key.slice(root.length).split('/')[0] ?? '';
-        if (!/^[a-f0-9]{64}$/.test(hash)) continue;
+    const covered = async (): Promise<string[]> => (await packageVersionTable(storage, ownerGhii, name, async hash => {
         const d = await storedJson<Descriptor>(storage, ownerGhii, descriptorKey(name, hash));
-        if (d && hashDef(packageSchemaDef(d)) === iface.schemaHash) out.push(`sha256:${bare(d.aimeat.contentHash)}`);
-    }
-    return out;
+        return d ? hashDef(packageSchemaDef(d)) : null;
+    })).filter(v => v.schemaHash === iface.schemaHash).map(v => `sha256:${v.hash}`);
+    const versions = await covered();
+    if (!versions.length || await storage.getStorageFileMeta(ownerGhii, descriptorKey(name, versions[0]!))) return versions;
+    forgetPackageVersions(ownerGhii, name);
+    return covered();
 }
 
 /**

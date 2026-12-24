@@ -21,6 +21,8 @@
  * @version-history
  *   2026-12-23 — pruneOldVersions takes `since`, so a data product's collected history trims only the
  *     versions made since it began (dataproduct/history.ts).
+ *   2026-12-22 — The contract range is read again after versions were removed (services/exchange/package-versions.ts
+ *     forgetPackageVersions; security review portion 36, F-2ca78e7b0d).
  *   v1.2.0 — 2026-11-01 — A pin of a share to a person on another AIMEAT node is kept too (isNamedShare; WP9c).
  *   v1.1.0 — 2026-11-01 — The newest version of each interface a live EXCHANGE contract pins is kept too,
  *     named `contract:<entitlement id>` (plan D5.1).
@@ -34,6 +36,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { listEntitlementsByProvider } from '../metered/entitlements.js';
 import { contractVersionHashes, datapackageCoordinate } from '../exchange/datapackage.js';
+import { forgetPackageVersions } from '../exchange/package-versions.js';
 
 export type RetentionPolicy = NonNullable<PublishInput['retentionPolicy']>;
 
@@ -127,6 +130,7 @@ export async function pruneOldVersions(
         removed.push(`sha256:${hash}`);
     }
     if (removed.length) {
+        forgetPackageVersions(ownerGhii, name);
         logger.info('datapackage: retention removed old versions', {
             package: `${ownerGhii}/${name}`, policy: `${policy.keep} ${policy.unit}`,
             removed: removed.length, versions: removed, kept_for_shares: pinned.size,

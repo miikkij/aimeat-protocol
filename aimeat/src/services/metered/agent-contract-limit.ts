@@ -21,6 +21,7 @@
  *   const no = await agentAcceptRefusal(deps, { consumerGaii, unit, currency, charge }); if (no) return no;
  *   const held = await reserveAgentCall(deps, { caller, roles, ent, charge }); if (held.refusal) ...
  * @version-history
+ *   2026-12-23 — Ordered work that arrives is held to the limit it was ordered under (F-8d8224d48c).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36, F-987ece5bd2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -62,13 +63,14 @@ export async function agentAcceptRefusal(
  * gives the amount back when the money does.
  */
 export async function reserveAgentCall(
-  { storage, config }: Deps, a: { caller: string; roles?: string[] | null; ent: MeteredEntitlement; charge: number },
+  { storage, config }: Deps, a: { caller: string; roles?: string[] | null; ent: MeteredEntitlement; charge: number; orderedAt?: string },
 ): Promise<{ refusal: LimitRefusal } | { refusal: null; release: () => Promise<void> }> {
   const none = { refusal: null, release: async () => {} };
   if (a.ent.unit !== 'money' || a.charge <= 0 || isForwardedCall(a.caller)) return none;
   // Work the provider delivers settles the agent's contract with no session of the agent, so its identity says it.
   const agent = a.roles ? { sub: a.caller, roles: a.roles } : parseGAII(a.caller) ? asAgent(a.caller, { storage, config }) : null;
-  const spend: Spend = { buyerGhii: ownerGhiiOf(a.caller), currency: a.ent.currency ?? 'EUR', total: a.charge };
+  // Ordered work was bought when it was ordered, by the agent that had the name then.
+  const spend: Spend = { buyerGhii: ownerGhiiOf(a.caller), currency: a.ent.currency ?? 'EUR', total: a.charge, ...(a.orderedAt ? { boughtAt: a.orderedAt } : {}) };
   const refusal = await reserveAgentPurchase(storage, config, spend, agent);
   if (!refusal) return { refusal: null, release: () => releaseAgentPurchase(storage, spend, agent) };
   if (refusal.code !== 'PURCHASE_LIMIT_NOT_SET') return { refusal: { status: refusal.statusCode, code: refusal.code, message: refusal.message } };

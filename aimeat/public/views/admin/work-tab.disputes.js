@@ -11,6 +11,8 @@
  * @structure useWaitingDisputes() · DisputesSection({ list, first, onError, onDone }) · RuleDialog
  * @usage const disputes = useWaitingDisputes(); html`<${DisputesSection} list=${disputes} first />`
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Reads every page of the list, which the node now answers in pages, oldest first,
+ *     and the Opened column shows when the dispute opened, which it is ordered by (security review portion 43, F-25f461d782).
  *   v1.0.0 — 2026-11-15 — Initial (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida): the notice
  *     "Dispute … needs your ruling" opened the admin front page, and a ruling needed a hand-written
  *     REST call.
@@ -44,8 +46,14 @@ export function useWaitingDisputes() {
   const [list, setList] = useState([]);
   const load = useCallback(async () => {
     try {
-      const r = await getAdminDisputes('escalated');
-      setList(r?.data?.disputes || []);
+      const rows = [];
+      let cursor = '';
+      do {
+        const r = await getAdminDisputes('escalated', cursor);
+        rows.push(...(r?.data?.disputes || []));
+        cursor = r?.data?.next_cursor || '';
+      } while (cursor);
+      setList(rows);
     } catch (err) {
       // The Work page stands without this section; a failed read leaves the last list.
       swallowed('admin disputes: list not read', err);
@@ -137,7 +145,7 @@ export function DisputesSection({ list, first, onError, onDone }) {
             <${Mark} kind="status" tone="attention">${d.timed_out ? D('timedOut') : D('escalated')}<//>
             <${Name} desc=${d.reason} note=${D('paid', { n: num(d.paid_morsels || 0) })}>${d.tracking_code}<//>
             <${Who}>${d.requester || '?'} → ${d.provider || '?'}<//>
-            <${When} title=${dt(d.waits_since)}>${dt(d.waits_since)}<//>
+            <${When} title=${dt(d.created_at)}>${dt(d.created_at)}<//>
             <${Doors}><${Action} small onClick=${() => setOpen(d)}>${D('rule')}<//><//>
           <//>`)}
       <//>

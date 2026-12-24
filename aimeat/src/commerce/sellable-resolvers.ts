@@ -16,6 +16,8 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-23 — The token of a paid extension call says which payment and checkout its share is from, and
+ *     whether it was a test payment (security review portion 43, F-52cac75f0b).
  *   2026-12-22 — A paid extension call with a quantity above 1 is refused 400 INVALID_ITEM, as an app tool's
  *     is (requireOneUnit): it was charged that many times and gave one call (security review portion 34,
  *     F-f13c246be9). The choice of a line's price in the checkout's currency is one function, priceLineIn.
@@ -82,6 +84,7 @@ import { servedAsPublic } from '../services/closed-node-level.js';
 import { integerMicros, percentFee, moneyPricesOf } from './money.js';
 import { readPsp } from './psp-record.js';
 import { readSplit } from './beneficiary-split.js';
+import { movedNoMoney } from './seller-money-mode.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
 import { findBackingCapability, addressSegment } from '../services/component/address.js';
@@ -430,7 +433,7 @@ export function extCallSellableResolver(): SellableResolver {
         ...(sharesAtUse ? { sharesAtUse: true } : {}),
         // Payment already settled by the time fulfill runs (collect → fulfill). Mint the one-time
         // token bound to this buyer + ext + action; the buyer replays it to the raw endpoint.
-        async fulfill(ctx, { session, item }) {
+        async fulfill(ctx, { session, item, payment }) {
           const { mintExtPayToken } = await import('../services/ext-pay-token.js');
           const gross = item.unitPrice * item.quantity;
           const { token, expiresAt } = await mintExtPayToken(ctx.storage, {
@@ -438,6 +441,8 @@ export function extCallSellableResolver(): SellableResolver {
             ...(sharesAtUse ? { share: {
               net: gross - percentFee(gross, commerceFeePercent(ctx.config)), sellerGhii,
               buyerGhii: session.buyerGhii, reference: `checkout:${session.id}:${extName}:${actionId}`,
+              order: session.id, payment: payment?.trackingCode,
+              test: !!payment && movedNoMoney(ctx.config, { handler: payment.handler, psp, instrument: session.charging?.instrument }),
             } } : {}),
           });
           return {

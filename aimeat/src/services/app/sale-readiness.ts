@@ -17,6 +17,9 @@
  * @structure SaleCheckLine · SaleCheck · saleReadiness
  * @usage const check = await saleReadiness(storage, config, 'alice/cards.html');
  * @version-history
+ *   2026-12-22 — The test purchases line says what holds for each kind sold: a product, a membership, an
+ *     extension's plan and a package stop alike, a membership, plan or package bought before that day
+ *     carries no mark, and a sale made in the seller's own Stripe carries none (security review portion 34, C4).
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -122,10 +125,15 @@ export async function saleReadiness(storage: Storage, config: AimeatConfig, appI
       : { id: 'legal', state: 'ok', says: 'The app has the pages a seller owes: terms, privacy, who sells, refunds, accessibility and support.' });
   }
 
+  // A role sold through the seller's own Stripe links is paid outside this node's checkout, so it has no mark.
+  const ownStripe = Object.entries(plan?.sale ?? {}).filter(([, s]) => s.stripePrices.length > 0).map(([role]) => role);
+  const kinds = 'a product, a membership, a plan of an extension and a package you sell';
   lines.push({ id: 'test_purchases', state: 'ok',
-    says: mode === 'live'
-      ? 'A purchase paid with a test key or on the test money rail opens nothing now: the node answers it as not paid (TEST_PURCHASE).'
-      : 'A purchase made now is marked as a test purchase. The day a live key is stored, every test purchase stops opening anything, with no step in the app.' });
+    says: (mode === 'live'
+      ? `A purchase paid with a test key or on the test money rail opens nothing now (${kinds}): the node answers it as not paid (TEST_PURCHASE). `
+      : `A purchase made now is marked as a test purchase (${kinds}). The day a live key is stored, every test purchase stops opening anything, with no step in the app. `)
+      + 'A membership, a plan or a package bought before 22 December 2026 has no mark and stays open.'
+      + (ownStripe.length ? ` A membership bought through your own Stripe links has no mark either (${ownStripe.join(', ')}): remove a test member in the Members section.` : '') });
 
   return {
     app: appId, ready: !lines.some(l => l.state === 'blocker'), mode,

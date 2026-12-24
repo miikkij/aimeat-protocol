@@ -6,12 +6,16 @@
  *   flipping the `exchange` flag on in their source and letting the reconcile adopt them. Moved out of
  *   services/exchange/projection.ts unchanged when the fourth source (data packages, plan
  *   doc-mvwxcas3dom3, D5.1) took that file toward the line limit.
- * @structure migrateLegacyOfferings
+ * @structure flagExtAction · migrateLegacyOfferings
  * @usage const report = await migrateLegacyOfferings(storage, ownerGhii, { dryRun: true });
  * @version-history
+ *   2026-12-22 — The flag on an extension action is written only while the extension is the one that was read
+ *     (flagExtAction, storage updateExtensionIf), so a redeploy during the migration keeps its new script and
+ *     price (security review portion 36, F-a5ac0cb1f3).
  *   v1.0.0 — 2026-11-01 — Pure extraction from services/exchange-projection.ts (v1.8.0).
  */
 import type { Storage } from '../../storage/interface.js';
+import type { Offering } from './market.js';
 import { AppToolsDocSchema, appToolsKey, type AppTool } from '../../models/app-tool-schemas.js';
 import { OffersDocSchema, type Offer } from '../../models/offer-schemas.js';
 import { listAllOfferings } from './market.js';
@@ -24,6 +28,30 @@ const parsedOrNull = <T>(schema: { safeParse(v: unknown): { success: true; data:
   const p = schema.safeParse(v);
   return p.success ? p.data : null;
 };
+
+/** How many times the flag of one action is set again after another write changed its extension first. */
+const FLAG_ATTEMPTS = 5;
+
+/**
+ * Set the `exchange` flag on the action `o` names, in the extension `ownerName` installed. All actions of an
+ * extension are one stored value, so the write takes effect only on the extension as it was read
+ * (updateExtensionIf): when a redeploy changed it meanwhile, it is read and decided again. `dryRun` decides
+ * and writes nothing. An action without a price block cannot carry the flag and is reported as before.
+ */
+async function flagExtAction(storage: Storage, ownerName: string, o: Offering, dryRun: boolean): Promise<'orphan' | 'listed' | 'flag'> {
+  for (let attempt = 0; attempt < FLAG_ATTEMPTS; attempt++) {
+    const ext = await storage.getExtension(o.ext);
+    const act = ext?.actions.find(a => a.id === o.action);
+    if (!ext || !act || ext.installedBy !== ownerName) return 'orphan';
+    if (act.commercial?.exchange === true) return 'listed';
+    if (dryRun || !act.commercial) return 'flag';
+    const commercial = { ...act.commercial, exchange: true };
+    if (!commercial.usageTerms && o.usageTerms) commercial.usageTerms = { ...o.usageTerms };
+    const actions = ext.actions.map(a => (a === act ? { ...a, commercial } : a));
+    if (await storage.updateExtensionIf(ext.name, ext, { actions })) return 'flag';
+  }
+  throw new Error(`The extension ${o.ext} kept changing while its listing ${o.offeringId} was migrated. Run the migration again.`);
+}
 
 // ── MIGRATION (TARGET-050 slice 3) ───────────────────────────────────────────
 
@@ -61,16 +89,9 @@ export async function migrateLegacyOfferings(
       continue;
     }
     if (o.kind === 'ext-action') {
-      const ext = await storage.getExtension(o.ext);
-      const act = ext?.actions.find(a => a.id === o.action);
-      if (!ext || !act || ext.installedBy !== ownerName) { orphans.push(`${o.offeringId} (${o.ext}/${o.action})`); continue; }
-      if (act.commercial?.exchange === true) continue;
-      flagged.push(`${ext.name}/${act.id}`);
-      if (!dryRun && act.commercial) {
-        act.commercial.exchange = true;
-        if (!act.commercial.usageTerms && o.usageTerms) act.commercial.usageTerms = { ...o.usageTerms };
-        await storage.updateExtension(ext.name, { actions: ext.actions });
-      }
+      const seen = await flagExtAction(storage, ownerName, o, dryRun);
+      if (seen === 'orphan') orphans.push(`${o.offeringId} (${o.ext}/${o.action})`);
+      else if (seen === 'flag') flagged.push(`${o.ext}/${o.action}`);
       continue;
     }
     if (o.kind === 'agent-work' && o.surface?.kind === 'agent-work') {

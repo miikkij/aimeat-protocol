@@ -16,6 +16,8 @@
  *   holdsContract(storage, reader, ownerName, name) · endSoldContracts(storage, ownerGhii, ownerName, name)
  * @usage import { chargeSoldRun } from './sale.js';
  * @version-history
+ *   2026-12-22 — A buyer with a paid part left when the function is removed is told, and the author gets a record
+ *     that it is owed (services/exchange/product-ended.ts; Jouni, 2026-12-22).
  *   v1.2.0 — 2026-12-22 — holdsContract: a sold function's card shows its instructions to a buyer only
  *     (security review portion 33, F-05e40bc1fa).
  *   v1.1.0 — 2026-12-13 — The caller's session goes to the chokepoint, so a hosted app is asked contract:spend
@@ -31,6 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import { authoriseMeteredCall } from '../metered/access.js';
 import { listEntitlementsByProvider, listGrantsByProvider, readEntitlementForCall, revokeEntitlement, revokeGrant } from '../metered/entitlements.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
+import { tellPaidProductEnded } from '../exchange/product-ended.js';
 import { FunctionRunError } from './run-error.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import type { CallerKind } from '../caller-facts.js';
@@ -119,11 +122,13 @@ export async function endSoldContracts(storage: Storage, ownerGhii: string, owne
   const coord = functionCoordinate(ownerName, name);
   const on = (e: { ext: string; action: string; state?: string }) => e.ext === coord.ext && e.action === coord.action && e.state !== 'revoked';
   let ended = 0;
-  for (const e of (await listEntitlementsByProvider(storage, ownerGhii)).filter(on)) {
+  const contracts = (await listEntitlementsByProvider(storage, ownerGhii)).filter(on);
+  for (const e of contracts) {
     if (await revokeEntitlement(storage, e.consumerGaii, e.ext, e.action)) ended++;
   }
   for (const g of (await listGrantsByProvider(storage, ownerGhii)).filter(on)) {
     if (await revokeGrant(storage, g.consumerGaii, g.ext, g.action)) ended++;
   }
+  await tellPaidProductEnded(storage, { sellerGhii: ownerGhii, why: 'removed', at: new Date().toISOString(), contracts });
   return ended;
 }

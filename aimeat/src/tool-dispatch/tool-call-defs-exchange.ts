@@ -8,6 +8,8 @@
  *   pause/revoke the caller's own contracts, post + browse needs, bid, accept a bid, and provider
  *   lineage. Server-side authz + authoritative pricing unchanged.
  * @version-history
+ *   v1.2.0 — 2026-12-22 — aimeat_exchange_contract_end; the acceptance sends the price the buyer read; the
+ *     browses send mine, limit and offset (security review portion 36).
  *   v1.1.0 — 2026-10-06 — aimeat_exchange_accept takes offering_id, aimeat_exchange_need_post sends
  *     usage_intent: both fields their routes read (secaudit 2026-10 follow-up, Part B).
  *   v1.0.0 — 2026-07-20 — Initial EXCHANGE CLI fallback handlers (10 tools).
@@ -26,6 +28,9 @@ export const exchangeTools: ConnectCliToolDefinition[] = [
             ext: optionalString(input, 'ext'),
             action: optionalString(input, 'action'),
             stats: optionalBoolean(input, 'stats') ? '1' : undefined,
+            mine: optionalBoolean(input, 'mine') ? '1' : undefined,
+            limit: optionalNumber(input, 'limit'),
+            offset: optionalNumber(input, 'offset'),
         })}`),
     },
     {
@@ -53,6 +58,10 @@ export const exchangeTools: ConnectCliToolDefinition[] = [
             const capUnits = optionalNumber(input, 'cap_units'); if (capUnits !== undefined) body.cap_units = capUnits;
             const planId = optionalString(input, 'plan_id'); if (planId) body.plan_id = planId;
             const appId = optionalString(input, 'app_id'); if (appId) body.app_id = appId;
+            // The price the buyer read: another one now is refused with both prices.
+            const price = optionalNumber(input, 'expected_price'); if (price !== undefined) body.expected_price = price;
+            const currency = optionalString(input, 'expected_currency'); if (currency) body.expected_currency = currency;
+            const plan = optionalRecord(input, 'expected_plan'); if (plan) body.expected_plan = plan;
             return client.post('/v1/exchange/entitlements', body);
         },
     },
@@ -74,12 +83,25 @@ export const exchangeTools: ConnectCliToolDefinition[] = [
         }),
     },
     {
+        // → POST /v1/exchange/provider/entitlements/end — the seller ends a contract, now or with its paid term.
+        name: 'aimeat_exchange_contract_end',
+        description: 'As the seller, end a buyer\'s contract, by (consumer, ext, action) as aimeat_exchange_consumers shows them. when: now (default; only when nothing paid is left), term_ends (when the paid period or block is used), keep (take a term_ends back).',
+        handler: ({ client }, input) => client.post('/v1/exchange/provider/entitlements/end', {
+            consumer: requiredString(input, 'consumer'),
+            ext: requiredString(input, 'ext'),
+            action: requiredString(input, 'action'),
+            when: optionalString(input, 'when'),
+        }),
+    },
+    {
         // → GET /v1/exchange/needs — browse the demand side (public; ?mine needs auth).
         name: 'aimeat_exchange_needs',
         description: 'Browse EXCHANGE needs. `open:true` for open only; `mine:true` for your own.',
         handler: ({ client }, input) => client.get(`/v1/exchange/needs${query({
             open: optionalBoolean(input, 'open') ? '1' : undefined,
             mine: optionalBoolean(input, 'mine') ? '1' : undefined,
+            limit: optionalNumber(input, 'limit'),
+            offset: optionalNumber(input, 'offset'),
         })}`),
     },
     {
@@ -127,7 +149,12 @@ export const exchangeTools: ConnectCliToolDefinition[] = [
     {
         // → GET /v1/exchange/offerings/:id/consumers — provider lineage (who holds contracts against my offering).
         name: 'aimeat_exchange_consumers',
-        description: 'Provider lineage for one of your offerings: who holds a contract against it, calls, settled units, state, last use.',
-        handler: ({ client }, input) => client.get(`/v1/exchange/offerings/${encodeURIComponent(requiredString(input, 'offering_id'))}/consumers`),
+        description: 'Provider lineage: who holds a contract against one of your offerings, calls, settled units, state, last use. Without offering_id: every contract buyers hold with you.',
+        handler: ({ client }, input) => {
+            const offeringId = optionalString(input, 'offering_id');
+            return client.get(offeringId
+                ? `/v1/exchange/offerings/${encodeURIComponent(offeringId)}/consumers`
+                : `/v1/exchange/provider/entitlements${query({ limit: optionalNumber(input, 'limit'), offset: optionalNumber(input, 'offset') })}`);
+        },
     },
 ];

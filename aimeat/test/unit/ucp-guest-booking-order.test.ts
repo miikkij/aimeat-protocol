@@ -9,6 +9,7 @@
  *   platform, the card rail and the booking are stubs; nothing leaves the process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ucp-guest-booking-order.test.ts
  * @version-history
+ *   2026-12-22 — The stand-in storage answers getOwner and deleteMemoryIfVersion, which the checkout now asks.
  *   2026-12-06 -- The payment handler mock names its currencies and the handler list.
  *   2026-11-04 -- Initial (codebase analysis 2026-11-03, item B2).
  */
@@ -33,6 +34,7 @@ vi.mock('../../src/commerce/sellable-resolvers.js', () => ({
 vi.mock('../../src/commerce/payment-handlers.js', () => ({
   getPaymentHandler: () => ({ id: 'com.stripe.spt', currencies: ['USD'], collect: async () => ({ trackingCode: 'pi_order_1' }) }),
   PaymentError: class extends Error {},
+  ReturnedPaymentError: class extends Error {},
   // The currencies a checkout is tried in come from the handlers here (services/visibility/merchant-feed.ts feedCurrencies).
   listPaymentHandlers: () => [{ id: 'com.stripe.spt', currencies: ['USD'] }],
 }));
@@ -73,12 +75,15 @@ function fakeStorage(failOrderWrite: boolean) {
   return {
     mem,
     getNodeKey: async () => nodeKey,
+    // No account here is deactivated (commerce/seller-open.ts asks).
+    getOwner: async () => null,
     getMemory: async (o: string, k: string) => { const r = mem.get(`${o}|${k}`); return r ? { ...r, value: structuredClone(r.value) } : null; },
     setMemory,
     // The conditional writes every Storage has (required since 2026-11-04), landing through setMemory.
     createMemoryIfAbsent: async (r: { ownerGaii: string; key: string; value: unknown }) => (mem.has(`${r.ownerGaii}|${r.key}`) ? null : setMemory(r)),
     setMemoryIfVersion: async (r: { ownerGaii: string; key: string; value: unknown }, v: number) => (mem.get(`${r.ownerGaii}|${r.key}`)?.version === v ? setMemory(r) : null),
     deleteMemory: async (o: string, k: string) => mem.delete(`${o}|${k}`),
+    deleteMemoryIfVersion: async (o: string, k: string, v: number) => mem.get(`${o}|${k}`)?.version === v && mem.delete(`${o}|${k}`),
     listMemoryKeysByPrefix: async (p: string) => [...mem.values()].filter((r) => r.key.startsWith(p)).map((r) => ({ ownerGaii: r.ownerGaii, key: r.key })),
     countMemory: async (owners: string[], opts?: { prefix?: string }) => [...mem.values()].filter((r) => owners.includes(r.ownerGaii) && (!opts?.prefix || r.key.startsWith(opts.prefix))).length,
     listMemory: async (o: string, opts?: { prefix?: string }) => [...mem.values()].filter((r) => r.ownerGaii === o && (!opts?.prefix || r.key.startsWith(opts.prefix))).map((r) => ({ ...r, value: structuredClone(r.value) })),

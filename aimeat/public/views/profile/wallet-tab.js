@@ -12,6 +12,8 @@
  * @structure WalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'wallet'
  * @version-history
+ *   v2.4.0 — 2026-12-22 — Reads the contracts buyers hold with the person (GET /v1/exchange/provider/
+ *     entitlements) and ends one in which nothing paid is left (wallet/buyers.js).
  *   v2.3.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.3.0 — 2026-11-28 — Removes an unfinished purchase with one press and a confirmation
  *     (DELETE /v1/commerce/checkout-sessions/:id).
@@ -36,12 +38,13 @@ import { useConfirm } from '/components/Modal.js';
 import { swallowed } from '/js/swallowed.js';
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import { renderPage } from './wallet/page.js';
-import { x, GRANTED, openTab, morsels, dateWord } from './wallet/frame.js';
+import { x, GRANTED, openTab, morsels, dateWord, shortName } from './wallet/frame.js';
 import { refusalMessage } from '/js/refusal-words.js';
 
 const PAGE = 200;
 const MAX_PAGES = 5;
 const FIRST_SHOWN = 10;
+const BUYERS_PAGE = 20;
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
@@ -55,6 +58,8 @@ export default function WalletTab({ session, showToast, onStats }) {
   const [payout, setPayout] = useState(null);
   const [earnings, setEarnings] = useState(null);
   const [subscriptions, setSubscriptions] = useState([]);
+  // The contracts buyers hold with this account on the EXCHANGE (wallet/buyers.js), a page at a time.
+  const [buyers, setBuyers] = useState({ rows: [], total: 0 });
   const [agents, setAgents] = useState([]);
   const [filter, setFilterState] = useState('all');
   const [shown, setShown] = useState(FIRST_SHOWN);
@@ -87,6 +92,13 @@ export default function WalletTab({ session, showToast, onStats }) {
     if (typeof total !== 'number') setRowsTotal(all.length);
   }, []);
 
+  const loadBuyers = useCallback(async (offset = 0) => {
+    const r = await apiGet(`/v1/exchange/provider/entitlements?limit=${BUYERS_PAGE}&offset=${offset}`).catch((e) => { swallowed('wallet: buyers', e); return null; });
+    if (!r?.data) return;
+    const page = r.data.consumers || [];
+    setBuyers((cur) => ({ rows: offset ? [...cur.rows.slice(0, offset), ...page] : page, total: r.data.total ?? page.length }));
+  }, []);
+
   const load = useCallback(async () => {
     if (federated) return;
     try {
@@ -108,8 +120,9 @@ export default function WalletTab({ session, showToast, onStats }) {
     apiGet('/v1/commerce/payout').then((r) => setPayout(r?.data ?? false)).catch((e) => { swallowed('wallet: payout', e); setPayout(false); });
     apiGet('/v1/commerce/beneficiary/earnings').then((r) => setEarnings(r?.data ?? null)).catch((e) => { swallowed('wallet: earnings', e); setEarnings(null); });
     apiGet('/v1/commerce/subscriptions').then((r) => setSubscriptions(r?.data?.subscriptions || [])).catch((e) => { swallowed('wallet: subscriptions', e); });
+    loadBuyers();
     apiGet('/v1/agents').then((r) => setAgents(Array.isArray(r?.data?.agents) ? r.data.agents : Array.isArray(r?.data) ? r.data : [])).catch((e) => { swallowed('wallet: agents', e); });
-  }, [federated, loadRows]);   // eslint-disable-line react-hooks/exhaustive-deps -- onStats is a stable prop wrapper
+  }, [federated, loadRows, loadBuyers]); // eslint-disable-line react-hooks/exhaustive-deps -- onStats is a stable prop wrapper
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -209,6 +222,22 @@ export default function WalletTab({ session, showToast, onStats }) {
     } catch (e) { toast(errText(e, x('saveFailed')), true); }
     setBusy(false);
   });
+  const moreBuyers = () => loadBuyers(buyers.rows.length);
+  // `when` is what the list showed: a contract with nothing paid left ends now, a paid one with its term. The
+  // node refuses `now` when a period or a block was paid since the list was read, and says until when that runs.
+  const sendContractEnd = async (row, key, when) => {
+    setBusy(`buyer:${key}`);
+    try {
+      const r = await apiPost('/v1/exchange/provider/entitlements/end', { consumer: row.consumerGaii, ext: row.ext, action: row.action, when });
+      if (r?.ok === false) throw r;
+      toast(x(when === 'keep' ? 'buyers.kept' : r?.data?.state === 'revoked' ? 'buyers.done' : 'buyers.doneWithTerm'));
+    } catch (e) { toast(errText(e, x('saveFailed')), true); }
+    await loadBuyers();
+    setBusy(false);
+  };
+  const endContract = (row, key) => confirm(x(row.paidLeft ? 'buyers.confirmEndWithTerm' : 'buyers.confirmEnd', { name: shortName(row.consumerGaii), what: row.capability }),
+    () => sendContractEnd(row, key, row.paidLeft ? 'term_ends' : 'now'), { danger: true });
+  const keepContract = (row, key) => sendContractEnd(row, key, 'keep');
   // Remove an unfinished purchase (open or expired); a completed one is the purchase record and stays.
   const removeSession = (s) => confirm(x('money.confirmRemove'), async () => {
     setBusy(`session:${s.id}`);
@@ -224,6 +253,7 @@ export default function WalletTab({ session, showToast, onStats }) {
 
   const ctx = {
     session, federated, wallet, rows, rowsTotal, rowsPartial: rows.length < rowsTotal, sessions, orders, payout, earnings, agents, self, subscriptions, stopRenewal, removeSession,
+    buyers, moreBuyers, endContract, keepContract,
     filter, shown, filtered, counts, first, last, shares, railsOn, openTx, openRail, openShares, folds, keyDraft, addrDraft, railMsg, requestMsg, busy, ConfirmUI,
     setFilter, showMore, toggleTx, toggleRail, toggleShares, toggleFold, openFold, setKeyDraft, setAddrDraft, saveStripe, saveX402, removeStripe, removeX402, requestToday,
     openAgents: () => openTab('agents'),

@@ -153,7 +153,7 @@ export async function recordPointerStateOnce(
                         if (wrote) terms++;
                     }
                     if (pointer.status === 'withdrawn' && typeof pointer.withdrawnAt === 'string' && pointer.withdrawnAt) {
-                        if (await recordPackageWithdrawal(storage, owner, name, pointer.withdrawnAt)) withdrawals++;
+                        if ((await recordPackageWithdrawal(storage, owner, name, pointer.withdrawnAt)).wrote) withdrawals++;
                     }
                     const confirmed = publicConfirmationOf(pointer.personalPublicConfirmed);
                     if (confirmed && await recordPublicConfirmation(storage, owner, name, confirmed)) confirmations++;

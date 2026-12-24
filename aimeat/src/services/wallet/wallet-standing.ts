@@ -13,9 +13,16 @@
  *   Cached 60 s per owner, as the route had it: a full work-item scan per identity, and the wallet is
  *   read on every page load. The 'work' and 'wallet' write paths broadcast their domain (no owner), so
  *   the broad domain tags drop it.
+ *
+ *   `available` IS THE BALANCE. The escrow leaves the balance when it is taken (holdEscrow in
+ *   services/morsel.ts debits it), so `in_escrow` is beside the balance and not inside it. Every
+ *   surface subtracted it a second time: an account with 100 that put 30 in escrow read a balance of 70
+ *   and 40 available, and was told so by an AI, while the node let it use 70.
  * @structure WalletStanding · walletStanding(storage, ownerName)
  * @usage const standing = await walletStanding(storage, req.auth!.owner); if (!standing) return notFound();
  * @version-history
+ *   v1.1.0 — 2026-12-23 — `available` is the balance: the escrow was subtracted twice. GET /v1/wallet and
+ *     the Wallet tab's composite read `available` here too (security review portion 43, F-c8e09a4c97).
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, phase B, B3).
  */
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
@@ -25,8 +32,11 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 
 export interface WalletStanding {
     ghii: GHIIRecord;
+    /** What the account can use now. The escrow has already left it. */
     balance: number;
+    /** What work in flight holds, beside the balance. */
     inEscrow: number;
+    /** The amount a debit of this account may take now: the balance. */
     available: number;
 }
 
@@ -43,5 +53,5 @@ export async function walletStanding(storage: Storage, ownerName: string): Promi
         },
         ['domain:work', 'domain:wallet'],
     );
-    return { ghii, balance, inEscrow, available: balance - inEscrow };
+    return { ghii, balance, inEscrow, available: balance };
 }

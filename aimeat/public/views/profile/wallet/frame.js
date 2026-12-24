@@ -10,6 +10,7 @@
  *   crumb · pageLinks · openTab
  * @usage import { x, rowWords, sourcesOf } from './frame.js';
  * @version-history
+ *   v1.2.3 — 2026-12-22 — A bought pacing pack whose payment was refunded has its own row (pacingPackRefund).
  *   v1.2.2 — 2026-11-14 — `help-reward` is a grant: morsels for a question the person's answer solved
  *     (Ask someone who knows), worded by walpage.kind.help-reward.
  *   v1.2.1 — 2026-10-12 — A pacing row names its use in words (pacingWhat; a checkout is "a use", never
@@ -129,6 +130,8 @@ export function rowWords(tx, self, agents) {
     title = x('kind.' + (tx.type === 'daily_allowance' ? 'allowance' : tx.type));
   } else if (tx.type === 'pacing_pack') {
     title = x('row.pacingPack');
+  } else if (tx.type === 'pacing_pack_refund') {
+    title = x('row.pacingPackRefund');
   } else if (parts[0] === 'pacing' && PACING_ROW[tx.type]) {
     // pacing[:granted]:<label>:<8 hex>, written by chargePacing; the label names the use.
     title = x(PACING_ROW[tx.type], { what: pacingWhat(parts.slice(parts[1] === 'granted' ? 2 : 1, -1)) });

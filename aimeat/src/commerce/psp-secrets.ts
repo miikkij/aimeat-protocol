@@ -27,6 +27,7 @@
  *   record.secretKey = sealPspSecret(key, plain);
  *   const stripeKey = openPspSecret(config, psp.secretKey);
  * @version-history
+ *   2026-12-22 — sealStoredPspRecords writes on the record's version (security review portion 34).
  *   v1.0.0 — 2026-09-16 — Initial. The Stripe key was stored in plain text and readable through the
  *     generic memory doors by the owner's apps and agents and by the operator.
  */
@@ -117,8 +118,8 @@ export async function sealStoredPspRecords(storage: Storage, config: EncryptionC
   for (const rec of plain) {
     const { record, changed } = sealPspRecord(key, rec.value as Record<string, unknown>);
     if (!changed) continue;
-    await storage.setMemory({ ...rec, value: record, version: rec.version + 1, updatedAt: new Date().toISOString() });
-    sealed++;
+    // On its version: settings saved since the list was read are sealed by their own write.
+    if (await storage.setMemoryIfVersion({ ...rec, value: record, version: rec.version + 1, updatedAt: new Date().toISOString() }, rec.version)) sealed++;
   }
   return sealed;
 }

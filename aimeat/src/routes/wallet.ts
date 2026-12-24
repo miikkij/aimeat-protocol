@@ -11,6 +11,9 @@
  *   - GET  /v1/wallet/history      — deprecated alias for /transactions
  *   - POST /v1/wallet/request      — request daily allowance morsels
  * @version-history
+ *   2026-12-23 — `available` is the balance (the escrow was subtracted twice); a page of transactions comes
+ *     from the database; a request for less than the day's amount leaves the rest to the daily job
+ *     (security review portion 43, F-c8e09a4c97, F-a9c35fb385).
  *   2026-12-16 — GET /v1/wallet/transactions reads and shows its rows through services/wallet/transactions.ts,
  *     which aimeat_wallet_transactions calls too; same answer (security review portion 17, coherence C6).
  *   2026-12-02 — GET /v1/wallet is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
@@ -48,12 +51,12 @@
  */
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, WalletTransaction } from '../storage/interface.js';
+import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope, requireRole } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
 import { walletStanding } from '../services/wallet/wallet-standing.js';
-import { readOwnerTransactions, walletTransactionView } from '../services/wallet/transactions.js';
+import { listNumber, readOwnerTransactionPage, readOwnerTransactions, walletTransactionView } from '../services/wallet/transactions.js';
 import { grantDailyAllowance } from '../services/daily-allowance.js';
 import { MorselRequestSchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
@@ -90,7 +93,7 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     const identity = standing.ghii.ghii;
-    const { balance, inEscrow } = standing;
+    const { balance, inEscrow, available } = standing;
     // Per-type totals summed by the database: every page's header asks this route, and reading the
     // rows (up to 100 000) to add them up cost 172 ms at 50 000 rows on PostgreSQL (2026-11-09).
     const typeSums = await storage.sumTransactionsByType(undefined, identity);
@@ -107,7 +110,7 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
       ...(isAgentSession ? { note: 'This is your owner\'s shared wallet. Agents do not have separate balances -- all spending is deducted from the owner\'s account.', accessed_by: req.auth!.sub } : {}),
       balance,
       in_escrow: inEscrow,
-      available: balance - inEscrow,
+      available,
       daily_allowance: {
         amount: config.dailyAllowance,
         accumulation_cap: config.dailyAllowanceCap,
@@ -138,31 +141,24 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
 
   // GET /v1/wallet/transactions — transaction history (spec path)
   router.get('/v1/wallet/transactions', requireAuth(), requireScope('wallet:read'), async (req, res) => {
-    const typeFilter = req.query.type as string | undefined;
-    const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
+    // An empty `type` filters nothing, as before.
+    const type = req.query.type ? String(req.query.type) : undefined;
+    const page = listNumber(req.query.page, 1, 1_000_000);
     // `limit` is what aimeat_wallet_transactions takes (1 to 200) and what the connector's copy of the
     // tool sends here; it was dropped without a word. Given, it sets the page size; per_page and its
     // default of 50 stay for every other caller (structure programme 2026-11, unit 2b, B18).
-    const limitParam = req.query.limit !== undefined ? parseInt(String(req.query.limit), 10) : NaN;
-    const perPage = Number.isFinite(limitParam)
-      ? Math.min(200, Math.max(1, limitParam))
-      : Math.min(200, Math.max(1, parseInt(req.query.per_page as string ?? '50', 10)));
+    const perPage = listNumber(req.query.limit, listNumber(req.query.per_page, 50, 200), 200);
 
-    const ownerName = req.auth!.owner as string;
     // The read and the row view aimeat_wallet_transactions answers too (services/wallet/transactions.ts).
-    let transactions: WalletTransaction[] = await readOwnerTransactions(storage, ownerName, 100_000);
-    if (typeFilter) {
-      transactions = transactions.filter(tx => tx.type === typeFilter);
-    }
-
-    const start = (page - 1) * perPage;
-    const paged = transactions.slice(start, start + perPage);
+    // The database takes the page and counts the rows.
+    const { rows, total } = await readOwnerTransactionPage(storage, req.auth!.owner as string,
+      { type, limit: perPage, offset: (page - 1) * perPage });
 
     res.json(success(config.nodeId, {
       '@context': DEFAULT_CONTEXT,
-      transactions: paged.map(tx => ({ '@type': 'schema:TransferAction', ...walletTransactionView(tx) })),
-      total: transactions.length,
-    }, undefined, { page, per_page: perPage, total: transactions.length }));
+      transactions: rows.map(tx => ({ '@type': 'schema:TransferAction', ...walletTransactionView(tx) })),
+      total,
+    }, undefined, { page, per_page: perPage, total }));
   });
 
   // GET /v1/wallet/history — transaction history (DEPRECATED: use /v1/wallet/transactions)
@@ -172,24 +168,11 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
     res.setHeader('Sunset', '2026-09-01');
     res.setHeader('Link', '</v1/wallet/transactions>; rel="successor-version"');
 
-    const limit = Math.min(parseInt(req.query.limit as string ?? '50', 10), 200);
-    const ownerName = req.auth!.owner as string;
-    const ghiiRecord = await storage.getGHIIByOwner(ownerName);
-    const transactions: WalletTransaction[] = ghiiRecord
-      ? (await storage.getTransactions(ghiiRecord.ghii, limit))
-      : [];
+    const transactions = await readOwnerTransactions(storage, req.auth!.owner as string, listNumber(req.query.limit, 50, 200));
 
     res.json(success(config.nodeId, {
       '@context': DEFAULT_CONTEXT,
-      transactions: transactions.map(tx => ({
-        '@type': 'schema:TransferAction',
-        id: tx.id,
-        type: tx.type,
-        amount: tx.amount,
-        counterparty_gaii: tx.counterpartyGaii,
-        tracking_code: tx.trackingCode,
-        timestamp: tx.timestamp,
-      })),
+      transactions: transactions.map(tx => ({ '@type': 'schema:TransferAction', ...walletTransactionView(tx) })),
       total: transactions.length,
       _deprecated: 'This endpoint is deprecated. Use GET /v1/wallet/transactions instead.',
     }));
@@ -209,10 +192,12 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
 
     // Once a day, the grant the daily job makes too: every call added the day's amount until the
     // balance reached the cap (feature-list audit 135).
-    const { credited, already } = await grantDailyAllowance(storage, config, ghiiRecord.ghii, grantAmount);
+    const { credited, already, rest } = await grantDailyAllowance(storage, config, ghiiRecord.ghii, grantAmount);
     if (already) {
-      res.status(409).json(error(config.nodeId, 'ALREADY_GRANTED_TODAY',
-        'Today\'s morsels were already added to your balance. The next ones come tomorrow.'));
+      // A smaller request leaves the rest of the day's amount to the daily job (services/daily-allowance.ts).
+      res.status(409).json(error(config.nodeId, 'ALREADY_GRANTED_TODAY', rest
+        ? `You already asked today. ${rest} of today's ${config.dailyAllowance} morsels are still open: the node adds them by itself when its daily run comes before midnight UTC. The next day's morsels come tomorrow.`
+        : 'Today\'s morsels were already added to your balance. The next ones come tomorrow.'));
       return;
     }
     if (credited <= 0) {

@@ -14,6 +14,7 @@
  *   - settleDeletedAgentWork(db, gaii, resolvePayer) — one deleted agent
  * @usage settleErasedPartyWork(this.db, name, ghiis, pseudonym, id => this.resolveGhii(id));
  * @version-history
+ *   2026-12-23 — Work another server asked for returns no morsels here (security review portion 43, coherence C2).
  *   2026-12-15 — An erasure empties the signed steps of work between two servers (work.federation.steps): they name
  *     the person and hold the input in text that cannot be rewritten to the pseudonym (federation phase 5.3, change-prover run).
  *   v1.3.1 — 2026-10-05 — deleteOwner and deleteAgent are in methods/identity.ts now (secaudit 2026-10,
@@ -38,7 +39,11 @@ import { OPEN_WORK_STATUSES, deletedAgentParty, erasedAccountParty, type Leaving
 /** What one pass did to the work it touched. */
 export interface WorkErasureResult { cancelled: number; returned: number; kept: number; deleted: number }
 
-interface WorkRow { trackingCode: string; status: string; providerGaii: string; requesterGaii: string; cost: string; createdAt: string }
+interface WorkRow { trackingCode: string; status: string; providerGaii: string; requesterGaii: string; cost: string; createdAt: string; federation: string | null }
+
+/** Work another server asked for: that server holds the escrow and returns it to its own person. */
+const askedElsewhere = (w: WorkRow): boolean =>
+  w.federation !== null && (JSON.parse(w.federation) as { side?: string } | null)?.side === 'provider';
 
 /**
  * The balance a held request goes back to, from the requester as the row stores it and the time the
@@ -55,7 +60,9 @@ export type PayerResolver = (identity: string, writtenAt: string) => string | nu
  *     asked, with an `escrow_return` line in their ledger, the line a rejection writes: the requester
  *     was charged when they asked (services/morsel.ts holdEscrow). The one exception is a requester
  *     whose account is being erased: those morsels were its own and go with the account, and the
- *     provider sees the request cancelled.
+ *     provider sees the request cancelled. Work another server asked for holds nothing here: the row
+ *     names a person of that server, whose own server holds the escrow, so no balance here moves (the
+ *     resolver read the name alone and credited a local account of the same name until 2026-12-23).
  *   - FINISHED WORK stays. Its status, its times and the delivery are kept: they are the other side's
  *     books, and its trust score reads them. With a pseudonym, the leaving side is rewritten to it
  *     and a leaving requester's callback address goes; without one, the side is kept as stored.
@@ -80,7 +87,7 @@ export function settleLeavingPartyWork(
   ].join(' OR ');
   const before = opts.createdBefore ? ' AND createdAt < ?' : '';
   const rows = db.prepare(
-    `SELECT trackingCode, status, providerGaii, requesterGaii, cost, createdAt FROM work
+    `SELECT trackingCode, status, providerGaii, requesterGaii, cost, createdAt, federation FROM work
      WHERE ((${matches('providerGaii')}) OR (${matches('requesterGaii')}))${before}`,
   ).all(...params, ...params, ...(opts.createdBefore ? [opts.createdBefore] : [])) as WorkRow[];
 
@@ -100,7 +107,7 @@ export function settleLeavingPartyWork(
     const open = OPEN_WORK_STATUSES.includes(w.status);
     const provider = providerGone && pseudonym ? pseudonym : w.providerGaii;
     const requester = requesterGone && pseudonym ? pseudonym : w.requesterGaii;
-    if (open && (!requesterGone || party.refundsItself)) {
+    if (open && (!requesterGone || party.refundsItself) && !askedElsewhere(w)) {
       const held = Number((JSON.parse(w.cost || '{}') as { total?: number }).total ?? 0);
       const payer = held > 0 ? resolvePayer(w.requesterGaii, w.createdAt) : null;
       if (payer && db.prepare('UPDATE ghiis SET morselBalance = COALESCE(morselBalance, 0) + ? WHERE ghii = ?').run(held, payer).changes > 0) {

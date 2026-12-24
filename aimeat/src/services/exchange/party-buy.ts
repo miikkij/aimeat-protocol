@@ -36,12 +36,13 @@
  *   still waiting for their payment; an opening that expired unpaid does not count, and the record
  *   keeps only the newest 500 of those.
  *
- *   A FAILED DELIVERY. When a step after the collect fails, what this attempt wrote is undone (the
- *   contract goes back to what it was, a share it made ends, a party it made is removed), the payment
- *   goes back through the account checkout's refund helper with the seller's payment settings, and the
- *   buyer reads what the rail did (commerce/undelivered-payment.ts). A refunded payment is kept on the
- *   purchase, so the same payment cannot complete it again. The sale is booked for the seller only
- *   after the last write that can fail, so a returned payment never shows as a sale.
+ *   A FAILED DELIVERY. The party, its contract, its share, the completed purchase and the seller's
+ *   booking are one storage transaction (writeDelivery), so when a step after the collect fails nothing
+ *   of it is stored, a purchase of the same party beside it keeps all it paid for, and a returned
+ *   payment never shows as a sale. The payment goes back through the account checkout's refund helper
+ *   with the seller's payment settings, and the buyer reads what the rail did
+ *   (commerce/undelivered-payment.ts). A refunded payment is kept on the purchase, so the same payment
+ *   cannot complete it again.
  *
  *   PAID ON THE CARD PAGE. The buyer pays on Stripe's page before calling complete, so for the card
  *   page the payment is read back before anything is refused: a buyer who paid inside the hour and
@@ -57,6 +58,20 @@
  *   const done = await completePartyPurchase(deps, purchaseId, { handler: 'test.money', instrument: 'x' });
  *   const r = await completePartyPurchaseFromStripe(deps, sellerGhii, purchaseId, stripeSessionId);
  * @version-history
+ *   2026-12-23 -- A delivery is one storage transaction (writeDelivery) in place of steps undone one by one: a
+ *     purchase that failed or was refunded beside another one took reads or the share of it, or left a share
+ *     that read without a contract (security review portion 48).
+ *   2026-12-23 -- Two first purchases of one party at the same moment both keep what they paid for: the contract
+ *     names its party (partyUid; security review portion 48).
+ *   2026-12-23 -- The room for a new party is asked with partyPlaceFree, as the write asks it: the parties of a
+ *     data space do not take the places of the others (security review portion 48, F-f083e8b6e5).
+ *   2026-12-22 -- Security review portion 36. An expired opening whose card page may have been paid is not dropped
+ *     from the record (F-690bee88d5). A completion whose process stopped lapses after ten minutes and the next
+ *     one goes on from what it wrote, adding the sale once (F-5945c2e8a0). A party name in use and a provider
+ *     with no room for a party are refused before anybody pays (F-c8c22f27bb). A renewal on another plan says
+ *     what it ends, before the payment and in the delivery (coherence C4). The contract takes the price and the
+ *     read limit the buyer paid for, not the listing's at the completion, and is built by metered/meter.ts
+ *     withPrepaid, as a Dataspace agreement's is (coherence remarks 2 and 13).
  *   2026-12-22 -- A renewal tops the contract up from what it holds when it is written, and undoing one takes
  *     back what it added: two renewals at once added one, and a running read or a failed renewal wrote an
  *     earlier copy over a paid one (security review portion 36, F-8982a083ee, F-8158e52bc6).
@@ -92,15 +107,16 @@
  *     purchase); a card page Stripe refuses removes the purchase and answers Stripe's refusal (WP10d).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5.4).
  */
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CheckoutSessionRecord } from '../../commerce/types.js';
 import { getOffering, type Offering } from './market.js';
 import {
-    changeEntitlement, createEntitlement, readContractForCall, revokeEntitlement, withoutPrepaid,
-    type MeteredEntitlement, type PricingSpec, type DatapackageSurface,
+    createEntitlement, readContractForCall, type MeteredEntitlement, type PricingSpec, type DatapackageSurface,
 } from '../metered/entitlements.js';
+import { givenUpBySale, withPrepaid, type GivenUp, type PrepaidSale } from '../metered/meter.js';
+import { givenUpView, givenUpWords } from './accept.js';
 import { PER_MONTH_SECONDS } from './datapackage.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { getPaymentHandler, PaymentError } from '../../commerce/payment-handlers.js';
@@ -111,13 +127,13 @@ import { settleSessionlessSale } from '../../commerce/session-service.js';
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../../commerce/stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
 import { readPsp } from '../../commerce/psp-record.js';
-import { latePurchase, expiredAfterCollect, CardPageNotSettled } from '../../commerce/late-card-page.js';
-import { refundCollected, refundSentence, recordUndeliveredPayment } from '../../commerce/undelivered-payment.js';
+import { latePurchase, expiredAfterCollect, openPurchaseStale, CardPageNotSettled } from '../../commerce/late-card-page.js';
+import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeliveredPayment } from '../../commerce/undelivered-payment.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { grantConsent } from '../consent/write.js';
-import { PARTY_NAME_RE, partyRefOf, partyView, type PartyKind, type PartyRecord } from '../parties/contract.js';
+import { PARTY_NAME_RE, partyPlaceFree, partyRefOf, partyView, type PartyKind, type PartyRecord } from '../parties/contract.js';
 import { newPartyKey, newPartyKeyId, newPartyUid } from '../parties/keys.js';
-import { insertParty, findPartyByUid, removeParty, changeParty } from '../parties/store.js';
+import { insertParty, findPartyByUid, readParties, changeParty } from '../parties/store.js';
 import { connectionFileOf, isLiveShare, partySharesOf, setShareMeta, sharePatternOf, shareMetaOf, shareView } from '../parties/shares.js';
 import type { PartyContext } from '../parties/verify.js';
 import { emitChange } from '../event-bus.js';
@@ -129,6 +145,18 @@ export const PURCHASE_TTL_MS = 60 * 60 * 1000;
 const MAX_PER_MONTH = 2000;
 /** How many openings that expired unpaid a month's record keeps (the newest); they do not count toward MAX_PER_MONTH. */
 const EXPIRED_KEPT = 500;
+/**
+ * The most expired openings with a card page a month's record holds while their payment may still arrive (three
+ * days, commerce/late-card-page.ts). Such an opening is never dropped, so past this number a new purchase is
+ * refused. A seller with thousands of buyers a month who left the card page has a few hundred of them.
+ */
+const CARD_PAGES_WAITING = 5000;
+/**
+ * How long one request's claim to complete a purchase holds. Reading the payment back and writing the delivery
+ * take seconds; after this a purchase whose process stopped is completed by the buyer's next request or by the
+ * webhook Stripe sends again.
+ */
+export const COMPLETING_HOLD_MS = 10 * 60_000;
 const HANDLERS = [STRIPE_CHECKOUT_HANDLER_ID, TEST_MONEY_HANDLER_ID];
 
 export interface PartyPurchase {
@@ -146,12 +174,19 @@ export interface PartyPurchase {
     /** What is paid, in 6-decimal micro-units, and in which currency. */
     amount: number;
     currency: string;
+    /** The reads a month of the listing allows, as it stated them when the purchase was opened (per_month). */
+    rate?: { callsPerWindow: number; windowSeconds: number };
     handler: string;
     status: 'open' | 'completing' | 'completed';
+    /** The request completing it now, and since when. A claim older than COMPLETING_HOLD_MS has lapsed. */
+    completing?: { claim: string; at: string };
+    /** A payment collected for this purchase that has delivered nothing yet: a later try uses it and takes no other. */
+    paid?: { trackingCode: string };
     createdAt: string;
     expiresAt: string;
     completedAt?: string;
     trackingCode?: string;
+    /** The party it was delivered to. */
     partyUid?: string;
     entitlementId?: string;
     shareId?: string;
@@ -176,6 +211,13 @@ export interface CompleteOptions {
 
 /** Whether a purchase takes one of the month's slots: paid (or being paid), or open and still waiting for its payment. */
 const holdsSlot = (p: PartyPurchase, nowMs: number): boolean => p.status !== 'open' || Date.parse(p.expiresAt) > nowMs;
+
+/** Whether a request may complete it: open, or left `completing` by a process that stopped. */
+function takesCompletion(p: PartyPurchase, nowMs: number): boolean {
+    if (p.status === 'open') return true;
+    // A claim kept before claims had a time counts from the end of the purchase's hour.
+    return p.status === 'completing' && nowMs - Date.parse(p.completing?.at ?? p.expiresAt) > COMPLETING_HOLD_MS;
+}
 
 /** `since`: set by buyable() when the provider's account is deactivated (the day, YYYY-MM-DD). */
 type Refusal = { ok: false; status: number; code: string; message: string; since?: string };
@@ -259,6 +301,7 @@ export async function openPartyPurchase(
     const found = await buyable(storage, offeringId);
     if (!found.ok) return found;
     const { o, surface } = found;
+    const currency = o.currency ?? 'EUR';
     if (renewal && renewal.owner !== o.providerOwner) return refuse(403, 'FORBIDDEN', 'Your party key belongs to another provider. Buy without it to become this provider\'s party.');
     const handlerId = typeof body.handler === 'string' ? body.handler : TEST_MONEY_HANDLER_ID;
     const handler = HANDLERS.includes(handlerId) ? getPaymentHandler(handlerId) : undefined;
@@ -291,17 +334,23 @@ export async function openPartyPurchase(
         if (contact && kind === 'program' && !isValidEmail(contact)) return refuse(400, 'INVALID_INPUT', 'party.contact is an e-mail address.');
         const name = partyNameFor(p.name, displayName);
         if (!name) return refuse(400, 'INVALID_INPUT', 'party.name is 1 to 40 characters: lowercase letters, digits and dashes.');
+        // Asked before anybody pays. The completion asks again, because another buyer may take the name or the
+        // last place meanwhile, and then the payment goes back.
+        const { parties } = await readParties(storage, o.providerGhii);
+        if (parties.some(x => x.name === name)) return refuse(409, 'PARTY_EXISTS', PARTY_REFUSED.exists + ' Nothing was charged. Choose another party.name, or buy with that party\'s own key to add to what it has.');
+        if (!partyPlaceFree(parties, { kind })) return refuse(409, 'QUOTA_EXCEEDED', PARTY_REFUSED.full + ' Nothing was charged. Ask the provider to make room.');
         party = { name, displayName, kind, ...(contact ? { contact } : {}) };
     }
 
     // The quantity and the amount, from the listing.
-    let quantity: number, amount: number;
+    let quantity: number, amount: number, rate: PartyPurchase['rate'];
     if (surface.model === 'per_month') {
         const months = body.months === undefined ? 1 : body.months;
         if (typeof months !== 'number' || !Number.isInteger(months) || months < 1 || months > 12) return refuse(400, 'INVALID_INPUT', 'months is a whole number from 1 to 12.');
         const plan = o.plans.find(p => p.id === 'per_month');
         if (!plan || plan.model !== 'subscription') return refuse(409, 'NOT_PRICED', 'This listing has no monthly plan.');
         quantity = months; amount = plan.periodPrice * months;
+        rate = { callsPerWindow: plan.callsPerWindow, windowSeconds: plan.windowSeconds };
     } else {
         const reads = body.reads === undefined ? 1000 : body.reads;
         if (typeof reads !== 'number' || !Number.isInteger(reads) || reads < 1 || reads > 1_000_000) return refuse(400, 'INVALID_INPUT', 'reads is a whole number of reads from 1 to 1000000.');
@@ -313,16 +362,19 @@ export async function openPartyPurchase(
     const id = `pp_${b64u(o.providerOwner)}_${createdAt.slice(0, 4)}${createdAt.slice(5, 7)}_${randomBytes(16).toString('hex')}`;
     const purchase: PartyPurchase = {
         id, offeringId: o.offeringId, providerGhii: o.providerGhii, providerOwner: o.providerOwner, packageName: surface.packageName,
-        party, ...(renewal ? { renewalOf: renewal.party.uid } : {}), model: surface.model, quantity, amount, currency: o.currency ?? 'EUR',
+        party, ...(renewal ? { renewalOf: renewal.party.uid } : {}), model: surface.model, quantity, amount, currency, ...(rate ? { rate } : {}),
         handler: handler.id, status: 'open', createdAt, expiresAt: new Date(now.getTime() + PURCHASE_TTL_MS).toISOString(),
     };
     let full = false;
     await updateRecord(storage, o.providerGhii, recordKey(monthOf(createdAt)), parseRecord, cur => {
         // An opening nobody paid for before it expired takes no slot, so unpaid openings cannot use
         // up the provider's month. The record keeps the newest EXPIRED_KEPT of them and drops older ones.
+        // One whose card page may have been paid is kept: dropped, the payment would have no purchase.
         const nowMs = now.getTime();
-        if (cur.purchases.filter(p => holdsSlot(p, nowMs)).length >= MAX_PER_MONTH) { full = true; return UNCHANGED; }
-        const expired = cur.purchases.filter(p => !holdsSlot(p, nowMs));
+        const waiting = (p: PartyPurchase): boolean => !holdsSlot(p, nowMs) && !openPurchaseStale(p.expiresAt, p.cardPages, nowMs);
+        full = cur.purchases.filter(p => holdsSlot(p, nowMs)).length >= MAX_PER_MONTH || cur.purchases.filter(waiting).length >= CARD_PAGES_WAITING;
+        if (full) return UNCHANGED;
+        const expired = cur.purchases.filter(p => !holdsSlot(p, nowMs) && !waiting(p));
         const dropped = new Set(expired.slice(0, Math.max(0, expired.length - EXPIRED_KEPT)).map(p => p.id));
         return { purchases: [...cur.purchases.filter(p => !dropped.has(p.id)), purchase] };
     }, { tag: 'party-purchases' });
@@ -356,7 +408,15 @@ export async function openPartyPurchase(
     } else {
         pay = { ...pay, note: 'POST complete_url with { "handler": "test.money", "instrument": "<any text>" }: the test double settles with no real money.' };
     }
-    return { ok: true, purchase: purchaseView(purchase), pay };
+    // A renewal on another plan or in another currency ends what the party paid for earlier; the buyer reads
+    // that before paying.
+    const held = renewal ? await readContractForCall(storage, renewal.partyRef, o.ext, o.action) : null;
+    const lost = givenUpBySale(held, { model: PLAN_OF[surface.model], currency }, now.getTime());
+    const note = lost ? ` This purchase ends ${givenUpWords(lost)}, and nothing of it is paid back.` : '';
+    return {
+        ok: true, purchase: { ...purchaseView(purchase), ...(lost ? { gives_up: givenUpView(lost) } : {}) },
+        pay: { ...pay, ...(note ? { note: `${String(pay.note ?? '')}${note}` } : {}) },
+    };
 }
 
 /** Read one purchase (its id is its bearer secret). */
@@ -388,22 +448,29 @@ async function changePurchase(storage: Storage, nodeId: string, id: string, chan
 /** The purchase view, for the GET route. */
 export { purchaseView };
 
-/** The contract pricing a purchase buys, on top of what an earlier one of the same party left. */
-function prepaidPricing(p: PartyPurchase, o: Offering, before: PricingSpec | null, nowMs: number): PricingSpec {
-    if (p.model === 'per_month') {
-        const plan = o.plans.find(x => x.id === 'per_month');
-        const rate = plan && plan.model === 'subscription' ? plan : { periodPrice: p.amount / p.quantity, callsPerWindow: 60, windowSeconds: 60 };
-        const from = before?.model === 'subscription' ? Math.max(nowMs, Date.parse(before.validUntil)) : nowMs;
-        return {
-            model: 'subscription', periodSeconds: PER_MONTH_SECONDS, periodPrice: rate.periodPrice,
-            callsPerWindow: rate.callsPerWindow, windowSeconds: rate.windowSeconds,
-            validUntil: new Date(from + p.quantity * PER_MONTH_SECONDS * 1000).toISOString(),
-            windowStart: new Date(nowMs).toISOString(), windowCount: 0,
-        };
-    }
-    const left = before?.model === 'bundle' ? before.callsRemaining : 0;
-    return { model: 'bundle', blockSize: p.quantity, blockPrice: p.amount, callsRemaining: left + p.quantity };
+/** The contract plan each way of buying a package makes. */
+const PLAN_OF = { per_month: 'subscription', per_read: 'bundle' } as const;
+
+/** Why a new party cannot be made, by what insertParty answers. */
+const PARTY_REFUSED = {
+    exists: 'A party of that name exists.', full: 'The provider holds the most outside parties one account may.',
+} as const;
+
+/** The price of one month or one read, as the buyer paid it. */
+const unitPrice = (p: PartyPurchase): number => p.amount / p.quantity;
+
+/** What a purchase buys, at the price and the read limit the buyer was shown when it was opened. */
+function saleOf(p: PartyPurchase, o: Offering): PrepaidSale {
+    if (p.model === 'per_read') return { model: 'bundle', calls: p.quantity, blockPrice: p.amount };
+    const plan = o.plans.find(x => x.id === 'per_month');
+    const { callsPerWindow, windowSeconds } = p.rate ?? (plan?.model === 'subscription' ? plan : { callsPerWindow: 60, windowSeconds: 60 });
+    return { model: 'subscription', periods: p.quantity, periodSeconds: PER_MONTH_SECONDS, periodPrice: unitPrice(p), callsPerWindow, windowSeconds };
 }
+
+const BUSY = 'This purchase is being completed by another request. Try again in a few minutes: a request that stopped before it finished is taken over after ten.';
+
+/** This request's claim on the purchase lapsed, and another request holds it. */
+class ClaimLost extends Error {}
 
 const EXPIRED = (): Refusal => refuse(410, 'PURCHASE_EXPIRED', 'This purchase waited too long for its payment. Start a new one.');
 
@@ -437,23 +504,38 @@ export async function completePartyPurchase(
     const found = await buyable(storage, stored.offeringId);
     if (!found.ok && !card) return found;
 
-    // Claim it: one completion charges a purchase, and a second one waits for the first to finish.
-    const claimed = await changePurchase(storage, config.nodeId, id, p => (p.status === 'open' ? { ...p, status: 'completing' } : UNCHANGED));
-    if (!claimed || claimed.status !== 'completing') return refuse(409, 'PURCHASE_BUSY', 'This purchase is being completed by another request.');
-    const reopen = () => changePurchase(storage, config.nodeId, id, p => (p.status === 'completing' ? { ...p, status: 'open' } : UNCHANGED));
-
-    const partyName = stored.party.name;
-    const ref = partyRefOf(stored.providerOwner, partyName, config.nodeId);
-    const fee = percentFee(stored.amount, commerceFeePercent(config));
     // The seller's payment settings go to the collect and to a refund alike: the card rail refunds on
-    // the seller's own Stripe account and has no key without them.
+    // the seller's own Stripe account and has no key without them. Read before the claim, so a read that
+    // fails leaves the purchase open.
     const seller = { ghii: stored.providerGhii, owner: stored.providerOwner, psp: await readPsp(storage, stored.providerGhii) };
+
+    // Claim it: one completion charges a purchase, and a second one waits for the first to finish. The claim
+    // of a process that stopped lapses, and this request delivers for the payment the stopped one took.
+    const claim = randomUUID();
+    const claimed = await changePurchase(storage, config.nodeId, id, p => (takesCompletion(p, Date.now())
+        ? { ...p, status: 'completing', completing: { claim, at: new Date().toISOString() } } : UNCHANGED));
+    if (claimed?.completing?.claim !== claim) return refuse(409, 'PURCHASE_BUSY', BUSY);
+    /** Change the purchase while this request holds it; ClaimLost when another one does by now. */
+    const whileMine = async (change: (p: PartyPurchase) => PartyPurchase): Promise<void> => {
+        let mine = false;
+        await changePurchase(storage, config.nodeId, id, p => {
+            mine = p.completing?.claim === claim;
+            return mine ? change(p) : UNCHANGED;
+        });
+        if (!mine) throw new ClaimLost();
+    };
+    const reopen = (keep: Partial<PartyPurchase> = {}) => changePurchase(storage, config.nodeId, id, p => (p.completing?.claim === claim
+        ? { ...p, ...keep, status: 'open', completing: undefined } : UNCHANGED));
+
+    const ref = partyRefOf(stored.providerOwner, stored.party.name, config.nodeId);
+    const fee = percentFee(stored.amount, commerceFeePercent(config));
     let trackingCode: string;
     try {
-        const collected = await handler.collect({ config, storage }, {
+        // A card page is read back, so it answers the one payment made there. Any other method would charge again,
+        // so a payment an earlier try collected, which delivered nothing and did not go back, is used.
+        trackingCode = claimed.paid && !card ? claimed.paid.trackingCode : (await handler.collect({ config, storage }, {
             buyerGhii: ref, amount: stored.amount, currency: stored.currency, reference: id, fee, instrument: input.instrument, seller,
-        });
-        trackingCode = collected.trackingCode;
+        })).trackingCode;
     } catch (err) {
         await reopen();
         const e = err as { code?: string; statusCode?: number; message?: string };
@@ -472,104 +554,52 @@ export async function completePartyPurchase(
         return refuse(402, 'PAYMENT_REFUNDED', 'This payment was refunded because the purchase could not be delivered, so it does not pay for it again. Start a new purchase to buy.');
     }
 
-    // What this attempt wrote, so a failure after it can be undone.
-    const made: DeliveryWrites = {};
+    /** What the delivery leaves for after its commit: audit rows, events and refreshes. */
+    const follow: Array<() => void | Promise<void>> = [];
+    const after = (f: () => void | Promise<void>): void => { follow.push(f); };
     try {
+        await whileMine(p => ({ ...p, paid: { trackingCode } }));
         // A card payment for an offering that cannot be sold any more goes back (the catch refunds).
         // The same for a provider deactivated after the card page was paid (secaudit2026nov08b round 15).
         if (!found.ok) {
             const why = found.since ? `${providerDeactivated(found.since)} The purchase cannot be delivered` : 'The seller no longer sells this offering here, so the purchase cannot be delivered';
             throw Object.assign(new Error(why), { code: found.code, statusCode: found.status });
         }
-        const { o, surface } = found;
-        // The party: the renewing one, or a new one made now, with its first key. Completed by the
-        // webhook, a new party gets its key when the buyer comes back (handOver): nobody reads this answer.
-        let party: PartyRecord | undefined = stored.renewalOf ? await findPartyByUid(storage, stored.providerGhii, stored.renewalOf) : undefined;
-        let key: string | undefined;
-        if (stored.renewalOf && !party) throw Object.assign(new Error('The party this purchase renews no longer exists.'), { code: 'PARTY_NOT_FOUND', statusCode: 404 });
-        if (!party) {
-            const fresh = opts.unattended ? null : newPartyKey();
-            const at = new Date().toISOString();
-            party = {
-                uid: newPartyUid(), name: partyName, displayName: stored.party.displayName, kind: stored.party.kind,
-                ...(stored.party.contact ? { contact: stored.party.contact } : {}),
-                status: 'active', createdAt: at, createdBy: `exchange:${o.offeringId}`,
-                keys: fresh ? [{ id: newPartyKeyId(), hash: fresh.hash, createdAt: at, lastUsedAt: null }] : [], failedAttempts: 0, lastSeenAt: null,
-            };
-            const outcome = await insertParty(storage, stored.providerGhii, party);
-            if (outcome !== 'ok') throw Object.assign(new Error(outcome === 'full' ? 'The provider holds the most outside parties one account may.' : 'A party of that name exists.'), { code: outcome === 'full' ? 'QUOTA_EXCEEDED' : 'PARTY_EXISTS', statusCode: 409 });
-            made.partyName = partyName;
-            key = fresh?.key;
-        }
-
-        // The prepaid contract, keyed on the party's identity like any consumer's.
-        const before = await readContractForCall(storage, ref, o.ext, o.action);
-        made.contract = { before, ext: o.ext, action: o.action };
-        // The contract is keyed on the party's NAME, so the one found may be what a removed party of the
-        // same name had paid for. It is topped up only when a share of THIS party (its uid) names it.
-        const partyShares = await partySharesOf(storage, stored.providerGhii, party, config.nodeId);
-        const own = before && before.state !== 'revoked'
-            && partyShares.some(c => shareMetaOf(c).contract?.entitlementId === before.entitlementId) ? before : null;
-        // Topped up from what the contract holds when it is written: a read that runs now, or another paid
-        // renewal of the same party, is not written over.
-        const ent = await createEntitlement(storage, {
-            consumerGaii: ref, providerGhii: o.providerGhii, ext: o.ext, action: o.action,
-            capabilityLabel: `${surface.packageName} v${surface.ifaceVersion}`, unit: 'money', pricePerCall: o.basePrice,
-            currency: stored.currency, pricing: live => prepaidPricing(stored, o, live, Date.now()), capUnits: null, contractRef: `offering:${o.offeringId}`, surface, tollMorsels: 0,
-            createdBy: `exchange:purchase:${id}`, carrySpend: own,
-        });
-        const { pricing } = ent;
-        made.contract.written = ent;
-        made.contract.added = stored.model === 'per_month' ? { ms: stored.quantity * PER_MONTH_SECONDS * 1000 } : { calls: stored.quantity };
-
-        // The share: the live one this party's contract has, else a new one bound to the purchase.
-        let share = partyShares
-            .find(c => isLiveShare(c) && shareMetaOf(c).contract?.offeringId === o.offeringId);
-        if (!share) {
-            // Granted in the provider's name: listing the package for sale is the provider's consent to
-            // share it with whoever buys, under the listing's terms (the purchase is the record of it).
-            const granted = await grantConsent({ storage, config }, { ownerGaii: stored.providerGhii, roles: ['owner'], scopes: [], collectionMethod: 'exchange-purchase' }, {
-                recipient: ref, dataPattern: sharePatternOf(surface.packageName),
-                purpose: `Bought on EXCHANGE (offering ${o.offeringId}, purchase ${id}) under its usage terms.`,
-                metadata: { terms_required: false },
-            });
-            if (!granted.ok) throw Object.assign(new Error(granted.message), { code: granted.code, statusCode: granted.status });
-            share = granted.value;
-            made.share = share;
-        }
-        const written = await setShareMeta(storage, share, {
-            contract: { offeringId: o.offeringId, entitlementId: ent.entitlementId, ifaceVersion: surface.ifaceVersion },
-            termsAcceptedAt: shareMetaOf(share).termsAcceptedAt ?? new Date().toISOString(),
-        });
-        share = written ?? share;
-        const data = await deliveryAnswer(deps, stored, o.title, party, share, { entitlementId: ent.entitlementId, pricing }, key);
-
-        // The last write that can fail. The sale is booked in one transaction with it
-        // (settleSessionlessSale), so a failure here leaves no sale on the seller's books for a payment
-        // that goes back.
+        const { o } = found;
         const paidWith = opts.unattended && typeof input.instrument === 'string' ? input.instrument.slice(0, 200) : undefined;
-        await settleSessionlessSale(storage, config, {
+        // ONE TRANSACTION: the party, its contract, its share, the purchase's own record and the seller's
+        // booking are stored together or not at all, so a delivery that fails leaves nothing to undo and
+        // takes nothing from another purchase that is delivered at the same moment.
+        const { delivered: data } = await settleSessionlessSale(storage, config, {
             gross: stored.amount, currency: stored.currency, sellerGhii: stored.providerGhii, buyerRef: ref,
             ext: o.ext, action: o.action, trackingCode, handler: handler.id, reference: id,
-        }, () => changePurchase(storage, config.nodeId, id, p => ({
-            ...p, status: 'completed', completedAt: new Date().toISOString(), trackingCode,
-            partyUid: party!.uid, entitlementId: ent.entitlementId, shareId: share!.id,
-            ...(opts.unattended ? { handover: { keyPending: !!made.partyName }, ...(paidWith ? { paidWith } : {}) } : {}),
-        })));
+        }, async () => {
+            const { answer, ...done } = await writeDelivery(deps, claimed, found, { withKey: !opts.unattended, after });
+            await whileMine(p => ({
+                ...p, status: 'completed', completing: undefined, paid: undefined, completedAt: new Date().toISOString(), trackingCode,
+                partyUid: done.partyUid, entitlementId: done.entitlementId, shareId: done.shareId,
+                ...(opts.unattended ? { handover: { keyPending: done.newParty }, ...(paidWith ? { paidWith } : {}) } : {}),
+            }));
+            return answer;
+        });
+        // Delivered and stored. What follows is told, never taken back: a failure here is logged.
+        // A payment an earlier try could not return pays for what is delivered now, so nothing is owed for it.
+        for (const f of [...follow, () => settleUndeliveredPayment(storage, stored.providerGhii, id, trackingCode)]) {
+            try { await f(); } catch (err) { logger.error('exchange-party-buy: a step after a delivery failed', { purchase: id, error: String(err) }); }
+        }
         emitChange('consent', stored.providerGhii);
         return { ok: true, data };
     } catch (err) {
-        // The money moved and the delivery did not: undo what this attempt wrote, give the money back
+        // Another request took the purchase over: it delivers or refunds.
+        if (err instanceof ClaimLost || (await readPartyPurchase(storage, config.nodeId, id))?.completing?.claim !== claim) return refuse(409, 'PURCHASE_BUSY', BUSY);
+        // The money moved and the delivery did not, and nothing of it is stored: give the money back
         // through the account checkout's refund helper, and reopen the purchase.
         const e = err as { code?: string; statusCode?: number; message?: string };
-        await undoDelivery(storage, stored.providerGhii, ref, made, id);
         const refund = await refundCollected({ config, storage }, handler, { buyerGhii: ref, amount: stored.amount, trackingCode, seller });
         if (refund.outcome === 'refunded') {
-            await changePurchase(storage, config.nodeId, id, p => (p.status === 'completing'
-                ? { ...p, status: 'open', refundedTrackingCodes: [...(p.refundedTrackingCodes ?? []), trackingCode].slice(-20) }
-                : UNCHANGED));
+            await reopen({ paid: undefined, refundedTrackingCodes: [...(claimed.refundedTrackingCodes ?? []), trackingCode].slice(-20) });
         } else {
-            await reopen();
+            await reopen(refund.outcome === 'nothing_captured' ? { paid: undefined } : { paid: { trackingCode } });
             if (refund.outcome === 'failed' || refund.outcome === 'not_possible') {
                 await recordUndeliveredPayment({ config, storage }, {
                     session: {
@@ -588,70 +618,102 @@ export async function completePartyPurchase(
     }
 }
 
-/** What one completion attempt wrote before it failed. */
-interface DeliveryWrites {
-    /** The party it made (a renewal makes none). */
-    partyName?: string;
-    /** The contract as it was before this attempt topped it up (null: there was none), at its coordinate. */
-    contract?: {
-        before: MeteredEntitlement | null; ext: string; action: string;
-        /** The contract as this attempt wrote it, and what it added to it; absent when it did not get that far. */
-        written?: MeteredEntitlement; added?: { calls: number } | { ms: number };
-    };
-    /** The share it granted (a renewal through a live share grants none). */
-    share?: ConsentRecord;
-}
+/** What a delivery wrote, and the answer for its buyer. */
+interface Delivery { answer: Record<string, unknown>; partyUid: string; newParty: boolean; entitlementId: string; shareId: string }
 
 /**
- * Undo what a failed completion wrote, newest first: a share it granted ends, the contract goes back
- * to what it was before (a contract this attempt made is revoked), a party it made is removed (its key
- * was never handed out). Each step is logged when it fails and never stops the buyer's answer. The sale
- * is booked in one transaction with the last write, so there is none to undo here.
+ * Write what a paid purchase delivers: the party (a new one with its first key), the prepaid contract and the
+ * named share bound to it. Called inside the storage transaction that also completes the purchase and books the
+ * sale, so a throw here stores nothing. `after` takes what may run only once that transaction is committed.
+ *
+ * The provider's list of parties is written first, on every purchase, so a deletion of the party waits for
+ * this delivery and then ends what it wrote, or is there already and the delivery is refused. The contract
+ * comes next and the shares are read after it, so two purchases of one party share one contract and one share.
  */
-async function undoDelivery(storage: Storage, providerGhii: string, ref: string, made: DeliveryWrites, id: string): Promise<void> {
-    const step = async (what: string, run: () => Promise<unknown>): Promise<void> => {
-        try { await run(); } catch (err) { logger.error(`exchange-party-buy: undoing the ${what} of a failed delivery failed`, { purchase: id, error: String(err) }); }
-    };
-    if (made.share) {
-        const share = made.share;
-        await step('share', () => setShareMeta(storage, share, { endedReason: 'The purchase that made this share could not be delivered.' }, 'revoked'));
+async function writeDelivery(
+    deps: { storage: Storage; config: AimeatConfig }, bought: PartyPurchase, sold: { o: Offering; surface: DatapackageSurface },
+    opts: { withKey: boolean; after: (f: () => void | Promise<void>) => void },
+): Promise<Delivery> {
+    const { storage, config } = deps;
+    const { o, surface } = sold;
+    const { id, providerGhii } = bought;
+    const ref = partyRefOf(bought.providerOwner, bought.party.name, config.nodeId);
+
+    // The party: the renewing one, or a new one made now, with its first key. Completed by the webhook, a new
+    // party gets its key when the buyer comes back (handOver): nobody reads this answer.
+    let party: PartyRecord | undefined;
+    let key: string | undefined;
+    if (bought.renewalOf) {
+        const renewing = bought.renewalOf;
+        party = await changeParty(storage, providerGhii, bought.party.name, p => (p.uid === renewing ? { ...p } : UNCHANGED));
+        if (party?.uid !== renewing) throw Object.assign(new Error('The party this purchase renews no longer exists.'), { code: 'PARTY_NOT_FOUND', statusCode: 404 });
+    } else {
+        const fresh = opts.withKey ? newPartyKey() : null;
+        const at = new Date().toISOString();
+        key = fresh?.key;
+        party = {
+            uid: newPartyUid(), name: bought.party.name, displayName: bought.party.displayName, kind: bought.party.kind,
+            ...(bought.party.contact ? { contact: bought.party.contact } : {}),
+            status: 'active', createdAt: at, createdBy: `exchange:${o.offeringId}`,
+            keys: fresh ? [{ id: newPartyKeyId(), hash: fresh.hash, createdAt: at, lastUsedAt: null }] : [], failedAttempts: 0, lastSeenAt: null,
+        };
+        const outcome = await insertParty(storage, providerGhii, party);
+        if (outcome !== 'ok') throw Object.assign(new Error(PARTY_REFUSED[outcome]), { code: outcome === 'full' ? 'QUOTA_EXCEEDED' : 'PARTY_EXISTS', statusCode: 409 });
     }
-    if (made.contract) {
-        const { before, ext, action, written, added } = made.contract;
-        await step('contract', async () => {
-            if (!written || !added) return;
-            if (!before) { await revokeEntitlement(storage, ref, ext, action); return; }
-            // What this attempt added goes; what a read or another renewal wrote beside it stays.
-            await changeEntitlement(storage, { consumerGaii: ref, ext, action }, live => {
-                if (!live || live.state === 'revoked') return null;
-                const toppedUp = before.state !== 'revoked' && before.pricing.model === live.pricing.model;
-                const pricing = toppedUp ? withoutPrepaid(live.pricing, added, Date.now()) : before.pricing;
-                const untouched = live.updatedAt === written.updatedAt && live.budget.calls === written.budget.calls;
-                return untouched ? { ...before, pricing } : { ...live, pricing, updatedAt: new Date().toISOString() };
-            });
+
+    // The prepaid contract, keyed on the party's identity like any consumer's. That is the party's NAME, so the
+    // one found may be what a removed party of the same name had paid for. It is topped up only when it names
+    // THIS party by its uid, or a share of this party names it (a contract from before 2026-12-23 has no uid).
+    const { uid } = party;
+    const held = await partySharesOf(storage, providerGhii, party, config.nodeId);
+    const ours = (c: MeteredEntitlement): boolean => c.partyUid === uid || held.some(s => shareMetaOf(s).contract?.entitlementId === c.entitlementId);
+    // Topped up from what the contract holds when it is written: a read that runs now, or another paid
+    // purchase of the same party, its first one included, is not written over.
+    const ent = await createEntitlement(storage, {
+        consumerGaii: ref, providerGhii: o.providerGhii, ext: o.ext, action: o.action,
+        capabilityLabel: `${surface.packageName} v${surface.ifaceVersion}`, unit: 'money', pricePerCall: unitPrice(bought),
+        currency: bought.currency, pricing: live => withPrepaid(live, saleOf(bought, o), Date.now()), prepaidSale: id, capUnits: null, contractRef: `offering:${o.offeringId}`, surface, tollMorsels: 0,
+        createdBy: `exchange:purchase:${id}`, carrySpend: ours, partyUid: uid, after: opts.after,
+    });
+
+    // The share: the live one this party's contract has, else a new one bound to the purchase.
+    let share = (await partySharesOf(storage, providerGhii, party, config.nodeId)).find(c => isLiveShare(c) && shareMetaOf(c).contract?.offeringId === o.offeringId);
+    if (!share) {
+        // Granted in the provider's name: listing the package for sale is the provider's consent to
+        // share it with whoever buys, under the listing's terms (the purchase is the record of it).
+        const granted = await grantConsent({ storage, config, after: opts.after }, { ownerGaii: providerGhii, roles: ['owner'], scopes: [], collectionMethod: 'exchange-purchase' }, {
+            recipient: ref, dataPattern: sharePatternOf(surface.packageName),
+            purpose: `Bought on EXCHANGE (offering ${o.offeringId}, purchase ${id}) under its usage terms.`,
+            metadata: { terms_required: false },
         });
+        if (!granted.ok) throw Object.assign(new Error(granted.message), { code: granted.code, statusCode: granted.status });
+        share = granted.value;
     }
-    if (made.partyName) {
-        const name = made.partyName;
-        await step('party', () => removeParty(storage, providerGhii, name));
-    }
+    const written = await setShareMeta(storage, share, {
+        contract: { offeringId: o.offeringId, entitlementId: ent.entitlementId, ifaceVersion: surface.ifaceVersion },
+        termsAcceptedAt: shareMetaOf(share).termsAcceptedAt ?? new Date().toISOString(),
+    });
+    share = written ?? share;
+    const answer = await deliveryAnswer(deps, bought, o.title, party, share, { entitlementId: ent.entitlementId, pricing: ent.pricing, lost: ent.droppedPaid }, key);
+    return { answer, partyUid: uid, newParty: !bought.renewalOf, entitlementId: ent.entitlementId, shareId: share.id };
 }
 
 /** The answer a completed purchase gives its buyer: the party, the share, the contract and the connection file. */
 async function deliveryAnswer(
     deps: { storage: Storage; config: AimeatConfig }, stored: PartyPurchase, title: string, party: PartyRecord, share: ConsentRecord,
-    contract: { entitlementId: string; pricing: PricingSpec | null }, key: string | undefined,
+    contract: { entitlementId: string; pricing: PricingSpec | null; lost?: GivenUp | null }, key: string | undefined,
 ): Promise<Record<string, unknown>> {
-    const { pricing } = contract;
+    const { pricing, lost } = contract;
     const until = pricing?.model === 'subscription' ? `until ${pricing.validUntil.slice(0, 10)}` : `for ${pricing?.model === 'bundle' ? pricing.callsRemaining : stored.quantity} reads`;
     return {
         purchase: purchaseView({ ...stored, status: 'completed' }),
         party: partyView(party, partyRefOf(stored.providerOwner, party.name, deps.config.nodeId)),
         share: shareView(share),
-        contract: { entitlement_id: contract.entitlementId, model: stored.model, pricing },
+        contract: { entitlement_id: contract.entitlementId, model: stored.model, pricing, ...(lost ? { replaced_plan: givenUpView(lost) } : {}) },
         connection: await connectionFileOf(deps, stored.providerGhii, party, share, key),
         ...(key ? { key_note: 'The key is in the connection file and is shown once. Keep it: buying again with it tops up the same contract.' } : {}),
-        say: `${party.displayName} can read "${title}" ${until}. Copies taken stay with the buyer; new reads stop when the purchase is used up.`,
+        say: `${party.displayName} can read "${title}" ${until}. Copies taken stay with the buyer; new reads stop when the purchase is used up.`
+            + (lost ? ` This purchase ended ${givenUpWords(lost)}.` : ''),
     };
 }
 
@@ -711,7 +773,11 @@ async function handOver(
             holder = written; key = fresh.key; keyId = id;
         }
         const data = await deliveryAnswer(deps, stored, o?.title ?? stored.packageName, holder, share,
-            { entitlementId: stored.entitlementId ?? contract?.entitlementId ?? '', pricing: contract?.pricing ?? null }, key);
+            {
+                entitlementId: stored.entitlementId ?? contract?.entitlementId ?? '', pricing: contract?.pricing ?? null,
+                // What this purchase ended; a later one's is in its own answer.
+                lost: contract?.prepaidSales?.at(-1) === stored.id ? contract.droppedPaid : null,
+            }, key);
         return { ok: true, data };
     } catch (err) {
         // Nothing was handed over: a key made for this answer goes again, and the next call tries anew.

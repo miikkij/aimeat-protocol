@@ -33,12 +33,20 @@
  *   shared payment token is bound by Stripe to an amount and the seller; a forged one fails at
  *   Stripe. A checkout is bound to the platform profile that created it, and every later call must
  *   name the same profile.
- * @structure UCP_VERSION · GUEST_BUYER · UcpGuestSession · UcpError · createGuestCheckout ·
- *   readGuestCheckout · updateGuestCheckout · cancelGuestCheckout · completeGuestCheckout ·
- *   sellerPaymentHandlers · toUcpCheckout · toUcpOrder · readUcpOrder · onUcpTaskDone ·
+ *
+ *   A PAYMENT ENDS IN AN ORDER, A REFUND OR A RECORD. The completion claims the checkout, writes what it
+ *   is about to charge, charges through commerce/collect-payment.ts, and keeps the paid order on the
+ *   checkout before it writes anything else. A process that stops at any of these steps leaves enough for
+ *   sweepStuckCheckouts to finish the order, return the money, or tell the seller and the operator.
+ * @structure (re-exported from ucp-guest-session.ts: the checkout record and its shapes) ·
+ *   PaidOrderPendingError · completeGuestCheckout · sweepStuckCheckouts · onUcpTaskDone ·
  *   deliverOrderWebhook · runUcpUpkeep
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-22 — Security review portion 34: the completion charges the checkout it claimed, refuses a
+ *     changed price, keeps its payment before the order (`closing`) and is finished by the upkeep when it
+ *     stopped (F-2312a46215, F-8cb5cbeb36, F-a16734915b); an order's id is its own; each task names its
+ *     line; a webhook queued while another is sent is kept. The checkout record moved to ucp-guest-session.ts.
  *   2026-12-22 — The buyer's address is checked by the shared isValidEmail (utils/email-validator.ts).
  *   2026-12-05 — A checkout is in euros or dollars (UcpGuestSession.currency), chosen at the create
  *     and kept to the charge and the booking; a feed id resolves whatever currency its feed showed.
@@ -63,654 +71,498 @@
  *     a guest has no morsel balance (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer E).
  */
-import { randomBytes, randomUUID } from 'node:crypto';
-import type { Storage, MemoryRecord, AgentTaskRecord } from '../storage/interface.js';
+import { randomUUID } from 'node:crypto';
+import type { Storage, AgentTaskRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import type { CheckoutSessionRecord, CheckoutLineItem, PaymentContext } from './types.js';
-import { getSellableResolver, type SellableRef } from './sellable-resolvers.js';
-import { getPaymentHandler } from './payment-handlers.js';
-import { STRIPE_HANDLER_ID } from './stripe-handler.js';
-import { bookSessionlessSale } from './session-service.js';
+import type { CheckoutSessionRecord, CheckoutLineItem, PaymentContext, PendingPayment, RefundOutcome } from './types.js';
+import {
+  SESSION_PREFIX, SESSION_WRITE, ORDER_WRITE, sessionKey, orderKey, parseCheckout, nowIso, newOrderId, orderPermalink, priceLines, statusOf,
+  requireChangeable, requireSelling, changeStoredCheckout, readGuestCheckout, ucpChargeMicros, toUcpOrder, sellerOfOrderId,
+  UcpError, type UcpCaller, type UcpGuestSession, type UcpLine,
+} from './ucp-guest-session.js';
+import { getPaymentHandler, PaymentError } from './payment-handlers.js';
+import { STRIPE_HANDLER_ID, checkoutChargeKey, sellerAccountMark } from './stripe-handler.js';
+import { collectPayment, heldPayment, EarlierPaymentHeldError, type Collected } from './collect-payment.js';
+import { PossiblePaymentError, recordPossiblePaymentOf } from './possible-payment.js';
+import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
+import { readPsp } from './psp-record.js';
+import { bookSessionlessSale, finishSessionlessSale, type SessionlessSale } from './session-service.js';
+import { takeLock } from '../services/ephemeral-claims.js';
+import { takeBackBooked } from './sale-refund-books.js';
 import { percentFee } from './money.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { createFulfillmentTask } from './fulfillment.js';
-import { CommerceError } from './errors.js';
-import { PaymentError } from './payment-handlers.js';
-import { openPspSecret } from './psp-secrets.js';
 import { localAccountOf } from '../utils/gaii.js';
 import { safeFetch } from '../utils/url-validator.js';
-import { isValidEmail } from '../utils/email-validator.js';
 import { logger } from '../utils/logger.js';
 import { recordAccountEvent } from '../services/account/events.js';
-import { recordPurchase, recordCheckoutStage, resolvePlaceOwner } from '../services/visibility/visibility-counter.js';
-import { getFeedSettings } from '../services/visibility/merchant-feed-settings.js';
-import { listOwnerProducts, resolveFeedId, feedCurrencies, feedCurrencyOf, type FeedCurrency } from '../services/visibility/merchant-feed.js';
-import { ucpAgentFamily } from '../services/visibility/attribution.js';
+import { recordPurchase, recordCheckoutStage } from '../services/visibility/visibility-counter.js';
 import { platformProfile } from '../services/ucp/platform-profile.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { ucpSigningKey } from '../services/ucp/ucp-keys.js';
 import { signMessage } from '../services/ucp/http-signatures.js';
 
-export const UCP_VERSION = '2026-08-25';
-/** The buyer every guest line is priced for. No account can be named this: it has a colon. */
-export const GUEST_BUYER = 'ucp:guest';
-/** UCP's default lifetime of an open checkout. */
-const OPEN_MS = 6 * 3_600_000;
-/** How long a checkout record is kept: open, then two days for idempotent replays. */
-const KEEP_HOURS = 54;
-const MAX_OPEN_PER_SELLER = 500;
-/** The most checkout records, open or closed, one seller keeps at a time: bounds what they can grow to. */
-const MAX_KEPT_PER_SELLER = 2_000;
-const MAX_LINES = 20;
+export {
+  UCP_VERSION, GUEST_BUYER, UcpError, sellerOfSessionId, sellerOfOrderId, sellerOfLines, createGuestCheckout, requireGuestCheckout, requireGuestRoom,
+  readGuestCheckout, updateGuestCheckout, cancelGuestCheckout, sellerPaymentHandlers, ucpTotalCents, ucpChargeMicros, toUcpCheckout, toUcpOrder, readUcpOrder,
+  type UcpStatus, type UcpBuyer, type UcpLine, type UcpLineInput, type UcpGuestSession, type UcpCaller,
+} from './ucp-guest-session.js';
+
 /** Webhook retries: a delivery that fails waits this long before the next try. Then it gives up. */
 const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000, 24 * 3_600_000];
-
-const SESSION_PREFIX = 'commerce.ucp.session.';
-const sessionKey = (id: string): string => `${SESSION_PREFIX}${id}`;
-const orderKey = (id: string): string => `commerce.order.${id}`;
 const pendingKey = (orderId: string): string => `commerce.ucp.pending.${orderId}`;
-
-export type UcpStatus = 'incomplete' | 'requires_escalation' | 'ready_for_complete' | 'complete_in_progress' | 'completed' | 'canceled';
-
-export interface UcpBuyer { first_name?: string; last_name?: string; email?: string; phone_number?: string }
-
-export interface UcpLine {
-  id: string;
-  /** The item id as the platform sent it (a feed id or a sku). */
-  itemId: string;
-  sku: string;
-  kind: 'offer' | 'app-tool';
-  agent: string;
-  offerId: string;
-  app?: string;
-  title: string;
-  /** 6-decimal micro-units of the checkout's currency. */
-  unitPrice: number;
-  quantity: number;
-}
-
-export interface UcpGuestSession {
-  id: string;
-  status: UcpStatus;
-  platformProfile: string;
-  platformFamily: string;
-  sellerGhii: string;
-  sellerOwner: string;
-  /** The currency every line is priced and charged in, fixed when the checkout is created. */
-  currency: FeedCurrency;
-  lines: UcpLine[];
-  buyer: UcpBuyer | null;
-  orderId: string | null;
-  lastError: { code: string; message: string; at: string } | null;
-  createdAt: string;
-  updatedAt: string;
-  expiresAt: string;
-}
-
-/** A refusal, carrying what UCP's error vocabulary calls it. `httpStatus` 200 is a business outcome. */
-export class UcpError extends Error {
-  constructor(
-    public httpStatus: number, public code: string, message: string,
-    public severity: 'recoverable' | 'requires_buyer_input' | 'requires_buyer_review' | 'unrecoverable' = 'unrecoverable',
-    public path?: string,
-  ) {
-    super(message);
-    this.name = 'UcpError';
-  }
-}
-
-const nowIso = (): string => new Date().toISOString();
-const b64u = (s: string): string => Buffer.from(s, 'utf8').toString('base64url');
-
-function newSessionId(sellerOwner: string): string {
-  return `ucs_${b64u(sellerOwner)}_${randomBytes(16).toString('hex')}`;
-}
-
-/** The seller's GHII a checkout id names, or null for an id this node did not mint. */
-export function sellerOfSessionId(id: string, config: AimeatConfig): string | null {
-  const m = /^ucs_([A-Za-z0-9_-]{1,120})_[0-9a-f]{32}$/.exec(id);
-  if (!m) return null;
-  const owner = Buffer.from(m[1]!, 'base64url').toString('utf8');
-  return /^[a-z0-9_-]{1,60}$/i.test(owner) ? `${owner}@${config.nodeId}` : null;
-}
-
-/** The seller's GHII an order id names (`uco_<owner>_<hex>`), or null. */
-export function sellerOfOrderId(id: string, config: AimeatConfig): string | null {
-  return sellerOfSessionId(id.replace(/^uco_/, 'ucs_'), config);
-}
-
-const UCP_TAGS = ['commerce', 'ucp'];
-
-async function putRecord(storage: Storage, ownerGhii: string, key: string, value: unknown, ttlHours: number | null): Promise<void> {
-  const existing = await storage.getMemory(ownerGhii, key);
-  const now = nowIso();
-  await storage.setMemory({
-    key, ownerGaii: ownerGhii, value: value as Record<string, unknown>, visibility: 'owner',
-    tags: UCP_TAGS, ttlHours, version: (existing?.version ?? 0) + 1,
-    createdAt: existing?.createdAt ?? now, updatedAt: now,
-  } as MemoryRecord);
-}
-
-// ── Pricing the lines ─────────────────────────────────────────────────────────────────────────
-
-export interface UcpLineInput { item?: { id?: unknown }; quantity?: unknown; id?: unknown }
-
-/**
- * One platform item id to a sku: a feed id of the place's own products, or a sku itself. A feed id
- * is resolved whatever currency its feed was read in. A listed product this checkout does not sell
- * (an app's one-time product, a shop item) is refused by name with the page it is bought on.
- */
-async function skuOf(storage: Storage, config: AimeatConfig, itemId: string, path: string): Promise<string | null> {
-  if (/^(offer|app-tool):/.test(itemId)) return itemId;
-  if (!/^aim[0-9a-f]{20}$/.test(itemId)) return null;
-  const owner = await resolvePlaceOwner(storage, config);
-  if (!owner) return null;
-  const listing = await listOwnerProducts(storage, config, owner, await getFeedSettings(storage, owner), 'any');
-  const product = resolveFeedId(listing, itemId);
-  if (product && !product.agentCheckout) {
-    throw new UcpError(200, 'item_unavailable', `Item ${itemId} (${product.title}) is not sold through this checkout. It is bought on its own page: ${product.link}`, 'unrecoverable', path);
-  }
-  return product?.sku ?? null;
-}
-
-/**
- * The currencies a new checkout is tried in, in order: the one the platform prefers
- * (`context.currency`, a hint in UCP), the one the place's feeds show, then every other currency
- * the payment handlers here settle. The first one every line has a price in is the checkout's.
- */
-async function currencyOrder(storage: Storage, config: AimeatConfig, preferred: unknown): Promise<FeedCurrency[]> {
-  const taken = feedCurrencies();
-  const owner = await resolvePlaceOwner(storage, config);
-  const shown = owner ? feedCurrencyOf(await getFeedSettings(storage, owner)) : null;
-  const hint = typeof preferred === 'string' ? preferred.toUpperCase() : '';
-  return [...new Set([hint, shown, ...taken].filter((c): c is FeedCurrency => !!c && (taken as string[]).includes(c)))];
-}
-
-function refOf(sku: string): SellableRef | null {
-  const parts = sku.split(':');
-  if (parts[0] === 'offer' && parts.length >= 3) return { kind: 'offer', agent: parts[1], offer_id: parts.slice(2).join(':') };
-  if (parts[0] === 'app-tool' && parts.length >= 3) return { kind: 'app-tool', app: parts[1], tool: parts.slice(2).join(':'), offer_id: parts.slice(2).join(':') };
-  return null;
-}
-
-type Priced = { lines: UcpLine[]; sellerGhii: string; sellerOwner: string; currency: FeedCurrency };
-
-/**
- * Price the lines in the first of `currencies` every line has a price in. A checkout that exists is
- * priced in its own currency only, so its currency never changes between the create and the charge.
- */
-async function priceLines(storage: Storage, config: AimeatConfig, raw: UcpLineInput[], currencies: FeedCurrency[]): Promise<Priced> {
-  if (!Array.isArray(raw) || raw.length === 0) throw new UcpError(400, 'invalid_request', 'line_items needs at least one line.');
-  if (raw.length > MAX_LINES) throw new UcpError(400, 'invalid_request', `At most ${MAX_LINES} lines in one checkout.`);
-  let noPrice: CurrencyMiss | null = null;
-  for (const currency of currencies) {
-    try {
-      return { ...(await priceLinesIn(storage, config, raw, currency)), currency };
-    } catch (e) {
-      if (!(e instanceof CurrencyMiss)) throw e;
-      noPrice = e;
-    }
-  }
-  const why = !noPrice ? 'This seller\'s payment setup takes no currency, so nothing can be bought here now.'
-    : currencies.length === 1 ? `Item ${noPrice.itemId} has no ${currencies[0]} price, and this checkout is in ${currencies[0]} (${noPrice.detail}).`
-      : `The lines of this checkout have no common currency among ${currencies.join(' and ')}, the ones this seller's payment setup takes. Item ${noPrice.itemId}: ${noPrice.detail}.`;
-  throw new UcpError(200, 'item_unavailable', why, 'unrecoverable', noPrice?.path);
-}
-
-/** A line that has no price in the currency tried: the next currency is tried before anything is refused. */
-class CurrencyMiss extends Error {
-  constructor(public itemId: string, public detail: string, public path: string) { super(detail); }
-}
-
-async function priceLinesIn(storage: Storage, config: AimeatConfig, raw: UcpLineInput[], currency: FeedCurrency): Promise<Omit<Priced, 'currency'>> {
-  const lines: UcpLine[] = [];
-  let sellerGhii = '';
-  let sellerOwner = '';
-  for (let i = 0; i < raw.length; i++) {
-    const r = raw[i]!;
-    const itemId = typeof r.item?.id === 'string' ? r.item.id.slice(0, 500) : '';
-    const quantity = Number.isInteger(r.quantity) && (r.quantity as number) > 0 && (r.quantity as number) <= 100 ? r.quantity as number : (r.quantity === undefined ? 1 : -1);
-    if (quantity < 1) throw new UcpError(400, 'invalid_request', `line_items[${i}].quantity must be a whole number from 1 to 100.`);
-    const sku = itemId ? await skuOf(storage, config, itemId, `$.line_items[${i}].item.id`) : null;
-    const ref = sku ? refOf(sku) : null;
-    if (!sku || !ref) throw new UcpError(200, 'item_unavailable', `Item ${itemId || '(none)'} is not sold here.`, 'unrecoverable', `$.line_items[${i}].item.id`);
-    const resolver = getSellableResolver(ref.kind!);
-    if (!resolver) throw new UcpError(200, 'item_unavailable', `Item ${itemId} is not sold here.`, 'unrecoverable', `$.line_items[${i}].item.id`);
-    let sellable;
-    try {
-      sellable = await resolver.resolve(storage, config, { ...ref, currency, quantity }, GUEST_BUYER);
-    } catch (e) {
-      const code = e instanceof CommerceError ? e.code : 'item_unavailable';
-      if (code === 'CURRENCY_NOT_SUPPORTED') throw new CurrencyMiss(itemId, e instanceof Error ? e.message : code, `$.line_items[${i}].item.id`);
-      throw new UcpError(200, 'item_unavailable', `Item ${itemId} cannot be bought here now (${code}).`, 'unrecoverable', `$.line_items[${i}].item.id`);
-    }
-    // A buyer with no account here holds no morsels, so an item that is free and paced is not sold to
-    // them: there is nothing to pay in money and no balance to pace from.
-    if (sellable.unitPrice <= 0) {
-      throw new UcpError(200, 'item_unavailable', `Item ${itemId} has no money price, so it is not sold to a buyer without an account here.`, 'unrecoverable', `$.line_items[${i}].item.id`);
-    }
-    if (!sellerGhii) { sellerGhii = sellable.sellerGhii; sellerOwner = sellable.sellerOwner; }
-    else if (sellerGhii !== sellable.sellerGhii) {
-      throw new UcpError(200, 'item_unavailable', 'Every line of one checkout must be sold by the same seller.', 'unrecoverable', `$.line_items[${i}].item.id`);
-    }
-    lines.push({
-      id: `li_${i + 1}`, itemId, sku, kind: ref.kind as 'offer' | 'app-tool', agent: sellable.agentGaii,
-      offerId: sellable.offerId, ...(ref.app ? { app: ref.app } : {}), title: sellable.title,
-      unitPrice: sellable.unitPrice, quantity,
-    });
-  }
-  return { lines, sellerGhii, sellerOwner };
-}
-
-function cleanBuyer(raw: unknown): UcpBuyer | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const b = raw as Record<string, unknown>;
-  const s = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
-  const email = s(b.email, 200);
-  const out: UcpBuyer = {
-    ...(s(b.first_name, 100) ? { first_name: s(b.first_name, 100) } : {}),
-    ...(s(b.last_name, 100) ? { last_name: s(b.last_name, 100) } : {}),
-    ...(isValidEmail(email) ? { email } : {}),
-    ...(s(b.phone_number, 40) ? { phone_number: s(b.phone_number, 40) } : {}),
-  };
-  return Object.keys(out).length ? out : null;
-}
-
-/** A digital product is delivered by email, so the buyer's email is the one field a checkout needs. */
-function statusOf(session: Pick<UcpGuestSession, 'buyer'>): UcpStatus {
-  return session.buyer?.email ? 'ready_for_complete' : 'incomplete';
-}
-
-/** The seller a create would go to, or null when the lines name nothing sold here. For the replay check. */
-export async function sellerOfLines(storage: Storage, config: AimeatConfig, lineItems: UcpLineInput[], preferredCurrency?: unknown): Promise<string | null> {
-  try {
-    return (await priceLines(storage, config, lineItems, await currencyOrder(storage, config, preferredCurrency))).sellerGhii;
-  } catch (e) {
-    // The create that follows refuses the same lines with the reason; here only the seller counts.
-    logger.info('ucp: the lines of a create name no seller', { error: e instanceof Error ? e.message : String(e) });
-    return null;
-  }
-}
-
-/**
- * How many of the seller's checkouts count toward MAX_OPEN_PER_SELLER: the open ones that have not
- * run out of time. Canceled, completed and overdue checkouts are kept KEEP_HOURS for replays and
- * counted as open until 2026-10-25, so closed checkouts alone stopped the seller's guest checkout
- * (secaudit2026oct22). Every kept record still counts toward MAX_KEPT_PER_SELLER, which bounds what
- * one seller's records can grow to. The values are read only once the kept records reach the open limit.
- */
-async function openCheckoutsOf(storage: Storage, sellerGhii: string): Promise<number> {
-  const kept = await storage.countMemory([sellerGhii], { prefix: SESSION_PREFIX });
-  if (kept >= MAX_KEPT_PER_SELLER) return MAX_OPEN_PER_SELLER;
-  if (kept < MAX_OPEN_PER_SELLER) return kept;
-  const rows = await storage.listMemory(sellerGhii, { prefix: SESSION_PREFIX });
-  return rows.filter((r) => {
-    const s = r.value as unknown as UcpGuestSession;
-    return (s.status === 'incomplete' || s.status === 'ready_for_complete' || s.status === 'requires_escalation' || s.status === 'complete_in_progress') && !overdue(s);
-  }).length;
-}
-
-// ── The lifecycle ─────────────────────────────────────────────────────────────────────────────
-
-export async function createGuestCheckout(
-  storage: Storage, config: AimeatConfig,
-  args: { profileUrl: string; lineItems: UcpLineInput[]; buyer?: unknown; currency?: unknown },
-): Promise<UcpGuestSession> {
-  const { lines, sellerGhii, sellerOwner, currency } = await priceLines(storage, config, args.lineItems, await currencyOrder(storage, config, args.currency));
-  if (await openCheckoutsOf(storage, sellerGhii) >= MAX_OPEN_PER_SELLER) throw new UcpError(429, 'rate_limited', 'This seller has too many open checkouts. Try again later.');
-  const now = nowIso();
-  const buyer = cleanBuyer(args.buyer);
-  const session: UcpGuestSession = {
-    id: newSessionId(sellerOwner), status: 'incomplete', platformProfile: args.profileUrl,
-    platformFamily: ucpAgentFamily(`profile="${args.profileUrl}"`) ?? 'other',
-    sellerGhii, sellerOwner, currency, lines, buyer, orderId: null, lastError: null,
-    createdAt: now, updatedAt: now, expiresAt: new Date(Date.now() + OPEN_MS).toISOString(),
-  };
-  session.status = statusOf(session);
-  await putRecord(storage, sellerGhii, sessionKey(session.id), session, KEEP_HOURS);
-  recordCheckoutStage(storage, config, { sellerGhii, family: session.platformFamily, stage: 'created' });
-  return session;
-}
-
-/**
- * Whether this checkout exists and was created by this platform profile, with no write. The routes
- * ask it before an Idempotency-Key is claimed, so a request naming a checkout that is absent or
- * another platform's writes nothing under the seller (secaudit2026oct22).
- */
-export async function guestCheckoutExists(storage: Storage, config: AimeatConfig, id: string, profileUrl: string): Promise<boolean> {
-  const seller = sellerOfSessionId(id, config);
-  const session = seller ? (await storage.getMemory(seller, sessionKey(id)))?.value as UcpGuestSession | undefined : undefined;
-  return !!session && session.platformProfile === profileUrl;
-}
-
-/** The checkout, for the platform that created it. A checkout past its time reads as canceled. */
-export async function readGuestCheckout(storage: Storage, config: AimeatConfig, id: string, profileUrl: string): Promise<UcpGuestSession> {
-  const seller = sellerOfSessionId(id, config);
-  const row = seller ? await storage.getMemory(seller, sessionKey(id)) : null;
-  const session = row?.value as UcpGuestSession | undefined;
-  // One answer for "no such checkout" and "not yours": the id is the only thing a stranger has.
-  if (!session || session.platformProfile !== profileUrl) throw new UcpError(404, 'not_found', 'No such checkout.');
-  if (overdue(session)) {
-    // Decided on the stored record (services/record-cas.ts): a completion that claimed the checkout
-    // after this read keeps its claim, and of two reads at the same moment one writes the cancel.
-    let canceled = false;
-    const stored = await updateRecord(storage, session.sellerGhii, sessionKey(id), (v) => (v ?? null) as UcpGuestSession | null, (cur) => {
-      canceled = !!cur && overdue(cur);
-      return canceled ? { ...cur!, status: 'canceled' as const, updatedAt: nowIso() } : UNCHANGED;
-    }, { tag: 'ucp', tags: UCP_TAGS, ttlHours: KEEP_HOURS, visibility: 'owner' });
-    if (!stored) throw new UcpError(404, 'not_found', 'No such checkout.');
-    if (canceled) recordCheckoutStage(storage, config, { sellerGhii: stored.sellerGhii, family: stored.platformFamily, stage: 'expired' });
-    return stored;
-  }
-  return session;
-}
-
-/** A checkout still open for change whose time has run out. */
-function overdue(s: UcpGuestSession): boolean {
-  return (s.status === 'incomplete' || s.status === 'ready_for_complete') && Date.parse(s.expiresAt) < Date.now();
-}
-
-function requireChangeable(s: UcpGuestSession): void {
-  if (s.status === 'complete_in_progress') throw new UcpError(200, 'checkout_locked', 'The checkout is being completed and cannot change now.', 'recoverable');
-  if (s.status === 'completed' || s.status === 'canceled') throw new UcpError(200, 'checkout_closed', `The checkout is ${s.status}.`, 'unrecoverable');
-}
-
-/** PUT: a full replacement of the lines and the buyer. */
-export async function updateGuestCheckout(
-  storage: Storage, config: AimeatConfig, id: string, profileUrl: string, args: { lineItems: UcpLineInput[]; buyer?: unknown },
-): Promise<UcpGuestSession> {
-  const session = await readGuestCheckout(storage, config, id, profileUrl);
-  requireChangeable(session);
-  const priced = await priceLines(storage, config, args.lineItems, [session.currency]);
-  if (priced.sellerGhii !== session.sellerGhii) throw new UcpError(200, 'item_unavailable', 'A checkout keeps its seller; open a new one for another seller.', 'unrecoverable');
-  const buyer = cleanBuyer(args.buyer);
-  const updated = await changeStoredCheckout(storage, session, id, (cur) => {
-    const next = { ...cur, lines: priced.lines, buyer, updatedAt: nowIso() };
-    return { ...next, status: statusOf(next) };
-  });
-  recordCheckoutStage(storage, config, { sellerGhii: session.sellerGhii, family: session.platformFamily, stage: 'updated' });
-  return updated;
-}
-
-/**
- * Change the STORED checkout while it may still change, on its version (services/record-cas.ts). A PUT
- * or a cancel built on a copy read before a completion's claim put it back to changeable, and the next
- * completion charged the same shared payment token again (secaudit2026oct26).
- */
-async function changeStoredCheckout(
-  storage: Storage, session: UcpGuestSession, id: string, change: (cur: UcpGuestSession) => UcpGuestSession,
-): Promise<UcpGuestSession> {
-  let refusal: unknown = null;
-  const out = await updateRecord(storage, session.sellerGhii, sessionKey(id), (v) => (v ?? null) as UcpGuestSession | null, (cur) => {
-    if (!cur) { refusal = new UcpError(404, 'not_found', 'No such checkout.', 'unrecoverable'); return UNCHANGED; }
-    try { requireChangeable(cur); } catch (e) { refusal = e; return UNCHANGED; }
-    refusal = null;
-    return change(cur);
-  }, { tag: 'ucp', tags: UCP_TAGS, ttlHours: KEEP_HOURS, visibility: 'owner' });
-  if (refusal) throw refusal;
-  return out!;
-}
-
-export async function cancelGuestCheckout(storage: Storage, config: AimeatConfig, id: string, profileUrl: string): Promise<UcpGuestSession> {
-  const session = await readGuestCheckout(storage, config, id, profileUrl);
-  requireChangeable(session);
-  const updated = await changeStoredCheckout(storage, session, id, (cur) => ({ ...cur, status: 'canceled', updatedAt: nowIso() }));
-  recordCheckoutStage(storage, config, { sellerGhii: session.sellerGhii, family: session.platformFamily, stage: 'canceled' });
-  return updated;
-}
 
 interface InstrumentInput { id?: unknown; handler_id?: unknown; type?: unknown; selected?: unknown; credential?: { type?: unknown; token?: unknown } }
 
-async function failCompletion(storage: Storage, config: AimeatConfig, session: UcpGuestSession, code: string, message: string): Promise<never> {
-  session.status = statusOf(session);
-  session.lastError = { code, message, at: nowIso() };
-  session.updatedAt = nowIso();
-  await putRecord(storage, session.sellerGhii, sessionKey(session.id), session, KEEP_HOURS);
+/** The checkout is paid and its order is not written yet. The upkeep writes it; the platform must not pay again. */
+export class PaidOrderPendingError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'PaidOrderPendingError';
+  }
+}
+
+const refusalOf = (code: string, message: string): UcpError => new UcpError(200, code, message, code === 'payment_failed' || code === 'price_changed' ? 'recoverable' : 'requires_buyer_input');
+
+/** Count where a completion stopped, and refuse. */
+function failed(storage: Storage, config: AimeatConfig, session: UcpGuestSession, code: string, message: string): never {
   recordCheckoutStage(storage, config, { sellerGhii: session.sellerGhii, family: session.platformFamily, stage: 'failed', code });
-  throw new UcpError(200, code, message, code === 'payment_failed' ? 'recoverable' : 'requires_buyer_input');
+  throw refusalOf(code, message);
+}
+
+/** Refuse a completion that claimed nothing: the reason is written only while the stored checkout may change. */
+async function refuseCompletion(storage: Storage, config: AimeatConfig, session: UcpGuestSession, code: string, message: string): Promise<never> {
+  await changeStoredCheckout(storage, session, session.id, (cur) => ({ ...cur, lastError: { code, message, at: nowIso() }, updatedAt: nowIso() }));
+  return failed(storage, config, session, code, message);
+}
+
+/** Change the checkout while this completion holds it. Null when it does not any more. */
+async function changeClaimed(storage: Storage, claimed: UcpGuestSession, change: (cur: UcpGuestSession) => UcpGuestSession): Promise<UcpGuestSession | null> {
+  let mine = false;
+  const out = await updateRecord(storage, claimed.sellerGhii, sessionKey(claimed.id), parseCheckout, (cur) => {
+    mine = cur?.status === 'complete_in_progress' && cur.completing?.claim === claimed.completing?.claim;
+    return mine ? change(cur!) : UNCHANGED;
+  }, SESSION_WRITE);
+  return mine ? out : null;
+}
+
+/** The checkout open again after a completion that placed no order. */
+function reopened(cur: UcpGuestSession, code: string, message: string, change: Partial<UcpGuestSession> = {}): UcpGuestSession {
+  const rest = { ...cur };
+  delete rest.completing;
+  delete rest.charging;
+  const next = { ...rest, ...change, lastError: { code, message, at: nowIso() }, updatedAt: nowIso() };
+  return { ...next, status: statusOf(next) };
+}
+
+/** End a completion that placed no order: the checkout opens again with the reason, and the platform reads it. */
+async function endCompletion(
+  storage: Storage, config: AimeatConfig, claimed: UcpGuestSession, code: string, message: string, change: Partial<UcpGuestSession> = {},
+): Promise<never> {
+  await changeClaimed(storage, claimed, (cur) => reopened(cur, code, message, change));
+  return failed(storage, config, claimed, code, message);
+}
+
+/**
+ * Claim the checkout for one completion, on its version, and answer it AS STORED: the lines and the
+ * buyer that are paid for are the ones it had at the claim, not the ones of an earlier read, so a PUT
+ * that lands between the read and the claim is not lost (F-2312a46215).
+ */
+async function claimCheckout(storage: Storage, session: UcpGuestSession): Promise<UcpGuestSession> {
+  return changeStoredCheckout(storage, session, session.id, (cur) => ({
+    ...cur, status: 'complete_in_progress', completing: { claim: randomUUID(), at: nowIso() }, updatedAt: nowIso(),
+  }));
+}
+
+const sameAsShown = (shown: UcpLine[], now: UcpLine[]): boolean => shown.length === now.length
+  && shown.every((l, i) => l.sku === now[i]!.sku && l.quantity === now[i]!.quantity && l.unitPrice === now[i]!.unitPrice);
+
+/** The checkout as a purchase record: what the shared payment functions read and what the order starts from. */
+function purchaseOf(session: UcpGuestSession): CheckoutSessionRecord {
+  const buyer = session.buyer!;
+  const name = [buyer.first_name, buyer.last_name].filter(Boolean).join(' ') || null;
+  const now = nowIso();
+  return {
+    id: session.id, status: 'completing', buyerOwner: '', buyerGhii: '',
+    buyerIdentity: `${session.platformFamily === 'other' ? 'An AI shopping platform' : `A ${session.platformFamily} agent`} for ${name ?? buyer.email} <${buyer.email}>`,
+    sellerOwner: session.sellerOwner, sellerGhii: session.sellerGhii,
+    items: session.lines.map((l): CheckoutLineItem => ({
+      kind: l.kind, agent: l.kind === 'offer' ? l.agent : session.sellerGhii, offerId: l.offerId,
+      ...(l.app ? { app: l.app } : {}), quantity: l.quantity, title: l.title, unitPrice: l.unitPrice,
+    })),
+    currency: session.currency, total: ucpChargeMicros(session.lines),
+    attribution: { channel: 'ai', family: session.platformFamily, via: 'agent' },
+    guest: { source: 'ucp', platform: session.platformFamily, email: buyer.email ?? null, name, profileUrl: session.platformProfile },
+    createdAt: now, updatedAt: now, expiresAt: now,
+  };
+}
+
+/** The order of a paid checkout, before its tasks. */
+function orderOf(config: AimeatConfig, session: UcpGuestSession, purchase: CheckoutSessionRecord, trackingCode: string): CheckoutSessionRecord {
+  const now = nowIso();
+  // The receipt's fee and net, by the rate and the function bookSessionlessSale books with.
+  const fee = percentFee(purchase.total, commerceFeePercent(config));
+  return {
+    ...purchase, id: newOrderId(session.sellerOwner), status: 'completed',
+    receipt: { handler: STRIPE_HANDLER_ID, charged: purchase.total, earned: purchase.total - fee, fee, trackingCode },
+    ucpOrder: {
+      checkoutId: session.id, lineIds: session.lines.map((l) => l.id), itemIds: session.lines.map((l) => l.itemId),
+      events: [{ id: `ev_${randomUUID()}`, occurred_at: now, type: 'processing', line_items: session.lines.map((l) => ({ id: l.id, quantity: l.quantity })) }],
+      fulfilled: {}, taskLines: {},
+    },
+    fulfillment: { taskIds: [] },
+    createdAt: now, updatedAt: now, expiresAt: now,
+  };
+}
+
+/** The charge a completion was about to make, as the next completion asks about it (commerce/collect-payment.ts). */
+function chargeInDoubt(s: UcpGuestSession): PendingPayment[] {
+  const by = s.charging;
+  if (!by) return s.pendingPayments ?? [];
+  const chargeKey = checkoutChargeKey(s.id, by.instrument, by.attempt, s.chargeTerms ? { amount: by.amount, currency: s.currency } : null);
+  return [...(s.pendingPayments ?? []).filter((p) => p.chargeKey !== chargeKey), {
+    handler: STRIPE_HANDLER_ID, instrument: by.instrument, amount: by.amount, currency: s.currency, at: s.updatedAt, chargeKey,
+    seller: { ghii: s.sellerGhii, owner: s.sellerOwner, account: by.account }, ...(by.attempt ? { attempt: by.attempt } : {}),
+  }];
 }
 
 /**
  * Place the order: re-price, charge the shared payment token on the seller's Stripe, write the
  * order and its tasks, book the seller's side, and send the first order webhook.
+ *
+ * What was paid is kept on the checkout (`closing`) before anything else is written, so from then on the
+ * order is written now or by the upkeep, and the checkout is never charged again (F-8cb5cbeb36).
  */
 export async function completeGuestCheckout(
-  storage: Storage, config: AimeatConfig, id: string, profileUrl: string, payment: unknown,
+  storage: Storage, config: AimeatConfig, id: string, profileUrl: string, payment: unknown, caller?: UcpCaller,
 ): Promise<UcpGuestSession> {
-  const session = await readGuestCheckout(storage, config, id, profileUrl);
+  const session = await readGuestCheckout(storage, config, id, profileUrl, caller);
   requireChangeable(session);
-  if (!session.buyer?.email) {
-    return failCompletion(storage, config, session, 'missing', 'buyer.email is required: a digital product is delivered by email.');
-  }
+  const NO_EMAIL = 'buyer.email is required: a digital product is delivered by email.';
+  if (!session.buyer?.email) return refuseCompletion(storage, config, session, 'missing', NO_EMAIL);
   const instruments = Array.isArray((payment as { instruments?: unknown })?.instruments)
     ? (payment as { instruments: InstrumentInput[] }).instruments : [];
   const chosen = instruments.length === 1 ? instruments[0] : instruments.find((x) => x?.selected === true);
   const token = chosen?.credential?.type === 'stripe_payment_token' && typeof chosen.credential.token === 'string' ? chosen.credential.token : '';
   if (!/^spt_[A-Za-z0-9_]{4,200}$/.test(token)) {
-    return failCompletion(storage, config, session, 'payment_failed', 'payment.instruments needs exactly one selected instrument whose credential is a stripe_payment_token.');
+    return refuseCompletion(storage, config, session, 'payment_failed', 'payment.instruments needs exactly one selected instrument whose credential is a stripe_payment_token.');
   }
+  await requireSelling(storage, session.sellerGhii);
 
-  // Lock against a second complete arriving at the same time.
-  session.status = 'complete_in_progress';
-  session.updatedAt = nowIso();
-  let claimed = false;
-  await updateRecord(storage, session.sellerGhii, sessionKey(id), (v) => (v ?? null) as UcpGuestSession | null, (cur) => {
-    claimed = !!cur && cur.status !== 'complete_in_progress' && cur.status !== 'completed' && cur.status !== 'canceled';
-    return claimed ? { ...cur!, status: 'complete_in_progress' as const, updatedAt: session.updatedAt } : UNCHANGED;
-  }, { tag: 'ucp', ttlHours: KEEP_HOURS, visibility: 'owner' });
-  if (!claimed) throw new UcpError(200, 'checkout_locked', 'The checkout is being completed and cannot change now.', 'recoverable');
+  // Held against a second completion arriving at the same time.
+  const claimed = await claimCheckout(storage, session);
+  if (!claimed.buyer?.email) return endCompletion(storage, config, claimed, 'missing', NO_EMAIL);
 
   let repriced: UcpLine[];
   try {
     // In the checkout's own currency: the prices are the seller's as they stand now, and the
     // currency is the one the platform was shown.
-    repriced = (await priceLines(storage, config, session.lines.map((l) => ({ item: { id: l.itemId }, quantity: l.quantity })), [session.currency])).lines;
+    const priced = await priceLines(storage, config, claimed.lines.map((l) => ({ item: { id: l.itemId }, quantity: l.quantity })), [claimed.currency]);
+    if (priced.sellerGhii !== claimed.sellerGhii) throw new UcpError(200, 'item_unavailable', 'An item is now sold by another seller. Open a new checkout.');
+    repriced = priced.lines;
   } catch (e) {
-    return failCompletion(storage, config, session, e instanceof UcpError ? e.code : 'item_unavailable', e instanceof Error ? e.message : 'An item is no longer sold.');
+    return endCompletion(storage, config, claimed, e instanceof UcpError ? e.code : 'item_unavailable', e instanceof UcpError ? e.message : 'An item is no longer sold.');
   }
-  const total = ucpChargeMicros(repriced);
+  if (!sameAsShown(claimed.lines, repriced)) {
+    // The buyer agreed to the price the platform showed them. The new one is stored for the platform to
+    // show, and the next completion charges that (F-a16734915b).
+    return endCompletion(storage, config, claimed, 'price_changed', 'The seller changed a price after this checkout was opened. Nothing was charged. Read the checkout again, show the buyer the new total, and complete it with their consent.', { lines: repriced });
+  }
   const handler = getPaymentHandler(STRIPE_HANDLER_ID);
-  const psp = (await storage.getMemory(session.sellerGhii, 'commerce.psp'))?.value;
-  if (!handler || !openPspSecret(config, (psp as { secretKey?: unknown } | undefined)?.secretKey)) {
-    return failCompletion(storage, config, session, 'payment_failed', 'This seller takes no card payment here yet.');
-  }
-  if (!handler.currencies.includes(session.currency)) {
-    return failCompletion(storage, config, session, 'payment_failed', `This seller's card payment takes no ${session.currency}.`);
-  }
-  const ctx: PaymentContext = { config, storage };
-  let trackingCode: string;
-  try {
-    trackingCode = (await handler.collect(ctx, {
-      buyerGhii: '', amount: total, currency: session.currency, reference: session.id, fee: 0, instrument: token,
-      seller: { ghii: session.sellerGhii, owner: session.sellerOwner, psp },
-    })).trackingCode;
-  } catch (e) {
-    const msg = e instanceof PaymentError ? e.message : 'The payment did not go through.';
-    return failCompletion(storage, config, session, 'payment_failed', msg);
+  const psp = await readPsp(storage, claimed.sellerGhii);
+  const account = sellerAccountMark(config, psp);
+  if (!handler || !account) return endCompletion(storage, config, claimed, 'payment_failed', 'This seller takes no card payment here yet.');
+  if (!handler.currencies.includes(claimed.currency)) {
+    return endCompletion(storage, config, claimed, 'payment_failed', `This seller's card payment takes no ${claimed.currency}.`);
   }
 
-  // The order, under the seller, beside every other order they have.
-  const orderId = `uco_${session.id.slice('ucs_'.length)}`;
-  const now = nowIso();
-  const buyerName = [session.buyer.first_name, session.buyer.last_name].filter(Boolean).join(' ') || null;
-  const items: CheckoutLineItem[] = repriced.map((l) => ({
-    kind: l.kind, agent: l.kind === 'offer' ? l.agent : session.sellerGhii, offerId: l.offerId,
-    ...(l.app ? { app: l.app } : {}), quantity: l.quantity, title: l.title, unitPrice: l.unitPrice,
-  }));
-  const order: CheckoutSessionRecord = {
-    id: orderId, status: 'completed', buyerOwner: '', buyerGhii: '',
-    buyerIdentity: `${session.platformFamily === 'other' ? 'An AI shopping platform' : `A ${session.platformFamily} agent`} for ${buyerName ?? session.buyer.email} <${session.buyer.email}>`,
-    sellerOwner: session.sellerOwner, sellerGhii: session.sellerGhii, items, currency: session.currency, total,
-    receipt: { handler: STRIPE_HANDLER_ID, charged: total, earned: total, fee: 0, trackingCode },
-    attribution: { channel: 'ai', family: session.platformFamily, via: 'agent' },
-    guest: { source: 'ucp', platform: session.platformFamily, email: session.buyer.email, name: buyerName, profileUrl: session.platformProfile },
-    ucpOrder: {
-      checkoutId: session.id,
-      lineIds: repriced.map((l) => l.id),
-      itemIds: repriced.map((l) => l.itemId),
-      events: [{ id: `ev_${randomUUID()}`, occurred_at: now, type: 'processing', line_items: repriced.map((l) => ({ id: l.id, quantity: l.quantity })) }],
-      fulfilled: {},
-    },
-    createdAt: now, updatedAt: now, expiresAt: now,
-  };
-  const taskIds: string[] = [];
-  for (const item of items) {
+  const purchase = purchaseOf(claimed);
+  const attempt = claimed.collectAttempt ? { attempt: claimed.collectAttempt } : {};
+  const charging = await changeClaimed(storage, claimed, (cur) => ({ ...cur, charging: { instrument: token, account, amount: purchase.total, ...attempt }, updatedAt: nowIso() }));
+  if (!charging) throw new UcpError(200, 'checkout_locked', 'The checkout is being completed and cannot change now.', 'recoverable');
+
+  const ctx: PaymentContext = { config, storage };
+  const seller = { ghii: claimed.sellerGhii, owner: claimed.sellerOwner, psp };
+  let paid: Collected;
+  try {
+    paid = await collectPayment(ctx, handler, {
+      buyerGhii: '', amount: purchase.total, currency: claimed.currency, reference: claimed.id, fee: 0, instrument: token, seller,
+      ...attempt, ...(claimed.chargeTerms ? { keyTerms: true } : {}),
+    }, { pending: claimed.pendingPayments, session: purchase });
+  } catch (e) {
+    if (!(e instanceof PaymentError)) logger.error('ucp: a charge ended with an error of this server; it is asked about before the next one', { checkout: claimed.id, error: String(e) });
+    const pendingPayments = e instanceof PossiblePaymentError || e instanceof EarlierPaymentHeldError ? e.pending
+      : e instanceof PaymentError ? claimed.pendingPayments : chargeInDoubt(charging);
+    return endCompletion(storage, config, claimed, 'payment_failed', e instanceof PaymentError ? e.message : 'The payment did not go through.', { pendingPayments });
+  }
+
+  const order = orderOf(config, claimed, purchase, paid.trackingCode);
+  let kept: UcpGuestSession | null;
+  try {
+    kept = await changeClaimed(storage, claimed, ({ charging: _made, ...cur }) => ({ ...cur, closing: order, pendingPayments: paid.stillHeld?.length ? paid.stillHeld : undefined, updatedAt: nowIso() }));
+  } catch (e) {
+    return returnUnkept(ctx, claimed, purchase, paid, seller, e);
+  }
+  // The upkeep ended this completion while the provider was answering: it recorded the charge, and the
+  // next completion asks about it, so this one neither delivers nor refunds.
+  if (!kept) throw new UcpError(200, 'checkout_locked', 'The checkout is being completed and cannot change now.', 'recoverable');
+
+  try {
+    return await finishOrder(storage, config, kept);
+  } catch (first) {
+    logger.error('ucp: a paid order could not be written; trying once more', { checkout: claimed.id, trackingCode: paid.trackingCode, error: String(first) });
     try {
-      taskIds.push(await createFulfillmentTask(storage, order, item, item.kind === 'app-tool' ? session.sellerGhii : undefined));
+      return await finishOrder(storage, config, kept);
     } catch (e) {
-      logger.error('ucp: a fulfilment task could not be created; the seller fulfils by hand', { order: orderId, error: String(e) });
+      logger.error('ucp: a paid order is not written yet; the upkeep writes it', { checkout: claimed.id, trackingCode: paid.trackingCode, error: String(e) });
+      throw new PaidOrderPendingError(e);
     }
   }
-  order.fulfillment = { taskIds };
-  // The receipt's fee and net, by the rate and the function bookSessionlessSale books with.
-  const fee = percentFee(total, commerceFeePercent(config));
-  order.receipt = { handler: STRIPE_HANDLER_ID, charged: total, earned: total - fee, fee, trackingCode };
-  await putRecord(storage, session.sellerGhii, orderKey(orderId), order, null);
+}
 
-  session.status = 'completed';
-  session.lines = repriced;
-  session.orderId = orderId;
-  session.lastError = null;
-  session.updatedAt = now;
-  await putRecord(storage, session.sellerGhii, sessionKey(id), session, KEEP_HOURS);
-  // The sale is booked after the last write of the order (commerce/settle-purchase.ts), so an order
-  // that cannot be written leaves no fee and no share booked. It never throws.
-  await bookSessionlessSale(storage, config, {
-    gross: total, currency: session.currency, sellerGhii: session.sellerGhii, buyerRef: `ucp:${session.platformProfile}`,
-    ext: 'ucp', action: 'checkout', trackingCode, handler: STRIPE_HANDLER_ID, reference: orderId,
-  });
+/** The checkout could not keep its payment, so no order can be promised: return the money, or record that the seller holds it. */
+async function returnUnkept(
+  ctx: PaymentContext, claimed: UcpGuestSession, purchase: CheckoutSessionRecord, paid: Collected, seller: { ghii: string; owner: string; psp?: unknown }, why: unknown,
+): Promise<never> {
+  const { config, storage } = ctx;
+  const refund = await refundCollected(ctx, paid.handler, { buyerGhii: '', amount: purchase.total, trackingCode: paid.trackingCode, seller });
+  const back = refund.outcome === 'refunded' || refund.outcome === 'nothing_captured';
+  logger.error('ucp: a paid checkout could not be written', { checkout: claimed.id, trackingCode: paid.trackingCode, refund: refund.outcome, error: String(why) });
+  if (!back) {
+    await recordUndeliveredPayment(ctx, { session: purchase, trackingCode: paid.trackingCode, rail: paid.handler.id, refund, reason: 'This server could not write the order.' });
+  }
+  const held = [...(paid.stillHeld ?? []), ...(back ? [] : [heldPayment(ctx, {
+    handler: paid.handler.id, seller, amount: purchase.total, currency: purchase.currency, trackingCode: paid.trackingCode, saved: paid.saved,
+  })])];
+  const message = `The order could not be written on this server. ${refundSentence(refund, claimed.id, { paysAgain: true })}`;
+  try {
+    return await endCompletion(storage, config, claimed, 'payment_failed', message, {
+      pendingPayments: held.length ? held : undefined, ...(back ? { collectAttempt: (claimed.collectAttempt ?? 0) + 1 } : {}),
+    });
+  } catch (e) {
+    if (!(e instanceof UcpError)) logger.error('ucp: a checkout could not be opened again; the upkeep opens it', { checkout: claimed.id, error: String(e) });
+    throw refusalOf('payment_failed', message);
+  }
+}
 
-  recordCheckoutStage(storage, config, { sellerGhii: session.sellerGhii, family: session.platformFamily, stage: 'completed' });
-  recordPurchase(storage, config, { sellerGhii: session.sellerGhii, channel: 'ai', family: session.platformFamily, via: 'agent', amount: total, currency: session.currency });
+const parseOrder = (v: unknown): CheckoutSessionRecord | null => (v ? structuredClone(v) : null) as CheckoutSessionRecord | null;
+
+/**
+ * Write what a paid checkout still lacks: its order, a task for each line, its own completion, and the
+ * sale. Each step sees what an earlier try wrote, so the upkeep runs it again after a stop. Answers the
+ * completed checkout, and throws what the storage threw.
+ */
+async function finishOrder(storage: Storage, config: AimeatConfig, session: UcpGuestSession): Promise<UcpGuestSession> {
+  const { sellerGhii, closing } = session;
+  const order = (await updateRecord(storage, sellerGhii, orderKey(closing!.id), parseOrder, (cur) => (cur ? UNCHANGED : closing!), ORDER_WRITE)) ?? closing!;
+  await createOrderTasks(storage, sellerGhii, order);
+  const done = await updateRecord(storage, sellerGhii, sessionKey(session.id), parseCheckout, (cur): UcpGuestSession | typeof UNCHANGED => {
+    if (cur?.status !== 'complete_in_progress' || !cur.closing || cur.returning) return UNCHANGED;
+    const rest = { ...cur };
+    delete rest.completing;
+    delete rest.charging;
+    delete rest.closing;
+    return { ...rest, status: 'completed', orderId: order.id, lastError: null, toBook: 'yes', updatedAt: nowIso() };
+  }, SESSION_WRITE);
+  if (done?.status !== 'completed') throw new Error('the checkout is not being completed any more');
+  return bookOrder(storage, config, done, order);
+}
+
+/** A fulfilment task for each line that has none. A line whose task cannot be created stays with the seller, who sees the order. */
+async function createOrderTasks(storage: Storage, sellerGhii: string, order: CheckoutSessionRecord): Promise<void> {
+  const lineIds = order.ucpOrder!.lineIds;
+  const has = new Set(Object.values(order.ucpOrder!.taskLines ?? {}));
+  for (const [i, item] of order.items.entries()) {
+    if (has.has(lineIds[i]!)) continue;
+    let taskId: string;
+    try {
+      taskId = await createFulfillmentTask(storage, order, item, item.kind === 'app-tool' ? sellerGhii : undefined);
+    } catch (e) {
+      logger.error('ucp: a fulfilment task could not be created; the seller fulfils by hand', { order: order.id, line: lineIds[i], error: String(e) });
+      continue;
+    }
+    // Which line the task delivers is written with it: a line without a task moved every later one by a place.
+    await updateRecord(storage, sellerGhii, orderKey(order.id), parseOrder, (cur) => (cur?.ucpOrder ? {
+      ...cur, fulfillment: { ...cur.fulfillment, taskIds: [...(cur.fulfillment?.taskIds ?? []), taskId] },
+      ucpOrder: { ...cur.ucpOrder, taskLines: { ...cur.ucpOrder.taskLines, [taskId]: lineIds[i]! } },
+    } : UNCHANGED), ORDER_WRITE);
+  }
+}
+
+/** The sale of a completed checkout, as its fee, its shares and its income are booked. */
+const saleOf = (done: UcpGuestSession, order: CheckoutSessionRecord): SessionlessSale => ({
+  gross: order.total, currency: order.currency, sellerGhii: done.sellerGhii, buyerRef: `ucp:${done.platformProfile}`,
+  ext: 'ucp', action: 'checkout', trackingCode: order.receipt!.trackingCode, handler: STRIPE_HANDLER_ID, reference: order.id,
+});
+
+/**
+ * End a booking that a stop of the process cut off: what is missing of it is booked first. One upkeep at a
+ * time, because a second one could write a fee again that a refund was taken from.
+ */
+async function endStoppedBooking(storage: Storage, config: AimeatConfig, s: UcpGuestSession): Promise<void> {
+  const lock = await takeLock('ucp-stopped-booking', s.id, { standMs: 60_000, waitMs: 0 });
+  if (!lock) return;
+  try {
+    const order = s.orderId ? parseOrder((await storage.getMemory(s.sellerGhii, orderKey(s.orderId)))?.value) : null;
+    const now = parseCheckout((await storage.getMemory(s.sellerGhii, sessionKey(s.id)))?.value);
+    if (order?.receipt && now?.toBook === 'booking') await finishSessionlessSale(storage, config, saleOf(s, order));
+    await endBooking(storage, config, s);
+  } finally {
+    await lock.release();
+  }
+}
+
+/**
+ * Book a completed checkout's sale and tell the seller and the platform, once: `toBook` goes from `yes` to
+ * `booking` on the record's version first. The booking comes after the last write of the order
+ * (commerce/settle-purchase.ts), so an order that cannot be written leaves no fee and no share booked. A
+ * refund reported before `toBook` is taken off is on the checkout, and is taken back then (endBooking).
+ */
+async function bookOrder(storage: Storage, config: AimeatConfig, done: UcpGuestSession, order: CheckoutSessionRecord): Promise<UcpGuestSession> {
+  let mine = false;
+  const booked = await updateRecord(storage, done.sellerGhii, sessionKey(done.id), parseCheckout, (cur): UcpGuestSession | typeof UNCHANGED => {
+    mine = cur?.status === 'completed' && cur.toBook === 'yes';
+    return mine ? { ...cur!, toBook: 'booking', updatedAt: nowIso() } : UNCHANGED;
+  }, SESSION_WRITE);
+  if (!mine) return booked ?? done;
+  const { sellerGhii, platformFamily: family } = done;
+  const { total, currency } = order;
+  const trackingCode = order.receipt!.trackingCode;
+  await settleUndeliveredPayment(storage, sellerGhii, done.id, trackingCode);
+  await bookSessionlessSale(storage, config, saleOf(done, order));
+  const ended = await endBooking(storage, config, done);
+  recordCheckoutStage(storage, config, { sellerGhii, family, stage: 'completed' });
+  recordPurchase(storage, config, { sellerGhii, channel: 'ai', family, via: 'agent', amount: total, currency });
   void recordAccountEvent(storage, {
-    ownerGhii: session.sellerGhii, kind: 'payment_received', actorGaii: session.sellerGhii, subject: orderId,
-    link: `/v1/profile?tab=wallet&order=${encodeURIComponent(orderId)}`,
-    data: { amount: `${(total / 1_000_000).toFixed(2)} ${session.currency}`, what: items.map((i) => i.title).join(', ').slice(0, 120), who: order.buyerIdentity.slice(0, 120) },
+    ownerGhii: sellerGhii, kind: 'payment_received', actorGaii: sellerGhii, subject: order.id,
+    link: `/v1/profile?tab=wallet&order=${encodeURIComponent(order.id)}`,
+    data: { amount: `${(total / 1_000_000).toFixed(2)} ${currency}`, what: order.items.map((i) => i.title).join(', ').slice(0, 120), who: order.buyerIdentity.slice(0, 120) },
   }, config);
-  await queueOrderWebhook(storage, config, session.sellerGhii, orderId);
-  return session;
+  try {
+    await queueOrderWebhook(storage, config, sellerGhii, order.id);
+  } catch (e) {
+    logger.error('ucp: the webhook of a new order could not be queued; the platform reads the order itself', { order: order.id, error: String(e) });
+  }
+  return ended ?? booked ?? done;
 }
-
-// ── What the platform reads ───────────────────────────────────────────────────────────────────
 
 /**
- * The payment handlers a checkout of this seller offers: Stripe's `com.stripe.payments` when the
- * seller gave their Stripe network profile (`profile_…`) and has a selling key. `environment`
- * follows the key: a test key is the sandbox.
+ * The booking of a checkout is made: take a refund that was reported before it out of the books, and then
+ * `toBook` off the checkout. In this order, so a failure or a stop leaves `booking`, and the upkeep ends it;
+ * a refund taken back twice changes the books once. Null when it could not be ended now.
  */
-export async function sellerPaymentHandlers(storage: Storage, config: AimeatConfig, sellerGhii: string): Promise<Record<string, unknown[]>> {
-  const feed = await getFeedSettings(storage, sellerGhii);
-  const psp = (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value as { secretKey?: unknown } | undefined;
-  const key = openPspSecret(config, psp?.secretKey);
-  if (!feed.stripeProfileId || !key) return {};
-  return {
-    'com.stripe.payments': [{
-      id: 'stripe_payments',
-      version: '2026-06-25',
-      spec: 'https://docs.stripe.com/agentic-commerce/ucp/stripe-payments-handler',
-      schema: 'https://ucp.stripe.com/payments/2026-06-25/schema.json',
-      available_instruments: [{ type: 'card', constraints: { brands: ['visa', 'mastercard', 'amex', 'discover'], tokenization: 'required' } }],
-      config: { environment: key.startsWith('sk_test_') || key.startsWith('rk_test_') ? 'sandbox' : 'production', business_profile: feed.stripeProfileId },
-    }],
-  };
+async function endBooking(storage: Storage, config: AimeatConfig, s: UcpGuestSession): Promise<UcpGuestSession | null> {
+  try {
+    for (;;) {
+      const now = parseCheckout((await storage.getMemory(s.sellerGhii, sessionKey(s.id)))?.value);
+      if (now?.toBook !== 'booking') return now;
+      const refund = now.refundReported;
+      if (refund) await takeBackBooked(storage, config, { ...refund, sellerGhii: s.sellerGhii });
+      let same = false;
+      const out = await updateRecord(storage, s.sellerGhii, sessionKey(s.id), parseCheckout, (cur) => {
+        // A refund reported meanwhile is taken back before `toBook` goes.
+        same = cur?.toBook === 'booking' && (cur.refundReported?.returned ?? 0) === (refund?.returned ?? 0);
+        if (!same) return UNCHANGED;
+        const rest = { ...cur! };
+        delete rest.toBook;
+        return rest;
+      }, SESSION_WRITE);
+      if (same) return out;
+    }
+  } catch (e) {
+    logger.error('ucp: the booking of a checkout could not be ended; the upkeep ends it', { checkout: s.id, error: String(e) });
+    return null;
+  }
 }
 
-const cents = (micros: number): number => Math.round(micros / 10_000);
+/** How long a paid order may wait for its writes before the upkeep makes them. */
+const FINISH_AFTER_MS = 5 * 60_000;
+/** How long a completion may hold a checkout without a paid order: longer than a charge can take. */
+const STUCK_AFTER_MS = 10 * 60_000;
+/** How long a paid order may stay unwritten before its payment is returned. */
+const RETURN_AFTER_MS = 60 * 60_000;
+
 /**
- * One line's total in cents, rounded once over the line, and the checkout's total as their sum. The
- * platform is shown these and the card is charged exactly their sum (ucpChargeMicros). Each unit was
- * rounded to a cent before multiplying, while the charge rounded the exact total, so a price that is
- * not a whole number of cents showed one amount and charged another (secaudit2026oct22). For a whole
- * cent price both ways give the same number.
+ * End the completions a stopped process left behind. A paid order is written; one that cannot be
+ * written for an hour is returned to the buyer, or recorded for the seller and the operator. A
+ * completion that was charging opens again with that charge in doubt, which the next completion asks
+ * about and people are told of now. A completed checkout whose sale is not booked is booked.
  */
-const lineCents = (l: { unitPrice: number; quantity: number }): number => Math.round((l.unitPrice * l.quantity) / 10_000);
-export const ucpTotalCents = (lines: Array<{ unitPrice: number; quantity: number }>): number => lines.reduce((n, l) => n + lineCents(l), 0);
-/** The amount completion charges, in micro-units: the shown total, so the rail's rounding is exact. */
-export const ucpChargeMicros = (lines: Array<{ unitPrice: number; quantity: number }>): number => ucpTotalCents(lines) * 10_000;
-
-function linksOf(config: AimeatConfig): Array<{ type: string; url: string }> {
-  const b = config.baseUrl.replace(/\/$/, '');
-  return [
-    { type: 'terms_of_service', url: `${b}/terms` },
-    { type: 'privacy_policy', url: `${b}/privacy` },
-  ];
+export async function sweepStuckCheckouts(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<{ finished: number; returned: number; reopened: number }> {
+  const out = { finished: 0, returned: 0, reopened: 0 };
+  const read = async (field: string, value: string): Promise<UcpGuestSession[]> =>
+    (await storage.listAllMemoryByKeyShape(SESSION_PREFIX, '', { valueEquals: { field, value } })).map((r) => r.value as unknown as UcpGuestSession);
+  const waited = (s: UcpGuestSession): number => now - Date.parse(s.updatedAt);
+  for (const s of await read('status', 'complete_in_progress')) {
+    // A checkout claimed before 2026-12-22 says nothing about its charge, so it is left as it is.
+    if (!s.completing || waited(s) <= FINISH_AFTER_MS) continue;
+    try {
+      if (s.closing) {
+        if (await finishOrReturn(storage, config, s, waited(s) > RETURN_AFTER_MS)) out.finished++; else out.returned++;
+      } else if (waited(s) > STUCK_AFTER_MS && await reopenStuck(storage, config, s)) out.reopened++;
+    } catch (e) {
+      logger.error('ucp: a stuck checkout could not be ended; the next upkeep tries again', { checkout: s.id, error: String(e) });
+    }
+  }
+  for (const s of await read('toBook', 'yes')) {
+    if (waited(s) <= FINISH_AFTER_MS || !s.orderId) continue;
+    const order = parseOrder((await storage.getMemory(s.sellerGhii, orderKey(s.orderId)))?.value);
+    if (order) { await bookOrder(storage, config, s, order); out.finished++; }
+  }
+  for (const s of await read('toBook', 'booking')) {
+    if (waited(s) <= FINISH_AFTER_MS) continue;
+    await endStoppedBooking(storage, config, s)
+      .catch(e => logger.error('ucp: a stopped booking could not be ended; the next upkeep tries again', { checkout: s.id, error: String(e) }));
+  }
+  return out;
 }
 
-/** The checkout as UCP 2026-08-25 shapes it. Amounts in minor units (cents). */
-export function toUcpCheckout(s: UcpGuestSession, config: AimeatConfig, handlers: Record<string, unknown[]>): Record<string, unknown> {
-  const subtotal = ucpTotalCents(s.lines);
-  const messages: unknown[] = [];
-  if (s.status === 'incomplete' && !s.buyer?.email) {
-    messages.push({ type: 'error', code: 'missing', path: '$.buyer.email', content: 'The buyer\'s email is required: a digital product is delivered by email.', severity: 'recoverable' });
+/** Write a paid order, or, when `giveUp` and it still cannot be written, return its payment. True when it is written. */
+async function finishOrReturn(storage: Storage, config: AimeatConfig, s: UcpGuestSession, giveUp: boolean): Promise<boolean> {
+  if (!s.returning) {
+    try {
+      await finishOrder(storage, config, s);
+      return true;
+    } catch (e) {
+      const written = await storage.getMemory(s.sellerGhii, orderKey(s.closing!.id));
+      if (!giveUp || written) throw e;
+      // Marked first: from here no try writes the order, so the buyer never has both it and the money.
+      if (!await changeClaimed(storage, s, (cur) => ({ ...cur, returning: true }))) throw e;
+    }
   }
-  if (s.lastError && s.status !== 'completed') {
-    messages.push({ type: 'error', code: s.lastError.code, content: s.lastError.message, severity: s.lastError.code === 'payment_failed' ? 'recoverable' : 'requires_buyer_input' });
+  const { closing } = s;
+  const ctx: PaymentContext = { config, storage };
+  const { trackingCode, handler: rail } = closing!.receipt!;
+  const handler = getPaymentHandler(rail);
+  const purchase = { ...closing!, id: s.id };
+  const refund: RefundOutcome = handler
+    ? await refundCollected(ctx, handler, { buyerGhii: '', amount: closing!.total, trackingCode, seller: { ghii: s.sellerGhii, owner: s.sellerOwner, psp: await readPsp(storage, s.sellerGhii) } })
+    : { outcome: 'not_possible' };
+  if (refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured') {
+    await recordUndeliveredPayment(ctx, { session: purchase, trackingCode, rail, refund, reason: 'This server could not write the order for an hour.' });
   }
-  if (Object.keys(handlers).length === 0 && s.status !== 'completed' && s.status !== 'canceled') {
-    messages.push({ type: 'error', code: 'payment_failed', content: 'This seller takes no agent payment yet.', severity: 'unrecoverable' });
-  }
-  return {
-    ucp: { version: UCP_VERSION, capabilities: { 'dev.ucp.shopping.checkout': [{ version: UCP_VERSION }] }, payment_handlers: handlers },
-    id: s.id,
-    status: s.status,
-    currency: s.currency,
-    line_items: s.lines.map((l) => ({
-      id: l.id,
-      item: { id: l.itemId, title: l.title, price: cents(l.unitPrice) },
-      quantity: l.quantity,
-      totals: [{ type: 'subtotal', amount: lineCents(l) }, { type: 'total', amount: lineCents(l) }],
-    })),
-    ...(s.buyer ? { buyer: s.buyer } : {}),
-    totals: [{ type: 'subtotal', amount: subtotal }, { type: 'total', amount: subtotal }],
-    links: linksOf(config),
-    ...(messages.length ? { messages } : {}),
-    expires_at: s.expiresAt,
-    ...(s.status !== 'completed' && s.status !== 'canceled' ? { continue_url: `${config.baseUrl.replace(/\/$/, '')}/` } : {}),
-    ...(s.orderId ? { order: { id: s.orderId, permalink_url: orderPermalink(config, s.orderId) } } : {}),
-  };
+  const message = `The order could not be written on this server. ${refundSentence(refund, s.id)}`;
+  await changeClaimed(storage, s, ({ completing: _claim, closing: _closing, returning: _returning, ...cur }) => ({
+    ...cur, status: 'canceled', lastError: { code: 'payment_failed', message, at: nowIso() }, updatedAt: nowIso(),
+  }));
+  return false;
 }
 
-const orderPermalink = (config: AimeatConfig, orderId: string): string =>
-  `${config.baseUrl.replace(/\/$/, '')}/ucp/${UCP_VERSION}/orders/${encodeURIComponent(orderId)}`;
-
-/** The order as UCP 2026-08-25 shapes it: the full snapshot a webhook sends. */
-export function toUcpOrder(order: CheckoutSessionRecord, config: AimeatConfig): Record<string, unknown> {
-  const u = order.ucpOrder!;
-  const lines = order.items.map((item, i) => {
-    const id = u.lineIds[i] ?? `li_${i + 1}`;
-    const fulfilled = Math.min(item.quantity, u.fulfilled[id] ?? 0);
-    const total = lineCents(item);
-    return {
-      id,
-      item: { id: u.itemIds?.[i] ?? `${item.kind}:${item.agent}:${item.offerId}`, title: item.title, price: cents(item.unitPrice) },
-      quantity: { original: item.quantity, total: item.quantity, fulfilled },
-      totals: [{ type: 'subtotal', amount: total }, { type: 'total', amount: total }],
-      status: fulfilled >= item.quantity ? 'fulfilled' : (fulfilled > 0 ? 'partial' : 'processing'),
-    };
-  });
-  const grand = lines.reduce((n, l) => n + (l.totals[1]!.amount as number), 0);
-  return {
-    ucp: { version: UCP_VERSION, capabilities: { 'dev.ucp.shopping.order': [{ version: UCP_VERSION }] } },
-    id: order.id,
-    checkout_id: u.checkoutId,
-    permalink_url: orderPermalink(config, order.id),
-    line_items: lines,
-    fulfillment: {
-      expectations: [{ id: 'exp_1', line_items: lines.map((l) => ({ id: l.id, quantity: l.quantity.total })), method_type: 'digital', destination: { email: order.guest?.email ?? undefined }, description: 'Delivered by the seller by email.' }],
-      events: u.events,
-    },
-    adjustments: [],
-    currency: order.currency,
-    totals: [{ type: 'subtotal', amount: grand }, { type: 'total', amount: grand }],
-  };
-}
-
-/** The order, for the platform that placed it. */
-export async function readUcpOrder(storage: Storage, config: AimeatConfig, orderId: string, profileUrl: string): Promise<CheckoutSessionRecord> {
-  const seller = sellerOfOrderId(orderId, config);
-  const order = seller ? (await storage.getMemory(seller, orderKey(orderId)))?.value as CheckoutSessionRecord | undefined : undefined;
-  if (!order?.ucpOrder || order.guest?.profileUrl !== profileUrl) throw new UcpError(200, 'not_found', 'No such order.');
-  return order;
+/** Open a checkout again whose completion stopped before it kept a payment. */
+async function reopenStuck(storage: Storage, config: AimeatConfig, s: UcpGuestSession): Promise<boolean> {
+  const pending = chargeInDoubt(s);
+  const open = await changeClaimed(storage, s, (cur) => reopened(cur, 'payment_failed',
+    'The server stopped while it completed this checkout. Complete it again: it asks about the earlier payment first, so the card is charged at most once.',
+    { pendingPayments: pending.length ? pending : undefined }));
+  if (!open) return false;
+  logger.error('ucp: a completion stopped and its checkout is open again', { checkout: s.id, seller: s.sellerGhii, charging: !!s.charging });
+  const doubt = s.charging ? pending.at(-1)! : null;
+  if (doubt) {
+    await recordPossiblePaymentOf({ config, storage }, purchaseOf(s), STRIPE_HANDLER_ID, new PossiblePaymentError(s.id, {
+      chargeKey: doubt.chargeKey, description: `AIMEAT checkout ${s.id}`, amountMicros: doubt.amount, currency: doubt.currency, reason: 'The server stopped while it was charging.',
+    }, pending));
+  }
+  return true;
 }
 
 // ── Fulfilment and webhooks ───────────────────────────────────────────────────────────────────
@@ -732,10 +584,12 @@ export async function onUcpTaskDone(storage: Storage, config: AimeatConfig, task
     await updateRecord(storage, seller, orderKey(orderId), (v) => (v ? structuredClone(v) : null) as CheckoutSessionRecord | null, (order) => {
       delivered = false;
       if (!order?.ucpOrder) return UNCHANGED;
-      const idx = (order.fulfillment?.taskIds ?? []).indexOf(task.id);
-      if (idx < 0) return UNCHANGED;
+      // An order written before taskLines matches its tasks to its lines by position.
+      const known = order.ucpOrder.taskLines?.[task.id];
+      const idx = known ? order.ucpOrder.lineIds.indexOf(known) : order.ucpOrder.taskLines ? -1 : (order.fulfillment?.taskIds ?? []).indexOf(task.id);
+      const item = order.items[idx];
+      if (!item) return UNCHANGED;
       const lineId = order.ucpOrder.lineIds[idx] ?? `li_${idx + 1}`;
-      const item = order.items[idx]!;
       if ((order.ucpOrder.fulfilled[lineId] ?? 0) >= item.quantity) return UNCHANGED;
       order.ucpOrder.fulfilled[lineId] = item.quantity;
       order.ucpOrder.events.push({
@@ -749,7 +603,7 @@ export async function onUcpTaskDone(storage: Storage, config: AimeatConfig, task
       order.updatedAt = nowIso();
       delivered = true;
       return order;
-    }, { tag: 'ucp', tags: UCP_TAGS, ttlHours: null, visibility: 'owner' });
+    }, ORDER_WRITE);
     if (!delivered) return;
     await queueOrderWebhook(storage, config, seller, orderId);
   } catch (e) {
@@ -777,12 +631,20 @@ async function claimPending(storage: Storage, sellerGhii: string, orderId: strin
     if (!cur || out.busy) return UNCHANGED;
     out.pending = { ...cur, sendingUntil: new Date(Date.now() + SEND_CLAIM_MS).toISOString() };
     return out.pending;
-  }, { tag: 'ucp', tags: UCP_TAGS, ttlHours: null, visibility: 'owner' });
+  }, ORDER_WRITE);
   return out;
 }
 
+/** Remove the pending webhook this send claimed, on its version: one queued meanwhile is another snapshot, and is kept. */
+async function dropPending(storage: Storage, sellerGhii: string, orderId: string, claimed: Pending): Promise<void> {
+  const rec = await storage.getMemory(sellerGhii, pendingKey(orderId));
+  if (parsePending(rec?.value)?.sendingUntil !== claimed.sendingUntil) return;
+  await storage.deleteMemoryIfVersion(sellerGhii, pendingKey(orderId), rec!.version);
+}
+
 async function queueOrderWebhook(storage: Storage, config: AimeatConfig, sellerGhii: string, orderId: string): Promise<void> {
-  await putRecord(storage, sellerGhii, pendingKey(orderId), { orderId, attempts: 0, nextAt: nowIso(), lastStatus: null } satisfies Pending, null);
+  // Over a record another send claimed too: that send leaves this one, which carries the newer snapshot.
+  await updateRecord<Pending | null>(storage, sellerGhii, pendingKey(orderId), parsePending, () => ({ orderId, attempts: 0, nextAt: nowIso(), lastStatus: null }), ORDER_WRITE);
   void deliverOrderWebhook(storage, config, sellerGhii, orderId);
 }
 
@@ -820,7 +682,7 @@ export async function deliverOrderWebhook(storage: Storage, config: AimeatConfig
       signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) {
-      await storage.deleteMemory(sellerGhii, pendingKey(orderId));
+      await dropPending(storage, sellerGhii, orderId, pending);
       return true;
     }
     throw Object.assign(new Error(`the platform answered ${res.status}`), { status: res.status });
@@ -828,7 +690,7 @@ export async function deliverOrderWebhook(storage: Storage, config: AimeatConfig
     const attempts = pending.attempts + 1;
     if (attempts > BACKOFF_MS.length) {
       logger.error('ucp: an order webhook was given up after every retry', { orderId, error: String(e) });
-      await storage.deleteMemory(sellerGhii, pendingKey(orderId));
+      await dropPending(storage, sellerGhii, orderId, pending);
       return false;
     }
     logger.warn('ucp: an order webhook will be tried again', { orderId, attempts, error: String(e) });
@@ -839,8 +701,7 @@ export async function deliverOrderWebhook(storage: Storage, config: AimeatConfig
       lastStatus: (e as { status?: number }).status ?? null,
     };
     await updateRecord(storage, sellerGhii, pendingKey(orderId), parsePending,
-      (cur) => (cur && cur.sendingUntil === pending.sendingUntil ? next : UNCHANGED),
-      { tag: 'ucp', tags: UCP_TAGS, ttlHours: null, visibility: 'owner' });
+      (cur) => (cur && cur.sendingUntil === pending.sendingUntil ? next : UNCHANGED), ORDER_WRITE);
     return false;
   }
 }

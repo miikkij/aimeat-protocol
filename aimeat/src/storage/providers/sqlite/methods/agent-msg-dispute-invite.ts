@@ -9,6 +9,7 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — lockDispute, listDisputesPage and the reading options of getDisputeAuditLog (security review portion 43).
  *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
  *     renewed invitation's time from its renewal.
  *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
@@ -25,6 +26,7 @@
  *     mirrors postgres-kysely/methods/agent-msg-dispute-invite.ts (secaudit 2026-10, M8).
  */
 import type { DisputeRecord, DisputeAuditEntry, AgentMessageRecord } from '../../../interface.js';
+import type { DisputeListPage, DisputeListRow } from '../../../repositories/dispute.repository.js';
 import type { InvitationCondition, InvitationRecord } from '../../../repositories/invitation.repository.js';
 import type { SqliteStorage } from '../index.js';
 import * as agentMessageRepo from '../repos/agent-message.js';
@@ -91,6 +93,11 @@ export const disputeMethods = {
     return row ? this.deserializeDispute(row) : null;
   },
 
+  async lockDispute(this: SqliteStorage, id: string): Promise<DisputeRecord | null> {
+    // storage.transaction holds the one write lock of the database, so a read inside it is already alone.
+    return this.getDispute(id);
+  },
+
   async updateDispute(this: SqliteStorage, id: string, updates: Partial<DisputeRecord>): Promise<DisputeRecord | null> {
     const existing = await this.getDispute(id);
     if (!existing) return null;
@@ -126,8 +133,13 @@ export const disputeMethods = {
     return entry;
   },
 
-  async getDisputeAuditLog(this: SqliteStorage, disputeId: string): Promise<DisputeAuditEntry[]> {
-    const rows = this.db.prepare('SELECT * FROM dispute_audit WHERE disputeId = ? ORDER BY sequence ASC').all(disputeId) as Record<string, unknown>[];
+  async getDisputeAuditLog(this: SqliteStorage, disputeId: string, opts: { events?: readonly string[]; withoutData?: boolean } = {}): Promise<DisputeAuditEntry[]> {
+    if (opts.events && opts.events.length === 0) return [];
+    const events = opts.events ? ` AND event IN (${opts.events.map(() => '?').join(',')})` : '';
+    const rows = this.db.prepare(
+      `SELECT sequence, event, actor, timestamp, ${opts.withoutData ? `'{}' AS data` : 'data'}, hash, previousHash
+       FROM dispute_audit WHERE disputeId = ?${events} ORDER BY sequence ASC`,
+    ).all(disputeId, ...(opts.events ?? [])) as Record<string, unknown>[];
     return rows.map(r => ({
       sequence: r.sequence as number,
       event: r.event as string,
@@ -152,6 +164,29 @@ export const disputeMethods = {
   async listAllDisputes(this: SqliteStorage, limit = 10000): Promise<DisputeRecord[]> {
     const rows = this.db.prepare('SELECT * FROM disputes ORDER BY createdAt DESC LIMIT ?').all(Math.min(limit, 10000)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeDispute(r));
+  },
+
+  async listDisputesPage(this: SqliteStorage, page: DisputeListPage): Promise<DisputeListRow[]> {
+    if (page.statuses && page.statuses.length === 0) return [];
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (page.statuses) { where.push(`d.status IN (${page.statuses.map(() => '?').join(',')})`); params.push(...page.statuses); }
+    if (page.after) { where.push('(d.createdAt, d.id) > (?, ?)'); params.push(page.after.createdAt, page.after.id); }
+    const rows = this.db.prepare(
+      `SELECT d.*, w.requesterGaii AS wRequester, w.providerGaii AS wProvider,
+         COALESCE(json_extract(w.cost, '$.toll'), json_extract(w.cost, '$.basePrice'), 0) AS wToll,
+         (SELECT MIN(a.timestamp) FROM dispute_audit a WHERE a.disputeId = d.id AND a.event = 'timeout_waiting_operator') AS timedOutAt,
+         (SELECT MAX(a.timestamp) FROM dispute_audit a WHERE a.disputeId = d.id AND a.event = 'escalated') AS escalatedAt
+       FROM disputes d LEFT JOIN work w ON w.trackingCode = d.trackingCode
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+       ORDER BY d.createdAt ASC, d.id ASC LIMIT ?`,
+    ).all(...params, Math.max(1, Math.min(500, Math.floor(page.limit)))) as Record<string, unknown>[];
+    return rows.map(r => ({
+      dispute: this.deserializeDispute(r),
+      work: r.wRequester == null ? null : { requesterGaii: r.wRequester as string, providerGaii: r.wProvider as string, toll: Number(r.wToll ?? 0) },
+      timedOutAt: (r.timedOutAt as string | null) ?? null,
+      escalatedAt: (r.escalatedAt as string | null) ?? null,
+    }));
   },
 
   deserializeDispute(this: SqliteStorage, row: Record<string, unknown>): DisputeRecord {

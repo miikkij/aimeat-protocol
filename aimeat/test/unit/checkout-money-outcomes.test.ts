@@ -11,6 +11,8 @@
  *   Real SQLite, the real session service and handlers; Stripe is test/helpers/fake-stripe.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/checkout-money-outcomes.test.ts
  * @version-history
+ *   2026-12-23 — The payout's fixture is a share of a test payment to a verified beneficiary, with stablecoin
+ *     payments on; the assertions are unchanged (security review portion 43, F-83a4822b54, F-08663ae7a7).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -28,6 +30,7 @@ const { recordUndeliveredPayment } = await import('../../src/commerce/undelivere
 const { getPaymentHandler } = await import('../../src/commerce/payment-handlers.js');
 const { x402PaymentHandler } = await import('../../src/commerce/x402-handler.js');
 const { quoteBeneficiaryPayout, settleBeneficiaryPayout } = await import('../../src/commerce/beneficiary-payout.js');
+const { putApproval } = await import('../../src/commerce/beneficiary-release.js');
 const { putRecord } = await import('../../src/commerce/platform-fee.js');
 const { sweepLapsedMemberships } = await import('../../src/services/app/member-sweep.js');
 type Shop = Awaited<ReturnType<typeof checkoutShop>>;
@@ -182,8 +185,10 @@ describe('a stablecoin settlement answered as failed', () => {
 
   it('with a hash is a possible payout too, when a provider pays a beneficiary their share', async () => {
     await putRecord(shop.storage, BOB, 'commerce.psp', { x402: { address: `0x${'b'.repeat(40)}` } });
-    await putRecord(shop.storage, BOB, 'commerce.benefit.tc-one', { items: [{ amount: 2_000_000, currency: 'EUR', fromGhii: ALICE, weight: 1, kind: 'static', status: 'released', releasedAt: new Date().toISOString(), at: new Date().toISOString() }] });
-    const config = { ...shop.config, x402TestFacilitator: false, x402FacilitatorUrl: 'https://facilitator.test', x402Network: 'base-sepolia' } as typeof shop.config;
+    // A test network settles the share of a test payment, to a beneficiary the operator verified.
+    await putApproval(shop.storage, { ghii: BOB, state: 'verified', method: 'contract-on-file', verifiedBy: CAROL });
+    await putRecord(shop.storage, BOB, 'commerce.benefit.tc-one', { items: [{ amount: 2_000_000, currency: 'EUR', fromGhii: ALICE, weight: 1, kind: 'static', status: 'released', test: true, releasedAt: new Date().toISOString(), at: new Date().toISOString() }] });
+    const config = { ...shop.config, x402Enabled: true, x402TestFacilitator: false, x402FacilitatorUrl: 'https://facilitator.test', x402Network: 'base-sepolia' } as typeof shop.config;
     const answers = vi.spyOn(stripe, 'fetch').mockImplementation(async url => new Response(JSON.stringify(url.endsWith('/verify')
       ? { isValid: true } : { success: false, errorReason: 'not confirmed in time', transaction: '0xabc' }), { status: 200 }));
     const share = { providerGhii: ALICE, beneficiaryGhii: BOB };

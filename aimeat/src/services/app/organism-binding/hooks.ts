@@ -19,6 +19,7 @@
  * @usage await onResponsibleDeparted({ storage, config }, organism, 'bob');
  * @version-history
  *   v1.0.1 — 2026-12-23 — The owners and admins read both custody notices in their own language (notices.ts).
+ *   2026-12-22 — The move of an erased person's app says so (`formerErased`).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -93,7 +94,7 @@ export async function handBoundAppOnErasure(deps: Deps, app: AppIdentityRow, era
   if (!organism) return false;
   const holder = await interimHolderOf(deps, organism, app.filename, erasedName);
   if (!holder) return false;
-  const result = await moveApp(deps, app, holder, KEEP_IN_PLACE, by, { keepGrants: true });
+  const result = await moveApp(deps, app, holder, KEEP_IN_PLACE, by, { keepGrants: true, formerErased: true });
   await deps.storage.setAppCustody(app.appId, 'organism');
   if (result.failed.length) logger.warn('organism app: a store did not move to the interim holder', { appId: app.appId, failed: result.failed });
   await tellManagers(deps, organism, 'app_custody', BINDING_NOTICES.account_deleted,

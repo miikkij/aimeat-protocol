@@ -25,7 +25,10 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-23 — The oldest operator who takes an app in custody, and the operators told of it, are active
+ *     accounts (services/operators.ts).
  *   2026-12-23 — The notifications are written in the recipient's language (notices.ts).
+ *   2026-12-22 — moveApp takes `formerErased` from the two moves an account's erasure makes.
  *   2026-12-22 — moveApp reads the served own domains again after the move (security review portion 30, F-bf85bf7c4b).
  *   2026-12-17 — An accept names the offer it read (`offered_at`); an offer the owner changed since is
  *     refused 409 OFFER_CHANGED, and an accept that names none is taken only while the offer was never
@@ -49,7 +52,8 @@ import type { Storage, OwnerRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
-import { isOperatorAccount, oldestOperatorAccount } from '../../../utils/operator-account.js';
+import { isOperatorAccount } from '../../../utils/operator-account.js';
+import { activeOperators, oldestActiveOperator } from '../../operators.js';
 import { recordAppAudit } from '../audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';
 import { sendTransferNotice } from './notices.js';
@@ -214,7 +218,7 @@ export async function declineTransfer(deps: Deps, ask: { caller: CallerContext; 
  */
 export async function moveApp(
   deps: Deps, app: AppIdentityRow, to: { ownerGhii: string; ownerName: string }, choices: AppTransferChoices, by: string,
-  opts: { keepGrants?: boolean } = {},
+  opts: { keepGrants?: boolean; formerErased?: boolean } = {},
 ) {
   const { storage, config } = deps;
   const listed = await storage.listApps({ ownerGaii: app.ownerGhii, viewerGhii: app.ownerGhii, limit: 1000 });
@@ -223,7 +227,7 @@ export async function moveApp(
   const result = await storage.transaction(() => runTransferSteps({
     storage, config, from, to, filename: app.filename, stableId: app.appId, choices, by, nodeId: config.nodeId,
     fromRef: `${from.ownerName}/${app.filename}`, toRef: `${to.ownerName}/${app.filename}`, remaining,
-    ...(opts.keepGrants ? { keepGrants: true } : {}),
+    ...(opts.keepGrants ? { keepGrants: true } : {}), ...(opts.formerErased ? { formerErased: true } : {}),
   }));
   // Its own domains were moved or removed: the served addresses are read again, here and in the node's
   // other processes, now that the move is committed (F-bf85bf7c4b).
@@ -323,14 +327,14 @@ export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; 
 
 /**
  * The operator account an app in custody goes to: the one `apps.custody_account` names when it is an
- * operator account, else the oldest operator account (ruling 2026-12-08, item 1). Null when the node
- * has no operator account.
+ * operator account, else the oldest active operator account (ruling 2026-12-08, item 1). Null when the
+ * node has no such account.
  */
 export async function custodyAccountOf(deps: Deps): Promise<OwnerRecord | null> {
   const owners = await deps.storage.listOwners();
   const named = deps.config.appCustodyAccount ? owners.filter(isOperatorAccount).find(o => o.name === deps.config.appCustodyAccount) : undefined;
   if (named) return named;
-  return oldestOperatorAccount(owners);
+  return oldestActiveOperator(owners);
 }
 
 /**
@@ -343,10 +347,10 @@ export async function placeInCustody(deps: Deps, app: AppIdentityRow, by: string
   if (!holder) return null;
   const to = { ownerGhii: `${holder.name}@${deps.config.nodeId}`, ownerName: holder.name };
   if (await deps.storage.getAppIdentityByApp(to.ownerGhii, app.filename)) return null;
-  const result = await moveApp(deps, app, to, DEFAULT_CHOICES, by);
+  const result = await moveApp(deps, app, to, DEFAULT_CHOICES, by, { formerErased: true });
   await deps.storage.setAppCustody(app.appId, 'operator');
   await recordAppAudit(deps.storage, { ownerGhii: to.ownerGhii, filename: app.filename, by, action: 'app.custody', detail: { app_id: app.appId, from: app.ownerName } });
-  for (const o of (await deps.storage.listOwners()).filter(isOperatorAccount)) {
+  for (const o of activeOperators(await deps.storage.listOwners())) {
     await sendTransferNotice(deps.storage, `${o.name}@${deps.config.nodeId}`, 'operator_custody', { app: app.filename, from: app.ownerName, holder: holder.name });
   }
   return { holder: holder.name, failed: result.failed };

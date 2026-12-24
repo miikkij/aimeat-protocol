@@ -9,6 +9,7 @@
  *   x402 test facilitator double stands in for the real one; nothing leaves the process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/beneficiary-payout-arrived.test.ts
  * @version-history
+ *   2026-12-23 -- The fixture's beneficiary is a verified account; the assertions are unchanged (security review portion 43, F-08663ae7a7).
  *   2026-10-31 -- A provider's not-arrived close that lands while the operator's press is paying the
  *     entries ends with the record arrived, the book paid and both parties told (secaudit 2026-10-31 inv-02).
  *   2026-10-29 -- Initial (secaudit2026oct26 round 8c, commerce/beneficiary-payout:settle-error-unrecorded-possible-payment).
@@ -21,6 +22,7 @@ import { listBeneficiaryEntries } from '../../src/commerce/beneficiary-book.js';
 import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, PAYOUT_HOLD_PREFIX } from '../../src/commerce/beneficiary-payout-hold.js';
 import { X402_TEST_UNANSWERED_NONCE_PREFIX, type X402PaymentPayload, type X402PaymentRequirements } from '../../src/commerce/x402-facilitator.js';
 import { putRecord } from '../../src/commerce/platform-fee.js';
+import { putApproval } from '../../src/commerce/beneficiary-release.js';
 
 const NODE = 'arrived-node';
 const PROVIDER = `prov@${NODE}`;
@@ -49,6 +51,9 @@ describe('a held possible payout the operator marks as arrived', () => {
   let storage: SqliteStorage;
   beforeEach(async () => {
     storage = new SqliteStorage(':memory:');
+    // The payout asks whether the beneficiary is an account an operator verified, as the release did.
+    await storage.createOwner({ name: 'bene', displayName: 'bene', publicKey: 'pk', roles: ['owner'], createdAt: '2026-01-01T00:00:00.000Z' } as never);
+    await putApproval(storage, { ghii: BENEFICIARY, state: 'verified', method: 'contract-on-file', verifiedBy: OPERATOR });
     await putRecord(storage, BENEFICIARY, 'commerce.psp', { x402: { address: ADDR } });
     await putRecord(storage, BENEFICIARY, 'commerce.benefit.tc-one', {
       items: [{ amount: 3_000_000, currency: 'EUR', fromGhii: PROVIDER, weight: 1, kind: 'static', status: 'released', releasedAt: new Date().toISOString(), at: new Date().toISOString() }],

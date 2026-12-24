@@ -22,6 +22,9 @@
  * @structure packageAccountSellableResolver()
  * @usage registerSellableResolver(packageAccountSellableResolver());
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A purchase paid with a test payment is marked, the test money rail completes no
+ *     purchase from an author with a live key, and a stored key that cannot be opened counts as none
+ *     (security review portion 34, C4, remark 12).
  *   v1.0.0 — 2026-10-31 — Initial (wish-tekij-myy-oman-pakettinsa-toiselle-k-ytt-j-lle-samassa-solmu).
  */
 import type { SellableResolver } from '../../../commerce/sellable-resolvers.js';
@@ -29,6 +32,8 @@ import type { Sellable } from '../../../commerce/types.js';
 import { CommerceError } from '../../../commerce/errors.js';
 import { listPaymentHandlers } from '../../../commerce/payment-handlers.js';
 import { readPsp } from '../../../commerce/psp-record.js';
+import { sellerKeyMode } from '../../../commerce/stripe-handler.js';
+import { isTestPayment, testRailRefusal } from '../../../commerce/seller-money-mode.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { ANONYMOUS_ACCOUNT } from '../../../auth/anonymous-principal.js';
 import {
@@ -71,13 +76,16 @@ export function packageAccountSellableResolver(): SellableResolver {
             }
             const sellerGhii = `${sale.author}@${config.nodeId}`;
             const psp = await readPsp(storage, sellerGhii);
-            if (!psp.secretKey) {
+            if (sellerKeyMode(config, psp) === 'none') {
                 throw new CommerceError('NO_PAYMENT_ACCOUNT', 409, `The author of ${pkg.name} has no payment account connected now, so it cannot be bought. Ask them to connect one.`);
             }
             return {
                 kind: PACKAGE_ACCOUNT_KIND, agentGaii: groupId, agentName: pkg.name, offerId: 'buy',
                 title: pkg.name, sellerOwner: sale.author, sellerGhii, unitPrice: price.amount, tollMorsels: 0, psp,
                 async fulfill(ctx, { session, item, payment }) {
+                    const wrongRail = payment ? testRailRefusal(ctx.config, { handler: payment.handler, psp, liveOnly: true }) : null;
+                    if (wrongRail) throw wrongRail;
+                    const test = !!payment && isTestPayment(ctx.config, { handler: payment.handler, psp });
                     // The collect wrote its tracking code on the buyer's session before this runs (session-claim.ts).
                     const stored = await ctx.storage.getMemory(session.buyerGhii, `commerce.session.${session.id}`);
                     const trackingCode = (stored?.value as { collectedTrackingCode?: string } | undefined)?.collectedTrackingCode;
@@ -95,7 +103,7 @@ export function packageAccountSellableResolver(): SellableResolver {
                                 buyer: session.buyerOwner, order: session.id, priceId: currentPrice(cur)?.id ?? price.id,
                                 amount: item.unitPrice, currency: session.currency, handler: payment?.handler ?? 'none',
                                 ...(trackingCode ? { trackingCode } : {}), sellerGhii, boughtBy: session.buyerIdentity,
-                                boughtAt: now, state: 'paid', covers: 'line',
+                                boughtAt: now, state: 'paid', covers: 'line', ...(test ? { test: true as const } : {}),
                             }],
                         };
                     }, { tag: 'package-account-sale' });

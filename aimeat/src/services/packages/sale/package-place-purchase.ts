@@ -37,6 +37,10 @@
  *   setPlacePurchasePeers · placePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   2026-12-22 — A package of a deactivated seller opens no purchase, and a card page paid after the account
+ *     closed goes back (commerce/seller-open.ts). A stored key that cannot be opened counts as none, and the
+ *     test money rail completes no purchase from a seller with a key (security review portion 34,
+ *     F-902f326320, F-1784766a3b, remark 12).
  *   2026-12-17 — A card page paid while it was open and brought back after the purchase's day is carried out
  *     (commerce/late-card-page.ts, the party purchase's rule); one brought back after its price changed is
  *     refunded through refundCollected (or kept as an undelivered payment) and the purchase marked failed.
@@ -70,6 +74,9 @@ import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from '../../../commerc
 import { TEST_MONEY_HANDLER_ID } from '../../../commerce/test-money-handler.js';
 import { refundCollected, recordUndeliveredPayment } from '../../../commerce/undelivered-payment.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from '../../../commerce/late-card-page.js';
+import { requireSellerOpen, sellerMaySell } from '../../../commerce/seller-open.js';
+import { sellerKeyMode } from '../../../commerce/stripe-handler.js';
+import { testRailRefusal } from '../../../commerce/seller-money-mode.js';
 import { bookSessionlessSale } from '../../../commerce/session-service.js';
 import { isMoneyCurrency, percentFee } from '../../../commerce/money.js';
 import { commerceFeePercent } from '../../marketplace-fee.js';
@@ -149,6 +156,8 @@ export async function placeOffers(deps: Deps, node: PlaceNode, repository: strin
         try {
             const offer = await readOfferAsSeller(deps, repository, groupId);
             if (offer.state !== 'on_sale' || offer.terms?.grant !== 'payment') state = 'paused';
+            // A deactivated seller takes no payment (commerce/seller-open.ts), so no Buy is offered.
+            if (await sellerMaySell(deps.storage, `${entry.seller_of_record}@${deps.config.nodeId}`)) state = 'paused';
             included = offer.terms?.updates.included_days ?? null;
         } catch (err) {
             // The author's terms could not be read now: the place is told it is not sold, never a price.
@@ -200,6 +209,7 @@ export async function openPlacePurchase(
         throw new CommerceError('NOT_SOLD_TO_PLACES', 409, 'This package is not sold for money, so it is not bought from Get apps.');
     }
     if (priced.unitPrice <= 0) throw new CommerceError('NOTHING_TO_PAY', 409, 'This package has no price to pay here.');
+    await requireSellerOpen(storage, priced.sellerGhii, { what: 'this package' });
     const seller = await readSellerProfile(storage, priced.entry.seller_of_record);
     if (!sellerProfileReady(seller)) {
         throw new CommerceError('SELLER_DETAILS_MISSING', 409, 'The seller has not set its company name and terms yet, so the package is not sold now.');
@@ -215,8 +225,7 @@ export async function openPlacePurchase(
             && (a.act === 'buy' || (holder === mine && !!sub?.node_key && sub.node_key === a.node.public_key)),
         status: 'open', cardPages: [], createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + OPEN_MS).toISOString(),
     };
-    const stripeReady = !!(priced.psp as { secretKey?: unknown } | undefined)?.secretKey;
-    if (!stripeReady && getPaymentHandler(TEST_MONEY_HANDLER_ID)) {
+    if (sellerKeyMode(config, priced.psp) === 'none' && getPaymentHandler(TEST_MONEY_HANDLER_ID)) {
         await storage.setMemory(record(p));
         return { purchase: p.id, url: null, testMoney: true, amount: p.amount, currency: p.currency };
     }
@@ -330,6 +339,12 @@ export async function completePlacePurchase(
         await refusedAfterPaid(storage, config, p, instrument, opts.sellerGhii,
             new CommerceError('PRICE_CHANGED', 409, 'The price changed after this purchase was opened. Start it again.'));
     }
+    // The seller's account was deactivated while the card page was open: a paid page goes back.
+    const closed = await sellerMaySell(storage, priced.sellerGhii, { what: 'this package', paid: handlerId === STRIPE_CHECKOUT_HANDLER_ID });
+    if (closed) await refusedAfterPaid(storage, config, p, instrument, opts.sellerGhii, closed);
+    // The test money rail stands in for a card only where the seller has no key of their own.
+    const wrongRail = testRailRefusal(config, { handler: handlerId, psp: priced.psp });
+    if (wrongRail) throw wrongRail;
     const handler = getPaymentHandler(handlerId);
     if (!handler) throw new CommerceError('UNKNOWN_PAYMENT_HANDLER', 422, `Payment handler not available on this node: ${handlerId}`);
     if (handlerId === STRIPE_CHECKOUT_HANDLER_ID && !(typeof instrument === 'string' && p.cardPages.includes(instrument))) {

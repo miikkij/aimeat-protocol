@@ -40,6 +40,8 @@
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
  *   2026-12-23 — onLatestWritten comes from datapackage/latest-hooks.ts, so this file loads in any order.
+ *   2026-12-22 — offeringKey is exported: a listing by hand is found by the key the projection keeps
+ *     (security review portion 36, coherence C11).
  *   2026-12-17 — The extension actions flagged for sale are read from the owner's own extensions, lean
  *     (schemas and terms, no action scripts) (security review portion 27, C5).
  *   v1.11.0 — 2026-12-13 — The fifth source: a sold AI function (projection-ai-function.ts), scoped by
@@ -116,7 +118,8 @@ export type { ReconcileChange, ReconcileReport } from './projection-types.js';
 const listingKey = (kind: string, ext: string, action: string, unit: string, currency: string | null): string =>
   `${kind}|${ext}|${action}|${unit}|${currency ?? ''}`;
 
-const offeringKey = (o: Offering): string => listingKey(o.kind, o.ext, o.action, o.unit, o.currency);
+/** The key of a stored listing; ./hand-listing.ts finds the listing a second one by hand changes with it. */
+export const offeringKey = (o: Pick<Offering, 'kind' | 'ext' | 'action' | 'unit' | 'currency'>): string => listingKey(o.kind, o.ext, o.action, o.unit, o.currency);
 
 /**
  * The OWNER GHII behind any principal: `agent#owner@node` and `owner@node` both resolve to

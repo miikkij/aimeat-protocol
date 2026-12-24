@@ -10,6 +10,7 @@
  *   - addTransaction / getTransactions(gaii) / listAllTransactions: append + per-gaii / global reads
  *
  * @version-history
+ *   2026-12-23 — listTransactionsPage: a page and its row count from the database (security review portion 43).
  *   2026-11-09 — sumTransactionsByType takes an optional principal, so GET /v1/wallet sums one ledger
  *     in the database instead of reading up to 100 000 of its rows.
  *   2026-10-31 — sumTransactionsSince takes an optional counterparty (secaudit2026oct31w2 round 10).
@@ -28,6 +29,10 @@ export interface WalletRepository {
   /** The principal's newest `limit` transactions, NEWEST FIRST on every backend (timestamp, then id).
    *  SQLite returned the same window oldest first until 2026-10-16 (QA audit D4-04). */
   getTransactions(gaii: string, limit?: number): Promise<WalletTransaction[]>;
+  /** One page of the principal's transactions in the order of getTransactions, with the number of rows
+   *  the page is taken from (of one `type` when given). The database takes the page and counts, so the
+   *  size of the ledger never reaches the process. */
+  listTransactionsPage(gaii: string, page: { type?: string; limit: number; offset?: number }): Promise<{ rows: WalletTransaction[]; total: number }>;
   /** One transaction by its exact tracking code and type, or null. Replay guards use this instead
    *  of scanning a bounded recent list: a settlement that scrolled out of the window used to look
    *  like a new one (audit: the June H-4 finding). */

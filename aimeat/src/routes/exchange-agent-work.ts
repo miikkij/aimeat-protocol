@@ -9,8 +9,10 @@
  * @structure registerExchangeAgentWorkRoutes — POST /v1/exchange/work · POST /v1/exchange/work/:id/deliver ·
  *   GET /v1/exchange/work
  * @usage
- *   registerExchangeAgentWorkRoutes(router, config, storage, notify);
+ *   registerExchangeAgentWorkRoutes(router, config, storage);
  * @version-history
+ *   2026-12-22 — The notices go through services/exchange/notice.ts, which aimeat_exchange_work uses too: a
+ *     limit of their own per pair of accounts (security review portion 36, F-0a86fbf23e).
  *   2026-12-16 — POST /v1/exchange/work runs services/exchange/work-start.ts, which aimeat_exchange_work runs
  *     too; the rules and the answers are unchanged (portion 17 coherence remark 17).
  *   v1.3.0 — 2026-12-16 — POST /v1/exchange/work/:id/deliver runs services/exchange/work-deliver.ts, which
@@ -45,15 +47,16 @@ import { resolveIdentity } from '../utils/gaii.js';
 import {
   type AgentWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
 } from '../services/exchange/work.js';
+import { sendExchangeNotice } from '../services/exchange/notice.js';
 import { deliverWork } from '../services/exchange/work-deliver.js';
 import { startWork } from '../services/exchange/work-start.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { paymentChallenge } from '../commerce/x402.js';
 
-/** Deliver a same-node inbox message about a work event: exchangeRouter's own `notify`. */
-export type ExchangeNotify = (senderOwner: string, recipientOwner: string, subject: string, body: string) => Promise<void>;
-
-export function registerExchangeAgentWorkRoutes(router: Router, config: AimeatConfig, storage: Storage, notify: ExchangeNotify): void {
+export function registerExchangeAgentWorkRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
+  /** Tell the other party of a work event in their messages (services/exchange/notice.ts). */
+  const notify = (from: string, to: string, subject: string, body: string): Promise<void> =>
+    sendExchangeNotice({ storage, config }, { kind: 'work', from, to, subject, body });
   // ── AGENT WORK (async surface — settled per delivered task, Gap 2) ───────────
   const view = (w: AgentWork) => workView(storage, config, w);
 

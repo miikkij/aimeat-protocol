@@ -6,11 +6,14 @@
  *   A contract here is a metered entitlement: the consumer chooses only their BUDGET, the per-call
  *   price is read authoritatively from the provider. That is why `accept` takes an offering id and a
  *   cap rather than a price — a price sent from a browser would be a price a buyer set for a seller.
- * @structure contracts() · accept(offeringId, opts) · off(contract, opts) · history() · spend() ·
+ * @structure contracts() · accept(offering, opts) · off(contract, opts) · history() · spend() ·
  *   proposals() · propose(spec) · acceptProposal/declineProposal/withdrawProposal ·
  *   startWork(spec) · deliverWork(id, spec) · work(opts) · coordinateOf
  * @usage const c = await AIMEAT.exchange.accept('off-abc123', { capUnits: 500 });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — accept() takes the offering a person read and sends its price, so a price that
+ *     changed since is refused (TERMS_CHANGED). `expectedPrice`, `expectedCurrency` and `expectedPlan`
+ *     state it beside an id.
  *   v1.0.1 — 2026-10-11 — Docs: a morsel figure on a contract is pacing, never a price
  *     (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa). No code change.
  *   v1.0.0 — 2026-07-28 — Initial (NOSTE prompt 02 — the EXCHANGE browser library, gap G19).
@@ -41,24 +44,50 @@ export function contracts() {
 }
 
 /**
+ * The price a listing row shows for one charge: the plan's own price with `planId`, else the price per call.
+ * @param {any} row
+ * @param {string|undefined} planId
+ * @returns {{ price?: number, currency?: string, plan?: any }}
+ */
+function readTerms(row, planId) {
+  if (!row) return {};
+  const currency = row.unit === 'money' ? row.currency : undefined;
+  const plan = planId ? (row.plans || []).find(p => p.id === planId) : undefined;
+  if (!planId) return { price: row.basePrice, currency };
+  return plan ? { price: pick(plan.blockPrice, plan.periodPrice, row.basePrice), currency, plan } : { currency };
+}
+
+/**
  * Accept a contract for a listed offering → mint the durable entitlement the metered gateway then
  * honours on every call. You choose the budget; the provider's price is authoritative.
- * @param {string} offeringId
+ *
+ * Pass the OFFERING you showed the person (a row of list(), or the get() answer) rather than its id:
+ * the price they read travels with it, and when the seller has changed it since, the node refuses
+ * with `TERMS_CHANGED` and both prices, and nothing is accepted. With an id alone the price is the
+ * one that stands now, unless `expectedPrice` states what was read.
+ * @param {string|any} offering  An offering id, a listing row, or the get() answer.
  * @param {{ capUnits?: number|null, appId?: string, planId?: string, contractRef?: string,
- *           escrowParty?: 'consumer'|'provider' }} [opts]
+ *           escrowParty?: 'consumer'|'provider', expectedPrice?: number, expectedCurrency?: string,
+ *           expectedPlan?: any }} [opts]
  *   `capUnits` is YOUR ceiling in the offering's unit (money micro-units, or whole morsels of pacing
  *   on a free offering, which is a pace and never a price); omit for
  *   uncapped. Below one charge it is refused with `BUDGET_TOO_LOW` rather than minted unusable.
  *   `planId` picks a provider-declared bundle/subscription plan.
  * @returns {Promise<any>}  The minted contract.
  */
-export async function accept(offeringId, opts) {
+export async function accept(offering, opts) {
   const o = /** @type {Record<string, any>} */ (opts || {});
+  const row = typeof offering === 'string' ? null : (offering && offering.offering) || offering;
+  const planId = pick(o.planId, o.plan_id);
+  const read = readTerms(row, planId);
   const d = await send('/v1/exchange/entitlements', 'POST', compact({
-    offering_id: offeringId,
+    offering_id: row ? row.offeringId : offering,
+    expected_price: pick(o.expectedPrice, o.expected_price, read.price),
+    expected_currency: pick(o.expectedCurrency, o.expected_currency, read.currency),
+    expected_plan: pick(o.expectedPlan, o.expected_plan, read.plan),
     cap_units: pick(o.capUnits, o.cap_units),
     app_id: pick(o.appId, o.app_id),
-    plan_id: pick(o.planId, o.plan_id),
+    plan_id: planId,
     contract_ref: pick(o.contractRef, o.contract_ref),
     escrow_party: pick(o.escrowParty, o.escrow_party),
   }), 'Failed to accept the contract');

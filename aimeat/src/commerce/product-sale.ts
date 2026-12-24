@@ -40,9 +40,11 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-22 — A paid product books the seller's income (sale-income.ts).
  *   2026-12-22 — A deactivated seller opens no purchase, and a page paid after that goes back; a refund ends
  *     a purchase of an app that moved to another owner; the seller's feed names the sale (security review
- *     portion 34, F-c8c06bc260, F-6a0a95e1f2, coherence C10).
+ *     portion 34, F-c8c06bc260, F-6a0a95e1f2, coherence C10). The test payment rule is in
+ *     commerce/seller-money-mode.ts, shared with a membership, a plan and an account's package (C4).
  *   2026-12-17 — A card page paid while it was open and brought back after the purchase's day is marked paid
  *     (commerce/late-card-page.ts, the party purchase's rule); it was refused as expired with the money kept.
  *     An open purchase with a card page is swept three days after its day (secaudit portion 28, coherence C1).
@@ -69,7 +71,8 @@ import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { sellerKeyMode } from './stripe-handler.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from './late-card-page.js';
 import { sellerMaySell, requireSellerOpen } from './seller-open.js';
-import { sellerMoneyMode } from './seller-money-mode.js';
+import { bookSaleIncome } from './sale-income.js';
+import { testPaymentCounts, isTestPayment, testRailRefusal } from './seller-money-mode.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { readAppProducts, type AppProduct } from '../services/app/products.js';
 import { resolveOwnerAppRef, appDisplayName, appNotFoundMessage } from '../services/app/app-ref.js';
@@ -190,11 +193,6 @@ function record(p: ProductPurchase) {
   };
 }
 
-/** Whether the seller charges in test mode now: a test key, or no key on a node that runs the test money rail. */
-function sellerInTestMode(config: AimeatConfig, psp: unknown): boolean {
-  return sellerMoneyMode(config, psp) === 'test';
-}
-
 function view(p: ProductPurchase, sellerTest: boolean, now = Date.now()): PurchaseView {
   const reason: PurchaseView['reason'] = p.status === 'open' ? 'OPEN'
     : p.status === 'refunded' ? 'REFUNDED'
@@ -265,7 +263,7 @@ export async function completeProductPurchase(
   const sellerGhii = await resolveGhii(storage, p.appId.split('/')[0] ?? '', config);
   if (opts.sellerGhii && opts.sellerGhii !== sellerGhii) throw notFound();
   const psp = await sellerPsp(storage, sellerGhii);
-  if (p.status !== 'open') return { already: true, view: view(p, sellerInTestMode(config, psp)) };
+  if (p.status !== 'open') return { already: true, view: view(p, testPaymentCounts(config, psp)) };
   const expired = () => new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
   const handlerId = opts.handler === TEST_MONEY_HANDLER_ID ? TEST_MONEY_HANDLER_ID : STRIPE_CHECKOUT_HANDLER_ID;
   // Past its day, a card page paid while it was open is still marked paid (commerce/late-card-page.ts).
@@ -277,9 +275,8 @@ export async function completeProductPurchase(
     throw new CommerceError('PAYMENT_MISMATCH', 409, 'That card payment was not made for this purchase.');
   }
   // The test money rail stands in for a card only for a seller with no key of their own.
-  if (handlerId === TEST_MONEY_HANDLER_ID && sellerKeyMode(config, psp) !== 'none') {
-    throw new CommerceError('PAYMENT_MISMATCH', 409, 'This seller takes card payments; the test money rail does not complete this purchase.');
-  }
+  const wrongRail = testRailRefusal(config, { handler: handlerId, psp });
+  if (wrongRail) throw wrongRail;
   const owner = localAccountName(sellerGhii);
   const buyerRef = `${BUYER_PREFIX}${canonicalAppId(p.appId)}`;
   // The seller's account was deactivated after the page was opened: a payment made on it goes back.
@@ -310,7 +307,7 @@ export async function completeProductPurchase(
     if (expiredAfterCollect(late, err)) throw expired();
     throw err;
   }
-  const test = handlerId === TEST_MONEY_HANDLER_ID || (typeof instrument === 'string' && instrument.startsWith('cs_test_'));
+  const test = isTestPayment(config, { handler: handlerId, psp, instrument });
   const paidAt = new Date();
   // One completion marks it: the record changes on its version, so a webhook and a return that
   // arrive together make one paid purchase.
@@ -329,13 +326,14 @@ export async function completeProductPurchase(
   // The seller hears of the sale, as of every other one (session-close.ts announceSale): once, from the
   // completion that marked it paid. The buyer has no account here to tell.
   if (mine) {
+    await bookSaleIncome(storage, { sellerGhii, payment: collected.trackingCode, amount: p.amount, currency: p.currency, what: p.title, test });
     void recordAccountEvent(storage, {
       ownerGhii: sellerGhii, kind: 'payment_received', actorGaii: sellerGhii, subject: p.id,
       link: '/v1/profile?tab=wallet',
       data: { amount: `${(p.amount / 1_000_000).toFixed(2)} ${p.currency}${test ? ' (test)' : ''}`, what: p.title.slice(0, 120), who: 'a buyer without an account' },
     }, config);
   }
-  return { already: !mine, view: view(now, sellerInTestMode(config, psp)) };
+  return { already: !mine, view: view(now, testPaymentCounts(config, psp)) };
 }
 
 /**
@@ -367,7 +365,7 @@ async function load(storage: Storage, config: AimeatConfig, appRef: string, id: 
 
 async function sellerTestOf(storage: Storage, config: AimeatConfig, appId: string): Promise<boolean> {
   const sellerGhii = await resolveGhii(storage, appId.split('/')[0] ?? '', config);
-  return sellerInTestMode(config, await sellerPsp(storage, sellerGhii));
+  return testPaymentCounts(config, await sellerPsp(storage, sellerGhii));
 }
 
 /** The purchase as its holder reads it. */

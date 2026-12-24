@@ -14,10 +14,16 @@
  *
  *   A PAID TERM IS USABLE TO ITS END. A cap that the price of the term reaches stops the next charge, not
  *   the calls already paid for.
- * @structure computeCharge · budgetAllows · samePlan · hasPaidTerm · withoutPrepaid · endPaidTerm · checkCall · countCall · uncountCall ·
- *   openingPending · settleStaleOpening · recordCaller
+ * @structure computeCharge · budgetAllows · samePlan · hasPaidTerm · givenUp · paidLeft · asItStands · withPrepaid · givenUpBySale · withoutPrepaid ·
+ *   endPaidTerm · checkCall · countCall · uncountCall · tasksFit · openingPending · settleStaleOpening · recordCaller
  * @usage const c = checkCall(ent, Date.now()); if (c.ok) { const { next, reservation } = countCall(ent, now, caller); ... }
  * @version-history
+ *   2026-12-23 — asItStands: a contract the seller ended while a period or block was paid (Jouni, 2026-12-22).
+ *   v1.2.0 — 2026-12-22 — withPrepaid: what a prepaid sale makes of a contract, asked by an outside party's purchase
+ *     and by a priced Dataspace agreement, which had a copy each (security review portion 36, coherence remark 2).
+ *   v1.1.0 — 2026-12-22 — givenUp: what ends with a paid block or period, asked by the acceptance and by a
+ *     change of the terms (coherence C4). tasksFit: would the budget pay for the tasks that are open and one
+ *     more (F-f3ab27aead). A period too long for a date is cut, not thrown on (F-48e59af98a).
  *   v1.0.0 — 2026-12-22 — computeCharge, budgetAllows and recordCaller moved verbatim from
  *     ./entitlements.ts; the counting, the taking back and the paid term are new (security review portion
  *     36, F-559e9a9ae7, F-8158e52bc6, F-56c366dc65).
@@ -36,6 +42,9 @@ export const CALLER_OVERFLOW = 'other';
 
 /** How long an opening whose charge was never confirmed holds its term: far longer than booking a charge takes. */
 export const OPENING_HOLD_MS = 120_000;
+
+/** The last moment written with a four-digit year, so that dates still compare as text. */
+const LAST_DATE_MS = Date.UTC(9999, 11, 31);
 
 /**
  * Compute what THIS call costs + the advanced pricing state, per the entitlement's pricing model. Pure —
@@ -56,7 +65,8 @@ export function computeCharge(ent: MeteredEntitlement, nowMs: number): ChargeDec
     let validUntil = p.validUntil, windowStart = p.windowStart, windowCount = p.windowCount, charge = 0;
     if (nowMs >= new Date(validUntil).getTime()) {           // period expired → renew (charge the period fee)
       charge = Math.max(0, p.periodPrice);
-      validUntil = new Date(nowMs + p.periodSeconds * 1000).toISOString();
+      // A listing made before its plans were checked can state a period no date can hold; the call must not throw.
+      validUntil = new Date(Math.min(nowMs + p.periodSeconds * 1000, LAST_DATE_MS)).toISOString();
       windowStart = nowIso; windowCount = 0;
     }
     if (nowMs >= new Date(windowStart).getTime() + p.windowSeconds * 1000) { // rate window rolled over
@@ -91,6 +101,76 @@ export function samePlan(a: PricingSpec | null | undefined, b: PricingSpec | nul
 export function hasPaidTerm(p: PricingSpec | null | undefined, nowMs: number): boolean {
   if (p?.model === 'bundle') return p.callsRemaining > 0;
   return p?.model === 'subscription' && new Date(p.validUntil).getTime() > nowMs;
+}
+
+/** What a buyer had paid for and gives up when other terms take the place of a paid block or period. */
+export type GivenUp = NonNullable<MeteredEntitlement['droppedPaid']>;
+
+/**
+ * What is lost when this pricing ends now: the calls left in a paid block, or the rest of a paid period. Null
+ * when nothing paid for is left. The one answer for every sale and change that ends a paid term, so the
+ * proposal, its notice, the accepted contract and its view name the same thing.
+ */
+export function givenUp(p: PricingSpec | null | undefined, nowMs: number): GivenUp | null {
+  if (!hasPaidTerm(p, nowMs)) return null;
+  if (p?.model === 'bundle') return { model: 'bundle', callsRemaining: p.callsRemaining };
+  return p?.model === 'subscription' ? { model: 'subscription', validUntil: p.validUntil } : null;
+}
+
+/**
+ * What the buyer has paid money for and not used on this contract. A period or block another call is paying for
+ * right now counts as paid; one whose payment was never confirmed does not (settleStaleOpening), and neither
+ * does a free one or one on the morsel rail, where no money moves.
+ */
+export function paidLeft(ent: MeteredEntitlement, nowMs: number): GivenUp | null {
+  const p = settleStaleOpening(ent, nowMs).pricing;
+  const price = p?.model === 'bundle' ? p.blockPrice : p?.model === 'subscription' ? p.periodPrice : 0;
+  return ent.unit === 'money' && price > 0 ? givenUp(p, nowMs) : null;
+}
+
+/**
+ * The contract as it stands now. One the seller ended while a period or block was paid reads as revoked from the
+ * moment nothing paid is left; the stored state does not change by itself, so every reader asks this. A last
+ * call that fails and gives its place in the block back finds the contract still running.
+ */
+export function asItStands(ent: MeteredEntitlement, nowMs: number): MeteredEntitlement {
+  return ent.endsWithTerm && ent.state !== 'revoked' && !paidLeft(ent, nowMs) ? { ...ent, state: 'revoked' } : ent;
+}
+
+/** What one prepaid sale gives, at the price that was agreed for it: a block of calls, or whole periods. */
+export type PrepaidSale =
+  | { model: 'bundle'; calls: number; blockPrice: number }
+  | { model: 'subscription'; periods: number; periodSeconds: number; periodPrice: number; callsPerWindow: number; windowSeconds: number };
+
+/**
+ * The pricing one prepaid sale makes on top of what an earlier one of the same buyer left: calls are added to
+ * the calls left, periods to the end of the paid time. A sale on the other plan starts anew, and givenUp says
+ * what that gives up. Its reverse is withoutPrepaid.
+ */
+export function withPrepaid(before: PricingSpec | null, sale: PrepaidSale, nowMs: number): PricingSpec {
+  if (sale.model === 'bundle') {
+    const left = before?.model === 'bundle' ? before.callsRemaining : 0;
+    return { model: 'bundle', blockSize: sale.calls, blockPrice: sale.blockPrice, callsRemaining: left + sale.calls };
+  }
+  const from = before?.model === 'subscription' ? Math.max(nowMs, Date.parse(before.validUntil)) : nowMs;
+  return {
+    model: 'subscription', periodSeconds: sale.periodSeconds, periodPrice: sale.periodPrice,
+    callsPerWindow: sale.callsPerWindow, windowSeconds: sale.windowSeconds,
+    validUntil: new Date(Math.min(from + sale.periods * sale.periodSeconds * 1000, LAST_DATE_MS)).toISOString(),
+    windowStart: new Date(nowMs).toISOString(), windowCount: 0,
+  };
+}
+
+/**
+ * What a buyer gives up of the contract they hold when a prepaid sale of `model` in `currency` takes its place:
+ * a sale on the same plan and in the same currency adds to it and gives up nothing.
+ */
+export function givenUpBySale(
+  held: MeteredEntitlement | null | undefined, sale: { model: PrepaidSale['model']; currency: string }, nowMs: number,
+): GivenUp | null {
+  if (!held || held.state === 'revoked') return null;
+  const left = paidLeft(held, nowMs);
+  return left && (left.model !== sale.model || (held.currency ?? 'EUR') !== sale.currency) ? left : null;
 }
 
 /** Prepaid pricing without what one sale added to it (its calls, or its time); what other sales added stays. Another plan is left as it is. */
@@ -136,7 +216,7 @@ export type CallCheck = { ok: true; decision: ChargeDecision } | { ok: false; re
  */
 export function checkCall(stored: MeteredEntitlement, nowMs: number): CallCheck {
   if (openingPending(stored, nowMs)) return { ok: false, reason: 'opening' };
-  const ent = settleStaleOpening(stored, nowMs);
+  const ent = asItStands(settleStaleOpening(stored, nowMs), nowMs);
   const decision = computeCharge(ent, nowMs);
   // `exhausted` says the budget is spent. What it bought is still the buyer's, so a call inside a paid term goes on.
   const paid = hasPaidTerm(ent.pricing, nowMs);
@@ -194,6 +274,29 @@ export function countCall(
       windowStart: decision.pricing.model === 'subscription' ? decision.pricing.windowStart : null, before,
     },
   };
+}
+
+/**
+ * Would the contract pay for `tasks` tasks that are charged one after the other, each at its delivery? Answers
+ * the reason the first one it would refuse gets, and what the LAST of them would be charged. A full rate window
+ * refuses no task here, because it is another window by the time the work is delivered; inside a paid period no
+ * further task is charged at all.
+ */
+export function tasksFit(ent: MeteredEntitlement, tasks: number, nowMs: number): { refusal: CallRefusal | null; charge: number } {
+  // Another call may be paying for a period right now. A task is charged later, so it finds that period open.
+  let cur: MeteredEntitlement = openingPending(ent, nowMs) ? { ...ent, term: { ...ent.term!, opening: undefined } } : ent;
+  let charge = 0;
+  for (let i = 0; i < tasks; i++) {
+    const c = checkCall(cur, nowMs);
+    // A contract whose budget is spent says `inactive` to a call; here the reason is the budget.
+    if (!c.ok) return { refusal: c.reason === 'rate' ? null : asItStands(cur, nowMs).state === 'exhausted' ? 'budget' : c.reason, charge: 0 };
+    charge = c.decision.chargeUnits;
+    const { next } = countCall(cur, c.decision, nowMs, null);
+    cur = next.term?.opening ? { ...next, term: { id: next.term.id, calls: next.term.calls } } : next;
+    // The period is paid from here on, so the tasks after this one are charged nothing.
+    if (cur.pricing.model === 'subscription' && i + 1 < tasks) return { refusal: null, charge: 0 };
+  }
+  return { refusal: null, charge };
 }
 
 /** The pricing with one failed call given back to the block or the rate window it was counted in. */

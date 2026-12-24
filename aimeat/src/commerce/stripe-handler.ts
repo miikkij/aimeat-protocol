@@ -25,6 +25,7 @@
  * @structure STRIPE_HANDLER_ID · StripeAnswerError · stripeIdempotencyKey · stripePaymentHandler · stripeApi
  * @usage registerPaymentHandler(stripePaymentHandler(config));
  * @version-history
+ *   2026-12-23 — The payable entry of a test payment says so (security review portion 43, F-52cac75f0b).
  *   2026-12-22 — The amount, the currency and whether the card is kept are in the key of a checkout's
  *     charge: Stripe refuses a known key with other parameters, so the same card could not pay for a changed
  *     cart. Only where the caller says so (`keyTerms`), so a charge an earlier version made keeps its key;
@@ -250,19 +251,22 @@ const DISPUTE_KEPT = new Set(['won', 'warning_closed']);
 async function stillHeld(key: string, intentId: string): Promise<PaymentHeld> {
   const now = await stripeApi(key, 'GET', `payment_intents/${encodeURIComponent(intentId)}?expand[]=latest_charge`);
   const charge = (typeof now.latest_charge === 'object' ? now.latest_charge : null) as { amount?: unknown; amount_refunded?: unknown; refunded?: unknown; disputed?: unknown } | null;
-  if (now.status !== 'succeeded' || charge?.refunded === true) return { held: false };
-  let back = typeof charge?.amount_refunded === 'number' ? charge.amount_refunded : 0;
+  const refunded = typeof charge?.amount_refunded === 'number' ? charge.amount_refunded : 0;
+  if (now.status !== 'succeeded' || charge?.refunded === true) return { held: false, ...(refunded > 0 ? { refunded: stripeMinorToMicros(refunded) } : {}) };
+  let lost = 0;
   let disputed = false;
   if (charge?.disputed === true) {
     const answer = await stripeApi(key, 'GET', `disputes?limit=100&payment_intent=${encodeURIComponent(intentId)}`);
     for (const d of (Array.isArray(answer.data) ? answer.data : []) as Array<{ status?: unknown; amount?: unknown }>) {
-      if (d.status === 'lost') back += typeof d.amount === 'number' ? d.amount : 0;
+      if (d.status === 'lost') lost += typeof d.amount === 'number' ? d.amount : 0;
       else if (!DISPUTE_KEPT.has(String(d.status))) disputed = true;
     }
   }
   const took = typeof charge?.amount === 'number' ? charge.amount : 0;
-  if (back > 0 && back >= took) return { held: false };
-  return { held: true, ...(back > 0 ? { left: stripeMinorToMicros(took - back) } : {}), ...(disputed ? { disputed } : {}) };
+  const back = refunded + lost;
+  const parts = { ...(back > 0 ? { refunded: stripeMinorToMicros(refunded) } : {}), ...(lost > 0 ? { lost: stripeMinorToMicros(lost) } : {}) };
+  if (back > 0 && back >= took) return { held: false, ...parts };
+  return { held: true, ...(back > 0 ? { left: stripeMinorToMicros(took - back) } : {}), ...parts, ...(disputed ? { disputed } : {}) };
 }
 
 /** How long the second request of askTwice waits after the first. */
@@ -499,11 +503,16 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       return { trackingCode: String(intent.id) };
     },
 
-    async payout(ctx, { toGhii, amount, currency, trackingCode, reference }) {
+    async findSaved(_ctx, { amount, reference, seller }) {
+      const made = await chargeOfRenewal(sellerKey(config, seller), reference, microsToStripeMinor(amount));
+      return made ? { trackingCode: made } : null;
+    },
+
+    async payout(ctx, { toGhii, amount, currency, trackingCode, reference, test }) {
       // No custody: the charge already landed on the seller's own Stripe balance. This is the book
       // entry the receipt reads, not a movement of money.
       await bookPayable(ctx, toGhii, trackingCode, {
-        amount, currency, reference, method: 'stripe', status: 'settled',
+        amount, currency, reference, method: 'stripe', status: 'settled', ...(test ? { test: true as const } : {}),
       });
     },
 

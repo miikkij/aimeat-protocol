@@ -13,6 +13,10 @@
  *   secRoads
  * @usage import { renderPage } from './wallet/page.js';
  * @version-history
+ *   v1.26.1 — 2026-12-23 — The two columns leave out the rows that divide an earlier hold, as their totals
+ *     do (security review portion 43, F-b28ee41945).
+ *   v1.26.0 — 2026-12-22 — The contracts buyers hold with the person (wallet/buyers.js), when there is one,
+ *     with the button that ends a contract in which nothing paid is left.
  *   v1.25.2 — 2026-11-28 — The request copies under common.copyForAi ("Copy the prompt for your
  *     AI"), the one name of a prompt copy.
  *   v1.25.1 — 2026-11-28 — The words say what each number is: the daily accrual stops at the cap,
@@ -91,6 +95,7 @@ import { Space } from '/components/Layout.js';
 import { x, money, morsels, signed, dateWord, sourcesOf, crumb, pageLinks, openTab, GRANTED } from './frame.js';
 import { txRow, railRow, shareRow, moneyRow } from './rows.js';
 import { secSubscriptions } from './subscriptions.js';
+import { secBuyers } from './buyers.js';
 
 const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text}<//>` : null);
 // A money trade has a money currency and a money total above 0. A use of a free item is a session at
@@ -113,6 +118,7 @@ export function renderPage(ctx) {
     rows ? { id: 'wal-ledger', label: x('secLedger'), count: String(ctx.rowsTotal) } : null,
     trades ? { id: 'wal-money', label: x('secMoney'), count: sh ? money(sh.total, sh.currency) : '' } : null,
     (ctx.subscriptions || []).length ? { id: 'wal-subs', label: x('secSubs'), count: String(ctx.subscriptions.filter((s) => s.active && s.auto_renew).length) } : null,
+    ctx.buyers.total ? { id: 'wal-buyers', label: x('secBuyers'), count: String(ctx.buyers.total) } : null,
     { id: 'wal-rails', label: x('secRails'), count: ctx.payout ? `${railsOn} / 3` : '' },
     { id: 'wal-roads', label: x('secRoads'), count: '' },
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
@@ -127,6 +133,7 @@ export function renderPage(ctx) {
         ${numOf['wal-ledger'] ? secLedger(ctx, numOf['wal-ledger']) : null}
         ${numOf['wal-money'] ? secMoney(ctx, numOf['wal-money']) : null}
         ${numOf['wal-subs'] ? secSubscriptions(ctx, numOf['wal-subs']) : null}
+        ${numOf['wal-buyers'] ? secBuyers(ctx, numOf['wal-buyers']) : null}
         ${secRails(ctx, numOf['wal-rails'])}
         ${secRoads(ctx, numOf['wal-roads'])}`}
     <//>`;
@@ -202,11 +209,14 @@ function strip(ctx) {
 function secSources(ctx, n) {
   const w = ctx.wallet;
   const l = w.lifetime || {};
-  const s = sourcesOf(ctx.rows, ctx.self, ctx.agents);
+  // A row that divides an earlier hold (the server marks its kind) took nothing from the balance, so the
+  // columns leave it out as their totals do; the transaction list under them still shows it.
+  const moved = ctx.rows.filter((tx) => !l.by_type?.[tx.type]?.divides_earlier_hold);
+  const s = sourcesOf(moved, ctx.self, ctx.agents);
   const cap = Number(w.daily_allowance?.accumulation_cap) || 0;
   const pace = Number(w.daily_allowance?.amount) || 0;
   const pct = cap ? Math.min(100, Math.round((Number(w.balance) / cap) * 100)) : 0;
-  const real = ctx.rows.filter((tx) => !GRANTED.has(tx.type));
+  const real = moved.filter((tx) => !GRANTED.has(tx.type));
   const inRows = real.filter((tx) => Number(tx.amount) > 0), outRows = real.filter((tx) => Number(tx.amount) < 0);
   const span = (list) => (list.length ? `${dateWord(list[list.length - 1].timestamp)}–${dateWord(list[0].timestamp)}` : '');
   const col = (key, title, total, list, rows, tone) => ({

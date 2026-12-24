@@ -41,6 +41,8 @@
  *     steps: [{ books: [{ kind: 'fee', ... }, { kind: 'shares', ... }], tolerant: { message, context } }],
  *   });
  * @version-history
+ *   2026-12-23 — A booking says which payment it is of, what the sale was in all and whether it was a test
+ *     payment, and the records keep it (security review portion 43).
  *   v1.0.0 — 2026-11-04 — Initial: one settle step for every sale booking, inside the purchase's
  *     transaction (codebase analysis 2026-11-03, item B2).
  */
@@ -73,6 +75,10 @@ export interface FeeBooking {
   buyerRef: string;
   trackingCode: string;
   handler: string;
+  /** What the payment's sale was in all, in micros: a partial refund takes its part of the fee (sale-refund-books.ts). */
+  saleTotal?: number;
+  /** Paid with a test payment (seller-money-mode.ts movedNoMoney): the record says so and no total counts it. */
+  test?: boolean;
 }
 
 /**
@@ -92,6 +98,11 @@ export interface SharesBooking {
   designations?: DynamicDesignation[];
   buyerRef?: string;
   reference?: string;
+  /** The payment provider's id of the payment, so its refund finds the shares. */
+  payment?: string;
+  /** What the payment's sale was in all, and whether it was a test payment, as on the fee. */
+  saleTotal?: number;
+  test?: boolean;
 }
 
 export type SaleBooking = FeeBooking | SharesBooking;
@@ -122,6 +133,7 @@ async function book(storage: Storage, config: AimeatConfig | null, b: SaleBookin
       if (!config) throw new Error('A platform fee is booked with the node configuration');
       await recordMoneyPlatformFee(storage, config, {
         fee: b.fee, currency: b.currency, sellerGhii: b.sellerGhii, buyerGhii: b.buyerRef, trackingCode: b.trackingCode, handler: b.handler,
+        saleTotal: b.saleTotal, test: b.test,
       });
     }
     return null;
@@ -132,7 +144,7 @@ async function book(storage: Storage, config: AimeatConfig | null, b: SaleBookin
   if (result.lines.length) {
     await bookBeneficiaryShares(storage, {
       lines: result.lines, trackingCode: b.trackingCode, fromGhii: b.sellerGhii, currency: b.currency,
-      buyerGhii: b.buyerRef, reference: b.reference,
+      buyerGhii: b.buyerRef, reference: b.reference, payment: b.payment, saleTotal: b.saleTotal, test: b.test,
     });
   }
   return result;

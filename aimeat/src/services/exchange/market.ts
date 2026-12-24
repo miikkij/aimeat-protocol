@@ -15,10 +15,18 @@
  *       one → the acceptance flow mints the entitlement.
  *   Keys: `exchange.offering.{id}` / `exchange.need.{id}` / `exchange.bid.{needId}.{id}` — public so the
  *   marketplace is browsable; ownership is the record's provider/requester GHII (authorised by the routes).
- * @structure Offering·Need·Bid types · UsageTerms·NeedSpec · put/get/list/delete for each · matchOfferings ·
- *   offeringStats (reputation) · offeringConsumers (provider data-lineage)
+ *   How an offering is used is ./offering-stats.ts; accepting a bid is ./accept-bid.ts.
+ * @structure Offering·Need·Bid types · UsageTerms·NeedSpec · put/get/list/delete for each · needRow · bidRow ·
+ *   matchOfferings · filterOfferings · enrichNeeds · resolveOfferingPricing
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
+ *   2026-12-23 — listOfferingsOf: one account's listings from its own rows, for a data space dataset
+ *     (security review portion 48, F-1e5a14980a).
+ *   2026-12-22 — Every list reads every page (F-5599e6946b). A contract's seller is the account, also when its
+ *     agent made the listing (F-be69762e83). A need shows its app's name only when it is the requester's own
+ *     and the reader may open it (F-beb62bfa4e). A bid keeps the price it was placed at. offeringStats and
+ *     offeringConsumers moved to ./offering-stats.ts, acceptBid to ./accept-bid.ts (security review portion 36).
+ *     moveOffering takes a listing an agent made to the account's own namespace (./hand-listing.ts, C11).
  *   2026-12-22 — A record that names another account's product, whatever its kind, is no offering
  *     (offeringNamesItsSource; security review portion 36, F-7e38adabc2).
  *   2026-12-11 — An offering, a need or a bid id is read from the row created first among those written
@@ -73,23 +81,23 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { createEntitlement, readContractForCall, listEntitlementsByProvider, type EntitlementUnit, type PricingSpec, type AppToolSurface, type AgentWorkSurface, type SellableSurface } from '../metered/entitlements.js';
+import type { EntitlementUnit, PricingSpec, AppToolSurface, AgentWorkSurface, SellableSurface } from '../metered/entitlements.js';
 import type { Provenance, OdpsExtras } from '../../models/odps-schemas.js';
 import type { FreshnessBrief } from '../datapackage/freshness.js';
-import { readCallTiming } from '../call-timing.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { resolvePacingToll } from '../metered/settlement.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/pacing.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { mayOpenApp } from '../app/access.js';
+import type { AudienceAuth } from '../audience.js';
 import { resolveDatapackagePricing } from './datapackage.js';
 import { offeringNamesItsSource } from './offering-source.js';
-import { agentAcceptRefusal } from '../metered/agent-contract-limit.js';
 
 export type { AppToolSurface, AgentWorkSurface, SellableSurface };
 
 // The pricing of a contract from its source lives in exchange-action-pricing.ts; every name is re-exported here.
 import { resolveActionPricing, resolveExtActionPricing, type ActionCommercial, type OfferingPlan } from './action-pricing.js';
-import { teamAgentGate } from '../team/action-gate.js';
 export { resolveActionPricing, resolveExtActionPricing, extActionDeclaredToll } from './action-pricing.js';
 export type { ActionCommercial, OfferingPlan } from './action-pricing.js';
 /**
@@ -320,6 +328,8 @@ export function offeringToCommercial(o: Offering): ActionCommercial {
  * Resolve the authoritative pricing + metered coordinate to mint a contract from an offering — shared by the
  * REST and MCP accept flows, for BOTH kinds. For app-tool the price comes from the offering's own listing;
  * for ext-action it comes LIVE from the provider's extension action (so the provider's current price wins).
+ * The seller is always the ACCOUNT: a listing its agent made is the account's sale, and money booked to the
+ * agent was in no list its owner reads (security review portion 36, F-be69762e83).
  */
 export async function resolveOfferingPricing(
   storage: Storage, o: Offering, planId: string | null,
@@ -335,7 +345,7 @@ export async function resolveOfferingPricing(
     if (!priced.ok) return { ok: false, status: 400, code: priced.code, message: priced.message };
     return {
       ok: true, unit: priced.unit, pricePerCall: priced.pricePerCall, currency: priced.currency, pricing: priced.pricing,
-      providerGhii: o.providerGhii, ext: o.ext, action: o.action,
+      providerGhii: ownerGhiiOf(o.providerGhii), ext: o.ext, action: o.action,
       capabilityLabel: `${o.surface.packageName} v${o.surface.ifaceVersion}`, surface: o.surface, tollMorsels: o.tollMorsels ?? null,
     };
   }
@@ -349,7 +359,7 @@ export async function resolveOfferingPricing(
         : o.surface.kind === 'ai-function' ? `aifn:${o.surface.ownerName}/${o.surface.name}` : `${o.ext}/${o.action}`;
     return {
       ok: true, unit: priced.unit, pricePerCall: priced.pricePerCall, currency: priced.currency, pricing: priced.pricing,
-      providerGhii: o.providerGhii, ext: o.ext, action: o.action, capabilityLabel: label, surface: o.surface,
+      providerGhii: ownerGhiiOf(o.providerGhii), ext: o.ext, action: o.action, capabilityLabel: label, surface: o.surface,
       tollMorsels: o.tollMorsels ?? null,
     };
   }
@@ -366,7 +376,7 @@ export async function resolveOfferingPricing(
   if (!priced.ok) return { ok: false, status: 400, code: priced.code, message: priced.message };
   return {
     ok: true, unit: priced.unit, pricePerCall: priced.pricePerCall, currency: priced.currency, pricing: priced.pricing,
-    providerGhii: o.providerGhii, ext: o.ext, action: o.action, capabilityLabel: `${o.ext}/${o.action}`, surface: null,
+    providerGhii: ownerGhiiOf(o.providerGhii), ext: o.ext, action: o.action, capabilityLabel: `${o.ext}/${o.action}`, surface: null,
     // The action is the live source for a raw ext offering — its declared toll, not the listing's copy.
     tollMorsels: priced.tollMorsels,
   };
@@ -387,6 +397,8 @@ export interface Need {
   budgetCap: number | null;
   autonomy: 'supervised' | 'auto';
   state: 'open' | 'matched' | 'closed';
+  /** The bid that was accepted; absent on a need matched before 2026-12-22. */
+  matchedBid?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -402,7 +414,9 @@ export interface NeedWithContext extends Need {
  * consumer before offering (per "do I even want to serve an app that misuses the data?"). Best-effort — a
  * need without a resolvable app gets `appContext: null` and is grouped under its requester instead.
  */
-export async function enrichNeeds(storage: Storage, needs: Need[]): Promise<NeedWithContext[]> {
+export async function enrichNeeds(
+  { storage, config }: { storage: Storage; config: AimeatConfig }, needs: Need[], reader: AudienceAuth | null | undefined,
+): Promise<NeedWithContext[]> {
   const cache = new Map<string, { app: string; name: string; description: string } | null>();
   const out: NeedWithContext[] = [];
   for (const n of needs) {
@@ -414,9 +428,12 @@ export async function enrichNeeds(storage: Storage, needs: Need[]): Promise<Need
         const [owner, filename] = ref.split('/');
         let resolved: NeedWithContext['appContext'] = null;
         try {
-          const rec = owner && filename ? await storage.getAppByOwnerName(owner, filename) : null;
+          // The requester's own app, and only to a reader who may open it: the public list named any
+          // account's app, a hidden one and one for an organism's members included (F-beb62bfa4e).
+          const rec = owner && filename && owner === n.requesterOwner ? await storage.getAppByOwnerName(owner, filename) : null;
+          const readable = !!rec && !rec.operatorHidden && await mayOpenApp(storage, config, rec, reader);
           const m = (rec?.manifest ?? {}) as { name?: string; description?: string };
-          if (rec) resolved = { app: ref, name: m.name || filename, description: m.description || '' };
+          if (rec && readable) resolved = { app: ref, name: m.name || filename, description: m.description || '' };
         } catch (err) { logger.warn('m: unresolved app → null context', { error: String(err) }); }
         cache.set(ref, resolved); appContext = resolved;
       }
@@ -436,6 +453,12 @@ export interface Bid {
   ext: string;
   action: string;
   planId: string | null;
+  /**
+   * The money price the action had when the bid was placed: one charge (a call, or the plan's block or period)
+   * and the plan. Null when it had none. The requester accepts this price or is refused (./accept-bid.ts);
+   * absent on a bid placed before 2026-12-22.
+   */
+  price?: { amount: number; currency: string; plan: Record<string, unknown> } | null;
   note: string;
   state: 'open' | 'accepted' | 'withdrawn';
   createdAt: string;
@@ -519,6 +542,22 @@ export async function putOffering(storage: Storage, o: Offering): Promise<Offeri
   await putPublic(storage, o.providerGhii, OFFERING_PREFIX + o.offeringId, o, 'exchange-offering');
   return o;
 }
+/**
+ * Write a listing that is stored in another namespace of the same account, the one of an agent that made it,
+ * into its new holder's. The row keeps the time it was first written, because the first written row is the
+ * one that counts for its id (firstWritten); the old row goes last, so the id is served all the time.
+ */
+export async function moveOffering(storage: Storage, from: string, o: Offering): Promise<Offering> {
+  const key = OFFERING_PREFIX + o.offeringId;
+  const was = await storage.getMemoryMeta(from, key);
+  const now = new Date().toISOString();
+  await storage.setMemory({
+    key, ownerGaii: o.providerGhii, value: o, visibility: 'public', tags: ['exchange-offering'], ttlHours: null, version: 1,
+    createdAt: was?.createdAt ? new Date(was.createdAt).toISOString() : now, updatedAt: now,
+  });
+  await storage.deleteMemory(from, key);
+  return o;
+}
 export async function getOffering(storage: Storage, id: string): Promise<Offering | null> {
   return (await getOfferingWithMeta(storage, id))?.offering ?? null;
 }
@@ -533,7 +572,7 @@ export async function getOffering(storage: Storage, id: string): Promise<Offerin
 export async function getOfferingWithMeta(
   storage: Storage, id: string,
 ): Promise<{ offering: Offering; aiProvenanceId?: string } | null> {
-  const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX + id, limit: 200 });
+  const { items } = await listAllMemoryPages(storage, { prefix: OFFERING_PREFIX + id });
   const rec = firstWritten(items.filter(r => r.key === OFFERING_PREFIX + id), offeringKeyOf)[0] as (typeof items)[number] | undefined;
   if (!rec) return null;
   return {
@@ -541,9 +580,25 @@ export async function getOfferingWithMeta(
     ...(rec.aiProvenanceId ? { aiProvenanceId: rec.aiProvenanceId } : {}),
   };
 }
+/**
+ * What is for sale, every page of it, and so in the lists below. They stopped at the first 5000 rows in key
+ * order, any account's rows of the same key shape counted, so a seller past them was not found and their
+ * listing was written a second time at the next reconcile (security review portion 36, F-5599e6946b).
+ */
 export async function listOfferings(storage: Storage): Promise<Offering[]> {
-  const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
+  const { items } = await listAllMemoryPages(storage, { prefix: OFFERING_PREFIX });
   return firstWritten(items, offeringKeyOf).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed');
+}
+/**
+ * What one account sells, of the listings `keep` takes: its own rows only, so the read does not grow with the
+ * other accounts' listings. Each row is then asked for by its id, because a row under an id another account
+ * wrote first is no listing (firstWritten).
+ */
+export async function listOfferingsOf(storage: Storage, ownerGhii: string, keep: (o: Offering) => boolean): Promise<Offering[]> {
+  const mine = (await storage.listMemory(ownerGhii, { prefix: OFFERING_PREFIX }))
+    .filter(r => offeringKeyOf(r) === r.key).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed' && keep(v));
+  const counted = await Promise.all(mine.map(o => getOffering(storage, o.offeringId)));
+  return mine.filter((_, i) => counted[i]?.providerGhii === ownerGhii);
 }
 /**
  * Every listing record including delisted ones — the reconcile needs to revive a listing rather than duplicate
@@ -551,7 +606,7 @@ export async function listOfferings(storage: Storage): Promise<Offering[]> {
  * read by the account it belongs to; what is for sale is listOfferings and getOffering.
  */
 export async function listAllOfferings(storage: Storage): Promise<Offering[]> {
-  const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
+  const { items } = await listAllMemoryPages(storage, { prefix: OFFERING_PREFIX });
   return firstWritten(items, listingKeyOf).map(listingOf).filter((v): v is Offering => !!v);
 }
 export async function deleteOffering(storage: Storage, id: string): Promise<boolean> {
@@ -605,12 +660,17 @@ export async function filterOfferings(
 // ── NEED ────────────────────────────────────────────────────────────────────
 export function newNeedId(): string { return `need-${randomUUID().slice(0, 12)}`; }
 
+/** Where a need or a bid is stored, for a caller that changes the stored row on its version (services/record-cas.ts). */
+export interface MarketRowRef { owner: string; key: string; tag: string }
+export const needRow = (n: Need): MarketRowRef => ({ owner: n.requesterGaii, key: NEED_PREFIX + n.needId, tag: 'exchange-need' });
+export const bidRow = (b: Bid): MarketRowRef => ({ owner: b.bidderGhii, key: bidPrefix(b.needId) + b.bidId, tag: 'exchange-bid' });
+
 export async function putNeed(storage: Storage, n: Need): Promise<Need> {
   await putPublic(storage, n.requesterGaii, NEED_PREFIX + n.needId, n, 'exchange-need');
   return n;
 }
 export async function getNeed(storage: Storage, id: string): Promise<Need | null> {
-  const { items } = await storage.listAllMemory({ prefix: NEED_PREFIX + id, limit: 200 });
+  const { items } = await listAllMemoryPages(storage, { prefix: NEED_PREFIX + id });
   const rec = firstWritten(items.filter(r => r.key === NEED_PREFIX + id), needKeyOf)[0];
   return rec ? (rec.value as Need) : null;
 }
@@ -619,7 +679,7 @@ const needOf = (rec: { ownerGaii: string; value: unknown }): Need | null => {
   return v && v.needId && writtenFor(rec, v.requesterGaii, v.requesterOwner) ? v : null;
 };
 export async function listNeeds(storage: Storage, opts?: { openOnly?: boolean; owner?: string }): Promise<Need[]> {
-  const { items } = await storage.listAllMemory({ prefix: NEED_PREFIX, limit: 5000 });
+  const { items } = await listAllMemoryPages(storage, { prefix: NEED_PREFIX });
   return firstWritten(items, needKeyOf).map(needOf).filter((v): v is Need =>
     !!v &&
     (!opts?.openOnly || v.state === 'open') &&
@@ -634,139 +694,18 @@ export async function putBid(storage: Storage, b: Bid): Promise<Bid> {
   return b;
 }
 export async function listBids(storage: Storage, needId: string): Promise<Bid[]> {
-  const { items } = await storage.listAllMemory({ prefix: bidPrefix(needId), limit: 2000 });
+  const { items } = await listAllMemoryPages(storage, { prefix: bidPrefix(needId) });
   return firstWritten(items, bidKeyOf).map(bidOf).filter((v): v is Bid => !!v);
 }
 export async function getBid(storage: Storage, needId: string, bidId: string): Promise<Bid | null> {
   const key = bidPrefix(needId) + bidId;
-  const rec = firstWritten((await storage.listAllMemory({ prefix: key, limit: 200 })).items.filter(r => r.key === key), bidKeyOf)[0];
+  const rec = firstWritten((await listAllMemoryPages(storage, { prefix: key })).items.filter(r => r.key === key), bidKeyOf)[0];
   return rec ? (rec.value as Bid) : null;
 }
 const bidOf = (rec: { ownerGaii: string; value: unknown }): Bid | null => {
   const v = rec.value as Bid | null;
   return v && v.bidId && writtenFor(rec, v.bidderGhii, v.bidderOwner) ? v : null;
 };
-
-// ── METRICS / REPUTATION (the measurability layer) ───────────────────────────
-/**
- * Usage/reputation for an offering — the "is this API actually used, and successful?" signal that was in
- * the original measurability spec. Derived entirely from the entitlements against it (each carries its own
- * call + spend counters), so it needs no separate metrics table: a real, tamper-resistant record of demand.
- */
-export interface OfferingStats {
-  activeContracts: number;     // live entitlements (state === 'active')
-  totalContracts: number;      // every entitlement ever minted against this capability
-  totalCalls: number;          // metered calls served across all contracts
-  totalSettledUnits: number;   // value settled to the provider, in the offering's unit
-  consumers: number;           // distinct consuming identities
-  listedAt: string;            // when the offering was first listed
-  lastUsedAt: string | null;   // most recent contract activity (proxy: latest entitlement update with calls)
-  /** Observed delivery time, so a service commitment can be proposed from evidence rather than guessed.
-   *  Null until the capability has actually served calls (call-timing.ts). */
-  timing: { count: number; p50Ms: number; p95Ms: number; maxMs: number } | null;
-}
-
-/**
- * True when an entitlement was minted on THIS offering's rail. A capability priced in both morsels and
- * money projects two offerings over one (provider, ext, action) coordinate, so matching on the coordinate
- * alone showed each listing the other's contracts — and summed two units into one `totalSettledUnits`
- * that claims to be "in the offering's unit". A morsel listing then reported a EUR balance beside a
- * "1 morsel per call" price.
- */
-function sameRail(e: { unit: EntitlementUnit; currency?: string | null }, o: Offering): boolean {
-  if (e.unit !== o.unit) return false;
-  return o.unit !== 'money' || (e.currency ?? 'EUR') === (o.currency ?? 'EUR');
-}
-
-/** Compute an offering's usage stats from the entitlements minted against its (provider, ext, action, rail). */
-export async function offeringStats(storage: Storage, o: Offering): Promise<OfferingStats> {
-  const ents = (await listEntitlementsByProvider(storage, o.providerGhii))
-    .filter(e => e.ext === o.ext && e.action === o.action && sameRail(e, o));
-  const consumers = new Set(ents.map(e => e.consumerGaii));
-  let totalCalls = 0, totalSettledUnits = 0, activeContracts = 0, lastUsedAt: string | null = null;
-  for (const e of ents) {
-    totalCalls += e.budget.calls;
-    totalSettledUnits += e.budget.spentUnits;
-    if (e.state === 'active') activeContracts += 1;
-    if (e.budget.calls > 0 && (!lastUsedAt || e.updatedAt > lastUsedAt)) lastUsedAt = e.updatedAt;
-  }
-  // Observed delivery time comes from the timing record, not from the entitlements: a contract knows what
-  // it paid, only the call itself knows how long it took.
-  const t = await readCallTiming(storage, o.providerGhii, o.ext, o.action);
-  return {
-    activeContracts, totalContracts: ents.length, totalCalls, totalSettledUnits,
-    consumers: consumers.size, listedAt: o.createdAt, lastUsedAt,
-    timing: t ? { count: t.count, p50Ms: t.p50Ms, p95Ms: t.p95Ms, maxMs: t.maxMs } : null,
-  };
-}
-
-/**
- * The provider's DATA-LINEAGE view: who holds a contract against this offering, how much they have consumed,
- * and when they last used it — answering "where is my data used, by whom, and how much?". One row per live
- * or historical contract. Provider-only (the route authorises); the consuming identity is shown so the
- * provider can see (and, via the off-switch, react to) each relationship.
- */
-export interface ConsumerRow {
-  consumerGaii: string;
-  appId: string | null;
-  contractRef: string;
-  unit: EntitlementUnit;
-  calls: number;
-  settledUnits: number;
-  /** The pacing toll this contract carries per call, beside its money price. */
-  tollMorsels: number;
-  /** Pacing charged across this contract's calls: `calls * tollMorsels`. The name is kept for its
-   *  readers; since 2026-10-11 only the burn rate's share of it burns (chargePacing). */
-  burnedMorsels: number;
-  /** True when the PROVIDER carries this consumer rather than billing them (an EXCHANGE grant). */
-  granted: boolean;
-  /**
-   * WHO under that consumer actually called, and how much each of them used. The row above is the
-   * human who pays; this is their agents, apps and ecosystem apps, plus the human's own direct calls.
-   * Empty on contracts that predate the breakdown — the totals are still right, only unattributed.
-   */
-  callers: Array<{ gaii: string; calls: number; settledUnits: number; carriedUnits: number; lastUsedAt: string }>;
-  /**
-   * What a granted consumer's calls have cost the provider, in the listing's unit — the list price
-   * they chose not to charge, accumulated. Zero on a paying contract, where `settledUnits` is the
-   * figure that means something.
-   */
-  carriedUnits: number;
-  state: string;
-  lastUsedAt: string;
-}
-
-/**
- * List the consumers holding contracts against an offering (provider lineage/consumption log).
- *
- * `settledUnits` is REVENUE in the contract's own unit; the pacing morsels a combined price also
- * burns are a wallet transaction and appear nowhere on the entitlement's meter. A provider reading
- * only `settledUnits` therefore sees half of what their price charges, and cannot derive the other
- * half either: a contract signed before its listing carried a toll has calls but no burn, so
- * `calls * (the listing's toll today)` would invent morsels that were never taken. The toll is read
- * from the CONTRACT, which froze it at accept, so the figure is what that consumer actually paid.
- */
-export async function offeringConsumers(storage: Storage, o: Offering): Promise<ConsumerRow[]> {
-  const ents = (await listEntitlementsByProvider(storage, o.providerGhii))
-    .filter(e => e.ext === o.ext && e.action === o.action && sameRail(e, o));
-  return ents
-    .map(e => {
-      const toll = typeof e.tollMorsels === 'number' && e.tollMorsels > 0 ? e.tollMorsels : 0;
-      return {
-        consumerGaii: e.consumerGaii, appId: e.appId, contractRef: e.contractRef, unit: e.unit,
-        calls: e.budget.calls, settledUnits: e.budget.spentUnits,
-        tollMorsels: toll, burnedMorsels: toll * e.budget.calls,
-        // A guest belongs on the same list as a customer, marked as one. Leaving grants out would
-        // show a provider a consumption log with the consumption they are paying for missing.
-        granted: !!e.grant, carriedUnits: e.grant?.carriedUnits ?? 0,
-        callers: Object.entries(e.callers ?? {})
-          .map(([gaii, u]) => ({ gaii, calls: u.calls, settledUnits: u.spentUnits, carriedUnits: u.carriedUnits ?? 0, lastUsedAt: u.lastUsedAt }))
-          .sort((x, y) => y.calls - x.calls),
-        state: e.state, lastUsedAt: e.updatedAt,
-      };
-    })
-    .sort((a, b) => b.calls - a.calls);
-}
 
 /**
  * Parse a need's interface-spec — the shape it sends and expects, plus light hints — from a loose
@@ -789,74 +728,4 @@ export function parseNeedSpec(v: unknown): NeedSpec | null {
   if (isObj(o.inputSchema)) spec.inputSchema = o.inputSchema;
   if (isObj(o.outputSchema)) spec.outputSchema = o.outputSchema;
   return (requiredFields.length || spec.format || spec.sample || spec.notes || spec.inputSchema || spec.outputSchema) ? spec : null;
-}
-
-export type AcceptBidResult =
-    | { ok: true; entitlementId: string; ext: string; action: string; unit: string; pricing: unknown }
-    | { ok: false; status: number; code: string; message: string };
-
-/**
- * Accept a bid: turn it into a metered contract, and mark the bid and the need as settled.
- *
- * The whole sequence existed on both doors — resolve the capability, price it, carry any spend
- * already on an existing contract, create the entitlement, then move both records. The MCP copy had
- * already lost `tollMorsels`, so the same capability burned morsels per call through one door and
- * ran free through the other on what the consumer thinks is one contract. That is what a copy costs:
- * not a crash, a contract that means two different things.
- */
-export async function acceptBid(
-    deps: { storage: Storage; config: AimeatConfig },
-    input: { needId: string; bidId: string; consumerGaii: string; owner: string; capUnits?: number | null },
-): Promise<AcceptBidResult> {
-    const { storage, config } = deps;
-
-    const n = await getNeed(storage, input.needId);
-    if (!n) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Need not found' };
-    const bid = await getBid(storage, n.needId, input.bidId);
-    if (!bid) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Bid not found' };
-
-    const extRec = await storage.getExtension(bid.ext);
-    const act = extRec?.actions.find(a => a.id === bid.action);
-    if (!extRec || !act) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Bid capability no longer exists' };
-
-    const priced = resolveExtActionPricing(act, bid.planId);
-    if (!priced.ok) return { ok: false, status: 400, code: priced.code, message: priced.message };
-
-    const capUnits = input.capUnits ?? n.budgetCap;
-    // An agent with no daily purchase limit holds no contract that costs money (services/metered/agent-contract-limit.ts).
-    const noLimit = await agentAcceptRefusal(deps, { consumerGaii: input.consumerGaii, unit: priced.unit, currency: priced.currency, charge: priced.pricePerCall });
-    if (noLimit) return { ok: false, ...noLimit };
-    // A paying contract made by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7).
-    // The principal decides: a person's GHII is never held.
-    const teamHeld = await teamAgentGate(deps, input.consumerGaii, 'pay',
-        { need: input.needId, bid: input.bidId, cap: capUnits }, `accept the bid ${input.bidId} for ${bid.ext}/${bid.action}`);
-    if (teamHeld) return { ok: false, status: teamHeld.status, code: teamHeld.code, message: teamHeld.message };
-    const existing = await readContractForCall(storage, input.consumerGaii, bid.ext, bid.action);
-    const ent = await createEntitlement(storage, {
-        consumerGaii: input.consumerGaii,
-        appId: n.appId,
-        providerGhii: `${extRec.installedBy}@${config.nodeId}`,
-        ext: bid.ext,
-        action: bid.action,
-        capabilityLabel: `${bid.ext}/${bid.action}`,
-        unit: priced.unit,
-        pricePerCall: priced.pricePerCall,
-        currency: priced.currency,
-        pricing: priced.pricing,
-        capUnits,
-        contractRef: `bid:${bid.bidId}`,
-        // The pacing toll the ACTION declares for itself (0 when that toll is the per-call amount).
-        tollMorsels: priced.tollMorsels,
-        createdBy: input.owner,
-        carrySpend: existing,
-    });
-
-    // Append updates; the other bids stay for the record.
-    bid.state = 'accepted';
-    await putBid(storage, bid);
-    n.state = 'matched';
-    n.updatedAt = new Date().toISOString();
-    await putNeed(storage, n);
-
-    return { ok: true, entitlementId: ent.entitlementId, ext: ent.ext, action: ent.action, unit: ent.unit, pricing: ent.pricing };
 }

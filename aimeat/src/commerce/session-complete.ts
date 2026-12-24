@@ -26,6 +26,9 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   2026-12-23 — The receipt, the fee, the shares and the payable entry of a test payment say so, and each
+ *     line of the cart books its shares under a code of its own (security review portion 43, F-52cac75f0b,
+ *     F-c091781bb4).
  *   v1.1.1 — 2026-12-22 — A card page whose payment went back in part, or by the seller's word, is refused by
  *     collectPayment, which has dealt with its money (security review portion 34, change-prover).
  *   v1.1.0 — 2026-12-22 — A payment the seller holds for nothing stays on the open session and pays for it, or
@@ -44,6 +47,7 @@ import { checkoutBeneficiaryStep } from './checkout-shares.js';
 import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
 import { PossiblePaymentError } from './possible-payment.js';
 import { sellerAccountMark } from './stripe-handler.js';
+import { movedNoMoney } from './seller-money-mode.js';
 import { collectPayment, EarlierPaymentHeldError, heldPayment, settleHeldPayments, type Collected } from './collect-payment.js';
 import { getPaymentHandler, listPaymentHandlers, LEGACY_MORSEL_HANDLER_ID, ReturnedPaymentError } from './payment-handlers.js';
 import { chargePacing, pacingReceipt, type PacingCharge } from '../services/metered/settlement.js';
@@ -379,6 +383,9 @@ async function completeSessionInner(
   // 3) Payouts: the sellable's custom distribution (EE commission splits) or the default
   //    seller payout. 4) Then the bookings, in one transaction with the completion write below.
   const bookings: BookingStep[] = [];
+  // Said from the payment that was just taken: a key the seller changes later says nothing about it.
+  const test = !!handler && total > 0 && movedNoMoney(config, { handler: handler.id, psp: seller.psp, instrument });
+  const shareCodes = new Set<string>();
   if (handler) {
     for (let i = 0; i < lines.length; i++) {
       const { item, gross, fee, net } = lines[i]!;
@@ -388,7 +395,7 @@ async function completeSessionInner(
         if (sellable.distribute) {
           await sellable.distribute(ctx, { session, item, gross, fee, net, trackingCode: collected.trackingCode });
         } else {
-          await handler.payout(ctx, { toGhii: sellable.sellerGhii, amount: net, currency: session.currency, buyerGhii: session.buyerGhii, trackingCode: collected.trackingCode, reference: session.id });
+          await handler.payout(ctx, { toGhii: sellable.sellerGhii, amount: net, currency: session.currency, buyerGhii: session.buyerGhii, trackingCode: collected.trackingCode, reference: session.id, test });
         }
       } catch (err) {
         // The money is on the seller's own account and the buyer has the goods: an entry that cannot be
@@ -400,6 +407,7 @@ async function completeSessionInner(
       const shares = checkoutBeneficiaryStep({
         sellable, session, net, trackingCode: collected.trackingCode,
         designations: done.designations[i] ?? [],
+        line: i, codes: shareCodes, saleTotal: total, test,
       });
       if (shares) bookings.push(shares);
     }
@@ -410,7 +418,7 @@ async function completeSessionInner(
     if (totalFee > 0) {
       bookings.push({ books: [{
         kind: 'fee', fee: totalFee, currency: session.currency, sellerGhii: session.sellerGhii,
-        buyerRef: session.buyerGhii, trackingCode: collected.trackingCode, handler: handler.id,
+        buyerRef: session.buyerGhii, trackingCode: collected.trackingCode, handler: handler.id, saleTotal: total, test,
       }] });
     }
   }
@@ -425,6 +433,7 @@ async function completeSessionInner(
     receipt: {
       handler: handler?.id ?? 'none', charged: total, earned: total - totalFee, fee: totalFee, trackingCode: collected.trackingCode,
       ...(paced && paced.morsels > 0 ? { pacing: pacingReceipt(paced) } : {}),
+      ...(test ? { test: true as const } : {}),
     },
     fulfillment: { taskIds: done.taskIds, ...(done.results.length ? { results: done.results } : {}) },
     updatedAt: new Date().toISOString(),

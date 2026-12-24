@@ -26,6 +26,18 @@
  *   const r = await reserveSpend(storage, ent, { caller, expectCharge });
  *   if (r.ok) { ...move the money...; await commitSpend(storage, r.reservation); }   // or refundSpend
  * @version-history
+ *   2026-12-23 — createEntitlement's carrySpend may ask the contract as it is written: two first sales to one
+ *     buyer at the same moment both add what they sold; partyUid says whose it is (security review portion 48).
+ *   2026-12-23 — A grant two decisions give ends when the last one ends: issueGrant keeps every source and
+ *     revokeGrant can withdraw one (./grant-sources.ts; security review portion 43, m47).
+ *   2026-12-23 — A contract the seller ended with its paid term reads as revoked once that is used (asItStands).
+ *   2026-12-22 — A prepaid sale is added to a contract once (`prepaidSale`): a purchase whose process stopped is
+ *     completed again (security review portion 36, F-5945c2e8a0).
+ *   2026-12-22 — `droppedPaid` also names what was paid for in another currency, which an acceptance ended
+ *     without a word (security review portion 36, coherence C4 at a purchase).
+ *   2026-12-22 — A contract that ends tells both parties (noteContractEnded, coherence C5). An account's lists
+ *     and history hold what its agents bought and sold (partyIs, C6). A contract replaced by an acceptance on
+ *     other terms is kept in the history (C9). givenUp is the one answer to what a change ends (C4).
  *   2026-12-22 — A right or a list line of an earlier holder of an account name is not the present one's
  *     (./holder.ts), and a change of terms is decided on the contract it replaces (changeTerms; change-prover
  *     on portion 36, F-f979f0818b).
@@ -75,16 +87,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
+import { casPause } from '../record-cas.js';
 import { sameSeller, sellerIsProvider } from './coordinate.js';
 import { heldSince, isEarlierHolders, madeByEarlierHolder } from './holder.js';
-import type { EntitlementUnit, MeteredEntitlement, PricingSpec, SellableSurface, SpendReservation } from './entitlement-types.js';
-import { checkCall, countCall, hasPaidTerm, samePlan, uncountCall, type CallRefusal } from './meter.js';
+import type { EntitlementUnit, GrantSource, MeteredEntitlement, PricingSpec, SellableSurface, SpendReservation } from './entitlement-types.js';
+import { addSource, grantSourcesOf, sourceFields } from './grant-sources.js';
+import { asItStands, checkCall, countCall, givenUp, hasPaidTerm, paidLeft, samePlan, uncountCall, type CallRefusal } from './meter.js';
 
 export type * from './entitlement-types.js';
-export { computeCharge, budgetAllows, withoutPrepaid, CALLER_ROWS_MAX, CALLER_OVERFLOW } from './meter.js';
+export { computeCharge, budgetAllows, givenUp, withoutPrepaid, CALLER_ROWS_MAX, CALLER_OVERFLOW } from './meter.js';
 
 /** System namespace — server-side only, never surfaced to a client (mirrors `ext-pay-token`). */
 export const NS_ENTITLEMENT = 'metered-entitlement';
@@ -133,7 +147,6 @@ export interface EntitlementSlot { consumerGaii: string; ext: string; action: st
 
 /** Tries a change of one slot takes before it gives up: many calls of one contract may run at once. */
 const CHANGE_ATTEMPTS = 200;
-const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
 /**
  * Change the record under `ns`/`key` from the value it holds when it is written. `change` gets the live value
@@ -154,8 +167,7 @@ async function changeSlot(
     };
     const written = rec ? await storage.setMemoryIfVersion(record, rec.version) : await storage.createMemoryIfAbsent(record);
     if (written) return value;
-    // Spread out, more at each lost try, so many calls at once do not go on losing to each other.
-    await wait(Math.floor(Math.random() * Math.min(250, 4 * (attempt + 1) ** 2)));
+    await casPause(attempt);
   }
   throw new Error(`The contract ${key} kept changing while it was written; nothing was written`);
 }
@@ -191,7 +203,7 @@ export async function readContractForCall(
   storage: Storage, consumerGaii: string, ext: string, action: string,
 ): Promise<MeteredEntitlement | null> {
   const rec = await storage.getMemory(NS, entitlementKey(consumerGaii, ext, action));
-  return rec ? (rec.value as MeteredEntitlement) : null;
+  return rec?.value ? asItStands(rec.value as MeteredEntitlement, Date.now()) : null;
 }
 
 /**
@@ -241,7 +253,8 @@ export async function listAllEntitlements(storage: Storage): Promise<MeteredEnti
     serviceRows(storage, NS, 'entitlement.'),
     serviceRows(storage, NS_GRANT, 'entgrant.'),
   ]);
-  return [...bought, ...granted].map(r => r.value as MeteredEntitlement).filter(Boolean);
+  const nowMs = Date.now();
+  return [...bought, ...granted].map(r => r.value as MeteredEntitlement).filter(Boolean).map(e => asItStands(e, nowMs));
 }
 
 /**
@@ -268,15 +281,25 @@ export async function serviceRows(storage: Storage, ns: string, prefix: string):
  * 36, F-9c63994a6d). An agent asking for itself gets the ones it accepted.
  */
 export async function listEntitlementsByConsumer(storage: Storage, consumerGaii: string): Promise<MeteredEntitlement[]> {
-  const account = ownerGhiiOf(consumerGaii) === consumerGaii;
   const theirs = await sinceHeld(storage, consumerGaii);
-  return (await listAllEntitlements(storage)).filter(v => (account ? ownerGhiiOf(v.consumerGaii) : v.consumerGaii) === consumerGaii && theirs(v));
+  return (await listAllEntitlements(storage)).filter(v => partyIs(v.consumerGaii, consumerGaii) && theirs(v));
+}
+
+/**
+ * Is `stored`, the buyer or the seller a contract names, the one `asked` asks for? An account is every
+ * identity that acts in its name, so a contract one of its agents bought or sold is the account's too; an
+ * agent that asks for itself is that one identity. The live lists and the history ask this one rule: the
+ * history of a person left out the past contracts of their agents, and a seller whose agent had made the
+ * listing saw none of its contracts (coherence C6).
+ */
+export function partyIs(stored: string, asked: string): boolean {
+  return (ownerGhiiOf(asked) === asked ? ownerGhiiOf(stored) : stored) === asked;
 }
 
 /** Every entitlement a provider sells or carries (for the provider/earnings view). Filtered prefix scan. */
 export async function listEntitlementsByProvider(storage: Storage, providerGhii: string): Promise<MeteredEntitlement[]> {
   const theirs = await sinceHeld(storage, providerGhii);
-  return (await listAllEntitlements(storage)).filter(v => v.providerGhii === providerGhii && theirs(v));
+  return (await listAllEntitlements(storage)).filter(v => partyIs(v.providerGhii, providerGhii) && theirs(v));
 }
 
 /** Every entitlement a consuming app holds (the per-app cost/contract surface, G3). Filtered prefix scan. */
@@ -289,7 +312,7 @@ export async function listEntitlementsByApp(storage: Storage, appId: string): Pr
 export async function listGrantsByProvider(storage: Storage, providerGhii: string): Promise<MeteredEntitlement[]> {
   const theirs = await sinceHeld(storage, providerGhii);
   const items = await serviceRows(storage, NS_GRANT, 'entgrant.');
-  return items.map(r => r.value as MeteredEntitlement).filter(v => v && !!v.grant && v.providerGhii === providerGhii && theirs(v));
+  return items.map(r => r.value as MeteredEntitlement).filter(v => v && !!v.grant && partyIs(v.providerGhii, providerGhii) && theirs(v));
 }
 
 /**
@@ -311,10 +334,24 @@ export interface CreateEntitlementInput {
    * renewal that finishes at the same moment is not written over.
    */
   pricing?: PricingSpec | null | ((live: PricingSpec | null) => PricingSpec);
+  /** The sale `pricing` adds. A contract that holds this sale already keeps its state: the sale is added once. */
+  prepaidSale?: string;
   capUnits?: number | null; rakePercent?: number | null; contractRef: string; surface?: SellableSurface | null;
   tollMorsels?: number | null;
-  escrowParty?: 'consumer' | 'provider' | null; createdBy: string; carrySpend?: MeteredEntitlement | null;
+  escrowParty?: 'consumer' | 'provider' | null; createdBy: string;
+  /**
+   * Carry the meter and what is paid over: the contract the caller read, or a question asked of the one that
+   * stands when this is written (never of an ended one), for a caller whose sales may meet at the first one.
+   */
+  carrySpend?: MeteredEntitlement | ((live: MeteredEntitlement) => boolean) | null;
+  /** The outside party the contract is made with, by its uid. */
+  partyUid?: string;
+  /** For a caller inside a storage transaction: takes the notice to both parties, which it runs after the commit. */
+  after?: (follow: () => void) => void;
 }
+
+/** How many prepaid sales a contract names: a purchase waits an hour for its payment, so a repeated one is among the newest. */
+const PREPAID_SALES_KEPT = 50;
 
 /** Mint (or overwrite) an entitlement — called by the contract-acceptance flow after both sides agree.
  *  One `(consumer, ext, action)` triple has one entitlement; re-minting replaces it (e.g. renegotiated price),
@@ -325,10 +362,11 @@ export async function createEntitlement(storage: Storage, input: CreateEntitleme
   const now = new Date().toISOString();
   const nowMs = Date.now();
   const freshId = randomUUID();
-  /** A contract with another seller, or of an earlier holder of either name, that this one takes the slot of. */
-  const replaced: { other: MeteredEntitlement | null } = { other: null };
+  /** The contract this one takes the slot of, when its terms were others: another seller, unit, currency, price or plan, or an ended one. */
+  const replaced: { was: MeteredEntitlement | null } = { was: null };
   const since = Math.max(await heldSince(storage, input.consumerGaii), await heldSince(storage, input.providerGhii));
-  const stored = await changeEntitlement(storage, { consumerGaii: input.consumerGaii, ext: input.ext, action: input.action }, (live) => {
+  const stored = await changeEntitlement(storage, { consumerGaii: input.consumerGaii, ext: input.ext, action: input.action }, (kept) => {
+    const live = kept && asItStands(kept, nowMs);
     // `spentUnits` is denominated in the entitlement's OWN unit, so it only means anything while the
     // rail stays the same. A capability priced on both rails projects two offerings against one
     // `(consumer, ext, action)` triple, so accepting the second one re-mints the first — and carrying
@@ -337,15 +375,19 @@ export async function createEntitlement(storage: Storage, input: CreateEntitleme
     // "1 morsel per call" price. A rail change is a new meter, the same reading exchange-proposals
     // already applies to a renegotiation.
     const sameContract = !!live && sameSeller(live.providerGhii, input.providerGhii) && !isEarlierHolders(live, since);
-    replaced.other = live && !sameContract ? live : null;
     const sameRail = sameContract && live.unit === input.unit
       && (input.unit !== 'money' || (live.currency ?? 'EUR') === (input.currency ?? 'EUR'));
     // The meter carries over only when the caller asks, and then from the contract as it is now, not from
     // the copy the caller read. A contract with another seller is a new one with a meter of its own.
-    const prev = input.carrySpend && sameContract ? live : null;
+    const carry = input.carrySpend;
+    const prev = sameContract && (typeof carry === 'function' ? live.state !== 'revoked' && carry(live) : !!carry) ? live : null;
     const carried = prev && sameRail ? prev.budget : { spentUnits: 0, calls: 0 };
     const paid = sameRail && hasPaidTerm(live.pricing, nowMs) ? live.pricing : null;
-    const asked = typeof input.pricing === 'function' ? input.pricing(prev && sameRail ? prev.pricing : null) : input.pricing;
+    // A sale whose process stopped after this write is completed again; what it added is in the contract.
+    const held = !!input.prepaidSale && !!prev && sameRail && !!prev.prepaidSales?.includes(input.prepaidSale);
+    const asked = held ? prev.pricing
+      : typeof input.pricing === 'function' ? input.pricing(prev && sameRail ? prev.pricing : null) : input.pricing;
+    const sales = [...(prev?.prepaidSales ?? []).filter(s => s !== input.prepaidSale), ...(input.prepaidSale ? [input.prepaidSale] : [])].slice(-PREPAID_SALES_KEPT);
     // A plan arrives with nothing paid in it. The buyer who accepts the plan they are in the middle of has
     // paid for the rest of the period or block, so that is what the contract keeps.
     const keepsPaid = !!paid && !!prev && (!asked || (samePlan(asked, paid) && !hasPaidTerm(asked, nowMs)));
@@ -354,8 +396,12 @@ export async function createEntitlement(storage: Storage, input: CreateEntitleme
     // The state written may also be the live one with the caller's top-up; its term goes on with it.
     const termGoesOn = !!live?.term && !!paid && samePlan(pricing, paid) && hasPaidTerm(pricing, nowMs);
     // The same terms accepted again go on with the agreement; one after the contract had ended is a new one.
-    const goesOn = !!prev && sameRail && prev.state !== 'revoked' && prev.pricePerCall === input.pricePerCall && samePlan(pricing, prev.pricing);
-    const dropped = paid && !keepsPaid && !(samePlan(pricing, paid) && hasPaidTerm(pricing, nowMs));
+    const sameTerms = sameRail && live.state !== 'revoked' && live.pricePerCall === input.pricePerCall && samePlan(pricing, live.pricing ?? { model: 'per_call' });
+    const goesOn = !!prev && sameTerms;
+    replaced.was = live && !sameTerms ? live : null;
+    // Something paid for in another currency, or for money when the new contract is on pacing, ends here too.
+    const otherRail = sameContract && !sameRail && live.state !== 'revoked' ? paidLeft(live, nowMs) : null;
+    const dropped = paid && !keepsPaid && !(samePlan(pricing, paid) && hasPaidTerm(pricing, nowMs)) ? givenUp(paid, nowMs) : otherRail;
     return {
       entitlementId: prev?.entitlementId || freshId,
       consumerGaii: input.consumerGaii,
@@ -372,10 +418,9 @@ export async function createEntitlement(storage: Storage, input: CreateEntitleme
       // A call still running in the period or block that ends here finds it, and is refunded or not by it.
       ...(live && (termGoesOn ? live.priorTerm : live.term ?? live.priorTerm)
         ? { priorTerm: termGoesOn ? live.priorTerm : live.term ? { id: live.term.id, calls: live.term.calls } : live.priorTerm } : {}),
-      ...(dropped ? {
-        droppedPaid: paid.model === 'bundle' ? { model: 'bundle' as const, callsRemaining: paid.callsRemaining }
-          : { model: 'subscription' as const, validUntil: (paid as Extract<PricingSpec, { model: 'subscription' }>).validUntil },
-      } : {}),
+      ...(dropped ? { droppedPaid: dropped } : held && prev.droppedPaid ? { droppedPaid: prev.droppedPaid } : {}),
+      ...(sales.length ? { prepaidSales: sales } : {}),
+      ...(input.partyUid || prev?.partyUid ? { partyUid: input.partyUid ?? prev?.partyUid } : {}),
       surface: input.surface ?? prev?.surface ?? null,
       budget: { capUnits: input.capUnits ?? null, spentUnits: carried.spentUnits, calls: carried.calls },
       rakePercent: input.rakePercent ?? null,
@@ -386,13 +431,15 @@ export async function createEntitlement(storage: Storage, input: CreateEntitleme
       state: 'active',
       // Absent stays absent while the agreement goes on, so a proposal made on it before still names it.
       ...(goesOn ? (prev.agreedAt ? { agreedAt: prev.agreedAt } : {}) : { agreedAt: now }),
+      // The seller's end of it stands too: the same terms accepted again, for a higher cap say, open no new period.
+      ...(goesOn && prev.endsWithTerm ? { endsWithTerm: prev.endsWithTerm } : {}),
       createdAt: prev?.createdAt || now,
       createdBy: prev?.createdBy || input.createdBy,
       updatedAt: now,
     };
   });
   const value = stored!;
-  const was = input.carrySpend ?? null;
+  const was = typeof input.carrySpend === 'function' ? replaced.was : input.carrySpend ?? null;
   if (was && (was.unit !== value.unit || (was.currency ?? null) !== (value.currency ?? null))) {
     logger.info('Entitlement re-minted on a different rail: spend meter reset', {
       ext: input.ext, action: input.action, consumer: input.consumerGaii,
@@ -400,9 +447,12 @@ export async function createEntitlement(storage: Storage, input: CreateEntitleme
       droppedSpentUnits: was.budget.spentUnits, droppedCalls: was.budget.calls,
     });
   }
-  // The contract with another seller that stood in this slot stays in the buyer's and that seller's history.
-  if (replaced.other) await archiveEntitlement(storage, replaced.other, 'superseded', null);
-  noteContractStarted(storage, value);
+  // The contract that stood in this slot stays in its buyer's and seller's history, whichever term changed; a
+  // renegotiated one always did, and one replaced by a new acceptance was lost (coherence C9). The same terms
+  // accepted again are the same contract.
+  if (replaced.was) await archiveEntitlement(storage, replaced.was, replaced.was.state === 'revoked' ? 'revoked' : 'superseded', null);
+  const follow = (): void => noteContractStarted(storage, value);
+  if (input.after) input.after(follow); else follow();
   return value;
 }
 
@@ -436,7 +486,7 @@ function noteContractStarted(storage: Storage, value: MeteredEntitlement): void 
   // acquired an obligation; telling only the buyer would leave the seller to notice they had sold
   // something by watching their balance.
   const contractLabel = value.capabilityLabel || `${value.ext}/${value.action}`;
-  for (const side of new Set([ownerGhiiOf(value.consumerGaii), value.providerGhii])) {
+  for (const side of new Set([ownerGhiiOf(value.consumerGaii), ownerGhiiOf(value.providerGhii)])) {
     // An outside party (a buyer with no account, services/exchange/party-buy.ts) has no account events.
     if (side.startsWith('party:')) continue;
     void recordAccountEvent(storage, {
@@ -560,10 +610,15 @@ export async function issueGrant(
     // Another provider's grant at this coordinate, or an earlier holder's, is not one this provider carried.
     const prev = live && sameSeller(live.providerGhii, input.providerGhii) && !isEarlierHolders(live, since) ? live : null;
     const carriedForward = prev?.grant && prev.unit === input.unit ? prev.grant.carriedUnits : 0;
+    // A right that is still given keeps the decisions it stands on; one that ended starts from this one.
+    const { appId, ...given } = sourceFields(addSource(prev?.state === 'active' ? grantSourcesOf(prev) : [], {
+      appId: input.reason?.appId ?? input.appId ?? null, role: input.reason?.role ?? null,
+      capCarriedUnits: input.capCarriedUnits ?? null, note: (input.note ?? '').slice(0, 500),
+    }));
     return {
       entitlementId: prev?.entitlementId || freshId,
       consumerGaii: input.consumerGaii,
-      appId: input.appId ?? prev?.appId ?? null,
+      appId,
       providerGhii: input.providerGhii,
       ext: input.ext,
       action: input.action,
@@ -581,9 +636,7 @@ export async function issueGrant(
         grantedBy: input.grantedBy,
         listPricePerCall: Math.max(0, Math.floor(input.listPricePerCall)),
         carriedUnits: carriedForward,
-        capCarriedUnits: input.capCarriedUnits ?? null,
-        note: (input.note ?? '').slice(0, 500),
-        reason: input.reason ?? null,
+        ...given,
         issuedAt: prev?.grant?.issuedAt || now,
       },
       contractRef: `grant:${input.grantedBy}`,
@@ -600,19 +653,53 @@ export async function issueGrant(
 /**
  * Withdraw a grant. Terminal and immediate: the next call reads `state !== 'active'` and falls back to
  * whatever the consumer bought for themselves, which for most of them is nothing.
+ *
+ * `under` withdraws one app's decision only: the right goes on while another source gives it
+ * (./grant-sources.ts), with the ceiling that source set. Without it the whole right ends.
  */
-export async function revokeGrant(storage: Storage, consumerGaii: string, ext: string, action: string): Promise<boolean> {
-  return !!(await changeEntitlement(storage, { consumerGaii, ext, action, grant: true }, live =>
-    (live?.grant ? { ...live, state: 'revoked', updatedAt: new Date().toISOString() } : null)));
+export async function revokeGrant(
+  storage: Storage, consumerGaii: string, ext: string, action: string, under?: (source: GrantSource) => boolean,
+): Promise<boolean> {
+  return !!(await changeEntitlement(storage, { consumerGaii, ext, action, grant: true }, live => {
+    if (!live?.grant) return null;
+    const updatedAt = new Date().toISOString();
+    if (!under) return { ...live, state: 'revoked', updatedAt };
+    const sources = grantSourcesOf(live);
+    const left = sources.filter(s => !under(s));
+    if (left.length === sources.length) return null;
+    if (!left.length) return { ...live, state: 'revoked', updatedAt };
+    const { appId, ...given } = sourceFields(left);
+    return { ...live, appId, grant: { ...live.grant, ...given }, updatedAt };
+  }));
 }
 
 /** The consumer's own off-switch acts on what the consumer BOUGHT — a grant is the provider's to withdraw. */
 async function flip(
   storage: Storage, consumerGaii: string, ext: string, action: string, state: MeteredEntitlement['state'],
 ): Promise<boolean> {
-  return !!(await changeEntitlement(storage, { consumerGaii, ext, action }, live =>
-    // A revoked contract stays revoked: pausing one would say that it can go on.
-    (live ? { ...live, state: live.state === 'revoked' ? 'revoked' : state, updatedAt: new Date().toISOString() } : null)));
+  let found = false;
+  const changed = await changeEntitlement(storage, { consumerGaii, ext, action }, live => {
+    found = !!live;
+    // A revoked contract stays revoked, at the time it ended: pausing one would say that it can go on.
+    return live && live.state !== 'revoked' ? { ...live, state, updatedAt: new Date().toISOString() } : null;
+  });
+  if (changed?.state === 'revoked') await noteContractEnded(storage, changed);
+  return found;
+}
+
+/**
+ * Tell both parties that a contract ended. `except` is an account that is being erased: it has no feed any
+ * more, and its name is not written into the other party's.
+ */
+export async function noteContractEnded(storage: Storage, ent: MeteredEntitlement, except?: string): Promise<void> {
+  const label = ent.capabilityLabel || `${ent.ext}/${ent.action}`;
+  for (const side of new Set([ownerGhiiOf(ent.consumerGaii), ownerGhiiOf(ent.providerGhii)])) {
+    if (side.startsWith('party:') || (except && localAccountName(side) === except)) continue;
+    await recordAccountEvent(storage, {
+      ownerGhii: side, kind: 'contract_ended', subject: ent.entitlementId, link: '/v1/profile?tab=usage',
+      data: { name: except && label.toLowerCase().includes(except) ? ent.action : label },
+    });
+  }
 }
 
 /** An archived (past) contract — a superseded entitlement snapshot kept for the history view. */
@@ -632,17 +719,8 @@ export async function archiveEntitlement(
   storage: Storage, ent: MeteredEntitlement, reason: 'superseded' | 'revoked', proposalId?: string | null,
 ): Promise<void> {
   const now = new Date().toISOString();
-  // A SUPERSEDED contract is not an ending: the same arrangement continues on new terms, and saying
-  // "a contract ended" about a renegotiation would read as a loss. Only a revocation ends anything.
-  if (reason === 'revoked') {
-    const endedLabel = ent.capabilityLabel || `${ent.ext}/${ent.action}`;
-    for (const side of new Set([ownerGhiiOf(ent.consumerGaii), ent.providerGhii])) {
-      void recordAccountEvent(storage, {
-        ownerGhii: side, kind: 'contract_ended', subject: ent.entitlementId,
-        link: '/v1/profile?tab=usage', data: { name: endedLabel },
-      });
-    }
-  }
+  // No event here: a contract ends when it is revoked (flip, noteContractEnded), and one that is replaced
+  // goes on, on other terms.
   const archivedId = randomUUID();
   const entry: EntitlementHistoryEntry = {
     ...ent, archivedId, archivedAt: now, archiveReason: reason, supersededByProposal: proposalId ?? null,
@@ -658,7 +736,7 @@ export async function listEntitlementHistoryByConsumer(storage: Storage, consume
   const theirs = await sinceHeld(storage, consumerGaii);
   const items = await serviceRows(storage, NS_HISTORY, 'me-hist.');
   return items.map(r => r.value as EntitlementHistoryEntry)
-    .filter(v => v && v.archivedId && v.consumerGaii === consumerGaii && theirs(v))
+    .filter(v => v && v.archivedId && partyIs(v.consumerGaii, consumerGaii) && theirs(v))
     .sort((a, b) => (a.archivedAt < b.archivedAt ? 1 : -1));
 }
 
@@ -667,6 +745,6 @@ export async function listEntitlementHistoryByProvider(storage: Storage, provide
   const theirs = await sinceHeld(storage, providerGhii);
   const items = await serviceRows(storage, NS_HISTORY, 'me-hist.');
   return items.map(r => r.value as EntitlementHistoryEntry)
-    .filter(v => v && v.archivedId && v.providerGhii === providerGhii && theirs(v))
+    .filter(v => v && v.archivedId && partyIs(v.providerGhii, providerGhii) && theirs(v))
     .sort((a, b) => (a.archivedAt < b.archivedAt ? 1 : -1));
 }

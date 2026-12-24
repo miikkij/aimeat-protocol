@@ -24,10 +24,13 @@
  *   - Phase 8b: a version R withdraws reaches B's copy at B's check (phase 5, T6)
  *   - Phase 8c: a new version that can do more waits for S's review; renewals go on (phase 5)
  *   - Phase 8d: discovery finds the package for sale; the packages-only peer cap (phase 5, finding F)
+ *   - Phase 8e: a refunded claim-code sale: S's signed request to R ends its code, another order's works
  *   - Phase 9: a paused offer sells nothing new, and renewals go on
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-22 — Phase 8e: DELETE /v1/federation/package-sales/:groupId/orders/:order, from the refund on S to
+ *     R's answer to the code; unsigned it is refused (security review portion 34, coherence C3).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the known node's purchase is read back as a grant on R's entitlements.
  *   2026-12-14 — Phase 11: aimeat_package_sale grant and revoke by S's operator's agent read back on R's
@@ -64,6 +67,7 @@ import type { Server } from 'node:http';
 import type { Storage } from '../src/storage/interface.js';
 import type { PeerInfo } from '../src/services/federation.js';
 import { runAutoRenewals } from '../src/services/packages/sale/package-renewals.js';
+import { endPlaceSaleByCharge } from '../src/services/packages/sale/package-place-refund.js';
 import { runAsNode } from '../src/utils/gaii.js';
 import { expectRefusal } from './helpers/harness.js';
 import { cleanupPackagePeers } from '../src/services/packages/peer/package-peer-limits.js';
@@ -730,6 +734,27 @@ await test('At the packages-only peer cap R refuses a new node, writes nothing, 
     }
 });
 
+console.log('\nPhase 8e — A refunded sale with a claim code');
+
+await test('The refund of one claim-code sale ends its code at R and no other; the request unsigned is refused', async () => {
+    const rKey = (await R.json('/.well-known/aimeat')).body.data.public_key as string;
+    const claim = (code: string) => B.json('/v1/package-claims', {
+        method: 'POST', headers: auth(bOpsToken), body: JSON.stringify({ repository: { node_id: R.nodeId, url: R.baseUrl, public_key: rKey }, group_id: kit, code }),
+    });
+    const [gone, kept] = [await buy({ app: kit }, `card-gone-${ts}`), await buy({ app: kit }, `card-kept-${ts}`)];
+    assert(gone.done?.status === 200 && kept.done?.status === 200, `two sales: ${gone.done?.status} ${kept.done?.status}`);
+    const order = gone.create.body.data.session.id as string;
+    const unsigned = await R.json(`/v1/federation/package-sales/${encodeURIComponent(kit)}/orders/${encodeURIComponent(order)}`, { method: 'DELETE' });
+    assert(unsigned.status === 401, `unsigned: ${unsigned.status} ${JSON.stringify(unsigned.body)}`);
+    const peers = await peersOf(S);
+    const refund = () => runAsNode(S.nodeId, () => endPlaceSaleByCharge({ storage: S.storage, config: S.config, peers }, `${ops}@${S.nodeId}`, gone.done.body.data.session.receipt.trackingCode));
+    assert(!!(await refund())?.includes(kit), 'the refund names the package it ended');
+    const refused = await claim(resultOf(gone.done).claim_code);
+    assert(refused.status === 404 && refused.body.error?.code === 'CLAIM_NOT_FOUND', `the refunded sale's code: ${refused.status} ${JSON.stringify(refused.body)}`);
+    const works = await claim(resultOf(kept.done).claim_code);
+    assert(works.status === 200 && (await grantsOn(kit)).some(x => x.nodeId === B.nodeId), `the other sale's code: ${works.status} ${JSON.stringify(works.body)}`);
+});
+
 console.log('\nPhase 9 — A paused offer');
 
 await test('Paused on S, no new sale opens, and a renewal still does', async () => {
@@ -810,5 +835,5 @@ console.log('\nCleanup');
 try { R!.server.close(); S!.server.close(); B!.server.close(); } catch { /* the process is going away regardless */ }
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-await new Promise<void>(r => process.stdout.write('', r));
+await new Promise<void>(r => process.stdout.write('', () => r()));
 process.exit(failed > 0 ? 1 : 0);

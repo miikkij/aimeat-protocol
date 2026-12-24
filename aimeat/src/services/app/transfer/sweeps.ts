@@ -12,6 +12,7 @@
  * @structure custodySinceOf · sweepLegalHold · remindAppsInCustody · remindOrganismCustody
  * @usage scheduler.registerCoreHandler('legal-hold-sweep', () => sweepLegalHold(storage, config));
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The reminder goes to active operator accounts (services/operators.ts).
  *   v1.2.0 — 2026-12-23 — The custody reminders are in the recipient's language (en, fi, es).
  *   v1.1.0 — 2026-12-08 — The reminder names operator custody to operators and organism custody to
  *     each organism's owners and admins (app space phase 3b).
@@ -19,7 +20,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { isOperatorAccount } from '../../../utils/operator-account.js';
+import { activeOperators } from '../../operators.js';
 import { logger } from '../../../utils/logger.js';
 import type { Locale } from '../../../i18n.js';
 import { sendLocalizedNotice, type NoticeText } from '../../notifications/localized-notice.js';
@@ -108,7 +109,7 @@ export async function remindAppsInCustody(storage: Storage, config: AimeatConfig
   const held: HeldApp[] = [];
   for (const a of apps) held.push(await heldAppOf(storage, a, now));
   const text = held.length === 1 ? CUSTODY_NOTICES.operatorOne : CUSTODY_NOTICES.operatorMany;
-  for (const o of (await storage.listOwners()).filter(isOperatorAccount)) {
+  for (const o of activeOperators(await storage.listOwners())) {
     await sendLocalizedNotice(storage, `${o.name}@${config.nodeId}`, { type: 'app_custody' }, text, { n: held.length, apps: heldList(held) });
   }
   return apps.length + organismApps;

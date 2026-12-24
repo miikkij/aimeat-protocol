@@ -26,11 +26,14 @@
  *   to the caller that paid for it, and no node-side analytics or AI path reads it on the way. A change
  *   that makes one read it adds that code path to NODE_SIDE_READERS_OF_EXCHANGED_DATA
  *   (services/data-intermediation/art12.ts), which the compliance report's Article 12 row (a) states.
- * @structure MeteredOutcome · authoriseMeteredCall (decideMeteredCall · decideOnce · chargeCounted) · appSpendRefusal
+ * @structure MeteredOutcome · authoriseMeteredCall (decideMeteredCall · decideOnce · countAndCharge · chargeCounted) · appSpendRefusal
  * @usage
  *   const outcome = await authoriseMeteredCall({ config, storage, caller, product });
  *   if (outcome.kind === 'settled') { try { …invoke… } catch { await outcome.refund(); } }
  * @version-history
+ *   2026-12-23 — `settledWith`: a caller's own record of the charge is written in one transaction with the count,
+ *     the limits, the pacing and the price, so a process that stops leaves all of them or none (change-prover
+ *     on portion 36).
  *   v1.8.1 — 2026-12-22 — A failed call gives an app's ceiling the price back only when the settlement gave it
  *     back; the pacing goes back every time (change-prover on portion 36).
  *   v1.8.0 — 2026-12-22 — The call is counted on the stored contract before anything is charged, and decided
@@ -89,7 +92,7 @@ import {
   readEntitlementForCall, reserveSpend, refundSpend,
   type MeteredEntitlement, type SpendReservation,
 } from './entitlements.js';
-import { checkCall, type CallRefusal } from './meter.js';
+import { asItStands, checkCall, type CallRefusal } from './meter.js';
 import { providerOwnerOfCoordinate } from './coordinate.js';
 import {
   settleMeteredCharge, chargePacing, resolvePacingToll,
@@ -315,6 +318,14 @@ export interface MeteredCallArgs {
    * missing session is never treated as a permission — it simply skips a check that does not apply.
    */
   session?: { roles: string[]; scopes: string[]; appGrantId?: string | null } | null;
+  /** When the work this call settles was ordered, for work that is charged at its delivery. */
+  orderedAt?: string;
+  /**
+   * What the caller stores of a settled call (storage calls only). Then the call is counted, charged and stored
+   * in one transaction: when any of it fails, or the process stops, none of it happened. The outcome's `accrue`
+   * may be called in it, and its `refund` is not for such a call. Not run for the provider's own free use.
+   */
+  settledWith?: (outcome: SettledOutcome) => Promise<void>;
   /**
    * The door's check of what this entitlement would run, asked after the entitlement is found and
    * before anything is charged. An app-tool door resolves the binding from the entitlement's pinned
@@ -323,6 +334,8 @@ export interface MeteredCallArgs {
    */
   productRefusal?: (entitlement: MeteredEntitlement) => Promise<ProductRefusal | null>;
 }
+
+export type SettledOutcome = Extract<MeteredOutcome, { kind: 'settled' }>;
 
 /** What a door's productRefusal answers: the status, code and sentence it would have sent. */
 export interface ProductRefusal { statusCode: number; code: string; message: string }
@@ -398,7 +411,7 @@ async function decideMeteredCall(args: MeteredCallArgs): Promise<MeteredOutcome>
   }
 }
 
-async function decideOnce(args: MeteredCallArgs): Promise<MeteredOutcome | { kind: 'again'; entitlement: MeteredEntitlement }> {
+async function decideOnce(args: MeteredCallArgs): Promise<DecidedOnce> {
   const { config, storage, caller, product, session } = args;
 
   // 1. Own capability → free. Before the lookup: a provider holding a contract against themselves
@@ -468,6 +481,33 @@ async function decideOnce(args: MeteredCallArgs): Promise<MeteredOutcome | { kin
   const party = isPartyRef(caller);
   if (party && charge > 0) return { kind: 'prepaid_ended', entitlement: ent };
 
+  const { settledWith } = args;
+  if (!settledWith) return countAndCharge({ args, ent, charge, appGrant, party, undoneByRollback: false });
+  try {
+    return await storage.transaction(async () => {
+      const outcome = await countAndCharge({ args, ent, charge, appGrant, party, undoneByRollback: true });
+      if (outcome.kind !== 'settled') throw new NotSettled(outcome);
+      await settledWith(outcome);
+      return outcome;
+    });
+  } catch (err) {
+    if (err instanceof NotSettled) return err.outcome;
+    throw err;
+  }
+}
+
+type DecidedOnce = MeteredOutcome | { kind: 'again'; entitlement: MeteredEntitlement };
+/** Rolls back the transaction of a call that was not settled, and carries its answer out. */
+class NotSettled extends Error {
+  constructor(readonly outcome: DecidedOnce) { super('not settled'); }
+}
+
+/** Steps 4 to 7. `undoneByRollback`: it runs in a transaction that undoes a refused call, so nothing is given back by hand. */
+async function countAndCharge(c: {
+  args: MeteredCallArgs; ent: MeteredEntitlement; charge: number; appGrant: AppGrantRecord | null; party: boolean; undoneByRollback: boolean;
+}): Promise<DecidedOnce> {
+  const { args, ent, charge, appGrant, party } = c;
+  const { storage, caller, product } = args;
   // 4. Count the call on the stored contract, before anything moves. Of calls that run at once, each sees
   //    the ones counted before it, so the budget, a grant's ceiling, the rate window and a prepaid block
   //    hold; the check and the write were apart, and parallel calls passed all four (security review
@@ -487,6 +527,7 @@ async function decideOnce(args: MeteredCallArgs): Promise<MeteredOutcome | { kin
     }
   };
   const refuse = async (answer: MeteredOutcome): Promise<MeteredOutcome> => {
+    if (c.undoneByRollback) return answer;
     await giveBack();
     await refundSpend(storage, reservation);
     return answer;
@@ -504,7 +545,7 @@ async function decideOnce(args: MeteredCallArgs): Promise<MeteredOutcome | { kin
 function refusedByContract(reason: CallRefusal, ent: MeteredEntitlement): MeteredOutcome | { kind: 'again'; entitlement: MeteredEntitlement } {
   switch (reason) {
     case 'opening': return { kind: 'again', entitlement: ent };
-    case 'inactive': return { kind: 'inactive', entitlement: ent };
+    case 'inactive': return { kind: 'inactive', entitlement: asItStands(ent, Date.now()) };
     case 'rate': return { kind: 'refused_rate', entitlement: ent };
     case 'grant_cap': return { kind: 'refused_grant_cap', entitlement: ent };
     case 'budget': return { kind: 'refused_budget', entitlement: ent };
@@ -526,7 +567,7 @@ async function chargeCounted(c: {
 
   // 5. The daily purchase limit the owner set for this agent holds for a contract call as it does for a
   //    checkout; ./agent-contract-limit.ts has the three cases.
-  const limit = await reserveAgentCall({ storage, config }, { caller, roles: args.session?.roles, ent, charge });
+  const limit = await reserveAgentCall({ storage, config }, { caller, roles: args.session?.roles, ent, charge, orderedAt: args.orderedAt });
   if (limit.refusal) {
     const { status, code, message } = limit.refusal;
     return refuse({ kind: 'refused_product', entitlement: ent, refusal: { statusCode: status, code, message } });

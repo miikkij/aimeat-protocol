@@ -10,10 +10,19 @@
  *   orchestration (agent negotiation, composite assembly) lives in the marketplace app/agent — this router
  *   is the generic store + capability match.
  * @structure exchangeMarketRouter — offerings (POST/GET/GET :id detail/GET :id/odps(.yaml)/GET :id/consumers/
- *   DELETE) · needs (POST/GET/close) · bids (POST/GET/accept). The detail, the ODPS context and the browse
- *   are services/exchange/offering-read.ts, which the MCP twins call too.
+ *   DELETE) · reconcile · needs (POST/GET/close) · bids (POST/GET/accept). Each route reads the request and
+ *   answers: listing a product is services/exchange/hand-listing.ts, the detail, the ODPS context and the
+ *   browse offering-read.ts, needs and bids need-bid.ts, and accepting a bid accept-bid.ts.
  * @usage import { exchangeMarketRouter } from './routes/exchange-market.js'; app.use(exchangeMarketRouter(config, storage));
  * @version-history
+ *   2026-12-22 — Security review portion 36. POST /v1/exchange/offerings runs services/exchange/hand-listing.ts:
+ *     a second listing of the same product changes the first one, every kind of product that delivers data
+ *     passes the data intermediation gate, and sizes and counts have limits (coherence C7, C11;
+ *     F-53a5663534), and the names in its body are read through HandListingBody. The detail and the ODPS
+ *     document of a listing that was taken down are read by its seller and its buyers only, and others read
+ *     its id and state (F-a7382e6fd6). The browse and the needs answer a page at a time, and `?mine=1` lists
+ *     the caller's own offerings (F-9f5e00e0ad). A bid is accepted by services/exchange/accept-bid.ts, and a
+ *     need is closed on its version.
  *   2026-12-16 — POST /v1/exchange/needs and POST /v1/exchange/needs/:id/bids run services/exchange/need-bid.ts,
  *     which aimeat_exchange_need_post and aimeat_exchange_bid run too; the answers are unchanged, and a bid's
  *     missing action names the extension (portion 17 coherence remarks 14, 15).
@@ -72,93 +81,30 @@ import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import {
-  type Offering, type ActionCommercial, type UsageTerms, type OfferingPlan,
-  resolveActionPricing, resolveExtActionPricing, newOfferingId, appToolCoordinate, agentWorkCoordinate,
-  putOffering, getOffering, listOfferings, deleteOffering,
-  putNeed, getNeed, listNeeds, listBids, getBid, acceptBid,
-  offeringConsumers, enrichNeeds, presentOffering, offeringTollMorsels,
+  getOffering, deleteOffering, getNeed, listNeeds, listBids, enrichNeeds, presentOffering, offeringTollMorsels,
 } from '../services/exchange/market.js';
-import { postNeed, placeBid } from '../services/exchange/need-bid.js';
-import { offeringContext, offeringDetail, browseOfferings } from '../services/exchange/offering-read.js';
-import { listingTerms } from '../services/exchange/source-terms.js';
-import { TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
-import { ProvenanceSchema, OdpsExtrasSchema, type Provenance, type OdpsExtras } from '../models/odps-schemas.js';
+import { acceptBid } from '../services/exchange/accept-bid.js';
+import { HandListingBody, listByHand } from '../services/exchange/hand-listing.js';
+import { pageOf, readPage } from '../services/exchange/market-limits.js';
+import { postNeed, placeBid, closeNeed } from '../services/exchange/need-bid.js';
+import { offeringContext, offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange/offering-read.js';
+import { offeringConsumers } from '../services/exchange/offering-stats.js';
 import { offeringToOdps, odpsToYaml, ODPS_VERSION } from '../services/exchange/odps.js';
-import { AppToolsDocSchema, appToolsKey, toolMoneyPrices } from '../models/app-tool-schemas.js';
-import { ensureInterfaceVersion } from '../services/app/tool-interfaces.js';
 import { reconcileOwnerOfferings } from '../services/exchange/projection.js';
 import { migrateLegacyOfferings } from '../services/exchange/projection-migrate.js';
-import { proposeDeliversData } from '../services/exchange/datapackage.js';
-import { findExtension } from '../services/component/address.js';
-import { dataListingRefusal } from '../services/data-intermediation/gate.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const posOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
-/** A publishable schema is a non-empty object (an empty `{}` counts as "not published"). */
-const hasSchema = (v: unknown): boolean => !!v && typeof v === 'object' && Object.keys(v as Record<string, unknown>).length > 0;
-
-/** Parse a provider-declared usage licence from a request body (all fields optional; defaults are permissive-but-attributed). */
-function parseUsageTerms(v: unknown): UsageTerms | null {
-  if (!v || typeof v !== 'object') return null;
-  const o = v as Record<string, unknown>;
-  return {
-    derivatives: o.derivatives !== false,
-    resale: o.resale === true,
-    attribution: o.attribution !== false,
-    note: typeof o.note === 'string' ? o.note : undefined,
-  };
-}
-
-/**
- * Parse the provider's provenance attestation. Validated (not cast) because it lands in a PUBLIC record and
- * is republished as ODPS: an unchecked object here would let a provider write arbitrary keys into the market.
- * The node stamps `odpsVersion` so the descriptor always says which ODPS version it follows.
- */
-function parseProvenance(v: unknown): { ok: true; value: Provenance | null } | { ok: false; message: string } {
-  if (v === undefined || v === null) return { ok: true, value: null };
-  const parsed = ProvenanceSchema.safeParse(v);
-  if (!parsed.success) return { ok: false, message: parsed.error.issues.map(i => `${i.path.join('.') || 'provenance'}: ${i.message}`).join('; ') };
-  const value = parsed.data;
-  if (!Object.keys(value).length) return { ok: true, value: null };
-  return { ok: true, value: { ...value, odpsVersion: value.odpsVersion ?? ODPS_VERSION } };
-}
-
-/** Parse the provider's ODPS authoring block (the standard fields the node cannot derive). */
-function parseOdpsExtras(v: unknown): { ok: true; value: OdpsExtras | null } | { ok: false; message: string } {
-  if (v === undefined || v === null) return { ok: true, value: null };
-  const parsed = OdpsExtrasSchema.safeParse(v);
-  if (!parsed.success) return { ok: false, message: parsed.error.issues.map(i => `${i.path.join('.') || 'odps'}: ${i.message}`).join('; ') };
-  return { ok: true, value: Object.keys(parsed.data).length ? parsed.data : null };
-}
-
-/**
- * The pacing amount a listing write states (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-
- * arvoa): `toll_morsels`, plus a 3.x `price_morsels`, which is pacing and is accepted until
- * MORSEL_PRICE_FIELDS_REMOVED_IN and refused with MORSEL_PRICE_REMOVED from it. The sum is capped at
- * TOLL_MORSELS_MAX; the node's per-use ceiling still applies when it is charged. `amount` is null when
- * the write states neither.
- */
-function writtenPacing(b: Record<string, unknown>):
-  { ok: true; amount: number | null } | { ok: false; code: string; message: string } {
-  const legacy = typeof b.price_morsels === 'number' && b.price_morsels > 0 ? Math.floor(b.price_morsels) : 0;
-  if (legacy > 0 && !legacyMorselFieldsLive()) {
-    return { ok: false, code: 'MORSEL_PRICE_REMOVED',
-      message: `price_morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: a morsel is pacing, not a price. Send toll_morsels (the pacing amount per use) and price_money.` };
-  }
-  const raw = b.toll_morsels;
-  if (raw !== undefined && raw !== null && !(typeof raw === 'number' && Number.isInteger(raw) && raw >= 0)) {
-    return { ok: false, code: 'INVALID_TOLL', message: 'toll_morsels must be a whole number of morsels, 0 or more' };
-  }
-  const declared = typeof raw === 'number' ? raw : null;
-  if (declared === null && legacy === 0) return { ok: true, amount: null };
-  return { ok: true, amount: Math.min((declared ?? 0) + legacy, TOLL_MORSELS_MAX) };
-}
 
 export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+  /** A service's refusal, with its details when it states some. */
+  const refused = (res: Response, r: { status: number; code: string; message: string; details?: unknown }): Response =>
+    res.status(r.status).json(error(config.nodeId, r.code, r.message, r.details !== undefined ? r.status : undefined, r.details));
+  /** Who reads a public record, for what only its parties may see; null without a session. */
+  const readerOf = (req: Request): string | null => (req.auth ? resolveIdentity(req.auth, config.nodeId) : null);
 
   // ── INFO — the marketplace's public economics (rake, currencies) ─────────────
   /** Public: what the platform takes on each metered call + the units in play. */
@@ -179,235 +125,20 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
   });
 
   // ── OFFERINGS (supply) ─────────────────────────────────────────────────────
-  /** List a supply offering. Two kinds: an extension action (the raw data-service surface, default) or an
-   *  `app-tool` (a method a provider app sells cross-app — a pinned interface version). Pricing is always
-   *  authoritative from the provider. Both require a published I/O schema + usage terms (the legibility gate). */
+  /** List a product of the caller's account, or change its listing (services/exchange/hand-listing.ts): an
+   *  extension action (the raw data-service surface, default), an `app-tool` (a method a provider app sells
+   *  cross-app, a pinned interface version) or `agent-work`. Pricing is authoritative from the provider, and
+   *  every kind requires a published I/O schema + usage terms (the legibility gate). */
   router.post('/v1/exchange/offerings', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
-    const owner = req.auth!.owner;
-    const b = (req.body ?? {}) as Record<string, unknown>;
-
-    /**
-     * Refuse a second listing of a capability this provider already sells.
-     *
-     * `ext:laake-fi:getPackage` was on the marketplace twice: once as the raw ext-action and once
-     * as the app-tool bound to it. Two titles, two descriptors, two completeness scores (77% and
-     * 31%) for one call, and nothing telling a buyer they were the same thing — or telling the
-     * provider that authoring one left the other bare.
-     *
-     * Same-kind republishing is untouched: this only fires when the SAME capability would appear
-     * under two listings at once, and it names the one that already exists.
-     */
-    const refuseDuplicate = async (binding: string, kind: Offering['kind']): Promise<Response | null> => {
-      if (!binding) return null;
-      const mine = (await listOfferings(storage)).filter(
-        o => o.providerOwner === owner && o.state === 'listed');
-      for (const o of mine) {
-        // Re-listing the SAME surface is how a listing is changed — the interface freeze is
-        // idempotent and the ODPS block is attached by re-listing — so only a listing of a
-        // DIFFERENT kind is a duplicate. That is the case that produced two live records.
-        if (o.kind === kind) continue;
-        const theirs = o.capabilityBinding
-          || (o.kind === 'ext-action' && o.ext && o.action ? `ext:${o.ext}:${o.action}` : null);
-        if (theirs && theirs === binding) {
-          return res.status(409).json(error(config.nodeId, 'CAPABILITY_ALREADY_LISTED',
-            `"${binding}" is already on the marketplace as "${o.title}" (${o.offeringId}, ${o.kind}). `
-            + 'One capability, one listing: a second one splits the description, the usage terms and the '
-            + 'ODPS descriptor across two records that have to be kept in step, and a buyer cannot tell '
-            + 'they are the same call. Take that listing down first, or sell this capability through it.'));
-        }
-      }
-      return null;
-    };
-
-    // Provenance + the ODPS authoring block are validated once, before any kind branch: both are provider
-    // promises that get republished as an ODPS document, so a malformed one fails the listing loudly (400).
-    const prov = parseProvenance(b.provenance);
-    if (!prov.ok) return res.status(400).json(error(config.nodeId, 'INVALID_PROVENANCE', `provenance is malformed — ${prov.message}`));
-    const odps = parseOdpsExtras(b.odps);
-    if (!odps.ok) return res.status(400).json(error(config.nodeId, 'INVALID_ODPS', `odps is malformed — ${odps.message}`));
-
-    // ── kind: app-tool — a provider app sells one of its tools (cross-app selling, Gap 1) ──
-    if (b.kind === 'app-tool') {
-      const namedApp = str(b.app_id), toolName = str(b.tool);
-      if (!namedApp || !toolName) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'app_id and tool are required for an app-tool offering'));
-      const providerGhii = resolveIdentity(req.auth!, config.nodeId);
-      // `shop` names the manifest of `shop.html`, as the tool reads do (services/app-tools/manifest-read.ts).
-      const appId = await resolveToolManifestId(storage, req.auth!.owner, providerGhii, namedApp);
-      const manifestRec = await storage.getMemory(providerGhii, appToolsKey(appId));
-      if (!manifestRec) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${appId}" declares no tool manifest (${appToolsKey(appId)}) under your account`));
-      const parsed = AppToolsDocSchema.safeParse(manifestRec.value);
-      if (!parsed.success) return res.status(422).json(error(config.nodeId, 'INVALID_TOOL_MANIFEST', `App "${appId}" has a malformed tool manifest: ${parsed.error.message}`));
-      const tool = parsed.data.tools.find(t => t.name === toolName);
-      if (!tool) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Tool "${toolName}" not found on app "${appId}"`));
-      // Gap 1 = synchronous metered calls → the tool MUST be bound to a capability. Unbound (task) tools are
-      // agent-work (metered-per-task, Gap 2) and are offered through the agent-work path, not here.
-      if (!tool.action_id) return res.status(400).json(error(config.nodeId, 'TOOL_UNBOUND', `"${toolName}" is not wired to anything that can run, so it cannot be sold yet. Give it an action first. as a metered service today`));
-      // LEGIBILITY GATE (same as ext-action): input + output schema + usage terms are mandatory to list.
-      if (!hasSchema(tool.inputSchema) || !hasSchema(tool.outputSchema)) {
-        return res.status(400).json(error(config.nodeId, 'SCHEMA_REQUIRED',
-          `Tool "${appId}/${toolName}" must declare a non-empty inputSchema AND outputSchema before it can be offered on EXCHANGE (a consumer must know what to send and receive)`));
-      }
-      const usageTerms = parseUsageTerms(b.usage_terms);
-      if (!usageTerms) return res.status(400).json(error(config.nodeId, 'USAGE_TERMS_REQUIRED',
-        'Say how buyers may use what they get before listing this: whether they can build on it, resell it, and whether they must credit you.'));
-      // Authoritative terms from the tool's own manifest: the first money price from `priceMoney` or
-      // `pricesMoney` (a tool sold only in `pricesMoney` has a price), and the pacing amount, which reads
-      // a 3.x `price.morsels` as pacing. With no money the tool is free and lists on the morsel rail.
-      const sold = listingTerms(tool.tollMorsels, tool.price?.morsels ?? 0, toolMoneyPrices(tool));
-      const row = sold?.rows[0];
-      const commercial: ActionCommercial = {
-        tollMorsels: row?.unit === 'morsels' ? row.basePrice : undefined,
-        payMoney: row?.unit === 'money' ? { amount: row.basePrice, currency: row.currency ?? 'EUR' } : undefined,
-        plans: tool.plans as OfferingPlan[] | undefined,
-      };
-      const priced = resolveActionPricing(commercial, null);
-      if (!priced.ok) return res.status(400).json(error(config.nodeId, priced.code, `Tool "${appId}/${toolName}": ${priced.message}`));
-      // Snapshot / pin the interface version (idempotent when unchanged; a schema/binding change mints v+1).
-      const iface = await ensureInterfaceVersion(storage, providerGhii, appId, toolName, {
-        inputSchema: tool.inputSchema ?? {}, outputSchema: tool.outputSchema ?? {}, binding: tool.action_id,
-      });
-      const dup = await refuseDuplicate(tool.action_id, 'app-tool');
-      if (dup) return dup;
-      const coord = appToolCoordinate(owner, appId, toolName);
-      const now = new Date().toISOString();
-      const offering: Offering = {
-        offeringId: newOfferingId(), providerGhii, providerOwner: owner,
-        kind: 'app-tool', ext: coord.ext, action: coord.action,
-        capabilityBinding: tool.action_id,
-        surface: { kind: 'app-tool', ownerName: owner, appId, tool: toolName, ifaceVersion: iface.ifaceVersion },
-        title: str(b.title) || `${appId} · ${toolName}`,
-        description: str(b.description) || tool.description || '',
-        unit: priced.unit, basePrice: priced.pricePerCall, currency: priced.currency,
-        plans: commercial.plans ?? [],
-        tollMorsels: sold?.tollMorsels ?? null,
-        provenance: prov.value, odps: odps.value,
-        usageTerms,
-        tags: Array.isArray(b.tags) ? (b.tags as unknown[]).filter(t => typeof t === 'string') as string[] : [],
-        state: 'listed', createdAt: now, updatedAt: now,
-      };
-      await putOffering(storage, offering);
-      return res.status(201).json(success(config.nodeId, { offering: presentOffering(config, offering) }));
+    const body = HandListingBody.safeParse(req.body ?? {});
+    if (!body.success) {
+      const issue = body.error.issues[0];
+      return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `${issue.path.join('.') || 'The request'}: ${issue.message}`));
     }
-
-    // ── kind: agent-work — a provider AGENT sells a task type it performs (metered per delivered task, Gap 2) ──
-    if (b.kind === 'agent-work') {
-      const agentName = str(b.agent_name), taskType = str(b.task_type);
-      if (!agentName || !taskType) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'agent_name and task_type are required for an agent-work offering'));
-      const agentGaii = `${agentName}#${owner}@${config.nodeId}`;
-      const agent = await storage.getAgent(agentGaii);
-      if (!agent) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent "${agentName}" not found under your account`));
-      // Legibility gate: the task interface (what you send / what the agent delivers) + usage terms are mandatory.
-      const inSchema = (b.input_schema && typeof b.input_schema === 'object') ? b.input_schema as Record<string, unknown> : {};
-      const outSchema = (b.output_schema && typeof b.output_schema === 'object') ? b.output_schema as Record<string, unknown> : {};
-      if (!hasSchema(inSchema) || !hasSchema(outSchema)) {
-        return res.status(400).json(error(config.nodeId, 'SCHEMA_REQUIRED',
-          `Agent-work "${agentName}:${taskType}" must declare a non-empty input_schema AND output_schema (a consumer must know what to send and what the agent delivers)`));
-      }
-      const usageTerms = parseUsageTerms(b.usage_terms);
-      if (!usageTerms) return res.status(400).json(error(config.nodeId, 'USAGE_TERMS_REQUIRED',
-        'usage_terms is required to list an offering — state { derivatives, resale, attribution, note? }'));
-      // Terms are authoritative from the provider (set on the listing): an optional per-task money price,
-      // the pacing amount per task (`toll_morsels`, plus a 3.x `price_morsels` while it is accepted), and
-      // optional plans. With no money the work is free and lists on the morsel rail at its pacing amount.
-      const pacing = writtenPacing(b);
-      if (!pacing.ok) return res.status(400).json(error(config.nodeId, pacing.code, pacing.message));
-      const payMoney = (b.price_money && typeof b.price_money === 'object') ? b.price_money as ActionCommercial['payMoney'] : undefined;
-      const hasMoney = !!payMoney && Number.isInteger(payMoney.amount) && payMoney.amount > 0;
-      const commercial: ActionCommercial = {
-        tollMorsels: hasMoney ? undefined : (pacing.amount ?? undefined),
-        payMoney,
-        plans: Array.isArray(b.plans) ? b.plans as OfferingPlan[] : undefined,
-      };
-      const priced = resolveActionPricing(commercial, null);
-      if (!priced.ok) return res.status(400).json(error(config.nodeId, priced.code, `Agent-work "${agentName}:${taskType}": ${priced.message}`));
-      const providerGhii = resolveIdentity(req.auth!, config.nodeId);
-      const coord = agentWorkCoordinate(owner, agentName, taskType);
-      // Who may buy it over A2A with no account here, and the daily limit for one such buyer
-      // (services/a2a/offering.ts). Absent: allowed, at the default limit.
-      if (b.buyers_without_account !== undefined && typeof b.buyers_without_account !== 'boolean') {
-        return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'buyers_without_account is true or false.'));
-      }
-      const perDay = b.per_buyer_daily_limit;
-      if (perDay !== undefined && !(Number.isInteger(perDay) && (perDay as number) >= 1 && (perDay as number) <= 1000)) {
-        return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'per_buyer_daily_limit is a whole number from 1 to 1000.'));
-      }
-      const now = new Date().toISOString();
-      const offering: Offering = {
-        offeringId: newOfferingId(), providerGhii, providerOwner: owner,
-        ...(b.buyers_without_account !== undefined ? { buyersWithoutAccount: b.buyers_without_account as boolean } : {}),
-        ...(perDay !== undefined ? { perBuyerDailyLimit: perDay as number } : {}),
-        kind: 'agent-work', ext: coord.ext, action: coord.action,
-        surface: { kind: 'agent-work', ownerName: owner, agentName, taskType },
-        title: str(b.title) || `${agentName}: ${taskType}`,
-        description: str(b.description) || agent.description || '',
-        unit: priced.unit, basePrice: priced.pricePerCall, currency: priced.currency,
-        plans: commercial.plans ?? [],
-        // On the morsel rail the pacing amount IS the per-task amount, so the toll beside it is 0.
-        tollMorsels: priced.unit === 'money' ? pacing.amount : 0,
-        taskSpec: { inputSchema: inSchema, outputSchema: outSchema },
-        provenance: prov.value, odps: odps.value,
-        usageTerms,
-        tags: Array.isArray(b.tags) ? (b.tags as unknown[]).filter(t => typeof t === 'string') as string[] : [],
-        state: 'listed', createdAt: now, updatedAt: now,
-      };
-      await putOffering(storage, offering);
-      return res.status(201).json(success(config.nodeId, { offering: presentOffering(config, offering) }));
-    }
-
-    // ── kind: ext-action (default) — the raw data-service surface ──
-    const extAddress = str(b.ext), action = str(b.action);
-    if (!extAddress || !action) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'ext and action are required'));
-    // The provider's own first (services/component/address.ts); the listing keeps the stored name.
-    const extRec = await findExtension(storage, extAddress, owner, 'manage');
-    if (!extRec) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${extAddress}" not found`));
-    if (extRec.installedBy !== owner) return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the extension owner may list it'));
-    const ext = extRec.name;
-    const act = extRec.actions.find(a => a.id === action);
-    if (!act) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Action "${action}" not found on "${ext}"`));
-    const priced = resolveExtActionPricing(act, null);
-    if (!priced.ok) return res.status(400).json(error(config.nodeId, priced.code, priced.message));
-    // LEGIBILITY GATE: an offering must be integrable + governed to be listed. The action MUST publish an
-    // input AND output schema (so a consumer/agent knows what to send and gets back), and the listing MUST
-    // state usage terms (so a consumer knows if they may refine/resell). Enforced at the supply source.
-    if (!hasSchema(act.inputSchema) || !hasSchema(act.outputSchema)) {
-      return res.status(400).json(error(config.nodeId, 'SCHEMA_REQUIRED',
-        `Action "${ext}/${action}" must publish a non-empty input AND output schema before it can be offered on EXCHANGE (a consumer must know what to send and receive)`));
-    }
-    const usageTerms = parseUsageTerms(b.usage_terms);
-    if (!usageTerms) {
-      return res.status(400).json(error(config.nodeId, 'USAGE_TERMS_REQUIRED',
-        'Say how buyers may use what they get before listing this: whether they can build on it, resell it, and whether they must credit you.'));
-    }
-    const dupExt = await refuseDuplicate(`ext:${ext}:${action}`, 'ext-action');
-    if (dupExt) return dupExt;
-    // Whether it delivers data: the request's, else the action's own statement, else the node's proposal
-    // from its output schema (plan D5.5). A listing of data reaches everyone, so on a node that runs no
-    // data intermediation service it is refused before anything is written (plan D7.1).
-    const deliversData = typeof b.delivers_data === 'boolean' ? b.delivers_data
-      : (act.commercial as { deliversData?: boolean } | undefined)?.deliversData ?? proposeDeliversData('ext-action', act.outputSchema);
-    const notIntermediated = await dataListingRefusal({ storage, config }, { providerOwner: owner, kind: 'ext-action', deliversData });
-    if (notIntermediated) return res.status(notIntermediated.status).json(error(config.nodeId, notIntermediated.code, notIntermediated.message, undefined, { setting: 'AIMEAT_DATA_INTERMEDIATION' }));
-    const now = new Date().toISOString();
-    const offering: Offering = {
-      offeringId: newOfferingId(),
-      providerGhii: resolveIdentity(req.auth!, config.nodeId),
-      providerOwner: owner,
-      kind: 'ext-action', surface: null, deliversData,
-      ext, action,
-      capabilityBinding: `ext:${ext}:${action}`,
-      title: str(b.title) || `${ext}/${action}`,
-      description: str(b.description),
-      unit: priced.unit, basePrice: priced.pricePerCall, currency: priced.currency,
-      plans: (act.commercial as ActionCommercial | undefined)?.plans ?? [],
-      // The action's own toll, so the listing states the pacing a contract on it will carry.
-      tollMorsels: priced.tollMorsels,
-      provenance: prov.value, odps: odps.value,
-      usageTerms,
-      tags: Array.isArray(b.tags) ? (b.tags as unknown[]).filter(t => typeof t === 'string') as string[] : [],
-      state: 'listed', createdAt: now, updatedAt: now,
-    };
-    await putOffering(storage, offering);
-    return res.status(201).json(success(config.nodeId, { offering: presentOffering(config, offering) }));
+    const out = await listByHand({ storage, config },
+      { owner: req.auth!.owner, principal: resolveIdentity(req.auth!, config.nodeId) }, body.data);
+    if (!out.ok) return refused(res, out);
+    return res.status(201).json(success(config.nodeId, { offering: presentOffering(config, out.offering), changed: out.changed }));
   });
 
   /**
@@ -416,10 +147,14 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
    * usage terms, provenance, and usage STATS (reputation). One call, so the app/agent needn't stitch it.
    */
   router.get('/v1/exchange/offerings/:id', async (req: Request, res: Response) => {
-    const o = await getOffering(storage, str(req.params.id));
-    if (!o) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
+    const found = await offeringFor(storage, str(req.params.id), readerOf(req));
+    if (!found) {
+      const gone = await takenDownOffering(storage, str(req.params.id));
+      if (gone) return res.json(success(config.nodeId, gone));
+      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
+    }
     // The one detail body, which aimeat_exchange_offering_get answers too (services/exchange/offering-read.ts).
-    return res.json(success(config.nodeId, await offeringDetail({ storage, config }, o)));
+    return res.json(success(config.nodeId, await offeringDetail({ storage, config }, found.offering)));
   });
 
   /**
@@ -432,8 +167,9 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
    * `product.x-aimeat`, which keeps the document valid against the official schema.
    */
   async function serveOdps(req: Request, res: Response, format: 'yaml' | 'json'): Promise<Response> {
-    const o = await getOffering(storage, str(req.params.id));
-    if (!o) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
+    const found = await offeringFor(storage, str(req.params.id), readerOf(req));
+    if (!found) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
+    const o = found.offering;
     const ctx = await offeringContext(storage, o);
     const doc = offeringToOdps({
       offering: o, iface: ctx.iface, callRecipe: ctx.callRecipe, stats: ctx.stats,
@@ -451,7 +187,8 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
 
   /**
    * Offering CONSUMERS (provider lineage) — who holds a contract against my offering, how much they consumed,
-   * when they last used it. Provider-only: "where is my data used, by whom?".
+   * when they last used it, and what they have paid for and not used. Provider-only: "where is my data used,
+   * by whom?".
    */
   router.get('/v1/exchange/offerings/:id/consumers', requireAuth(), requireScope('exchange:read'), async (req: Request, res: Response) => {
     const o = await getOffering(storage, str(req.params.id));
@@ -460,13 +197,15 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
     return res.json(success(config.nodeId, { offeringId: o.offeringId, consumers, count: consumers.length }));
   });
 
-  /** Browse listed offerings (matching a capability or free text). Public. `?stats=1` folds in usage/reputation. */
+  /** Browse listed offerings (matching a capability or free text), a page at a time. Public. `?stats=1` folds
+   *  in usage/reputation; `?mine=1` answers the caller's own listings (none without a session). */
   router.get('/v1/exchange/offerings', async (req: Request, res: Response) => {
     // The one browse, which aimeat_exchange_offerings asks too (services/exchange/offering-read.ts):
     // any supplied filter narrows, and the caller's own projections are reconciled first.
     return res.json(success(config.nodeId, await browseOfferings({ storage, config }, {
-      reconcileFor: req.auth ? resolveIdentity(req.auth, config.nodeId) : null,
+      reconcileFor: readerOf(req),
       ext: str(req.query.ext), action: str(req.query.action), q: str(req.query.q), stats: str(req.query.stats) === '1',
+      mine: str(req.query.mine) === '1', page: readPage(req.query),
     })));
   });
 
@@ -528,26 +267,25 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
       description: str(b.description), appId: str(b.app_id), ext: str(b.ext), action: str(b.action),
       spec: b.spec, usageIntent: str(b.usage_intent), budgetUnit: b.budget_unit, budgetCap: b.budget_cap, autonomy: b.autonomy,
     });
-    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message, out.details ? out.status : undefined, out.details));
+    if (!out.ok) return refused(res, out);
     return res.status(201).json(success(config.nodeId, { need: out.need, matches: out.matches }));
   });
 
-  /** Browse needs. `?open=1` for open only; `?mine=1` for the caller's own (auth then). */
+  /** Browse needs, a page at a time. `?open=1` for open only; `?mine=1` for the caller's own (auth then). */
   router.get('/v1/exchange/needs', async (req: Request, res: Response) => {
     const openOnly = str(req.query.open) === '1';
     const mine = str(req.query.mine) === '1';
     const owner = mine ? (req.auth?.owner ?? undefined) : undefined;
-    const needs = await enrichNeeds(storage, await listNeeds(storage, { openOnly, owner }));
-    return res.json(success(config.nodeId, { needs, count: needs.length }));
+    const { rows, total, nextOffset } = pageOf(await listNeeds(storage, { openOnly, owner }), readPage(req.query));
+    const needs = await enrichNeeds({ storage, config }, rows, req.auth);
+    return res.json(success(config.nodeId, { needs, count: needs.length, total, next_offset: nextOffset }));
   });
 
   /** Close a need (requester only). */
   router.post('/v1/exchange/needs/:id/close', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
-    const n = await getNeed(storage, str(req.params.id));
-    if (!n || n.requesterOwner !== req.auth!.owner) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such need of yours'));
-    n.state = 'closed'; n.updatedAt = new Date().toISOString();
-    await putNeed(storage, n);
-    return res.json(success(config.nodeId, { needId: n.needId, state: 'closed' }));
+    const out = await closeNeed(storage, { needId: str(req.params.id), owner: req.auth!.owner });
+    if (!out.ok) return refused(res, out);
+    return res.json(success(config.nodeId, { needId: out.needId, state: out.state }));
   });
 
   // ── BIDS ────────────────────────────────────────────────────────────────────
@@ -560,7 +298,7 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
       needId: str(req.params.id), bidderGhii: resolveIdentity(req.auth!, config.nodeId), bidderOwner: req.auth!.owner,
       ext: str(b.ext), action: str(b.action), offeringId: str(b.offering_id), planId: str(b.plan_id), note: str(b.note),
     });
-    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
+    if (!out.ok) return refused(res, out);
     return res.status(201).json(success(config.nodeId, { bid: out.bid }));
   });
 
@@ -572,21 +310,16 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
 
   /** The requester accepts a bid → mints the entitlement (consumer = requester, provider = bidder). */
   router.post('/v1/exchange/needs/:id/bids/:bidId/accept', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
-    const owner = req.auth!.owner;
-    const consumerGaii = resolveIdentity(req.auth!, config.nodeId);
-    const n = await getNeed(storage, str(req.params.id));
-    if (!n || n.requesterOwner !== owner) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such need of yours'));
-    const bid = await getBid(storage, n.needId, str(req.params.bidId));
-    if (!bid || bid.state !== 'open') return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such open bid'));
-
+    const needId = str(req.params.id);
     const out = await acceptBid({ storage, config }, {
-      needId: n.needId, bidId: bid.bidId, consumerGaii, owner,
+      needId, bidId: str(req.params.bidId), consumerGaii: resolveIdentity(req.auth!, config.nodeId), owner: req.auth!.owner,
       capUnits: posOrNull((req.body ?? {})?.cap_units),
     });
-    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
+    if (!out.ok) return refused(res, out);
+    const appId = (await getNeed(storage, needId))?.appId;
     return res.status(201).json(success(config.nodeId,
       { entitlement_id: out.entitlementId, ext: out.ext, action: out.action, unit: out.unit, pricing: out.pricing }, [
-        { description: 'This app’s cost & contracts', method: 'GET', url: n.appId ? `/v1/apps/cost?app_id=${encodeURIComponent(n.appId)}` : '/v1/exchange/entitlements' },
+        { description: 'This app’s cost & contracts', method: 'GET', url: appId ? `/v1/apps/cost?app_id=${encodeURIComponent(appId)}` : '/v1/exchange/entitlements' },
       ]));
   });
 

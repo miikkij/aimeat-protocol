@@ -16,6 +16,7 @@
  * @structure EndedMembership · endMembership
  * @usage const ended = await endMembership(storage, config.nodeId, appId, 'bob', { note: 'membership term ended' });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The row and the grants go in one transaction (security review portion 43).
  *   v1.0.0 — 2026-12-17 — Initial (security review portion 24, coherence C3 and remark 12).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -35,22 +36,25 @@ export interface EndedMembership {
 /**
  * End one person's membership of `appId` ("owner/filename"): remove the row, then take back every free
  * grant they hold under the app. Null when there was no row, or `onlyIf` no longer holds for the row
- * as it is stored (the sweep's "the term still ended"); then nothing is taken back.
+ * as it is stored (the sweep's "the term still ended"); then nothing is taken back. The two are one
+ * transaction: in two steps, a purchase made between them lost the free access it had just been given.
  */
 export async function endMembership(
   storage: Storage, nodeId: string, appId: string, principal: string,
   opts: { note?: string; onlyIf?: (row: AppMemberRecord) => boolean } = {},
 ): Promise<EndedMembership | null> {
   const owner = appId.slice(0, Math.max(0, appId.indexOf('/')));
-  const gone = await removeMember(storage, appId, principal, opts.onlyIf ? { onlyIf: opts.onlyIf } : {});
-  if (!gone) return null;
-  const address = memberAddress(accountOf(principal), nodeId);
-  const access = await syncGrantsForMember(storage, {
-    providerOwner: owner.toLowerCase(), providerGhii: `${owner}@${nodeId}`,
-    consumer: address, appId, role: gone.role,
-    // Nothing carried: the declarative form of "take it all back".
-    offeringIds: [],
-    ...(opts.note ? { note: opts.note } : {}),
+  return storage.transaction(async () => {
+    const gone = await removeMember(storage, appId, principal, opts.onlyIf ? { onlyIf: opts.onlyIf } : {});
+    if (!gone) return null;
+    const address = memberAddress(accountOf(principal), nodeId);
+    const access = await syncGrantsForMember(storage, {
+      providerOwner: owner.toLowerCase(), providerGhii: `${owner}@${nodeId}`,
+      consumer: address, appId, role: gone.role,
+      // Nothing carried: the declarative form of "take it all back".
+      offeringIds: [],
+      ...(opts.note ? { note: opts.note } : {}),
+    });
+    return { gone, address, access };
   });
-  return { gone, address, access };
 }

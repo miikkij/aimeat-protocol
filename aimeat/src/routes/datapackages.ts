@@ -31,6 +31,7 @@
  *   2026-12-23 — The rows read searches: from, to, filter and orderby beside select, offset and limit
  *     (services/datapackage/search.ts); an unknown option, and an unknown column in select, is 400. POST
  *     takes `content` (what the rows are and their time column).
+ *   2026-12-22 -- A withdrawal answers `paid_contracts`: what buyers had paid for and not used (Jouni, 2026-12-22).
  *   2026-12-22 -- An app grant with datapackage:read:<name> reads that private package; the 403 of one
  *     without it names both words.
  *   2026-12-15 -- POST /v1/datapackages from an app grant that sends confirm_personal_public for a
@@ -402,6 +403,8 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             catalogue_removed: out.catalogueRemoved,
             // Its named shares to outside parties ended with it (services/parties/shares.ts).
             shares_ended: out.sharesEnded,
+            // The buyers who had paid for more than they used: what is owed to each (services/exchange/product-ended.ts).
+            paid_contracts: out.paidContracts,
         }, [
             { description: 'Your packages, with this one marked withdrawn (or gone, when purged)', method: 'GET', url: '/v1/datapackages' },
             ...(out.purged ? [] : [{ description: 'Publish a version again to restore it', method: 'POST', url: '/v1/datapackages' }]),

@@ -31,6 +31,9 @@
  *   const split = await readSplit(storage, providerGhii, ext, action);
  *   const { pool, lines, providerNet } = computeSplit(providerGross, split, designations);
  * @version-history
+ *   2026-12-23 — Very large weights divide the pool in their ratio, and listSplitsByProvider reads the
+ *     provider's own splits instead of the first 5000 of the node (security review portion 43,
+ *     F-dc545d91dd, F-fc3216e7c9).
  *   2026-10-27 — listSplitsByProvider reads the book's own namespace only; a bensplit. record another
  *     account wrote into its own memory was listed as the provider's split (secaudit2026oct26).
  *   2026-10-05 — BENEFICIARIES_MAX moved unchanged to models/tool-input-vocabulary.ts and is
@@ -47,7 +50,7 @@ import { percentCut } from './money.js';
 export const NS_BENEFICIARY_SPLIT = 'beneficiary-split';
 
 /** How many beneficiary rows one split may carry, static and dynamic together. In models/ since 2026-10-05 (the tool catalog states it). */
-import { BENEFICIARIES_MAX } from '../models/tool-input-vocabulary.js';
+import { BENEFICIARIES_MAX, BENEFICIARY_WEIGHT_MAX } from '../models/tool-input-vocabulary.js';
 export { BENEFICIARIES_MAX };
 
 /** One party entitled to a slice of the pool, and how large a slice relative to the others. */
@@ -225,8 +228,9 @@ function mergeRows(split: BeneficiarySplit, designations: DynamicDesignation[]):
     const w = Number.isFinite(weight) ? Math.max(0, weight) : 0;
     if (!ghii || w <= 0) return;
     const existing = byGhii.get(ghii);
-    // The same party named both ways is one creditor with one claim, not two lines to reconcile.
-    if (existing) { existing.weight += w; return; }
+    // The same party named both ways is one creditor with one claim, not two lines to reconcile. A split
+    // declared before weights had a maximum can hold any finite number, so the sum is kept finite.
+    if (existing) { existing.weight = Math.min(Number.MAX_VALUE, existing.weight + w); return; }
     if (byGhii.size >= BENEFICIARIES_MAX) return;
     byGhii.set(ghii, { ghii, amount: 0, weight: w, kind, note });
   };
@@ -243,13 +247,18 @@ function mergeRows(split: BeneficiarySplit, designations: DynamicDesignation[]):
  * floor. Proportional division of integers cannot be exact for every input, so the only question is
  * where the error goes — and "nowhere" is the answer a ledger needs. Ties break on the earlier row so
  * the result is deterministic and a replay of the same call reproduces the same allocation.
+ *
+ * Weights too large to multiply by the pool are measured against the largest one first: `pool * weight`
+ * past what a number holds gave every row nothing, and the money went to nobody.
  */
 function divide(pool: number, rows: SplitLine[]): SplitLine[] {
-  const totalWeight = rows.reduce((sum, r) => sum + r.weight, 0);
+  const largest = rows.reduce((max, r) => Math.max(max, r.weight), 0);
+  const weightOf = largest > BENEFICIARY_WEIGHT_MAX ? (r: SplitLine) => r.weight / largest : (r: SplitLine) => r.weight;
+  const totalWeight = rows.reduce((sum, r) => sum + weightOf(r), 0);
   if (totalWeight <= 0) return [];
 
   const scaled = rows.map((row, index) => {
-    const exact = (pool * row.weight) / totalWeight;
+    const exact = (pool * weightOf(row)) / totalWeight;
     const base = Math.floor(exact);
     return { row, index, base, remainder: exact - base };
   });
@@ -282,9 +291,9 @@ export async function readSplit(
 export async function listSplitsByProvider(storage: Storage, providerGhii: string): Promise<BeneficiarySplit[]> {
   // Only the book's own namespace, where putSplit writes: a bensplit. key any account wrote into its
   // own memory is not a split (secaudit2026oct26, listSplitsByProvider:any-namespace-bensplit-records).
-  // ownerPrefix narrows the scan in the database; the exact test keeps a namespace that merely starts
-  // with the same letters out.
-  const { items } = await storage.listAllMemory({ prefix: 'bensplit.', ownerPrefix: NS_BENEFICIARY_SPLIT, limit: 5000 });
+  // The database reads the records that hold this provider's name; the first 5000 splits of the whole
+  // node were read here, and a provider past that window saw none of their own.
+  const items = await storage.listAllMemoryByKeyShape('bensplit.', '', { valueContains: providerGhii });
   return items
     .filter(r => r.ownerGaii === NS_BENEFICIARY_SPLIT)
     .map(r => r.value as BeneficiarySplit)

@@ -15,8 +15,11 @@
  *   same registration a repository makes for its customer nodes (package-peer-register.ts): only
  *   when the repository's own card answers with that id and key, and with how it arrived recorded.
  * @structure SaleRepositoryRef · saleRequest() · saleConfigNeeds() · saleGrant() · saleRevoke() ·
- *   saleOffer() · saleClaim() · redeemClaimAt()
+ *   saleOffer() · saleClaim() · saleEndOrder() · redeemClaimAt()
  * @version-history
+ *   2026-12-23 — Claiming a package shares the catalogue on the peer row as it is, never the whole row
+ *     (security review portion 46).
+ *   2026-12-22 — saleEndOrder: what one order bought with a claim code ends when its payment is refunded.
  *   v1.4.0 — 2026-12-04 — A sale request carries the ML-DSA-65 request signature (auth/pq-request.ts)
  *     beside the Ed25519 one: a repository that had pinned the seller's key refused every sale, claim
  *     and end with PQ_SIGNATURE_REQUIRED.
@@ -156,7 +159,7 @@ export async function claimPackageHere(deps: SaleDeps, repository: unknown, grou
         if (peer && peer.shareCatalogue === false) {
             const shared = { ...peer, shareCatalogue: true };
             deps.peers.set(out.repository, shared);
-            await deps.storage.saveFederationPeer(shared);
+            await deps.storage.saveFederationPeer(shared, { fields: ['shareCatalogue'] });
         }
     }
     return out;
@@ -175,6 +178,12 @@ export async function redeemClaimAt(deps: SaleDeps, repository: unknown, groupId
     return saleRequest(deps, {
         repository, method: 'POST', path: `/v1/federation/package-claims/${encodeURIComponent(groupId)}`, body, purpose: CLAIM_PURPOSE,
     });
+}
+
+/** End what one order of this node bought with a claim code (package-claims.ts endOrder). */
+export async function saleEndOrder(deps: SaleDeps, repository: unknown, groupId: string, order: string): Promise<SaleAnswer> {
+    if (!groupId || !order) return missing('group_id and order are');
+    return saleRequest(deps, { repository, method: 'DELETE', path: salePath(groupId, `orders/${encodeURIComponent(order)}`) });
 }
 
 /** Revoke `nodeId`'s grant. */

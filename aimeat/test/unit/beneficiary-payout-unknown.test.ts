@@ -9,6 +9,7 @@
  *   and after. The x402 test facilitator double stands in for the real one; nothing leaves the process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/beneficiary-payout-unknown.test.ts
  * @version-history
+ *   2026-12-23 -- The fixture's beneficiary is a verified account; the assertions are unchanged (security review portion 43, F-08663ae7a7).
  *   2026-10-27 -- Initial (secaudit2026oct26, commerce/beneficiary-payout:settle-error-unrecorded-possible-payment).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -18,6 +19,7 @@ import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../../src/comme
 import { listBeneficiaryEntries } from '../../src/commerce/beneficiary-book.js';
 import { X402_TEST_UNANSWERED_NONCE_PREFIX, type X402PaymentPayload, type X402PaymentRequirements } from '../../src/commerce/x402-facilitator.js';
 import { putRecord } from '../../src/commerce/platform-fee.js';
+import { putApproval } from '../../src/commerce/beneficiary-release.js';
 
 const NODE = 'payout-node';
 const PROVIDER = `prov@${NODE}`;
@@ -45,6 +47,10 @@ describe('a beneficiary payout whose settlement did not answer', () => {
   let storage: SqliteStorage;
   beforeEach(async () => {
     storage = new SqliteStorage(':memory:');
+    // The payout asks whether the beneficiary is an account an operator verified, as the release did.
+    const at = '2026-01-01T00:00:00.000Z';
+    await storage.createOwner({ name: 'bene', displayName: 'bene', publicKey: 'pk', roles: ['owner'], createdAt: at } as never);
+    await putApproval(storage, { ghii: BENEFICIARY, state: 'verified', method: 'contract-on-file', verifiedBy: `op@${NODE}` });
     await putRecord(storage, BENEFICIARY, 'commerce.psp', { x402: { address: ADDR } });
     await release(storage, 'tc-one', 2_000_000);
   });

@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-22 — A buyer whose purchase was a test payment reads in the 402 why it opens nothing now
+ *     (security review portion 34, C4).
  *   2026-12-21 — A part refused by an install ceiling (registrar.ts `refusal`) answers that ceiling's
  *     status and code, as the direct extension or cortex install does (409 LIMIT_EXCEEDED, 429
  *     EXTENSION_LIMIT, 413 QUOTA_EXCEEDED), after the rollback, not 500 INSTALL_FAILED (security
@@ -407,7 +409,7 @@ export async function installPackage(
     // packageVisibleTo, the rule the read doors use; plan doc-mvcn6c7e4e5q, V3.7).
     if (!(await packageVisibleTo(storage, pkg, caller))) {
         // A package listed for sale says so: its listing is public, so 402 confirms nothing new.
-        return (await listedSaleRefusal(storage, groupId))
+        return (await listedSaleRefusal(storage, groupId, caller.owner))
             ?? { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${groupId}` };
     }
 

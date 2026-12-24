@@ -6,8 +6,17 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-12-23 — aimeat_discover: finds by what should get done, scope "all", type "agent".
+ *   2026-12-23 — The aimeat_datapackage_* definitions moved unchanged to datapackages.ts (800-line limit).
  *   2026-12-23 — aimeat_datapackage_export searches (from, to, filter, orderby); aimeat_datapackage_publish
  *     takes `content`.
+ *   2026-12-23 — aimeat_admin_federation says what a mismatch of work_settlements names, how many of its uses
+ *     are in no statement, and that the rest is settled (security review portion 47).
+ *   2026-12-23 — aimeat_admin_federation_peer_remove takes close_member_accounts, and each roster row of
+ *     aimeat_admin_federation has member_accounts (security review portion 46).
+ *   2026-12-23 — aimeat_admin_federation_peer_remove takes withdraw_networks, and its answer names the networks
+ *     where the server is still a member (security review portion 47).
+ *   2026-12-23 — aimeat_wallet_balance: the escrow has already left the balance, so `available` is the balance.
+ *   2026-12-22 — aimeat_datapackage_withdraw says what `paid_contracts` in its answer means.
  *   2026-12-22 — aimeat_admin_federation_join: ask another AIMEAT node to become this node's peer, from chat.
  *   2026-12-22 — aimeat_board_read takes post_id and cursor, aimeat_board_post takes max_cost (security
  *     review portion 32, F-ea477821ed, F-b74aa5bba3).
@@ -142,13 +151,13 @@
 import { z } from 'zod';
 import { storedVisibilitySchema } from '../../utils/visibility-words.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
-import { DataContentSchema } from '../../models/dataproduct-schemas.js';
 import { NODE_REPORTS, OWNER_REPORTS } from '../../models/tool-input-vocabulary.js';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere } from './types.js';
-import { DATA_PACKAGE_KIND, KNOWLEDGE_PACKAGE_KIND } from './package-kinds.js';
+import { KNOWLEDGE_PACKAGE_KIND } from './package-kinds.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 import { boardTools } from './boards.js';
+import { dataPackageTools } from './datapackages.js';
 
 export const discoveryWorkBoardsTools = [
     {
@@ -281,7 +290,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_wallet_balance',
-        description: 'Check the morsel balance (pacing, not money): returns total balance, amount currently held in escrow for in-flight work, and the available remainder. Morsels belong to the owner (GHII), shared across all their agents. Check available before hiring via aimeat_action_execute; for the ledger of past transactions use aimeat_wallet_transactions.',
+        description: 'Check the morsel balance (pacing, not money): returns the balance, the amount held in escrow for in-flight work (it has already left the balance), and what is available now, which is the balance. Morsels belong to the owner (GHII), shared across all their agents. Check available before hiring via aimeat_action_execute; for the ledger of past transactions use aimeat_wallet_transactions.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read Wallet Balance', readOnlyHint: true },
@@ -328,79 +337,7 @@ export const discoveryWorkBoardsTools = [
             max_cost: { type: 'number', description: 'The most morsels you accept to pay for this post, usually the price you read from the board. If the post costs more when it arrives, nothing is posted or charged and the answer is PRICE_CHANGED with the current price. Leave it out to post at the current price.', zod: z.number().min(0) },
         },
     },
-    {
-        name: 'aimeat_datapackage_publish',
-        description: 'Publish a table as an AIMEAT Data Package: a Frictionless descriptor with a Table Schema, canonical CSV bytes, AIMEAT provenance, and a permanent public address a program reads directly. The version IS the content hash, so re-publishing identical data answers unchanged:true and creates no second version. THE QUALITY GATE RUNS FIRST: a row that fails its schema means NOTHING is written and you get back the row and the column, with the package still at its previous version. `changes` is required — every version says what changed and why. Omitting a resource schema infers it and records schemaSource "inferred", so declare one when the types matter. Rows pass through your context and are capped at 8 MB per call; for a big or repeating table, produce it from an extension action or a workflow step instead, where the rows never touch a model. A RESOURCE IS THE WHOLE TABLE, NOT AN APPEND: publishing only today\'s rows REPLACES yesterday\'s, so to add to an existing package read the current rows with aimeat_datapackage_export first and publish them together with the new ones. WHEN THE ROWS WERE READ OUT OF PICTURES, name the picture in a `source_image` column (`source_image_2`, `_3` for later pages of one thing) holding the storage key you uploaded it under: the node turns it into the picture\'s permanent address so a reader can check any row against what it came from. The picture keeps whatever visibility it has — publishing the table does not publish the photographs. When the node asks the owner before making something public, a public publish (the default) is saved for the audience the package had, a first version private, and the answer contains publish_request, with the address to give the owner.' + DATA_PACKAGE_KIND,
-        caller: 'agent',
-        visibility: agentEverywhere,
-        // idempotent because the version IS the content hash: publishing the same rows twice lands on
-        // the same address and creates no second version.
-        annotations: { title: 'Publish Data Package', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        // Publishing a data package writes BYTES and a catalogue entry. storage:write is the one that
-        // matters — the catalogue is a projection of what was stored, and a package with bytes and no
-        // listing is a package; a listing with no bytes is not.
-        // The words POST /v1/datapackages asks (secaudit 2026-10 follow-up, A4).
-        scope: ['storage:write', 'memory:write'],
-        surfaces: ['appdev', 'agent', 'service', 'commerce'],
-        input: {
-            ...aiProvenanceCatalogInput,
-            name: { type: 'string', required: true, description: 'Lowercase letters, digits and dashes. Becomes part of the permanent URL.' },
-            changes: { type: 'string', required: true, description: 'What changed against the previous version and why.' },
-            resources: { type: 'array', required: true, description: 'One or more { name, rows, schema?, title?, description? }. rows is an array of objects.', zod: z.array(z.object({
-                name: z.string().max(INPUT_LIMITS.name).describe('Becomes data/{name}.csv inside the package.'),
-                rows: z.array(z.record(z.string(), z.unknown())).describe('The table, as an array of objects.'),
-                schema: z.unknown().optional().describe('A Frictionless Table Schema to DECLARE the types. Omit to have them inferred — the descriptor then records schemaSource "inferred", so a consumer can see nobody confirmed them.'),
-                title: z.string().max(INPUT_LIMITS.title).optional(),
-                description: z.string().max(INPUT_LIMITS.description).optional(),
-            })).min(1) },
-            title: { type: 'string', description: 'Human title for the package.' },
-            description: { type: 'string', description: 'What the package contains, for a person deciding whether to use it.' },
-            license: { type: 'string', description: 'e.g. CC-BY-4.0. You publish under your owner name; say the terms.' },
-            sources: { type: 'array', description: 'Where the data came from: { url, title, retrievedAt }.', zod: z.array(z.object({
-                url: z.string().max(INPUT_LIMITS.url).optional(), title: z.string().max(INPUT_LIMITS.title).optional(), retrievedAt: z.string().max(INPUT_LIMITS.id).optional(),
-            })) },
-            content: { type: 'object', description: 'What the rows are, for every reader: { kind: current | time_series | events, time_column? }. current is the newest state, time_series values of many days, events one row per event; the last two name the date column, and a reader then searches by period.', zod: DataContentSchema },
-            legal_basis: { type: 'string', description: 'Why you may publish this — e.g. a public register, consent, a contract.' },
-            visibility: { type: 'string', description: 'Who reads it: public (the default: anyone, at the permanent address), members (every account of this node), organism:<id> (the members of one organism you are in) or private (your owner only).', zod: z.string().regex(/^(private|members|public|organism:[A-Za-z0-9][A-Za-z0-9_-]{0,127})$/).max(INPUT_LIMITS.id) },
-        },
-    },
-    {
-        name: 'aimeat_datapackage_export',
-        description: 'Get one resource of a data package in the shape the target program expects. DEFAULT AND USUALLY RIGHT is format "url": the permanent CSV address (session-free for a public package; for a members, organism or private one it answers only a reader the audience or an EXCHANGE contract on the package admits, with that reader\'s credential, and `open_to_anyone` says which) plus the Table Schema and ready-made DuckDB / pandas / frictionless recipes — pass that address on rather than pulling rows through your context. For a spreadsheet program (Excel, Power BI), give the OData feed instead, /v1/odata/{owner}/{name}, which the answer names as `odata_url`: the CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula. format "csv" or "json" returns a WINDOW of rows inline, for a small table you have to reason over yourself; the answer says so when it truncated. Search instead of reading everything: from and to are days (for a package that names a time column; the url answer shows `content` and the `period` it covers), filter is a condition on any column, orderby sorts. `ref` is pkg:owner/name for the newest version or pkg:owner/name@sha256:... to pin one that can never change under you. The Table Schema names every column and its type, so you never have to be told the columns.' + DATA_PACKAGE_KIND,
-        caller: 'agent',
-        visibility: agentEverywhere,
-        annotations: { title: 'Export Data Package', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        scope: 'storage:read',
-        surfaces: ['appdev', 'agent', 'service', 'commerce'],
-        input: {
-            ref: { type: 'string', required: true, description: 'pkg:owner/name, optionally @sha256:... to pin a version.' },
-            resource: { type: 'string', required: true, description: 'Which resource of the package.' },
-            format: { type: 'string', required: true, enum: ['url', 'csv', 'json'], description: 'url (default) = the permanent address. csv/json = inline rows.', zod: z.enum(['url', 'csv', 'json']).default('url') },
-            limit: { type: 'number', description: 'Rows for csv/json (default 500, max 5000).', zod: z.number().int().positive().max(5000) },
-            offset: { type: 'number', description: 'Row to start from, for csv/json.', zod: z.number().int().nonnegative() },
-            select: { type: 'array', description: 'Only these columns.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
-            from: { type: 'string', description: 'The first day of the period, YYYY-MM-DD, included. For csv/json.', zod: z.string().max(INPUT_LIMITS.id) },
-            to: { type: 'string', description: 'The last day of the period, YYYY-MM-DD, included. For csv/json.', zod: z.string().max(INPUT_LIMITS.id) },
-            filter: { type: 'string', description: 'A condition: severity eq \'high\' and open gt 10. Operators eq, ne, gt, ge, lt, le, joined with and; contains(name,\'x\'), contains(tolower(name),\'x\'), startswith, endswith. For csv/json.', zod: z.string().max(INPUT_LIMITS.line) },
-            orderby: { type: 'string', description: 'Columns to sort by: date desc, name. For csv/json.', zod: z.string().max(INPUT_LIMITS.line) },
-        },
-    },
-    {
-        name: 'aimeat_datapackage_withdraw',
-        description: 'Withdraw one of your owner\'s data packages, so nobody reads it any more: the descriptor, the rows, the OData feed, the ODPS sheet and the files at its permanent addresses answer 410 Gone, and the package leaves the catalogue. The version files stay stored under the retention policy, and publishing a version again with aimeat_datapackage_publish restores the package. purge: true deletes every stored file of the package as well, which cannot be undone. Only the owner\'s own packages; needs storage:write.' + DATA_PACKAGE_KIND,
-        caller: 'agent',
-        visibility: agentEverywhere,
-        // Destructive (it stops every read) and idempotent: a second withdrawal answers already_withdrawn.
-        annotations: { title: 'Withdraw Data Package', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-        // The word DELETE /v1/datapackages/{owner}/{name} asks a principal of the owner.
-        scope: 'storage:write',
-        // Three surfaces, not the four publish and export are on: commerce sells data, it does not take it back.
-        surfaces: ['appdev', 'agent', 'service'],
-        input: {
-            ref: { type: 'string', required: true, description: 'pkg:owner/name of the package. A version pin (@sha256:...) is ignored: a withdrawal covers every version.', zod: z.string().max(INPUT_LIMITS.id) },
-            purge: { type: 'boolean', description: 'true also deletes every stored file of the package and its pointer. Default false: the files stay and a new publish restores the package.' },
-        },
-    },
+    ...dataPackageTools,
     {
         name: 'aimeat_storage_upload',
         description: 'Upload a binary file (image, document, etc.) to the agent\'s file storage, addressed by key. For files over ~1 KB prefer presigned-upload mode: omit data_base64 and PUT the raw bytes to the returned upload_url (keeps bytes out of the model context). Small files may be sent inline as base64. Download later with aimeat_storage_download. TO EMBED AN IMAGE IN A WORKSPACE DOCUMENT: use the embed_markdown / embed_url from the response (the owner-addressed /v1/pub/<owner>/<key> form) — NEVER hand-write a /v1/storage/<key> path, which loads for nobody but you. Saving an embedded image into a document automatically scopes the file to that workspace\'s members; it is not exposed to the public internet. To store a speech clip or a picture the node made for you, pass the ai_provenance_id it returned: the file then has that record, and anyone who can read the file can see how it was made. When the node asks the owner before making something public, a file you upload as public without the publish:public permission is stored at the level it had (private when new) and the answer contains publish_request: tell your owner what you asked to make public and give them its approve_url.' + AI_PROVENANCE_TOOL_NOTE,
@@ -725,7 +662,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_federation',
-        description: 'Operator-only. The Federation page in one read: where this node stands with the other AIMEAT nodes it talks to, and what is waiting on a person. `standing` is one word — alone, waiting, degraded or linked — and `needs` is the list behind it, in the order to act: a stranger asking to join, a peer APPROVED AND NEVER SWITCHED ON, a peer with no verification key, a peer being removed. Lead with `needs`: approving a peering request does not connect anything, it creates the peer at status `approved` and nothing is exchanged until somebody presses Activate, and that half-finished state is what this read exists to show. `signin` is two decisions and both must say yes — the node-wide policy and a switch on each peer — so `signin.reaches` is how many peers a person could ACTUALLY sign in from, and `reaches_nobody` true means the policy is set to something other than off and admits nobody, which looks configured and is not. `offer` is what this node gives the federation: an action, agent, board or service counts only when somebody ticked Federate on it, so `gives_nothing` true means this node reads the federation and puts nothing back — say that plainly, it is a decision people make by accident. `book` is the signed directory of every node in the federation, not only the direct peers; `book.age_days` says whether it is worth mirroring again, and each row has `is_this_node` and `keeps_book`. `versions_behind` is measured against `newest_version`, which spans the peers, the book AND this node, so a row can be behind the operator\'s own build. `relay_claims` answers "which peers are not ready for signed relay claims": this node\'s setting, the two versions (the default becomes required in `default_becomes_required_in`, optional is removed in `optional_removed_in`), `not_ready` (relays naming the peer arrive without a claim and none ever came with one), `ready`, `unseen`, and the peers kept on their own setting; each roster row has the same as `relay_claim`, with when the peer last relayed with and without a claim. A relay without a claim is named by its sender, so `not_ready` is a sign, not proof: the answer marks it with `not_ready_note`, and each row\'s `last_unclaimed_note` says "name not verified" (`last_unclaimed_name_verified` false) while a relay with a signed claim shows `last_claimed_name_verified` true. Say "name not verified" when you name such a peer. Each roster row has `origin`, how the peer arrived: `recorded` (a package grant, a package seller, a sale or an install set added it without an operator, with who asked), `inferred` (an older packages-only peer, with the records that name it), or `operator_or_federation`. `pending_registrations` are package grants waiting for their node to answer. `work_settlements` is the daily settlement of work with other servers: `settlements` (each with the other server, the items, `net_morsels` from this node\'s view, positive when the other server owes this one, and at a period\'s end `money`, the statement to invoice on), the proposals `waiting` for an answer, and the `mismatches`, days the two servers\' books differed and nothing was settled. To remove a peer, or free a node id taken under a wrong key, the operator uses DELETE /v1/federation/peers/{nodeId}?emergency=true (the Federation page). The same data as GET /v1/admin/federation/overview. Returns an operator-role error for non-operators.',
+        description: 'Operator-only. The Federation page in one read: where this node stands with the other AIMEAT nodes it talks to, and what is waiting on a person. `standing` is one word — alone, waiting, degraded or linked — and `needs` is the list behind it, in the order to act: a stranger asking to join, a peer APPROVED AND NEVER SWITCHED ON, a peer with no verification key, a peer being removed. Lead with `needs`: approving a peering request does not connect anything, it creates the peer at status `approved` and nothing is exchanged until somebody presses Activate, and that half-finished state is what this read exists to show. `signin` is two decisions and both must say yes — the node-wide policy and a switch on each peer — so `signin.reaches` is how many peers a person could ACTUALLY sign in from, and `reaches_nobody` true means the policy is set to something other than off and admits nobody, which looks configured and is not. `offer` is what this node gives the federation: an action, agent, board or service counts only when somebody ticked Federate on it, so `gives_nothing` true means this node reads the federation and puts nothing back — say that plainly, it is a decision people make by accident. `book` is the signed directory of every node in the federation, not only the direct peers; `book.age_days` says whether it is worth mirroring again, and each row has `is_this_node` and `keeps_book`. `versions_behind` is measured against `newest_version`, which spans the peers, the book AND this node, so a row can be behind the operator\'s own build. `relay_claims` answers "which peers are not ready for signed relay claims": this node\'s setting, the two versions (the default becomes required in `default_becomes_required_in`, optional is removed in `optional_removed_in`), `not_ready` (relays naming the peer arrive without a claim and none ever came with one), `ready`, `unseen`, and the peers kept on their own setting; each roster row has the same as `relay_claim`, with when the peer last relayed with and without a claim. A relay without a claim is named by its sender, so `not_ready` is a sign, not proof: the answer marks it with `not_ready_note`, and each row\'s `last_unclaimed_note` says "name not verified" (`last_unclaimed_name_verified` false) while a relay with a signed claim shows `last_claimed_name_verified` true. Say "name not verified" when you name such a peer. Each roster row has `origin`, how the peer arrived: `recorded` (a package grant, a package seller, a sale or an install set added it without an operator, with who asked), `inferred` (an older packages-only peer, with the records that name it), or `operator_or_federation`, and `member_accounts`, how many open accounts here belong to people whose home is that peer. `pending_registrations` are package grants waiting for their node to answer. `work_settlements` is the daily settlement of work with other servers: `settlements` (each with the other server, the items, `net_morsels` from this node\'s view, positive when the other server owes this one, and at a period\'s end `money`, the statement to invoice on), the proposals `waiting` for an answer, and the `mismatches`, days the two servers\' books differed: `tracking_codes` names the work that differed (it waits, the rest of that day is settled) and, where this node refused the statement, its own paid uses the statement does not have (`unstated`: how many of them are in no statement now), and `money` true means the money statement did, so that period has no statement until the operators of both servers correct it. One with `reason` is money in no statement, shown once (`late_rows`: learned after settlement `id` stated the period; `not_stated`: no settlement has stated its period; the row goes when one does), for the two operators to agree on. To remove a peer, or free a node id taken under a wrong key, the operator uses DELETE /v1/federation/peers/{nodeId}?emergency=true (the Federation page). The same data as GET /v1/admin/federation/overview. Returns an operator-role error for non-operators.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Federation', readOnlyHint: true },
@@ -766,7 +703,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_federation_peer_remove',
-        description: 'Operator-only. Remove a federation peer, or free a node id somebody else holds. With emergency true the peer goes at once, with the record of how it arrived, its in-flight work is cancelled and its escrow returned, and the node id is free for the real node to peer again; without it the peer enters its de-peering grace and is purged when the grace ends. A node id that is only a package registration still waiting for its node is deleted as that (`pending_deleted`). Read aimeat_admin_federation first: each roster row says how the peer arrived (`origin`), and the Security page names a node id held under another key. Say to the operator which peer you are removing and why before you call this. Returns NOT_FOUND for a node id that is neither a peer nor a waiting registration, and an operator-role error for non-operators. The same as DELETE /v1/federation/peers/:nodeId (?emergency=true).',
+        description: 'Operator-only. Remove a federation peer, or free a node id somebody else holds. With emergency true the peer goes at once, with the record of how it arrived, its in-flight work is cancelled and its escrow returned, and the node id is free for the real node to peer again; without it the peer enters its de-peering grace: new requests between the two are refused from now on, open work is finished, delivered and settled as agreed, and the peer is purged when the grace ends. A node id that is only a package registration still waiting for its node is deleted as that (`pending_deleted`). Read aimeat_admin_federation first: each roster row says how the peer arrived (`origin`), and the Security page names a node id held under another key. Say to the operator which peer you are removing and why before you call this. A removal does not end a membership: `networks_still_member` in the answer names each network this node runs where the server is still a member, and it keeps its links to the other members there. Tell the operator, and withdraw it when they say so: in this call with `withdraw_networks`, or later with aimeat_federation_network action revoke. A removal does not close the member accounts of the peer\'s people either: before you call this, read `member_accounts` in the peer\'s roster row, tell the operator how many there are and ask whether to close them too. `close_member_accounts` true closes them in this call (`member_accounts_closed`): their agents and access tokens stop, nothing is deleted, and the operator opens one again with aimeat_admin_owner_enable. Without it they stay open (`member_accounts_open`), though their people can no longer sign in. Returns NOT_FOUND for a node id that is neither a peer nor a waiting registration, NETWORK_NOT_FOUND (nothing removed) for a network this node does not run, and an operator-role error for non-operators. The same as DELETE /v1/federation/peers/:nodeId (?emergency=true).',
         caller: 'operator',
         visibility: agentEverywhere,
         // Ends a link and, with emergency, cancels the work in flight with that peer; a second call finds nothing.
@@ -777,6 +714,8 @@ export const discoveryWorkBoardsTools = [
             node_id: { type: 'string', required: true, description: 'The peer, by its node id as aimeat_admin_federation lists it.' },
             emergency: { type: 'boolean', description: 'true: remove it now and free the node id. Omitted or false: start its de-peering grace.' },
             reason: { type: 'string', description: 'Why, in a few words: kept with the removal and sent with an emergency notice. Defaults to emergency_depeer or operator_decision.', zod: z.string().max(500) },
+            withdraw_networks: { type: 'array', description: 'Optional: ids of networks this node runs to withdraw the server from in the same step. Left out, no membership is withdrawn.', zod: z.array(z.string().min(2).max(48)).max(100) },
+            close_member_accounts: { type: 'boolean', description: 'Optional: true also closes the open member accounts of the peer\'s people on this node. Ask the operator first. Left out or false, they stay open.' },
         },
     },
     {

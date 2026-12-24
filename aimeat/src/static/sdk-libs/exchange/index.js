@@ -29,6 +29,8 @@
  * @version-history
  *   v1.1.3 — 2026-12-23 — odpsCompleteness(offering, lang) labels its fields in the page's language
  *     (en, fi, es); a second argument picks another.
+ *   v1.2.0 — 2026-12-22 — buyers() and endContract() for the seller; accept() sends the price the person
+ *     read; list() and needs() page; update() keeps the offering id.
  *   v1.1.2 — 2026-12-14 — publish() sends buyersWithoutAccount, perBuyerDailyLimit and deliversData
  *     (sell.js 1.1.1); info()'s comment names the fields the node answers (browse.js 1.0.2).
  *   v1.1.1 — 2026-10-11 — fmtPacing(n) is exported: "pacing 5 morsels", for an amount in morsels where a
@@ -40,7 +42,7 @@
 import { attach } from '../_core/namespace.js';
 import { info, list, search, get, odps, odpsYaml } from './browse.js';
 import {
-  publish, update, delist, stats, consumers, reconcile, providerHistory,
+  publish, update, delist, stats, consumers, buyers, endContract, reconcile, providerHistory,
   grants, grant, revokeGrant,
 } from './sell.js';
 import {
@@ -63,7 +65,7 @@ const exchange = {
   info, list, search, get, odps, odpsYaml,
 
   // ── Selling ──
-  publish, update, delist, stats, consumers, reconcile, providerHistory,
+  publish, update, delist, stats, consumers, buyers, endContract, reconcile, providerHistory,
   grants, grant, revokeGrant,
 
   // ── Buying + contracts ──

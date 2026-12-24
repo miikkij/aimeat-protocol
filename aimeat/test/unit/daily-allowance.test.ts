@@ -8,6 +8,8 @@
  *   is once per person per day, clamped to the daily allowance and the cap, with a ledger row.
  * @usage cd aimeat && pnpm exec vitest run test/unit/daily-allowance.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A smaller request leaves the rest of the day to the daily job; one person's
+ *     failure does not stop the job; no credit without its row (security review portion 43).
  *   v1.0.0 — 2026-10-15 — Initial (feature-list audit 135).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -77,5 +79,55 @@ describe('the daily job', () => {
     await runDailyAllowance(storage, config);
     expect(await balance('cat')).toBe(50);
     expect(await balance('dan')).toBe(50);
+  });
+
+  // Security review portion 43, F-a9c35fb385: the first grant closed the day whatever its size, so an
+  // agent's request for 1 morsel took the other 49 from its owner.
+  it('gives the rest of the day\'s amount after a smaller request, and never more', async () => {
+    const ghii = await person('fay', 0, 1);
+    expect(await grantDailyAllowance(storage, config, `a0#${ghii}`, 1)).toEqual({ credited: 1, already: false, rest: 49 });
+    // A second request the same day still adds nothing, and says what is still to come.
+    expect(await grantDailyAllowance(storage, config, ghii, 10)).toEqual({ credited: 0, already: true, rest: 49 });
+    expect(await balance('fay')).toBe(1);
+    await runDailyAllowance(storage, config);
+    expect(await balance('fay')).toBe(50);
+    await runDailyAllowance(storage, config);
+    expect(await grantDailyAllowance(storage, config, ghii, 10)).toEqual({ credited: 0, already: true });
+    expect(await balance('fay')).toBe(50);
+    const rows = (await storage.getTransactions(ghii, 10)).filter(t => t.type === 'allowance').map(t => t.amount);
+    expect(rows.sort((a, b) => a - b)).toEqual([1, 49]);
+  });
+
+  it('and requests at the same moment add one day\'s amount between them', async () => {
+    const ghii = await person('gil', 0);
+    await Promise.all([
+      grantDailyAllowance(storage, config, ghii, 5), runDailyAllowance(storage, config),
+      grantDailyAllowance(storage, config, ghii, 50), runDailyAllowance(storage, config),
+    ]);
+    expect(await balance('gil')).toBe(50);
+    const total = (await storage.sumTransactionsByType(undefined, ghii)).find(s => s.type === 'allowance')?.total;
+    expect(total).toBe(50);
+  });
+
+  it('goes on to the next person when one person\'s grant fails, and that person gets it on the next run', async () => {
+    await person('hal', 0);
+    await person('ivy', 0);
+    const credit = storage.creditBalanceCapped.bind(storage);
+    storage.creditBalanceCapped = (gaii, amount, cap) => (gaii.startsWith('hal@') ? Promise.reject(new Error('database is locked')) : credit(gaii, amount, cap));
+    await runDailyAllowance(storage, config);
+    expect([await balance('hal'), await balance('ivy')]).toEqual([0, 50]);
+    storage.creditBalanceCapped = credit;
+    await runDailyAllowance(storage, config);
+    expect([await balance('hal'), await balance('ivy')]).toEqual([50, 50]);
+  });
+
+  it('leaves no credit without its row', async () => {
+    const ghii = await person('jon', 0);
+    const add = storage.addTransaction.bind(storage);
+    storage.addTransaction = () => Promise.reject(new Error('disk full'));
+    await expect(grantDailyAllowance(storage, config, ghii)).rejects.toThrow('disk full');
+    expect(await balance('jon')).toBe(0);
+    storage.addTransaction = add;
+    expect(await grantDailyAllowance(storage, config, ghii)).toEqual({ credited: 50, already: false });
   });
 });

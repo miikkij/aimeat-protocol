@@ -9,6 +9,9 @@
  *   surfaces · EntitlementGrant · CallerUsage · MeteredEntitlement · SpendReservation
  * @usage import type { MeteredEntitlement } from './entitlements.js';   // re-exported there
  * @version-history
+ *   2026-12-23 — EntitlementGrant.sources: the decisions a grant stands on (security review portion 43, m47).
+ *   2026-12-22 — prepaidSales: which prepaid sales a contract holds, so one sale is added once (security review
+ *     portion 36, F-5945c2e8a0).
  *   v1.1.0 — 2026-12-22 — PaidTerm: which paid period or block a contract is in and how many calls count in
  *     it, so the refund of the call that paid for it ends it, and SpendReservation: a call counted before
  *     money moves (security review portion 36, F-559e9a9ae7, F-8158e52bc6).
@@ -160,7 +163,20 @@ export interface EntitlementGrant {
   /** The app + role this grant stands for, when an app issued it on an approval. Lets a demotion in
    *  that app find and withdraw exactly the grants the approval created. */
   reason: { appId: string; role: string } | null;
+  /** Every decision the right stands on, the newest last (./grant-sources.ts). Absent on a grant written
+   *  before 2026-12-23, whose one source is `reason`. `reason`, `note` and `capCarriedUnits` are the newest's. */
+  sources?: GrantSource[];
   issuedAt: string;
+}
+
+/** One decision that gives a grant: a membership of an app, or the provider's own act with no app. */
+export interface GrantSource {
+  /** "owner/filename", or null for a grant the provider gave outside any app. */
+  appId: string | null;
+  role: string | null;
+  /** The ceiling and the note this decision set, which hold again when a newer one ends. */
+  capCarriedUnits: number | null;
+  note: string;
 }
 
 /**
@@ -210,6 +226,10 @@ export interface MeteredEntitlement {
    * were left, or the end of the period. Accepting the same plan again keeps it, and this stays absent.
    */
   droppedPaid?: { model: 'bundle'; callsRemaining: number } | { model: 'subscription'; validUntil: string } | null;
+  /** The prepaid sales this contract holds (an outside party's purchase ids, the newest 50), so one is added once. */
+  prepaidSales?: string[];
+  /** The outside party this contract was made with. The slot is keyed on the party's NAME, which a later party may take. */
+  partyUid?: string;
   budget: EntitlementBudget;
   /** Platform cut override (0–100). `null` = use the node's configured marketplace fee. */
   rakePercent: number | null;
@@ -231,6 +251,11 @@ export interface MeteredEntitlement {
   /** Who carries the trust-ramp / escrow risk, per the contract. */
   escrowParty: 'consumer' | 'provider' | null;
   state: 'active' | 'paused' | 'exhausted' | 'revoked';
+  /**
+   * The seller ended it, and what the buyer had paid for still runs: when the seller said so. No call opens a
+   * new period or block, and the contract reads as revoked once nothing paid is left (./meter.ts asItStands).
+   */
+  endsWithTerm?: string;
   /** An account that was a party to it was erased: nothing of it passes to the next holder of the name (./holder.ts). */
   endedByErasure?: true;
   /**

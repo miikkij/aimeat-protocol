@@ -11,10 +11,12 @@
  * @structure
  *   - moneyPaymentHandlers(): the registered handlers that settle money, with their money currencies only
  *   - createMoneySession(storage, config, args, requested?): createSession in a money currency, or MONEY_PRICE_REQUIRED
+ *   - buyerSession(storage, config, owner, rawId): the buyer's own session, or SESSION_NOT_FOUND
  *   - assertMoneySession(session): refuse a morsel session on a protocol surface
  *   - moneyHandlerFor(session, handlerId?): the handler a protocol completion uses, or PAYMENT_HANDLER_REQUIRED
  *
  * @version-history
+ *   2026-12-22 — buyerSession, which ACP and UCP each had a copy of.
  *   v1.1.0 — 2026-10-11 — createSession picks the money currency itself; this module asks it to refuse
  *     a line with no money price (a free item paced in morsels), because a protocol checkout sells money
  *     items only (wish-tarjouksella-rahahinta-ja-tahdistus-morselhinnat-tahdistukse). assertMoneySession
@@ -25,7 +27,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CheckoutSessionRecord } from './types.js';
-import { createSession, CommerceError } from './session-service.js';
+import { createSession, getSession, CommerceError } from './session-service.js';
 import { listPaymentHandlers } from './payment-handlers.js';
 import { MONEY_CURRENCIES, isMoneyCurrency } from './money.js';
 
@@ -61,6 +63,14 @@ export async function createMoneySession(
     }
     throw err;
   }
+}
+
+/** The buyer's own session, by the id in the path. Another account's session is not found. */
+export async function buyerSession(storage: Storage, config: AimeatConfig, owner: string, rawId: string): Promise<CheckoutSessionRecord> {
+  const id = decodeURIComponent(rawId);
+  const session = await getSession(storage, `${owner}@${config.nodeId}`, id, config);
+  if (!session) throw new CommerceError('SESSION_NOT_FOUND', 404, `Checkout session not found: ${id}`);
+  return session;
 }
 
 /**

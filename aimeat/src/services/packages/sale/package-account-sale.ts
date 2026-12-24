@@ -35,6 +35,11 @@
  *   const out = await setAccountPrice({ storage, config }, { owner }, groupId, { price, state, preview });
  *   const rows = await listForSale(storage, { category: 'paneeli' });
  * @version-history
+ *   2026-12-23 — The author's refund is in the author's books, and takes back the fee and the shares of the
+ *     sale, also when no webhook reports it (security review portion 43, coherence C5).
+ *   2026-12-22 — A purchase paid with a test payment says so, and why it opens nothing once the author takes
+ *     real money (`test`, state `test_ended`, `reason`); a stored key that cannot be opened is no payment
+ *     account (security review portion 34, C4, remark 12).
  *   2026-11-27 — The sales view and a refund are the author's only while the account that holds the
  *     author name was registered before the sale's first price (isSaleAuthor; secaudit2026nov26).
  *   2026-11-10 — The refund notice opens the package (packageLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -46,14 +51,17 @@ import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
 import { listPaymentHandlers } from '../../../commerce/payment-handlers.js';
 import { readPsp } from '../../../commerce/psp-record.js';
 import { refundCollected } from '../../../commerce/undelivered-payment.js';
+import { recordAuthorRefund } from '../../../commerce/sale-refund-books.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { notify } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
 import { packageLink } from '../../notifications/links.js';
 import {
-    NS_PACKAGE_ACCOUNT_SALES, saleKey, parseSale, readAccountSale, currentPrice, activePurchase,
+    NS_PACKAGE_ACCOUNT_SALES, saleKey, parseSale, readAccountSale, currentPrice, completedPurchase, testPurchaseStopped,
     type AccountSale, type AccountSaleState, type AccountPurchase,
 } from './package-account-entitlement.js';
+import { sellerKeyMode } from '../../../commerce/stripe-handler.js';
+import { TEST_PURCHASE } from '../../../commerce/test-payment.js';
 import { nameHeldSince } from '../../account/instance.js';
 
 type Fail ={ ok: false; status: number; code: string; message: string };
@@ -64,10 +72,9 @@ const MAX_PRICE_MICROS = 1_000_000 * 1_000_000;
 const MAX_PREVIEW = 3;
 const STATES: readonly AccountSaleState[] = ['on_sale', 'paused', 'ended'];
 
-/** Whether this account has a payment account the money can settle on: its own Stripe key. */
-export async function hasPaymentAccount(storage: Storage, ownerGhii: string): Promise<boolean> {
-    const psp = await readPsp(storage, ownerGhii);
-    return !!psp.secretKey;
+/** Whether this account has a payment account the money can settle on: its own Stripe key, which this node can open. */
+export async function hasPaymentAccount(storage: Storage, config: AimeatConfig, ownerGhii: string): Promise<boolean> {
+    return sellerKeyMode(config, await readPsp(storage, ownerGhii)) !== 'none';
 }
 
 /** The sale as anyone may read it: never the purchases. */
@@ -185,7 +192,7 @@ export async function setAccountPrice(
         if (open.length) {
             return fail(409, 'PRICE_NEEDS_PRIVATE', 'A priced package is read only by its buyers, so every version of it must be private first. Its listing stays visible while it is on sale.');
         }
-        if (!(await hasPaymentAccount(storage, `${caller.owner}@${config.nodeId}`))) {
+        if (!(await hasPaymentAccount(storage, config, `${caller.owner}@${config.nodeId}`))) {
             return fail(409, 'NO_PAYMENT_ACCOUNT', 'Connect your own Stripe account first (Wallet page, or aimeat_commerce_psp_set), so the buyer\'s payment reaches you.');
         }
         if (next && !listPaymentHandlers().some(h => h.currencies.includes(next.currency))) {
@@ -229,13 +236,23 @@ export async function listForSale(storage: Storage, query: ForSaleQuery = {}): P
     return { packages: out.slice(offset, offset + limit).map(o => o.listing), total: out.length };
 }
 
+/** What the buyer's newest purchase is now: it counts, it was a test payment that opens nothing now, or neither. */
+async function standingOf(storage: Storage, sale: AccountSale, buyer: string): Promise<{ order: string; stands: 'active' | 'test_ended' } | null> {
+    const done = await completedPurchase(storage, sale, buyer);
+    return done && { order: done.order, stands: await testPurchaseStopped(storage, done) ? 'test_ended' : 'active' };
+}
+
 /** A purchase as its buyer or its author reads it. */
-function purchaseRow(p: AccountPurchase, active: boolean): Record<string, unknown> {
+function purchaseRow(p: AccountPurchase, now: Awaited<ReturnType<typeof standingOf>>): Record<string, unknown> {
+    const stands = now?.order === p.order ? now.stands : null;
     return {
         buyer: p.buyer, order: p.order, amount: p.amount, currency: p.currency, bought_at: p.boughtAt,
         // `pending`: paid while the checkout was completing, and the checkout did not complete (a later
-        // line failed and the payment was refunded, or it is still running).
-        state: p.state === 'paid' ? (active ? 'paid' : 'pending') : p.state,
+        // line failed and the payment was refunded, or it is still running). `test_ended`: paid with a
+        // test payment, and the author takes real money now, so it opens nothing (`reason`).
+        state: p.state === 'paid' ? (stands === 'active' ? 'paid' : stands ?? 'pending') : p.state,
+        ...(p.test ? { test: true } : {}),
+        ...(p.state === 'paid' && stands === 'test_ended' ? { reason: TEST_PURCHASE } : {}),
         ...(p.refundedAt ? { refunded_at: p.refundedAt } : {}),
         covers: p.covers,
     };
@@ -251,12 +268,13 @@ export async function purchasesOf(storage: Storage, buyer: string): Promise<Arra
         const mine = sale?.purchases.filter(p => p.buyer === buyer) ?? [];
         if (!sale || !mine.length) continue;
         const newest = mine[mine.length - 1]!;
-        const active = await activePurchase(storage, sale, buyer);
+        const now = await standingOf(storage, sale, buyer);
+        const active = now?.stands === 'active';
         const pkg = await storage.getLatestPublished(sale.groupId);
         out.push({
             group_id: sale.groupId, name: pkg?.name ?? sale.groupId.split('::')[0], author: sale.author,
-            ...purchaseRow(newest, !!active && active.order === newest.order),
-            entitled: !!active,
+            ...purchaseRow(newest, now),
+            entitled: active,
             install: active ? `POST /v1/packages/${encodeURIComponent(sale.groupId)}/install` : null,
         });
     }
@@ -288,10 +306,9 @@ export async function salesOf(
     const rows: Array<Record<string, unknown>> = [];
     const totals: Record<string, number> = {};
     for (const p of sale.purchases) {
-        const active = await activePurchase(storage, sale, p.buyer);
-        const isActive = !!active && active.order === p.order;
-        rows.push(purchaseRow(p, isActive));
-        if (isActive) totals[p.currency] = (totals[p.currency] ?? 0) + p.amount;
+        const now = await standingOf(storage, sale, p.buyer);
+        rows.push(purchaseRow(p, now));
+        if (now?.order === p.order && now.stands === 'active') totals[p.currency] = (totals[p.currency] ?? 0) + p.amount;
     }
     return { ok: true, view: { ...saleView(sale), on_sale: sale.state === 'on_sale', prices: sale.prices, sales: rows.reverse(), totals } };
 }
@@ -337,9 +354,12 @@ export async function refundPurchase(
     if (!p) return fail(404, 'NOT_FOUND', `No purchase of ${groupId} with order ${order}.`);
     if (p.state === 'refunded') return fail(409, 'ALREADY_REFUNDED', 'This purchase was refunded already.');
     if (p.state === 'refunding') return fail(409, 'REFUND_RUNNING', 'A refund of this purchase is running now.');
-    const active = await activePurchase(storage, sale, p.buyer);
-    if (!active || active.order !== order) {
+    const now = await standingOf(storage, sale, p.buyer);
+    if (now?.order !== order) {
         return fail(409, 'NOT_COMPLETED', 'This checkout did not complete, so it holds no payment to refund.');
+    }
+    if (now.stands === 'test_ended') {
+        return fail(409, TEST_PURCHASE, 'This purchase was paid with a test payment, so no money moved and there is nothing to return. It opens nothing for the buyer while you take real payments.');
     }
     const handler = listPaymentHandlers().find(h => h.id === p.handler);
     if (!handler) return fail(409, 'RAIL_UNAVAILABLE', `The payment method that collected this purchase (${p.handler}) is not available on this node now. Refund it in your payment account directly.`);
@@ -357,13 +377,17 @@ export async function refundPurchase(
         return fail(502, 'REFUND_FAILED', `The payment method did not return the money (${outcome.outcome}), so the purchase stands. Try again, or refund it in your payment account directly.`);
     }
     await movePurchase(storage, groupId, order, 'refunding', 'refunded');
+    await recordAuthorRefund(storage, config, {
+        handler, seller: { ghii: p.sellerGhii, owner: sale.author, psp }, payment: p.trackingCode ?? '', amount: p.amount,
+        currency: p.currency, what: `Refund of ${groupId.split('::')[0]} (order ${order})`, test: !!p.test,
+    });
     await tellBuyerRefunded(storage, config, sale, p);
     emitChange('packages');
     return { ok: true, refund: { group_id: groupId, order, buyer: p.buyer, amount: p.amount, currency: p.currency, outcome: outcome.outcome, state: 'refunded' } };
 }
 
 /**
- * A full refund or a lost chargeback the author's own payment account reported (commerce/payment-reversal.ts):
+ * A full refund or a lost chargeback the author's own payment account reported (commerce/refund-ends.ts):
  * the purchase it paid for stops counting. Answers the order it ended, or null when no purchase of
  * this author was paid with that charge.
  */

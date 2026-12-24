@@ -30,6 +30,8 @@
  * @structure eraseAppMembership(storage, account) → AppMembershipErasure · appMembershipOf(storage, account)
  * @usage const counts = await eraseAppMembership(storage, 'bob');
  * @version-history
+ *   2026-12-23 — The invitations go before the member rows, so one that becomes a membership at that moment
+ *     leaves no row of the erased person (security review portion 43).
  *   2026-12-13 — appMembershipOf: the live records that are the account's own, read by the erasure's
  *     keys, for the account's data export.
  *   2026-11-04 — No per-key fallback for a storage without bulkDeleteMemory: it is required on Storage
@@ -194,6 +196,21 @@ export async function eraseAppMembership(storage: Storage, account: string): Pro
   // hash is the only thing that ties an invitation to the person being erased.
   const emailHash = (await storage.getGHIIByOwner(bareOwner(account)))?.emailHash ?? null;
 
+  // Invitations: `appmeminv.<segment>.<address hash>`. The ones the account sent (invitedBy names one
+  // of its principals), every one of an app it owned, and every one addressed to its own address. Before the
+  // member rows: an invitation that is becoming a membership at this moment deletes its own record in the same
+  // transaction, so this delete waits for that row to be written, and the scan below finds it.
+  const invites: Ref[] = [];
+  for (const row of await scan(storage, NS_INVITE, INVITE_PREFIX)) {
+    const { segment, account: hash } = splitKey(row.key, INVITE_PREFIX);
+    const v = row.value as { invitedBy?: unknown; emailHash?: unknown } | null;
+    const sentBy = typeof v?.invitedBy === 'string' ? accountOf(v.invitedBy) : '';
+    if (sentBy === who || appOwnerOf(row, segment) === who || (emailHash && (hash === emailHash || v?.emailHash === emailHash))) {
+      invites.push({ ownerGaii: NS_INVITE, key: row.key });
+    }
+  }
+  result.invites = await hardDelete(storage, invites);
+
   const perApp: Array<[keyof AppMembershipErasure, string, string]> = [
     ['members', NS_MEMBER, 'appmember.'],
     ['requests', NS_REQUEST, 'appmemreq.'],
@@ -226,18 +243,5 @@ export async function eraseAppMembership(storage: Storage, account: string): Pro
     }
   }
   result.blanketGrants = await hardDelete(storage, blanket);
-
-  // Invitations: `appmeminv.<segment>.<address hash>`. The ones the account sent (invitedBy names one
-  // of its principals), every one of an app it owned, and every one addressed to its own address.
-  const invites: Ref[] = [];
-  for (const row of await scan(storage, NS_INVITE, INVITE_PREFIX)) {
-    const { segment, account: hash } = splitKey(row.key, INVITE_PREFIX);
-    const v = row.value as { invitedBy?: unknown; emailHash?: unknown } | null;
-    const sentBy = typeof v?.invitedBy === 'string' ? accountOf(v.invitedBy) : '';
-    if (sentBy === who || appOwnerOf(row, segment) === who || (emailHash && (hash === emailHash || v?.emailHash === emailHash))) {
-      invites.push({ ownerGaii: NS_INVITE, key: row.key });
-    }
-  }
-  result.invites = await hardDelete(storage, invites);
   return result;
 }

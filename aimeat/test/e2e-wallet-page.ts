@@ -8,6 +8,8 @@
  *   lifetime had summed four legacy row kinds and said "earned 0" over a wallet that had earned 190
  *   through extension_earn rows (aimeat.io, 2026-09-04).
  * @version-history
+ *   v1.3.0 — 2026-12-23 — The daily run gives the rest of the day after a smaller request; work in flight
+ *     is held beside the balance; the tab's rows name the agent (security review portion 43).
  *   v1.2.0 — 2026-09-27 — `pacing` is read: off on this node (no default toll), and a signed-out read
  *     is refused.
  *   v1.1.0 — 2026-09-14 — The web registration door's welcome bonus is read too. Both doors that
@@ -15,8 +17,15 @@
  *     collapse into creditWelcomeBonus().
  *   v1.0.0 — 2026-09-04 — Initial.
  */
+import * as ed from '@noble/ed25519';
+import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
 import { seedPassword } from './helpers/seed-password.js';
+
+ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
+const signMsg = async (privateKeyB64: string, message: string): Promise<string> =>
+  Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privateKeyB64, 'base64'))).toString('base64');
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -142,6 +151,70 @@ await test('GET /v1/wallet/overview carries the same lifetime as GET /v1/wallet'
   assert(b.body.data.transactions.total === x.total_rows, `overview total ${b.body.data.transactions.total} vs rows ${x.total_rows}`);
 });
 
+// Security review portion 43, F-a9c35fb385: the first grant closed the day whatever its size.
+await test('The daily run gives the rest of the day after a smaller request, once, and a second request still adds nothing', async () => {
+  const amount = Number((await json('/v1/wallet', { headers: auth() })).body.data.daily_allowance.amount);
+  assert(amount > 30, `the day's amount of this node is above the 30 that was asked: ${amount}`);
+  const again = await json('/v1/wallet/request', { method: 'POST', headers: auth(), body: JSON.stringify({ amount: 5 }) });
+  assert(again.status === 409 && again.body.error?.code === 'ALREADY_GRANTED_TODAY' && again.body.error.message.includes(String(amount - 30)),
+    `second request ${again.status}: ${JSON.stringify(again.body.error)}`);
+  assert((await json('/v1/wallet', { headers: auth() })).body.data.balance === welcome + 30, 'the refused request moved the balance');
+  // The first account of the node is its operator, who runs the job by hand here.
+  for (let run = 0; run < 2; run++) {
+    const r = await json('/v1/admin/scheduler/jobs/core:daily-allowance/trigger', { method: 'POST', headers: auth() });
+    assert(r.status === 200, `the daily run ${r.status}: ${JSON.stringify(r.body.error)}`);
+  }
+  const w = (await json('/v1/wallet', { headers: auth() })).body.data;
+  assert(w.balance === welcome + amount && w.lifetime.received_allowance === amount && w.lifetime.unrecorded === 0,
+    `one day's amount and no more: balance ${w.balance}, received ${w.lifetime.received_allowance}, amount ${amount}`);
+});
+
+// F-c8e09a4c97 and coherence C9: held work has left the balance, so it is not taken off a second time.
+await test('Work in flight is held beside the balance, and the tab names the agent that asked for it', async () => {
+  const me = (await json('/v1/wallet', { headers: auth() })).body.data;
+  // Work between two agents of one owner is refused, so the worker belongs to somebody else.
+  const other = `wallwork${Date.now()}`;
+  const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: other, display_name: 'Wallet Worker', password }) });
+  assert(reg.status === 201, `the other owner ${reg.status}: ${JSON.stringify(reg.body.error)}`);
+  const login = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: other, password }) });
+  assert(login.status === 200, `the other owner's login ${login.status}: ${JSON.stringify(login.body.error)}`);
+  const agentOf = async (name: string, owner: string, ownerJwt: string, capabilities: string[]) => {
+    const made = await json('/v1/agents', { method: 'POST', headers: { Authorization: `Bearer ${ownerJwt}` }, body: JSON.stringify({ name, owner, capabilities }) });
+    assert(made.status === 201, `agent ${name} ${made.status}: ${JSON.stringify(made.body.error)}`);
+    const gaii = made.body.data.agent.gaii as string;
+    const timestamp = new Date().toISOString();
+    const token = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp, signature: await signMsg(made.body.data.private_key, gaii + timestamp) }) });
+    assert(token.status === 200, `token ${name} ${token.status}: ${JSON.stringify(token.body.error)}`);
+    return { gaii, headers: { Authorization: `Bearer ${token.body.data.token}` } };
+  };
+  const asker = await agentOf('asker', username, jwt, ['work']);
+  const worker = await agentOf('worker', other, login.body.data.token, ['work', 'actions']);
+  const action = await json('/v1/actions', {
+    method: 'POST', headers: worker.headers,
+    body: JSON.stringify({
+      id: `wallet-hold-${Date.now()}`, display_name: 'Wallet hold', description: 'Work the wallet page shows as held',
+      input_schema: { type: 'object', properties: { text: { type: 'string' } } }, output_schema: { type: 'object', properties: { text: { type: 'string' } } },
+      pricing: { toll_morsels: 10 },
+    }),
+  });
+  assert(action.status === 201, `action ${action.status}: ${JSON.stringify(action.body.error)}`);
+  const work = await json('/v1/work/request', {
+    method: 'POST', headers: asker.headers,
+    body: JSON.stringify({ action_id: action.body.data.action?.id ?? action.body.data.id, provider_gaii: worker.gaii, input: { text: 'hello' } }),
+  });
+  assert(work.status === 201, `work ${work.status}: ${JSON.stringify(work.body.error)}`);
+
+  const w = (await json('/v1/wallet', { headers: auth() })).body.data;
+  assert(w.in_escrow >= 10 && w.balance === me.balance - w.in_escrow, `the hold left the balance: ${me.balance} → ${w.balance}, held ${w.in_escrow}`);
+  assert(w.available === w.balance, `available ${w.available} is the balance ${w.balance}`);
+  const tab = (await json('/v1/wallet/overview', { headers: auth() })).body.data;
+  assert(tab.wallet.available === w.available && tab.wallet.in_escrow === w.in_escrow, `the tab says the same: ${JSON.stringify(tab.wallet).slice(0, 200)}`);
+  const list = (await json('/v1/wallet/transactions?type=escrow_hold&per_page=1', { headers: auth() })).body.data;
+  assert(list.total === 1 && list.transactions[0].initiator_gaii === asker.gaii, `the list names the agent: ${JSON.stringify(list)}`);
+  const row = tab.transactions.transactions.find((t: any) => t.id === list.transactions[0].id);
+  assert(row?.initiator_gaii === asker.gaii, `the tab's row names the agent too: ${JSON.stringify(row)}`);
+});
+
 await test('Without a token the wallet doors refuse → 401', async () => {
   const w = await json('/v1/wallet');
   assert(w.status === 401, `wallet without a token: expected 401, got ${w.status}`);
@@ -158,6 +231,17 @@ await test('Another owner reads their own wallet, never this one', async () => {
   const { body } = await json('/v1/wallet', { headers: { Authorization: `Bearer ${login.body.data.token}` } });
   assert(body.data.gaii.startsWith(other + '@'), `the wallet answers for the caller: ${body.data.gaii}`);
   assert(body.data.lifetime.received_allowance === 0, 'the other owner has not received this owner\'s pace');
+});
+
+await test('An agent without wallet:read reads no wallet and asks for no pace; one with it reads its owner\'s', async () => {
+  const owner = { name: username, token: jwt };
+  const without = await makeAgent(BASE, owner, ['memory:read'], 'nowallet');
+  const bearer = { Authorization: `Bearer ${without.token}` };
+  assert((await json('/v1/wallet', { headers: bearer })).status === 403, 'the wallet');
+  const asked = await json('/v1/wallet/request', { method: 'POST', headers: bearer, body: JSON.stringify({ amount: 1 }) });
+  assert(asked.status === 403, `the request: expected 403, got ${asked.status}`);
+  const reader = await makeAgent(BASE, owner, ['wallet:read'], 'walletreader');
+  assert((await json('/v1/wallet', { headers: { Authorization: `Bearer ${reader.token}` } })).status === 200, 'use kept: the agent the owner allowed');
 });
 
 await test('The beneficiary split list answers 200 for an owner with no splits', async () => {

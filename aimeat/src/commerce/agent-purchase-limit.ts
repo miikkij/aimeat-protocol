@@ -22,10 +22,20 @@
  *   checks the limit and counts the amount together, so two completions in the same instant cannot
  *   both pass. A collect or an authorization that fails, and a fulfilment that is refunded, give the
  *   amount back with releaseAgentPurchase.
- * @structure LIMITS_KEY · SPEND_KEY · readPurchaseLimits · setPurchaseLimit · spentToday ·
+ *
+ *   A REMOVED AGENT'S NAME. A limit is given to one agent. A new agent under a removed one's name starts
+ *   with none; what the removed one bought keeps renewing under its limit (Jouni, 2026-12-22).
+ * @structure LIMITS_KEY · SPEND_KEY · storedPurchaseLimits · readPurchaseLimit · setPurchaseLimit · spentToday ·
  *   agentPurchaseRefusal · reserveAgentPurchase · releaseAgentPurchase
  * @usage const refusal = await reserveAgentPurchase(storage, config, session, caller); if (refusal) throw refusal;
  * @version-history
+ *   2026-12-23 — Giving back a purchase of an account that was erased meanwhile makes no record for it again
+ *     (security review portion 36).
+ *   2026-12-23 — A limit is dated, and one set before the present agent was made is an earlier agent's; a
+ *     removed limit keeps its date, so what the earlier agent bought stays stopped (security review
+ *     portion 34, F-8d8224d48c).
+ *   2026-12-22 — limitRefusal makes the refusal for both checks, and setPurchaseLimit writes on the record's
+ *     version (security review portion 34, coherence remark 7).
  *   v1.2.0 — 2026-10-05 — reserveAgentPurchase and releaseAgentPurchase replace recordAgentPurchase: the
  *     check and the count were two steps, and concurrent completions each passed the limit (secaudit
  *     2026-10, PKG-6).
@@ -38,7 +48,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { CommerceError } from './errors.js';
 import { isMoneyCurrency } from './money.js';
-import { updateRecord, UNCHANGED } from '../services/record-cas.js';
+import { updateMemoryRecord, updateRecord, UNCHANGED } from '../services/record-cas.js';
 
 export const LIMITS_KEY = 'commerce.agent-limits';
 export const SPEND_KEY = 'commerce.agent-spend';
@@ -46,32 +56,84 @@ export const SPEND_KEY = 'commerce.agent-spend';
 /** agent GAII → currency → micro-units per day. */
 export type PurchaseLimits = Record<string, Record<string, number>>;
 /** What the limit is asked about: a checkout session, or a hold for a bid (kind 'hold'). Amounts in micro-units. */
-export interface Spend { buyerGhii: string; currency: string; total: number; kind?: 'purchase' | 'hold' }
+export interface Spend {
+  buyerGhii: string; currency: string; total: number; kind?: 'purchase' | 'hold';
+  /**
+   * When the agent bought what this pays for, for a renewal or ordered work that arrives. The agent of that
+   * name may be another one since, and each one's purchases go by its own limit. Absent for a purchase made now.
+   */
+  boughtAt?: string;
+}
 interface SpendRecord { day: string; spent: Record<string, Record<string, number>> }
+/** The limits an earlier agent of a name had, and when the next agent of that name was made. */
+interface FormerLimits { until: string; limits: Record<string, number> }
+/**
+ * `since` is when an agent's limits were last set or removed. `former` holds the limits of the earlier agents of
+ * a name, oldest first; one is added when the owner sets a limit for the agent that came after it.
+ */
+interface LimitsRecord { limits: PurchaseLimits; since?: Record<string, string>; former?: Record<string, FormerLimits[]> }
+/** How many earlier agents of one name are kept. */
+const FORMER_KEPT = 50;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function putOwnerRecord(storage: Storage, ownerGhii: string, key: string, value: unknown): Promise<void> {
-  const existing = await storage.getMemory(ownerGhii, key);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key, ownerGaii: ownerGhii, value: value as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: null,
-    version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
-  });
+const limitsOf = (v: unknown): PurchaseLimits => {
+  const limits = (v as { limits?: PurchaseLimits } | undefined)?.limits;
+  return limits && typeof limits === 'object' ? limits : {};
+};
+
+/** The limits as stored, whether or not each still applies to the agent that has the name now. */
+export const storedPurchaseLimits = limitsOf;
+
+/**
+ * The limits of the agent `gaii` that exists now (`own`), and those the earlier agents of the same name had
+ * (`former`). A limit set before the present agent was made was given to the one before it: the owner never
+ * let this one spend. A record written before the dates were kept says so by its own last write.
+ */
+function limitsFor(rec: { value?: unknown; updatedAt?: string } | null | undefined, gaii: string, agent: { createdAt: string } | null): { own: Record<string, number>; former: FormerLimits[] } {
+  const v = (rec?.value ?? {}) as Partial<LimitsRecord>;
+  const own = limitsOf(v)[gaii] ?? {};
+  const former = v.former?.[gaii] ?? [];
+  const setAt = Date.parse(v.since?.[gaii] ?? rec?.updatedAt ?? '');
+  if (!agent || !(setAt < Date.parse(agent.createdAt))) return { own, former };
+  // One with no limit counts too, when others came before it or its limit was removed (`since` says so):
+  // what it bought is not the present agent's.
+  const counts = Object.keys(own).length > 0 || former.length > 0 || v.since?.[gaii] !== undefined;
+  return { own: {}, former: counts ? [...former, { until: agent.createdAt, limits: own }] : former };
 }
 
-export async function readPurchaseLimits(storage: Storage, ownerGhii: string): Promise<PurchaseLimits> {
-  const v = (await storage.getMemory(ownerGhii, LIMITS_KEY))?.value as { limits?: PurchaseLimits } | undefined;
-  return v?.limits && typeof v.limits === 'object' ? v.limits : {};
+/** The daily limits the owner gave this agent, per currency. */
+export async function readPurchaseLimit(storage: Storage, ownerGhii: string, agentGaii: string): Promise<Record<string, number>> {
+  return limitsFor(await storage.getMemory(ownerGhii, LIMITS_KEY), agentGaii, await storage.getAgent(agentGaii)).own;
+}
+
+/** The limit a spend is held to: that of the agent that had the name when it was bought. */
+async function limitOfSpend(storage: Storage, spend: Spend, gaii: string): Promise<number | undefined> {
+  const { own, former } = limitsFor(await storage.getMemory(spend.buyerGhii, LIMITS_KEY), gaii, await storage.getAgent(gaii));
+  const boughtAt = Date.parse(spend.boughtAt ?? '');
+  const buyer = former.find(f => boughtAt < Date.parse(f.until));
+  return (buyer?.limits ?? own)[spend.currency];
 }
 
 /** Set or clear one agent's limit in one currency. `micros` null removes it, which means no spending. */
 export async function setPurchaseLimit(storage: Storage, ownerGhii: string, agentGaii: string, currency: string, micros: number | null): Promise<PurchaseLimits> {
-  const limits = await readPurchaseLimits(storage, ownerGhii);
-  const mine = { ...(limits[agentGaii] ?? {}) };
-  if (micros === null) delete mine[currency]; else mine[currency] = micros;
-  if (Object.keys(mine).length) limits[agentGaii] = mine; else delete limits[agentGaii];
-  await putOwnerRecord(storage, ownerGhii, LIMITS_KEY, { limits });
+  const agent = await storage.getAgent(agentGaii);
+  let limits: PurchaseLimits = {};
+  // On the record's version: the limits of two agents set at the same moment both stay.
+  await updateMemoryRecord(storage, ownerGhii, LIMITS_KEY, rec => {
+    const v = (rec?.value ?? {}) as Partial<LimitsRecord>;
+    const { own, former: earlier } = limitsFor(rec, agentGaii, agent);
+    const mine = { ...own };
+    if (micros === null) delete mine[currency]; else mine[currency] = micros;
+    limits = { ...limitsOf(v), [agentGaii]: mine };
+    // The other agents' limits keep their date; one with none was set no later than this record's last write.
+    const since: Record<string, string> = { ...(v.since ?? {}) };
+    for (const g of Object.keys(limits)) since[g] ??= rec?.updatedAt ?? new Date().toISOString();
+    since[agentGaii] = new Date().toISOString();
+    if (!Object.keys(mine).length) delete limits[agentGaii];
+    const former = { ...(v.former ?? {}), ...(earlier.length ? { [agentGaii]: earlier.slice(-FORMER_KEPT) } : {}) };
+    return { value: { limits, since, ...(Object.keys(former).length ? { former } : {}) } satisfies LimitsRecord, tags: ['commerce'], visibility: 'owner', ttlHours: null };
+  });
   return limits;
 }
 
@@ -98,17 +160,21 @@ export async function agentPurchaseRefusal(
 ): Promise<CommerceError | null> {
   const gaii = agentOf(caller);
   if (!gaii || !isMoneyCurrency(session.currency) || session.total <= 0) return null;
-  const limit = (await readPurchaseLimits(storage, session.buyerGhii))[gaii]?.[session.currency];
+  const limit = await limitOfSpend(storage, session, gaii);
+  const spent = limit === undefined ? 0 : (await spentToday(storage, session.buyerGhii))[gaii]?.[session.currency] ?? 0;
+  return limitRefusal(config, gaii, session, limit, spent);
+}
+
+/** The refusal of a spend, from the agent's limit and what it has spent today; null when it fits. */
+function limitRefusal(config: AimeatConfig, gaii: string, session: Spend, limit: number | undefined, spent: number): CommerceError | null {
   if (limit === undefined) {
     return new CommerceError('PURCHASE_LIMIT_NOT_SET', 403,
       `This agent has no daily purchase limit in ${session.currency}, so it cannot spend money. The owner sets one, signed in themselves, on the agent's card: ${cardUrl(config, gaii)}`);
   }
-  const spent = (await spentToday(storage, session.buyerGhii))[gaii]?.[session.currency] ?? 0;
-  if (spent + session.total > limit) {
-    return new CommerceError('PURCHASE_LIMIT_REACHED', 403,
-      `This ${session.kind === 'hold' ? 'hold' : 'purchase'} would take the agent past its daily limit in ${session.currency} (spent today ${spent / 1e6}, this ${session.kind === 'hold' ? 'hold' : 'purchase'} ${session.total / 1e6}, limit ${limit / 1e6}). The owner can change the limit on the agent's card: ${cardUrl(config, gaii)}`);
-  }
-  return null;
+  if (spent + session.total <= limit) return null;
+  const what = session.kind === 'hold' ? 'hold' : 'purchase';
+  return new CommerceError('PURCHASE_LIMIT_REACHED', 403,
+    `This ${what} would take the agent past its daily limit in ${session.currency} (spent today ${spent / 1e6}, this ${what} ${session.total / 1e6}, limit ${limit / 1e6}). The owner can change the limit on the agent's card: ${cardUrl(config, gaii)}`);
 }
 
 /**
@@ -124,23 +190,14 @@ export async function reserveAgentPurchase(
 ): Promise<CommerceError | null> {
   const gaii = agentOf(caller);
   if (!gaii || !isMoneyCurrency(session.currency) || session.total <= 0) return null;
-  const limit = (await readPurchaseLimits(storage, session.buyerGhii))[gaii]?.[session.currency];
+  const limit = await limitOfSpend(storage, session, gaii);
   let refusal: CommerceError | null = null;
   await updateRecord<SpendRecord>(storage, session.buyerGhii, SPEND_KEY,
     v => { const r = v as SpendRecord | undefined; return r && r.day === today() && r.spent && typeof r.spent === 'object' ? r : { day: today(), spent: {} }; },
     cur => {
-      refusal = null;
       const spent = cur.spent[gaii]?.[session.currency] ?? 0;
-      if (limit === undefined) {
-        refusal = new CommerceError('PURCHASE_LIMIT_NOT_SET', 403,
-          `This agent has no daily purchase limit in ${session.currency}, so it cannot spend money. The owner sets one, signed in themselves, on the agent's card: ${cardUrl(config, gaii)}`);
-        return UNCHANGED;
-      }
-      if (spent + session.total > limit) {
-        refusal = new CommerceError('PURCHASE_LIMIT_REACHED', 403,
-          `This ${session.kind === 'hold' ? 'hold' : 'purchase'} would take the agent past its daily limit in ${session.currency} (spent today ${spent / 1e6}, this ${session.kind === 'hold' ? 'hold' : 'purchase'} ${session.total / 1e6}, limit ${limit / 1e6}). The owner can change the limit on the agent's card: ${cardUrl(config, gaii)}`);
-        return UNCHANGED;
-      }
+      refusal = limitRefusal(config, gaii, session, limit, spent);
+      if (refusal) return UNCHANGED;
       return { day: cur.day, spent: { ...cur.spent, [gaii]: { ...(cur.spent[gaii] ?? {}), [session.currency]: spent + session.total } } };
     },
     { tag: 'commerce', visibility: 'owner' });
@@ -158,7 +215,9 @@ export async function releaseAgentPurchase(
     cur => {
       // Yesterday's reservation is gone with yesterday's record.
       if (cur.day !== today()) return UNCHANGED;
-      const spent = cur.spent[gaii]?.[session.currency] ?? 0;
+      // Nothing counted: nothing to give back, and an erased account gets no record of it.
+      const spent = cur.spent[gaii]?.[session.currency];
+      if (spent === undefined) return UNCHANGED;
       return { day: cur.day, spent: { ...cur.spent, [gaii]: { ...(cur.spent[gaii] ?? {}), [session.currency]: Math.max(0, spent - session.total) } } };
     },
     { tag: 'commerce', visibility: 'owner' });

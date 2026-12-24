@@ -21,6 +21,9 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-23 — aimeat_commerce_beneficiary_earnings answers `test_totals` when a share came from a test
+ *     payment, and aimeat_admin_possible_payouts the beneficiary's own address (security review portion 43).
+ *   2026-12-22 — aimeat_commerce_psp_status answers webhook_configured, as GET /v1/commerce/payout.
  *   2026-12-22 — aimeat_checkout_open names its session as the writer (services/quota/room.ts RoomWriter).
  *   2026-12-16 — Portion 17 coherence remarks 18 to 20. aimeat_commerce_beneficiary_split_set and _splits
  *     answer each split's stored fields and the REST view (splitView) beside them, and
@@ -146,11 +149,11 @@ import { createSession, getSession, completeSession, listSessions, removeSession
 import { PaymentError } from '../commerce/payment-handlers.js';
 import { listSplitsByProvider } from '../commerce/beneficiary-split.js';
 import { declareSplit, splitView, withdrawSplit } from '../commerce/beneficiary-split-declare.js';
-import { listBeneficiaryEntries, listBeneficiaryObligations, totalsOf, entryView } from '../commerce/beneficiary-book.js';
+import { listBeneficiaryEntries, listBeneficiaryObligations, moneyTotals, entryView } from '../commerce/beneficiary-book.js';
 import { beneficiaryEligibility, releaseBeneficiaryShare } from '../commerce/beneficiary-release.js';
 import { readApprovalState, recordApprovalAs } from '../commerce/beneficiary-approval-access.js';
 import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/beneficiary-payout.js';
-import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView } from '../commerce/beneficiary-payout-hold.js';
+import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView, possiblePayoutViews } from '../commerce/beneficiary-payout-hold.js';
 import type { X402PaymentPayload } from '../commerce/x402-facilitator.js';
 import { issueJWT } from '../auth/jwt.js';
 import { exchangeOutcome, type ReconcileReport } from '../services/exchange/projection.js';
@@ -235,7 +238,7 @@ export function registerCommerceTools(
             const s = await readPspStatus(storage, ownerGhii);
             const invoice_accept_immediate = s.invoiceAcceptImmediate;
             if (!s.configured) return ok({ configured: false, invoice_accept_immediate });
-            return ok({ configured: true, provider: s.provider ?? 'unknown', key_hint: s.keyHint, updated_at: s.updatedAt ?? undefined, invoice_accept_immediate });
+            return ok({ configured: true, provider: s.provider ?? 'unknown', key_hint: s.keyHint, webhook_configured: s.webhookConfigured, updated_at: s.updatedAt ?? undefined, invoice_accept_immediate });
         },
     );
 
@@ -562,7 +565,7 @@ export function registerCommerceTools(
                 // Each entry keeps the stored record's fields and adds the view GET
                 // /v1/commerce/beneficiary/obligations answers (portion 17 coherence remark 18).
                 const entries = matching.slice(0, max).map(e => ({ ...e, ...entryView(e), beneficiary: e.beneficiaryGhii }));
-                return ok({ role: 'provider', provider: ownerGhii, totals: totalsOf(matching), entries, count: entries.length, total: matching.length });
+                return ok({ role: 'provider', provider: ownerGhii, ...await moneyTotals(storage, matching), entries, count: entries.length, total: matching.length });
             }
             const all = await listBeneficiaryEntries(storage, ownerGhii);
             const matching = status ? all.filter(e => e.status === status) : all;
@@ -572,7 +575,7 @@ export function registerCommerceTools(
             return ok({
                 role: 'beneficiary', beneficiary: ownerGhii,
                 verification: { state: gate.state, payable: gate.eligible, reason: gate.reason, message: gate.message },
-                totals: totalsOf(matching), entries, count: entries.length, total: matching.length,
+                ...await moneyTotals(storage, matching), entries, count: entries.length, total: matching.length,
                 note: 'A share is owed by the PROVIDER, not by the buyer. It comes out of what the provider earned.',
             });
         },
@@ -702,7 +705,7 @@ export function registerCommerceTools(
             }
             if (provider === undefined && nonce === undefined && reference === undefined) {
                 const holds = await listOpenPayoutHoldsOnNode(storage);
-                return ok({ possible_payouts: holds.map(possiblePayoutView), count: holds.length });
+                return ok({ possible_payouts: await possiblePayoutViews(storage, holds), count: holds.length });
             }
             if (!provider || !nonce || !reference) return fail('INVALID_INPUT: marking a payout arrived takes provider, nonce and reference');
             const r = await markPayoutHoldArrived(storage, { providerGhii: provider, nonce, reference, by: agentGaii });

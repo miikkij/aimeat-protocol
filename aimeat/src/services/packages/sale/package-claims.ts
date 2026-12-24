@@ -19,8 +19,15 @@
  *   WHERE IT LIVES. One record per package group, `claims.<groupId>`, in the system namespace
  *   `package-entitlements`. A code is stored as its sha256, never as itself, and a claim expires after
  *   30 days.
- * @structure CLAIM_DAYS · createClaim() · redeemClaim()
+ *
+ *   HOW A SALE ENDS. The seller node names the order whose payment went back (endOrder): its codes stop
+ *   working, and the grant a redeemed one made is revoked, as long as that grant is still the order's
+ *   (a later sale to the same node writes its own order on it). A code stays in the record, marked with
+ *   the node that redeems it, until its grant is written, so an order that ends in between is seen.
+ * @structure CLAIM_DAYS · createClaim() · redeemClaim() · endOrder()
  * @version-history
+ *   2026-12-22 — endOrder: a refunded order ends its unused code and the grant of a used one; a code whose
+ *     redeem stopped halfway can be redeemed again by the same node (security review portion 34, coherence C3).
  *   2026-12-17 — A redeem onto a grant the named node holds already keeps that grant's key: the redeem
  *     with another key is refused GRANT_KEY_MISMATCH and the code given back (secaudit portion 28, F-b635c6bf69).
  *   2026-10-27 — redeemClaim passes deps.securityProfile to the grant's node link (secaudit2026oct26,
@@ -34,10 +41,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import { NS_PACKAGE_ENTITLEMENTS, grantEntitlement, type PackageEntitlement, type EntitlementResult } from './package-entitlements.js';
+import {
+    NS_PACKAGE_ENTITLEMENTS, grantEntitlement, readEntitlements, revokeEntitlement, sellerOf, type PackageEntitlement, type EntitlementResult,
+} from './package-entitlements.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 
 export const CLAIM_DAYS = 30;
+/** How long one redeem may take before the same node may redeem the code again (a process that stopped). */
+const REDEEM_HOLD_MS = 10 * 60_000;
 
 interface PendingClaim {
     soldBy: string;
@@ -47,6 +58,8 @@ interface PendingClaim {
     terms?: PackageEntitlement['terms'];
     createdAt: string;
     expiresAt: string;
+    /** The node a redeem runs for now, and since when. */
+    redeeming?: { nodeId: string; at: string };
 }
 type ClaimsRecord = { groupId: string; pending: Record<string, PendingClaim> };
 
@@ -111,17 +124,17 @@ export async function redeemClaim(
     if (typeof input.code !== 'string' || !input.code.startsWith('pkgc_')) return fail(400, 'INVALID_INPUT', 'code is the claim code the seller gave.');
     const now = Date.now();
     const h = hashOf(input.code);
-    // Consumed FIRST, in one compare-and-swap, before the grant's network step: the code was a read, a
+    // Taken FIRST, in one compare-and-swap, before the grant's network step: the code was a read, a
     // grant and a delete, so two redeems of one code inside the card read's wait could both win, one
     // code for two nodes (secaudit 2026-10, PKG-7).
     let claim: PendingClaim | undefined;
     await updateClaims(deps.storage, input.groupId, cur => {
         const pending = live(cur.pending, now);
-        claim = pending[h];
+        const found = Object.hasOwn(pending, h) ? pending[h]! : undefined;
+        const held = found?.redeeming;
+        claim = !held || (held.nodeId === input.nodeId && now - Date.parse(held.at) > REDEEM_HOLD_MS) ? found : undefined;
         if (!claim) return UNCHANGED;
-        const rest = { ...pending };
-        delete rest[h];
-        return { groupId: input.groupId, pending: rest };
+        return { groupId: input.groupId, pending: { ...pending, [h]: { ...claim, redeeming: { nodeId: input.nodeId, at: new Date(now).toISOString() } } } };
     });
     // One answer for a wrong, a used and an expired code: a guesser learns nothing.
     if (!claim) return fail(404, 'CLAIM_NOT_FOUND', 'No claim with that code waits for this package. A code works once and for 30 days.');
@@ -130,7 +143,50 @@ export async function redeemClaim(
         groupId: input.groupId, nodeId: input.nodeId, updatesUntil: taken.updatesUntil, channel: taken.channel,
         note: `sold by ${taken.soldBy}${taken.note ? `: ${taken.note}` : ''}`, node: input.node, terms: taken.terms,
     }, deps.peers, { timeoutMs: deps.timeoutMs ?? 10_000, seller: taken.soldBy, thisNodeId: deps.thisNodeId, peerCap: deps.peerCap, repository: deps.repository, securityProfile: deps.securityProfile, claim: true });
-    // A refused grant gives the code back, so the person can redeem it on the right node.
-    if (!out.ok) await updateClaims(deps.storage, input.groupId, cur => ({ groupId: input.groupId, pending: { ...cur.pending, [h]: taken } }));
+    // A refused grant gives the code back, so the person can redeem it on the right node; a grant made uses
+    // it up. A code that is gone by now was ended with its order, and so is what it just opened.
+    let ended = false;
+    await updateClaims(deps.storage, input.groupId, cur => {
+        ended = !Object.hasOwn(cur.pending, h);
+        if (ended) return UNCHANGED;
+        const rest = { ...cur.pending };
+        delete rest[h];
+        if (!out.ok) {
+            const free = { ...taken };
+            delete free.redeeming;
+            rest[h] = free;
+        }
+        return { groupId: input.groupId, pending: rest };
+    });
+    if (out.ok && ended) {
+        await revokeEntitlement(deps.storage, { owner: input.author, isOperator: false }, input.groupId, input.nodeId, taken.soldBy);
+        return fail(404, 'CLAIM_NOT_FOUND', 'No claim with that code waits for this package. A code works once and for 30 days.');
+    }
     return out;
+}
+
+/**
+ * End what one order of `seller` bought with a claim code: its codes stop working and the grants its
+ * redeemed codes made are revoked. A grant another sale wrote over since stays. Answers what ended, zero
+ * and none included, so the seller node can tell the answer from a repository that has no such request.
+ */
+export async function endOrder(
+    storage: Storage, a: { author: string; seller: string; groupId: string; order: string },
+): Promise<{ ok: true; codes: number; nodes: string[] } | Fail> {
+    if (!a.order || a.order.length > 200) return fail(400, 'INVALID_INPUT', 'order is the id the sale was made under.');
+    const note = `order ${a.order}`;
+    let codes = 0;
+    await updateClaims(storage, a.groupId, cur => {
+        const kept = Object.entries(cur.pending).filter(([, c]) => c.soldBy !== a.seller || c.note !== note);
+        codes = Object.keys(cur.pending).length - kept.length;
+        return codes ? { groupId: a.groupId, pending: Object.fromEntries(kept) } : UNCHANGED;
+    });
+    const nodes: string[] = [];
+    for (const e of await readEntitlements(storage, a.groupId)) {
+        if (sellerOf(e) !== a.seller || e.note !== `sold by ${a.seller}: ${note}`) continue;
+        const out = await revokeEntitlement(storage, { owner: a.author, isOperator: false }, a.groupId, e.nodeId, a.seller);
+        if (!out.ok) return out;
+        nodes.push(e.nodeId);
+    }
+    return { ok: true, codes, nodes };
 }

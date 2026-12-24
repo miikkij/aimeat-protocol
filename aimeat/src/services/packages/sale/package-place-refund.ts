@@ -31,7 +31,11 @@
  *   no more versions, and Buy is offered again.
  * @structure notePlacePayment() · endPlaceSaleByCharge() · retryPendingRevokes()
  * @version-history
- *   2026-12-23 — A lost chargeback ends the purchase the same way (commerce/payment-reversal.ts).
+ *   2026-12-23 — A lost chargeback ends the purchase the same way (commerce/refund-ends.ts).
+ *   2026-12-23 — A refund waits for a renewal of the same node (holdNodeUpdates): the renewal made the
+ *     grant again after the revoke (security review portion 36).
+ *   2026-12-22 — A refund ends a claim-code sale too, by its order, and every package one payment paid for;
+ *     both ended nothing, or the last line only (security review portion 34, coherence C3).
  *   2026-12-17 — The note names the buyer that holds the node, and an account's purchase and renewal are
  *     noted too, so their full refund ends the grant and the renewal (F-271c5e6c35); a revoke that fails is
  *     kept, told to the operator and sent again daily (F-bb31c4a63c); a payment is found as an own entry of
@@ -45,8 +49,9 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { findOperatorGhii } from '../../operators.js';
 import { sendDirectMessage } from '../../message/send.js';
-import { catalogueEntry, nodeHolder, subscriptionFor, dropSubscription, releaseNodeHolder } from './package-sale-catalogue.js';
-import { saleRevoke } from './package-sale-client.js';
+import { catalogueEntry, nodeHolder, subscriptionFor, dropSubscription, holdNodeUpdates, releaseNodeHolder } from './package-sale-catalogue.js';
+import { saleRevoke, saleEndOrder } from './package-sale-client.js';
+import { endNotesOf } from '../../../commerce/renewal-notes.js';
 
 export const NS_PLACE_PAYMENTS = 'package-place-payments';
 const MONTHS_LOOKED_UP = 13;
@@ -57,7 +62,11 @@ const PENDING_KEY = 'revoke.pending';
  * node through it (`place.<node id>` for a place; absent on a note from before buyers were recorded,
  * which is a place's).
  */
-export interface PlacePayment { repository: string; group_id: string; node_id: string; buyer?: string; at: string }
+export interface PlacePayment {
+    repository: string; group_id: string; node_id: string; buyer?: string; at: string;
+    /** The order of a claim-code sale, whose node this node does not know (`node_id` is empty then). */
+    order?: string;
+}
 
 type Month = { payments: Record<string, PlacePayment> };
 const parseMonth = (v: unknown): Month => ({ payments: { ...((v as Partial<Month> | null | undefined)?.payments ?? {}) } });
@@ -69,13 +78,22 @@ function monthOf(t: number, back = 0): string {
 }
 const keyOf = (month: string): string => `paid.${month}`;
 const buyerOf = (p: Pick<PlacePayment, 'node_id' | 'buyer'>): string => p.buyer ?? `place.${p.node_id}`;
+type Sold = Pick<PlacePayment, 'repository' | 'group_id' | 'node_id' | 'order'>;
+/** Whether two notes name the same purchase. */
+const sameSale = (a: Sold, b: Sold): boolean =>
+    a.repository === b.repository && a.group_id === b.group_id && a.node_id === b.node_id && (a.order ?? '') === (b.order ?? '');
 
 /** Note a payment for a node's package by its PSP reference, so a refund of it finds what it paid for. */
 export async function notePlacePayment(storage: Storage, trackingCode: string, paid: Omit<PlacePayment, 'at'>, now = Date.now()): Promise<void> {
     if (!trackingCode) return;
     const row: PlacePayment = { ...paid, at: new Date(now).toISOString() };
-    await updateRecord(storage, NS_PLACE_PAYMENTS, keyOf(monthOf(now)), parseMonth,
-        cur => ({ payments: { ...cur.payments, [trackingCode]: row } }), { tag: 'package-place-payment' });
+    await updateRecord(storage, NS_PLACE_PAYMENTS, keyOf(monthOf(now)), parseMonth, cur => {
+        const had = Object.hasOwn(cur.payments, trackingCode) ? cur.payments[trackingCode]! : null;
+        // One payment for several packages (a checkout with more lines): each is noted, the first under
+        // the payment's own id.
+        const key = had && !sameSale(had, row) ? `${trackingCode}\n${row.repository}|${row.group_id}|${row.node_id || row.order}` : trackingCode;
+        return { payments: { ...cur.payments, [key]: row } };
+    }, { tag: 'package-place-payment' });
     // Every month past the refund window goes, however long ago the last payment was.
     const oldest = keyOf(monthOf(now, MONTHS_LOOKED_UP));
     for (const r of await storage.listMemory(NS_PLACE_PAYMENTS, { prefix: 'paid.' })) {
@@ -88,7 +106,7 @@ export async function notePlacePayment(storage: Storage, trackingCode: string, p
  * of them then ends nothing, and above all not a later purchase of the same node.
  */
 async function forgetPayments(storage: Storage, paid: Omit<PlacePayment, 'at'>, now: number): Promise<void> {
-    const same = (p: PlacePayment): boolean => p.repository === paid.repository && p.group_id === paid.group_id && p.node_id === paid.node_id;
+    const same = (p: PlacePayment): boolean => sameSale(p, paid);
     for (let back = 0; back <= MONTHS_LOOKED_UP; back++) {
         await updateRecord(storage, NS_PLACE_PAYMENTS, keyOf(monthOf(now, back)), parseMonth, cur => {
             const kept = Object.entries(cur.payments).filter(([, p]) => !same(p));
@@ -97,21 +115,31 @@ async function forgetPayments(storage: Storage, paid: Omit<PlacePayment, 'at'>, 
     }
 }
 
-async function findPayment(storage: Storage, trackingCode: string, now: number): Promise<PlacePayment | null> {
+/** Every purchase one payment paid for. */
+async function findPayments(storage: Storage, trackingCode: string, now: number): Promise<PlacePayment[]> {
+    const out: PlacePayment[] = [];
     for (let back = 0; back <= MONTHS_LOOKED_UP; back++) {
         const { payments } = parseMonth((await storage.getMemory(NS_PLACE_PAYMENTS, keyOf(monthOf(now, back))))?.value);
-        if (Object.hasOwn(payments, trackingCode)) return payments[trackingCode]!;
+        out.push(...Object.entries(payments).filter(([key]) => key === trackingCode || key.startsWith(`${trackingCode}\n`)).map(([, p]) => p));
     }
-    return null;
+    return out;
 }
 
+/** Whether a payment is noted, which it is once what it paid for was granted. */
+export const placePaymentNoted = async (storage: Storage, trackingCode: string, now = Date.now()): Promise<boolean> =>
+    (await findPayments(storage, trackingCode, now)).length > 0;
+
 /** A revoke the repository did not take: what a retry sends, and for whom. */
-interface PendingRevoke { repository: string; group_id: string; node_id: string; seller: string; trackingCode: string; at: string; tries: number; last: string }
+interface PendingRevoke { repository: string; group_id: string; node_id: string; order?: string; seller: string; trackingCode: string; at: string; tries: number; last: string }
 type Pending = { revokes: Record<string, PendingRevoke> };
 const parsePending = (v: unknown): Pending => ({ revokes: { ...((v as Partial<Pending> | null | undefined)?.revokes ?? {}) } });
-const pendingId = (r: Pick<PendingRevoke, 'repository' | 'group_id' | 'node_id'>): string => `${r.repository}|${r.group_id}|${r.node_id}`;
-const byHand = (r: Pick<PendingRevoke, 'repository' | 'group_id' | 'node_id'>): string =>
-    `DELETE /v1/package-sales/entitlements?repository=${encodeURIComponent(r.repository)}&group_id=${encodeURIComponent(r.group_id)}&node_id=${encodeURIComponent(r.node_id)}`;
+const pendingId = (r: Sold): string => `${r.repository}|${r.group_id}|${r.node_id || `order ${r.order}`}`;
+const byHand = (r: Sold): string => (r.order
+    ? 'the author of the package removes the grant or the claim code of the order'
+    : `DELETE /v1/package-sales/entitlements?repository=${encodeURIComponent(r.repository)}&group_id=${encodeURIComponent(r.group_id)}&node_id=${encodeURIComponent(r.node_id)}`);
+/** Ask the repository to end the purchase: the node's grant, or the order of a claim code. */
+const endAt = (deps: Parameters<typeof saleRevoke>[0], r: Sold): ReturnType<typeof saleRevoke> => (r.order
+    ? saleEndOrder(deps, r.repository, r.group_id, r.order) : saleRevoke(deps, r.repository, r.group_id, r.node_id));
 
 async function changePending(storage: Storage, mutate: (cur: Pending) => Pending | typeof UNCHANGED): Promise<void> {
     await updateRecord(storage, NS_PLACE_PAYMENTS, PENDING_KEY, parsePending, mutate, { tag: 'package-revoke-pending' });
@@ -119,9 +147,12 @@ async function changePending(storage: Storage, mutate: (cur: Pending) => Pending
 
 /** What the revoke answered, as one line: a refusal, or the repository's status. */
 const answerOf = (out: Awaited<ReturnType<typeof saleRevoke>>): string => (out.ok ? `HTTP ${out.status}` : `${out.code}: ${out.message}`).slice(0, 300);
-/** The repository took the revoke, or answers that the node holds no grant to revoke any more. */
-const revokeDone = (out: Awaited<ReturnType<typeof saleRevoke>>): boolean => out.ok && (out.status < 300
-    || (out.status === 404 && (out.body as { error?: { code?: unknown } } | null)?.error?.code === 'NOT_FOUND'));
+/**
+ * The repository took the revoke, or answers that the node holds no grant to revoke any more. The end of an
+ * order answers 200 also when nothing was left, so its 404 is a repository that does not know the request.
+ */
+const revokeDone = (out: Awaited<ReturnType<typeof saleRevoke>>, r: Sold): boolean => out.ok && (out.status < 300
+    || (!r.order && out.status === 404 && (out.body as { error?: { code?: unknown } } | null)?.error?.code === 'NOT_FOUND'));
 
 /** Tell the operator once that a refunded purchase's grant was not revoked, and that the node retries it. */
 async function tellOperator(deps: { storage: Storage; config: AimeatConfig }, r: PendingRevoke): Promise<void> {
@@ -132,12 +163,14 @@ async function tellOperator(deps: { storage: Storage; config: AimeatConfig }, r:
             senderGhii: operator, recipientGhii: operator,
             subject: `A refunded package purchase was not revoked: ${r.group_id}`,
             body: [
-                `A full refund or a lost chargeback ended the purchase of **${r.group_id}** for the node ${r.node_id}, and the repository ${r.repository} did not take the revoke (${r.last}).`,
+                `A full refund or a lost chargeback ended the purchase of **${r.group_id}** ${r.order ? `made with a claim code (order ${r.order})` : `for the node ${r.node_id}`}, and the repository ${r.repository} did not take the revoke (${r.last}).`,
                 '',
                 `- Payment reference: \`${r.trackingCode}\``,
                 `- Seller: ${r.seller}`,
                 '',
-                `This node sends the revoke again every day until the repository takes it. To send it now: \`${byHand(r)}\`.`,
+                r.order
+                    ? `This node sends the revoke again every day until the repository takes it. To end it sooner, ${byHand(r)}.`
+                    : `This node sends the revoke again every day until the repository takes it. To send it now: \`${byHand(r)}\`.`,
             ].join('\n'),
             kind: 'system-fault', skipContactGate: true, sendLimit: 'exempt',
         });
@@ -154,29 +187,61 @@ async function tellOperator(deps: { storage: Storage; config: AimeatConfig }, r:
 export async function endPlaceSaleByCharge(
     deps: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> }, sellerGhii: string, trackingCode: string, now = Date.now(),
 ): Promise<string | null> {
-    const { storage, config } = deps;
     if (!trackingCode) return null;
-    const paid = await findPayment(storage, trackingCode, now);
-    if (!paid) return null;
+    const ended = new Set<string>();
+    for (const paid of await findPayments(deps.storage, trackingCode, now)) {
+        const group = await endOne(deps, sellerGhii, trackingCode, paid, now);
+        if (group) ended.add(group);
+    }
+    return ended.size ? [...ended].join(', ') : null;
+}
+
+/** One purchase the refunded payment paid for. Answers its group id, or null when there was nothing to end. */
+async function endOne(
+    deps: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> }, sellerGhii: string, trackingCode: string, paid: PlacePayment, now: number,
+): Promise<string | null> {
+    const { storage, config } = deps;
     const entry = await catalogueEntry(storage, paid.repository, paid.group_id);
     if (!entry || `${entry.seller_of_record}@${config.nodeId}` !== sellerGhii) return null;
-    // Only the buyer's own purchase ends. A node another buyer here holds now is that buyer's (secaudit
-    // 2026-10, PKG-2), and a purchase that ended already has nothing left to end.
-    const buyer = buyerOf(paid);
-    const holder = await nodeHolder(storage, paid.repository, paid.group_id, paid.node_id);
-    if (holder !== buyer) {
-        await forgetPayments(storage, paid, now);
-        return null;
+    if (paid.order) return await endNoted(deps, sellerGhii, trackingCode, paid, now);
+    // A renewal at the same moment asks the repository for a new date: with both at once, the renewal's
+    // grant arrived after the revoke, and the refunded node had its updates again.
+    const lock = await holdNodeUpdates({ buyer: buyerOf(paid), repository: paid.repository, group_id: paid.group_id, node_id: paid.node_id });
+    // The caller lets the payment provider report the refund again.
+    if (!lock) throw new Error('A renewal of this package is being made; the refund is taken when it is reported again.');
+    try {
+        return await endNoted(deps, sellerGhii, trackingCode, paid, now);
+    } finally {
+        await lock.release();
     }
-    const sub = await subscriptionFor(storage, holder, paid.repository, paid.group_id, paid.node_id);
-    if (sub) await dropSubscription(storage, sub);
-    await releaseNodeHolder(storage, paid.repository, paid.group_id, paid.node_id, holder);
+}
+
+/** endOne under the lock: end the subscription and the hold on the node, then ask the repository to revoke. */
+async function endNoted(
+    deps: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> }, sellerGhii: string, trackingCode: string, paid: PlacePayment, now: number,
+): Promise<string | null> {
+    const { storage } = deps;
+    if (!paid.order) {
+        // Only the buyer's own purchase ends. A node another buyer here holds now is that buyer's (secaudit
+        // 2026-10, PKG-2), and a purchase that ended already has nothing left to end.
+        const buyer = buyerOf(paid);
+        const holder = await nodeHolder(storage, paid.repository, paid.group_id, paid.node_id);
+        if (holder !== buyer) {
+            await forgetPayments(storage, paid, now);
+            return null;
+        }
+        const sub = await subscriptionFor(storage, holder, paid.repository, paid.group_id, paid.node_id);
+        if (sub) await dropSubscription(storage, sub);
+        // A renewal a stopped server left behind gives this purchase no date again (package-renewals.ts).
+        await endNotesOf(storage, 'package', { buyer, repository: paid.repository, group_id: paid.group_id, node_id: paid.node_id });
+        await releaseNodeHolder(storage, paid.repository, paid.group_id, paid.node_id, holder);
+    }
     // The purchase's other payments go with it, so refunding one later ends nothing of a new purchase.
     await forgetPayments(storage, paid, now);
-    const revoked = await saleRevoke(deps, paid.repository, paid.group_id, paid.node_id);
-    if (!revokeDone(revoked)) {
+    const revoked = await endAt(deps, paid);
+    if (!revokeDone(revoked, paid)) {
         const pending: PendingRevoke = {
-            repository: paid.repository, group_id: paid.group_id, node_id: paid.node_id, seller: sellerGhii, trackingCode,
+            repository: paid.repository, group_id: paid.group_id, node_id: paid.node_id, ...(paid.order ? { order: paid.order } : {}), seller: sellerGhii, trackingCode,
             at: new Date(now).toISOString(), tries: 1, last: answerOf(revoked),
         };
         // Kept before anything else, so the daily job sends it again even if the message below fails.
@@ -204,10 +269,11 @@ export async function retryPendingRevokes(deps: { storage: Storage; config: Aime
     try {
         const { revokes } = parsePending((await storage.getMemory(NS_PLACE_PAYMENTS, PENDING_KEY))?.value);
         for (const [id, r] of Object.entries(revokes)) {
-            // A node bought again since holds a new grant, which the old refund must not end.
-            const heldAgain = !!(await nodeHolder(storage, r.repository, r.group_id, r.node_id));
-            const out = heldAgain ? null : await saleRevoke(deps, r.repository, r.group_id, r.node_id);
-            const finished = heldAgain || (out !== null && revokeDone(out));
+            // A node bought again since holds a new grant, which the old refund must not end. The end of an
+            // order ends only what that order made (package-claims.ts endOrder).
+            const heldAgain = !r.order && !!(await nodeHolder(storage, r.repository, r.group_id, r.node_id));
+            const out = heldAgain ? null : await endAt(deps, r);
+            const finished = heldAgain || (out !== null && revokeDone(out, r));
             await changePending(storage, cur => {
                 if (!Object.hasOwn(cur.revokes, id)) return UNCHANGED;
                 const revokesNow = { ...cur.revokes };

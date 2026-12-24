@@ -23,6 +23,8 @@
  *   const asset = getX402Asset(network, session.currency);   // undefined → this currency cannot settle
  *   const reqs = buildExactRequirements({ network, asset, payTo, amountMicros, resource, description });
  * @version-history
+ *   2026-12-23 -- X402Network.testnet: base-sepolia says that its coins have no value (security review
+ *     portion 43, F-6456ea9e73).
  *   v1.1.2 -- 2026-10-25 -- The test double settles a proof whose nonce starts with
  *     X402_TEST_UNANSWERED_NONCE_PREFIX and then throws, so a /settle whose answer never came back is
  *     testable (secaudit2026oct22, lead 4432).
@@ -64,6 +66,8 @@ export interface X402Network {
    * entry — that absence is exactly what stops the currency being advertised as settleable.
    */
   assets: Partial<Record<MoneyCurrency, X402Asset>>;
+  /** The network's coins have no value, so a transfer on it pays nobody (seller-money-mode.ts, beneficiary-payout.ts). */
+  testnet?: true;
 }
 
 /**
@@ -86,6 +90,7 @@ export interface X402Network {
 export const X402_NETWORKS: Record<string, X402Network> = {
   'base-sepolia': {
     id: 'base-sepolia',
+    testnet: true,
     assets: {
       // USDC on Base Sepolia (testnet).
       USD: { address: '0x036CbD53842c5426634e7929541eC2318f3dCF7e', symbol: 'USDC', decimals: 6, extra: { name: 'USDC', version: '2' } },

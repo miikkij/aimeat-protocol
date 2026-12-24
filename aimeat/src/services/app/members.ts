@@ -22,6 +22,10 @@
  *   writePrivateRecord
  * @usage const roster = await listMembers(storage, 'alice/app.html');
  * @version-history
+ *   2026-12-23 — holdMemberRow: a row read in a transaction stays as it was read (security review portion 43).
+ *   2026-12-22 — asItCounts: a term bought with a test payment runs only while the owner takes test money,
+ *     for getMember, the seat count and the sweep; removeMember takes the paid term off a builder's row
+ *     (security review portion 34, C4, C2).
  *   v1.8.0 — 2026-12-17 — removeMember writes its decision on the version it read (the delete with
  *     storage deleteMemoryIfVersion) and decides again after a write landed meanwhile; `onlyIf` removes
  *     a row only while a condition holds for it as stored (F-055e57a776). putCarryPlan with `basedOn`
@@ -54,10 +58,11 @@
  *     record shape instead of growing a second copy beside it.
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2): the roster becomes a platform capability.
  */
-import { appKeySegment, equalAppId, readAppRecord, listAppRecords } from './record-keys.js';
+import { appKeySegment, equalAppId, readAppRecord, listAppRecords, listAppRecordsOfAuthor } from './record-keys.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED, CAS_ATTEMPTS } from '../record-cas.js';
+import { countedEnd, testPaymentsCount } from '../../commerce/test-payment.js';
 
 /**
  * A plan's `access` as it is stored: `members-only`, `free`, or `members-free` for anything else.
@@ -127,14 +132,23 @@ export interface MemberPaid {
   via: 'checkout' | 'stripe';
   /** The end of the paid period. */
   until: string;
+  /** What runs after this moment was paid with a test payment (commerce/test-payment.ts). */
+  testFrom?: string;
+  /** The role the payment bought. The row's own role differs when the owner changed it since. */
+  role?: string;
   /** Whether the next period is charged by itself. */
   renews: boolean;
   /** The Stripe subscription that renews an outside sale. */
   stripeSubscription?: string;
   /** The payment references a refund names (PaymentIntent, Charge or Invoice ids), newest last. */
   charges?: string[];
+  /** Payments that added time to a term that was there already: a refund of one takes only its days back. */
+  added?: AddedTime[];
   at: string;
 }
+
+/** The days one payment added to a term somebody else gave or paid for, and the references a refund of it names. */
+export interface AddedTime { refs: string[]; days: number }
 
 /**
  * A role the owner sells. `amount` (6-decimal micro-units) and `currency` price it on this node's own
@@ -320,7 +334,20 @@ export async function getMember(storage: Storage, appId: string, principal: stri
   if (!v || !sameApp(v.appId, appId)) return null;
   // The clock decides, not the sweep. A lapsed member stops reaching the app at the moment their
   // term runs out; the sweep exists to take the GRANTS back, which is the part money depends on.
-  return isLive(v) ? v : null;
+  const now = await asItCounts(storage, v);
+  return isLive(now) ? now : null;
+}
+
+/**
+ * The row with the end it has now: a term, or the part of one, that was bought with a test payment
+ * counts only while the app's owner takes test money (commerce/test-payment.ts; Jouni, 2026-12-22).
+ * getMember, the seat count and the sweep read a row through this one.
+ */
+export async function asItCounts(storage: Storage, row: AppMemberRecord): Promise<AppMemberRecord> {
+  const testFrom = row.paid?.testFrom;
+  if (!testFrom || !row.expiresAt) return row;
+  const end = countedEnd({ until: row.expiresAt, testFrom }, await testPaymentsCount(storage, row.appId.split('/')[0] ?? ''));
+  return end === row.expiresAt ? row : { ...row, expiresAt: end };
 }
 
 /** The raw row including a lapsed one, for the owner's panel and the sweep. */
@@ -388,6 +415,15 @@ export async function updateMemberRow(
   mutate: (cur: AppMemberRecord | null) => AppMemberRecord | typeof UNCHANGED,
 ): Promise<AppMemberRecord | null> {
   return updateAppRecord<AppMemberRecord>(storage, NS_MEMBER, memberKey(appId, principal), null, mutate);
+}
+
+/**
+ * The stored row, held for the open transaction: it is written as it is, so on PostgreSQL every other write of
+ * it waits until the transaction ends, and what is decided on it here is not decided on an old one. A caller
+ * that writes the member's subscription too writes that one first, as a renewal does (commerce/membership-sale.ts).
+ */
+export function holdMemberRow(storage: Storage, appId: string, principal: string): Promise<AppMemberRecord | null> {
+  return updateMemberRow(storage, appId, principal, cur => (cur ? { ...cur } : UNCHANGED));
 }
 
 /**
@@ -466,15 +502,20 @@ export interface AppCarryPlan {
 /** Everyone on one app's roster whose term has run out. The sweep's input. */
 export async function listLapsed(storage: Storage, now: Date = new Date()): Promise<AppMemberRecord[]> {
   const { items } = await listAppRecords(storage, NS_MEMBER, 'appmember.');
-  return items
-    .map(r => r.value as AppMemberRecord)
-    .filter(v => v && v.expiresAt && !isLive(v, now));
+  const out: AppMemberRecord[] = [];
+  for (const r of items) {
+    const v = r.value as AppMemberRecord | null;
+    // A term bought with a test payment has run out while the owner takes real money (asItCounts).
+    if (v?.expiresAt && !isLive(await asItCounts(storage, v), now)) out.push(v);
+  }
+  return out;
 }
 
 /** How many members currently hold a role, counting only live ones. */
 export async function seatsTaken(storage: Storage, appId: string, role: string): Promise<number> {
-  const rows = await listMembers(storage, appId);
-  return rows.filter(m => m.role === role && isLive(m)).length;
+  let n = 0;
+  for (const m of await listMembers(storage, appId)) if (m.role === role && isLive(await asItCounts(storage, m))) n++;
+  return n;
 }
 
 export const planKey = (appId: string) => `appmemplan.${slugOf(appId)}`;
@@ -493,11 +534,20 @@ export async function getCarryPlan(storage: Storage, appId: string, read?: Memor
 }
 
 /**
- * Every carry plan of one owner's apps that sells a role, read across the plan namespace. The outside
- * Stripe sale looks a Price id up here, so a webhook of one seller reads that seller's apps only.
+ * Every member row of one owner's apps, whatever the apps sell now: a payment that comes back is found on
+ * the row it paid for (commerce/membership-end.ts).
+ */
+export async function listOwnerMembers(storage: Storage, owner: string): Promise<AppMemberRecord[]> {
+  const { items } = await listAppRecordsOfAuthor(storage, NS_MEMBER, 'appmember.', owner);
+  return items.map(r => r.value as AppMemberRecord);
+}
+
+/**
+ * Every carry plan of one owner's apps that sells a role. The outside Stripe sale looks a Price id up
+ * here, so a webhook of one seller reads that seller's apps only.
  */
 export async function listOwnerSalePlans(storage: Storage, owner: string): Promise<AppCarryPlan[]> {
-  const { items } = await listAppRecords(storage, NS_PLAN, 'appmemplan.');
+  const { items } = await listAppRecordsOfAuthor(storage, NS_PLAN, 'appmemplan.', owner);
   const who = owner.toLowerCase();
   return items
     .map(r => r.value as AppCarryPlan)
@@ -632,6 +682,8 @@ export async function removeMember(
     if (typeof cur.dev === 'number' && opts.keepDevRight !== false) {
       const now = new Date().toISOString();
       const next: AppMemberRecord = { ...cur, role: '', level: null, offerings: [], expiresAt: null, renewal: null, updatedAt: now };
+      // The paid term went with the membership: left on the row, a later refund of it removed a new one.
+      delete next.paid;
       if (await storage.setMemoryIfVersion({ ...rec, value: next, version: rec.version + 1, updatedAt: now }, rec.version)) return cur;
       continue;
     }
@@ -699,7 +751,7 @@ export async function removeRequest(storage: Storage, appId: string, principal: 
  */
 export async function updateAppRecord<T extends object>(
   storage: Storage, ns: string, key: string, appId: string | null,
-  mutate: (cur: T | null) => T | typeof UNCHANGED, opts: { tags?: string[] } = {},
+  mutate: (cur: T | null) => T | typeof UNCHANGED, opts: { tags?: string[]; firstVersion?: number } = {},
 ): Promise<T | null> {
   if (appId) await readAppRecord(storage, ns, key, appId);
   const tags = opts.tags ?? ['app-member'];
@@ -707,7 +759,7 @@ export async function updateAppRecord<T extends object>(
     const row = v as (T & { appId?: unknown }) | undefined;
     if (!row || typeof row !== 'object') return null;
     return !appId || (typeof row.appId === 'string' && sameApp(row.appId, appId)) ? row : null;
-  }, mutate, { tag: tags[0]!, tags });
+  }, mutate, { tag: tags[0]!, tags, firstVersion: opts.firstVersion });
 }
 
 /** One private write, in the shape the memory substrate expects. */

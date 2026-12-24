@@ -2,6 +2,7 @@
  * @file src/services/app/record-keys.ts
  * @description Collision-free app record identities and verified legacy migration.
  * @version-history
+ *   2026-12-22 - listAppRecordsOfAuthor: one app owner's records by the start of their keys, not a scan of the node's (security review portion 34, F-a095120cdf).
  *   2026-11-19 - eraseAppRecordsOfAuthor: an erasure deletes the author's records for good, not to the bin.
  *   2026-11-19 - legacyAppSegment: the app delete reaches a record still under the lossy segment.
  *   2026-11-04 - No guard for a storage without createMemoryIfAbsent: it is required on Storage (codebase analysis 2026-11-03, item D-e).
@@ -91,10 +92,26 @@ export async function eraseAppRecordsOfAuthor(storage: Storage, ns: string, pref
   return refs.length;
 }
 
+/**
+ * The records of a namespace that belong to the apps of `account`, read by the start of their keys and
+ * not by a scan of the whole namespace. For a caller that acts for one app owner at a time, such as the
+ * seller's own payment webhook (security review portion 34, F-a095120cdf).
+ */
+export async function listAppRecordsOfAuthor(storage: Storage, ns: string, prefix: string, account: string): Promise<{ items: MemoryRecord[] }> {
+  const who = account.toLowerCase();
+  if (!who) return { items: [] };
+  // The key segment is the hex of "<owner>/<filename>", so every app of the owner starts the same way.
+  const { items } = await scanAppRecords(storage, ns, [`${prefix}v2-${Buffer.from(`${who}/`).toString('hex')}`, `${prefix}${legacySegment(who)}-`]);
+  return { items: items.filter(r => canonicalAppId(String((r.value as { appId?: unknown } | null)?.appId ?? '')).startsWith(`${who}/`)) };
+}
+
 /** Complete, namespace-pinned scans. Canonical rows take precedence over legacy duplicates. */
 export async function listAppRecords(storage: Storage, ns: string, prefix: string, appId?: string): Promise<{ items: MemoryRecord[] }> {
+  return scanAppRecords(storage, ns, appId ? [`${prefix}${appKeySegment(appId)}.`, `${prefix}${legacySegment(appId)}.`] : [prefix], appId);
+}
+
+async function scanAppRecords(storage: Storage, ns: string, prefixes: string[], appId?: string): Promise<{ items: MemoryRecord[] }> {
   const rows: MemoryRecord[] = [];
-  const prefixes = appId ? [`${prefix}${appKeySegment(appId)}.`, `${prefix}${legacySegment(appId)}.`] : [prefix];
   for (const scanPrefix of prefixes) {
     for (let offset = 0; ; ) {
       const page = await storage.listAllMemory({ ownerPrefix: ns, prefix: scanPrefix, limit: 1000, offset });

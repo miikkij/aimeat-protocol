@@ -13,11 +13,16 @@
  *   never undercut the provider. The consumer/requester identity is the caller's resolved GAII (never
  *   from input). Scope gates (exchange:read / exchange:write) are enforced by the per-session
  *   registration filter (catalog/scopes.ts) — stricter than the requireAuth-only REST routes on purpose.
- * @structure registerExchangeTools() — registers 10 tools on an McpServer instance
+ * @structure registerExchangeTools() — registers 11 tools on an McpServer instance
  * @usage
  *   import { registerExchangeTools } from './exchange.js';
  *   registerExchangeTools(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-22 — aimeat_exchange_contract_end: the seller ends a contract in which nothing paid is left (Jouni,
+ *     2026-12-22). aimeat_exchange_accept takes the price the buyer read (TERMS_CHANGED); the off-switch and
+ *     the bid acceptance run the REST twins' functions whole; the browse and the needs answer a page at a
+ *     time; aimeat_exchange_consumers without an offering lists every buyer's contract; a refusal carries
+ *     its details (security review portion 36).
  *   2026-12-16 — aimeat_exchange_need_post and aimeat_exchange_bid run services/exchange/need-bid.ts, which
  *     their REST twins run too: a refusal keeps its code and takes the REST sentence (portion 17
  *     coherence remarks 14, 15).
@@ -66,22 +71,16 @@ import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { readProvenance } from '../services/ai/provenance-result.js';
-import {
-    readContractForCall, listEntitlementsByConsumer, pauseEntitlement, revokeEntitlement,
-} from '../services/metered/entitlements.js';
-import {
-    type Offering,
-    getOffering, getOfferingWithMeta, getNeed, listNeeds, getBid, acceptBid,
-    offeringConsumers, enrichNeeds,
-} from '../services/exchange/market.js';
-import { offeringDetail, browseOfferings } from '../services/exchange/offering-read.js';
-import { acceptContract, contractView } from '../services/exchange/accept.js';
+import { listEntitlementsByConsumer } from '../services/metered/entitlements.js';
+import { type Offering, getOffering, listNeeds, enrichNeeds } from '../services/exchange/market.js';
+import { pageOf, readPage } from '../services/exchange/market-limits.js';
+import { offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange/offering-read.js';
+import { offeringConsumers, sellerContracts } from '../services/exchange/offering-stats.js';
+import { acceptContract, contractView, expectedTermsOf } from '../services/exchange/accept.js';
+import { acceptBid } from '../services/exchange/accept-bid.js';
+import { contractEndView, endContractAsSeller, switchContractOff } from '../services/exchange/contract-end.js';
 import { postNeed, placeBid } from '../services/exchange/need-bid.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-
-function ownerOf(gaii: string): string {
-    return localAccountName(gaii);
-}
 
 export function registerExchangeTools(
     mcp: McpServer,
@@ -97,6 +96,9 @@ export function registerExchangeTools(
 
     const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
     const fail = (msg: string) => ({ content: [{ type: 'text' as const, text: msg }], isError: true as const });
+    /** A refusal of a shared service, with what it says beside the sentence: both prices, an approval, what is left. */
+    const refused = (r: { code: string; message: string; details?: unknown }) =>
+        fail(`${r.code}: ${r.message}${r.details !== undefined ? `\n${JSON.stringify(r.details)}` : ''}`);
 
     // ── Browse offerings (supply) ──────────────────────────────────────────────
     mcp.registerTool(
@@ -108,8 +110,9 @@ export function registerExchangeTools(
         },
         // The browse GET /v1/exchange/offerings answers (services/exchange/offering-read.ts): any filter
         // narrows. This copy listed the whole market for `ext` alone or `action` alone.
-        async ({ q, ext, action, stats }) => ok(await browseOfferings({ storage, config }, {
+        async ({ q, ext, action, stats, mine, limit, offset }) => ok(await browseOfferings({ storage, config }, {
             reconcileFor: consumerGaii, ext: ext ?? null, action: action ?? null, q: q ?? null, stats: !!stats,
+            mine: !!mine, page: readPage({ limit, offset }),
         })),
     );
 
@@ -122,8 +125,12 @@ export function registerExchangeTools(
             annotations: annotationsFor('aimeat_exchange_offering_get'),
         },
         async ({ offering_id }) => {
-            const found = await getOfferingWithMeta(storage, offering_id);
-            if (!found) return fail(`NOT_FOUND: no such offering "${offering_id}"`);
+            // A listing that was taken down is read by its seller and its buyers, and others read its state, as on REST.
+            const found = await offeringFor(storage, offering_id, consumerGaii);
+            if (!found) {
+                const gone = await takenDownOffering(storage, offering_id);
+                return gone ? ok(gone) : fail(`NOT_FOUND: no such offering "${offering_id}"`);
+            }
             // TARGET-058: how the offering DESCRIPTOR was written. An offering is prose — value
             // proposition, SLA, data-quality claims — and prose on a marketplace is very often
             // model-written. A buyer's agent deciding whether to accept a contract should be able to
@@ -145,7 +152,7 @@ export function registerExchangeTools(
             inputSchema: zodShapeFor('aimeat_exchange_accept'),
             annotations: annotationsFor('aimeat_exchange_accept'),
         },
-        async ({ offering_id, ext, action, contract_ref, cap_units, plan_id, app_id }) => {
+        async ({ offering_id, ext, action, contract_ref, cap_units, plan_id, app_id, expected_price, expected_currency, expected_plan }) => {
             // Legacy without an offering: both ext and action, and a contract reference made here when
             // none is given (REST asks for one).
             if (!offering_id && (!ext || !action)) return fail('BAD_REQUEST: pass offering_id, or both ext and action');
@@ -154,8 +161,9 @@ export function registerExchangeTools(
                 consumerGaii, owner, offeringId: offering_id ?? null, ext: ext ?? null, action: action ?? null,
                 contractRef: offering_id ? (contract_ref ?? null) : (contract_ref || `mcp:${randomUUID()}`),
                 capUnits: cap_units !== undefined ? Math.floor(cap_units) : null, appId: app_id ?? null, planId: plan_id ?? null,
+                expected: expectedTermsOf({ expected_price, expected_currency, expected_plan }),
             });
-            if (!out.ok) return fail(`${out.code}: ${out.message}`);
+            if (!out.ok) return refused(out);
             return ok({ entitlement: contractView(config, out.entitlement) });
         },
     );
@@ -184,14 +192,25 @@ export function registerExchangeTools(
             annotations: annotationsFor('aimeat_exchange_contract_off'),
         },
         async ({ ext, action, mode }) => {
-            const ent = await readContractForCall(storage, consumerGaii, ext, action);
-            if (!ent || ownerOf(ent.consumerGaii) !== owner) {
-                return fail('NOT_FOUND: no entitlement of yours for that capability');
-            }
-            const applied = mode === 'revoke'
-                ? await revokeEntitlement(storage, consumerGaii, ext, action)
-                : await pauseEntitlement(storage, consumerGaii, ext, action);
-            return ok({ ext, action, mode, applied });
+            // The switch POST /v1/exchange/entitlements/off runs (services/exchange/contract-end.ts).
+            const off = await switchContractOff(storage, { consumerGaii, owner, ext, action, mode });
+            if (!off.ok) return refused(off);
+            return ok({ ext: off.ext, action: off.action, mode: off.mode, applied: off.applied });
+        },
+    );
+
+    // ── The seller ends a buyer's contract, now or with its paid term ──────────
+    mcp.registerTool(
+        'aimeat_exchange_contract_end',
+        {
+            description: descriptionFor('aimeat_exchange_contract_end'),
+            inputSchema: zodShapeFor('aimeat_exchange_contract_end'),
+            annotations: annotationsFor('aimeat_exchange_contract_end'),
+        },
+        async ({ consumer, ext, action, when }) => {
+            // POST /v1/exchange/provider/entitlements/end runs the same function.
+            const out = await endContractAsSeller({ storage, config }, { owner, consumer, ext, action, when });
+            return out.ok ? ok(contractEndView(out)) : refused(out);
         },
     );
 
@@ -203,9 +222,10 @@ export function registerExchangeTools(
             inputSchema: zodShapeFor('aimeat_exchange_needs'),
             annotations: annotationsFor('aimeat_exchange_needs'),
         },
-        async ({ open, mine }) => {
-            const needs = await enrichNeeds(storage, await listNeeds(storage, { openOnly: !!open, owner: mine ? owner : undefined }));
-            return ok({ needs, count: needs.length });
+        async ({ open, mine, limit, offset }) => {
+            const { rows, total, nextOffset } = pageOf(await listNeeds(storage, { openOnly: !!open, owner: mine ? owner : undefined }), readPage({ limit, offset }));
+            const needs = await enrichNeeds({ storage, config }, rows, { sub: agentGaii, owner });
+            return ok({ needs, count: needs.length, total, next_offset: nextOffset });
         },
     );
 
@@ -259,21 +279,13 @@ export function registerExchangeTools(
             annotations: annotationsFor('aimeat_exchange_bid_accept'),
         },
         async ({ need_id, bid_id, cap_units }) => {
-            const n = await getNeed(storage, need_id);
-            if (!n || n.requesterOwner !== owner) return fail('NOT_FOUND: no such need of yours');
-            const bid = await getBid(storage, n.needId, bid_id);
-            if (!bid || bid.state !== 'open') return fail('NOT_FOUND: no such open bid');
-
-            // The rest of the acceptance is services/exchange/market.ts: resolve the capability,
-            // price it, carry the spend already on an existing contract, create the entitlement with
-            // the action's own pacing toll, then move the bid and the need. Written out here, this
-            // copy had lost the toll — the same capability burned morsels per call through one door
-            // and ran free through the other, on what the consumer thinks is one contract.
+            // The whole acceptance is services/exchange/accept-bid.ts, which the REST route runs too: the need
+            // and the bid, every rule an acceptance answers to, the contract, then the bid and the need.
             const out = await acceptBid({ storage, config }, {
-                needId: n.needId, bidId: bid.bidId, consumerGaii, owner,
+                needId: need_id, bidId: bid_id, consumerGaii, owner,
                 capUnits: cap_units !== undefined ? Math.floor(cap_units) : null,
             });
-            if (!out.ok) return fail(`${out.code}: ${out.message}`);
+            if (!out.ok) return refused(out);
             return ok({ entitlement_id: out.entitlementId, ext: out.ext, action: out.action, unit: out.unit, pricing: out.pricing });
         },
     );
@@ -286,7 +298,9 @@ export function registerExchangeTools(
             inputSchema: zodShapeFor('aimeat_exchange_consumers'),
             annotations: annotationsFor('aimeat_exchange_consumers'),
         },
-        async ({ offering_id }) => {
+        async ({ offering_id, limit, offset }) => {
+            // Without an offering: every contract buyers hold with the owner, a taken-down listing's too.
+            if (!offering_id) return ok(await sellerContracts(storage, agentGaii, readPage({ limit, offset })));
             const o: Offering | null = await getOffering(storage, offering_id);
             if (!o || o.providerOwner !== owner) return fail('NOT_FOUND: no such offering of yours');
             const consumers = await offeringConsumers(storage, o);

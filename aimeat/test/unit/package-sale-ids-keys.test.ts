@@ -306,7 +306,9 @@ describe('C6: the membership map is read as its own entries', () => {
     const home = 'alice@aimeat-test-001-home';
     const other = 'aimeat-test-002-club';
     const map = { nodes: { [other]: { organisms: [], updated_at: 'x' } } };
-    const storage = { getMemory: async () => ({ value: map }), getGHII: async () => ({ ghii: home }) } as unknown as Storage;
+    // The person lets that server sign them in, as everyone whose map names a server has done.
+    const signIn = { scope: 'auth', dataPattern: '_identity', recipient: `node:${other}`, expires: null, status: 'active' };
+    const storage = { getMemory: async () => ({ value: map }), getGHII: async () => ({ ghii: home }), listConsents: async () => [signIn] } as unknown as Storage;
     const account = `${memberAccountName(home)}@${other}`;
     expect(await memberAccountCopyAccepted(storage, 'aimeat-test-001-home', other, { memberAccount: account, recipientGhii: account, deliveryGhii: home })).toBe(true);
   });

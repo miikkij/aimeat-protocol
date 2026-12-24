@@ -25,13 +25,19 @@
  *   WHAT A PURCHASE COVERS: every version of the package group, including versions published later
  *   (`covers: 'line'`). Recorded on each purchase, so a later rule (updates for a period) reaches only
  *   the purchases made under it. A decision to confirm with Jouni (2026-10-31).
+ *
+ *   A TEST PURCHASE. One paid with a test payment is marked (`test`) and is active only while the author
+ *   takes test money, as an app's product, a membership and a plan are (commerce/test-payment.ts; Jouni,
+ *   2026-12-22). A purchase from before that day carries no mark and stays.
  * @structure NS_PACKAGE_ACCOUNT_SALES · AccountSale · AccountPrice · AccountPurchase · saleKey() ·
- *   readAccountSale() · currentPrice() · activePurchase() · accountEntitled() · saleVisibilityRefusal() ·
- *   purchaseRefusal()
+ *   readAccountSale() · currentPrice() · testPurchaseStopped() · activePurchase() · completedPurchase() ·
+ *   accountEntitled() · saleVisibilityRefusal() · listedSaleRefusal() · purchaseRefusal()
  * @usage
  *   const sale = await readAccountSale(storage, groupId);
  *   if (sale && await activePurchase(storage, sale, 'bob')) { ... }
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A purchase paid with a test payment is active only while the author takes test
+ *     money, and its buyer reads why it stopped (security review portion 34, C4).
  *   v1.1.0 — 2026-11-27 — activePurchase: a purchase made before the account that holds the buyer name
  *     now was registered is not that account's (services/account/instance.ts; secaudit2026nov26).
  *   v1.0.0 — 2026-10-31 — Initial (wish-tekij-myy-oman-pakettinsa-toiselle-k-ytt-j-lle-samassa-solmu).
@@ -40,6 +46,7 @@ import type { Storage } from '../../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { ANONYMOUS_ACCOUNT } from '../../../auth/anonymous-principal.js';
 import { nameHeldSince } from '../../account/instance.js';
+import { testPaymentsCount } from '../../../commerce/test-payment.js';
 
 /** The system namespace of the account sales. No `@`, so no principal can address it. */
 export const NS_PACKAGE_ACCOUNT_SALES = 'package-account-sales';
@@ -71,6 +78,8 @@ export interface AccountPurchase {
     confirmed?: boolean;
     refundedAt?: string;
     covers: 'line';
+    /** Paid with a test payment: it counts only while the author takes test money (commerce/test-payment.ts). */
+    test?: true;
 }
 
 export interface AccountSale {
@@ -109,11 +118,25 @@ export function latestPurchaseOf(sale: AccountSale, buyer: string): AccountPurch
     return null;
 }
 
+/** Whether a purchase was paid with a test payment while its author takes real money now, so it opens nothing. */
+export async function testPurchaseStopped(storage: Storage, p: Pick<AccountPurchase, 'test' | 'sellerGhii'>): Promise<boolean> {
+    return p.test === true && !(await testPaymentsCount(storage, p.sellerGhii));
+}
+
 /**
- * The buyer's active purchase of the package: paid, and its checkout completed. Null otherwise. The
- * first read after completion marks the purchase confirmed on the record's version.
+ * The buyer's active purchase of the package: paid, its checkout completed, and, when it was paid with
+ * a test payment, only while the author takes test money (Jouni, 2026-12-22). Null otherwise.
  */
 export async function activePurchase(storage: Storage, sale: AccountSale, buyer: string): Promise<AccountPurchase | null> {
+    const p = await completedPurchase(storage, sale, buyer);
+    return p && !(await testPurchaseStopped(storage, p)) ? p : null;
+}
+
+/**
+ * The buyer's newest purchase when it is paid and its checkout completed, with a test payment or not.
+ * The first read after completion marks the purchase confirmed on the record's version.
+ */
+export async function completedPurchase(storage: Storage, sale: AccountSale, buyer: string): Promise<AccountPurchase | null> {
     if (!buyer || buyer.includes('@') || buyer === ANONYMOUS_ACCOUNT) return null;
     const p = latestPurchaseOf(sale, buyer);
     if (!p || p.state !== 'paid') return null;
@@ -158,19 +181,28 @@ export async function saleVisibilityRefusal(
     };
 }
 
+/** What a buyer whose test purchase opens nothing any more reads in a refusal, or null for anybody else. */
+async function stoppedTestWords(storage: Storage, sale: AccountSale, account: string): Promise<string | null> {
+    const p = await completedPurchase(storage, sale, account);
+    if (!p || !(await testPurchaseStopped(storage, p))) return null;
+    return `This account bought ${sale.groupId} with a test payment, and its author takes real payments now, so that purchase opens nothing any more. `
+        + 'No money moved in it. Buy the package again (aimeat_package_buy { group_id }, or Buy on the Packages page); a copy that is installed already keeps working.';
+}
+
 /**
  * What a read that the visibility rule refused answers in place of 404 when the package is listed for
  * sale (on sale or paused): 402 PURCHASE_REQUIRED, since its listing is public anyway. Null for a
- * package that is not listed, which stays 404 so the route confirms nothing.
+ * package that is not listed, which stays 404 so the route confirms nothing. `account` is the reader's
+ * bare name when it is signed in: one whose purchase was a test payment reads why it opens nothing now.
  */
 export async function listedSaleRefusal(
-    storage: Storage, groupId: string,
+    storage: Storage, groupId: string, account?: string,
 ): Promise<{ ok: false; status: number; code: string; message: string } | null> {
     const sale = await readAccountSale(storage, groupId);
     if (!sale || sale.state === 'ended' || !currentPrice(sale)) return null;
     return {
         ok: false, status: 402, code: 'PURCHASE_REQUIRED',
-        message: `${groupId} is sold by its author. Buy it first (aimeat_package_buy { group_id }, or Buy on the Packages page); the purchase lets this account read and install it.`,
+        message: await stoppedTestWords(storage, sale, account ?? '') ?? `${groupId} is sold by its author. Buy it first (aimeat_package_buy { group_id }, or Buy on the Packages page); the purchase lets this account read and install it.`,
     };
 }
 
@@ -188,6 +220,6 @@ export async function purchaseRefusal(
     if (await activePurchase(storage, sale, account)) return null;
     return {
         status: 402, code: 'PURCHASE_REQUIRED',
-        message: `${groupId} is sold by its author, and this account holds no paid purchase of it. Buy it first (aimeat_package_buy, or the Buy button on the Packages page).`,
+        message: await stoppedTestWords(storage, sale, account) ?? `${groupId} is sold by its author, and this account holds no paid purchase of it. Buy it first (aimeat_package_buy, or the Buy button on the Packages page).`,
     };
 }

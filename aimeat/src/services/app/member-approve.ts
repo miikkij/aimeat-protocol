@@ -10,10 +10,15 @@
  *
  *   The caller has already decided WHO may do this and validated the input (role shape, account,
  *   date); this file does the act and reports a refusal it can only find out here (SEATS_FULL).
- * @structure memberAddress · appDeepLink · appStem · ApproveMemberInput · approveMember · takeSeatLock ·
- *   approveInto
+ * @structure memberAddress · appDeepLink · appStem · ApproveMemberInput · approveMember · takeRosterLock ·
+ *   approveInto · writeApproval · tellApproval
  * @usage const r = await approveMember(storage, config.nodeId, { appId, owner, filename, account, role, approvedBy, by, ownerGhii });
  * @version-history
+ *   v1.4.0 — 2026-12-23 — `purchase`: a bought term, its subscription, the row and the grants are written in one
+ *     transaction, so a purchase that fails leaves everything as it was. The row and the grants of any
+ *     other approval are one transaction too (security review portion 43).
+ *   v1.3.0 — 2026-12-22 — takeRosterLock (was takeSeatLock) is exported: two purchases for one person at the same
+ *     moment each add their period (security review portion 34, F-f00197d594).
  *   v1.2.1 — 2026-12-17 — The seat lock slides: it stands SEAT_LOCK_MS from the bump that takes it, so a
  *     lock taken late in a window no longer ends with that window (change proof, portion 24).
  *   v1.2.0 — 2026-12-17 —The seat count and the new row are one act under the role's seat lock (a
@@ -35,7 +40,8 @@ import { syncGrantsForMember } from '../grant-sync.js';
 import { recordAppAudit } from './audit.js';
 import { sendMemberNotice } from './member-notices.js';
 import { appDisplayName } from './app-ref.js';
-import { windowCounter } from '../ephemeral-claims.js';
+import { takeLock } from '../ephemeral-claims.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * The member's identity for a notification or a grant. A member of THIS node is stored by bare
@@ -77,6 +83,19 @@ export interface ApproveMemberInput {
   expiresAt?: string | null;
   /** A bought term (commerce/membership-sale.ts). Undefined keeps the row's; an owner's own date clears it. */
   paid?: MemberPaid;
+  /**
+   * A purchase: called when the seat is there, in the one transaction that writes the row, the grants and
+   * whatever this writes itself (the subscription). It answers the bought term, instead of `expiresAt` and
+   * `paid`. When any of it fails, all of it is as it was before the purchase, and the error is thrown. Storage
+   * calls only. The notice and the audit row come after the transaction, and a failure of them is logged.
+   */
+  purchase?: () => Promise<{ expiresAt: string; paid: MemberPaid }>;
+  /**
+   * What else is written with the approval, in its transaction: the end of the invitation it came from
+   * (member-invites.ts). Throwing leaves everything as it was. Storage calls only; the notice and the audit
+   * row come after, as for a purchase.
+   */
+  within?: () => Promise<void>;
   /** A purchase tells the member it is paid and until when, also on a renewal they bought themselves. */
   notice?: 'purchased';
   /** Extra detail for the audit row, such as how the membership began. */
@@ -107,7 +126,7 @@ export async function approveMember(storage: Storage, nodeId: string, input: App
   // The count and the new row are one act under the role's seat lock: counted and written in two
   // steps, approvals or purchases at the same moment all passed the count (security review portion
   // 24, F-f4bbf15b7a). The lock is taken before the count and given back once the row is written.
-  const seat = typeof cap === 'number' && (!before || before.role !== role) ? await takeSeatLock(appId, role) : null;
+  const seat = typeof cap === 'number' && (!before || before.role !== role) ? await takeRosterLock(appId, role) : null;
   if (seat === false) {
     return {
       ok: false, status: 409, code: 'SEATS_BUSY',
@@ -139,24 +158,13 @@ const SEAT_LOCK_MS = 15_000;
 const SEAT_WAIT_MS = 20_000;
 
 /**
- * The seat lock of one role of one app, in the node's shared window counters (services/ephemeral-claims.ts),
- * so every process of the node takes the same lock: the bump that answers 1 holds it, any other gives
- * its count back and waits. False when the lock stayed taken for SEAT_WAIT_MS.
+ * One lock of an app's roster, the same in every process of the node (services/ephemeral-claims.ts
+ * takeLock). False when the lock stayed taken for SEAT_WAIT_MS. `name` is what is held:
+ * a role's seats (its key alone), or `member <account>` and `address <hash>` while a purchase for that
+ * person is written (commerce/membership-sale.ts, commerce/membership-deliver.ts).
  */
-async function takeSeatLock(appId: string, role: string): Promise<{ release: () => Promise<void> } | false> {
-  const counter = windowCounter('app-seat-lock');
-  const key = `${slugOf(appId)}\n${role}`;
-  const until = Date.now() + SEAT_WAIT_MS;
-  for (;;) {
-    // Sliding: the lock stands SEAT_LOCK_MS from the bump that takes it. Counted from the window's
-    // first bump, a lock taken late in a window ended with it and a second approval took the same
-    // last seat (change proof, portion 24).
-    const c = await counter.bump(key, { windowMs: SEAT_LOCK_MS, sliding: true });
-    if (c.count === 1) return { release: () => counter.release(key) };
-    await counter.release(key);
-    if (Date.now() >= until) return false;
-    await new Promise(resolve => setTimeout(resolve, 10 + Math.floor(Math.random() * 30)));
-  }
+export function takeRosterLock(appId: string, name: string): Promise<{ release: () => Promise<void> } | false> {
+  return takeLock('app-seat-lock', `${slugOf(appId)}\n${name}`, { standMs: SEAT_LOCK_MS, waitMs: SEAT_WAIT_MS });
 }
 
 /** The approval after the seat check: the term, the row, the grants, the notice and the audit row. */
@@ -164,6 +172,31 @@ async function approveInto(
   storage: Storage, nodeId: string, input: ApproveMemberInput,
   before: AppMemberRecord | null, plan: Awaited<ReturnType<typeof getCarryPlan>>,
 ): Promise<ApproveMemberResult> {
+  const { purchase, within } = input;
+  // One transaction with member-end.ts endMembership on the other side: the row and the grants of one decision.
+  const { rec, sync } = await storage.transaction(async () => {
+    await within?.();
+    return writeApproval(storage, nodeId, purchase ? { ...input, ...await purchase() } : input, before, plan);
+  });
+  if (!purchase && !within) await tellApproval(storage, nodeId, input, before, rec);
+  else {
+    // The right is given: what fails from here on is written to the log, and never turns into a refund of it.
+    await tellApproval(storage, nodeId, input, before, rec)
+      .catch(err => logger.error('member-approve: an approval was written, and its notice or audit row was not', { appId: input.appId, role: input.role, error: String(err) }));
+  }
+  return {
+    ok: true, member: rec, created: !before,
+    // Never a bare ok: an approval that carried less than it promised must say so here, because
+    // the member finds out as a 402 on their first call otherwise.
+    access: sync ? { granted: sync.granted, revoked: sync.revoked, unchanged: sync.unchanged, failed: sync.failed } : null,
+  };
+}
+
+/** What an approval writes: the row with its term, the closed request and visit, and the grants. */
+async function writeApproval(
+  storage: Storage, nodeId: string, input: ApproveMemberInput,
+  before: AppMemberRecord | null, plan: Awaited<ReturnType<typeof getCarryPlan>>,
+): Promise<{ rec: AppMemberRecord; sync: Awaited<ReturnType<typeof syncGrantsForMember>> | null }> {
   const { appId, owner, account, role } = input;
 
   // How long the term runs. An explicit date wins; otherwise the role's declared length applies.
@@ -213,7 +246,12 @@ async function approveInto(
         offeringIds: rec.offerings, note: rec.note,
       })
     : null;
+  return { rec, sync };
+}
 
+/** What the member and the app's audit log are told of an approval. */
+async function tellApproval(storage: Storage, nodeId: string, input: ApproveMemberInput, before: AppMemberRecord | null, rec: AppMemberRecord): Promise<void> {
+  const { appId, account, role } = input;
   // A new member (or a row that only carried a development right) is told they were approved; an
   // existing member is told their role changed; a renewal of the same role says nothing.
   const joined = !before || !before.role;
@@ -229,11 +267,4 @@ async function approveInto(
     action: changed ? 'member.role_changed' : 'member.approved',
     detail: { account, from: before?.role || null, to: role, ...(input.auditDetail ?? {}) },
   });
-
-  return {
-    ok: true, member: rec, created: !before,
-    // Never a bare ok: an approval that carried less than it promised must say so here, because
-    // the member finds out as a 402 on their first call otherwise.
-    access: sync ? { granted: sync.granted, revoked: sync.revoked, unchanged: sync.unchanged, failed: sync.failed } : null,
-  };
 }

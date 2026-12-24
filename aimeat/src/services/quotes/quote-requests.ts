@@ -16,8 +16,8 @@
  *   the request is kept on the quote and the owner is told.
  *
  *   A MAIL THAT DID NOT LEAVE. The quote has its number by then, as a sent invoice has: the answer
- *   says the mail failed (`mail`), `mailed` stays false, and mailQuote sends it again with a new
- *   link, which replaces the old one.
+ *   says the mail failed (`mail`), `mailed` stays as it was, and mailQuote sends it again with a new
+ *   link. The link the customer holds opens the quote until that mail has left.
  *
  *   ACCEPTANCE. quoteAcceptedByLink runs after the signing service sealed the customer's
  *   acceptance: the quote becomes accepted, an invoice draft is made from it, and the owner is told.
@@ -29,6 +29,11 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   2026-12-24 — A seller block means the company of the organism the quote goes under.
+ *   v1.3.0 — 2026-12-23 — A send names what was shown (content_hash) and a changed draft is not sent; a read
+ *     finishes an acceptance the row missed; a quote whose link failed is mailed with a new one; the
+ *     customer's link works until the next mail has left (security review portion 44: F-4a7cf9aab4,
+ *     F-7ad71dea87, F-dbc27c2243, F-7417ed2473).
  *   v1.2.3 — 2026-12-24 — A send and a mail again are made for the account that asked: a contact, a log row
  *     and the acceptance request of an account erased meanwhile are not kept, and the refusal of the
  *     signing service is answered with its own code (security review portion 51, change-prover).
@@ -49,25 +54,26 @@ import type { InvoiceRecord, InvoiceStatus } from '../../models/finance-schemas.
 import type { QuoteRecord, QuoteStatus } from '../../models/quote-schemas.js';
 import { FinanceError } from '../finance/errors.js';
 import {
-  PartySchema, SellerSchema, LineSchema, resolveSeller, resolveBuyer, type FinanceDeps, type DraftReach, type SendCaller,
+  PartySchema, SellerSchema, LineSchema, ShownHash, resolveSeller, resolveBuyer, movedBooks, type FinanceDeps, type DraftReach, type SendCaller,
 } from '../finance/invoice-requests.js';
 import { readFinanceSettings } from '../finance/finance-settings.js';
-import { fileSendRequest, clearSendRequest, listSendRequests, type SendRequest } from '../finance/send-approval.js';
-import { resolveCompanyScope } from '../finance/company-scope.js';
+import { fileSendRequest, clearSendRequest, listSendRequests, sendRequestView, type SendRequest, type SendRequestView } from '../finance/send-approval.js';
+import { assertShown, quoteContent } from '../finance/send-content.js';
+import { booksForWrite, resolveInvoiceCompanyScope } from '../finance/company-scope.js';
 import { sellerCompanyOf } from '../finance/finvoice-operator.js';
 import { euros, finDate } from '../finance/invoice-pdf.js';
-import { requireOwnCompany } from '../company/company-service.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
-import { requireSenderAccount } from '../outbound/sender-account.js';
-import { createAcceptanceRequest, mintSigningLink, type OpenedLink } from '../docsign/email-link.js';
-import { documentHash, emailIdentity, DocsignError, type DocSignRecord } from '../docsign/records.js';
+import { ACCOUNT_GONE, requireSenderAccount } from '../outbound/sender-account.js';
+import { checkedEmail, confirmSigningLink, createAcceptanceRequest, mintSigningLink, type OpenedLink } from '../docsign/email-link.js';
+import { documentHash, emailIdentity, readRequestRecord, DocsignError, type DocSignRecord } from '../docsign/records.js';
+import { sha256Hex } from '../docsign/statement.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { calendarDayText } from '../../utils/calendar-day.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import type { LineInput } from '../finance/invoice-service.js';
 import {
-  createQuoteDraft, updateQuoteDraft, requireOwnQuote, applyExpiry, markQuoteSent, saveQuote,
+  createQuoteDraft, updateQuoteDraft, requireOwnQuote, applyExpiry, markQuoteSent, stampQuote,
   markQuoteAccepted, invoiceDraftFromQuote, quoteAcceptable,
 } from './quote-service.js';
 import { renderQuotePdf, quoteSaveName } from './quote-pdf.js';
@@ -98,7 +104,14 @@ export const QuoteDraftSchema = z.object(QUOTE_FIELDS).strict();
 /** PATCH /v1/finance/quotes/:id: only the fields sent change. */
 export const QuoteChangeSchema = z.object(QUOTE_FIELDS).strict();
 
+/**
+ * POST /v1/finance/quotes/:id/send. `content_hash` is the draft the person was shown: a draft that changed
+ * since is not sent (409 QUOTE_CHANGED). Another field is ignored, as every field was before this one.
+ */
+export const QuoteSendSchema = z.object({ content_hash: ShownHash.optional() });
+
 export type QuoteDraftBody = z.infer<typeof QuoteDraftSchema>;
+export type QuoteSendBody = z.infer<typeof QuoteSendSchema>;
 
 // ── Views ────────────────────────────────────────────────────────────────────
 
@@ -116,7 +129,9 @@ export interface QuoteSummary {
   acceptedAt: string | null; acceptedEmail: string | null;
   invoice: QuoteInvoiceRef | null;
   /** A send of this draft that waits for the owner (services/finance/send-approval.ts). */
-  sendRequest: SendRequest | null;
+  sendRequest: SendRequestView | null;
+  /** For a draft: what a send names as `content_hash`, so what goes out is this draft and no later one. */
+  contentHash?: string;
 }
 
 async function invoiceRef(storage: FinanceDeps['storage'], q: QuoteRecord): Promise<QuoteInvoiceRef | null> {
@@ -128,16 +143,28 @@ async function invoiceRef(storage: FinanceDeps['storage'], q: QuoteRecord): Prom
 /** `waiting`: the owner's waiting quote sends by quote id (listSendRequests), read once for a page of quotes. */
 export async function quoteSummary(storage: FinanceDeps['storage'], q: QuoteRecord, waiting?: Record<string, SendRequest>): Promise<QuoteSummary> {
   const requests = waiting ?? (q.status === 'draft' ? await listSendRequests(storage, q.ownerGhii, 'quote') : {});
+  const content = q.status === 'draft' ? quoteContent(q) : undefined;
+  const asked = requests[q.id];
   return {
     id: q.id, status: q.status, quoteNumber: q.quoteNumber, title: q.title, buyerName: q.buyer.name,
     buyerHasEmail: !!q.buyer.email, totalGrossMinor: q.totalGrossMinor, currency: q.currency,
     quoteDate: q.quoteDate, validUntil: q.validUntil, mailed: q.mailed,
     acceptedAt: q.acceptance?.at ?? null, acceptedEmail: q.acceptance?.email ?? null,
-    invoice: await invoiceRef(storage, q), sendRequest: q.status === 'draft' ? requests[q.id] ?? null : null,
+    invoice: await invoiceRef(storage, q), sendRequest: content && asked ? sendRequestView(asked, content) : null,
+    ...(content ? { contentHash: content.hash } : {}),
   };
 }
 
-export interface QuoteAnswer { quote: QuoteRecord; invoice: QuoteInvoiceRef | null }
+export interface QuoteAnswer {
+  quote: QuoteRecord;
+  invoice: QuoteInvoiceRef | null;
+  /** The hash of a draft's content: a send that names it goes out only when the draft is still this one. */
+  content_hash?: string;
+}
+
+const answerOf = (quote: QuoteRecord, invoice: QuoteInvoiceRef | null = null): QuoteAnswer => ({
+  quote, invoice, ...(quote.status === 'draft' ? { content_hash: quoteContent(quote).hash } : {}),
+});
 
 /**
  * What the holder of the acceptance link is shown: the offer as the customer already has it in the
@@ -173,33 +200,32 @@ export async function draftQuote(deps: FinanceDeps, ownerGhii: string, b: QuoteD
   const { storage } = deps;
   if (!b.lines) throw new FinanceError('INVALID_LINES', 400, 'At least one quote line is required');
   if (!b.title) throw new FinanceError('INVALID_TITLE', 400, 'title says what the quote is for, in 2 to 140 characters');
-  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
+  const organismId = await booksForWrite(storage, ownerGhii, { organismId: b.organism_id, companyId: b.company_id });
+  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller, organismId);
   const { buyer, from } = await resolveBuyer(storage, ownerGhii, b, reach);
-  const organismId = b.organism_id ?? (b.company_id ? (await requireOwnCompany(storage, ownerGhii, b.company_id)).organismId : null);
   const quote = await createQuoteDraft(storage, ownerGhii, {
-    organismId, title: b.title, seller, buyer, lines: b.lines as LineInput[],
+    organismId: organismId ?? null, title: b.title, seller, buyer, lines: b.lines as LineInput[],
     validDays: b.valid_days, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
   });
-  return { quote, invoice: null, ...(from ? { buyer_from: from } : {}) };
+  return { ...answerOf(quote), ...(from ? { buyer_from: from } : {}) };
 }
 
 /** PATCH: only the fields sent change. Refused on a sent quote (409 NOT_DRAFT). */
 export async function patchQuote(deps: FinanceDeps, ownerGhii: string, id: string, b: QuoteDraftBody, reach: DraftReach): Promise<QuoteAnswer> {
   const { storage } = deps;
-  const seller = b.seller || b.company_id ? await resolveSeller(storage, ownerGhii, b.company_id, b.seller) : undefined;
+  const current = await requireOwnQuote(storage, ownerGhii, id);
+  const moved = await movedBooks(storage, ownerGhii, b);
+  const seller = b.seller || b.company_id ? await resolveSeller(storage, ownerGhii, b.company_id, b.seller, { ...current, ...moved }.organismId) : undefined;
   const buyer = b.buyer || b.buyer_name ? (await resolveBuyer(storage, ownerGhii, b, reach)).buyer : undefined;
-  const books = b.organism_id != null
-    ? { organismId: b.organism_id }
-    : b.company_id ? { organismId: (await requireOwnCompany(storage, ownerGhii, b.company_id)).organismId } : {};
   const quote = await updateQuoteDraft(storage, ownerGhii, id, {
-    ...books, ...(seller ? { seller } : {}), ...(buyer ? { buyer } : {}),
+    ...moved, ...(seller ? { seller } : {}), ...(buyer ? { buyer } : {}),
     ...(b.title !== undefined ? { title: b.title } : {}),
     ...(b.lines ? { lines: b.lines as LineInput[] } : {}),
     ...(b.valid_days !== undefined ? { validDays: b.valid_days } : {}),
     ...(b.payment_terms_days !== undefined ? { paymentTermsDays: b.payment_terms_days } : {}),
     ...(b.notes !== undefined ? { notes: b.notes } : {}),
   });
-  return { quote, invoice: null };
+  return answerOf(quote);
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────
@@ -210,28 +236,45 @@ const whole = (v: unknown, fallback: number): number => {
   return Number.isFinite(n) ? Math.trunc(n) : fallback;
 };
 
+/**
+ * A sent quote whose customer has accepted: the acceptance is sealed in the signing request, and the
+ * quote's own row may have missed it when the node stopped between the two writes. Finished here, so the
+ * acceptance counts. Any other quote comes back as it is.
+ */
+async function finishAcceptance(deps: FinanceDeps, q: QuoteRecord): Promise<QuoteRecord> {
+  if ((q.status !== 'sent' && q.status !== 'expired') || !q.signRequestId) return q;
+  const rec = await readRequestRecord(deps, q.signRequestId);
+  const party = Object.keys(rec?.signatures ?? {})[0];
+  if (!rec || !party || rec.subject?.id !== q.id) return q;
+  return (await quoteAcceptedByLink(deps, rec, { party, email: party.replace(/^email:/, '') })).quote;
+}
+
 /** One page of the owner's quotes, newest first, one line each, with the lazy expiry applied. */
-export async function listQuotePage(storage: FinanceDeps['storage'], ownerGhii: string, query: Record<string, unknown>): Promise<{
+export async function listQuotePage(deps: FinanceDeps, ownerGhii: string, query: Record<string, unknown>): Promise<{
   quotes: QuoteSummary[]; total: number; page: number; per_page: number;
 }> {
+  const { storage } = deps;
   const page = Math.max(1, whole(query.page, 1));
   const perPage = Math.min(200, Math.max(1, whole(query.per_page, 50)));
   const status = STATUSES.find((s) => s === query.status);
-  const q = { ownerGhii, organismId: await resolveCompanyScope(storage, ownerGhii, query.company), status };
+  const q = { ownerGhii, ...(await resolveInvoiceCompanyScope(storage, ownerGhii, query.company)), status };
   const [rows, total] = await Promise.all([
     storage.listQuotes({ ...q, limit: perPage, offset: (page - 1) * perPage }),
     storage.countQuotes(q),
   ]);
   const quotes: QuoteSummary[] = [];
   const waiting = await listSendRequests(storage, ownerGhii, 'quote');
-  for (const row of rows) quotes.push(await quoteSummary(storage, await applyExpiry(storage, row), waiting));
+  for (const row of rows) {
+    const now = row.status === 'sent' ? await finishAcceptance(deps, row) : row;
+    quotes.push(await quoteSummary(storage, await applyExpiry(storage, now), waiting));
+  }
   return { quotes, total, page, per_page: perPage };
 }
 
 /** One quote of the owner, in full, with the lazy expiry applied. */
 export async function readQuote(deps: FinanceDeps, ownerGhii: string, id: string): Promise<QuoteAnswer> {
-  const quote = await applyExpiry(deps.storage, await requireOwnQuote(deps.storage, ownerGhii, id));
-  return { quote, invoice: await invoiceRef(deps.storage, quote) };
+  const quote = await applyExpiry(deps.storage, await finishAcceptance(deps, await requireOwnQuote(deps.storage, ownerGhii, id)));
+  return answerOf(quote, await invoiceRef(deps.storage, quote));
 }
 
 // ── Send ─────────────────────────────────────────────────────────────────────
@@ -243,7 +286,7 @@ export interface QuoteSendAnswer extends QuoteAnswer {
   /** Present when the quote was sent in this call: whether the mail left. */
   mail?: QuoteMail;
   /** The send was not carried out: it waits for the owner, who sends or declines it. */
-  waiting_for_owner?: { reason: string; approve_at: string; request: SendRequest };
+  waiting_for_owner?: { reason: string; approve_at: string; request: SendRequestView };
 }
 
 function mailWords(q: QuoteRecord, link: string): { subject: string; body: string } {
@@ -306,10 +349,43 @@ async function mailLink(deps: FinanceDeps, q: QuoteRecord, account: string, pdf:
 }
 
 /**
- * Draft → sent: the number and the dates, the acceptance request with its one-time link, and the
- * mail to the buyer. Refused while still a draft when the buyer has no email address.
+ * The link the next mail carries. A sent quote with no acceptance request gets one (making it can fail
+ * after the quote has its number); a quote that has one gets a new link in it, and the link the customer
+ * holds opens the quote until the new one has left.
  */
-export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string, by: SendCaller): Promise<QuoteSendAnswer> {
+async function acceptanceLink(deps: FinanceDeps, q: QuoteRecord, account: string, pdf: Buffer): Promise<{ quote: QuoteRecord; token: string; hash: string }> {
+  const email = q.buyer.email as string;
+  if (!q.signRequestId) {
+    const made = await createAcceptanceRequest(deps, q.ownerGhii, {
+      title: `${q.quoteNumber}: ${q.title}`,
+      document: { sha256: documentHash(pdf), name: quoteSaveName(q), size: pdf.length, mediaType: 'application/pdf' },
+      email, name: q.buyer.name, expiresAt: linkEnd(q), subject: { kind: 'quote', id: q.id },
+    }, account);
+    const quote = await stampQuote(deps.storage, q.id, (now) => (now.signRequestId ? null : { signRequestId: made.request.id }));
+    if (quote.signRequestId === made.request.id) return { quote, token: made.token, hash: sha256Hex(made.token) };
+    // Another call made the request first: its link is the one that opens the quote.
+    q = quote;
+  }
+  const { token, link } = await mintSigningLink(deps, q.signRequestId as string, emailIdentity(email), linkEnd(q), { keepEarlier: true });
+  return { quote: q, token, hash: link.hash };
+}
+
+/** Mail the link and write how it went: only a mail that left ends the link the customer had. */
+async function mailAndNote(
+  deps: FinanceDeps, l: { quote: QuoteRecord; token: string; hash: string }, account: string, pdf: Buffer, principal: string,
+): Promise<QuoteSendAnswer> {
+  const { quote } = l;
+  const mail = await mailLink(deps, quote, account, pdf, l.token, principal);
+  if (!mail.sent) return { quote, invoice: null, mail };
+  await confirmSigningLink(deps, quote.signRequestId as string, emailIdentity(quote.buyer.email as string), { hash: l.hash });
+  return { quote: await stampQuote(deps.storage, quote.id, (now) => (now.mailed ? null : { mailed: true })), invoice: null, mail };
+}
+
+/**
+ * Draft → sent: the number and the dates, the acceptance request with its one-time link, and the
+ * mail to the buyer. Refused while still a draft when the buyer has no email address a mail can go to.
+ */
+export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string, by: SendCaller, b: QuoteSendBody = {}): Promise<QuoteSendAnswer> {
   const { storage } = deps;
   const account = await sellerAccount(deps, ownerGhii);
   const draft = await requireOwnQuote(storage, ownerGhii, id);
@@ -317,49 +393,55 @@ export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string
   if (!draft.buyer.email) {
     throw new FinanceError('MISSING_EMAIL', 422, 'The buyer has no email address (buyer.email) on this quote. A quote is sent by email, with the link the customer accepts it through.');
   }
+  // The signing service asks more of an address than the draft does: asked here, before the number is given.
+  try { checkedEmail(draft.buyer.email); } catch (e) { throw asFinanceError(e); }
+  const content = quoteContent(draft);
   // An agent's send waits for the owner when the owner chose to approve each send (the invoice setting).
   if (!by.inPerson && (await readFinanceSettings(storage, ownerGhii)).sendWaitsForOwner) {
+    assertShown('quote', content, { hash: b.content_hash });
     // The one store of waiting sends, invoices' and quotes' alike (services/finance/send-approval.ts).
-    const request = await fileSendRequest(deps, ownerGhii,
-      { kind: 'quote', id: draft.id, buyerName: draft.buyer.name, totalGrossMinor: draft.totalGrossMinor, title: draft.title }, {}, by.principal);
+    const request = sendRequestView(await fileSendRequest(deps, ownerGhii,
+      { kind: 'quote', id: draft.id, buyerName: draft.buyer.name, totalGrossMinor: draft.totalGrossMinor, title: draft.title, content }, {}, by.principal), content);
     return {
-      quote: draft, invoice: null,
+      ...answerOf(draft),
       waiting_for_owner: {
         reason: 'The quote is not sent. Its owner approves each send: they have been told, and they send or decline it on the Profit & loss page, Quotes. Tell the person it waits for them there. The owner chose to approve each send their agents ask for, and can turn that off on the same page, under Invoices.',
         approve_at: '/v1/profile?tab=pnl#pnl-quotes', request,
       },
     };
   }
-  let quote = await markQuoteSent(storage, draft);
+  // The owner approving a waiting send approves what was put up for approval, or what they were shown. The
+  // send replaces the draft on the version that was compared here.
+  const asked = by.inPerson ? (await listSendRequests(storage, ownerGhii, 'quote'))[id]?.content : undefined;
+  assertShown('quote', content, { hash: b.content_hash, asked });
+  const quote = await markQuoteSent(storage, draft);
   const pdf = await renderQuotePdf(quote);
-  const { request, token } = await createAcceptanceRequest(deps, ownerGhii, {
-    title: `${quote.quoteNumber}: ${quote.title}`,
-    document: { sha256: documentHash(pdf), name: quoteSaveName(quote), size: pdf.length, mediaType: 'application/pdf' },
-    email: quote.buyer.email as string, name: quote.buyer.name, expiresAt: linkEnd(quote), subject: { kind: 'quote', id: quote.id },
-  }, account).catch((e: unknown) => { throw asFinanceError(e); });
-  quote = await saveQuote(storage, quote, { signRequestId: request.id });
-  const mail = await mailLink(deps, quote, account, pdf, token, by.principal);
-  if (mail.sent) quote = await saveQuote(storage, quote, { mailed: true });
-  return { quote, invoice: null, mail };
+  let link: Awaited<ReturnType<typeof acceptanceLink>>;
+  try {
+    link = await acceptanceLink(deps, quote, account, pdf);
+  } catch (e) {
+    // The quote has its number: the answer says its mail did not go, and mailQuote makes what is missing.
+    // An account erased meanwhile has no quote to mail later, so its refusal is the answer.
+    if (!(e instanceof DocsignError) || e.code === ACCOUNT_GONE) throw asFinanceError(e);
+    return { quote, invoice: null, mail: { sent: false, to: draft.buyer.email, code: e.code, message: e.message } };
+  }
+  return mailAndNote(deps, link, account, pdf, by.principal);
 }
 
-/** Mail a sent quote again, with a new link: the earlier link stops working. */
+/** Mail a sent quote again, with a new link: the earlier link stops working when the new mail has left. */
 export async function mailQuote(deps: FinanceDeps, ownerGhii: string, id: string, principal: string): Promise<QuoteSendAnswer> {
   const { storage } = deps;
   const account = await sellerAccount(deps, ownerGhii);
-  let quote = await applyExpiry(storage, await requireOwnQuote(storage, ownerGhii, id));
-  if (quote.status !== 'sent' || !quote.signRequestId) {
+  const quote = await applyExpiry(storage, await finishAcceptance(deps, await requireOwnQuote(storage, ownerGhii, id)));
+  if (quote.status !== 'sent') {
     throw new FinanceError('NOT_SENT', 409, quote.status === 'draft' ? 'Send the quote first.' : `The quote is ${quote.status}; its link is not mailed again.`);
   }
-  let token: string;
+  const pdf = await renderQuotePdf(quote);
+  let link: Awaited<ReturnType<typeof acceptanceLink>>;
   try {
-    ({ token } = await mintSigningLink(deps, quote.signRequestId, emailIdentity(quote.buyer.email as string), linkEnd(quote)));
-  } catch (e) {
-    throw asFinanceError(e);
-  }
-  const mail = await mailLink(deps, quote, account, await renderQuotePdf(quote), token, principal);
-  if (mail.sent !== quote.mailed) quote = await saveQuote(storage, quote, { mailed: mail.sent });
-  return { quote, invoice: null, mail };
+    link = await acceptanceLink(deps, quote, account, pdf);
+  } catch (e) { throw asFinanceError(e); }
+  return mailAndNote(deps, link, account, pdf, principal);
 }
 
 /** The owner declines a send that waits for them; the draft stays. True when there was one. */
@@ -387,7 +469,7 @@ export async function quotePdf(deps: FinanceDeps, ownerGhii: string, id: string)
 export async function quoteAcceptableByLink(deps: FinanceDeps, rec: Pick<DocSignRecord, 'id' | 'subject'>): Promise<QuoteRecord | undefined> {
   if (rec.subject?.kind !== 'quote') return undefined;
   const q = await deps.storage.getQuote(rec.subject.id);
-  return quoteAcceptable(q) && q.signRequestId === rec.id ? q : undefined;
+  return q && q.signRequestId === rec.id && await quoteAcceptable(deps.storage, q) ? q : undefined;
 }
 
 /** The quote's PDF for the link's holder: the same bytes the acceptance is recorded against. */
@@ -413,12 +495,14 @@ export const ACCEPTED_NOTICES: Record<'invoice_made' | 'no_invoice', NoticeText>
 /**
  * After the signing service sealed the acceptance: the quote becomes accepted, an invoice draft is
  * made from it, and the owner is told. The acceptance is stored first; a failure to make the draft
- * or to tell the owner is logged, and the owner makes the draft from the accepted quote.
+ * or to tell the owner is logged, and the owner makes the draft from the accepted quote. A second call
+ * for the same acceptance (a read that finishes it, finishAcceptance) changes nothing.
  */
-export async function quoteAcceptedByLink(deps: FinanceDeps, rec: DocSignRecord, opened: OpenedLink): Promise<{ quote: QuoteRecord; invoiceMade: boolean }> {
+export async function quoteAcceptedByLink(deps: FinanceDeps, rec: DocSignRecord, opened: Pick<OpenedLink, 'party' | 'email'>): Promise<{ quote: QuoteRecord; invoiceMade: boolean }> {
   const { storage } = deps;
   const signedAt = rec.signatures[opened.party]?.statement.signedAt ?? new Date().toISOString();
-  const quote = await markQuoteAccepted(storage, rec.subject?.id ?? '', { method: 'link', email: opened.email, at: signedAt, requestId: rec.id });
+  const { quote, fresh } = await markQuoteAccepted(storage, rec.subject?.id ?? '', { method: 'link', email: opened.email, at: signedAt, requestId: rec.id });
+  if (!fresh) return { quote, invoiceMade: !!quote.invoiceId };
   let invoiceMade = false;
   let accepted = quote;
   try {

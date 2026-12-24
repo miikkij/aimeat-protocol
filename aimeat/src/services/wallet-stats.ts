@@ -17,6 +17,8 @@
  *   v1.1.0 — 2026-10-11 — A `pacing_pack` row (pacing capacity bought with money) is not earned.
  *   v1.2.0 — 2026-11-09 — lifetimeFromTypeSums: the figures from per-type totals the database sums,
  *     so GET /v1/wallet no longer reads every row of the ledger.
+ *   v1.3.0 — 2026-12-23 — DIVIDING_TYPES: rows that divide an earlier hold are out of spent, out and
+ *     ledger_sum, which counted the hold twice; by_type marks them (security review portion 43, F-b28ee41945).
  */
 import type { WalletTransaction } from '../storage/interface.js';
 import type { TransactionTypeSum } from '../storage/repositories/wallet.repository.js';
@@ -24,36 +26,54 @@ import type { TransactionTypeSum } from '../storage/repositories/wallet.reposito
 /** Row kinds that are the pace, a gift or a purchase rather than something earned from somebody. */
 const GRANTED = new Set(['allowance', 'daily_allowance', 'welcome_bonus', 'mint', 'pacing_pack']);
 
+/**
+ * Row kinds that divide an amount an earlier row already took from the balance, and take nothing
+ * themselves: the shares of a work request's hold (`escrow_hold` or `dispute_refund` moved the balance,
+ * settlePayment and takeBackFromProvider name its parts) and the burned fee of a purchase. The sums
+ * leave them out, because counting them counted one hold twice. `by_type` still lists them, marked, and
+ * the node's burn and network fee totals still read them. `pacing_burn` is not one: it is a debit.
+ */
+export const DIVIDING_TYPES: ReadonlySet<string> = new Set([
+  'burn', 'network_fee', 'relay_fee', 'relay_fee_unallocated', 'registry_fee', 'federation_work_out',
+]);
+
+/** One row kind of a ledger. `divides_earlier_hold` is there, and true, only for the kinds above. */
+export interface WalletTypeLine { count: number; sum: number; divides_earlier_hold?: true }
+
+const lineOf = (byType: Record<string, WalletTypeLine>, type: string): WalletTypeLine =>
+  byType[type] || (byType[type] = { count: 0, sum: 0, ...(DIVIDING_TYPES.has(type) ? { divides_earlier_hold: true as const } : {}) });
+
 export interface WalletLifetime {
   /** Positive rows that came from somebody: work, tool calls, sales, offers, fees. */
   earned: number;
-  /** The absolute sum of every negative row. */
+  /** The absolute sum of every negative row that took something from the balance (not DIVIDING_TYPES). */
   spent: number;
   received_allowance: number;
   welcome_bonus: number;
   /** Every positive row, the pace and gifts included. */
   in: number;
-  /** Every negative row, as a positive figure. */
+  /** The same negative rows as `spent`, as a positive figure. */
   out: number;
-  /** The sum of every row, signed. */
+  /** The sum of every row that moved the balance, signed. */
   ledger_sum: number;
   /** balance − ledger_sum: what reached the balance without a row (the daily pace, mostly). */
   unrecorded: number;
   /** One entry per row kind: how many rows and their signed sum. */
-  by_type: Record<string, { count: number; sum: number }>;
+  by_type: Record<string, WalletTypeLine>;
   total_rows: number;
 }
 
 export function lifetimeOf(transactions: readonly WalletTransaction[], balance: number): WalletLifetime {
   let earned = 0, spent = 0, receivedAllowance = 0, welcomeBonus = 0, inSum = 0, outSum = 0, ledgerSum = 0;
-  const byType: Record<string, { count: number; sum: number }> = {};
+  const byType: Record<string, WalletTypeLine> = {};
   for (const tx of transactions) {
     const amount = Number(tx.amount) || 0;
     const type = String(tx.type || 'unknown');
-    ledgerSum += amount;
-    const slot = byType[type] || (byType[type] = { count: 0, sum: 0 });
+    const slot = lineOf(byType, type);
     slot.count += 1;
     slot.sum += amount;
+    if (DIVIDING_TYPES.has(type)) continue;
+    ledgerSum += amount;
     if (amount > 0) {
       inSum += amount;
       if (type === 'allowance' || type === 'daily_allowance') receivedAllowance += amount;
@@ -79,17 +99,18 @@ export function lifetimeOf(transactions: readonly WalletTransaction[], balance: 
  */
 export function lifetimeFromTypeSums(sums: readonly TransactionTypeSum[], balance: number): WalletLifetime {
   let earned = 0, receivedAllowance = 0, welcomeBonus = 0, inSum = 0, outSum = 0, ledgerSum = 0, rows = 0;
-  const byType: Record<string, { count: number; sum: number }> = {};
+  const byType: Record<string, WalletTypeLine> = {};
   for (const s of sums) {
     const type = String(s.type || 'unknown');
     const total = Number(s.total) || 0;
     const abs = Number(s.absTotal) || 0;
     const positive = (total + abs) / 2;
     const negative = (abs - total) / 2;
-    const slot = byType[type] || (byType[type] = { count: 0, sum: 0 });
+    const slot = lineOf(byType, type);
     slot.count += Number(s.count) || 0;
     slot.sum += total;
     rows += Number(s.count) || 0;
+    if (DIVIDING_TYPES.has(type)) continue;
     ledgerSum += total;
     inSum += positive;
     outSum += negative;

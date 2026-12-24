@@ -32,6 +32,7 @@
  *   res.type('text/yaml').send(odpsToYaml(doc));
  *   const tooLong = odpsLengthOverruns(doc);   // listing warnings; the write refusal is exchange-odps-write.ts
  * @version-history
+ *   v1.6.1 — 2026-12-22 — OfferingStats is read from ./offering-stats.ts, where it moved. No change of the document.
  *   v1.6.0 — 2026-11-18 — ODPS v4.2 (released 2026-10-26). The SLA and data-quality `declarative` blocks
  *     are named mappings with a `default` entry, the quality block's title is `displaytitle` (v4.2 refuses
  *     `displayTitle`), and `dataHolder` is keyed by language, as v4.1 already was after its own schema
@@ -65,7 +66,8 @@
  */
 import { stringify as yamlStringify } from 'yaml';
 import { formatMoneyMajor } from '../../commerce/money.js';
-import type { Offering, OfferingStats } from './market.js';
+import type { Offering } from './market.js';
+import type { OfferingStats } from './offering-stats.js';
 import type { OdpsExtras, OdpsSlaDimension, OdpsQualityDimension, Provenance } from '../../models/odps-schemas.js';
 import { AiProvenanceSchema } from '../../models/ai-provenance-schemas.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/pacing.js';

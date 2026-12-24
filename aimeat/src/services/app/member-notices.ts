@@ -18,6 +18,8 @@
  *   sendMemberNotice · appMemberInviteEmail
  * @usage await sendMemberNotice(storage, 'bob@node', 'approved', { app: 'club', by: 'alice', role: 'member' }, { link });
  * @version-history
+ *   v1.3.0 — 2026-12-22 — Two kinds: `paid_invitation` (somebody paid for another role than the one the person holds) and
+ *     `test_ended` (a membership bought with a test payment ends when the app takes real payments).
  *   v1.2.1 — 2026-12-23 — The approved wording.
  *   v1.2.0 — 2026-11-27 — Two kinds: `purchased` (a bought membership, paid until {date}) and `refunded` (a refund ended it).
  *   v1.1.0 — 2026-10-01 — The invitation email's button accepts the invitation through its sign-up
@@ -39,7 +41,7 @@ export function noticeLang(locale: string | null | undefined): NoticeLang {
   return tag === 'fi' || tag === 'es' ? tag : 'en';
 }
 
-export type MemberNoticeKind = 'approved' | 'revoked' | 'request' | 'role_changed' | 'declined' | 'purchased' | 'refunded';
+export type MemberNoticeKind = 'approved' | 'revoked' | 'request' | 'role_changed' | 'declined' | 'purchased' | 'refunded' | 'test_ended' | 'paid_invitation';
 
 /** The notification type each kind is stored under. */
 const TYPE: Record<MemberNoticeKind, string> = {
@@ -50,6 +52,8 @@ const TYPE: Record<MemberNoticeKind, string> = {
   declined: 'app_member_declined',
   purchased: 'app_member_purchased',
   refunded: 'app_member_refunded',
+  test_ended: 'app_member_test_ended',
+  paid_invitation: 'app_member_paid_invitation',
 };
 
 type Text = { title: string; body: string };
@@ -62,6 +66,8 @@ const NOTICES: Record<NoticeLang, Record<MemberNoticeKind, Text> & { noNote: str
     declined: { title: 'Your request to join {app} was declined', body: 'You can ask again from {date}.' },
     purchased: { title: 'You are a member of {app}', body: 'Your membership as {role} is paid until {date}.' },
     refunded: { title: 'Your membership of {app} ended', body: 'The payment was refunded, so the membership as {role} ended.' },
+    test_ended: { title: 'Your membership of {app} ended', body: 'The membership as {role} was bought with a test payment, and {app} takes real payments now. You can buy it again.' },
+    paid_invitation: { title: 'A membership as {role} in {app} waits for you', body: 'Somebody paid for it with your email address until {date}. Your role is {from} now and does not change by itself. Open the invitation if you want to change to {role}.' },
     noNote: 'No message.',
     approveAs: 'Approve as {role}',
     decline: 'Decline',
@@ -74,6 +80,8 @@ const NOTICES: Record<NoticeLang, Record<MemberNoticeKind, Text> & { noNote: str
     declined: { title: 'Pyyntösi liittyä sovellukseen {app} hylättiin', body: 'Voit pyytää uudelleen {date} alkaen.' },
     purchased: { title: 'Olet sovelluksen {app} jäsen', body: 'Jäsenyytesi roolissa {role} on maksettu {date} asti.' },
     refunded: { title: 'Jäsenyytesi sovelluksessa {app} päättyi', body: 'Maksu palautettiin, joten jäsenyytesi roolissa {role} päättyi.' },
+    test_ended: { title: 'Jäsenyytesi sovelluksessa {app} päättyi', body: 'Jäsenyys roolissa {role} ostettiin testimaksulla, ja {app} ottaa nyt vastaan oikeita maksuja. Voit ostaa jäsenyyden uudelleen.' },
+    paid_invitation: { title: 'Sovelluksessa {app} odottaa jäsenyys roolissa {role}', body: 'Joku maksoi sen sähköpostiosoitteellesi {date} asti. Roolisi on nyt {from}, eikä se vaihdu itsestään. Avaa kutsu, jos haluat vaihtaa rooliin {role}.' },
     noNote: 'Ei viestiä.',
     approveAs: 'Hyväksy rooliin {role}',
     decline: 'Hylkää',
@@ -86,6 +94,8 @@ const NOTICES: Record<NoticeLang, Record<MemberNoticeKind, Text> & { noNote: str
     declined: { title: 'Tu solicitud para unirte a {app} fue rechazada', body: 'Puedes volver a pedirlo a partir del {date}.' },
     purchased: { title: 'Eres miembro de {app}', body: 'Tu membresía con el rol {role} está pagada hasta el {date}.' },
     refunded: { title: 'Tu membresía de {app} terminó', body: 'Se devolvió el pago, así que terminó la membresía con el rol {role}.' },
+    test_ended: { title: 'Tu membresía de {app} terminó', body: 'La membresía con el rol {role} se compró con un pago de prueba, y ahora {app} recibe pagos reales. Puedes comprarla de nuevo.' },
+    paid_invitation: { title: 'Te espera una membresía con el rol {role} en {app}', body: 'Alguien la pagó con tu dirección de correo hasta el {date}. Ahora tu rol es {from} y no cambia por sí solo. Abre la invitación si quieres pasar al rol {role}.' },
     noNote: 'Sin mensaje.',
     approveAs: 'Aprobar como {role}',
     decline: 'Rechazar',

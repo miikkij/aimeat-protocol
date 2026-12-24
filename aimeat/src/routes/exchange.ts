@@ -17,12 +17,23 @@
  *   contract is free; its per-call amount is pacing. Dynamic agent-negotiated pricing (a signed price
  *   quote that differs from the list price) is a later addition.
  * @structure exchangeRouter — POST /v1/exchange/entitlements · GET /v1/exchange/entitlements ·
- *   POST /v1/exchange/entitlements/off · GET /v1/exchange/earnings · the agent-work routes, which
- *   routes/exchange-agent-work.ts registers on this router
+ *   POST /v1/exchange/entitlements/off · GET /v1/exchange/provider/entitlements (+ /end) · grants · proposals ·
+ *   history · GET /v1/exchange/earnings · the agent-work routes, which routes/exchange-agent-work.ts
+ *   registers on this router
  * @usage
  *   import { exchangeRouter } from './routes/exchange.js';
  *   app.use(exchangeRouter(config, storage));
  * @version-history
+ *   2026-12-23 — GET /v1/exchange/earnings leaves test payments out of the sums and marks their entries
+ *     (security review portion 43, F-52cac75f0b). A grant two apps give is listed under both, and
+ *     withdrawing it under one leaves it under the other (m47).
+ *   2026-12-22 — Security review portion 36, the second half. POST /v1/exchange/provider/entitlements/end: the
+ *     seller ends a contract in which nothing paid is left (Jouni, 2026-12-22); GET /v1/exchange/provider/
+ *     entitlements lists the contracts buyers hold with the seller, for all products. An acceptance may state the
+ *     price the buyer read (409 TERMS_CHANGED, F-1a61486a1b). A single grant is withdrawn by who gave it,
+ *     and a grant says whom it opens to (F-201d565fa5, F-3777b56b49). Notices go through
+ *     services/exchange/notice.ts (F-0a86fbf23e). Earnings sum every entry and include what the account's
+ *     agents sold (F-be69762e83). The off-switch finds a short extension name.
  *   2026-12-22 — Proposing a change and deciding one run services/exchange/proposals.ts, which
  *     aimeat_exchange_proposal_decide runs too: one decision ends a proposal, a proposal made on an earlier
  *     contract answers CONTRACT_CHANGED, and a caller that is no party to the contract hears NOT_FOUND
@@ -75,66 +86,57 @@
  */
 import { Router } from 'express';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity, ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import {
-  readContractForCall, listEntitlementsByConsumer,
-  pauseEntitlement, revokeEntitlement,
+  listEntitlementsByConsumer,
   issueGrant, revokeGrant, readGrantForCall, listGrantsByProvider,
   listEntitlementHistoryByConsumer, listEntitlementHistoryByProvider,
-  type MeteredEntitlement, type EntitlementHistoryEntry,
+  type MeteredEntitlement, type EntitlementHistoryEntry, type GrantSource,
 } from '../services/metered/entitlements.js';
+import { grantIsUnder, grantSourcesOf, sourceIsApp } from '../services/metered/grant-sources.js';
 import { mergeOwnerEntitlements, listAllEntitlementsForMerge } from '../services/entitlement/merge.js';
 import { listPayables } from '../commerce/payable-book.js';
 import { resolveOfferingPricing, getOffering } from '../services/exchange/market.js';
-import { acceptContract, contractView } from '../services/exchange/accept.js';
+import { acceptContract, contractView, expectedTermsOf } from '../services/exchange/accept.js';
+import { CONTRACT_END_WHEN, contractEndView, endContractAsSeller, normaliseConsumer, switchContractOff } from '../services/exchange/contract-end.js';
+import { readPage } from '../services/exchange/market-limits.js';
+import { sellerContracts } from '../services/exchange/offering-stats.js';
+import { sameSeller } from '../services/metered/coordinate.js';
+import { sendExchangeNotice } from '../services/exchange/notice.js';
 import {
-  type ProposalDecision, decideProposal, listProposalsForOwner, proposalView, proposeChange,
+  type ProposalDecision, type ProposalNotice, decideProposal, listProposalsForOwner, proposalView, proposalViews, proposeChange,
 } from '../services/exchange/proposals.js';
-import { sendDirectMessage } from '../services/message/send.js';
-import type { PeerInfo } from '../services/federation.js';
 import { logger } from '../utils/logger.js';
 import { notifyGrantIssued, notifyGrantsRevoked } from '../services/membership-notify.js';
 import { registerExchangeAgentWorkRoutes } from './exchange-agent-work.js';
 import { appRefCtxFor, normalizeAppRefInput, refOwnerFilename } from '../services/app/app-ref-inputs.js';
 
-/**
- * The exact principal string a grant must be keyed by — the one the gate will see on the call.
- *
- * Entitlements hash `(consumer, ext, action)`, so `alice`, `alice@node` and `bot#alice@node` are three
- * different slots. A provider typing a bare name and getting a 201 back would have a record that no
- * call ever reads: the grant would look issued and do nothing, which is worse than a refusal. So a
- * bare owner name is completed to their GHII, a full GHII/GAII on this node is taken as given, and
- * anything else is rejected rather than stored.
- */
-function normaliseConsumer(raw: string, nodeId: string): string | null {
-  const v = raw.trim();
-  if (!v || /\s/.test(v)) return null;
-  // A bare name is the owner; a bare `bot#alice` names an agent on this node. Both complete the same way.
-  if (!v.includes('@')) {
-    return /^[A-Za-z0-9_.-]+(#[A-Za-z0-9_.-]+)?$/.test(v) ? `${v}@${nodeId}` : null;
-  }
-  const [local, node, ...rest] = v.split('@');
-  if (rest.length || !local || !node) return null;
-  // Cross-node grants are refused rather than silently stored: this node's gate only ever sees
-  // principals it authenticated, so a foreign GHII would be another grant that never applies.
-  if (node !== nodeId) return null;
-  return /^[A-Za-z0-9_.-]+(#[A-Za-z0-9_.-]+)?$/.test(local) ? v : null;
-}
+/** The contract a seller ends: the buyer and the coordinate, with the bounds aimeat_exchange_contract_end declares. */
+const EndContractBody = z.object({
+  consumer: z.string().trim().min(1).max(200), ext: z.string().trim().min(1).max(300), action: z.string().trim().min(1).max(300),
+  when: z.enum(CONTRACT_END_WHEN).optional(),
+});
 
 /** One contract on the wire: the view aimeat_exchange_contracts answers too (services/exchange/accept.ts). */
 const view = contractView;
 
 export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+  /** A service's refusal, with its details when it states some (an approval's id, both prices, what is left). */
+  const refused = (res: Response, r: { status: number; code: string; message: string; details?: unknown }): Response =>
+    res.status(r.status).json(error(config.nodeId, r.code, r.message, r.details !== undefined ? r.status : undefined, r.details));
 
   /**
    * POST /v1/exchange/entitlements — accept a contract → mint a durable entitlement for the caller's
-   * owner. Body: { ext, action, contract_ref, cap_units?, app_id?, escrow_party? }. The per-call price
-   * is taken from the provider's ext action (authoritative), never the request.
+   * owner. Body: { offering_id } or { ext, action, contract_ref }, and { cap_units?, app_id?, plan_id?,
+   * escrow_party?, expected_price?, expected_currency?, expected_plan? }. The per-call price is taken from
+   * the provider's source (authoritative), never the request: `expected_*` is the price the buyer read, and
+   * another price is refused (409 TERMS_CHANGED). A request without them accepts the price as it is now.
    */
   router.post('/v1/exchange/entitlements', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
     const consumerGaii = resolveIdentity(req.auth!, config.nodeId);
@@ -157,10 +159,16 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     if (!offeringId && (!ext || !action || !contractRef)) {
       return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'ext, action and contract_ref are required (or pass offering_id)'));
     }
+    // A price that cannot be read is refused: taking it for absent would accept any price for a buyer who named one.
+    if (b.expected_price !== undefined && b.expected_price !== null
+      && !(typeof b.expected_price === 'number' && Number.isInteger(b.expected_price) && b.expected_price >= 0)) {
+      return res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+        'expected_price is the price you read, a whole number of 6-decimal micro-units (1 EUR = 1000000).'));
+    }
     const out = await acceptContract({ storage, config }, {
-      consumerGaii, owner, offeringId, ext, action, contractRef, capUnits, appId, escrowParty, planId,
+      consumerGaii, owner, offeringId, ext, action, contractRef, capUnits, appId, escrowParty, planId, expected: expectedTermsOf(b),
     });
-    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message, out.details !== undefined ? out.status : undefined, out.details));
+    if (!out.ok) return refused(res, out);
     return res.status(201).json(success(config.nodeId, { entitlement: view(config, out.entitlement) }, [
       { description: 'This app’s cost & contracts', method: 'GET', url: appId ? `/v1/apps/cost?app_id=${encodeURIComponent(appId)}` : '/v1/exchange/entitlements' },
     ]));
@@ -193,12 +201,17 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     return {
       ...view(config2, e),
       granted: true,
+      // A grant is held by the person, whichever of their agents it was given to: this account and
+      // everything that acts in its name call without paying (F-3777b56b49).
+      opens_to: ownerGhiiOf(e.consumerGaii),
       granted_by: g.grantedBy,
       list_price_per_call: g.listPricePerCall,
       carried_units: g.carriedUnits,
       cap_carried_units: g.capCarriedUnits,
       note: g.note,
       reason: g.reason,
+      // Every decision the grant stands on: it ends when the last of them is withdrawn.
+      given_by: grantSourcesOf(e).map(s => ({ app_id: s.appId, role: s.role })),
       issued_at: g.issuedAt,
     };
   }
@@ -228,9 +241,8 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     if (!rawConsumer || !offeringId) {
       return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'consumer and offering_id are required'));
     }
-    // A grant is keyed by the EXACT principal string the gate will see on the call. `alice` and
-    // `alice@node` hash to different slots, so an un-normalised name produces a grant that is never
-    // read — a silent nothing, which is the precise failure this feature exists to end.
+    // A grant is kept in the slot of the account the named principal belongs to, so a name that is no
+    // principal of this node would make a grant no call ever reads. `opens_to` in the answer says whose it is.
     const consumer = normaliseConsumer(rawConsumer, config.nodeId);
     if (!consumer) {
       return res.status(400).json(error(config.nodeId, 'INVALID_CONSUMER',
@@ -291,7 +303,7 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     const mine = await listGrantsByProvider(storage, providerGhii);
     const appId = typeof req.query.app_id === 'string'
       ? String(await refOwnerFilename(appRefCtxFor(storage, config.nodeId, req.auth!.owner), req.query.app_id)) : '';
-    const filtered = appId ? mine.filter(g => g.grant?.reason?.appId === appId) : mine;
+    const filtered = appId ? mine.filter(g => grantIsUnder(g, appId)) : mine;
     return res.json(success(config.nodeId, {
       grants: filtered.map(g => grantView(config, g)),
       count: filtered.length,
@@ -326,21 +338,24 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     const role = typeof b.role === 'string' ? b.role.trim() : '';
 
     let targets: MeteredEntitlement[] = [];
+    // The app form withdraws that app's decision; a right another source also gives goes on with it.
+    const under = (s: GrantSource) => sourceIsApp(s, appId) && (!role || s.role === role);
     if (offeringId) {
       if (!consumer) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'consumer is required alongside offering_id'));
       const o = await getOffering(storage, offeringId);
       if (!o || o.providerOwner !== owner) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering of yours'));
       const g = await readGrantForCall(storage, consumer, o.ext, o.action);
-      if (g?.grant) targets = [g];
+      // Only a grant this account gave: the listing names the coordinate, and says nothing of who carries whom on it (F-201d565fa5).
+      if (g?.grant && sameSeller(g.providerGhii, providerGhii)) targets = [g];
     } else if (appId) {
       // An approval records the app in EITHER place: `reason.app_id` when the caller also named a
       // role, and the entitlement's own `appId` when it passed the top-level `app_id`. Matching
       // only the first made this bulk form answer `revoked: 0` for the apps that use the second,
       // which is the exact silent nothing it exists to prevent.
       targets = (await listGrantsByProvider(storage, providerGhii)).filter(g =>
-        (g.grant?.reason?.appId ?? g.appId) === appId
-        && (!role || g.grant?.reason?.role === role)
-        && (!consumer || g.consumerGaii === consumer));
+        grantSourcesOf(g).some(under)
+        // A person holds one grant for a product, so their name and their agent's name find the same one.
+        && (!consumer || ownerGhiiOf(g.consumerGaii) === ownerGhiiOf(consumer)));
     } else {
       return res.status(400).json(error(config.nodeId, 'BAD_REQUEST',
         'Name what to withdraw: { consumer, offering_id } for one, or { app_id, role?, consumer? } for everything an approval issued'));
@@ -349,18 +364,24 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     let revoked = 0;
     for (const g of targets) {
       if (g.state !== 'active') continue;
-      if (await revokeGrant(storage, g.consumerGaii, g.ext, g.action)) revoked += 1;
+      if (await revokeGrant(storage, g.consumerGaii, g.ext, g.action, offeringId ? undefined : under)) revoked += 1;
     }
+    const left = (await listGrantsByProvider(storage, providerGhii)).filter(g => g.state === 'active');
+    const stillCarried = (g: MeteredEntitlement) => left.some(l => l.entitlementId === g.entitlementId);
     logger.info('EXCHANGE grants withdrawn', { provider: owner, revoked, appId: appId || null, role: role || null });
     // One notification per person, and only when nothing of that membership is left: withdrawing one
-    // listing of twelve changes a membership rather than ending it.
+    // listing of twelve changes a membership rather than ending it. A right that goes on under another
+    // app took nothing from the person, so it is not announced.
     if (revoked > 0) {
-      const remaining = await listGrantsByProvider(storage, providerGhii);
-      await notifyGrantsRevoked(storage, config, { providerOwner: owner, revoked: targets, remaining });
+      await notifyGrantsRevoked(storage, config, {
+        providerOwner: owner, revoked: targets.filter(g => !stillCarried(g)), remaining: left, ...(offeringId ? {} : { appId }),
+      });
     }
     return res.json(success(config.nodeId, {
       revoked,
-      grants: targets.map(g => ({ consumer: g.consumerGaii, ext: g.ext, action: g.action, capability: g.capabilityLabel })),
+      grants: targets.map(g => ({
+        consumer: g.consumerGaii, ext: g.ext, action: g.action, capability: g.capabilityLabel, still_carried: stillCarried(g),
+      })),
     }));
   });
 
@@ -384,14 +405,39 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     const mode = b.mode === 'revoke' ? 'revoke' : 'pause';
     if (!ext || !action) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'ext and action are required'));
 
-    const ent = await readContractForCall(storage, consumerGaii, ext, action);
-    if (!ent || localAccountName(ent.consumerGaii) !== owner) {
-      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No entitlement of yours for that capability'));
+    // The switch aimeat_exchange_contract_off runs too (services/exchange/contract-end.ts): a short extension
+    // name finds the contract, as it does when it is accepted.
+    const off = await switchContractOff(storage, { consumerGaii, owner, ext, action, mode });
+    if (!off.ok) return refused(res, off);
+    return res.json(success(config.nodeId, { ext: off.ext, action: off.action, mode: off.mode, applied: off.applied }));
+  });
+
+  /**
+   * GET /v1/exchange/provider/entitlements — every contract buyers hold with the caller's account, for all its
+   * products, a page at a time (`?limit`, `?offset`). The rows are those of GET /v1/exchange/offerings/:id/consumers;
+   * here a contract whose listing was taken down is found too. aimeat_exchange_consumers without an offering
+   * answers the same.
+   */
+  router.get('/v1/exchange/provider/entitlements', requireAuth(), requireScope('exchange:read'), async (req: Request, res: Response) => {
+    return res.json(success(config.nodeId,
+      await sellerContracts(storage, ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId)), readPage(req.query))));
+  });
+
+  /**
+   * POST /v1/exchange/provider/entitlements/end — the SELLER ends a buyer's contract in which nothing paid is
+   * left (services/exchange/contract-end.ts, which aimeat_exchange_contract_end runs too). Body:
+   * `{ consumer, ext, action }`, as GET /v1/exchange/offerings/:id/consumers names them. A paid period or
+   * block answers 409 CONTRACT_PAID and says what is left; the buyer is told when it ends. With
+   * `when: 'term_ends'` the contract ends when what was paid is used, and `when: 'keep'` takes that back.
+   */
+  router.post('/v1/exchange/provider/entitlements/end', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
+    const body = EndContractBody.safeParse(req.body ?? {});
+    if (!body.success) {
+      return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'consumer, ext and action are required, as the offering\'s list of consumers names them; when, if given, is now, term_ends or keep'));
     }
-    const ok = mode === 'revoke'
-      ? await revokeEntitlement(storage, consumerGaii, ext, action)
-      : await pauseEntitlement(storage, consumerGaii, ext, action);
-    return res.json(success(config.nodeId, { ext, action, mode, applied: ok }));
+    const out = await endContractAsSeller({ storage, config }, { owner: req.auth!.owner, ...body.data });
+    if (!out.ok) return refused(res, out);
+    return res.json(success(config.nodeId, contractEndView(out)));
   });
 
 
@@ -467,17 +513,9 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // ── RENEGOTIATION (proposals) + HISTORY ─────────────────────────────────────
-  const gh = (owner: string) => `${owner}@${config.nodeId}`;
-  /** Deliver a same-node inbox message (Profile > Messages) to notify a party of a proposal event. */
-  async function notify(senderOwner: string, recipientOwner: string, subject: string, body: string): Promise<void> {
-    try {
-      await sendDirectMessage({ config, storage, peers: new Map<string, PeerInfo>() }, {
-        senderGhii: gh(senderOwner), recipientGhii: gh(recipientOwner), body, subject, respondable: false, skipContactGate: true,
-        sendLimit: 'exempt', // the node's own notice about the proposal, not a message the owner sent
-      });
-    } catch (err) { logger.warn('notify: a notification failure must not fail the proposal itself', { error: String(err) }); }
-  }
-  // proposalView: services/exchange/proposals.ts, which aimeat_exchange_proposals answers with too.
+  /** Tell the other party of a proposal event in their messages (services/exchange/notice.ts). */
+  const notify = (from: string, n: ProposalNotice): Promise<void> => sendExchangeNotice({ storage, config }, { kind: 'proposal', from, ...n });
+  // proposalViews: services/exchange/proposals.ts, which aimeat_exchange_proposals answers with too.
   function historyView(config2: AimeatConfig, e: EntitlementHistoryEntry) {
     return { ...view(config2, e), archived_at: e.archivedAt, archive_reason: e.archiveReason, superseded_by_proposal: e.supersededByProposal };
   }
@@ -500,23 +538,24 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
       owner, principal: resolveIdentity(req.auth!, config.nodeId), ext, action, consumerGaii: targetConsumer,
       newPricePerCall: amount(b.new_price_per_call), newCapUnits: amount(b.new_cap_units), note: typeof b.note === 'string' ? b.note : '',
     });
-    if (!made.ok) return res.status(made.status).json(error(config.nodeId, made.code, made.message));
-    await notify(owner, made.notice.to, made.notice.subject, made.notice.body);
-    return res.status(201).json(success(config.nodeId, { proposal: proposalView(made.proposal) }));
+    if (!made.ok) return refused(res, made);
+    await notify(owner, made.notice);
+    const [proposal] = await proposalViews(storage, [made.proposal]);
+    return res.status(201).json(success(config.nodeId, { proposal }));
   });
 
   /** GET /v1/exchange/proposals — every proposal the caller is party to (incoming + outgoing). */
   router.get('/v1/exchange/proposals', requireAuth(), requireScope('exchange:read'), async (req: Request, res: Response) => {
     const list = await listProposalsForOwner(storage, req.auth!.owner);
-    return res.json(success(config.nodeId, { proposals: list.map(proposalView), count: list.length }));
+    return res.json(success(config.nodeId, { proposals: await proposalViews(storage, list), count: list.length }));
   });
 
   /** Decide a proposal (services/exchange/proposals.ts, which aimeat_exchange_proposal_decide runs too). */
   async function decide(auth: NonNullable<Request['auth']>, id: string, res: Response, decision: ProposalDecision) {
     const owner = auth.owner;
     const done = await decideProposal({ storage, config }, { id, owner, principal: resolveIdentity(auth, config.nodeId), decision });
-    if (!done.ok) return res.status(done.status).json(error(config.nodeId, done.code, done.message));
-    if (done.notice) await notify(owner, done.notice.to, done.notice.subject, done.notice.body);
+    if (!done.ok) return refused(res, done);
+    if (done.notice) await notify(owner, done.notice);
     return res.json(success(config.nodeId, {
       proposal: proposalView(done.proposal), ...(done.entitlement ? { entitlement: view(config, done.entitlement) } : {}),
     }));
@@ -540,8 +579,8 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
 
   /** GET /v1/exchange/provider/history — the caller-owner's PAST (archived/superseded) contracts as provider. */
   router.get('/v1/exchange/provider/history', requireAuth(), requireScope('exchange:read'), async (req: Request, res: Response) => {
-    const providerGhii = resolveIdentity(req.auth!, config.nodeId);
-    const past = await listEntitlementHistoryByProvider(storage, providerGhii);
+    // What was sold is the account's: an agent reads its owner's list, as it does on the grants and the consumers.
+    const past = await listEntitlementHistoryByProvider(storage, ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId)));
     return res.json(success(config.nodeId, { history: past.map(e => historyView(config, e)), count: past.length }));
   });
 
@@ -573,13 +612,15 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     const rawLimit = Number(req.query.limit);
     const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 1000) : 200;
 
-    const all = await listPayables(storage, sellerGhii, limit);
-    const entries = all.filter(e => (!status || e.status === status) && (!currency || e.currency === currency));
+    // Every entry of the account is counted; `limit` bounds the rows shown, never the sums.
+    const entries = (await listPayables(storage, sellerGhii)).filter(e => (!status || e.status === status) && (!currency || e.currency === currency));
 
     // The headline figure a seller wants, per currency — split by whether the money has actually
     // reached them, because "owed" and "paid" are not the same number and one total would hide it.
     const currencies: Record<string, { pending: number; settled: number; total: number; entries: number }> = {};
+    // An entry of a test payment is listed and marked, and is no money anybody owes.
     for (const e of entries) {
+      if (e.test) continue;
       const c = currencies[e.currency] ?? (currencies[e.currency] = { pending: 0, settled: 0, total: 0, entries: 0 });
       c[e.status] += e.amount;
       c.total += e.amount;
@@ -589,7 +630,7 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     return res.json(success(config.nodeId, {
       seller: sellerGhii,
       currencies,
-      entries: entries.map(e => ({
+      entries: entries.slice(0, limit).map(e => ({
         tracking_code: e.trackingCode,
         amount: e.amount,
         currency: e.currency,
@@ -598,8 +639,10 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
         at: e.at,
         reference: e.reference ?? null,
         buyer: e.buyerGhii ?? null,
+        test: e.test === true,
       })),
-      count: entries.length,
+      count: Math.min(entries.length, limit),
+      total: entries.length,
       note: 'Amounts are net of the platform fee, in the currency’s integer micro-units. `pending` means '
         + 'booked as owed, not yet paid out — this surface reads the accrual, it does not settle it.',
     }, [
@@ -608,7 +651,7 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // ── AGENT WORK (async, settled per delivered task, Gap 2): the routes are in routes/exchange-agent-work.ts ──
-  registerExchangeAgentWorkRoutes(router, config, storage, notify);
+  registerExchangeAgentWorkRoutes(router, config, storage);
 
   return router;
 }

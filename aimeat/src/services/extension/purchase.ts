@@ -25,6 +25,10 @@
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
+ *   2026-12-22 — A purchase runs the interface version its contract is pinned to, as every other call of an app
+ *     tool does (app-tools/metered-invoke.ts appToolBindingFor): it ran the tool's binding of today, so a seller's
+ *     new version changed what a contract gave. The manifest is read by loadPublicToolManifest, and every refusal
+ *     of the metered decision answers its shared code and words (security review portion 36, coherence C2, remark 4).
  *   2026-12-22 — A purchase that would take new money for a deactivated seller, or by a contract the
  *     operator stopped, answers ACCOUNT_DISABLED with the words every other surface gives
  *     (metered-response.ts), nothing charged (Jouni, 2026-12-22).
@@ -73,24 +77,18 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { buildGEAI, appSlug, localAccountName } from '../../utils/gaii.js';
-import { AppToolsDocSchema, appToolsKey, applyLockedInput } from '../../models/app-tool-schemas.js';
-import { authoriseMeteredCall } from '../metered/access.js';
+import { applyLockedInput } from '../../models/app-tool-schemas.js';
+import { authoriseMeteredCall, type ProductRefusal } from '../metered/access.js';
+import { readEntitlementForCall, type MeteredEntitlement } from '../metered/entitlements.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { takeDesignations } from '../../commerce/beneficiary-designation.js';
 import { logger } from '../../utils/logger.js';
 import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../members-only.js';
-import { findBackingCapability } from '../component/address.js';
+import { appToolBindingFor } from '../app-tools/metered-invoke.js';
+import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
 import { resolveExtensionForCall } from '../component/versions.js';
 import { splitExtensionRef } from '../capabilities/extension-ref.js';
-import { resolveToolManifestId } from '../app-tools/manifest-read.js';
-import { servedAsPublic } from '../closed-node-level.js';
-
-/**
- * The bare owner name behind any principal the capability registry stores. Extension-backed
- * capabilities carry `ext.installedBy`, which is a bare name; ones registered through the HTTP door
- * carry a full GHII; either can be an agent or an ecosystem form. All four collapse to the human.
- */
-const ownerNameOf = (principal: string): string => localAccountName(principal);
+import { loadPublicToolManifest, resolveToolManifestId } from '../app-tools/manifest-read.js';
 
 /**
  * How many purchases deep one chain may go: a run's ctx.buy is depth 1, a ctx.buy in the seller run it
@@ -216,6 +214,9 @@ async function sellerExtensionTarget(
   };
 }
 
+/** What one purchase runs: the capability, and for an extension-backed one the seller's extension its ref names. */
+interface SoldProduct { cap: CapabilityRecord; sellerTarget: { extRef: string; actionId: string; installedBy: string } | null }
+
 /** What an extension's purchase produced — or why it could not be made. */
 export interface ExtensionPurchaseResult {
   ok: boolean;
@@ -269,15 +270,12 @@ export async function buyForExtension(args: {
   }
 
   // The seller's PUBLIC manifest is the authority on what the tool is and what it fixes.
-  const rec = await storage.getMemory(`${sellerOwner}@${config.nodeId}`, appToolsKey(appId));
-  if (!rec || !servedAsPublic(config, rec.visibility)) {
-    return { ok: false, code: 'APP_TOOLS_NOT_FOUND', message: `App "${appRef}" declares no public tool manifest` };
-  }
-  const parsed = AppToolsDocSchema.safeParse(rec.value);
-  if (!parsed.success) return { ok: false, code: 'INVALID_TOOL_MANIFEST', message: `App "${appRef}" has a malformed tool manifest` };
-  const toolDef = parsed.data.tools.find(t => t.name === tool);
+  const manifest = await loadPublicToolManifest(storage, config, sellerOwner, appId);
+  if (manifest.state === 'custody') return { ok: false, code: APP_IN_CUSTODY, message: APP_IN_CUSTODY_MESSAGE };
+  if (manifest.state === 'absent') return { ok: false, code: 'APP_TOOLS_NOT_FOUND', message: `App "${appRef}" declares no public tool manifest` };
+  if (manifest.state === 'malformed') return { ok: false, code: 'INVALID_TOOL_MANIFEST', message: `App "${appRef}" has a malformed tool manifest` };
+  const toolDef = manifest.tools.find(t => t.name === tool);
   if (!toolDef) return { ok: false, code: 'TOOL_NOT_FOUND', message: `No tool "${tool}" on app "${appRef}"` };
-  if (!toolDef.action_id) return { ok: false, code: 'TOOL_NOT_INVOKABLE', message: `Tool "${tool}" has no capability binding` };
 
   // The extension buys as ITSELF, on its owner's account: named in the record, billed to the human.
   const buyer = buildGEAI(appSlug(extName), extOwner, config.nodeId);
@@ -294,51 +292,61 @@ export async function buyForExtension(args: {
   // Resolved BEFORE the settle, deliberately. Money that has to be given back is a worse answer
   // than money never taken, and a buyer told "no contract" about a tool whose binding is broken
   // goes off to take a contract that could never have worked.
-  // The seller's own extension by a bare name is still theirs (services/component/address.ts).
-  const cap = await findBackingCapability(storage, toolDef.action_id, sellerOwner);
-  if (!cap) {
-    return { ok: false, code: 'CAPABILITY_NOT_FOUND', message: `Backing capability not found: ${toolDef.action_id}`, correlation };
-  }
-  if (ownerNameOf(cap.ownerGhii) !== sellerOwner) {
-    logger.warn('Extension purchase refused: the app-tool binds a capability its seller does not own', {
-      buyer, seller: `${sellerOwner}/${appId}`, tool, binding: toolDef.action_id, capabilityOwner: cap.ownerGhii,
-    });
-    return { ok: false, code: 'CAPABILITY_NOT_SOLD_BY_SELLER',
-      message: `Tool "${tool}" on app "${appRef}" is bound to a capability "${sellerOwner}" does not own, so there is nothing here for them to sell. Nothing was charged.`,
-      correlation };
-  }
+  // WHAT RUNS is the interface version the contract is pinned to, else the tool as it is today
+  // (app-tools/metered-invoke.ts), and the checks below are asked of that one.
+  const bindingFor = appToolBindingFor({ storage, config }, { ownerName: sellerOwner, filename: appId, toolName: tool, tool: toolDef });
+  const productFor = async (ent: MeteredEntitlement | null): Promise<SoldProduct | ProductRefusal> => {
+    const bound = await bindingFor(ent);
+    if ('code' in bound) {
+      if (bound.code !== 'CAPABILITY_NOT_OWNED_BY_APP') return bound;
+      logger.warn('Extension purchase refused: the app-tool binds a capability its seller does not own', {
+        buyer, seller: `${sellerOwner}/${appId}`, tool,
+      });
+      return { statusCode: 403, code: 'CAPABILITY_NOT_SOLD_BY_SELLER',
+        message: `Tool "${tool}" on app "${appRef}" is bound to a capability "${sellerOwner}" does not own, so there is nothing here for them to sell. Nothing was charged.` };
+    }
+    const { cap } = bound;
+    // An extension-backed capability runs the extension its ref names, read in the SELLER's namespace,
+    // as the capability invoke route reads it. One that lands on the buyer's own extension would let
+    // the seller choose which of the buyer's actions runs, with the seller's locked input; the invoke
+    // route refuses it (EXTENSION_CAPABILITY_NOT_YOURS), and so does this, before anything is charged
+    // (secaudit2026oct26).
+    const sellerTarget = cap.source.type === 'extension' ? await sellerExtensionTarget(storage, cap.source.ref, sellerOwner) : null;
+    // A ref that names no installed action in the seller's namespace has nothing of the seller's to run,
+    // and the run would read its bare name in the buyer's namespace. Refused before the settle, as the
+    // capability invoke route refuses it (secaudit 2026-10-31 inv-20).
+    if (cap.source.type === 'extension' && !sellerTarget) {
+      return { statusCode: 404, code: 'EXTENSION_NOT_FOUND',
+        message: `Tool "${tool}" on app "${appRef}" is bound to "${cap.source.ref}", which names no installed action of "${sellerOwner}". Ask the seller to fix the binding. Nothing was charged.` };
+    }
+    if (sellerTarget && localAccountName(sellerTarget.installedBy) === extOwner) {
+      return { statusCode: 403, code: 'EXTENSION_CAPABILITY_NOT_YOURS',
+        message: `Tool "${tool}" on app "${appRef}" would run your own extension "${sellerTarget.extRef}", and another account published it. Call your extension directly. Nothing was charged.` };
+    }
+    // Who the app serves, before anything is charged (services/members-only.ts). The buying
+    // extension acts for its owner, so the owner's membership is what is asked.
+    if (await membersOnlyRefusalForCapability(storage, cap.id, buyer)) {
+      return { statusCode: 403, code: 'MEMBERS_ONLY', message: MEMBERS_ONLY_MESSAGE };
+    }
+    return { cap, sellerTarget };
+  };
+  // Asked first of the contract the buyer holds now, so a product that cannot run is refused with its own
+  // reason also when there is no contract, and asked again of the one the decision finds.
+  let product = await productFor(await readEntitlementForCall(storage, buyer, coordExt, tool));
+  if ('code' in product) return { ok: false, code: product.code, message: product.message, correlation };
 
-  // An extension-backed capability runs the extension its ref names, read in the SELLER's namespace,
-  // as the capability invoke route reads it. One that lands on the buyer's own extension would let
-  // the seller choose which of the buyer's actions runs, with the seller's locked input; the invoke
-  // route refuses it (EXTENSION_CAPABILITY_NOT_YOURS), and so does this, before anything is charged
-  // (secaudit2026oct26).
-  const sellerTarget = cap.source.type === 'extension' ? await sellerExtensionTarget(storage, cap.source.ref, sellerOwner) : null;
-  // A ref that names no installed action in the seller's namespace has nothing of the seller's to run,
-  // and the run would read its bare name in the buyer's namespace. Refused before the settle, as the
-  // capability invoke route refuses it (secaudit 2026-10-31 inv-20).
-  if (cap.source.type === 'extension' && !sellerTarget) {
-    return { ok: false, code: 'EXTENSION_NOT_FOUND',
-      message: `Tool "${tool}" on app "${appRef}" is bound to "${cap.source.ref}", which names no installed action of "${sellerOwner}". Ask the seller to fix the binding. Nothing was charged.`,
-      correlation };
-  }
-  if (sellerTarget && ownerNameOf(sellerTarget.installedBy) === extOwner) {
-    return { ok: false, code: 'EXTENSION_CAPABILITY_NOT_YOURS',
-      message: `Tool "${tool}" on app "${appRef}" would run your own extension "${sellerTarget.extRef}", and another account published it. Call your extension directly. Nothing was charged.`,
-      correlation };
-  }
-
-  // Who the app serves, before anything is charged (services/members-only.ts). The buying
-  // extension acts for its owner, so the owner's membership is what is asked.
-  if (await membersOnlyRefusalForCapability(storage, cap.id, buyer)) {
-    return { ok: false, code: 'MEMBERS_ONLY', message: MEMBERS_ONLY_MESSAGE, correlation };
-  }
-
+  const label = `${appId}/${tool}`;
   const outcome = await authoriseMeteredCall({
     config, storage, caller: buyer,
-    product: { ext: coordExt, action: tool, label: `${appId}/${tool}`, providerOwner: sellerOwner },
+    product: { ext: coordExt, action: tool, label, providerOwner: sellerOwner },
     // No session: this is not a request, it is one capability buying from another. The spend
     // permission an app grant needs does not apply — the extension IS its owner's own code.
+    productRefusal: async (ent) => {
+      const found = await productFor(ent);
+      if ('code' in found) return found;
+      product = found;
+      return null;
+    },
   });
 
   if (outcome.kind === 'no_right') {
@@ -346,13 +354,11 @@ export async function buyForExtension(args: {
       message: `Your account holds no contract for "${appRef}" · ${tool}. Take one on EXCHANGE (the offering for that tool), then this call will settle against it.`,
       correlation };
   }
-  if (outcome.kind === 'seller_deactivated') {
-    const r = meteredRefusalText(outcome, `${appId}/${tool}`, config);
+  if (outcome.kind !== 'settled' && outcome.kind !== 'free_owner') {
+    const r = meteredRefusalText(outcome, label, config);
     return { ok: false, code: r.code, message: r.message, correlation };
   }
-  if (outcome.kind !== 'settled' && outcome.kind !== 'free_owner') {
-    return { ok: false, code: outcome.kind.toUpperCase(), message: `The purchase could not settle (${outcome.kind})`, correlation };
-  }
+  const { cap, sellerTarget } = product;
 
   try {
     const { invokeCapability } = await import('../capabilities/invoke.js');

@@ -22,6 +22,10 @@
  *   GET /v1/commerce/beneficiary/possible-payouts · POST /v1/commerce/beneficiary/possible-payouts/arrived
  * @usage app.use(commerceBeneficiariesRouter(config, storage));
  * @version-history
+ *   2026-12-23 — The earnings and the obligations answer `test_totals` beside `totals` when a share came from
+ *     a test payment; the possible payouts name the beneficiary's own address; POST
+ *     /v1/commerce/beneficiary/payout answers 409 PAYOUT_IN_PROGRESS, 409 for a beneficiary who is not
+ *     verified now, and 502 PAYOUT_NOT_RECORDED (security review portion 43).
  *   2026-12-16 — The input check of POST /v1/commerce/beneficiary/approvals moved into recordApprovalAs, which
  *     aimeat_commerce_beneficiary_approve calls too, and entryView into commerce/beneficiary-book.ts; the
  *     answers are the same (portion 17 coherence remarks 18, 19).
@@ -55,14 +59,14 @@ import { resolveIdentity, ownerGhiiOf } from '../utils/gaii.js';
 import { listSplitsByProvider } from '../commerce/beneficiary-split.js';
 import { declareSplit, splitView, withdrawSplit } from '../commerce/beneficiary-split-declare.js';
 import {
-  listBeneficiaryEntries, listBeneficiaryObligations, totalsOf, entryView,
+  listBeneficiaryEntries, listBeneficiaryObligations, moneyTotals, entryView,
 } from '../commerce/beneficiary-book.js';
 import {
   beneficiaryEligibility, releaseBeneficiaryShare,
 } from '../commerce/beneficiary-release.js';
 import { readApprovalState, recordApprovalAs } from '../commerce/beneficiary-approval-access.js';
 import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/beneficiary-payout.js';
-import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView } from '../commerce/beneficiary-payout-hold.js';
+import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView, possiblePayoutViews } from '../commerce/beneficiary-payout-hold.js';
 import { z } from 'zod';
 import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
@@ -148,7 +152,7 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
     return res.json(success(config.nodeId, {
       beneficiary: beneficiaryGhii,
       verification: { state: gate.state, payable: gate.eligible, reason: gate.reason, message: gate.message },
-      totals: totalsOf(matching),
+      ...await moneyTotals(storage, matching),
       entries: entries.map(entryView),
       count: entries.length,
       total: matching.length,
@@ -166,7 +170,7 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
     const entries = matching.slice(0, limitOf(req.query.limit, 1000));
     return res.json(success(config.nodeId, {
       provider: providerGhii,
-      totals: totalsOf(matching),
+      ...await moneyTotals(storage, matching),
       entries: entries.map(e => ({ ...entryView(e), beneficiary: e.beneficiaryGhii })),
       count: entries.length,
       total: matching.length,
@@ -314,8 +318,8 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
     });
     if (!r.ok) {
       const status = r.reason === 'NOTHING_OWED' || r.reason === 'NOT_FOUND' ? 404
-        : r.reason === 'BENEFICIARY_NO_ADDRESS' || r.reason === 'POSSIBLE_PAYMENT_OPEN' ? 409
-        : r.reason === 'X402_SETTLE_UNKNOWN' ? 502
+        : ['BENEFICIARY_NO_ADDRESS', 'BENEFICIARY_UNVERIFIED', 'BENEFICIARY_UNKNOWN', 'POSSIBLE_PAYMENT_OPEN', 'PAYOUT_IN_PROGRESS'].includes(r.reason) ? 409
+        : r.reason === 'X402_SETTLE_UNKNOWN' || r.reason === 'PAYOUT_NOT_RECORDED' ? 502
         : r.reason === 'PAYMENT_REQUIRED' ? 402 : 422;
       return res.status(status).json(error(config.nodeId, r.reason, r.message));
     }
@@ -341,7 +345,7 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
    */
   router.get('/v1/commerce/beneficiary/possible-payouts', requireAuth(), requireOperator(storage), async (_req: Request, res: Response) => {
     const holds = await listOpenPayoutHoldsOnNode(storage);
-    return res.json(success(config.nodeId, { possible_payouts: holds.map(possiblePayoutView), count: holds.length }));
+    return res.json(success(config.nodeId, { possible_payouts: await possiblePayoutViews(storage, holds), count: holds.length }));
   });
 
   /**

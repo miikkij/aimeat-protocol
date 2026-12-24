@@ -16,6 +16,12 @@
  * @structure sweepLapsedMemberships(storage, config) → { swept, revoked, failed }
  * @usage started from server-bootstrap/service-init.ts on a low-frequency timer
  * @version-history
+ *   v1.5.1 — 2026-12-23 — A membership that waits for its renewal loses its free access only while the stored
+ *     row still lapsed (security review portion 43).
+ *   v1.5.0 — 2026-12-22 — A membership bought with a test payment ends when the owner takes real money, with a
+ *     notice that says so; a bought one whose renewal can still be made keeps its row without the free
+ *     access; the mails of paid invitations that have not left are sent (security review portion 34, C4,
+ *     F-902f326320, F-a5ac4f0b14).
  *   v1.4.0 — 2026-12-22 — The hourly run also ends the checkouts whose completion stopped after their payment
  *     (commerce/session-close.ts sweepStoppedCheckouts; security review portion 34, F-4abec88323).
  *   v1.3.0 — 2026-12-17 — A lapsed membership ends through member-end.ts endMembership: every free grant
@@ -34,11 +40,16 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { listLapsed, isLive, type AppMemberRecord } from './members.js';
+import { listLapsed, isLive, holdMemberRow, type AppMemberRecord } from './members.js';
 import { appDisplayName } from './app-ref.js';
 import { endMembership } from './member-end.js';
+import { memberAddress } from './member-approve.js';
+import { sendMemberNotice } from './member-notices.js';
 import { notify } from '../notify.js';
+import { syncGrantsForMember } from '../grant-sync.js';
 import { logger } from '../../utils/logger.js';
+import { renewalStillComes } from '../../commerce/membership-sale.js';
+import { mailDueInvitations } from '../../commerce/membership-deliver.js';
 import { sweepGuestPurchases } from '../../commerce/membership-guest.js';
 import { sweepProductPurchases } from '../../commerce/product-sale.js';
 import { sweepStoppedCheckouts } from '../../commerce/session-close.js';
@@ -78,12 +89,31 @@ export async function sweepLapsedMemberships(
     const owner = ownerOf(rec.appId);
     if (!owner) continue;
     try {
+      // A term whose own date is still ahead lapsed because it was bought with a test payment and the
+      // owner takes real money now (members.ts asItCounts).
+      const testEnded = isLive(rec);
+      if (!testEnded && await renewalStillComes(storage, config, rec)) {
+        // Its renewal can still be made: the row stays for it, and the free access stops with the term.
+        // Decided on the row as it is stored: one paid for since the list was read keeps its access.
+        const sync = await storage.transaction(async () => {
+          const now = await holdMemberRow(storage, rec.appId, rec.owner);
+          return !now || isLive(now) ? null : syncGrantsForMember(storage, {
+            providerOwner: owner.toLowerCase(), providerGhii: `${owner}@${config.nodeId}`, consumer: memberAddress(rec.owner, config.nodeId),
+            appId: rec.appId, role: rec.role, offeringIds: [], note: 'membership waits for its renewal',
+          });
+        });
+        if (!sync) continue;
+        out.revoked += sync.revoked.length;
+        out.failed += sync.failed.length;
+        continue;
+      }
       // The one end of a membership (member-end.ts): the row, and every free grant under the app
       // whatever the row listed. Only while the row as stored still lapsed: a renewal paid after the
       // list was read extended it, and it stays (security review portion 24, C3 and F-055e57a776).
       const ended = await endMembership(storage, config.nodeId, rec.appId, rec.owner, {
         note: 'membership term ended',
-        onlyIf: (cur) => !!cur.expiresAt && !isLive(cur),
+        onlyIf: (cur) => !!cur.expiresAt
+          && (testEnded ? cur.expiresAt === rec.expiresAt && cur.paid?.testFrom === rec.paid?.testFrom : !isLive(cur)),
       });
       if (!ended) continue;
       const sync = ended.access;
@@ -101,6 +131,11 @@ export async function sweepLapsedMemberships(
       try {
         const appFile = rec.appId.split('/')[1];
         const appName = (appFile !== undefined ? appDisplayName(appFile) : undefined) ?? rec.appId;
+        if (testEnded) {
+          await sendMemberNotice(storage, ended.address, 'test_ended', { app: appName, role: rec.role },
+            { link: `/v1/app-join?app=${encodeURIComponent(rec.appId)}` });
+          continue;
+        }
         await notify(storage, ended.address, {
           type: 'app_member_expired',
           title: `Your access to ${appName} has ended`,
@@ -134,6 +169,8 @@ export async function sweepLapsedMemberships(
   // The same hour clears purchases made without an account that were never paid, and paid ones a
   // month after they became memberships (commerce/membership-guest.ts).
   if (!appId) {
+    // The mail of a paid invitation that could not leave when it was bought (commerce/membership-deliver.ts).
+    await mailDueInvitations(storage, config).catch(err => logger.warn('app-member sweep: the mails of paid invitations were not sent', { error: String(err) }));
     await sweepGuestPurchases(storage).catch(err => logger.warn('app-member sweep: old membership purchases were not cleared', { error: String(err) }));
     // And the purchases of one product of an app: never paid, refunded, or past their end (commerce/product-sale.ts).
     await sweepProductPurchases(storage).catch(err => logger.warn('app-member sweep: old product purchases were not cleared', { error: String(err) }));

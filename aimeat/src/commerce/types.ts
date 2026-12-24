@@ -12,6 +12,9 @@
  *   CheckoutSessionRecord · PaymentContext · PaymentResult · RefundOutcome · PaymentHandler
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
+ *   2026-12-23 — CheckoutReceipt.test, CheckoutSessionRecord.returned and refundReported, and the payout's
+ *     `test` (security review portion 43).
+ *   2026-12-22 — ucpOrder.taskLines (security review portion 34, F-a16734915b).
  *   2026-12-22 — PendingPayment names its seller and account, and a session keeps every one of them
  *     (pendingPayments), a payment the seller holds too (`taken`); collect takes `repeat`, `keyTerms` and
  *     `chargeKey` and `whole`, a handler can say what the seller still `holds` of a payment (PaymentHeld),
@@ -216,6 +219,10 @@ export interface PaymentHeld {
   held: boolean;
   /** What is left of it, in micros. Set only when a part went back. */
   left?: number;
+  /** What the seller refunded of it, in micros, without what lost disputes took. Set when the provider says it. */
+  refunded?: number;
+  /** What disputes the seller lost took of it, in micros. Set only when they did. */
+  lost?: number;
   /** The buyer's bank asks for the money back and has not decided. */
   disputed?: boolean;
 }
@@ -238,6 +245,8 @@ export interface CheckoutReceipt {
   fee: number;
   trackingCode: string;
   pacing?: PacingReceipt;
+  /** Paid with a test payment or on a test network: no money moved, and no sum of money counts the sale. */
+  test?: true;
 }
 
 /**
@@ -319,6 +328,17 @@ export interface CheckoutSessionRecord {
   closing?: { completed: CheckoutSessionRecord; order: CheckoutSessionRecord; bookings: unknown[] };
   /** When the seller and the buyer were told that this completion stopped after its payment (commerce/session-close.ts). */
   stoppedAt?: string;
+  /**
+   * A refund the payment provider reported while this completion ran, in micros: nothing was booked yet, so
+   * the last writes take it back from what they book (commerce/sale-refund-books.ts, session-close.ts).
+   */
+  refundReported?: { payment: string; returned: number; charged: number; whole: boolean };
+  /**
+   * The payment of this completed checkout went back in full, and what its lines gave the buyer is not all
+   * ended yet: written with the completion, removed when it is ended, and tried again every hour until then
+   * (commerce/session-close.ts).
+   */
+  refundEnds?: 'waiting';
   /** Buyer: bare owner name + owner GHII (the balance holder) + the acting principal for attribution. */
   buyerOwner: string;
   buyerGhii: string;
@@ -338,6 +358,12 @@ export interface CheckoutSessionRecord {
   pacingMorsels?: number;
   note?: string;
   receipt?: CheckoutReceipt;
+  /**
+   * What of the payment went back to the buyer after the sale was completed, in all, and when the last of
+   * it did. On the buyer's session and on the seller's order (commerce/sale-refund-books.ts). `total`
+   * stays what the sale was.
+   */
+  returned?: { amount: number; at: string };
   /** Fulfillment: agent tasks created on completion (offer-ask → TASK path) and/or inline
    *  results from custom fulfillments (app-tool capability invokes). */
   fulfillment?: { taskIds: string[]; results?: Array<{ sku: string; result: unknown }> };
@@ -360,6 +386,8 @@ export interface CheckoutSessionRecord {
     itemIds?: string[];
     events: Array<Record<string, unknown>>;
     fulfilled: Record<string, number>;
+    /** Each fulfilment task and the line it delivers. An order without it matches them by position. */
+    taskLines?: Record<string, string>;
   };
   createdAt: string;
   updatedAt: string;
@@ -493,6 +521,17 @@ export interface PaymentHandler {
      */
     again?: boolean;
   }): Promise<{ trackingCode: string }>;
+  /**
+   * OPTIONAL: the charge chargeSaved made for `reference`, when the provider has it and its money did not go
+   * back; null when it made none. Charges nothing. Throws when the provider does not answer
+   * (commerce/renewal-left-charges.ts).
+   */
+  findSaved?(ctx: PaymentContext, args: {
+    amount: number;
+    currency: string;
+    reference: string;
+    seller?: { ghii: string; owner: string; psp?: unknown };
+  }): Promise<{ trackingCode: string } | null>;
   /** Pay one recipient their share of an already-collected amount. */
   payout(ctx: PaymentContext, args: {
     toGhii: string;
@@ -501,6 +540,8 @@ export interface PaymentHandler {
     buyerGhii: string;
     trackingCode: string;
     reference: string;
+    /** The payment moved no money (seller-money-mode.ts movedNoMoney): the entry says so. */
+    test?: boolean;
   }): Promise<void>;
   /**
    * Reverse a collect when fulfillment fails after payment. Must not throw: it answers what it did,

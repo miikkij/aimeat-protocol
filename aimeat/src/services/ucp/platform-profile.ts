@@ -13,6 +13,9 @@
  * @structure parseUcpAgent · platformProfile · PlatformProfile · resetPlatformProfileCache (tests)
  * @usage const p = await platformProfile(profileUrl);
  * @version-history
+ *   2026-12-22 — A kept key has the fields a signature check reads and nothing else, and a field, a key id or
+ *     a webhook address too long to be real is not kept. The cache drops its oldest entry when it is full,
+ *     not every entry (security review portion 34, F-0ca0a9f5fc).
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer E: the own UCP checkout).
  */
 import { safeFetch } from '../../utils/url-validator.js';
@@ -29,9 +32,29 @@ export interface PlatformProfile {
 
 const CACHE_MS = 10 * 60_000;
 const MAX_BYTES = 256 * 1024;
+/** Profiles kept at a time. Anybody can name one, so what each may hold is bounded below. */
+const MAX_CACHED = 500;
+const MAX_KEYS = 20;
+/** The longest a key's id or coordinate is kept: a P-256 coordinate is 43 characters, a thumbprint too. */
+const MAX_FIELD = 300;
+const MAX_WEBHOOK_URL = 2_000;
 const cache = new Map<string, { at: number; profile: PlatformProfile | null }>();
 
 export function resetPlatformProfileCache(): void { cache.clear(); }
+
+const field = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_FIELD;
+
+/** The keys of a profile, each with only what verifyMessage reads. A key it could not use is left out. */
+function keysOf(raw: unknown): PublicJwk[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PublicJwk[] = [];
+  for (const k of raw as Array<Partial<PublicJwk> | null>) {
+    if (out.length >= MAX_KEYS) break;
+    if (!k || !field(k.kid) || !field(k.x) || !field(k.kty) || !field(k.crv) || (k.y !== undefined && !field(k.y))) continue;
+    out.push({ kid: k.kid, kty: k.kty, crv: k.crv, x: k.x, ...(k.y !== undefined ? { y: k.y } : {}) } as PublicJwk);
+  }
+  return out;
+}
 
 /**
  * The profile address in a `UCP-Agent` header: the dictionary form, or a bare URL. https only;
@@ -59,17 +82,17 @@ export async function platformProfile(url: string): Promise<PlatformProfile | nu
       const hookUrl = hook ? URL.parse(hook) : null;
       profile = {
         url,
-        keys: Array.isArray(doc.keys)
-          ? (doc.keys as PublicJwk[]).filter((k) => k && typeof k.kid === 'string' && typeof k.x === 'string').slice(0, 20)
-          : [],
-        webhookUrl: hookUrl && (hookUrl.protocol === 'https:' || (url.startsWith('http:') && hookUrl.protocol === 'http:')) ? hookUrl.toString() : null,
-        version: typeof doc.ucp?.version === 'string' ? doc.ucp.version : null,
+        keys: keysOf(doc.keys),
+        webhookUrl: hookUrl && hookUrl.href.length <= MAX_WEBHOOK_URL && (hookUrl.protocol === 'https:' || (url.startsWith('http:') && hookUrl.protocol === 'http:')) ? hookUrl.toString() : null,
+        version: typeof doc.ucp?.version === 'string' ? doc.ucp.version.slice(0, 40) : null,
       };
     }
   } catch (e) {
     logger.warn('ucp: a platform profile could not be read', { url, error: String(e) });
   }
-  if (cache.size > 500) cache.clear();
+  // A Map keeps the order of insertion, so the first key is the oldest answer.
+  cache.delete(url);
+  while (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value as string);
   cache.set(url, { at: Date.now(), profile });
   return profile;
 }

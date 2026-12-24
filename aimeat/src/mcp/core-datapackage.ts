@@ -34,6 +34,7 @@
  * @version-history
  *   2026-12-23 — aimeat_datapackage_export searches (from, to, filter, orderby) and its url answer says
  *     what the rows are and which days they cover; aimeat_datapackage_publish takes `content`.
+ *   2026-12-22 — aimeat_datapackage_withdraw answers `paid_contracts`: what buyers had paid for and not used.
  *   2026-12-15 — aimeat_datapackage_publish files its publish request through askAfterPublish, the
  *     function POST /v1/datapackages uses, so a personal-data request is filed the same way on both
  *     (F-13af3a5d43). An agent's publish asks what it asked before.
@@ -426,9 +427,11 @@ export function registerCoreDataPackageTools(
             return jsonContent({
                 package_id: out.packageId, status: 'withdrawn', withdrawn_at: out.withdrawnAt, purged: out.purged,
                 already_withdrawn: out.alreadyWithdrawn, files_deleted: out.filesDeleted, catalogue_removed: out.catalogueRemoved,
-                note: out.purged
+                paid_contracts: out.paidContracts,
+                note: (out.purged
                     ? 'The package and every stored file of it are deleted. Its addresses answer 404 now.'
-                    : 'Withdrawn: every read of the package answers 410 and it is out of the catalogue. Publishing a version again restores it.',
+                    : 'Withdrawn: every read of the package answers 410 and it is out of the catalogue. Publishing a version again restores it.')
+                    + (out.paidContracts.length ? ' The buyers in paid_contracts had paid for more than they used. The server moved no money: the owner returns the unused part, or publishes the package again.' : ''),
             });
         },
     );

@@ -27,6 +27,8 @@
  *   const acceptUrl = await mintAppInviteLink(storage, config, { appId, appInviteId, email, role, ... });
  *   await cancelAppInviteLinks(storage, appId, emailHash);
  * @version-history
+ *   2026-12-23 — cancelAppInviteLinks takes the invitation whose links end, so an invitation made for the same
+ *     address at that moment keeps its own (security review portion 43).
  *   v1.0.0 — 2026-10-01 — Initial (IAM round 2 leftover 6, approved by the developer: 7 days).
  */
 import { randomBytes } from 'node:crypto';
@@ -64,9 +66,9 @@ async function pendingLinks(storage: Storage, appId: string, emailHash: string):
   return rows.filter(r => appInviteMeta(r)?.appId === appId);
 }
 
-/** Cancel every pending link of one app for one address. */
-export async function cancelAppInviteLinks(storage: Storage, appId: string, emailHash: string): Promise<number> {
-  const rows = await pendingLinks(storage, appId, emailHash);
+/** Cancel the pending links of one app for one address: every one, or those of the invitation `of` only. */
+export async function cancelAppInviteLinks(storage: Storage, appId: string, emailHash: string, of?: string): Promise<number> {
+  const rows = (await pendingLinks(storage, appId, emailHash)).filter(r => !of || appInviteMeta(r)?.appInviteId === of);
   for (const r of rows) await storage.updateInvitation(r.id, { status: 'cancelled' });
   return rows.length;
 }

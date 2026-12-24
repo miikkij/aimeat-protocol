@@ -20,6 +20,10 @@
  *   bookSessionlessSale · settleSessionlessSale
  * @usage import { createSession, completeSession } from '../commerce/session-service.js';
  * @version-history
+ *   2026-12-23 -- The fee and the shares of a sale without a checkout session name their payment and say
+ *     whether it was a test payment (security review portion 43, F-52cac75f0b).
+ *   2026-12-22 -- A sale without a checkout session books the seller's income too (sale-income.ts),
+ *     so a seller with no webhook has it in the books (security review portion 34, coherence C5).
  *   2026-12-22 -- A session is stored through writeSessionWithinCeilings (session-record.ts), in the name
  *     of the session that asks (`writer`), and a new one is marked `chargeTerms` (types.ts).
  *   v3.3.0 -- 2026-12-22 -- A deactivated seller's items open and change no checkout (seller-open.ts); a new
@@ -98,6 +102,9 @@ import { isMoneyCurrency, percentFee, MONEY_CURRENCIES } from './money.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { logger } from '../utils/logger.js';
 import { settlePurchase, type BookingStep } from './settle-purchase.js';
+import { bookSaleIncome } from './sale-income.js';
+import { saleMovedNoMoney } from './seller-money-mode.js';
+import { saleTotalOfFee } from './platform-fee.js';
 import { emitRecordChange } from '../services/event-bus.js';
 import type { RoomWriter } from '../services/quota/room.js';
 import {
@@ -304,13 +311,25 @@ export async function bookSessionlessSale(
   config: AimeatConfig,
   args: SessionlessSale,
 ): Promise<{ fee: number; net: number }> {
-  const { fee, net, steps } = sessionlessSale(config, args);
+  const test = await saleMovedNoMoney(storage, config, args);
+  const { fee, net, steps } = sessionlessSale(config, args, test);
   try {
     await settlePurchase(storage, config, { from: 'delivered', steps });
   } catch (err) {
     logger.error(SESSIONLESS_BOOKING_FAILED, { seller: args.sellerGhii, trackingCode: args.trackingCode, error: String(err) });
   }
+  await bookSaleIncome(storage, incomeOf(args, test));
   return { fee, net };
+}
+
+/**
+ * Book what is missing of a sale whose booking a stop of the process cut off. The fee and the shares are
+ * written in one transaction, so a fee record says that both are there; the income is written after them
+ * and is booked once per payment. A sale without a fee is booked again, and its shares count once.
+ */
+export async function finishSessionlessSale(storage: Storage, config: AimeatConfig, args: SessionlessSale): Promise<void> {
+  if (await saleTotalOfFee(storage, args.sellerGhii, args.trackingCode) === null) { await bookSessionlessSale(storage, config, args); return; }
+  await bookSaleIncome(storage, incomeOf(args, await saleMovedNoMoney(storage, config, args)));
 }
 
 /**
@@ -324,10 +343,18 @@ export async function settleSessionlessSale<T>(
   args: SessionlessSale,
   deliver: () => Promise<T>,
 ): Promise<{ fee: number; net: number; delivered: T }> {
-  const { fee, net, steps } = sessionlessSale(config, args);
+  const test = await saleMovedNoMoney(storage, config, args);
+  const { fee, net, steps } = sessionlessSale(config, args, test);
   const settled = await settlePurchase(storage, config, { from: 'paid', deliver, steps });
+  await bookSaleIncome(storage, incomeOf(args, test));
   return { fee, net, delivered: settled.delivered as T };
 }
+
+/** The seller's income of a sessionless sale: what the buyer paid, under the payment's own id. */
+const incomeOf = (args: SessionlessSale, test: boolean) => ({
+  sellerGhii: args.sellerGhii, payment: args.trackingCode, amount: args.gross, currency: args.currency,
+  what: `Sale ${args.reference}`, counterparty: args.buyerRef, test,
+});
 
 /** A money sale with no checkout session behind it, as bookSessionlessSale takes it. */
 export interface SessionlessSale {
@@ -340,8 +367,8 @@ export interface SessionlessSale {
 
 const SESSIONLESS_BOOKING_FAILED = '[commerce] sessionless sale bookkeeping failed; the seller keeps the whole cut';
 
-/** The fee, the seller's net and the bookings of one sessionless sale. */
-function sessionlessSale(config: AimeatConfig, args: SessionlessSale): { fee: number; net: number; steps: BookingStep[] } {
+/** The fee, the seller's net and the bookings of one sessionless sale. `test`: the payment moved no money, and both bookings say so. */
+function sessionlessSale(config: AimeatConfig, args: SessionlessSale, test: boolean): { fee: number; net: number; steps: BookingStep[] } {
   const fee = percentFee(args.gross, commerceFeePercent(config));
   const net = args.gross - fee;
   // MONEY ONLY, like the checkout leg beside it: morsels pace usage, they are not revenue, and a
@@ -352,12 +379,13 @@ function sessionlessSale(config: AimeatConfig, args: SessionlessSale): { fee: nu
     fee, net,
     steps: [{
       books: [
-        { kind: 'fee', fee, currency: args.currency, sellerGhii: args.sellerGhii, buyerRef: args.buyerRef, trackingCode: args.trackingCode, handler: args.handler },
+        { kind: 'fee', fee, currency: args.currency, sellerGhii: args.sellerGhii, buyerRef: args.buyerRef, trackingCode: args.trackingCode, handler: args.handler, saleTotal: args.gross, test },
         // Then whoever the seller owes a share of their cut. Out of the seller's NET, never added to
         // what the buyer paid — identical to both the checkout and the contracted paths.
         {
           kind: 'shares', sellerGhii: args.sellerGhii, ext: args.ext, action: args.action, net, currency: args.currency,
           trackingCode: `a2a_${args.trackingCode}_${args.action}`, buyerRef: args.buyerRef, reference: args.reference,
+          payment: args.trackingCode, saleTotal: args.gross, test,
         },
       ],
       tolerant: { message: SESSIONLESS_BOOKING_FAILED, context: { seller: args.sellerGhii, trackingCode: args.trackingCode } },

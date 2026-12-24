@@ -11,9 +11,13 @@
  *   The pack is an ordinary checkout line `{ kind: 'pacing-pack', quantity }`, paid through a money
  *   handler on the operator's own payment account like any other sale. Fulfilment adds the morsels to
  *   the buyer's owner balance, inside the node's daily mint ceiling (AIMEAT_MAX_OPERATOR_MINT_PER_DAY,
- *   counted together with operator mints), so a sale cannot print more than the operator could.
- * @structure pacingPackOffer · insufficientMorselsMessage · pacingPackSellableResolver
+ *   counted together with operator mints), so a sale cannot print more than the operator could. A full
+ *   refund of the payment takes the pack's morsels back, as far as they are still on the balance
+ *   (membership-end.ts reads the seller's note of the payment and calls reversePacingPack).
+ * @structure pacingPackOffer · insufficientMorselsMessage · pacingPackSellableResolver · reversePacingPack
  * @version-history
+ *   2026-12-22 — The ceiling's sum and the credit are one act, and a refund of the payment takes the
+ *     morsels back (security review portion 34, F-1cfb949def).
  *   2026-10-15 — The daily ceiling is addedToday (services/mint-ceiling.ts), the one the operator mint
  *     reads too, summed by the database (feature-list audit 176).
  *   v1.0.0 — 2026-10-11 — Initial (wish-tarjouksella-rahahinta-ja-tahdistus-morselhinnat-tahdistukse).
@@ -27,8 +31,8 @@ import { listPaymentHandlers } from './payment-handlers.js';
 import { formatMoneyMajor, isSupportedMoneyCurrency } from './money.js';
 import { resolveOperatorFeeGhii } from '../services/marketplace-fee.js';
 import { localAccountName } from '../utils/gaii.js';
-import { addedToday } from '../services/mint-ceiling.js';
-
+import { addWithinCeiling } from '../services/mint-ceiling.js';
+import { noteSubscriptionCharge } from './charge-index.js';
 
 export const PACING_PACK_KIND = 'pacing-pack';
 
@@ -84,20 +88,59 @@ export function pacingPackSellableResolver(): {
         kind: PACING_PACK_KIND, agentGaii: 'node', agentName: PACING_PACK_KIND, offerId: 'pack',
         title: `Pacing capacity: ${pack.morsels} morsels`, sellerOwner, sellerGhii,
         unitPrice: pack.price.amount, tollMorsels: 0, psp,
-        async fulfill(ctx, { session, item }) {
+        async fulfill(ctx, { session, item, payment }) {
           const morsels = pack.morsels * Math.max(1, item.quantity);
-          // The one ceiling mints and sales share, summed by the database (services/mint-ceiling.ts).
-          if (await addedToday(ctx.storage) + morsels > ctx.config.maxOperatorMintPerDay) {
-            throw new CommerceError('PACING_PACK_CAP', 429, `The node adds at most ${ctx.config.maxOperatorMintPerDay} morsels a day, and today's limit is reached. Try again tomorrow.`);
+          // The refund of the payment names it, and this note leads to the sale (reversePacingPack).
+          if (payment?.trackingCode) {
+            await noteSubscriptionCharge(ctx.storage, sellerGhii, payment.trackingCode, { buyer: session.buyerGhii, ext: PACING_PACK_KIND, plan: session.id });
           }
-          await ctx.storage.creditBalance(session.buyerGhii, morsels);
-          await ctx.storage.addTransaction({
-            id: `pack-${randomUUID()}`, gaii: session.buyerGhii, type: 'pacing_pack', amount: morsels,
-            counterpartyGaii: sellerGhii, trackingCode: `pacing-pack:${session.id}`, timestamp: new Date().toISOString(),
-          });
+          // The one ceiling mints and sales share: the sum and the credit are one act (services/mint-ceiling.ts).
+          const adding = await addWithinCeiling(ctx.storage, ctx.config.maxOperatorMintPerDay, morsels, () => ctx.storage.transaction(async () => {
+            await ctx.storage.creditBalance(session.buyerGhii, morsels);
+            await ctx.storage.addTransaction({
+              id: `pack-${randomUUID()}`, gaii: session.buyerGhii, type: SOLD, amount: morsels,
+              counterpartyGaii: sellerGhii, trackingCode: saleCode(session.id), timestamp: new Date().toISOString(),
+            });
+          }));
+          if (!adding.added) throw ceilingRefusal(ctx.config);
           return { result: { morsels_added: morsels } };
         },
       };
     },
   };
+}
+
+const ceilingRefusal = (config: AimeatConfig): CommerceError =>
+  new CommerceError('PACING_PACK_CAP', 429, `The node adds at most ${config.maxOperatorMintPerDay} morsels a day, and today's limit is reached. Try again tomorrow.`);
+
+/** The ledger types of a sold pack and of one whose payment went back. */
+const SOLD = 'pacing_pack';
+const RETURNED = 'pacing_pack_refund';
+const saleCode = (sessionId: string): string => `pacing-pack:${sessionId}`;
+
+/**
+ * The payment for a pack went back to the buyer in full, so the pack's morsels leave the balance: all of
+ * them, or what is left when some are used already. The ledger says the sale was made and who sold it; the
+ * note that led here (charge-index.ts) is no proof. Done once for a sale. Answers whether it did.
+ */
+export async function reversePacingPack(storage: Storage, sellerGhii: string, sale: { buyer: string; session: string }): Promise<boolean> {
+  const sold = await storage.findTransactionByTrackingCode(sale.buyer, saleCode(sale.session), SOLD);
+  if (!sold || sold.counterpartyGaii !== sellerGhii || !(sold.amount > 0)) return false;
+  for (;;) {
+    if (await storage.findTransactionByTrackingCode(sale.buyer, saleCode(sale.session), RETURNED)) return false;
+    const balance = (await storage.getGHII(sale.buyer))?.morselBalance;
+    if (balance === undefined) return false;
+    const taken = Math.min(sold.amount, Math.max(0, Math.floor(balance)));
+    const done = await storage.transaction(async () => {
+      if (!(await storage.debitBalance(sale.buyer, taken))) return false;
+      // Its id names the sale, so a second report of the same refund at the same moment is refused here.
+      await storage.addTransaction({
+        id: `pack-refund-${sale.session}`, gaii: sale.buyer, type: RETURNED, amount: 0 - taken,
+        counterpartyGaii: sellerGhii, trackingCode: saleCode(sale.session), timestamp: new Date().toISOString(),
+      });
+      return true;
+    });
+    // The balance went down between the read and the debit: what is left now is taken.
+    if (done) return true;
+  }
 }

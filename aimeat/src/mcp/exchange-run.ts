@@ -21,6 +21,9 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-22 — A proposal says what a new price ends (`gives_up`), the decision answers `replaced_plan`, a
+ *     refusal carries its approval, and the notices go through services/exchange/notice.ts, as on REST
+ *     (security review portion 36, coherence C4 and C12; F-0a86fbf23e).
  *   2026-12-22 — aimeat_exchange_proposal_decide runs decideProposal (services/exchange/proposals.ts), as the
  *     three REST routes do: one decision ends a proposal, and one made on an earlier contract answers
  *     CONTRACT_CHANGED (security review portion 36: F-f979f0818b, F-f9beb1c15d).
@@ -122,9 +125,9 @@ import {
 } from '../services/exchange/work.js';
 import { deliverWork } from '../services/exchange/work-deliver.js';
 import { startWork } from '../services/exchange/work-start.js';
-import {
-    decideProposal, listProposalsForOwner, proposalView,
-} from '../services/exchange/proposals.js';
+import { decideProposal, listProposalsForOwner, proposalViews } from '../services/exchange/proposals.js';
+import { givenUpView } from '../services/exchange/accept.js';
+import { sendExchangeNotice } from '../services/exchange/notice.js';
 import { takeDesignations } from '../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../services/call-timing.js';
 import { applyLockedInput, isToolPriced } from '../models/app-tool-schemas.js';
@@ -133,11 +136,8 @@ import { invokeMeteredAppTool, appToolBindingFor } from '../services/app-tools/m
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { appDisplayName, appOwnerName } from '../services/app/app-ref.js';
 import { checkAppToolInputOrRefuse } from '../services/app/tool-input-refusal.js';
-import { sendDirectMessage } from '../services/message/send.js';
-import type { PeerInfo } from '../services/federation.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
-import { logger } from '../utils/logger.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { paceFreeToolUse } from '../commerce/app-tool-catalog.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -167,16 +167,12 @@ export function registerExchangeRunTools(
     const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
     const fail = (msg: string) => ({ content: [{ type: 'text' as const, text: msg }], isError: true as const });
 
-    const gh = (o: string) => `${o}@${config.nodeId}`;
-    async function notify(recipientOwner: string, subject: string, body: string): Promise<void> {
-        try {
-            await sendDirectMessage({ config, storage, peers: new Map<string, PeerInfo>() }, {
-                senderGhii: gh(owner), recipientGhii: gh(recipientOwner), body, subject, respondable: false, skipContactGate: true,
-                // The node's own notice about the exchange, not a message the owner chose to send.
-                sendLimit: 'exempt',
-            });
-        } catch (err) { logger.warn('notify: notification failure must never fail the action', { error: String(err) }); }
-    }
+    /** A refusal of a shared service, with what it says beside the sentence: an approval's id and address. */
+    const refused = (r: { code: string; message: string; details?: unknown }) =>
+        fail(`${r.code}: ${r.message}${r.details !== undefined ? `\n${JSON.stringify(r.details)}` : ''}`);
+    /** Tell the other party of a work event in their messages, as the REST routes do (services/exchange/notice.ts). */
+    const notify = (to: string, subject: string, body: string): Promise<void> =>
+        sendExchangeNotice({ storage, config }, { kind: 'work', from: owner, to, subject, body });
 
     // The one wire shape of a work item (services/exchange/work.ts), shared with the REST routes. It
     // embeds the delivery's record, which is private, so the buyer can read it.
@@ -349,7 +345,7 @@ export function registerExchangeRunTools(
         async () => {
             // The view GET /v1/exchange/proposals answers (services/exchange/proposals.ts).
             const list = await listProposalsForOwner(storage, owner);
-            return ok({ proposals: list.map(proposalView), count: list.length });
+            return ok({ proposals: await proposalViews(storage, list), count: list.length });
         },
     );
 
@@ -364,12 +360,18 @@ export function registerExchangeRunTools(
         async ({ proposal_id, decision }) => {
             // POST /v1/exchange/proposals/:id/{accept,decline,withdraw} run the same function.
             const done = await decideProposal({ storage, config }, { id: proposal_id, owner, principal: callerGaii, decision });
-            if (!done.ok) return fail(`${done.code}: ${done.message}`);
-            if (done.notice) await notify(done.notice.to, done.notice.subject, done.notice.body);
+            if (!done.ok) return refused(done);
+            if (done.notice) await sendExchangeNotice({ storage, config }, { kind: 'proposal', from: owner, ...done.notice });
             const ent = done.entitlement;
             return ok({
                 proposal_id: done.proposal.proposalId, status: done.proposal.status,
-                ...(ent ? { entitlement: { ext: ent.ext, action: ent.action, price_per_call: ent.pricePerCall, unit: ent.unit, state: ent.state, cap_units: ent.budget.capUnits } } : {}),
+                ...(ent ? {
+                    entitlement: {
+                        ext: ent.ext, action: ent.action, price_per_call: ent.pricePerCall, unit: ent.unit, state: ent.state, cap_units: ent.budget.capUnits,
+                        // What was left of a paid period or block that the new price ended.
+                        ...(ent.droppedPaid ? { replaced_plan: givenUpView(ent.droppedPaid) } : {}),
+                    },
+                } : {}),
             });
         },
     );

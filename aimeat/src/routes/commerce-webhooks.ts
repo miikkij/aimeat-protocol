@@ -9,18 +9,21 @@
  *   (PUT /v1/commerce/payout/stripe with webhook_secret).
  *
  *   Event mapping:
- *   - payment_intent.succeeded → income voucher (source 'stripe'); when the intent's
- *     metadata.aimeat_reference matches one of the seller's sent invoices, the invoice
- *     is marked paid instead (which books the voucher WITH its VAT breakdown).
+ *   - payment_intent.succeeded → income voucher (source 'stripe'), unless the sale on this node booked
+ *     the same payment already (commerce/sale-income.ts); when the intent's
+ *     metadata.aimeat_reference matches one of the seller's sent invoices, and the payment is that
+ *     invoice's amount in its currency, the invoice is marked paid instead (which books the voucher
+ *     WITH its VAT breakdown). Another amount is an ordinary charge, and the seller is told.
  *   - checkout.session.completed → an AI shopping agent's order through Stripe's Agentic
  *     Commerce Suite becomes an order and its fulfilment (commerce/agent-order-intake.ts) when
  *     a line names a product of this seller's feed and Stripe reads the session as paid; any other
  *     checkout is left alone. checkout.session.async_payment_succeeded takes such an order once a
  *     delayed payment method has paid.
- *   - charge.refunded → expense voucher for the refunded amount; a full refund of a charge that paid
- *     for a package the seller sells to accounts also ends that purchase.
+ *   - charge.refunded → a full refund ends what the payment bought (commerce/refund-ends.ts); then an
+ *     expense voucher for what this report adds to the refunds booked before. A fiscal year that is
+ *     locked stops the voucher only: the seller is told, and the purchase has ended.
  *   - charge.dispute.closed with status lost → expense voucher for the disputed amount, and the payment's
- *     rights end as on a full refund (commerce/payment-reversal.ts). A dispute that is open, won or only
+ *     rights end as on a full refund (commerce/refund-ends.ts). A dispute that is open, won or only
  *     an inquiry ends nothing.
  *   - payout.paid → TRANSFER voucher (Stripe balance → bank account; not revenue).
  *   Everything else acks 200 without booking — Stripe retries on non-2xx, and an
@@ -36,9 +39,21 @@
  * @usage app.use(commerceWebhooksRouter(config, storage)) in routes-loader
  * @version-history
  *   2026-12-23 — A lost chargeback (charge.dispute.closed, status lost) books the money that left and ends
- *     what the payment bought, on the refund's path (commerce/payment-reversal.ts;
- *     wish-a-lost-chargeback-ends-the-right-the-payment-bought). On both events the rights end before the
- *     voucher is booked: a locked fiscal year refused the voucher of a refund and left the access on.
+ *     what the payment bought, on the refund's path (commerce/refund-ends.ts;
+ *     wish-a-lost-chargeback-ends-the-right-the-payment-bought); the operator's fee and the shares go back
+ *     by the disputed amount, as on a refund (security review portion 43, coherence C1).
+ *   2026-12-23 — A refund, full or partial, takes back the operator's fee, the payable entry and the shares of
+ *     the sale (security review portion 43, coherence C1).
+ *   2026-12-23 — An invoice is paid on the day Stripe took the payment; a payment for an invoice already
+ *     marked paid is linked to it or booked as a second one, and the seller is told (security review
+ *     portion 44: C7, C10).
+ *   2026-12-23 — An event of the account's test mode (livemode false) books no voucher and pays no invoice; a
+ *     refund of a captured hold takes its fee and shares back (security review portion 43, F-11da83ce7d,
+ *     F-9bea51658d).
+ *   2026-12-22 — One income voucher per payment, whichever of the sale and this delivery comes first; a
+ *     partial refund books its own part; a refund ends the purchase before the books are asked; an invoice
+ *     is paid by its own amount and currency only; a party's data package and a claim-code package end too
+ *     (security review portion 34, F-6169e0f1d7, F-656d7eb6b7, F-0554a40a5a, coherence C3, C5).
  *   2026-12-12 — A full refund of a place's payment for a package revokes its grant and stops its automatic
  *     renewal (services/packages/sale/package-place-refund.ts; Jouni, 2026-12-12).
  *   2026-12-01 — A full refund ends the purchase of one product of an app that the payment made
@@ -71,12 +86,17 @@ import { logger as log } from '../utils/logger.js';
 import { openPspSecret } from '../commerce/psp-secrets.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { bookVoucher } from '../services/finance/vouchers.js';
-import { markPaid } from '../services/finance/invoice-service.js';
+import { settleReportedPayment } from '../services/finance/invoice-service.js';
 import { intakeAgentOrder } from '../commerce/agent-order-intake.js';
 import { completeFromStripeCheckout } from '../commerce/stripe-checkout-complete.js';
 import { placePurchasePeers } from '../services/packages/sale/package-place-purchase.js';
 import { handleMembershipStripeEvent } from '../commerce/membership-stripe.js';
-import { endRightsOfPayment } from '../commerce/payment-reversal.js';
+import { endWhatWasPaid } from '../commerce/refund-ends.js';
+import { takeBackSaleBooks } from '../commerce/sale-refund-books.js';
+import { bookLostDispute, bookProviderIncome, bookProviderRefund, takenByThisNode } from '../commerce/sale-income.js';
+import { countWentBack } from '../commerce/went-back.js';
+import { notify } from '../services/notify.js';
+import { formatMoneyMajor } from '../commerce/money.js';
 
 const TOLERANCE_SECONDS = 300;
 
@@ -106,19 +126,72 @@ interface StripeEvent {
   id?: string;
   type?: string;
   created?: number;
+  /** False for an event of the account's test mode: no money moved. */
+  livemode?: boolean;
   data?: { object?: Record<string, unknown> };
 }
 
-function isoDateOf(created: number | undefined): string {
-  const d = created && Number.isFinite(created) ? new Date(created * 1000) : new Date();
-  return d.toISOString().slice(0, 10);
+function instantOf(created: number | undefined): string {
+  return (created && Number.isFinite(created) ? new Date(created * 1000) : new Date()).toISOString();
 }
+
+const isoDateOf = (created: number | undefined): string => instantOf(created).slice(0, 10);
 
 /** `peers`: this node's live federation peers, which a refunded place purchase is revoked through. */
 export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> = placePurchasePeers()): Router {
   const router = Router();
   // keyBy ip: the caller is Stripe, unauthenticated; a flood must not starve other paths.
   const webhookLimit = rateLimit({ windowMs: 60_000, max: 120, keyBy: 'ip' });
+
+  /** The locked year refuses the voucher; the seller books this money by hand, so they are told. */
+  async function tellYearLocked(ownerGhii: string, eventId: string, minor: number, currency: string): Promise<void> {
+    const amount = `${formatMoneyMajor(minor * 10_000)} ${currency}`;
+    log.error('commerce-webhooks: a money event was not booked, its fiscal year is locked; the seller books it by hand', { seller: ownerGhii, event: eventId });
+    await notify(storage, ownerGhii, {
+      type: 'stripe_event_not_booked',
+      title: 'A Stripe payment or refund is not in your books',
+      body: `Stripe reported ${amount} (${eventId}) for a fiscal year you have locked, so no voucher was made. Look at it in Stripe and book it by hand.`,
+      i18n: { key: 'stripe_event_not_booked', vars: { amount, event: eventId } },
+      link: '/v1/profile?tab=pnl',
+    });
+  }
+
+  /** A payment that names an invoice and is not its sum leaves the invoice open; the seller decides. */
+  async function tellInvoiceNotPaid(ownerGhii: string, invoice: { invoiceNumber: string | null; totalGrossMinor: number; currency: string }, minor: number, currency: string): Promise<void> {
+    const vars = {
+      invoice: invoice.invoiceNumber ?? '', paid: `${formatMoneyMajor(minor * 10_000)} ${currency}`,
+      total: `${formatMoneyMajor(invoice.totalGrossMinor * 10_000)} ${invoice.currency}`,
+    };
+    await notify(storage, ownerGhii, {
+      type: 'invoice_paid_other_amount',
+      title: `A payment for the invoice ${vars.invoice} is not its sum`,
+      body: `Stripe reported ${vars.paid} for the invoice ${vars.invoice}, whose sum is ${vars.total}. The payment was booked as income and the invoice is still open. Look at the payment in Stripe, and return it or ask for the rest. If you mark the invoice paid, reverse the voucher of this payment first, so the income is booked once.`,
+      i18n: { key: 'invoice_paid_other_amount', vars },
+      link: '/v1/profile?tab=pnl',
+    });
+  }
+
+  /**
+   * A payment that names an invoice marked paid already. The first one with the invoice's sum is taken as
+   * the payment the seller marked (`booked` false); any other is booked as income of its own. The customer
+   * may have paid twice in both, and only the seller can see that.
+   */
+  async function tellPaymentOfPaidInvoice(ownerGhii: string, invoice: { invoiceNumber: string | null }, minor: number, currency: string, booked: boolean): Promise<void> {
+    const vars = { invoice: invoice.invoiceNumber ?? '', paid: `${formatMoneyMajor(minor * 10_000)} ${currency}` };
+    await notify(storage, ownerGhii, booked ? {
+      type: 'invoice_paid_twice',
+      title: `One more payment for the paid invoice ${vars.invoice}`,
+      body: `Stripe reported ${vars.paid} for the invoice ${vars.invoice}, which was paid before. The payment was booked as income of its own. If the customer paid twice, return the payment in Stripe.`,
+      i18n: { key: 'invoice_paid_twice', vars },
+      link: '/v1/profile?tab=pnl',
+    } : {
+      type: 'invoice_payment_linked',
+      title: `Stripe reported the payment of the invoice ${vars.invoice}`,
+      body: `You had marked the invoice ${vars.invoice} paid, and Stripe has now reported ${vars.paid} for it. It was taken as the same payment, so no new income was booked. If the customer paid you some other way too, return one of the payments.`,
+      i18n: { key: 'invoice_payment_linked', vars },
+      link: '/v1/profile?tab=pnl',
+    });
+  }
 
   router.post('/v1/commerce/webhooks/stripe/:owner', webhookLimit, async (req, res) => {
     const ownerName = String(req.params.owner ?? '');
@@ -163,6 +236,9 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
     const object = event.data?.object ?? {};
     const currency = typeof object.currency === 'string' ? object.currency.toUpperCase() : 'EUR';
     const date = isoDateOf(event.created);
+    // A test payment is no income, pays no invoice and gives nothing back (commerce/sale-income.ts); what
+    // it bought is delivered and ended as always, so a seller can try the whole path.
+    const noMoney = event.livemode === false;
 
     try {
       let booked: { action: string; voucherId?: string; invoiceId?: string; orderId?: string; detail?: string } = { action: 'ignored' };
@@ -179,22 +255,26 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
         const intentId = typeof object.id === 'string' ? object.id : null;
         const metadata = (object.metadata ?? {}) as Record<string, unknown>;
         const reference = typeof metadata.aimeat_reference === 'string' ? metadata.aimeat_reference : null;
-        if (amount > 0) {
-          const invoice = reference ? await storage.findInvoiceByReference(ownerGhii, reference) : undefined;
-          if (invoice && (invoice.status === 'sent' || invoice.status === 'overdue')) {
-            const paid = await markPaid(storage, ownerGhii, invoice.id, {
-              trackingCode: intentId ?? undefined, externalRef: event.id,
-            });
-            booked = { action: 'invoice_paid', invoiceId: paid.id };
+        if (amount > 0 && noMoney) {
+          booked = { action: 'test_event_not_booked' };
+        } else if (amount > 0) {
+          // The day of the payment is the day Stripe took it, however late this report comes.
+          const settled = reference ? await settleReportedPayment(storage, ownerGhii, reference, {
+            payment: intentId, eventId: event.id, amountMinor: Math.round(amount), currency, paidAt: instantOf(event.created),
+          }) : { kind: 'none' as const };
+          if (settled.kind === 'paid' || settled.kind === 'linked' || settled.kind === 'seen') {
+            const action = settled.kind === 'linked' ? 'invoice_payment_linked' : settled.kind === 'seen' ? 'charge_booked_before' : 'invoice_paid';
+            booked = { action, invoiceId: settled.invoice.id };
+            if (settled.kind === 'linked') await tellPaymentOfPaidInvoice(ownerGhii, settled.invoice, Math.round(amount), currency, false);
           } else {
-            const voucher = await bookVoucher(storage, ownerGhii, {
-              date, description: `Stripe charge${typeof object.description === 'string' ? `: ${object.description}` : ''}`,
-              direction: 'income', source: 'stripe',
-              amountMinor: Math.round(amount), currency,
+            const { voucher, fresh } = await bookProviderIncome(storage, ownerGhii, {
+              eventId: event.id, date, payment: intentId, currency, source: 'stripe', amountMinor: Math.round(amount),
+              description: `Stripe charge${typeof object.description === 'string' ? `: ${object.description}` : ''}`,
               counterparty: typeof object.receipt_email === 'string' ? object.receipt_email : null,
-              trackingCode: intentId, externalRef: event.id,
             });
-            booked = { action: 'charge_booked', voucherId: voucher.id };
+            booked = { action: fresh || voucher.externalRef === event.id ? 'charge_booked' : 'charge_booked_before', voucherId: voucher.id };
+            if (fresh && settled.kind === 'other_sum') await tellInvoiceNotPaid(ownerGhii, settled.invoice, Math.round(amount), currency);
+            if (fresh && settled.kind === 'second') await tellPaymentOfPaidInvoice(ownerGhii, settled.invoice, Math.round(amount), currency, true);
           }
         }
       } else if (event.type === 'checkout.session.completed' && typeof (object.metadata as Record<string, unknown> | undefined)?.aimeat_session === 'string') {
@@ -217,45 +297,89 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
       } else if (event.type === 'charge.refunded') {
         const amount = Number(object.amount_refunded ?? 0);
         const intentId = typeof object.payment_intent === 'string' ? object.payment_intent : null;
-        // A FULL refund ends what the payment bought from this seller; a partial refund leaves it. The
-        // rights end before the voucher is booked: a locked fiscal year refuses the voucher, and access
-        // must not go on because of it.
-        if (object.refunded === true) {
-          const refs = [intentId, typeof object.id === 'string' ? object.id : null, typeof object.invoice === 'string' ? object.invoice : null]
-            .filter((r): r is string => !!r);
-          const ended = await endRightsOfPayment({ storage, config, peers }, ownerGhii, { intentId, refs, via: 'refund' });
-          if (ended.memberships) booked = { action: 'membership_refunded' };
-          else if (ended.products) booked = { action: 'product_purchase_refunded' };
-          if (ended.detail) booked.detail = ended.detail;
+        // Any refund, a part too, takes its part of the operator's fee and of the shares back. It comes
+        // first: a checkout that is still running is told of the refund here, and ends itself what it
+        // delivers later, so no line is delivered between the two steps unseen.
+        const failed: string[] = [];
+        const captured = Number(object.amount_captured ?? object.amount);
+        const charged = Number.isFinite(captured) && captured > 0 ? Math.round(captured) : null;
+        if (intentId && amount > 0) {
+          try {
+            // Stripe's total leaves out what a lost chargeback took, and the record of the payment holds both.
+            const back = await countWentBack(storage, ownerGhii, intentId, {
+              refunds: Math.round(amount) * 10_000, charged: charged === null ? null : charged * 10_000,
+            }, takenByThisNode(object));
+            await takeBackSaleBooks(storage, config, {
+              sellerGhii: ownerGhii, payment: intentId, returned: back.all, ofSale: back.ofSale,
+              charged: (charged ?? Math.round(amount)) * 10_000, whole: object.refunded === true,
+            });
+          } catch (err) {
+            failed.push(`the fee and the shares of the sale: ${err instanceof Error ? err.message : String(err)}`);
+          }
         }
-        if (amount > 0) {
-          const voucher = await bookVoucher(storage, ownerGhii, {
-            date, description: 'Stripe refund',
-            direction: 'expense', source: 'stripe',
-            amountMinor: Math.round(amount), currency,
-            trackingCode: intentId, externalRef: event.id,
-          });
-          booked = { ...booked, action: 'refund_booked', voucherId: voucher.id };
+        // A FULL refund ends what the payment bought, before the refund's voucher is booked: a locked fiscal
+        // year refuses the voucher, and the buyer has the money back all the same. A part leaves the purchase.
+        const refs = [intentId, typeof object.id === 'string' ? object.id : null, typeof object.invoice === 'string' ? object.invoice : null]
+          .filter((r): r is string => !!r);
+        const ends = object.refunded === true ? await endWhatWasPaid({ storage, config, peers }, ownerGhii, intentId, refs) : null;
+        if (ends && ends.action !== 'ignored') booked = { action: ends.action, ...(ends.detail ? { detail: ends.detail } : {}) };
+        failed.push(...ends?.failed ?? []);
+        try {
+          if (amount > 0 && noMoney) {
+            if (booked.action === 'ignored') booked = { action: 'test_event_not_booked' };
+          } else if (amount > 0) {
+            const voucher = await bookProviderRefund(storage, ownerGhii, {
+              eventId: event.id, date, payment: intentId, currency, source: 'stripe', returnedMinor: Math.round(amount),
+              chargedMinor: charged, ours: takenByThisNode(object),
+            });
+            if (voucher) booked = { ...booked, action: 'refund_booked', voucherId: voucher.id };
+            else if (booked.action === 'ignored') booked = { ...booked, action: 'refund_booked_before' };
+          }
+        } catch (e) {
+          if (!(e instanceof FinanceError && e.code === 'FISCAL_YEAR_LOCKED')) throw e;
+          await tellYearLocked(ownerGhii, event.id, amount, currency);
+          booked = { ...booked, action: 'rejected_locked_fiscal_year' };
         }
+        // What could not be ended now is tried again by Stripe's next delivery of the same report; what
+        // was ended and booked is not done twice.
+        if (failed.length) throw new Error(`a refunded purchase could not be ended: ${failed.join('; ')}`);
       } else if (event.type === 'charge.dispute.closed' && object.status === 'lost') {
-        // The bank gave the money back to the buyer: the rights end first, as on a refund.
-        const intentId = typeof object.payment_intent === 'string' ? object.payment_intent : null;
-        const refs = [intentId, typeof object.charge === 'string' ? object.charge : null].filter((r): r is string => !!r);
-        const ended = await endRightsOfPayment({ storage, config, peers }, ownerGhii, { intentId, refs, via: 'chargeback' });
-        booked = { action: 'dispute_lost', ...(ended.detail ? { detail: ended.detail } : {}) };
+        // The bank gave the money back to the buyer: the same as a refund, in the same order. The rights end
+        // whatever part of the payment the dispute was about, and the fee and the shares by its amount.
         const amount = Number(object.amount ?? 0);
-        if (amount > 0) {
-          const voucher = await bookVoucher(storage, ownerGhii, {
-            date, description: 'Stripe dispute lost',
-            direction: 'expense', source: 'stripe',
-            amountMinor: Math.round(amount), currency,
-            trackingCode: intentId, externalRef: event.id,
-          });
-          booked.voucherId = voucher.id;
+        const intentId = typeof object.payment_intent === 'string' ? object.payment_intent : null;
+        const failed: string[] = [];
+        if (intentId && amount > 0) {
+          try {
+            const back = await countWentBack(storage, ownerGhii, intentId, { lost: { event: event.id, amount: Math.round(amount) * 10_000 } });
+            // The report does not say what the payment was, so only the sale's own records say it.
+            await takeBackSaleBooks(storage, config, { sellerGhii: ownerGhii, payment: intentId, returned: back.all, ofSale: back.ofSale, charged: back.charged ?? 0, whole: false });
+          } catch (err) {
+            failed.push(`the fee and the shares of the sale: ${err instanceof Error ? err.message : String(err)}`);
+          }
         }
+        const refs = [intentId, typeof object.charge === 'string' ? object.charge : null].filter((r): r is string => !!r);
+        const ends = await endWhatWasPaid({ storage, config, peers }, ownerGhii, intentId, refs, 'chargeback');
+        booked = { action: 'dispute_lost', ...(ends.detail ? { detail: ends.detail } : {}) };
+        failed.push(...ends.failed);
+        if (amount > 0 && !noMoney) {
+          try {
+            const voucher = await bookLostDispute(storage, ownerGhii, {
+              eventId: event.id, date, payment: intentId, currency, source: 'stripe', lostMinor: Math.round(amount),
+            });
+            if (voucher) booked.voucherId = voucher.id;
+          } catch (e) {
+            if (!(e instanceof FinanceError && e.code === 'FISCAL_YEAR_LOCKED')) throw e;
+            await tellYearLocked(ownerGhii, event.id, amount, currency);
+            booked = { ...booked, action: 'rejected_locked_fiscal_year' };
+          }
+        }
+        if (failed.length) throw new Error(`a purchase whose payment was lost in a dispute could not be ended: ${failed.join('; ')}`);
       } else if (event.type === 'payout.paid') {
         const amount = Number(object.amount ?? 0);
-        if (amount > 0) {
+        if (amount > 0 && noMoney) {
+          booked = { action: 'test_event_not_booked' };
+        } else if (amount > 0) {
           const voucher = await bookVoucher(storage, ownerGhii, {
             date, description: 'Stripe payout to bank account',
             direction: 'transfer', source: 'stripe',
@@ -274,6 +398,7 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
         // A locked year rejecting a live money event is an operator problem, not Stripe's:
         // ack the event (Stripe must not retry forever) and log loudly for reconciliation.
         log.error(`Webhook event ${event.id} for ${ownerName} hit a locked fiscal year — book manually`);
+        await tellYearLocked(ownerGhii, event.id, Number(object.amount_received ?? object.amount ?? 0), currency);
         res.json(success(config.nodeId, { received: event.id, action: 'rejected_locked_fiscal_year' }));
         return;
       }

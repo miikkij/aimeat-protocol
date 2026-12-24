@@ -10,21 +10,33 @@
  *
  *   The two surfaces built both records in two copies before 2026-12-16 (portion 17 coherence remarks
  *   14 and 15). The rules were the same that day; one function keeps them the same.
- * @structure postNeed · NeedInput · NeedOutcome · placeBid · BidInput · BidOutcome
+ *
+ *   A need is posted for the requester's OWN app: the public list shows the app's name beside the request, so
+ *   a seller is not told that another person's app asks (F-beb62bfa4e). A bid keeps the price it was placed at,
+ *   and the requester accepts that price or is refused (./accept-bid.ts). Sizes and counts are in
+ *   ./market-limits.ts.
+ * @structure postNeed · NeedInput · NeedOutcome · closeNeed · placeBid · BidInput · BidOutcome
  * @usage
  *   const out = await postNeed({ storage, config }, { requesterGaii, requesterOwner, description, appId, ... });
  *   const bid = await placeBid({ storage }, { needId, bidderGhii, bidderOwner, ext, action, ... });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The app of a need is the requester's, a bid keeps its price, a need is closed on its
+ *     stored version, and texts and counts have limits (security review portion 36: F-beb62bfa4e,
+ *     F-1a61486a1b, F-473031f060, F-53a5663534).
  *   v1.0.0 — 2026-12-16 — Moved out of routes/exchange-market.ts and mcp/exchange.ts as one function each
  *     (portion 17 coherence remarks 14, 15).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import {
-  type Need, type Bid, newNeedId, newBidId, putNeed, getNeed, parseNeedSpec, putBid, matchOfferings, presentOffering,
+  type Need, type Bid, newNeedId, newBidId, putNeed, getNeed, needRow, parseNeedSpec, putBid, listBids, listNeeds,
+  matchOfferings, presentOffering, resolveExtActionPricing,
 } from './market.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { findExtension } from '../component/address.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { moneyPriceOf } from './accept.js';
+import { MARKET_LIMITS, overLimit } from './market-limits.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
@@ -66,6 +78,32 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
       message: 'A budget in morsels is no longer accepted. Morsels set the pace of use and are not a price: set the budget in money. Each offering states its own pacing amount.',
       details: { field: 'budget_unit', value: 'morsels', removed_in: MORSEL_PRICE_FIELDS_REMOVED_IN } };
   }
+  const spec = parseNeedSpec(i.spec);
+  const over = overLimit([
+    { name: 'description', value: i.description, max: MARKET_LIMITS.description },
+    { name: 'usage_intent', value: i.usageIntent, max: MARKET_LIMITS.description },
+    { name: 'app_id', value: i.appId, max: MARKET_LIMITS.name },
+    { name: 'ext', value: i.ext, max: MARKET_LIMITS.name },
+    { name: 'action', value: i.action, max: MARKET_LIMITS.name },
+    { name: 'spec.requiredFields', value: spec?.requiredFields, maxEntries: MARKET_LIMITS.requiredFields, maxEach: MARKET_LIMITS.name },
+    { name: 'spec.format', value: spec?.format, max: MARKET_LIMITS.hint },
+    { name: 'spec.sample', value: spec?.sample, max: MARKET_LIMITS.hint },
+    { name: 'spec.notes', value: spec?.notes, max: MARKET_LIMITS.hint },
+    { name: 'spec.inputSchema', value: spec?.inputSchema, maxBytes: MARKET_LIMITS.schemaBytes },
+    { name: 'spec.outputSchema', value: spec?.outputSchema, maxBytes: MARKET_LIMITS.schemaBytes },
+  ]);
+  if (over) return { ok: false, status: 400, code: 'TOO_LARGE', message: over };
+  // The app is the requester's own. A label for an app that is not published yet is fine; one that names
+  // another account of this node is not, whether or not that account has such an app.
+  const holder = i.appId.includes('/') ? i.appId.split('/')[0]! : i.requesterOwner;
+  if (holder !== i.requesterOwner && await storage.getOwner(holder)) {
+    return { ok: false, status: 403, code: 'NOT_YOUR_APP',
+      message: `"${i.appId}" names an app of the account ${holder}. Post the need for an app of your own: sellers read there who asks for the data.` };
+  }
+  if ((await listNeeds(storage, { openOnly: true, owner: i.requesterOwner })).length >= MARKET_LIMITS.openNeedsPerAccount) {
+    return { ok: false, status: 409, code: 'TOO_MANY_NEEDS',
+      message: `You have ${MARKET_LIMITS.openNeedsPerAccount} open needs, which is the limit. Close one that you no longer have.` };
+  }
   const now = new Date().toISOString();
   const need: Need = {
     needId: newNeedId(),
@@ -74,7 +112,7 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
     appId: i.appId,
     ext: i.ext || null, action: i.action || null,
     description: i.description,
-    spec: parseNeedSpec(i.spec),
+    spec,
     usageIntent: i.usageIntent || null,
     budgetUnit: i.budgetUnit === 'money' || i.budgetUnit === 'morsels' ? i.budgetUnit : null,
     budgetCap: capOf(i.budgetCap),
@@ -85,6 +123,20 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
   // Offerings that already satisfy it, so the requester can accept directly with no bid.
   const matches = await matchOfferings(storage, { ext: need.ext, action: need.action, text: need.description });
   return { ok: true, need, matches: matches.slice(0, 10).map(o => presentOffering(config, o)) };
+}
+
+/**
+ * The requester closes their need. Changed on its stored version: it was read, changed and written back
+ * whole, so a close at the moment a bid was accepted could write the need back without the bid it matched.
+ */
+export async function closeNeed(storage: Storage, i: { needId: string; owner: string }): Promise<{ ok: true; needId: string; state: 'closed' } | Refusal> {
+  const n = await getNeed(storage, i.needId);
+  if (!n || n.requesterOwner !== i.owner) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such need of yours' };
+  const row = needRow(n);
+  await updateRecord<Need | null>(storage, row.owner, row.key, v => (v ?? null) as Need | null,
+    cur => (cur && cur.state !== 'closed' ? { ...cur, state: 'closed', updatedAt: new Date().toISOString() } : UNCHANGED),
+    { tag: row.tag, visibility: 'public' });
+  return { ok: true, needId: n.needId, state: 'closed' };
 }
 
 export interface BidInput {
@@ -114,14 +166,27 @@ export async function placeBid(deps: { storage: Storage }, i: BidInput): Promise
   if (!extRec || extRec.installedBy !== i.bidderOwner) {
     return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Bid only with an action your extension owns' };
   }
-  if (!extRec.actions.find(a => a.id === i.action)) {
+  const act = extRec.actions.find(a => a.id === i.action);
+  if (!act) {
     return { ok: false, status: 404, code: 'NOT_FOUND', message: `Action "${i.action}" not found on "${extRec.name}"` };
   }
+  const over = overLimit([
+    { name: 'note', value: i.note, max: MARKET_LIMITS.hint },
+    { name: 'plan_id', value: i.planId, max: MARKET_LIMITS.name },
+    { name: 'offering_id', value: i.offeringId, max: MARKET_LIMITS.name },
+  ]);
+  if (over) return { ok: false, status: 400, code: 'TOO_LARGE', message: over };
+  const own = (await listBids(storage, n.needId)).filter(b => b.bidderOwner === i.bidderOwner && b.state === 'open');
+  if (own.length >= MARKET_LIMITS.openBidsPerNeed) {
+    return { ok: false, status: 409, code: 'TOO_MANY_BIDS',
+      message: `You have ${MARKET_LIMITS.openBidsPerNeed} open bids on this need, which is the limit. The requester chooses one of them.` };
+  }
+  const priced = resolveExtActionPricing(act, i.planId || null);
   const bid: Bid = {
     bidId: newBidId(), needId: n.needId,
     bidderGhii: i.bidderGhii, bidderOwner: i.bidderOwner,
     offeringId: i.offeringId || null, ext: extRec.name, action: i.action,
-    planId: i.planId || null, note: i.note ?? '',
+    planId: i.planId || null, price: priced.ok ? moneyPriceOf(priced) : null, note: i.note ?? '',
     state: 'open', createdAt: new Date().toISOString(),
   };
   await putBid(storage, bid);

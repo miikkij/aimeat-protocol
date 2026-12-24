@@ -19,6 +19,8 @@
  *   SIGNATURE_WINDOW_S · signatureRecent · spendUcpSignature
  * @usage const headers = signMessage({ method: 'POST', url, headers: { 'content-type': ... }, body }, key);
  * @version-history
+ *   v1.1.2 — 2026-12-22 — The single use is of a signature in one form (oneForm): an ECDSA signature
+ *     has a second valid form that anybody can compute (security review portion 34, F-fa68a9fcd9).
  *   v1.1.1 — 2026-12-14 — signatureValueOf: the verification and the single-use spend read the same
  *     member of the Signature header, the one Signature-Input names, so a replay with another label in
  *     front is refused as the same signature (change-prover on 3d9c6ac2f).
@@ -146,17 +148,33 @@ export function signatureRecent(signatureInput: string | undefined, now = Date.n
 
 /**
  * Spend a received signature: true the first time, on every process of the node (kind
- * 'ucp-signature' in services/ephemeral-claims.ts), false for the same signature bytes again while
+ * 'ucp-signature' in services/ephemeral-claims.ts), false for the same signature again while
  * its `created` can still be recent. Two windows from now, because a `created` up to one window ahead
  * stays recent until one window after itself.
  */
 export function spendUcpSignature(signatureHeader: string, signatureInput: string | undefined, now = Date.now()): Promise<boolean> {
-  // The value spent is the one verifyMessage checked: the member under the label Signature-Input
+  // The bytes are the ones verifyMessage checked: the member under the label Signature-Input
   // names. Taking the first `=:…:` let a replay put another label in front and be spent under new bytes.
   const label = parseSignatureInput(signatureInput)?.label;
   const bytes = (label ? signatureValueOf(signatureHeader, label) : null) ?? signatureHeader;
-  const key = createHash('sha256').update(Buffer.from(bytes, 'base64')).digest('hex');
+  const key = createHash('sha256').update(oneForm(Buffer.from(bytes, 'base64'))).digest('hex');
   return spendOnce('ucp-signature', key, now + 2 * SIGNATURE_WINDOW_S * 1000, now);
+}
+
+/** The order of the P-256 group. */
+const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+
+/**
+ * One form for the two an ECDSA signature has: (r, s) and (r, n - s) are both valid for one message
+ * and one key, and the second is computed without the key. The lower s stands for both. Two requests a
+ * platform signs in the same second keep their own signatures, because each has its own r. A 64-byte
+ * Ed25519 signature goes through the same mapping: it has one valid form, so nothing else meets it.
+ */
+function oneForm(signature: Buffer): Buffer {
+  if (signature.length !== 64) return signature;
+  const s = BigInt(`0x${signature.subarray(32).toString('hex')}`);
+  if (s >= P256_N || s <= P256_N - s) return signature;
+  return Buffer.concat([signature.subarray(0, 32), Buffer.from((P256_N - s).toString(16).padStart(64, '0'), 'hex')]);
 }
 
 export type VerifyResult ={ ok: true; kid: string } | { ok: false; code: 'signature_missing' | 'signature_invalid' | 'key_not_found' | 'digest_mismatch' | 'algorithm_unsupported' };

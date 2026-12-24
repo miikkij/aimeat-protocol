@@ -10,6 +10,7 @@
  * @structure setCarryPlan · setMember · removeRosterMember
  * @usage const out = await setMember(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-23 — A removal leaves an invitation that somebody pays for at that moment (security review portion 43).
  *   2026-12-17 — A removal ends the membership through member-end.ts endMembership, the one end the
  *     sweep and the refund call too, and cancels the app's open invitation to the removed account's
  *     verified address (remark 10). The carry plan is checked and written on one read of it, on that
@@ -367,7 +368,5 @@ async function cancelInvitesTo(storage: Storage, c: MembersCtx, account: string)
   if (account.includes('@') || account.startsWith('party:')) return;
   const emailHash = (await storage.getGHIIByOwner(account))?.emailHash;
   if (!emailHash) return;
-  const open = (await listInvites(storage, c.appId)).find(i => i.emailHash === emailHash);
-  if (!open || open.paid || (!c.isOwner && isManagerRole(c.plan, open.role))) return;
-  await removeInvite(storage, c.appId, emailHash);
+  await removeInvite(storage, c.appId, emailHash, open => !open.paid && (c.isOwner || !isManagerRole(c.plan, open.role)));
 }

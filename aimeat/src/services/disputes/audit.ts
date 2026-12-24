@@ -3,19 +3,30 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A work dispute's audit trail and its once-only resolution: the SHA-256 hash chain over
- *   a canonical serialisation, the entry appended to it, the dispute and work statuses still open to a
- *   move, and resolveDisputeOnce, which claims a dispute and moves the morsels in one transaction.
- *   Moved unchanged out of routes/disputes.ts, so the operator's ruling (disputes/operator.ts) is one
- *   implementation for REST and MCP.
- * @structure canonicalJson · computeAuditHash · appendAuditEntry · ACTIVE_DISPUTE · DISPUTED_WORK · resolveDisputeOnce
+ *   a canonical serialisation, the one writer of its entries, the check that says from which entry a
+ *   chain is whole, the dispute and work statuses still open to a move, and resolveDisputeOnce, which
+ *   claims a dispute, moves the morsels and writes the ruling, the trust score and the log entry in one
+ *   transaction.
+ *
+ *   ONE WRITER. Every entry is written by appendAuditEntry, which locks the dispute's row, so two calls
+ *   at the same moment write two entries that follow each other. Until 2026-12-23 the timeout job wrote
+ *   its entries with a hash rule of its own, and two calls at once could write one number twice. Entries
+ *   written then stay as they are: checkAuditChain names them and says from where the chain is whole.
+ * @structure canonicalJson · computeAuditHash · appendAuditEntry · checkAuditChain · ACTIVE_DISPUTE ·
+ *   DISPUTED_WORK · PROVIDER_EVENTS · REQUESTER_EVENTS · resolveDisputeOnce
  * @usage await appendAuditEntry(storage, dispute.id, 'escalated', me, {});
  * @version-history
+ *   v1.1.0 — 2026-12-23 — appendAuditEntry locks the dispute and numbers from the last entry; resolveDisputeOnce
+ *     writes the ruling, the trust score and the log entry with the move, and answers `no-receiver` when the
+ *     refund has no account to go to; checkAuditChain (security review portion 43).
  *   2026-12-17 — An opened dispute is signalled to the usage watch (kind 9; services/usage-watch/watch.ts).
  *   v1.0.0 — 2026-11-15 — Moved from routes/disputes.ts without change (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  */
 import { createHash } from 'node:crypto';
-import type { Storage, DisputeAuditEntry } from '../../storage/interface.js';
-import { watchSignal } from '../usage-watch/watch.js';
+import type { Storage, DisputeAuditEntry, DisputeRecord } from '../../storage/interface.js';
+import { RefundHasNoReceiver } from '../morsel.js';
+import { refreshTrustScore } from '../trust.js';
+import { askedRefund, dropAsked } from './across-records.js';
 
 /**
  * JSON with object keys in a fixed order, at every depth.
@@ -47,6 +58,14 @@ export function computeAuditHash(entry: Omit<DisputeAuditEntry, 'hash'>, previou
     return createHash('sha256').update(payload).digest('hex');
 }
 
+/** The previousHash of a chain's first entry. */
+const GENESIS = '0'.repeat(64);
+
+/**
+ * Add one entry to a dispute's log, after the last one. The dispute's row is locked first, so calls at
+ * the same moment write one after the other on both databases, and the entry's number and link come from
+ * the entry before it. Inside an open transaction the entry is committed with the caller's writes.
+ */
 export async function appendAuditEntry(
     storage: Storage,
     disputeId: string,
@@ -54,62 +73,134 @@ export async function appendAuditEntry(
     actor: string,
     data: Record<string, unknown>,
 ): Promise<DisputeAuditEntry> {
-    const existing = await storage.getDisputeAuditLog(disputeId);
-    const sequence = existing.length + 1;
-    const previousHash = existing.length > 0 ? existing[existing.length - 1].hash : '0'.repeat(64);
-    const timestamp = new Date().toISOString();
+    return storage.transaction(async () => {
+        await storage.lockDispute(disputeId);
+        const last = (await storage.getDisputeAuditLog(disputeId, { withoutData: true })).at(-1);
+        const previousHash = last?.hash ?? GENESIS;
+        const entry: Omit<DisputeAuditEntry, 'hash'> = {
+            sequence: (last?.sequence ?? 0) + 1,
+            event,
+            actor,
+            timestamp: new Date().toISOString(),
+            // As it is stored and read back: an undefined value is no key at all.
+            data: JSON.parse(JSON.stringify(data)) as Record<string, unknown>,
+            previousHash,
+        };
+        return storage.addDisputeAuditEntry(disputeId, { ...entry, hash: computeAuditHash(entry, previousHash) });
+    });
+}
 
-    const entry: Omit<DisputeAuditEntry, 'hash'> = {
-        sequence,
-        event,
-        actor,
-        timestamp,
-        data,
-        previousHash,
-    };
+/** Why an entry does not fit the chain: its content, its link to the entry before, or its number. */
+export type ChainFault = 'content' | 'link' | 'number';
 
-    const hash = computeAuditHash(entry, previousHash);
-    const full: DisputeAuditEntry = { ...entry, hash };
+export interface AuditChainCheck {
+    /** Every entry's hash, link and number hold. */
+    whole: boolean;
+    /** The number of the entry from which the chain holds to its end; null when the last entry does not. */
+    whole_from: number | null;
+    /** The entries that do not hold, with each reason. */
+    broken: { sequence: number; event: string; reasons: ChainFault[] }[];
+}
 
-    const added = await storage.addDisputeAuditEntry(disputeId, full);
-    // A dispute opened is an act the usage watch counts per person (kind 9): no reason text goes to it.
-    if (event === 'dispute_opened') watchSignal({ name: 'dispute_opened', actor, target: disputeId, entry: 'work', code: event });
-    return added;
+/**
+ * Check a log as it is read back: each entry's hash over its content, its link to the entry before it,
+ * and its number. A fault says that the entry was changed, or was written before 2026-12-23 by the
+ * timeout job's own hash rule or by two calls at once, or that an erasure put a pseudonym in place of a
+ * person's identity. Nothing is repaired: the answer names the entries and says from where the chain holds.
+ */
+export function checkAuditChain(entries: readonly DisputeAuditEntry[]): AuditChainCheck {
+    const broken: AuditChainCheck['broken'] = [];
+    let wholeFrom: number | null = entries[0]?.sequence ?? null;
+    let previous: DisputeAuditEntry | undefined;
+    for (const e of entries) {
+        const reasons: ChainFault[] = [];
+        const { hash, ...content } = e;
+        if (computeAuditHash(content, e.previousHash) !== hash) reasons.push('content');
+        if (e.previousHash !== (previous?.hash ?? GENESIS)) reasons.push('link');
+        if (e.sequence !== (previous?.sequence ?? 0) + 1) reasons.push('number');
+        if (reasons.length) {
+            broken.push({ sequence: e.sequence, event: e.event, reasons });
+            wholeFrom = null;
+        } else if (wholeFrom === null) wholeFrom = e.sequence;
+        previous = e;
+    }
+    return { whole: broken.length === 0, whole_from: wholeFrom, broken };
 }
 
 /** The statuses of a dispute that is still open to a resolution or a move. */
-export const ACTIVE_DISPUTE: readonly string[] = ['open', 'contested', 'escalated'];
+export const ACTIVE_DISPUTE: readonly DisputeRecord['status'][] = ['open', 'contested', 'escalated'];
 /** The statuses of a work item whose dispute is still active. */
 export const DISPUTED_WORK: readonly string[] = ['disputed', 'contested', 'escalated'];
 
+/** The statements each party writes to the log, for the limit on them (moves.ts DISPUTE_ENTRY_LIMIT). */
+export const PROVIDER_EVENTS: readonly string[] = ['counter_dispute', 're_delivery', 'partial_offer'];
+export const REQUESTER_EVENTS: readonly string[] = ['partial_rejected'];
+
 /** Thrown inside the resolution transaction so the claim on the dispute rolls back with it. */
 class ProviderBalanceShort extends Error {}
+/** Thrown there too, when the other server's answer to a refund is not known yet. */
+class RefundAsked extends Error {}
+
+/** What a resolution writes beside the move, in the same transaction. */
+export interface DisputeClosing {
+    /** The log entry of the resolution. */
+    event: string;
+    actor: string;
+    data: Record<string, unknown>;
+    /** The verdict to store on the dispute, when the resolution has one. */
+    ruling?: DisputeRecord['ruling'];
+    /** Whose trust score is computed again: the provider, whose lost disputes it counts. */
+    providerGaii: string;
+    /** The statuses the dispute may be claimed from; every active one when omitted. */
+    from?: readonly string[];
+    /** This resolution finishes the refund the other server was asked for (across-records.ts). */
+    finishesAsked?: boolean;
+}
+
+/**
+ * `short`: the provider's balance holds less than the move takes. `no-receiver`: the account the refund
+ * goes to is not on this node. `asked`: the other server of the work was asked for a refund and has not
+ * answered, so nothing else ends the dispute until it does.
+ */
+export type ResolveOutcome = 'resolved' | 'closed' | 'short' | 'no-receiver' | 'asked';
 
 /**
  * Resolve a dispute once: claim it (active → resolved, one conditional UPDATE), then move the
- * morsels and settle the work, in ONE transaction. The status was read and then written apart, with
- * the refund between the two, so concurrent accept-partial, accept-fault or ruling calls each took
- * the refund back from the provider (secaudit2026oct22, dispute-resolution-without-cas). The claim is
- * the compare-and-swap: a call that did not move the status moves no morsel and answers 'closed'.
- * When `moveMorsels` answers false (the provider's balance is short) the claim rolls back, so the
- * dispute stays open for the next try.
+ * morsels, settle the work, and write the ruling, the provider's trust score and the log entry, in ONE
+ * transaction. The status was read and then written apart, with the refund between the two, so
+ * concurrent accept-partial, accept-fault or ruling calls each took the refund back from the provider
+ * (secaudit2026oct22, dispute-resolution-without-cas). The claim is the compare-and-swap: a call that
+ * did not move the status moves no morsel and answers 'closed'. When `moveMorsels` answers false (the
+ * provider's balance is short), or the refund has no account to go to, the claim rolls back, so the
+ * dispute stays open for the next try. The ruling and the log entry were written after the transaction
+ * until 2026-12-23, so a stop between the two left a refund that no record explained.
  */
 export async function resolveDisputeOnce(
     storage: Storage,
     disputeId: string,
     trackingCode: string,
     moveMorsels: () => Promise<boolean>,
-): Promise<'resolved' | 'closed' | 'short'> {
+    closing?: DisputeClosing,
+): Promise<ResolveOutcome> {
     try {
         return await storage.transaction(async () => {
             const now = new Date().toISOString();
-            if (!await storage.transitionDisputeStatus(disputeId, ACTIVE_DISPUTE, 'resolved', now)) return 'closed' as const;
+            if (!await storage.transitionDisputeStatus(disputeId, closing?.from ?? ACTIVE_DISPUTE, 'resolved', now)) return 'closed' as const;
+            if (!closing?.finishesAsked && await askedRefund(storage, disputeId)) throw new RefundAsked();
             if (!await moveMorsels()) throw new ProviderBalanceShort();
             await storage.updateWork(trackingCode, { status: 'settled', updatedAt: now });
+            if (closing) {
+                if (closing.ruling) await storage.updateDispute(disputeId, { ruling: closing.ruling, updatedAt: now });
+                await refreshTrustScore(storage, closing.providerGaii);
+                await appendAuditEntry(storage, disputeId, closing.event, closing.actor, closing.data);
+                if (closing.finishesAsked) await dropAsked(storage, disputeId);
+            }
             return 'resolved' as const;
         });
     } catch (err) {
         if (err instanceof ProviderBalanceShort) return 'short';
+        if (err instanceof RefundHasNoReceiver) return 'no-receiver';
+        if (err instanceof RefundAsked) return 'asked';
         throw err;
     }
 }
