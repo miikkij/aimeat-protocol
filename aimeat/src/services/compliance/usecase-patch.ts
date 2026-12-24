@@ -25,11 +25,15 @@
  *
  *   ON ITS VERSION. The register is one record; the change is read and written on its version
  *   (record-cas.ts updateRecord), so two writers at once do not lose each other's entry.
- * @structure UseCasePatchBodySchema · UseCasePatchError · UseCasePatchResult · patchUseCase()
+ * @structure UseCasePatchBodySchema · UseCasePatchError (from usecase-write.ts) · UseCasePatchResult · patchUseCase()
  * @usage
  *   await patchUseCase(storage, config, { id: 'uc-app-alice-shop-html', set: { answers: { 'q-publishes-publicly': false },
  *     answerSources: { 'q-publishes-publicly': 'human' } }, by: 'alice@node' });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Security review portion 52: who sent an answer the node cannot confirm is stored
+ *     beside its source (F-fdc741c9cb), an entry that did not change keeps its stamp (F-cc64fdb73d), and
+ *     an entry is added only while the register has room for it (coherence C7). An answer its question
+ *     does not know is named in the reply (F-95aec2a29d).
  *   v1.0.0 — 2026-12-16 — Initial: change, add from the draft, or remove one use case.
  */
 import { z } from 'zod';
@@ -37,12 +41,16 @@ import type { AimeatConfig } from '../../config.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
+import { actsForSomeone } from '../operator/principal.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { draftRegisterFromActivity } from './draft.js';
+import { stampOne, type Entry } from './doc-stamps.js';
 import {
-  USECASES_KEY, UseCaseSchema, classifyUseCase, effectiveQuestionnaire, readUseCases, systemGhiiFor,
+  USECASES_KEY, USE_CASES_MAX, UseCaseSchema, classifyUseCase, effectiveQuestionnaire, readUseCases, systemGhiiFor,
   withStoredAppNames, type ComplianceRiskVerdict, type ComplianceUseCase,
 } from './register.js';
+import { settleAnswers, unknownReply, type UnknownAnswer } from './usecase-answers.js';
+import { UseCasePatchError, markUseCases } from './usecase-write.js';
 
 /**
  * The body of PATCH /v1/admin/compliance/usecases/:id: `set`, an object of the fields to change. What
@@ -52,10 +60,7 @@ export const UseCasePatchBodySchema = z.object({
   set: z.record(z.string().max(INPUT_LIMITS.id), z.unknown()),
 });
 
-/** A refusal with the HTTP status and the code REST and MCP both answer. */
-export class UseCasePatchError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message); this.name = 'UseCasePatchError'; }
-}
+export { UseCasePatchError };
 
 export interface UseCasePatchResult {
   /** The entry as stored (or as it would be, on a dry run). Absent when it was removed. */
@@ -67,10 +72,13 @@ export interface UseCasePatchResult {
   removed?: true;
   stored: boolean;
   total: number;
+  /** The answers of this change that their question does not know: kept, and the question stays open. */
+  unknown_answers?: UnknownAnswer[];
+  unknown_note?: string;
 }
 
 /** The fields the node keeps for itself. */
-const FIXED = new Set(['id', 'updatedAt', 'updatedBy']);
+const FIXED = new Set(['id', 'updatedAt', 'updatedBy', 'answerSentBy']);
 /** The fields that merge one question at a time. */
 const PER_QUESTION = new Set(['answers', 'answerSources', 'answerNotes']);
 const SOURCES = new Set(['human', 'ai', 'evidence', 'proposed', 'maker']);
@@ -154,11 +162,13 @@ const parseRegister = (v: unknown): { usecases: ComplianceUseCase[] } => {
 
 /**
  * Change, add from the draft, or remove one use case of the node's register.
- * Refuses with UseCasePatchError: 400 for a wrong `set`, 404 for an id neither the register nor the draft holds.
+ * Refuses with UseCasePatchError: 400 for a wrong `set`, and for an added entry the full register has no
+ * room for, 404 for an id neither the register nor the draft holds. `forSomeone` says that the writer
+ * acts for a person (an agent, an app); without it the writer's name decides.
  */
 export async function patchUseCase(
   storage: Storage, config: AimeatConfig,
-  input: { id: unknown; set: unknown; by: string; dryRun?: boolean },
+  input: { id: unknown; set: unknown; by: string; forSomeone?: boolean; dryRun?: boolean },
 ): Promise<UseCasePatchResult> {
   const id = typeof input.id === 'string' ? input.id.trim() : '';
   if (!id) throw new UseCasePatchError(400, 'INVALID_INPUT', 'item_id names the use case to change, e.g. uc-app-alice-shop-html.');
@@ -184,15 +194,35 @@ export async function patchUseCase(
 
   const questionnaire = await effectiveQuestionnaire(storage, nodeId);
   const now = new Date().toISOString();
-  const build = async (base: ComplianceUseCase): Promise<ComplianceUseCase> =>
-    ({ ...await validEntry(storage, { ...applySet(base, set), id }), updatedAt: now, updatedBy: input.by });
+  const sender = {
+    by: input.by, forSomeone: input.forSomeone ?? actsForSomeone({ sub: input.by }),
+    touched: new Set(Object.keys(isObject(set.answers) ? set.answers : {})),
+  };
+  // A drafted entry is compared with itself: what the node's draft holds is what the node confirmed.
+  // The answers this change gives that their question does not know; the ones stored before are not of this change.
+  let unknown: UnknownAnswer[] = [];
+  const build = async (base: ComplianceUseCase, inStore: boolean): Promise<ComplianceUseCase> => {
+    const settled = settleAnswers(questionnaire, [base], [await validEntry(storage, { ...applySet(base, set), id })]);
+    const next = settled.usecases[0]!;
+    unknown = settled.unknown.filter(u => sender.touched.has(u.question));
+    const [marked] = (await markUseCases({ storage, config }, [base], [next], sender))([base]);
+    return stampOne(inStore ? base as unknown as Entry : undefined, marked as unknown as Entry, input.by, now) as unknown as ComplianceUseCase;
+  };
+  // The whole write takes USE_CASES_MAX entries; more than that, added one at a time, would make a
+  // register that could never be written whole again. An entry already there is still changed and removed.
+  const roomFor = (count: number): void => {
+    if (count > USE_CASES_MAX) {
+      throw new UseCasePatchError(400, 'VALIDATION_ERROR', `The register holds ${count - 1} use cases, and ${USE_CASES_MAX} is the most it takes. Remove one that is no longer in use, then add this one.`);
+    }
+  };
 
   if (input.dryRun) {
     if (remove) return { removed: true, stored: false, total: stored.length - 1 };
-    const next = await build(drafted ?? stored.find(u => u.id === id)!);
+    if (drafted) roomFor(stored.length + 1);
+    const next = await build(drafted ?? stored.find(u => u.id === id)!, !drafted);
     return {
       usecase: next, risk: classifyUseCase(next, questionnaire), ...(drafted ? { added_from_draft: true as const } : {}),
-      stored: false, total: stored.length + (drafted ? 1 : 0),
+      stored: false, total: stored.length + (drafted ? 1 : 0), ...unknownReply(unknown),
     };
   }
 
@@ -209,7 +239,8 @@ export async function patchUseCase(
     // The draft entry is added only while the register still lacks it; one written meanwhile is changed instead.
     const base = at >= 0 ? cur.usecases[at]! : drafted;
     if (!base) return UNCHANGED;
-    result = await build(base);
+    if (at < 0) roomFor(cur.usecases.length + 1);
+    result = await build(base, at >= 0);
     added = at < 0;
     return { usecases: at >= 0 ? cur.usecases.map((u, i) => (i === at ? result! : u)) : [...cur.usecases, result] };
   }, { tag: 'usecases', tags: ['compliance', 'usecases'] });
@@ -223,6 +254,6 @@ export async function patchUseCase(
   emitChange('compliance');
   return {
     usecase: result, risk: classifyUseCase(result, questionnaire), ...(added ? { added_from_draft: true as const } : {}),
-    stored: true, total: saved.usecases.length,
+    stored: true, total: saved.usecases.length, ...unknownReply(unknown),
   };
 }

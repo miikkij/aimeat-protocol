@@ -13,6 +13,8 @@
  * @structure ComplianceAppRow · appsOverview()
  * @usage const { apps, by_reach } = await appsOverview({ storage, config });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — Every app is listed, not the first 1000, and an app that cannot be read keeps a
+ *     line marked `unread` (app-scan.ts; security review portion 52, F-1b810a1210, F-69c6e23fb5).
  *   v1.1.0 — 2026-12-08 — A row names the organism an app belongs to (`organism`), the owner being its
  *     responsible person (app space phase 3b).
  *   v1.0.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead of a regex of this file's own; no change in behaviour.
@@ -21,14 +23,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { eachApp, scanApps, type ScannedApp } from './app-scan.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { appAiSignals } from './app-signals.js';
 import { appReach, REACH_ORDER, type AppReach } from './app-reach.js';
 import { appDataMapId } from '../app/app-ref.js';
-
-/** How many apps are read, as the records-of-processing gaps read them. */
-const APP_SCAN = 1000;
 
 export interface ComplianceAppRow {
   /** `owner/filename.html`. */
@@ -43,6 +42,8 @@ export interface ComplianceAppRow {
   personal: boolean;
   /** The app has a data map. */
   has_map: boolean;
+  /** The app's records could not be read, so every other field but its name and owner is unsaid. */
+  unread?: true;
   uses_ai: boolean;
   /** The Annex III area the map points to, or null. */
   annex3: string | null;
@@ -65,14 +66,10 @@ export async function appsOverview(deps: { storage: Storage; config: AimeatConfi
   apps: ComplianceAppRow[]; by_reach: Record<AppReach, number>;
 }> {
   const { storage, config } = deps;
-  const { apps } = await storage.listApps({ adminView: true, limit: APP_SCAN });
-  const rows: ComplianceAppRow[] = [];
   const organisms = new Map<string, { id: string; name: string } | null>();
-  for (const a of apps) {
-    const owner = localAccountName(a.ownerName ?? a.ownerGaii ?? '');
-    if (!owner) continue;
-    const map = await readAppDataMap(storage, `${owner}@${config.nodeId}`, appDataMapId(a.filename));
-    const organismId = (await storage.getAppIdentityByApp(`${owner}@${config.nodeId}`, a.filename))?.organismId ?? null;
+  const readRow = async ({ app: a, owner, ownerGhii, ref }: ScannedApp): Promise<ComplianceAppRow> => {
+    const map = await readAppDataMap(storage, ownerGhii, appDataMapId(a.filename));
+    const organismId = (await storage.getAppIdentityByApp(ownerGhii, a.filename))?.organismId ?? null;
     if (organismId && !organisms.has(organismId)) {
       const o = await storage.getOrganism(organismId);
       organisms.set(organismId, o ? { id: o.id, name: o.name || o.id } : null);
@@ -80,8 +77,8 @@ export async function appsOverview(deps: { storage: Storage; config: AimeatConfi
     const reach = appReach(map);
     const posture = a.manifest?.aiPosture;
     const ai = appAiSignals(map, posture);
-    rows.push({
-      app: `${owner}/${a.filename}`,
+    return {
+      app: ref,
       owner,
       organism: organismId ? organisms.get(organismId) ?? null : null,
       title: a.manifest?.name || appDataMapId(a.filename),
@@ -94,8 +91,13 @@ export async function appsOverview(deps: { storage: Storage; config: AimeatConfi
         : posture ? Boolean(posture.discloses || posture.disclosureCallFound) : null,
       domains: [...new Set(ai.domains.map(d => d.domain))],
       rows: reach.rows.filter(r => r.reach !== 'self').slice(0, 30),
-    });
-  }
+    };
+  };
+  // An app that cannot be read keeps its line, with nothing said about its data: `unknown`, never "none".
+  const rows = await eachApp<ComplianceAppRow>(await scanApps(storage, config), 'the apps overview', readRow, ({ app: a, owner, ref }) => ({
+    app: ref, owner, organism: null, title: a.manifest?.name || appDataMapId(a.filename),
+    reach: 'unknown', personal: false, has_map: false, unread: true, uses_ai: false, annex3: null, tells_ai: null, domains: [], rows: [],
+  }));
   const rank = (r: AppReach) => REACH_ORDER.length - REACH_ORDER.indexOf(r);
   rows.sort((x, y) => rank(x.reach) - rank(y.reach) || x.title.localeCompare(y.title));
   const by_reach = Object.fromEntries(REACH_ORDER.map(r => [r, 0])) as Record<AppReach, number>;

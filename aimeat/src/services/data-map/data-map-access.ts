@@ -12,6 +12,10 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-24 — Whether a row is personal and what the maker answered come from map-read.ts, as in every
+ *     compliance read (security review portion 52, coherence C2 and F-69c6e23fb5).
+ *   2026-12-24 — Which EU AI Act questions are open comes from register.ts openQuestions, with the answers
+ *     the register holds first, as every other read does (security review portion 52, coherence C4).
  *   2026-12-22 — The rows of packages that are not public go only to the owner and to a principal of theirs
  *     that may read data products, on a read and in the answer of a write (mapToldTo); a writer that was
  *     not shown them does not delete them. readMap refuses a `held` row that is no object and keeps its
@@ -76,10 +80,12 @@ import type { AppRecord } from '../../storage/types/apps.js';
 import { mayViewApp } from '../app/visibility.js';
 import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
 import { checkMap, stampFor, type MapCheck } from './data-map-check.js';
+import { aiAnswersOf, heldRows, personalMarkOf } from './map-read.js';
 import { DATA_MAP_SPEC, type AiActStatement, type DataMap, type DataMapRow, type DataMapStamp, type InvitesStatement, type RegistersStatement } from './data-map-types.js';
 import { readAppParties, signupOpen } from '../app-parties/store.js';
 import { appAiSignals } from '../compliance/app-signals.js';
-import { askedQuestions, effectiveQuestionnaire, type ComplianceQuestion } from '../compliance/register.js';
+import { answersOver, askedQuestions, effectiveQuestionnaire, openQuestions, type ComplianceQuestion } from '../compliance/register.js';
+import { savedAnswersOf } from '../compliance/usecase-answers.js';
 import { builtInQuestionIds } from '../../data/compliance-questionnaire.js';
 import { parseAppScopes } from '../protected-resource.js';
 import type { CallerContext } from '../caller-context.js';
@@ -252,7 +258,7 @@ export async function readProgramMap(
     privacyNotice: !!record.manifest?.legal?.privacy,
     // By who the app is offered to, and never for an app whose map says it keeps no personal data
     // (app-build/legal-readiness.ts): an app only its owner or one organism opens is recommended none.
-    privacyNoticeRecommended: legalReadiness(record, map ? { personalData: (map.held ?? []).some(r => r.personalData === 'yes') } : undefined)
+    privacyNoticeRecommended: legalReadiness(record, map ? { personalData: heldRows(map).some(r => personalMarkOf(r) === 'yes') } : undefined)
       .recommended.includes('privacy'),
     ...(aiAct ? { aiAct } : {}),
     ...(Object.keys(regulatedAi).length ? { regulatedAi } : {}),
@@ -291,17 +297,18 @@ async function aiActQuestions(
   storage: Storage, config: AimeatConfig, map: DataMap | null, record: AppRecord,
 ): Promise<ProgramMapResult['aiAct'] | null> {
   if (!appAiSignals(map, record.manifest?.aiPosture).usesAi) return null;
-  const set = await effectiveQuestionnaire(storage, config.nodeId);
-  const answered = map?.aiAct?.answers ?? {};
+  const [set, saved] = await Promise.all([
+    effectiveQuestionnaire(storage, config.nodeId), savedAnswersOf(storage, config.nodeId, `${record.ownerName}/${record.filename}`),
+  ]);
+  const given = aiAnswersOf(map);
   // Only what the maker's answers so far make it ask (askedWhen): outside an Annex III area the area
   // and the two transparency questions, not twelve (Jouni, 2026-10-29).
-  const state = askedQuestions(set, answered);
-  const asked = set.questions.filter(q => state.get(q.id) === 'asked').map(q => q.id);
+  const state = askedQuestions(set, answersOver(set, given, saved));
   return {
     questions: set.questions.map(({ implies: _implies, ...q }) => q),
     builtIn: builtInQuestionIds(set),
-    asked,
-    unanswered: asked.filter(id => !(id in answered)),
+    asked: set.questions.filter(q => state.get(q.id) === 'asked').map(q => q.id),
+    unanswered: openQuestions(set, given, saved),
   };
 }
 

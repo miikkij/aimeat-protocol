@@ -11,9 +11,12 @@
  *
  *   Drafted on every read from the data maps, so a draft follows the map and goes when the app or
  *   its personal data goes; once a register is stored, its place shows the stored one instead.
- * @structure APP_SCAN · registerDrafts() · obligedOrganisms() · appPartiesRegister()
+ * @structure registerDrafts() · obligedOrganisms() · appPartiesRegister()
  * @usage const drafts = await registerDrafts({ storage, config }, await listDocs(storage, nodeId, 'registers'));
  * @version-history
+ *   v1.2.2 — 2026-12-24 — A stored register stands in for the draft of its own app only, not for a
+ *     second app whose name gives the same slug (security review portion 52, F-2a071410e1). Every app is
+ *     read, and one that cannot be read does not stop the others (app-scan.ts, F-69c6e23fb5, F-1b810a1210).
  *   v1.2.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.2.0 — 2026-11-19 — An organism that declared itself an anti-money-laundering obliged entity is
@@ -27,16 +30,14 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { appSlug, localAccountName } from '../../utils/gaii.js';
+import { appSlug } from '../../utils/gaii.js';
+import { eachApp, scanApps } from './app-scan.js';
 import type { ComplianceScope } from './docs.js';
 import { appRegisterDraft, nodeRegistersDraft, organismRegisterDraft } from './derived.js';
 import type { ComplianceRegister } from './docs-schemas.js';
 import { readAppParties, signupOpen } from '../app-parties/store.js';
 import { readAmlDeclarations } from '../aml/gate.js';
 import { appDisplayName } from '../app/app-ref.js';
-
-/** How many apps are read, as the gap scan reads them (compliance-scope-gaps.ts). */
-const APP_SCAN = 1000;
 
 /** One place's drafted registers. */
 export interface RegisterDraftPlace {
@@ -59,8 +60,9 @@ export async function registerDrafts(
   stored: Array<{ scope: ComplianceScope; doc: { items: unknown[] } }>,
 ): Promise<RegisterDraftPlace[]> {
   const { storage, config } = deps;
+  // An app's document names its filename, or its slug when it was stored before 2026-12-24 (docs.ts isAppScope).
   const keeps = new Set(stored.filter(s => s.doc.items.length).map(s => (s.scope.kind === 'app'
-    ? `app:${s.scope.ownerName}/${appSlug(s.scope.app)}` : s.scope.kind === 'organism' ? `organism:${s.scope.organismId}` : s.scope.kind)));
+    ? `app:${s.scope.ownerName}/${s.scope.app}` : s.scope.kind === 'organism' ? `organism:${s.scope.organismId}` : s.scope.kind)));
   const out: RegisterDraftPlace[] = [];
   if (!keeps.has('node')) out.push({ scope: { kind: 'node' }, items: nodeRegistersDraft(config) });
   for (const organismId of await obligedOrganisms(storage, config.nodeId)) {
@@ -70,16 +72,15 @@ export async function registerDrafts(
     const items = keeps.has(`organism:${organismId}`) ? drafted.filter(r => r.id === 'org-kyc' && !storedIds.has(r.id)) : drafted;
     if (items.length) out.push({ scope: { kind: 'organism', organismId }, items });
   }
-  const { apps } = await storage.listApps({ limit: APP_SCAN, adminView: true });
-  for (const a of apps) {
-    const owner = localAccountName(a.ownerName ?? a.ownerGaii);
-    if (!owner || keeps.has(`app:${owner}/${appSlug(a.filename)}`)) continue;
-    const { register } = await appRegisterDraft(storage, `${owner}@${config.nodeId}`, a.filename);
+  const apps = (await scanApps(storage, config)).filter(a => !keeps.has(`app:${a.owner}/${a.app.filename}`) && !keeps.has(`app:${a.owner}/${appSlug(a.app.filename)}`));
+  // An app whose records cannot be read has no draft here; the report's gaps name it (scope-gaps.ts).
+  const drafted = await eachApp<RegisterDraftPlace | null>(apps, 'its drafted registers', async ({ app: a, owner, ownerGhii }) => {
+    const { register } = await appRegisterDraft(storage, ownerGhii, a.filename);
     const parties = await appPartiesRegister(deps, owner, a.filename);
     const items = [register, parties].filter((r): r is ComplianceRegister => !!r);
-    if (items.length) out.push({ scope: { kind: 'app', ownerName: owner, app: a.filename }, items });
-  }
-  return out;
+    return items.length ? { scope: { kind: 'app', ownerName: owner, app: a.filename }, items } : null;
+  }, () => null);
+  return [...out, ...drafted.filter((d): d is RegisterDraftPlace => !!d)];
 }
 
 /** The organisms that keep an anti-money-laundering declaration, each once, in the order stored. */

@@ -35,6 +35,10 @@
  *   buildCompanyAiActStatus · companyAiActForCaller · inviteMissingToOnboarding
  * @usage const ai_act = await buildNodeAiActStatus({ storage, config }, { usecases, gaps, transparency });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A person is reminded at most once in REMIND_AGAIN_DAYS days per company, and
+ *     the answer names who was left out (F-393689b31f); a company whose owner has left its linked place
+ *     reads nothing of the place and says so (F-ff371686bb); every app is counted, and one that cannot
+ *     be read is named (F-1b810a1210, F-69c6e23fb5; security review portion 52).
  *   v1.0.0 — 2026-12-05 — Initial (wish-ai-act-tila-yhdell-sivulla-velvoitteet-todisteet-ja-puutteet).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -49,8 +53,13 @@ import { nodeLiteracyByAccount, readOwnLiteracy, latestOf, nodeGuideVersion } fr
 import { readAgentPolicy, decideAgentAct, type AgentAct } from '../organism/agent-policy.js';
 import { isOrganismOwner } from '../organism/ownership.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
+import { aiAnswersOf } from '../data-map/map-read.js';
 import { appDataMapId } from '../app/app-ref.js';
-import { appAiSignals } from './app-signals.js';
+import type { DataMap } from '../data-map/data-map-types.js';
+import { appAiSignals, type AppAiSignals } from './app-signals.js';
+import { eachApp, scanApps } from './app-scan.js';
+import { systemGhiiFor } from './register.js';
+import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { requireOwnCompany, CompanyError } from '../company/company-service.js';
 import { notify } from '../notify.js';
 
@@ -58,7 +67,7 @@ type Deps = { storage: Storage; config: AimeatConfig };
 
 /** Article 26(6): at least six months. Counted as 183 days. */
 export const SIX_MONTHS_DAYS = 183;
-/** How many organisms and apps one read looks through. */
+/** How many organisms one read looks through. */
 const SCAN = 1000;
 /** How many teams the node-wide breakdown lists. */
 const TEAMS_LISTED = 100;
@@ -188,43 +197,45 @@ function transparencyRow(config: AimeatConfig, tr: Pick<AiTransparencyReport, 'p
     };
 }
 
-interface AppCounts { apps: number; with_map: number; use_ai: number; with_answers: number; high_risk_area: number; without_map: string[]; without_answers: string[] }
+interface AppCounts { apps: number; with_map: number; use_ai: number; with_answers: number; high_risk_area: number; without_map: string[]; without_answers: string[]; unread: string[] }
 
 /** Each app's data map and its AI Act answers, for every app or one owner's. */
 async function appCounts(storage: Storage, config: AimeatConfig, ownerGhii?: string): Promise<AppCounts> {
-    const { apps } = await storage.listApps({ adminView: true, limit: SCAN });
-    const out: AppCounts = { apps: 0, with_map: 0, use_ai: 0, with_answers: 0, high_risk_area: 0, without_map: [], without_answers: [] };
-    for (const app of apps) {
-        const owner = localAccountName(app.ownerName ?? app.ownerGaii ?? '');
-        if (!owner || (ownerGhii && `${owner}@${config.nodeId}` !== ownerGhii)) continue;
+    const out: AppCounts = { apps: 0, with_map: 0, use_ai: 0, with_answers: 0, high_risk_area: 0, without_map: [], without_answers: [], unread: [] };
+    const read = await eachApp<{ ref: string; map: DataMap | null; s: AppAiSignals | null }>(await scanApps(storage, config, { ownerGhii }), 'its AI Act statements', async ({ app, ownerGhii: of, ref }) => {
+        const map = await readAppDataMap(storage, of, appDataMapId(app.filename));
+        return { ref, map, s: appAiSignals(map, app.manifest?.aiPosture) };
+    }, ({ ref }) => ({ ref, map: null, s: null }));
+    for (const { ref, map, s } of read) {
         out.apps++;
-        const map = await readAppDataMap(storage, `${owner}@${config.nodeId}`, appDataMapId(app.filename));
-        const ref = `${owner}/${app.filename}`;
+        if (!s) { out.unread.push(ref); continue; }
         if (map && map.source !== 'none') out.with_map++; else out.without_map.push(ref);
-        const s = appAiSignals(map, app.manifest?.aiPosture);
         if (!s.usesAi) continue;
         out.use_ai++;
         if (s.annex3) out.high_risk_area++;
-        if (map?.aiAct && Object.keys(map.aiAct.answers ?? {}).length > 0) out.with_answers++; else out.without_answers.push(ref);
+        if (Object.keys(aiAnswersOf(map)).length > 0) out.with_answers++; else out.without_answers.push(ref);
     }
     return out;
 }
 
 function appRow(c: AppCounts, fixUrl: string, named: boolean): AiActRow {
-    const noMap = c.apps - c.with_map;
+    const noMap = c.without_map.length;
     const noAnswers = c.use_ai - c.with_answers;
+    const unread = c.unread.length;
     const evidence: Record<string, unknown> = {
         apps: c.apps, with_map: c.with_map, without_map: noMap, use_ai: c.use_ai, with_answers: c.with_answers,
         without_answers: noAnswers, high_risk_area: c.high_risk_area,
-        ...(named ? { apps_without_map: c.without_map.slice(0, 50), apps_without_answers: c.without_answers.slice(0, 50) } : {}),
+        ...(unread ? { unread } : {}),
+        ...(named ? { apps_without_map: c.without_map.slice(0, 50), apps_without_answers: c.without_answers.slice(0, 50), ...(unread ? { apps_unread: c.unread.slice(0, 50) } : {}) } : {}),
     };
     if (c.apps === 0) {
         return { code: 'app-statements', ref: OB['app-statements'], status: 'not_applicable', variant: 'none', evidence, text: 'No app is published here.', gap: null, fix: null };
     }
-    const status: AiActRowStatus = noMap + noAnswers === 0 ? 'evidence' : c.with_map === 0 ? 'missing' : 'check';
+    const status: AiActRowStatus = noMap + noAnswers + unread === 0 ? 'evidence' : c.with_map + unread === 0 ? 'missing' : 'check';
     const gapParts = [
         noMap > 0 ? `Apps without a data map: ${noMap}${named ? ` (${c.without_map.slice(0, 50).join(', ')})` : ''}.` : '',
         noAnswers > 0 ? `Apps that use AI without the AI Act answers: ${noAnswers}${named ? ` (${c.without_answers.slice(0, 50).join(', ')})` : ''}.` : '',
+        unread > 0 ? `Apps whose data map could not be read: ${unread}${named ? ` (${c.unread.slice(0, 50).join(', ')})` : ''}.` : '',
     ].filter(Boolean);
     return {
         code: 'app-statements', ref: OB['app-statements'], status, variant: 'counts', evidence,
@@ -388,14 +399,21 @@ interface CompanyPeople {
     latest: Map<string, LiteracyEntry>;
     /** People whose newest entry is for an older version of the guide they went through. */
     old: string[];
+    /** The company names a shared place its owner is not in any more, so nothing of the place is read. */
+    leftPlace: boolean;
     showNames: boolean;
 }
 
 async function companyPeople(deps: Deps, ownerName: string, organismId: string | null): Promise<CompanyPeople> {
     const { storage, config } = deps;
     const organism = organismId ? await storage.getOrganism(organismId) : null;
-    const live = organism && !organism.archived ? organism : null;
-    const members = live ? (await storage.listMembers(live.id)).filter(m => m.status === 'active').map(m => m.ghii) : [];
+    const linked = organism && !organism.archived ? organism : null;
+    const roster = linked ? (await storage.listMembers(linked.id)).filter(m => m.status === 'active').map(m => m.ghii) : [];
+    // The link stays on the company when its owner leaves the place or is removed from it. From then on
+    // the place's people, its AI rules and its name are no longer this owner's to read.
+    const inPlace = !!linked && (roster.includes(ownerName) || isOrganismOwner(linked, ownerName));
+    const live = inPlace ? linked : null;
+    const members = live ? roster : [];
     const accounts = [...new Set([ownerName, ...members])].slice(0, COMPANY_PEOPLE);
     const team = live ? await readTeamRecord(storage, live.id) : null;
     const teamVersion = team ? await teamSkillVersion(deps, team.skill?.ref ?? null, ownerName) : null;
@@ -415,7 +433,7 @@ async function companyPeople(deps: Deps, ownerName: string, organismId: string |
     const locale = (await storage.getGHIIByOwner(ownerName))?.locale ?? null;
     return {
         organism: live, place: live ? (team ? teamDisplayName(team, locale, live.name) : live.name) : null,
-        accounts, latest, old,
+        accounts, latest, old, leftPlace: !!linked && !inPlace,
         // Names show to the company's owner when the owner also leads the linked place, or is the only person.
         showNames: !live || isOrganismOwner(live, ownerName),
     };
@@ -453,6 +471,14 @@ function companyLiteracyRow(p: CompanyPeople, ownerName: string): AiActRow {
 }
 
 async function companyOversightRow(deps: Deps, p: CompanyPeople): Promise<AiActRow> {
+    if (p.leftPlace) {
+        return {
+            code: 'human-oversight', ref: OB['human-oversight'], status: 'missing', variant: 'leftPlace', evidence: { place: null, left_place: true },
+            text: 'This company is linked to a shared place you are not a member of.',
+            gap: 'Nothing of that place is counted here, neither its people nor its AI rules.',
+            fix: { url: '/v1/profile?tab=companies', note: 'Join the place again, or link the company to a place you are in, in "Who acts in its name".' },
+        };
+    }
     if (!p.organism) {
         return {
             code: 'human-oversight', ref: OB['human-oversight'], status: 'missing', variant: 'noPlace', evidence: { place: null },
@@ -510,11 +536,52 @@ export async function companyAiActForCaller(deps: Deps, caller: CallerContext, c
     } catch (err) { return refusal(err); }
 }
 
+/** Days before the same person is reminded again about the same company's onboarding. */
+export const REMIND_AGAIN_DAYS = 7;
+const REMINDERS_KEY = 'compliance.onboardingReminders';
+
+/** When each person was last reminded: company id, account name, time. */
+type ReminderTimes = Record<string, Record<string, string>>;
+const reminderTimesOf = (v: unknown): ReminderTimes =>
+    (v && typeof v === 'object' && !Array.isArray(v) ? structuredClone(v) as ReminderTimes : {});
+
+const remindedLately = (at: string, now: number): boolean => now - Date.parse(at) < REMIND_AGAIN_DAYS * 86_400_000;
+
+/** Drops what no longer holds a reminder back, so the record keeps no name longer than it needs to. */
+function withoutOldReminders(cur: ReminderTimes, now: number): ReminderTimes {
+    const companies = Object.entries(cur).map(([id, people]) =>
+        [id, Object.fromEntries(Object.entries(people).filter(([, at]) => remindedLately(at, now)))] as const);
+    return Object.fromEntries(companies.filter(([, people]) => Object.keys(people).length > 0));
+}
+
+/** The account's erasure: the times the person was reminded go with it. */
+export async function forgetOnboardingRemindersOf(storage: Storage, nodeId: string, account: string): Promise<number> {
+    const holds = (all: ReminderTimes): number => Object.values(all).filter(people => Object.hasOwn(people, account)).length;
+    const found = holds(reminderTimesOf((await storage.getMemory(systemGhiiFor(nodeId), REMINDERS_KEY))?.value));
+    if (!found) return 0;
+    await updateRecord(storage, systemGhiiFor(nodeId), REMINDERS_KEY, reminderTimesOf, (cur) => {
+        for (const people of Object.values(cur)) delete people[account];
+        return withoutOldReminders(cur, Date.now());
+    }, { tag: 'compliance' });
+    return found;
+}
+
+export interface ReminderResult {
+    /** The account names that got a reminder now. */
+    invited: string[];
+    already_recorded: number;
+    /** The account names reminded less than REMIND_AGAIN_DAYS days ago, who got none now. */
+    recently_reminded: string[];
+    /** The account names whose reminder could not be stored; the next try reaches them. */
+    not_sent?: string[];
+}
+
 /**
  * Remind the people of a company who have no recorded onboarding: one notification each, saying what
- * to ask their own AI. Records nothing for them. Only a company owner who sees the names sends it.
+ * to ask their own AI. Records nothing for them. Only a company owner who sees the names sends it, and
+ * one person gets at most one reminder per company in REMIND_AGAIN_DAYS days.
  */
-export async function inviteMissingToOnboarding(deps: Deps, caller: CallerContext, companyId: string): Promise<Failure | { ok: true; invited: string[]; already_recorded: number }> {
+export async function inviteMissingToOnboarding(deps: Deps, caller: CallerContext, companyId: string): Promise<Failure | { ok: true; result: ReminderResult }> {
     const { storage, config } = deps;
     if (!caller.owner || caller.visitor || caller.anonymous) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'A company belongs to an account of this node' };
     let company;
@@ -522,14 +589,44 @@ export async function inviteMissingToOnboarding(deps: Deps, caller: CallerContex
     const people = await companyPeople(deps, caller.owner, company.organismId);
     if (!people.showNames) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only an owner of the linked shared place sees who has no recorded onboarding and reminds them' };
     const missing = people.accounts.filter(a => !people.latest.has(a) && a !== caller.owner);
-    for (const account of missing) {
-        await notify(storage, `${account}@${config.nodeId}`, {
+    // Each person's turn is taken before the send, so two presses at the same moment send one reminder.
+    const now = Date.now();
+    const at = new Date(now).toISOString();
+    let turn: string[] = [];
+    if (missing.length) {
+        await updateRecord(storage, systemGhiiFor(config.nodeId), REMINDERS_KEY, reminderTimesOf, (cur) => {
+            const kept = withoutOldReminders(cur, now);
+            const people = Object.hasOwn(kept, company.id) ? kept[company.id]! : {};
+            turn = missing.filter(a => !Object.hasOwn(people, a));
+            if (!turn.length) return UNCHANGED;
+            return { ...kept, [company.id]: { ...people, ...Object.fromEntries(turn.map(a => [a, at])) } };
+        }, { tag: 'compliance' });
+    }
+    const notSent: string[] = [];
+    for (const account of turn) {
+        const sent = await notify(storage, `${account}@${config.nodeId}`, {
             type: 'ai_onboarding_reminder',
             title: `${company.name}: go through the AI onboarding`,
             body: `${caller.owner} asks you to go through the AI onboarding of ${company.name}. Say to your own AI: "Go through the AI onboarding with me". Your AI records it when you say you understood it. Nobody can record it for you.`,
             link: '/v1/profile?tab=mcp',
             i18n: { key: 'ai_onboarding_reminder', vars: { from: caller.owner, company: company.name } },
         });
+        // A person who muted these keeps the turn: the sender is not told, and asking again changes nothing.
+        if (!sent.stored && !sent.muted) notSent.push(account);
     }
-    return { ok: true, invited: missing, already_recorded: people.accounts.length - missing.length - (people.latest.has(caller.owner) ? 0 : 1) };
+    if (notSent.length) {
+        await updateRecord(storage, systemGhiiFor(config.nodeId), REMINDERS_KEY, reminderTimesOf, (cur) => {
+            for (const a of notSent) if (cur[company.id]?.[a] === at) delete cur[company.id]![a];
+            return cur;
+        }, { tag: 'compliance' });
+    }
+    return {
+        ok: true,
+        result: {
+            invited: turn.filter(a => !notSent.includes(a)),
+            already_recorded: people.accounts.length - missing.length - (people.latest.has(caller.owner) ? 0 : 1),
+            recently_reminded: missing.filter(a => !turn.includes(a)),
+            ...(notSent.length ? { not_sent: notSent } : {}),
+        },
+    };
 }

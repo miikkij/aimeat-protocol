@@ -25,6 +25,10 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-24 — Security review portion 52: the register and the question set are read with
+ *     `record_version`, and a whole write takes it (VERSION_CONFLICT; services/compliance/usecase-write.ts,
+ *     F-83690b617c). The node-wide report, the draft and a kept or read snapshot leave a line in the
+ *     operator's trail, as the REST endpoints do (services/compliance/operator-reads.ts).
  *   2026-12-23 — aimeat_compliance_snapshot keeps the report's mailing list too: mail_list, mail_set,
  *     mail_remove and mail_test (services/compliance/report-mail.ts).
  *   2026-12-16 — aimeat_compliance_register_write part "usecases" takes item_id with set: one use case
@@ -64,14 +68,15 @@ import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, scopeIsCovered } from '.
 const OWN_ACTIVITY_SCOPE = 'wallet:read';
 import { complianceRefusal } from '../services/compliance/access.js';
 import { buildComplianceReport, MONTH_RE } from '../services/compliance/report.js';
-import { draftRegisterFromActivity } from '../services/compliance/draft.js';
+import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../services/compliance/operator-reads.js';
 import {
-  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, readUseCases,
-  writeQuestionnaire, writeUseCases, withStoredAppNames, listStoredReports, readStoredReport, storedReportKind,
+  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, questionnaireRecord, readUseCasesVersioned,
+  listStoredReports, storedReportKind,
 } from '../services/compliance/register.js';
-import { saveComplianceSnapshot } from '../services/compliance/monthly-job.js';
 import { removeReportMailRecipient, reportMailView, setReportMailRecipient, testReportMail } from '../services/compliance/report-mail.js';
 import { UseCasePatchError, patchUseCase } from '../services/compliance/usecase-patch.js';
+import { replaceQuestionnaire, replaceUseCases } from '../services/compliance/usecase-write.js';
+import { actsForSomeone } from '../services/operator/principal.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import {
@@ -115,6 +120,15 @@ export function registerComplianceTools(
   const gate = (scope: string) => complianceRefusal(storage, { gaii: agentGaii, scopes: sessionScopes }, scope);
   const docDeps = { storage, config };
   const docCaller = { sub: agentGaii, scopes: sessionScopes };
+  // A write of the register or the question set: its refusal goes out with the service's code.
+  const registerWrite = async (write: () => Promise<Record<string, unknown>>) => {
+    try {
+      return text(await write());
+    } catch (err) {
+      if (err instanceof UseCasePatchError) return toolError(err.code, err.message);
+      throw err;
+    }
+  };
 
   mcp.registerTool(
     'aimeat_compliance_report',
@@ -146,7 +160,7 @@ export function registerComplianceTools(
       if (scope === 'node') {
         const denied = await gate(COMPLIANCE_READ_SCOPE);
         if (denied) return refuse(denied);
-        const report = await buildComplianceReport(storage, config, { sinceDays: since_days, month });
+        const report = await readNodeReport(docDeps, agentGaii, { sinceDays: since_days, month });
         // One section alone: the AI Act status (services/compliance/ai-act-status.ts).
         return text(section === 'ai_act' ? { scope: report.scope, ai_act: report.ai_act } : report);
       }
@@ -190,13 +204,14 @@ export function registerComplianceTools(
       const denied = await gate(COMPLIANCE_READ_SCOPE);
       if (denied) return refuse(denied);
       if (part === 'draft') {
-        return text(await draftRegisterFromActivity(storage, config, { sinceDays: since_days }));
+        return text(await readRegisterDraft(docDeps, agentGaii, { sinceDays: since_days }));
       }
       if (part === 'questionnaire') {
-        return text({ questionnaire: await effectiveQuestionnaire(storage, config.nodeId) });
+        const [questionnaire, rec] = await Promise.all([effectiveQuestionnaire(storage, config.nodeId), questionnaireRecord(storage, config.nodeId)]);
+        return text({ questionnaire, record_version: rec.version });
       }
-      const usecases = await readUseCases(storage, config.nodeId);
-      return text({ usecases, total: usecases.length });
+      const { usecases, version } = await readUseCasesVersioned(storage, config.nodeId);
+      return text({ usecases, total: usecases.length, record_version: version });
     },
   );
 
@@ -234,12 +249,7 @@ export function registerComplianceTools(
       // One use case changed, added from the draft or removed (services/compliance/usecase-patch.ts),
       // the same function PATCH /v1/admin/compliance/usecases/:id calls.
       if (part === 'usecases' && (item_id !== undefined || set !== undefined)) {
-        try {
-          return text(await patchUseCase(storage, config, { id: item_id, set, by: agentGaii, dryRun: !!dry_run }));
-        } catch (err) {
-          if (err instanceof UseCasePatchError) return toolError(err.code, err.message);
-          throw err;
-        }
+        return registerWrite(async () => ({ ...await patchUseCase(storage, config, { id: item_id, set, by: agentGaii, dryRun: !!dry_run }) }));
       }
       if (part === 'questionnaire' && (item_id !== undefined || set !== undefined)) {
         return toolError('INVALID_INPUT', 'The question set is written whole: send value. item_id with set changes one use case (part "usecases").');
@@ -254,17 +264,19 @@ export function registerComplianceTools(
         // The dry run answers AFTER validation, so what it shows is what would actually land rather
         // than what was asked for. A preview that skipped the checks would show a document the real
         // write would then refuse, which is worse than no preview.
-        if (dry_run) {
-          return text({
-            would_store: parsed.data, stored: false,
-            note: 'Nothing was written. Show this to the person, and call again without dry_run to store it.',
-          });
-        }
-        const saved = await writeQuestionnaire(storage, config.nodeId, parsed.data);
-        return text({
-          questionnaire: saved,
-          note: 'Every use case is re-classified against this now. One whose answers no longer cover '
-            + 'every question is unclassified and will appear in the report gap list.',
+        return registerWrite(async () => {
+          const saved = await replaceQuestionnaire(docDeps, parsed.data, { dryRun: !!dry_run });
+          if (dry_run) {
+            return {
+              would_store: saved.questionnaire, stored: false, record_version: saved.record_version,
+              note: 'Nothing was written. Show this to the person, and call again without dry_run to store it.',
+            };
+          }
+          return {
+            questionnaire: saved.questionnaire, record_version: saved.record_version,
+            note: 'Every use case is re-classified against this now. One whose answers no longer cover '
+              + 'every question is unclassified and will appear in the report gap list.',
+          };
         });
       }
 
@@ -273,19 +285,20 @@ export function registerComplianceTools(
         return refuse('That register was not stored: '
           + parsed.error.issues.map(i => `${i.path.join('.')} — ${i.message}`).join('; '));
       }
-      if (dry_run) {
+      return registerWrite(async () => {
+        const saved = await replaceUseCases(docDeps, parsed.data, { by: agentGaii, forSomeone: actsForSomeone(docCaller) }, { dryRun: !!dry_run });
+        const unknown = { ...(saved.unknown_answers ? { unknown_answers: saved.unknown_answers, unknown_note: saved.unknown_note } : {}) };
+        if (!dry_run) return { usecases: saved.usecases, total: saved.usecases.length, record_version: saved.record_version, ...unknown };
         const unmarked = parsed.data.usecases.flatMap(uc =>
           Object.keys(uc.answers ?? {}).filter(q => !(uc.answerSources ?? {})[q]).map(q => `${uc.id}:${q}`));
-        return text({
-          would_store: await withStoredAppNames(storage, parsed.data.usecases), total: parsed.data.usecases.length, stored: false,
+        return {
+          would_store: saved.usecases, total: saved.usecases.length, stored: false, record_version: saved.record_version,
           // Naming them here rather than refusing: an unmarked answer is readable as unknown, and a
           // preview is the right moment to notice it instead of the audit.
-          ...(unmarked.length ? { answers_with_no_recorded_source: unmarked } : {}),
+          ...(unmarked.length ? { answers_with_no_recorded_source: unmarked } : {}), ...unknown,
           note: 'Nothing was written. Show this to the person, and call again without dry_run to store it.',
-        });
-      }
-      const saved = await writeUseCases(storage, config.nodeId, parsed.data.usecases, agentGaii);
-      return text({ usecases: saved, total: saved.length });
+        };
+      });
     },
   );
 
@@ -316,14 +329,14 @@ export function registerComplianceTools(
       }
 
       if (action === 'save') {
-        return text(await saveComplianceSnapshot(config, storage, { sinceDays: since_days }));
+        return text(await keepSnapshot(docDeps, agentGaii, { sinceDays: since_days }));
       }
       if (action === 'read') {
         if (!id || !storedReportKind(id)) {
           return refuse('Say which stored report to read: 2026-08 for a month, or 2026-08-23-1930 for a saved moment. '
             + 'action="list" shows what exists.');
         }
-        const stored = await readStoredReport(storage, config.nodeId, id);
+        const stored = await readKeptReport(docDeps, agentGaii, id);
         if (!stored) return refuse(`Nothing is stored under ${id}. action="list" shows what exists.`);
         return text({ id, kind: storedReportKind(id), report: stored });
       }

@@ -15,6 +15,8 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
+ *     company in seven days (security review portion 52, F-ff371686bb).
  *   2026-12-23 — IDENTITY_FIELDS gains vat_status: whether the company is in the VAT register.
  *   2026-12-15 — aimeat_company_create and aimeat_company_list say that a server serving no company addresses
  *     gives the company no address (seventh chat walk).
@@ -127,7 +129,7 @@ export const companyTools = [
             booking: { type: 'object', description: 'Booking settings; only the fields sent change: { enabled?: boolean, approval?: "auto" (accepted at once) | "owner" (waits for the owner), workspace?: { organism_id, ws, space }, min_notice_minutes?, max_days_ahead?, slot_step_minutes? }.' },
             public_answers: { type: 'boolean', description: 'Whether the company answers anyone, with no sign-in, from its public facts. False keeps the facts for the owner only, and booking stops with it. True is the default.' },
             booking_decision: { type: 'object', description: 'The owner\'s decision on one booking: { booking_id, decision: "accept" | "decline" | "cancel", message?: a sentence for the booker }. Take booking_id from aimeat_company_list { public_for }. While a lead has stopped the agents\' work in the booking workspace\'s organism, your decision is refused with PLACE_AGENTS_STOPPED: tell the owner, who decides it signed in themselves, or decide after a lead starts the work again.' },
-            ai_onboarding_reminder: { type: 'boolean', description: 'True sends a reminder to the people of the company who have no recorded AI onboarding (aimeat_company_list with ai_act names them) and changes nothing else. It records nothing for them: each person records their own. Only an owner who also leads the linked shared place can send it.' },
+            ai_onboarding_reminder: { type: 'boolean', description: 'True sends a reminder to the people of the company who have no recorded AI onboarding (aimeat_company_list with ai_act names them) and changes nothing else. It records nothing for them: each person records their own. One person gets at most one reminder a week per company; `recently_reminded` in the answer names who got none now for that reason. Only an owner who also leads the linked shared place can send it.' },
             // About the description, when this call writes one.
             ...aiProvenanceCatalogInput,
             // The company's checked details and signatories (mcp/company-verification.ts).

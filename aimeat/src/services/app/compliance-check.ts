@@ -24,6 +24,11 @@
  * @structure ComplianceMatter · AppCompliance · appCompliance() · ownAppsCompliance() · compliancePrompt()
  * @usage const view = await appCompliance({ storage, config }, record);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — What the stored compliance records say goes only to a caller that may read
+ *     them (F-e0c20c7be6); a part that could not be read is said as `unread` (F-7e88f1e0c8), and one app
+ *     that cannot be checked does not stop the list (F-0a949213ed); the data map is read by
+ *     map-read.ts (coherence C2; security review portion 52). The open EU AI Act questions are
+ *     register.ts openQuestions, with the register's saved answers first (coherence C4).
  *   v1.1.1 — 2026-12-21 — The legal pages prompt adds how the accessibility statement is made: the
  *     keyboard walk and format statement (services/app/accessibility-statement.ts).
  *   v1.1.0 — 2026-12-10 — A transfer impact assessment's and an anonymisation assessment's gaps count
@@ -33,13 +38,16 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppSummaryRecord, AppLegalKind } from '../../storage/types/apps.js';
-import { legalReadiness, type LegalAudience } from '../app-build/legal-readiness.js';
+import { legalAudienceOf, legalReadiness, type LegalAudience } from '../app-build/legal-readiness.js';
 import { appSellsForMoney } from './legal.js';
 import { saleReadiness } from './sale-readiness.js';
 import { scopeGaps, type ScopeGap, type ScopeGapKind } from '../compliance/scope-gaps.js';
 import { appAiSignals } from '../compliance/app-signals.js';
-import { askedQuestions, effectiveQuestionnaire } from '../compliance/register.js';
+import { effectiveQuestionnaire, openQuestions } from '../compliance/register.js';
+import { savedAnswersOf } from '../compliance/usecase-answers.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
+import { aiAnswersOf, heldRows, personalMarkOf, textOf } from '../data-map/map-read.js';
+import { COMPLIANCE_READ_SCOPE } from '../../utils/scope-coverage.js';
 import { appDataMapId } from './app-ref.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -57,7 +65,9 @@ export interface ComplianceMatter {
   /** The section of the app's page in the App Catalog that holds what fixes it. */
   section: string;
   /** What a page words in its own language: page kinds, gap kinds, a count, sale check line ids. */
-  facts: { pages?: AppLegalKind[]; gaps?: ScopeGapKind[]; open?: number; lines?: string[] };
+  facts: { pages?: AppLegalKind[]; gaps?: ScopeGapKind[]; count?: number; open?: number; lines?: string[] };
+  /** The permission that shows what the records say, when this caller does not hold it. */
+  needs?: string;
   /** What the node found, for an AI. English. */
   says: string;
   /** What to do, naming the MCP tool. English. */
@@ -75,7 +85,15 @@ export interface AppCompliance {
   must: number;
   should: number;
   matters: ComplianceMatter[];
+  /** What could not be read, so an empty list is no "all clear": the app's records (`gaps`) or all of it (`app`). */
+  unread?: Array<'gaps' | 'app'>;
 }
+
+/** Who reads the check: `documents` false leaves out what the app's stored compliance records say. */
+export interface ComplianceReader { documents: boolean }
+
+/** The matters whose sentences quote the app's stored compliance records. */
+const FROM_RECORDS = new Set<ComplianceMatterId>(['register', 'balancing_test', 'impact_assessment', 'requests']);
 
 /** The apps the owner's list reads, and how many at once. */
 export const OWN_SCAN = 1000;
@@ -88,7 +106,7 @@ const GAP_MATTER: Partial<Record<ScopeGapKind, ComplianceMatterId>> = {
   'app-personal-data-domain-unstated': 'personal_data',
   'app-register-without-privacy-notice': 'legal_pages',
   'lia-missing': 'balancing_test', 'lia-incomplete': 'balancing_test', 'lia-reopened': 'balancing_test',
-  'lia-review-overdue': 'balancing_test', 'lia-not-suitable': 'balancing_test',
+  'lia-review-overdue': 'balancing_test', 'lia-not-suitable': 'balancing_test', 'lia-register-changed': 'balancing_test',
   'legitimate-interests-special-category': 'balancing_test', 'app-trial-expired': 'balancing_test',
   'dpia-missing': 'impact_assessment', 'dpia-incomplete': 'impact_assessment', 'dpia-overdue': 'impact_assessment',
   'dpia-needs-prior-consultation': 'impact_assessment',
@@ -104,6 +122,7 @@ const GAP_MATTER: Partial<Record<ScopeGapKind, ComplianceMatterId>> = {
 const SHOULD_GAPS = new Set<ScopeGapKind>([
   'register-review-overdue', 'lia-review-overdue', 'dpia-overdue', 'tia-review-overdue', 'anonymisation-review-overdue', 'domain-label-below-floor',
   'app-data-map-unreadable', 'app-personal-data-domain-unstated', 'register-unknown-domain',
+  'lia-register-changed', 'register-container-unconfirmed',
 ]);
 
 const SECTION: Record<ComplianceMatterId, string> = {
@@ -141,12 +160,16 @@ function matter(id: ComplianceMatterId, level: ComplianceLevel, facts: Complianc
   return { id, level, law: law ?? LAW[id], section: SECTION[id], facts, says, fix: FIX[id].replaceAll('{app}', app) };
 }
 
-/** The scope gaps of one app, grouped into matters. A failed read is logged and gives none. */
-async function gapMatters(deps: { storage: Storage; config: AimeatConfig }, ownerName: string, filename: string, legalMissing: Set<AppLegalKind>): Promise<{ matters: ComplianceMatter[]; noMap: boolean; addPrivacy: boolean }> {
+/** The scope gaps of one app, grouped into matters. A failed read is logged, gives none and is said (`unread`). */
+async function gapMatters(
+  deps: { storage: Storage; config: AimeatConfig }, ownerName: string, filename: string, legalMissing: Set<AppLegalKind>, reader: ComplianceReader,
+): Promise<{ matters: ComplianceMatter[]; noMap: boolean; addPrivacy: boolean; unread: boolean }> {
   let gaps: ScopeGap[] = [];
+  let unread = false;
   try {
     gaps = await scopeGaps(deps, { kind: 'app', ownerName, app: filename });
   } catch (err) {
+    unread = true;
     logger.warn('compliance-check: the app\'s compliance gaps could not be read', { app: `${ownerName}/${filename}`, error: String(err) });
   }
   const byMatter = new Map<ComplianceMatterId, ScopeGap[]>();
@@ -160,27 +183,36 @@ async function gapMatters(deps: { storage: Storage; config: AimeatConfig }, owne
     byMatter.set(id, [...(byMatter.get(id) ?? []), g]);
   }
   const app = filename;
-  const matters = [...byMatter.entries()].map(([id, list]) => matter(id,
-    list.every(g => SHOULD_GAPS.has(g.kind)) ? 'should' : 'must',
-    { gaps: [...new Set(list.map(g => g.kind))] },
-    list.map(g => g.detail).join(' '), app));
-  return { matters, noMap, addPrivacy };
+  const matters = [...byMatter.entries()].map(([id, list]) => {
+    const level = list.every(g => SHOULD_GAPS.has(g.kind)) ? 'should' : 'must';
+    const kinds = [...new Set(list.map(g => g.kind))];
+    if (reader.documents || !FROM_RECORDS.has(id)) return matter(id, level, { gaps: kinds }, list.map(g => g.detail).join(' '), app);
+    // A gap's sentence names the person of a request, the title of a breach or a record's subject.
+    return {
+      ...matter(id, level, { gaps: kinds, count: list.length },
+        `The app's compliance records leave ${plural(list.length, 'one thing', '{n} things')} open (${kinds.join(', ')}). What the records say is shown to a caller with the permission ${COMPLIANCE_READ_SCOPE}, which the owner grants separately.`, app),
+      needs: COMPLIANCE_READ_SCOPE,
+    };
+  });
+  return { matters, noMap, addPrivacy, unread };
 }
 
 /** How many of the EU AI Act questions the node asks of this app are open; null for an app that uses no AI. */
 async function openAiQuestions(storage: Storage, config: AimeatConfig, map: Awaited<ReturnType<typeof readAppDataMap>>, record: AppSummaryRecord): Promise<number | null> {
   if (!appAiSignals(map, record.manifest?.aiPosture).usesAi) return null;
-  const set = await effectiveQuestionnaire(storage, config.nodeId);
-  const answered = map?.aiAct?.answers ?? {};
-  const state = askedQuestions(set, answered);
-  return set.questions.filter(q => state.get(q.id) === 'asked' && !(q.id in answered)).length;
+  const ref = `${localAccountName(record.ownerName ?? record.ownerGaii ?? '')}/${record.filename}`;
+  const [set, saved] = await Promise.all([effectiveQuestionnaire(storage, config.nodeId), savedAnswersOf(storage, config.nodeId, ref)]);
+  return openQuestions(set, aiAnswersOf(map), saved).length;
 }
 
 /**
  * The open matters of one app. The caller has decided that the principal may read them: they are
- * the owner's (an operator reads another owner's through the compliance report).
+ * the owner's (an operator reads another owner's through the compliance report). `reader` says whether
+ * the principal may also read what the stored compliance records say.
  */
-export async function appCompliance(deps: { storage: Storage; config: AimeatConfig }, record: AppSummaryRecord): Promise<AppCompliance> {
+export async function appCompliance(
+  deps: { storage: Storage; config: AimeatConfig }, record: AppSummaryRecord, reader: ComplianceReader = { documents: true },
+): Promise<AppCompliance> {
   const { storage, config } = deps;
   const ownerName = localAccountName(record.ownerName ?? record.ownerGaii ?? '');
   const app = `${ownerName}/${record.filename}`;
@@ -188,10 +220,10 @@ export async function appCompliance(deps: { storage: Storage; config: AimeatConf
     appSellsForMoney(storage, record),
     readAppDataMap(storage, record.ownerGaii, appDataMapId(record.filename)),
   ]);
-  const personalData = map ? (map.held ?? []).some(r => r.personalData === 'yes') : undefined;
+  const personalData = map ? heldRows(map).some(r => personalMarkOf(r) === 'yes') : undefined;
   const legal = legalReadiness(record, { sellsForMoney: sells, ...(personalData !== undefined ? { personalData } : {}) });
   const missing = new Set(legal.missing);
-  const gaps = await gapMatters(deps, ownerName, record.filename, missing);
+  const gaps = await gapMatters(deps, ownerName, record.filename, missing, reader);
   if (gaps.addPrivacy) missing.add('privacy');
   const out: ComplianceMatter[] = [];
 
@@ -236,21 +268,35 @@ export async function appCompliance(deps: { storage: Storage; config: AimeatConf
     must: out.filter(m => m.level === 'must').length,
     should: out.filter(m => m.level === 'should').length,
     matters: out,
+    ...(gaps.unread ? { unread: ['gaps' as const] } : {}),
   };
 }
 
 /**
  * Every app of one owner with what is open in it, the apps with a duty first. At most OWN_SCAN apps,
- * read CONCURRENCY at a time; `total` says how many the owner has.
+ * read CONCURRENCY at a time; `total` says how many the owner has. An app that cannot be checked is
+ * answered as that (`unread`), and the others keep their matters.
  */
-export async function ownAppsCompliance(deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string): Promise<{ total: number; read: number; apps: AppCompliance[] }> {
+export async function ownAppsCompliance(
+  deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, reader: ComplianceReader = { documents: true },
+): Promise<{ total: number; read: number; apps: AppCompliance[] }> {
   const { apps, total } = await deps.storage.listApps({ ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: OWN_SCAN });
   const out: AppCompliance[] = new Array(apps.length);
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < apps.length) {
       const i = next++;
-      out[i] = await appCompliance(deps, apps[i]!);
+      const record = apps[i]!;
+      try {
+        out[i] = await appCompliance(deps, record, reader);
+      } catch (err) {
+        const app = `${localAccountName(record.ownerName ?? record.ownerGaii ?? '')}/${record.filename}`;
+        logger.warn('compliance-check: one app could not be checked', { app, error: String(err) });
+        out[i] = {
+          app, name: textOf(record.manifest?.name) || record.filename, audience: legalAudienceOf(record), sells: false, uses_ai: false,
+          must: 0, should: 0, matters: [], unread: ['app'],
+        };
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, apps.length) }, worker));
@@ -273,6 +319,15 @@ export function matterPrompt(view: AppCompliance, m: ComplianceMatter, nodeUrl: 
  */
 export function compliancePrompt(views: AppCompliance[], nodeUrl: string): string {
   const open = views.filter(v => v.matters.length);
+  const text = openPrompt(open, nodeUrl);
+  const unread = views.filter(v => v.unread?.length).map(v => v.app);
+  if (!unread.length) return text;
+  const more = unread.length > NAMED_APPS ? ` and ${unread.length - NAMED_APPS} more` : '';
+  const line = `The server could not read every record of: ${unread.slice(0, NAMED_APPS).join(', ')}${more}. More may be open there. Read it again with aimeat_app_manage { action: "compliance", filename }, and tell me if it still cannot be read.`;
+  return text ? `${text}\n\n${line}` : `On my AIMEAT ${nodeUrl}, check what the law still asks of my apps. ${line}`;
+}
+
+function openPrompt(open: AppCompliance[], nodeUrl: string): string {
   if (!open.length) return '';
   if (open.length === 1) {
     const v = open[0]!;

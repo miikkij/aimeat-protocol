@@ -49,5 +49,5 @@
 // gate of canReadWorkspace asks authorizeRead), so in two files they formed a run-time import cycle.
 // Re-exported here for every importer of this file.
 export {
-  isOrgManager, canReadWorkspace, decideWorkspaceRead, canReadWorkspaceRecords, type WorkspaceReadDecision,
+  isOrgManager, managesByMembership, canReadWorkspace, decideWorkspaceRead, canReadWorkspaceRecords, type WorkspaceReadDecision,
 } from '../access-guard.js';

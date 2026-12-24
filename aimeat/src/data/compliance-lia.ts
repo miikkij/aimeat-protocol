@@ -21,6 +21,8 @@
  * @structure LiaLang · LiaQuestion · LiaSection · LIA_SECTIONS · LIA_QUESTION_IDS · LIA_LABELS · liaQuestionById()
  * @usage for (const s of LIA_SECTIONS) for (const q of s.questions) print(q.text[lang]);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — LIA_LABELS notRecorded and registerChanged (security review portion 52,
+ *     F-4ea32d1a7a, F-df6df630bc).
  *   v1.2.1 — 2026-12-23 — The approved headings and labels in the three languages; no question changed.
  *   v1.2.0 — 2026-12-17 — LIA_LABELS `node`: the words of a test of the node's own register (the
  *     server in place of the app, recipients, retention, the operator in place of the owner).
@@ -144,6 +146,10 @@ export const LIA_LABELS: Record<LiaLang, {
   bases: Record<string, string>; reaches: Record<'none' | 'self' | 'shared' | 'exposed' | 'unknown', string>;
   /** Beside an approver that is an agent or an app; who asked for an approval the owner gave. */
   byAgent: string; byApp: string; requestedBy: string;
+  /** In place of the preparer of an approved test stored before the preparer was kept. */
+  notRecorded: string;
+  /** Beside "Approved" when the register says something else than it did at the approval. */
+  registerChanged: string;
   /** The words that differ in a test of the node's own register, which has no app and no owner but the operator. */
   node: {
     server: string; facts: string; evidence: string; recipients: string; retention: string; ownSafeguards: string;
@@ -161,6 +167,7 @@ export const LIA_LABELS: Record<LiaLang, {
     bases: { consent: 'Consent', contract: 'Contract', 'legal-obligation': 'Legal obligation', 'vital-interests': 'Vital interests', 'public-task': 'Public task', 'legitimate-interests': 'Legitimate interests' },
     reaches: { none: 'Nobody: the data is not kept on the server', self: 'Only the person who uses the app', shared: 'Named people or a shared place', exposed: 'Anyone, the maker or an outside service', unknown: 'Not stated in the data map' },
     byAgent: "an AI agent acting for the app's owner", byApp: "an app acting for the app's owner", requestedBy: 'Asked for by',
+    notRecorded: 'Not recorded', registerChanged: 'The register changed after the approval',
     node: {
       server: 'Server', facts: "Facts read from the server's own register", evidence: 'read from the register', recipients: 'Recipients', retention: 'Kept for',
       ownSafeguards: 'Safeguards of this processing', safeguardsAsks: 'What is done in this processing on top of the general safeguards of the server.',
@@ -179,6 +186,7 @@ export const LIA_LABELS: Record<LiaLang, {
     bases: { consent: 'Suostumus', contract: 'Sopimus', 'legal-obligation': 'Lakisääteinen velvoite', 'vital-interests': 'Elintärkeä etu', 'public-task': 'Yleisen edun mukainen tehtävä', 'legitimate-interests': 'Oikeutettu etu' },
     reaches: { none: 'Ei kukaan: tietoja ei säilytetä palvelimella', self: 'Vain käyttäjä itse', shared: 'Nimetyt ihmiset tai yhteinen paikka', exposed: 'Kuka tahansa, tekijä tai ulkoinen palvelu', unknown: 'Ei merkintää datakartassa' },
     byAgent: 'sovelluksen omistajan puolesta toimiva tekoälyagentti', byApp: 'sovelluksen omistajan puolesta toimiva sovellus', requestedBy: 'Hyväksyntää pyysi',
+    notRecorded: 'Ei tallennettu', registerChanged: 'Rekisteri on muuttunut hyväksynnän jälkeen',
     node: {
       server: 'Palvelin', facts: 'Palvelimen rekisteristä luetut tiedot', evidence: 'luettu rekisteristä', recipients: 'Vastaanottajat', retention: 'Säilytysaika',
       ownSafeguards: 'Tämän käsittelyn suojatoimet', safeguardsAsks: 'Mitä tässä käsittelyssä tehdään palvelimen yleisten suojatoimien lisäksi.',
@@ -197,6 +205,7 @@ export const LIA_LABELS: Record<LiaLang, {
     bases: { consent: 'Consentimiento', contract: 'Contrato', 'legal-obligation': 'Obligación legal', 'vital-interests': 'Intereses vitales', 'public-task': 'Misión de interés público', 'legitimate-interests': 'Interés legítimo' },
     reaches: { none: 'Nadie: los datos no se guardan en el servidor', self: 'Solo la persona que usa la aplicación', shared: 'Personas nombradas o un lugar compartido', exposed: 'Cualquiera, el autor o un servicio externo', unknown: 'Sin indicación en el mapa de datos' },
     byAgent: 'un agente de IA que actúa por el propietario de la aplicación', byApp: 'una aplicación que actúa por el propietario de la aplicación', requestedBy: 'Lo pidió',
+    notRecorded: 'No consta', registerChanged: 'El registro cambió después de la aprobación',
     node: {
       server: 'Servidor', facts: 'Datos leídos del registro del servidor', evidence: 'leído del registro', recipients: 'Destinatarios', retention: 'Plazo de conservación',
       ownSafeguards: 'Garantías de este tratamiento', safeguardsAsks: 'Qué se hace en este tratamiento además de las garantías generales del servidor.',

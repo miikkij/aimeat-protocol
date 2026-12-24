@@ -26,6 +26,8 @@
  * @structure liaFacts() · nodeLiaFacts() · liaDraftItem() · nodeLiaDraftItem() · liaIdFor()
  * @usage const item = liaDraftItem(config, reading, register, 'fi');
  * @version-history
+ *   v1.1.2 — 2026-12-24 — The rows of the data map are read by data-map/map-read.ts, so a row marked
+ *     `true` counts as personal data here too (security review portion 52, F-69c6e23fb5 and coherence C2).
  *   v1.1.1 — 2026-12-23 — A Spanish test names the server's safeguards in Spanish (measures-es.ts).
  *   v1.1.0 — 2026-12-17 — nodeLiaFacts() and nodeLiaDraftItem(): the test of a register of the node itself.
  *   v1.0.0 — 2026-11-13 — Initial.
@@ -35,6 +37,7 @@ import { missingOperatorConfig } from '../../config/operator.js';
 import type { LiaLang } from '../../data/compliance-lia.js';
 import { LIA_SECTIONS } from '../../data/compliance-lia.js';
 import type { DataMapRow } from '../data-map/data-map-types.js';
+import { familyOf, heldRows, personalMarkOf, textOf } from '../data-map/map-read.js';
 import { measuresInLanguage } from './measures-es.js';
 import type { ComplianceRegister } from './docs-schemas.js';
 import type { ComplianceLia, ComplianceLiaFacts } from './lia-schemas.js';
@@ -43,8 +46,8 @@ import type { AppLiaReading } from './lia-need.js';
 /** The id a register's test gets when the caller names none. */
 export const liaIdFor = (registerId: string): string => `lia-${registerId}`.slice(0, 120);
 
-const rowName = (r: DataMapRow): string => r.what || (r as DataMapRow & { key?: string }).key || '(unnamed)';
-const isPersonal = (r: DataMapRow): boolean => r.personalData === 'yes' || (r.personalData === undefined && r.isA === 'schema:Person');
+/** A personal key family as one line: its name and what it holds. */
+const rowLine = (r: DataMapRow): string => `${familyOf(r)}: ${textOf(r.holds)}`.slice(0, 300);
 
 /** Why a personal key family may not be needed, by what its own row says. */
 const MINIMISATION: Record<LiaLang, { compat: string; speed: string; copy: string; cache: string }> = {
@@ -89,8 +92,8 @@ const REMINDERS: Readonly<Record<string, Record<LiaLang, string>>> = {
 
 /** The facts of one register's test, as the app stands now. */
 export function liaFacts(config: AimeatConfig, reading: AppLiaReading, reg: ComplianceRegister, lang: LiaLang): ComplianceLiaFacts {
-  const held = Array.isArray(reading.map?.held) ? reading.map!.held : [];
-  const personal = held.filter(isPersonal);
+  const personal = heldRows(reading.map).filter(r => personalMarkOf(r) === 'yes');
+  const purposeText = reg.purposeText || textOf(reading.map?.usedFor);
   const need = reading.needs.find(n => n.register.id === reg.id);
   const domains = need?.domains ?? [...new Set([...(reg.domains ?? []), ...reading.mapDomains])];
   const words = MINIMISATION[lang];
@@ -99,16 +102,16 @@ export function liaFacts(config: AimeatConfig, reading: AppLiaReading, reg: Comp
       : r.usedFor === 'speed-only' ? words.speed
         : r.kind === 'fetched-copy' ? words.copy
           : r.kind === 'computed-or-cache' ? words.cache : null;
-    return why ? [{ what: `${rowName(r)}: ${r.holds ?? ''}`.slice(0, 300), why }] : [];
+    return why ? [{ what: rowLine(r), why }] : [];
   });
   const subjects = reg.subjects?.length ? reg.subjects : [...new Set([
     ...(reg.purpose && SUBJECTS_BY_PURPOSE[reg.purpose] ? [SUBJECTS_BY_PURPOSE[reg.purpose]![lang]] : []),
     ...domains.flatMap(d => (SUBJECTS_BY_DOMAIN[d] ? [SUBJECTS_BY_DOMAIN[d]![lang]] : [])),
   ])];
   return {
-    ...(reg.purposeText || reading.map?.usedFor ? { purposeText: (reg.purposeText || reading.map!.usedFor).slice(0, 2000) } : {}),
+    ...(purposeText ? { purposeText: purposeText.slice(0, 2000) } : {}),
     legalBasis: reg.legalBasis ?? [],
-    dataCategories: (reg.dataCategories?.length ? reg.dataCategories : personal.map(r => `${rowName(r)}: ${r.holds ?? ''}`.slice(0, 300))).slice(0, 50),
+    dataCategories: (reg.dataCategories?.length ? reg.dataCategories : personal.map(rowLine)).slice(0, 50),
     minimisation: minimisation.slice(0, 50),
     domains: domains.slice(0, 20),
     subjects: subjects.slice(0, 50),

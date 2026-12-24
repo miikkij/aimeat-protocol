@@ -29,6 +29,10 @@
  *   (compliance-app-reach.ts), so an app with no map, a map in words the node does not know, or
  *   unsaid personal data that others can read is asked about in the same message, AI or not.
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The record of asks keeps only the entries that still hold back a message, and
+ *     an erased account's go with it (F-ffec79c2ee); every app is read, and one that cannot be read does
+ *     not stop the others (F-1b810a1210, F-69c6e23fb5); which app an entry names comes from app-scan.ts
+ *     (coherence C6), and what is open from register.ts openQuestions (C4; security review portion 52).
  *   v1.1.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead of a regex of this file's own; no change in behaviour.
  *   v1.1.1 — 2026-11-05 — Moved unchanged from src/services/compliance-ask-makers.ts to src/services/compliance/ask-makers.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.1.0 — 2026-10-29 — Only the questions the node asks of an app count as open (askedWhen); an
@@ -39,20 +43,20 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appAiSignals } from './app-signals.js';
 import { appReach } from './app-reach.js';
-import { askedQuestions, effectiveQuestionnaire, readUseCases, systemGhiiFor } from './register.js';
+import { effectiveQuestionnaire, openQuestions, readUseCases, systemGhiiFor } from './register.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
+import { aiAnswersOf } from '../data-map/map-read.js';
 import { findOperatorGhii } from '../operators.js';
 import { sendDirectMessage } from '../message/send.js';
-import { updateRecord } from '../record-cas.js';
+import { UNCHANGED, updateRecord } from '../record-cas.js';
+import { appsNamed, eachApp, scanApps, type ScannedApp } from './app-scan.js';
 import { createT, toLocale } from '../../i18n.js';
-import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { appDataMapId } from '../app/app-ref.js';
 
 /** Days before the same app is asked again. */
 export const REASK_DAYS = 14;
 const ASKS_KEY = 'compliance.makerAsks';
-const APP_SCAN = 1000;
 
 export interface UnansweredApp {
   /** `owner/filename.html`. */
@@ -75,35 +79,64 @@ export interface UnansweredApp {
  * app's data (none, words the node does not know, or unsaid personal data that others can read).
  */
 export async function unansweredApps(storage: Storage, config: AimeatConfig): Promise<UnansweredApp[]> {
-  const [apps, questionnaire, stored] = await Promise.all([
-    storage.listApps({ adminView: true, limit: APP_SCAN }),
+  return unansweredOf(storage, config, await scanApps(storage, config));
+}
+
+async function unansweredOf(storage: Storage, config: AimeatConfig, apps: ScannedApp[]): Promise<UnansweredApp[]> {
+  const [questionnaire, stored] = await Promise.all([
     effectiveQuestionnaire(storage, config.nodeId),
     readUseCases(storage, config.nodeId),
   ]);
+  const named = appsNamed(stored.flatMap(u => u.apps ?? []), apps.map(a => a.ref));
   const savedFor = new Map<string, Record<string, unknown>>();
-  for (const u of stored) for (const ref of u.apps ?? []) savedFor.set(ref.toLowerCase(), u.answers ?? {});
-  const out: UnansweredApp[] = [];
-  for (const app of apps.apps) {
-    const owner = localAccountName(app.ownerName ?? app.ownerGaii ?? '');
-    if (!owner) continue;
-    const map = await readAppDataMap(storage, `${owner}@${config.nodeId}`, appDataMapId(app.filename));
-    const ref = `${owner}/${app.filename}`;
+  for (const u of stored) {
+    for (const ref of u.apps ?? []) { const app = named.get(ref); if (app) savedFor.set(app, u.answers ?? {}); }
+  }
+  // An app whose records cannot be read is asked nothing: nobody knows what is missing from it. The
+  // operator's report names it (app-ai-gaps.ts).
+  const rows = await eachApp<UnansweredApp | null>(apps, 'what its maker has not answered', async ({ app, owner, ownerGhii, ref }) => {
+    const map = await readAppDataMap(storage, ownerGhii, appDataMapId(app.filename));
     let open = 0;
     if (appAiSignals(map, app.manifest?.aiPosture).usesAi) {
       // The saved answers win, the maker's fill the rest; only the questions those make the node ask
       // (askedWhen) count: outside an Annex III area that is three, not twelve.
-      const answers = { ...(map?.aiAct?.answers ?? {}), ...savedFor.get(ref.toLowerCase()) };
-      const asked = askedQuestions(questionnaire, answers);
-      open = questionnaire.questions.filter(q => asked.get(q.id) === 'asked' && answers[q.id] === undefined).length;
+      open = openQuestions(questionnaire, aiAnswersOf(map), savedFor.get(ref)).length;
     }
     const reach = appReach(map);
     const row: UnansweredApp = {
       ref, owner, title: app.manifest?.name || appDataMapId(app.filename), open,
       noMap: !reach.hasMap, unreadable: reach.unreadable.map(r => r.what), unstated: reach.personalUnstated,
     };
-    if (row.open > 0 || row.noMap || row.unreadable.length || row.unstated.length) out.push(row);
-  }
-  return out;
+    return row.open > 0 || row.noMap || row.unreadable.length || row.unstated.length ? row : null;
+  }, () => null);
+  return rows.filter((r): r is UnansweredApp => r !== null);
+}
+
+/** The stored record of when each app was asked: `owner/filename` to the time. */
+const asksOf = (v: unknown): Record<string, string> =>
+  (v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, string>) } : {});
+
+const isWaiting = (at: string, now: number): boolean => now - Date.parse(at) < REASK_DAYS * 86_400_000;
+
+/**
+ * Takes out of the record every entry `keep` refuses. An entry says only "do not ask again yet", so one
+ * past the waiting time, or of an app that is gone, says nothing any more and still names a person.
+ */
+async function dropAsks(storage: Storage, nodeId: string, keep: (ref: string, at: string) => boolean): Promise<number> {
+  let dropped = 0;
+  const all = asksOf((await storage.getMemory(systemGhiiFor(nodeId), ASKS_KEY))?.value);
+  if (Object.entries(all).every(([ref, at]) => keep(ref, at))) return 0;
+  await updateRecord(storage, systemGhiiFor(nodeId), ASKS_KEY, asksOf, (cur) => {
+    const kept = Object.entries(cur).filter(([ref, at]) => keep(ref, at));
+    dropped = Object.keys(cur).length - kept.length;
+    return dropped ? Object.fromEntries(kept) : UNCHANGED;
+  }, { tag: 'compliance' });
+  return dropped;
+}
+
+/** The account's erasure: the dates its apps were asked go with it, so the next holder of the name is asked anew. */
+export async function forgetMakerAsksOf(storage: Storage, nodeId: string, ownerName: string): Promise<number> {
+  return dropAsks(storage, nodeId, ref => !ref.startsWith(`${ownerName}/`));
 }
 
 /** The prompt a maker pastes into their own AI. English, like every prompt here; the AI answers in the person's language. */
@@ -142,16 +175,17 @@ export async function askMakersForAiAct(
   storage: Storage, config: AimeatConfig, opts: { now?: Date } = {},
 ): Promise<{ asked: number; makers: number }> {
   const now = opts.now ?? new Date();
+  const apps = await scanApps(storage, config);
+  const installed = new Set(apps.map(a => a.ref));
+  await dropAsks(storage, config.nodeId, (ref, at) => installed.has(ref) && isWaiting(at, now.getTime()));
   const operator = await findOperatorGhii(storage, config);
   if (!operator) return { asked: 0, makers: 0 };
-  const open = await unansweredApps(storage, config);
+  const open = await unansweredOf(storage, config, apps);
   if (open.length === 0) return { asked: 0, makers: 0 };
 
-  const parse = (v: unknown): Record<string, string> =>
-    (v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, string>) } : {});
   const record = await storage.getMemory(systemGhiiFor(config.nodeId), ASKS_KEY);
-  const asked = parse(record?.value);
-  const due = open.filter(a => !asked[a.ref] || now.getTime() - Date.parse(asked[a.ref]) >= REASK_DAYS * 86_400_000);
+  const asked = asksOf(record?.value);
+  const due = open.filter(a => !asked[a.ref] || !isWaiting(asked[a.ref], now.getTime()));
   if (due.length === 0) return { asked: 0, makers: 0 };
 
   const byOwner = new Map<string, UnansweredApp[]>();
@@ -195,7 +229,7 @@ export async function askMakersForAiAct(
   }
   if (sent.length) {
     const at = now.toISOString();
-    await updateRecord(storage, systemGhiiFor(config.nodeId), ASKS_KEY, parse, (cur) => {
+    await updateRecord(storage, systemGhiiFor(config.nodeId), ASKS_KEY, asksOf, (cur) => {
       for (const ref of sent) cur[ref] = at;
       return cur;
     }, { tag: 'compliance' });

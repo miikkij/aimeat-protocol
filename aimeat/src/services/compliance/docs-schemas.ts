@@ -17,6 +17,8 @@
  *   BreachSchema · DpiaSchema · FrameworkAnswersSchema · DOC_SCHEMAS · the inferred types
  * @usage const parsed = DOC_SCHEMAS.registers.safeParse(body);
  * @version-history
+ *   v1.9.0 — 2026-12-24 — Security review portion 52: `answerSentBy` beside `answerSources` (F-816947c890),
+ *     a request's `count`, and a request list the node filled can still be saved (F-12a3bae5e1).
  *   v1.8.0 — 2026-12-10 — Two documents from assessment-schemas.ts: the transfer impact assessments
  *     (`tias`) and the anonymisation assessments (`anonymisations`). A DPIA may name the AI use case it
  *     covers (`usecaseId`) and carry the fundamental rights section of EU AI Act art. 27 (`fria`); an
@@ -71,6 +73,12 @@ const list = (max = 50) => z.array(z.string().max(300)).max(max);
 const iso = z.string().max(40).refine(s => !Number.isNaN(Date.parse(s)), 'an ISO date or time');
 /** `proposed`: the node matched the data map's words to it (compliance-app-signals.ts); a person decides. */
 const sources = z.record(z.string(), z.enum(['human', 'ai', 'evidence', 'proposed'])).optional();
+/**
+ * Field → who sent an answer whose source the node cannot confirm: an agent that says a person gave it,
+ * or a value named as evidence that the node's own reading does not hold. Written by the node
+ * (doc-stamps.ts markSenders); a value in a request is not read.
+ */
+const sentBy = z.record(z.string(), z.string().max(300)).optional();
 const stamp = { updatedAt: z.string().max(INPUT_LIMITS.id).optional(), updatedBy: z.string().max(300).optional() };
 
 /** A container a register covers. An app is its filename (the owner is the register's scope). */
@@ -79,6 +87,15 @@ const ContainerSchema = z.object({
   organism_id: z.string().max(200).optional(),
   ws: z.string().max(200).optional(),
   app: z.string().max(200).optional(),
+  /**
+   * For an organism or workspace outside the register's own scope: who confirmed that the register
+   * covers it, and the data and mode they confirmed. Written by the node when the writer manages that
+   * organism (domain-floor.ts confirmContainers); a value in a request is not read.
+   */
+  confirmed: z.object({
+    by: z.string().max(300), at: z.string().max(40), domains: z.array(z.string().max(60)).max(20),
+    aiMode: z.enum(['notify', 'protect', 'drop', 'local', 'block']).optional(),
+  }).optional(),
 });
 
 /** C1.1: one record of processing (GDPR art. 30). */
@@ -118,7 +135,7 @@ export const RegisterSchema = z.object({
   containers: z.array(ContainerSchema).max(50).optional(),
   reviewedAt: iso.optional(),
   reviewEveryMonths: z.number().int().min(1).max(60).optional(),
-  answerSources: sources,
+  answerSources: sources, answerSentBy: sentBy,
   ...stamp,
 });
 
@@ -144,7 +161,7 @@ export const ProcessorSchema = z.object({
   hipaaBaa: z.boolean().optional(),
   itarEligible: z.boolean().optional(),
   notes: text().optional(),
-  answerSources: sources,
+  answerSources: sources, answerSentBy: sentBy,
   ...stamp,
 });
 
@@ -162,6 +179,8 @@ export const RequestSchema = z.object({
   channel: z.enum(['node', 'email', 'letter', 'other']).optional(),
   /** Written by the node itself (an export or an account erasure it carried out). */
   auto: z.boolean().optional(),
+  /** How many times the node carried this request out that day: one account's exports of one day are one entry. */
+  count: z.number().int().min(1).optional(),
   notes: text().optional(),
   ...stamp,
 });
@@ -207,7 +226,7 @@ export const DpiaSchema = z.object({
   priorConsultation: z.boolean().optional(),
   completedAt: iso.optional(),
   reviewedAt: iso.optional(),
-  answerSources: sources,
+  answerSources: sources, answerSentBy: sentBy,
   ...stamp,
 });
 
@@ -215,6 +234,7 @@ export const DpiaSchema = z.object({
 export const FrameworkAnswersSchema = z.object({
   answers: z.record(z.string().max(60), z.record(z.string().max(120), z.unknown())),
   answerSources: z.record(z.string().max(60), z.record(z.string().max(120), z.enum(['human', 'ai', 'evidence']))).optional(),
+  answerSentBy: z.record(z.string().max(60), z.record(z.string().max(120), z.string().max(300))).optional(),
   ...stamp,
 });
 
@@ -234,7 +254,7 @@ export const IntermediationNotificationSchema = z.object({
   confirmedAt: iso.optional(),
   /** What the service covers, in the provider's words (the marketplace, the data space). */
   scope: text(2000),
-  answerSources: sources,
+  answerSources: sources, answerSentBy: sentBy,
   ...stamp,
 });
 
@@ -292,7 +312,7 @@ export const AmlDeclarationSchema = z.object({
   riskAssessmentRef: z.string().max(500).optional(),
   /** What the obliged work covers, in the entity's own words. */
   scope: text(2000),
-  answerSources: sources,
+  answerSources: sources, answerSentBy: sentBy,
   ...stamp,
 });
 
@@ -310,10 +330,17 @@ function listDoc<T extends z.ZodTypeAny>(item: T, max: number) {
   });
 }
 
+/**
+ * The most requests one document takes in a write. Above the 2 000 the node's own entries fill
+ * (docs.ts REQUESTS_KEPT), because open requests and erasures stay past that number, and a list the node
+ * stored has to be one the operator can still save.
+ */
+const REQUESTS_MAX = 10_000;
+
 export const DOC_SCHEMAS = {
   registers: listDoc(RegisterSchema, 500),
   processors: listDoc(ProcessorSchema, 200),
-  requests: listDoc(RequestSchema, 2000),
+  requests: listDoc(RequestSchema, REQUESTS_MAX),
   breaches: listDoc(BreachSchema, 500),
   dpias: listDoc(DpiaSchema, 500),
   tias: listDoc(TiaSchema, 500),

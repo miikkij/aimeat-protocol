@@ -19,6 +19,8 @@
  * @structure liaDraftOp() · liaApproveOp() · liaDocumentOp() · LIA_APPROVAL_KIND · liaLang()
  * @usage const out = await liaDraftOp(deps, caller, { scope: 'app', app: 'crm.html' }, 'fi');
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Security review portion 52: an approval takes the digest of the text that was
+ *     read (F-21a5d03c9a) and its answer names the facts that changed since the save (F-09aca2a0cb).
  *   v1.2.0 — 2026-12-17 — Scope "node": the draft, the approval and the file of a test of one of the
  *     node's own registers. The operator, or their agent or app with compliance:write, approves at
  *     once and the record names which; a node test has no `ownerApproves`.
@@ -43,7 +45,7 @@ import { liaDraftItem, nodeLiaDraftItem } from './lia-draft.js';
 import { appLiaReading, isNodeReading, nodeLiaReading } from './lia-need.js';
 import { renderLiaPdf, renderLiaXlsx, liaMarkdown, type LiaRenderContext } from './lia-render.js';
 import {
-  approveLiaAs, liaDigest, liaIncomplete, liaOff, liasForRead, liaUnfinished, trialForRead, SPECIAL_REFUSAL, type LiaRefusal, type LiaScope,
+  LIA_CHANGED, approveLiaAs, liaDigest, liaIncomplete, liaOff, liasForRead, liaUnfinished, preparedOf, trialForRead, SPECIAL_REFUSAL, type LiaRefusal, type LiaScope,
 } from './lia-write.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -175,6 +177,9 @@ export async function liaDraftOp(deps: Deps, caller: OperatorCaller, input: Scop
  * instead, and nothing changes until they allow it in person. `set` { ownerApproves: true | false }
  * is that choice, and only the account holder in person makes it (Jouni, 2026-11-14: an agent may do
  * what its person may do; the person may keep one decision for themselves).
+ *
+ * An approval may name the text that was read, `digest` from the read or the draft: a test that says
+ * something else now is refused (409 LIA_CHANGED). Without it the test is approved as it stands.
  */
 export async function liaApproveOp(
   deps: Deps, caller: CallerContext, input: ScopeInput, itemId: unknown, set: unknown, opts: { dryRun?: boolean; app?: string } = {},
@@ -184,7 +189,8 @@ export async function liaApproveOp(
   const s = (set && typeof set === 'object' && !Array.isArray(set) ? set : {}) as Record<string, unknown>;
   const keys = Object.keys(s);
   const choice = keys.length === 1 && typeof s.ownerApproves === 'boolean';
-  const approve = s.status === 'approved' && keys.every(k => k === 'status' || k === 'review_months');
+  const approve = s.status === 'approved' && keys.every(k => k === 'status' || k === 'review_months' || (k === 'digest' && typeof s.digest === 'string'));
+  const digest = typeof s.digest === 'string' ? s.digest : undefined;
   if (!choice && !approve) {
     throw new ComplianceDocError(400, 'INVALID_INPUT', 'One entry of a balancing test is not changed in place. To change answers, notes or the outcome, send the whole test as value. To approve it, send set { "status": "approved" }, with "review_months" when the review is not in 12 months. The owner, signed in themselves, sends set { "ownerApproves": true } to approve the test only themselves.');
   }
@@ -193,20 +199,21 @@ export async function liaApproveOp(
   const scope = liaScope(input, caller.auth);
   await allowed(deps, caller.auth, scope, 'write');
   const reviewMonths = typeof s.review_months === 'number' && Number.isFinite(s.review_months) ? s.review_months : undefined;
-  if (scope.kind === 'node') return nodeApproveOp(deps, caller, id, choice, reviewMonths, !!opts.dryRun);
+  if (scope.kind === 'node') return nodeApproveOp(deps, caller, id, choice, { reviewMonths, digest }, !!opts.dryRun);
   const reading = await appLiaReading(deps, scope);
   const lia = reading.lias.find(l => l.id === id);
   if (!lia) throw new ComplianceDocError(404, 'NOT_FOUND', `No balancing test ${id} for this app. Save it first (part "lias", value).`);
   if (choice) return ownerChoiceOp(deps, caller, scope, lia, s.ownerApproves === true, !!opts.dryRun);
+  if (digest && liaDigest(lia) !== digest) return raise(LIA_CHANGED);
   const open = liaUnfinished(lia);
   if (opts.dryRun) {
     return { kind: 'lias', scope, item: lia, stored: false, complete: !open.unanswered.length && !open.outcome && !open.summary, unfinished: open, note: 'Nothing was written.' };
   }
   if (caller.inPerson || !lia.ownerApproves) {
     const kind = approverKind(caller);
-    const done = await approveLiaAs(deps, scope, id, { approvedBy: kind === 'person' ? caller.ownerGhii : caller.principal, kind, reviewMonths });
+    const done = await approveLiaAs(deps, scope, id, { approvedBy: kind === 'person' ? caller.ownerGhii : caller.principal, kind, reviewMonths, digest });
     if (!done.ok) return raise(done);
-    return { kind: 'lias', scope, stored: true, item: done.item };
+    return { kind: 'lias', scope, stored: true, item: done.item, ...factsNote(done.factsChanged) };
   }
   // The owner approves this test themselves. The person is asked only about a test they can approve:
   // complete, and of a register the rule still asks a test of.
@@ -238,6 +245,12 @@ export async function liaApproveOp(
   return { kind: 'lias', scope, stored: false, item: lia, approval_request: publishRequestedBody(deps, filed) };
 }
 
+/** What an approval's answer adds when the node read other facts than the last save holds. */
+const factsNote = (changed: string[]): Record<string, unknown> => (changed.length ? {
+  facts_changed: changed,
+  facts_note: 'The server read these facts again at the approval, and they differ from the ones of the last save. The approved test holds the present ones: tell the person what changed, and write the test again if the conclusion no longer fits.',
+} : {});
+
 /**
  * Who approves, as the record names it: the account holder's own credential is the person, signed in
  * or not; an app grant and an ecosystem app are an app; an agent is an agent.
@@ -252,7 +265,7 @@ const approverKind = (caller: CallerContext): 'person' | 'agent' | 'app' => (cal
  * owner to keep the approval for themselves, so `ownerApproves` is refused here.
  */
 async function nodeApproveOp(
-  deps: Deps, caller: CallerContext, id: string, choice: boolean, reviewMonths: number | undefined, dryRun: boolean,
+  deps: Deps, caller: CallerContext, id: string, choice: boolean, by: { reviewMonths?: number; digest?: string }, dryRun: boolean,
 ): Promise<Record<string, unknown>> {
   const scope = { kind: 'node' } as const;
   if (choice) {
@@ -261,14 +274,15 @@ async function nodeApproveOp(
   const reading = await nodeLiaReading(deps);
   const lia = reading.lias.find(l => l.id === id);
   if (!lia) throw new ComplianceDocError(404, 'NOT_FOUND', `No balancing test ${id} of the node. Save it first (part "lias", scope "node", value).`);
+  if (by.digest && liaDigest(lia) !== by.digest) return raise(LIA_CHANGED);
   if (dryRun) {
     const open = liaUnfinished(lia);
     return { kind: 'lias', scope, item: lia, stored: false, complete: !open.unanswered.length && !open.outcome && !open.summary, unfinished: open, note: 'Nothing was written.' };
   }
   const kind = approverKind(caller);
-  const done = await approveLiaAs(deps, scope, id, { approvedBy: kind === 'person' ? caller.ownerGhii : caller.principal, kind, reviewMonths });
+  const done = await approveLiaAs(deps, scope, id, { approvedBy: kind === 'person' ? caller.ownerGhii : caller.principal, kind, ...by });
   if (!done.ok) return raise(done);
-  return { kind: 'lias', scope, stored: true, item: done.item };
+  return { kind: 'lias', scope, stored: true, item: done.item, ...factsNote(done.factsChanged) };
 }
 
 /** The owner's choice to approve one test only themselves. Only the account holder in person makes it. */
@@ -283,7 +297,8 @@ async function ownerChoiceOp(
   else delete next.ownerApproves;
   if (dryRun) return { kind: 'lias', scope, item: next, stored: false, note: 'Nothing was written.' };
   const saved = await patchDocItem(deps.storage, deps.config.nodeId, 'lias', scope, lia.id, (item) => {
-    const changed = { ...item };
+    // The choice makes the owner the last writer of the entry, not the one who prepared its text.
+    const changed: Record<string, unknown> = { ...item, ...preparedOf(item as unknown as ComplianceLia) };
     if (on) changed.ownerApproves = true;
     else delete changed.ownerApproves;
     return changed;
@@ -319,6 +334,7 @@ export async function liaDocumentOp(
     ...(scope.kind === 'node' ? { node: true } : {}),
     registerTitle: reading.registers.find(r => r.id === lia.registerId)?.title ?? lia.registerId,
     standing: lia.standing.state,
+    ...(lia.standing.registerChanged ? { registerChanged: true } : {}),
     ...(lang === 'en' || lang === 'fi' || lang === 'es' ? { lang } : {}),
   };
   const body = fmt === 'pdf' ? await renderLiaPdf(lia, ctx) : fmt === 'xlsx' ? await renderLiaXlsx(lia, ctx) : Buffer.from(liaMarkdown(lia, ctx), 'utf8');

@@ -26,7 +26,9 @@
  *   - Types: ComplianceQuestionnaire · ComplianceUseCase · ComplianceRiskVerdict
  *   - Zod: QuestionnaireSchema · UseCasesSchema — one definition, used by the route and the tool
  *   - classifyUseCase(useCase, questionnaire) — the pure function; no ids, no class names
+ *   - answerFor / fits(question, value) — the answer as the question takes it, undefined when it is none
  *   - askedQuestions(questionnaire, answers) — which questions a use is asked, from `askedWhen`
+ *   - openQuestions(questionnaire, given, saved) — the asked ones that are not answered
  *   - readQuestionnaire / writeQuestionnaire / readUseCases / writeUseCases
  *   - withStoredAppNames(storage, usecases) — each `apps` entry as the app's stored `owner/filename`
  *   - effectiveQuestionnaire(storage, nodeId) — the stored set, or the seed; never null
@@ -36,6 +38,11 @@
  *   const q = await readQuestionnaire(storage, config.nodeId);
  *   const verdict = classifyUseCase(useCase, q);
  * @version-history
+ *   v1.6.0 — 2026-12-24 — Security review portion 52: the register, the question set and a stored report
+ *     are written on the version of their record, and a caller may name the one it read (F-83690b617c);
+ *     the node stamps the entries that changed (F-cc64fdb73d); `answerSentBy` (F-fdc741c9cb); an answer
+ *     the question does not know leaves it open (answerFor, F-95aec2a29d), and openQuestions() is the one
+ *     list of what is open (coherence C4). listStoredReports reads every page (F-5563219743).
  *   v1.5.2 — 2026-12-07 — A use case's `apps` takes `owner/name` without `.html` and is stored as the
  *     app's `owner/filename`, which the gap report matches exactly (withStoredAppNames;
  *     wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -56,8 +63,11 @@
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { Storage } from '../../storage/interface.js';
+import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { emitChange } from '../event-bus.js';
+import { updateMemoryRecord } from '../record-cas.js';
 import { resolveOwnerAppRef } from '../app/app-ref.js';
+import { DocVersionConflict, stampChanged, type Entry } from './doc-stamps.js';
 
 export const QUESTIONNAIRE_KEY = 'compliance.questionnaire';
 export const USECASES_KEY = 'compliance.usecases';
@@ -126,6 +136,12 @@ export interface ComplianceUseCase {
   models?: string[];
   /** Published app filenames, as `owner/filename.html`. */
   apps?: string[];
+  /**
+   * What makes the AI calls, by identity: an agent (`name#owner@node`) or an AI function's id. The
+   * node's draft writes it and compares it, so a caller whose account gave it the title of another
+   * entry is still drafted. Absent on an entry stored before 2026-12-24.
+   */
+  callers?: string[];
   purpose?: string;
   dataSubjects?: string;
   /** questionId → the answer. `boolean` questions store a boolean; `choice` questions a string. */
@@ -153,6 +169,12 @@ export interface ComplianceUseCase {
    * the administrator's own. An answer is the conclusion; this is what an auditor checks it against.
    */
   answerNotes?: Record<string, string>;
+  /**
+   * questionId → who sent an answer whose source the node cannot confirm (doc-stamps.ts markSenders):
+   * an agent that marks an answer `human`, or a value marked `evidence` or `maker` that the node's
+   * draft does not hold. Written by the node, never read from a request.
+   */
+  answerSentBy?: Record<string, string>;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -209,6 +231,8 @@ export const QuestionnaireSchema = z.object({
   })).min(1).max(20),
   defaultClass: z.string().min(1).max(60),
   questions: z.array(QuestionSchema).max(200),
+  // The version of the stored record (usecase-write.ts); `version` above is the set's own.
+  record_version: z.number().int().min(0).optional(),
 }).superRefine((q, ctx) => {
   const ids = new Set(q.classes.map(c => c.id));
   // A class id that does not exist would make the verdict name something the reader cannot look up.
@@ -250,17 +274,26 @@ export const UseCaseSchema = z.object({
   systems: z.array(z.string().max(300)).max(100).optional(),
   models: z.array(z.string().max(300)).max(100).optional(),
   apps: z.array(z.string().max(300)).max(100).optional(),
+  callers: z.array(z.string().max(300)).max(100).optional(),
   purpose: z.string().max(2000).optional(),
   dataSubjects: z.string().max(2000).optional(),
   answers: z.record(z.string(), z.unknown()).optional(),
   answerSources: z.record(z.string(), z.enum(['human', 'ai', 'evidence', 'proposed', 'maker'])).optional(),
   answerNotes: z.record(z.string().max(80), z.string().max(2000)).optional(),
+  answerSentBy: z.record(z.string(), z.string().max(300)).optional(),
   updatedAt: z.string().max(INPUT_LIMITS.id).optional(),
   updatedBy: z.string().max(300).optional(),
 });
 
+/** The version of the record a whole write was made from, as the read answered it. */
+const recordVersion = z.number().int().min(0).optional();
+
+/** The most use cases the register holds, whole or added one at a time (usecase-patch.ts). */
+export const USE_CASES_MAX = 500;
+
 export const UseCasesSchema = z.object({
-  usecases: z.array(UseCaseSchema).max(500),
+  usecases: z.array(UseCaseSchema).max(USE_CASES_MAX),
+  record_version: recordVersion,
 }).superRefine((v, ctx) => {
   const seen = new Set<string>();
   for (const [i, uc] of v.usecases.entries()) {
@@ -273,12 +306,42 @@ export const UseCasesSchema = z.object({
 
 // ── The classifier ───────────────────────────────────────────────────────────────────────────
 
+/**
+ * An answer as its question takes it: true or false, or one of the listed options. Undefined for
+ * anything else, a missing answer included. This is the one test of whether a question is answered: a
+ * value the set does not know says nothing about the use, so it never counts as a mild answer
+ * (security review portion 52, F-95aec2a29d).
+ */
+export function answerFor(question: Pick<ComplianceQuestion, 'type' | 'options' | 'implies'>, value: unknown): boolean | string | undefined {
+  if (question.type === 'boolean') {
+    if (typeof value === 'boolean') return value;
+    return value === 'true' ? true : value === 'false' ? false : undefined;
+  }
+  const word = typeof value === 'number' ? String(value) : value;
+  if (typeof word !== 'string') return undefined;
+  return question.options?.some(o => o.value === word) || Object.hasOwn(question.implies, word) ? word : undefined;
+}
+
+/** Does this value answer this question? */
+export const fits = (question: Pick<ComplianceQuestion, 'type' | 'options' | 'implies'>, value: unknown): boolean => answerFor(question, value) !== undefined;
+
 /** How an answer is keyed into `implies`. Booleans become the strings the set is written with. */
-function answerKey(value: unknown): string | null {
-  if (typeof value === 'boolean') return value ? 'true' : 'false';
-  if (typeof value === 'string' && value.length) return value;
-  if (typeof value === 'number') return String(value);
-  return null;
+function answerKey(question: ComplianceQuestion | undefined, value: unknown): string | null {
+  const answer = question ? answerFor(question, value) : undefined;
+  return answer === undefined ? null : String(answer);
+}
+
+/** The answers of one use: the ones its register entry holds first, then the ones given with the app. */
+export function answersOver(set: Pick<ComplianceQuestionnaire, 'questions'>, given: Record<string, unknown>, saved: Record<string, unknown>): Record<string, unknown> {
+  const own = (from: Record<string, unknown>, id: string): unknown => (Object.hasOwn(from, id) ? from[id] : undefined);
+  return Object.fromEntries(set.questions.map(q => [q.id, fits(q, own(saved, q.id)) ? own(saved, q.id) : own(given, q.id)]));
+}
+
+/** The questions of one use that are asked and not answered (answersOver). Every read of what is open asks this. */
+export function openQuestions(set: Pick<ComplianceQuestionnaire, 'questions'>, given: Record<string, unknown>, saved: Record<string, unknown> = {}): string[] {
+  const answers = answersOver(set, given, saved);
+  const asked = askedQuestions(set, answers);
+  return set.questions.filter(q => asked.get(q.id) === 'asked' && !fits(q, answers[q.id])).map(q => q.id);
 }
 
 /**
@@ -303,7 +366,7 @@ export function classifyUseCase(
   let best: ComplianceRiskClass | null = null;
 
   for (const question of questionnaire.questions) {
-    const key = answerKey(answers[question.id]);
+    const key = answerKey(question, answers[question.id]);
     if (key === null) {
       const state = asked.get(question.id);
       if (state === 'asked') unanswered.push(question.id);
@@ -351,7 +414,7 @@ export function askedQuestions(
     // A chain deeper than the set, or a loop an edit made, asks the question rather than hiding it.
     if (cond && byId.has(cond.question) && depth < byId.size) {
       const parent = stateOf(cond.question, depth + 1);
-      const key = answerKey(answers[cond.question]);
+      const key = answerKey(byId.get(cond.question), answers[cond.question]);
       if (parent === 'not-asked') state = 'not-asked';
       else if (key === null) state = 'waiting';
       else if (cond.in) state = cond.in.includes(key) ? 'asked' : 'not-asked';
@@ -375,20 +438,27 @@ export function askedQuestions(
  *
  * The scheduled monthly report writes through here too and emits with everything else: a report
  * appearing while somebody has the tab open is exactly the case the stream exists for.
+ *
+ * ON ITS VERSION, as every write of these records: `build` gets the stored value and runs again when
+ * another writer was first. With `expectVersion`, the version the caller read, a record written since
+ * is refused (DocVersionConflict). Answers the value as stored and its version.
  */
-async function writeSystemRecord(
-  storage: Storage, nodeId: string, key: string, value: unknown, tag: string,
-): Promise<void> {
-  const systemGhii = systemGhiiFor(nodeId);
-  const existing = await storage.getMemory(systemGhii, key);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key, ownerGaii: systemGhii, value,
-    visibility: 'private', tags: ['compliance', tag], ttlHours: null,
-    version: existing ? existing.version + 1 : 1,
-    createdAt: existing?.createdAt ?? now, updatedAt: now,
+async function writeSystemRecord<T>(
+  storage: Storage, nodeId: string, key: string, tag: string, build: (stored: unknown) => T | Promise<T>, expectVersion?: number,
+): Promise<{ value: T; version: number }> {
+  const rec = await updateMemoryRecord(storage, systemGhiiFor(nodeId), key, async (cur) => {
+    const version = cur?.version ?? 0;
+    if (expectVersion !== undefined && expectVersion !== version) throw new DocVersionConflict(version, cur?.value ?? null);
+    return { value: await build(cur?.value), visibility: 'private', tags: ['compliance', tag], ttlHours: null };
   });
   emitChange('compliance');
+  return { value: rec!.value as T, version: rec!.version };
+}
+
+/** The question set's record as stored: its value, null when the node has none, and its version, 0 then. */
+export async function questionnaireRecord(storage: Storage, nodeId: string): Promise<{ value: unknown; version: number }> {
+  const rec = await storage.getMemory(systemGhiiFor(nodeId), QUESTIONNAIRE_KEY);
+  return { value: rec?.value ?? null, version: rec?.version ?? 0 };
 }
 
 /** The stored question set, or null when the node has none yet. */
@@ -409,15 +479,31 @@ export async function writeQuestionnaire(
   storage: Storage, nodeId: string,
   questionnaire: Omit<ComplianceQuestionnaire, 'updatedAt'> & { updatedAt?: string },
 ): Promise<ComplianceQuestionnaire> {
-  const stamped = { ...questionnaire, updatedAt: new Date().toISOString() };
-  await writeSystemRecord(storage, nodeId, QUESTIONNAIRE_KEY, stamped, 'questionnaire');
-  return stamped;
+  return (await replaceQuestionnaireRecord(storage, nodeId, questionnaire)).questionnaire;
 }
 
+/** writeQuestionnaire on the version its caller read, with the version it is stored at. */
+export async function replaceQuestionnaireRecord(
+  storage: Storage, nodeId: string, questionnaire: Omit<ComplianceQuestionnaire, 'updatedAt'> & { updatedAt?: string }, expectVersion?: number,
+): Promise<{ questionnaire: ComplianceQuestionnaire; version: number }> {
+  const stamped = { ...questionnaire, updatedAt: new Date().toISOString() };
+  const out = await writeSystemRecord(storage, nodeId, QUESTIONNAIRE_KEY, 'questionnaire', () => stamped, expectVersion);
+  return { questionnaire: out.value, version: out.version };
+}
+
+const useCasesOf = (value: unknown): ComplianceUseCase[] => {
+  const list = (value as { usecases?: ComplianceUseCase[] } | null | undefined)?.usecases;
+  return Array.isArray(list) ? list : [];
+};
+
 export async function readUseCases(storage: Storage, nodeId: string): Promise<ComplianceUseCase[]> {
+  return (await readUseCasesVersioned(storage, nodeId)).usecases;
+}
+
+/** The use cases with the version of their record, 0 when nothing is stored. */
+export async function readUseCasesVersioned(storage: Storage, nodeId: string): Promise<{ usecases: ComplianceUseCase[]; version: number }> {
   const rec = await storage.getMemory(systemGhiiFor(nodeId), USECASES_KEY);
-  const value = rec?.value as { usecases?: ComplianceUseCase[] } | undefined;
-  return Array.isArray(value?.usecases) ? value.usecases : [];
+  return { usecases: useCasesOf(rec?.value), version: rec?.version ?? 0 };
 }
 
 /**
@@ -437,11 +523,22 @@ export async function withStoredAppNames(
 export async function writeUseCases(
   storage: Storage, nodeId: string, asked: ComplianceUseCase[], updatedBy: string,
 ): Promise<ComplianceUseCase[]> {
-  const now = new Date().toISOString();
-  const usecases = await withStoredAppNames(storage, asked);
-  const stamped = usecases.map(uc => ({ ...uc, updatedAt: uc.updatedAt ?? now, updatedBy: uc.updatedBy ?? updatedBy }));
-  await writeSystemRecord(storage, nodeId, USECASES_KEY, { usecases: stamped }, 'usecases');
-  return stamped;
+  return (await replaceUseCaseRecord(storage, nodeId, () => asked, updatedBy)).usecases;
+}
+
+/**
+ * Replace the register with what `build` makes of the stored one, on the version it is read at. The
+ * node stamps each entry that is new or changed (doc-stamps.ts); a stamp in the request is not read.
+ */
+export async function replaceUseCaseRecord(
+  storage: Storage, nodeId: string, build: (stored: ComplianceUseCase[]) => ComplianceUseCase[] | Promise<ComplianceUseCase[]>, updatedBy: string, expectVersion?: number,
+): Promise<{ usecases: ComplianceUseCase[]; version: number }> {
+  const out = await writeSystemRecord(storage, nodeId, USECASES_KEY, 'usecases', async (value) => {
+    const stored = useCasesOf(value);
+    const named = await withStoredAppNames(storage, await build(stored));
+    return { usecases: stampChanged(stored as unknown as Entry[], named as unknown as Entry[], updatedBy, new Date().toISOString()) as unknown as ComplianceUseCase[] };
+  }, expectVersion);
+  return { usecases: out.value.usecases, version: out.version };
 }
 
 // ── The scheduled monthly snapshots ──────────────────────────────────────────────────────────
@@ -449,6 +546,8 @@ export async function writeUseCases(
 /** One key per stored report: twelve a year from the schedule, plus whatever a person saves. */
 export const reportKeyFor = (id: string): string => `compliance.report.${id}`;
 const REPORT_PREFIX = 'compliance.report.';
+/** How many report names one page of the list asks for. */
+const REPORT_PAGE = 500;
 
 /** A month the schedule wrote. */
 const MONTHLY_ID = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -478,7 +577,7 @@ export function snapshotIdFor(now: Date): string {
 export async function writeStoredReport(
   storage: Storage, nodeId: string, id: string, report: unknown,
 ): Promise<void> {
-  await writeSystemRecord(storage, nodeId, reportKeyFor(id), report, 'report');
+  await writeSystemRecord(storage, nodeId, reportKeyFor(id), 'report', () => report);
 }
 
 export async function readStoredReport(
@@ -498,6 +597,9 @@ export interface StoredReportEntry {
 /**
  * Which reports are stored, newest first — the index, never the bodies.
  *
+ * Every page of the list is read: the keys come in name order, so one page of a long list held the
+ * oldest reports and left the newest out (security review portion 52, F-5563219743).
+ *
  * Listing metadata rather than values on purpose: a year of reports is a large read, and the caller
  * wants to know what exists before choosing one. Sorting on the id rather than on `generated_at`
  * keeps a re-run month in its own place in the year instead of jumping to the top of the list.
@@ -505,9 +607,14 @@ export interface StoredReportEntry {
 export async function listStoredReports(
   storage: Storage, nodeId: string,
 ): Promise<StoredReportEntry[]> {
-  const { items } = await storage.listAllMemoryMeta({
-    ownerPrefix: systemGhiiFor(nodeId), prefix: REPORT_PREFIX, limit: 500, excludeVersionRows: true,
-  });
+  const items: MemoryMetaRow[] = [];
+  for (let offset = 0; ; offset += REPORT_PAGE) {
+    const page = await storage.listAllMemoryMeta({
+      ownerPrefix: systemGhiiFor(nodeId), prefix: REPORT_PREFIX, limit: REPORT_PAGE, offset, excludeVersionRows: true,
+    });
+    items.push(...page.items);
+    if (page.items.length < REPORT_PAGE) break;
+  }
   return items
     .map(r => {
       const id = r.key.slice(REPORT_PREFIX.length);

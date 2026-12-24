@@ -30,6 +30,7 @@
  * @structure TiaSchema · AnonymisationSchema · FriaSchema · the inferred types
  * @usage const parsed = DOC_SCHEMAS.tias.safeParse(body);   // via docs-schemas.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `answerSentBy` beside `answerSources` (security review portion 52, F-816947c890).
  *   v1.0.0 — 2026-12-10 — Initial (wish-compliance-transfer-impact-assessment-tia-for-transfers-outs,
  *     wish-compliance-anonymisation-assessment-for-anonymised-registers,
  *     wish-compliance-fundamental-rights-impact-assessment-fria-as-part).
@@ -43,6 +44,8 @@ const text = (max = 2000) => z.string().max(max);
 const list = (max = 50) => z.array(z.string().max(300)).max(max);
 const iso = z.string().max(40).refine(s => !Number.isNaN(Date.parse(s)), 'an ISO date or time');
 const sources = z.record(z.string(), z.enum(['human', 'ai', 'evidence', 'proposed'])).optional();
+/** Who sent an answer whose source the node cannot confirm; written by the node (doc-stamps.ts markSenders). */
+const sentBy = z.record(z.string(), z.string().max(300)).optional();
 const stamp = { updatedAt: z.string().max(INPUT_LIMITS.id).optional(), updatedBy: z.string().max(300).optional() };
 const review = {
   completedAt: iso.optional(),
@@ -84,7 +87,7 @@ export const TiaSchema = z.object({
    */
   conclusion: z.enum(['adequate', 'adequate-with-measures', 'not-adequate']).optional(),
   ...review,
-  answerSources: sources,
+  answerSources: sources, answerSentBy: sentBy,
   ...stamp,
 }).superRefine((v, ctx) => {
   if (!v.registerId && !v.processorId) {
@@ -115,7 +118,7 @@ export const AnonymisationSchema = z.object({
   /** `not-anonymous`: it is still personal data, and the register's type says so. */
   conclusion: z.enum(['anonymous', 'not-anonymous']).optional(),
   ...review,
-  answerSources: sources,
+  answerSources: sources, answerSentBy: sentBy,
   ...stamp,
 });
 

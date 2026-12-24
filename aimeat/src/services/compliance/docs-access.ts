@@ -23,6 +23,8 @@
  *   const a = await complianceDocAccess(storage, { sub, owner, roles, scopes }, scope, 'write');
  *   if (!a.ok) return res.status(a.status).json(error(nodeId, a.code, a.message));
  * @version-history
+ *   v1.1.1 — 2026-12-24 — holdsComplianceWord(), taken out of complianceDocAccess unchanged, so the app
+ *     compliance check asks the same question (security review portion 52, F-e0c20c7be6).
  *   v1.1.0 — 2026-11-20 — An app scope named without `.html` is resolved to the stored filename and
  *     written back onto the scope before the lookup (services/app/app-ref.ts).
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/compliance-docs-access.ts to src/services/compliance/docs-access.ts (codebase analysis 2026-11-03, item D-h).
@@ -43,6 +45,14 @@ export type DocAccess =
 
 const NOT_FOUND = (what: string): DocAccess => ({ ok: false, status: 404, code: 'NOT_FOUND', message: `No such ${what}, or it is not one whose compliance documents you may read.` });
 
+/**
+ * Whether the caller's session may ask for compliance documents at all: the person in person, or what
+ * acts for them with the exact word. Whose documents they are is complianceDocAccess's to answer.
+ */
+export function holdsComplianceWord(caller: OperatorCaller, word: string = COMPLIANCE_READ_SCOPE): boolean {
+  return !actsForSomeone(caller) || scopeIsCovered(caller.scopes ?? [], word);
+}
+
 export async function complianceDocAccess(
   storage: Storage, caller: OperatorCaller, scope: ComplianceScope, mode: 'read' | 'write',
 ): Promise<DocAccess> {
@@ -50,7 +60,7 @@ export async function complianceDocAccess(
     return { ok: false, status: 403, code: 'FOREIGN_VISITOR', message: 'A visitor from another node reads no compliance documents here.' };
   }
   const word = mode === 'read' ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE;
-  if (actsForSomeone(caller) && !scopeIsCovered(caller.scopes ?? [], word)) {
+  if (!holdsComplianceWord(caller, word)) {
     return { ok: false, status: 403, code: 'SCOPE_DENIED', message: `This needs the "${word}" permission. The person grants it per agent, and "Full access" does not carry it.` };
   }
   const ownerName = localAccountName(caller.owner ?? caller.sub);

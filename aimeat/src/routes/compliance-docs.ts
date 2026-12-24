@@ -22,6 +22,8 @@
  *   - GET  /v1/compliance/lia/:id/document  one balancing test as a PDF, an Excel workbook or Markdown
  * @usage app.use(complianceDocsRouter(config, storage));   // server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.3.1 — 2026-12-24 — A refused write answers its details: the document's present version after
+ *     409 VERSION_CONFLICT (security review portion 52, F-48c9ec2d49).
  *   v1.3.0 — 2026-12-17 — The balancing test's draft and file take scope=node: a test of one of the
  *     node's own registers (services/compliance/lia-ops.ts). Any other scope is an app, as before.
  *   v1.2.1 — 2026-12-06 — The document download is named through attachmentDisposition, so its Finnish
@@ -54,7 +56,7 @@ export function complianceDocsRouter(config: AimeatConfig, storage: Storage): Ro
   const operatorCallerOf = (req: Request): OperatorCaller => callerOf(req, config.nodeId, storage).auth;
   const fail = (res: Response, err: unknown): void => {
     if (!(err instanceof ComplianceDocError)) throw err;
-    res.status(err.status).json(error(config.nodeId, err.code, err.message));
+    res.status(err.status).json(error(config.nodeId, err.code, err.message, err.status, err.details));
   };
 
   router.get('/v1/compliance/catalog', requireAuth(), requireScope(COMPLIANCE_READ_SCOPE), async (_req, res) => {

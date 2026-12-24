@@ -28,6 +28,10 @@
  * @structure DOMAIN_WORDS · ANNEX3_BY_DOMAIN · AppAiSignals · appAiSignals() · aiEvidenceInLanguage()
  * @usage const s = appAiSignals(map, app.manifest?.aiPosture);
  * @version-history
+ *   v1.1.1 — 2026-12-24 — The words about the whole app are matched once and not once per row, up to a
+ *     limit the answer names (F-0a4967408f); a domain is looked up as an entry of the table
+ *     (F-aae18d10f1); a row is read by services/data-map/map-read.ts, so `personalData: true` is a yes
+ *     here as in the records of processing (coherence C2; security review portion 52).
  *   v1.1.0 — 2026-12-23 — aiEvidenceInLanguage(): a balancing test prints the AI use in its own language.
  *   v1.0.3 — 2026-11-05 — Moved unchanged from src/services/compliance-app-signals.ts to src/services/compliance/app-signals.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.2 — 2026-10-29 — "candidates" alone and "fingerprint" alone no longer read as employment or
@@ -37,7 +41,8 @@
  *     orgnode.example it listed two apps that call no model.
  *   v1.0.0 — 2026-10-28 — Initial.
  */
-import type { DataMap, DataMapRow } from '../data-map/data-map-types.js';
+import type { DataMap } from '../data-map/data-map-types.js';
+import { familyOf, heldRows, leavesOf, personalMarkOf, textOf } from '../data-map/map-read.js';
 import type { AppAiPosture } from '../app/ai-posture.js';
 
 /**
@@ -102,26 +107,33 @@ export interface AppAiSignals {
    * language.
    */
   annex3: { area: string; domain: string; reason: string; basis: DomainFinding } | null;
+  /** The map is longer than what is matched (MATCHED_TEXT_MAX, MATCHED_ROWS_MAX), so a domain its later words name may be missing here. */
+  partlyRead?: true;
 }
 
-const isPersonal = (r: DataMapRow): boolean =>
-  r.personalData === 'yes' || (r.personalData === undefined && r.isA === 'schema:Person');
+/**
+ * How much of one text and how many personal rows are matched against the vocabularies. A map says what
+ * a family holds in a line and what the app is for in a few sentences, so both limits are far above a
+ * map a person or an agent writes. What is past them is not matched, and the answer says so
+ * (`partlyRead`): one very large map must not hold up a report that reads every app (security review
+ * portion 52, F-0a4967408f).
+ */
+export const MATCHED_TEXT_MAX = 20_000;
+export const MATCHED_ROWS_MAX = 1_000;
 
-const rowName = (r: DataMapRow): string => r.what || (r as DataMapRow & { key?: string }).key || '(unnamed)';
+const DOMAIN_MATCHERS = DOMAIN_WORDS.map(({ domain, words }) => ({ domain, words: new RegExp(words.source, `${words.flags}g`) }));
 
-/** Every distinct match of a pattern in a text, lower-cased, in the order found. */
-function matches(pattern: RegExp, text: string): string[] {
-  const global = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
-  return [...new Set([...text.matchAll(global)].map(m => m[0].toLowerCase()))];
+/** Each domain's words in a text: every distinct match, lower-cased, in the order found. */
+function domainWordsIn(text: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { domain, words } of DOMAIN_MATCHERS) {
+    const hit = [...new Set([...text.matchAll(words)].map(m => m[0].toLowerCase()))];
+    if (hit.length) out.set(domain, hit);
+  }
+  return out;
 }
 
 const AI_RECIPIENT = vocabulary(['ai', 'models?', 'llm', 'language model', 'tekoäly*', 'kielimalli*']);
-
-/** A `leaves` entry that goes to a model. A map an AI wrote may give the entry as one sentence. */
-function leavesToAi(l: unknown): boolean {
-  const text = typeof l === 'string' ? l : (l && typeof l === 'object' ? String((l as { to?: unknown }).to ?? '') : '');
-  return AI_RECIPIENT.test(text);
-}
 
 /**
  * Read one app. `map` is its data map or null; `posture` is what its publish check recorded
@@ -131,48 +143,57 @@ export function appAiSignals(map: DataMap | null, posture?: Partial<AppAiPosture
   const aiEvidence: string[] = [];
   if (posture?.usesAi) aiEvidence.push('the app asks for permission to use AI (ai:use)');
   if (posture?.generates?.length) aiEvidence.push(`the app declares it generates ${posture.generates.join(', ')}`);
-  const held = Array.isArray(map?.held) ? map!.held : [];
+  const held = heldRows(map);
   if (map && Array.isArray(map.machinery) && map.machinery.includes('ai-generation')) aiEvidence.push('the data map lists ai-generation in its machinery');
-  const leaves = Array.isArray(map?.leaves) ? map!.leaves : [];
-  const toAi = leaves.filter(leavesToAi);
+  const toAi = leavesOf(map).filter(l => AI_RECIPIENT.test(l.to.slice(0, MATCHED_TEXT_MAX)));
   if (toAi.length) aiEvidence.push(`the data map sends ${toAi.length === 1 ? 'one thing' : `${toAi.length} things`} to an AI service`);
   // Kept AI-made content is evidence only beside a model call. Alone it is a picture an AI drew once
   // or text a person's own agent wrote in from outside: content to label (Article 50), not an AI
   // system this app runs. Counted alone, it put deckapp and Reviewlog in the register.
-  const aiRows = held.filter(r => r.kind === 'ai-generated').map(rowName);
+  const aiRows = held.filter(r => r.kind === 'ai-generated').map(familyOf);
   if (aiRows.length && aiEvidence.length) aiEvidence.push(`the data map keeps AI-generated data (${aiRows.join(', ')})`);
 
-  const personalRows = held.filter(isPersonal);
-  const appText = `${map?.what ?? ''} ${map?.usedFor ?? ''}`;
-  const found = new Map<string, DomainFinding>();
+  const personalRows = held.filter(r => personalMarkOf(r) === 'yes');
+  let partlyRead = false;
+  const cut = (text: string): string => {
+    if (text.length > MATCHED_TEXT_MAX) partlyRead = true;
+    return text.slice(0, MATCHED_TEXT_MAX);
+  };
+  const found = new Map<string, { domain: string; source: DomainFinding['source']; rows: Set<string>; words: Set<string> }>();
   const add = (domain: string, source: DomainFinding['source'], row: string, words: string[]) => {
     const key = `${source}:${domain}`;
-    const f = found.get(key) ?? { domain, source, rows: [], words: [] };
-    if (!f.rows.includes(row)) f.rows.push(row);
-    for (const w of words) if (!f.words.includes(w)) f.words.push(w);
+    const f = found.get(key) ?? { domain, source, rows: new Set<string>(), words: new Set<string>() };
+    f.rows.add(row);
+    for (const w of words) f.words.add(w);
     found.set(key, f);
   };
   const withoutDomain: string[] = [];
+  // What the map says of the whole app stands for every row, so it is matched once.
+  let ofApp: Map<string, string[]> | undefined;
+  let matchedRows = 0;
   for (const r of personalRows) {
     if (Array.isArray(r.domains)) {
-      for (const d of r.domains) if (typeof d === 'string') add(d, 'evidence', rowName(r), []);
+      for (const d of r.domains) if (typeof d === 'string') add(d, 'evidence', familyOf(r), []);
       continue;
     }
-    const text = `${rowName(r)} ${r.holds ?? ''} ${r.isA ?? ''} ${appText}`;
-    let matched = false;
-    for (const { domain, words } of DOMAIN_WORDS) {
-      const hit = matches(words, text);
-      if (hit.length) { add(domain, 'proposed', rowName(r), hit); matched = true; }
+    ofApp ??= domainWordsIn(cut(`${textOf(map?.what)} ${textOf(map?.usedFor)}`));
+    if (++matchedRows > MATCHED_ROWS_MAX) partlyRead = true;
+    const ofRow = matchedRows > MATCHED_ROWS_MAX ? new Map<string, string[]>()
+      : domainWordsIn(cut(`${familyOf(r)} ${textOf(r.holds)} ${textOf(r.isA)}`));
+    for (const { domain } of DOMAIN_WORDS) {
+      const hit = [...(ofRow.get(domain) ?? []), ...(ofApp.get(domain) ?? [])];
+      if (hit.length) add(domain, 'proposed', familyOf(r), hit);
     }
-    if (!matched) withoutDomain.push(rowName(r));
+    if (!ofRow.size && !ofApp.size) withoutDomain.push(familyOf(r));
   }
   // A stated domain wins over the same domain proposed from another row: one entry, as evidence.
-  const domains = [...found.values()].filter(f => f.source === 'evidence' || !found.has(`evidence:${f.domain}`));
+  const domains: DomainFinding[] = [...found.values()].filter(f => f.source === 'evidence' || !found.has(`evidence:${f.domain}`))
+    .map(f => ({ domain: f.domain, source: f.source, rows: [...f.rows], words: [...f.words] }));
 
   const usesAi = aiEvidence.length > 0;
   let annex3: AppAiSignals['annex3'] = null;
   if (usesAi) {
-    const hit = domains.find(d => ANNEX3_BY_DOMAIN[d.domain]);
+    const hit = domains.find(d => Object.hasOwn(ANNEX3_BY_DOMAIN, d.domain));
     if (hit) {
       const how = hit.source === 'evidence'
         ? `the data map states ${hit.domain} data in ${hit.rows.join(', ')}`
@@ -187,6 +208,7 @@ export function appAiSignals(map: DataMap | null, posture?: Partial<AppAiPosture
     personalToAi: personalRows.length > 0 && toAi.length > 0,
     personalRowsWithoutDomain: withoutDomain,
     domains, annex3,
+    ...(partlyRead ? { partlyRead: true as const } : {}),
   };
 }
 

@@ -15,6 +15,9 @@
  * @structure LiaRenderContext · LiaRow · liaRows() · liaMarkdown() · printable() · renderLiaPdf() · renderLiaXlsx()
  * @usage const pdf = await renderLiaPdf(lia, { app: 'crm.html', registerTitle: 'Customers', standing: 'approved' });
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Security review portion 52: in Markdown a value stays on its row and a longer
+ *     text is a quotation (F-5b77963a60); the last row prints who prepared the text (F-4ea32d1a7a), and
+ *     the status row a register that changed after the approval (F-df6df630bc).
  *   v1.2.2 — 2026-12-23 — The workbook writer moved to utils/xlsx.ts, which the e-mailed compliance report uses too.
  *   v1.2.1 — 2026-12-23 — The AI use row is printed in the document's language, for stored tests too.
  *   v1.2.0 — 2026-12-17 — A test of the node's own register (`node` in the context): the server in place
@@ -40,6 +43,8 @@ export interface LiaRenderContext {
   registerTitle: string;
   /** Where the test stands now (lia-need.ts liaStanding). */
   standing: 'draft' | 'approved' | 'reopened' | 'review-due';
+  /** The register changed after the approval (lia-need.ts liaStanding): the status row says so. */
+  registerChanged?: boolean;
   lang?: LiaLang;
 }
 
@@ -76,7 +81,7 @@ export function liaRows(lia: ComplianceLia, ctx: LiaRenderContext): LiaRow[] {
     { kind: 'title', label: t.title },
     { kind: 'fact', label: t.app, value: ctx.app },
     { kind: 'fact', label: t.register, value: ctx.registerTitle },
-    { kind: 'fact', label: t.status, value: ctx.standing === 'draft' ? t.draft : ctx.standing === 'reopened' ? t.reopened : t.approved },
+    { kind: 'fact', label: t.status, value: ctx.standing === 'draft' ? t.draft : ctx.standing === 'reopened' ? t.reopened : ctx.registerChanged ? `${t.approved}. ${t.registerChanged}` : t.approved },
   ];
   const facts: Record<string, LiaRow[]> = f ? {
     basis: [
@@ -119,12 +124,23 @@ export function liaRows(lia: ComplianceLia, ctx: LiaRenderContext): LiaRow[] {
   if (lia.requestedBy) rows.push({ kind: 'fact', label: t.requestedBy, value: lia.requestedBy });
   rows.push({ kind: 'fact', label: t.approvedAt, value: day(lia.approvedAt) });
   rows.push({ kind: 'fact', label: t.reviewAt, value: day(lia.reviewAt) });
-  rows.push({ kind: 'fact', label: t.preparedBy, value: [lia.updatedBy, day(lia.updatedAt)].filter(Boolean).join(', ') });
+  // An approval is a write of the entry too, so an approved test without the record of who prepared it says that.
+  const prepared = lia.preparedBy ? [lia.preparedBy, day(lia.preparedAt)] : lia.status === 'approved' ? [t.notRecorded] : [lia.updatedBy, day(lia.updatedAt)];
+  rows.push({ kind: 'fact', label: t.preparedBy, value: prepared.filter(Boolean).join(', ') });
   rows.push({ kind: 'footer', label: t.notLegalAdvice });
   return rows;
 }
 
-/** The test as Markdown. */
+const LINE_BREAK = /\r\n|[\r\n\v\f\u0085\u2028\u2029]/;
+/** A value that stands beside its label: on one line, so it cannot open a row of its own. */
+const oneLine = (s: string): string => s.split(LINE_BREAK).map(x => x.trim()).filter(Boolean).join(' ');
+/** A text of its own, set as a quotation: every line of it starts with the quotation mark. */
+const quoted = (s: string): string => s.split(LINE_BREAK).map(x => `> ${x}`.trimEnd()).join('\n');
+
+/**
+ * The test as Markdown. The labels are the node's; a value is whatever its writer sent, so no value
+ * begins a line that a reader takes for a row of the file. The text itself is not changed.
+ */
 export function liaMarkdown(lia: ComplianceLia, ctx: LiaRenderContext): string {
   const t = LIA_LABELS[ctx.lang ?? lia.language ?? 'en'];
   const out: string[] = [];
@@ -132,9 +148,9 @@ export function liaMarkdown(lia: ComplianceLia, ctx: LiaRenderContext): string {
   for (const r of liaRows(lia, ctx)) {
     if (r.kind === 'title') out.push(`# ${r.label}`, '');
     else if (r.kind === 'section') out.push('', `## ${r.label}`, '');
-    else if (r.kind === 'fact') out.push(`- **${r.label}:** ${r.value || '…'}${tail(r)}`);
-    else if (r.kind === 'question') out.push(`- ${r.label} **${r.value}**${r.note ? ` ${r.note}` : ''}${tail(r)}`);
-    else if (r.kind === 'text') out.push('', `**${r.label}**`, '', `${r.value || '…'}${tail(r)}`, '');
+    else if (r.kind === 'fact') out.push(`- **${r.label}:** ${oneLine(r.value ?? '') || '…'}${tail(r)}`);
+    else if (r.kind === 'question') out.push(`- ${r.label} **${r.value}**${r.note ? ` ${oneLine(r.note)}` : ''}${tail(r)}`);
+    else if (r.kind === 'text') out.push('', `**${r.label}**`, '', r.value ? `${quoted(r.value)}${tail(r)}` : '…', '');
     else out.push('', '---', '', r.label);
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';

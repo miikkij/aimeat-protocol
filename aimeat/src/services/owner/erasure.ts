@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-24 — Step compliance_docs also takes the person out of the use-case register and the reminder
+ *     dates (compliance/account-erasure.ts; security review portion 52, F-52535c6294).
  *   2026-12-24 — The step memberships is leaveOrganismsOf in ./erasure-organisms.ts (the 800-line limit;
  *     the move changed nothing).
  *   2026-12-23 — Step signing_requests: the signing requests the account made that nobody signed go, and
@@ -343,7 +345,8 @@ import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
 import { releaseOwnerReservations } from '../install/quotas.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
-import { appendRequest, removeAppDocsOfOwner } from '../compliance/docs.js';
+import { appendRequest } from '../compliance/docs.js';
+import { eraseAccountFromCompliance } from '../compliance/account-erasure.js';
 import { eraseNameBoundGrants } from '../name-bound-grants-erasure.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
@@ -834,13 +837,11 @@ export async function eraseOwner(
       return n ? `app_domains:${n}` : null;
     }, deletionLog, storage, failed);
 
-    // The compliance documents of this person's apps (registers, requests, breaches, impact
-    // assessments; plan doc-mvlftkh9zmc9) are records of system@<node> keyed by the bare account
-    // name, which the cascade does not reach and which is released for reuse.
-    await step('compliance_docs', async () => {
-      const n = await removeAppDocsOfOwner(storage, nodeId, name);
-      return n ? `compliance_docs:${n}` : null;
-    }, deletionLog, storage, failed);
+    // The compliance records that name this person: their apps' documents, the use-case register's
+    // entries and the dates of reminders (compliance/account-erasure.ts). They are records of
+    // system@<node>, which the cascade does not reach, and the name is released for reuse.
+    await step('compliance_docs', async () => eraseAccountFromCompliance(storage, nodeId, { name, ghii }, logPseudonym),
+      deletionLog, storage, failed);
 
     // App rosters, right after the apps: the roster of an app goes with the app. The records live in
     // platform namespaces keyed by the bare account name, which the cascade never sees and which is

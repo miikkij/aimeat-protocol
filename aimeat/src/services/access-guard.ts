@@ -20,6 +20,8 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   v1.9.5 -- 2026-12-24 -- managesByMembership: the rule of isOrgManager for a caller that read all of
+ *     one person's memberships at once (security review portion 52, F-617bb1944d). No change in behaviour.
  *   v1.9.4 -- 2026-12-13 -- grantOwnerOf reads a workspace's role grants where the grant routes file
  *     them and the write gate reads them (workspaceHolder: the organism, else the registered creator),
  *     not under the owner of the manifest copy that counts; a creator's agent's copy took the read
@@ -260,7 +262,11 @@ export async function isOrgManager(
   ownerName: string | undefined,
 ): Promise<boolean> {
   if (!ownerName) return false;
-  const m = await storage.getMembership(orgId, ownerName);
+  return managesByMembership(await storage.getMembership(orgId, ownerName));
+}
+
+/** The rule of isOrgManager on a membership the caller holds already (a list of one person's memberships). */
+export function managesByMembership(m: { status: string; role: string } | null | undefined): boolean {
   return !!m && m.status === 'active' && (m.role === 'creator' || m.role === 'admin');
 }
 

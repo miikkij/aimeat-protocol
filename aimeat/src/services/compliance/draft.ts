@@ -40,6 +40,12 @@
  *   const draft = await draftRegisterFromActivity(storage, config, { sinceDays: 30 });
  *   res.json(success(config.nodeId, draft));
  * @version-history
+ *   v1.6.0 — 2026-12-24 — "A person reviews before publishing" says how many of the public items were
+ *     reviewed when it was not all, and an agent or AI function is recognised by its identity (`callers`),
+ *     not its title (F-bb44c2fc69, F-5726d50de2). A maker's answer counts when it fits its question
+ *     (register.ts answerFor, F-95aec2a29d; security review portion 52). An app whose data map cannot
+ *     be read is named in the notes and the others are drafted, every app is read, and which app an
+ *     entry or a call names is one rule (app-scan.ts, F-69c6e23fb5, F-1b810a1210, coherence C6).
  *   v1.5.1 — 2026-12-17 — Every drafted entry is cut to the register's limits (fitToRegister): an agent
  *     capability or an app statement over 300 characters made the entry impossible to take in.
  *   v1.5.0 — 2026-12-12 — Every AI function is its own entry, with its stated purpose, the models its runs used, and an
@@ -77,17 +83,15 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ComplianceAnswerSource, ComplianceUseCase } from './register.js';
-import { classifyUseCase, effectiveQuestionnaire, readUseCases, type ComplianceRiskVerdict } from './register.js';
+import { answerFor, classifyUseCase, effectiveQuestionnaire, readUseCases, type ComplianceRiskVerdict } from './register.js';
 import { appAiSignals } from './app-signals.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { reportReads } from './report-reads.js';
-import type { AiActStatement } from '../data-map/data-map-types.js';
-import { localAccountName } from '../../utils/gaii.js';
+import type { DataMap } from '../data-map/data-map-types.js';
+import { aiAnswersOf, textOf } from '../data-map/map-read.js';
+import { appsNamed, eachApp, scanApps } from './app-scan.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { functionRegisterRows } from '../ai-functions/register-feed.js';
-
-/** How many apps are read, as the records-of-processing drafts read them. */
-const APP_SCAN = 1000;
 
 /** The question ids this can answer from the record or propose by rule. */
 const Q = {
@@ -128,7 +132,11 @@ export interface MakerUpdate {
 
 export interface RegisterDraft {
   /** The proposed entries, each with its verdict. Not stored: the caller shows these and somebody approves them. */
-  usecases: Array<ComplianceUseCase & { risk: ComplianceRiskVerdict }>;
+  usecases: Array<ComplianceUseCase & {
+    risk: ComplianceRiskVerdict;
+    /** The stored entry with the same title, when there is one: this entry is about another caller, or that entry names none. */
+    sameTitleAs?: string;
+  }>;
   /** Every `proposed` answer in `usecases`, with why. */
   proposals: DraftProposal[];
   /** The maker's answers that stored entries do not carry yet. */
@@ -145,13 +153,10 @@ interface PrincipalEvidence {
   generated: boolean;
   /** Some of it is readable by an anonymous visitor now. */
   published: boolean;
-  /** A person was recorded reviewing some of the public part. */
-  reviewed: boolean;
+  /** How many of its records an anonymous visitor can read now, and how many of those a person reviewed. */
+  publicItems: number;
+  reviewedItems: number;
 }
-
-/** `owner/filename-without-.html`, lower case: the key an app's calls and its listing agree on. */
-const appKey = (owner: string, filename: string): string =>
-  `${owner}/${appDataMapId(filename)}`.toLowerCase();
 
 /**
  * Publishing evidence per principal and models per app, read once for the whole draft.
@@ -167,28 +172,29 @@ const appKey = (owner: string, filename: string): string =>
  */
 async function readActivity(storage: Storage, since: string): Promise<{
   byPrincipal: Map<string, PrincipalEvidence>;
+  /** By the app's name as its calls gave it (`pipeline`). */
   modelsByApp: Map<string, Set<string>>;
 }> {
   const byPrincipal = new Map<string, PrincipalEvidence>();
   const modelsByApp = new Map<string, Set<string>>();
   for (const group of await storage.aiProvenanceActivity({ since })) {
-    const e = byPrincipal.get(group.principal) ?? { generated: false, published: false, reviewed: false };
+    const e = byPrincipal.get(group.principal) ?? { generated: false, published: false, publicItems: 0, reviewedItems: 0 };
     byPrincipal.set(group.principal, e);
     e.generated = true;
     if (group.publiclyLinked) {
       e.published = true;
-      // A review counts for the public part only: that is what the question asks about.
-      if (group.reviewed) e.reviewed = true;
+      // A review counts for the public part only: that is what the question asks about. Both numbers are
+      // kept, because one reviewed item says nothing about the others (F-bb44c2fc69).
+      e.publicItems += group.count;
+      if (group.reviewed) e.reviewedItems += group.count;
     }
     // The node records the calling app as the generator's pipeline: `owner/filename` from the app's
     // grant, never a name the request body chose (services/ai/completion.ts).
     const { pipeline, model } = group;
     if (pipeline && model && pipeline.includes('/')) {
-      const [owner, ...rest] = pipeline.split('/');
-      const key = appKey(owner!, rest.join('/'));
-      const set = modelsByApp.get(key) ?? new Set<string>();
+      const set = modelsByApp.get(pipeline) ?? new Set<string>();
       set.add(model);
-      modelsByApp.set(key, set);
+      modelsByApp.set(pipeline, set);
     }
   }
   return { byPrincipal, modelsByApp };
@@ -220,13 +226,28 @@ function slugOf(prefix: string, raw: string, used: Set<string>): string {
 const publiclyServed = (app: { parked?: boolean; operatorHidden?: boolean; accessCode?: string; access?: string }): boolean =>
   !app.parked && !app.operatorHidden && !app.accessCode && !app.access;
 
+/** Who one drafted entry is about: the caller's identity, and what a stored entry without one is compared by. */
+interface DraftCaller { caller: string; title: string; ownerGhii: string | null; createdAt?: string }
+
 /**
- * Compose the draft.
- *
- * Existing entries are respected: an id, a title or an app the stored register already holds is not
- * proposed again, so running this after a partial register adds what is missing rather than
- * duplicating what is there.
+ * Which callers the stored register already holds. An entry names its callers (`callers`), and that is
+ * what is compared: a title is a name the account chose, so an agent with the title of another entry
+ * was left out of the draft (security review portion 52, F-5726d50de2). An entry stored before callers
+ * were kept stands for the one caller of its own account that has its title and existed when it was
+ * stored; any other caller with the title is drafted, beside the entry it shares the title with.
  */
+function heldCallers(stored: readonly ComplianceUseCase[], callers: readonly DraftCaller[]): (c: DraftCaller) => boolean {
+  const named = new Set(stored.flatMap(u => u.callers ?? []));
+  const older = stored.filter(u => !u.callers?.length && !u.apps?.length);
+  const alike = (a: DraftCaller, b: DraftCaller): boolean => a.title === b.title && a.ownerGhii === b.ownerGhii;
+  return (c) => named.has(c.caller) || (callers.filter(o => alike(o, c)).length === 1 && older.some(u => u.title === c.title
+    && !!c.ownerGhii && u.ownerGhii === c.ownerGhii && !(c.createdAt && u.updatedAt && c.createdAt > u.updatedAt)));
+}
+
+/** The register entry an AI function has: by its id in `callers`, or, before callers were kept, in `systems`. */
+const holdsFunction = (stored: readonly ComplianceUseCase[], fnId: string): boolean =>
+  stored.some(u => (u.callers?.length ? u.callers : u.id.startsWith('uc-aifn-') ? u.systems ?? [] : []).includes(fnId));
+
 /**
  * A drafted entry cut to the register's own limits (UseCaseSchema in register.ts). The text comes
  * from whoever wrote an agent's capabilities or an app's statements, and one line longer than the
@@ -235,7 +256,7 @@ const publiclyServed = (app: { parked?: boolean; operatorHidden?: boolean; acces
 const LINE = 300;
 const NOTE = 2000;
 const LIST = 100;
-function fitToRegister(u: ComplianceUseCase): ComplianceUseCase {
+function fitToRegister<T extends ComplianceUseCase>(u: T): T {
   const lines = (v?: string[]) => (v ? v.slice(0, LIST).map(s => s.slice(0, LINE)) : v);
   return {
     ...u,
@@ -249,6 +270,13 @@ function fitToRegister(u: ComplianceUseCase): ComplianceUseCase {
   };
 }
 
+/**
+ * Compose the draft.
+ *
+ * Existing entries are respected: an id, a caller (heldCallers), a function or an app the stored
+ * register already holds is not proposed again, so running this after a partial register adds what is
+ * missing rather than duplicating what is there.
+ */
 export async function draftRegisterFromActivity(
   storage: Storage, config: AimeatConfig, opts: { sinceDays?: number } = {},
 ): Promise<RegisterDraft> {
@@ -262,7 +290,7 @@ export async function draftRegisterFromActivity(
     storage.listAgents(),
     readActivity(storage, since),
     effectiveQuestionnaire(storage, config.nodeId),
-    reads.then(r => r.listApps({ adminView: true, limit: APP_SCAN })),
+    reads.then(r => scanApps(r, config)),
     readUseCases(storage, config.nodeId),
   ]);
   const mapStore = await reads;
@@ -270,13 +298,24 @@ export async function draftRegisterFromActivity(
   const questionIds = new Set(questionnaire.questions.map(q => q.id));
   const agentByGaii = new Map(agents.map(a => [a.gaii, a]));
   const storedIds = new Set(stored.map(u => u.id));
-  const storedTitles = new Set(stored.map(u => u.title));
+  /** The stored entry with this title, which a drafted one is shown beside. */
+  const titled = (title: string): { sameTitleAs?: string } => {
+    const id = stored.find(u => u.title === title)?.id;
+    return id ? { sameTitleAs: id } : {};
+  };
+  // Which app a stored entry or a call names is app-scan.ts's to say, as in the gap list.
+  const installed = apps.map(a => a.ref);
+  const byEntry = appsNamed(stored.flatMap(u => u.apps ?? []), installed);
   const storedByApp = new Map<string, ComplianceUseCase>();
   for (const u of stored) {
     for (const ref of u.apps ?? []) {
-      const [owner, ...rest] = ref.split('/');
-      storedByApp.set(appKey(owner, rest.join('/')), u);
+      const app = byEntry.get(ref);
+      if (app) storedByApp.set(app, u);
     }
+  }
+  const modelsByApp = new Map<string, Set<string>>();
+  for (const [call, app] of appsNamed(activity.modelsByApp.keys(), installed)) {
+    modelsByApp.set(app, new Set([...(modelsByApp.get(app) ?? []), ...activity.modelsByApp.get(call)!]));
   }
 
   /**
@@ -284,14 +323,14 @@ export async function draftRegisterFromActivity(
    * options for a choice. An answer of the wrong shape is left out rather than coerced, because a
    * coerced answer reads as the maker's and is not.
    */
-  const makerAnswers = (stmt: AiActStatement | undefined): { answers: Record<string, unknown>; notes: Record<string, string> } => {
+  const makerAnswers = (map: DataMap | null): { answers: Record<string, unknown>; notes: Record<string, string> } => {
+    const given = aiAnswersOf(map);
     const answers: Record<string, unknown> = {};
     const notes: Record<string, string> = {};
     for (const q of questionnaire.questions) {
-      const a = stmt?.answers?.[q.id];
-      const fits = q.type === 'boolean' ? typeof a === 'boolean' : (q.options || []).some(o => o.value === a);
-      if (fits) answers[q.id] = a;
-      const n = stmt?.notes?.[q.id];
+      const a = answerFor(q, given[q.id]);
+      if (a !== undefined) answers[q.id] = a;
+      const n = map?.aiAct?.notes?.[q.id];
       if (typeof n === 'string' && n.trim()) notes[q.id] = n.trim().slice(0, 2000);
     }
     return { answers, notes };
@@ -300,7 +339,7 @@ export async function draftRegisterFromActivity(
   const makerUpdates: MakerUpdate[] = [];
 
   let answeredFromEvidence = 0;
-  const usecases: ComplianceUseCase[] = [];
+  const usecases: Array<ComplianceUseCase & { sameTitleAs?: string }> = [];
   const proposals: DraftProposal[] = [];
   // Stored ids are taken: a drafted entry never reuses one, so a merge by id cannot overwrite.
   const usedIds = new Set(storedIds);
@@ -329,10 +368,19 @@ export async function draftRegisterFromActivity(
     byCaller.set(key, g);
   }
 
-  for (const [caller, group] of byCaller) {
+  const callers = new Map<string, DraftCaller>([...byCaller].map(([caller, group]) => {
     const agent = agentByGaii.get(caller);
     const title = agent?.displayName || agent?.name || (caller === '(unattributed)' ? 'AI use with no agent recorded' : caller);
-    if (storedTitles.has(title)) continue;
+    return [caller, { caller, title, ownerGhii: group.owner || null, ...(agent?.createdAt ? { createdAt: agent.createdAt } : {}) }];
+  }));
+  const isHeld = heldCallers(stored, [...callers.values()]);
+
+  for (const [caller, group] of byCaller) {
+    const agent = agentByGaii.get(caller);
+    const who = callers.get(caller)!;
+    const { title } = who;
+    if (isHeld(who)) continue;
+    const answerNotes: Record<string, string> = {};
     const ev = activity.byPrincipal.get(caller);
     const answers: Record<string, unknown> = {};
     const answerSources: Record<string, ComplianceAnswerSource> = {};
@@ -340,7 +388,13 @@ export async function draftRegisterFromActivity(
     // can read is a yes, generated content none of which is public is a no. No record is silence.
     if (ev?.generated) {
       answer(answers, answerSources, Q.publishesPublicly, ev.published, 'evidence');
-      if (ev.published) answer(answers, answerSources, Q.humanReviews, ev.reviewed, 'evidence');
+      // Yes when a person reviewed some of the public items. When it was not all of them the entry says
+      // how many of how many beside the answer, so one reviewed item never reads as a practice
+      // (security review portion 52, F-bb44c2fc69).
+      if (ev.published && answer(answers, answerSources, Q.humanReviews, ev.reviewedItems > 0, 'evidence')
+        && ev.reviewedItems > 0 && ev.reviewedItems < ev.publicItems) {
+        answerNotes[Q.humanReviews] = `A person reviewed ${ev.reviewedItems} of the ${ev.publicItems} public items of the last ${days} days.`;
+      }
     }
     usecases.push({
       id: slugOf('uc', title, usedIds),
@@ -349,22 +403,28 @@ export async function draftRegisterFromActivity(
       // and left empty rather than invented when there is none.
       ...(agent?.description ? { description: agent.description } : {}),
       ownerGhii: group.owner || null,
+      callers: [caller],
       models: [...group.models].sort(),
       ...(agent?.capabilities?.length ? { systems: agent.capabilities } : {}),
       answers,
       answerSources,
+      ...(Object.keys(answerNotes).length ? { answerNotes } : {}),
+      ...titled(title),
     });
   }
 
   // ── Apps that use AI, by their own statements ─────────────────────────────────────────────
   let proposed = 0;
-  for (const app of apps.apps) {
-    const owner = localAccountName(app.ownerName ?? app.ownerGaii ?? '');
-    if (!owner) continue;
-    const key = appKey(owner, app.filename);
-    const storedEntry = storedByApp.get(key);
-    const map = await readAppDataMap(mapStore, `${owner}@${config.nodeId}`, appDataMapId(app.filename));
-    const maker = makerAnswers(map?.aiAct);
+  // An app that cannot be read is named in the notes, and the others are drafted.
+  const unread: string[] = [];
+  const read = await eachApp(apps, 'its drafted use case', async (a) => {
+    const map = await readAppDataMap(mapStore, a.ownerGhii, appDataMapId(a.app.filename));
+    return { a, map, maker: makerAnswers(map), signals: storedByApp.has(a.ref) ? null : appAiSignals(map, a.app.manifest?.aiPosture) };
+  }, (a) => { unread.push(a.ref); return null; });
+  for (const found of read) {
+    if (!found) continue;
+    const { a: { app, ref, ownerGhii }, map, maker, signals } = found;
+    const storedEntry = storedByApp.get(ref);
     if (storedEntry) {
       // Already in the register: only what the maker answered and nobody saved yet, never over a
       // saved answer. A note the entry has none for comes with it.
@@ -378,10 +438,8 @@ export async function draftRegisterFromActivity(
       if (Object.keys(u.answers).length || Object.keys(u.answerNotes).length) makerUpdates.push(u);
       continue;
     }
-    const signals = appAiSignals(map, app.manifest?.aiPosture);
-    if (!signals.usesAi) continue;
+    if (!signals?.usesAi) continue;
 
-    const ref = `${owner}/${app.filename}`;
     const title = app.manifest?.name || appDataMapId(app.filename);
     const id = slugOf('uc-app', ref, usedIds);
     const answers: Record<string, unknown> = {};
@@ -409,12 +467,12 @@ export async function draftRegisterFromActivity(
     usecases.push({
       id,
       title,
-      description: (map?.what || app.manifest?.description || '').slice(0, 4000) || undefined,
-      ownerGhii: `${owner}@${config.nodeId}`,
+      description: (textOf(map?.what) || app.manifest?.description || '').slice(0, 4000) || undefined,
+      ownerGhii,
       apps: [ref],
-      models: [...(activity.modelsByApp.get(key) ?? [])].sort(),
+      models: [...(modelsByApp.get(ref) ?? [])].sort(),
       systems: signals.aiEvidence.slice(0, 100),
-      ...(map?.usedFor ? { purpose: map.usedFor.slice(0, 2000) } : {}),
+      ...(textOf(map?.usedFor) ? { purpose: textOf(map?.usedFor).slice(0, 2000) } : {}),
       ...(signals.personal ? {
         dataSubjects: `Personal data per the app's data map${domains.length ? `; domains: ${domains.join('; ')}` : ''}.`.slice(0, 2000),
       } : {}),
@@ -428,7 +486,7 @@ export async function draftRegisterFromActivity(
   // Each function is its own use of AI: its purpose is the author's aiAct.purpose, its models the ones
   // its recent runs went to, and an Annex III area its purpose names is proposed, as an app's is.
   for (const fn of await functionRegisterRows(storage)) {
-    if (storedTitles.has(fn.title) || storedIds.has(slugOf('uc-aifn', fn.id, new Set()))) continue;
+    if (holdsFunction(stored, fn.id)) continue;
     const id = slugOf('uc-aifn', fn.id, usedIds);
     const answers: Record<string, unknown> = {};
     const answerSources: Record<string, ComplianceAnswerSource> = {};
@@ -441,6 +499,8 @@ export async function draftRegisterFromActivity(
       id, title: fn.title,
       ...(fn.what ? { description: fn.what.slice(0, 4000) } : {}),
       ownerGhii: fn.ownerGhii,
+      callers: [fn.id],
+      ...titled(fn.title),
       models: [...fn.models].sort(),
       systems: [fn.id],
       ...(fn.purpose || fn.usedFor ? { purpose: (fn.purpose ?? fn.usedFor ?? '').slice(0, 2000) } : {}),
@@ -452,7 +512,7 @@ export async function draftRegisterFromActivity(
 
   // Each entry with its verdict, so a page shows the questions asked of it and the class its answers
   // give; the register's write strips `risk`, which is derived on read.
-  const withRisk = usecases.map(fitToRegister).map(u => ({ ...u, risk: classifyUseCase(u, questionnaire) }));
+  const withRisk = usecases.map(u => fitToRegister(u)).map(u => ({ ...u, risk: classifyUseCase(u, questionnaire) }));
   return {
     usecases: withRisk,
     proposals,
@@ -478,7 +538,10 @@ export async function draftRegisterFromActivity(
       'An app\'s maker answers the questions in the app\'s data map (aiAct), with a note each; those answers are marked '
         + 'maker, below what the record evidences and over what a rule proposes. A stored entry gets the maker\'s answers '
         + 'to the questions it has not answered, in makerUpdates, never over a saved answer.',
-      'Entries the stored register already holds are not proposed again.',
+      'Entries the stored register already holds are not proposed again; an entry is recognised by its `callers`, never by its title.',
+      ...withRisk.filter(u => u.sameTitleAs).map(u => `${u.id} (${(u.callers ?? []).join(', ')}) has the same name as a stored entry, ${u.sameTitleAs}. `
+        + 'When that entry is about the same agent or function, set its `callers` to these; otherwise take this one in as its own entry.'),
+      ...(unread.length ? [`The data map of these apps could not be read, so nothing is drafted for them: ${unread.join(', ')}.`] : []),
       'Nothing is stored until somebody saves it.',
     ],
   };

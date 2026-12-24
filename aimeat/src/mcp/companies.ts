@@ -14,6 +14,8 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
+ *     company in seven days (security review portion 52, F-ff371686bb).
  *   2026-12-23 — aimeat_company_create and aimeat_company_update take vat_status, and an update writes only the
  *     fields it was sent.
  *   2026-12-15 — aimeat_company_create answers address_shows and next_step while the address serves no page.
@@ -214,7 +216,7 @@ export function registerCompanyTools(
             // The reminder to the people without a recorded AI onboarding: it changes no detail.
             if (ai_onboarding_reminder === true) {
                 const out = await inviteMissingToOnboarding({ storage, config }, caller(), company_id);
-                return out.ok ? ok({ invited: out.invited, already_recorded: out.already_recorded }) : toolError(out.code, out.message);
+                return out.ok ? ok(out.result) : toolError(out.code, out.message);
             }
             try {
                 // A register check, a signatory proposal or a statement, alone or after the fields below (company-verification.ts).

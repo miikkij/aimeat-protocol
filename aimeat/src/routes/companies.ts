@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
+ *     company in seven days (security review portion 52, F-ff371686bb).
  *   2026-12-23 — PUT /v1/companies/:id/smtp answers password_needed and note when the host changed without a
  *     new password (security review portion 31, decision D4).
  *   2026-12-23 — POST and PUT /v1/companies[/:id] take vat_status.
@@ -377,7 +379,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
   router.post('/v1/companies/:id/ai-act/remind', requireAuth(), requireScope('company:write'), async (req, res) => {
     const out = await inviteMissingToOnboarding({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string);
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
-    res.json(success(config.nodeId, { invited: out.invited, already_recorded: out.already_recorded }));
+    res.json(success(config.nodeId, out.result));
   });
 
   router.put('/v1/companies/:id', requireAuth(), requireScope('company:write'), async (req, res) => {

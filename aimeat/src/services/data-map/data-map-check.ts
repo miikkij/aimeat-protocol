@@ -15,6 +15,8 @@
  * @structure summariseMap · checkMap · statesInvites · statesRegisters · stampFor · FINDING_CODES
  * @usage import { summariseMap, checkMap } from './data-map-check.js';
  * @version-history
+ *   v1.12.1 — 2026-12-24 — DATAMAP_PERSONAL_NO_DOMAIN reads the personal mark through map-read.ts, so it
+ *     names the same rows as the compliance reads (security review portion 52, coherence C2).
  *   v1.12.0 — 2026-12-22 — A finding names the rows it is about in `entries`, so a page can say it in its
  *     reader's language.
  *   v1.11.0 — 2026-12-22 — DATAMAP_READS_UNSTATED: the app asks for datapackage:read:<name> and `reads`
@@ -63,6 +65,7 @@ import {
   DATA_MAP_SPEC, appDataMapKey, HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES,
   type DataMap, type DataMapRow, type DataMapStamp, type DataMapGap, type DataLocation,
 } from './data-map-types.js';
+import { personalMarkOf } from './map-read.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -155,7 +158,7 @@ const badDomains = (r: DataMapRow): string[] => {
 };
 
 /** A row that holds personal data and has not said which regulated domain it falls in. */
-const personalWithoutDomain = (r: DataMapRow): boolean => r.personalData === 'yes' && r.domains === undefined;
+const personalWithoutDomain = (r: DataMapRow): boolean => personalMarkOf(r) === 'yes' && r.domains === undefined;
 
 /**
  * The shape of a classification label id. The same pattern services/classification/levels.ts holds

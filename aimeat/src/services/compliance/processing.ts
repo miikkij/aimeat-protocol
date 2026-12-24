@@ -13,6 +13,8 @@
  * @structure ProcessingSummary · PROCESSING_LIMITS · buildProcessingSummary()
  * @usage const p = await buildProcessingSummary({ storage, config });   // { summary, gaps, limits }
  * @version-history
+ *   v1.8.0 — 2026-12-24 — `domains` counts the domains the node knows and one `unknown` line for every
+ *     other name (security review portion 52, F-3520ff1cad).
  *   v1.7.0 — 2026-12-23 — The limit classification-off, with how many registers it is about, in place
  *     of one gap for each of their containers.
  *   v1.6.0 — 2026-12-16 — registers.drafts.app_refs names each app with a draft (`owner/filename`), so
@@ -36,6 +38,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { complianceDomainById } from '../../data/compliance-domains.js';
 import { readNodePolicy } from '../classification/policy.js';
 import { packStatus, type PackStatus } from '../classification/packs.js';
 import { listDocs, readDoc } from './docs.js';
@@ -54,6 +57,7 @@ export interface ProcessingSummary {
     /** Registers the node can draft where none is stored (compliance-register-drafts.ts): not stored, unreviewed. */
     drafts: { total: number; node: number; app: number; apps: number; app_refs: string[] };
   };
+  /** How many registers name each regulated domain the node knows. `unknown` counts every other name together. */
   domains: Record<string, number>;
   requests: { open: number; total: number };
   breaches: { open: number; total: number };
@@ -86,6 +90,9 @@ export interface ProcessingSummary {
     findings: Array<{ id: string; ownerGhii: string; codes: string[] }>;
   };
 }
+
+/** The one line for the registers that name a domain the node does not know. No domain has this id. */
+export const UNKNOWN_DOMAIN = 'unknown';
 
 /** The AI functions' line of the summary. */
 async function functionsLine(storage: Storage): Promise<ProcessingSummary['functions']> {
@@ -141,14 +148,18 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
     readNodePolicy(storage, config.nodeId),
   ]);
   const byScope = { node: 0, organism: 0, app: 0 };
-  const domains: Record<string, number> = {};
+  // The names are what the registers say, and a register is its owner's text: only the domains the node
+  // knows get a line of their own (security review portion 52, F-3520ff1cad).
+  const domains = new Map<string, number>();
   let total = 0;
   let personal = 0;
   for (const { scope, doc } of regDocs) {
     for (const r of doc.items as ComplianceRegister[]) {
       total++; byScope[scope.kind]++;
       if (r.type === 'personal' || r.type === 'pseudonymised') personal++;
-      for (const d of r.domains ?? []) domains[d] = (domains[d] ?? 0) + 1;
+      for (const d of new Set((r.domains ?? []).map(name => (complianceDomainById(name) ? name : UNKNOWN_DOMAIN)))) {
+        domains.set(d, (domains.get(d) ?? 0) + 1);
+      }
     }
   }
   const draftPlaces = await registerDrafts(deps, regDocs);
@@ -174,7 +185,7 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
   const gaps = await nodeWideScopeGaps(deps, { classificationOff });
   return {
     summary: {
-      registers: { total, personal, by_scope: byScope, drafts }, domains,
+      registers: { total, personal, by_scope: byScope, drafts }, domains: Object.fromEntries(domains),
       requests: { open: requests.filter(r => r.status === 'open').length, total: requests.length },
       breaches: { open: breaches.filter(b => b.status === 'open').length, total: breaches.length },
       // A DPIA entry with no register holds only an AI use's fundamental rights section: not a DPIA.

@@ -13,12 +13,19 @@
  *   WHAT IS READ, AND HOW MUCH. One scope reads its own documents, the label of each container a
  *   register with a data domain names, and for an app its data map and record. The node-wide list
  *   reads every stored document (one listing per kind) and the data map of every app, parked and
- *   hidden ones included (at most APP_SCAN apps; aimeat.io lists 188 on 2026-10-23).
+ *   hidden ones included (app-scan.ts).
  * @structure ScopeGapKind · ScopeGap · DEFAULT_REVIEW_MONTHS · scopeGaps() · nodeOnlyGaps() · nodeWideScopeGaps()
  * @usage
  *   const gaps = await scopeGaps({ storage, config }, { kind: 'organism', organismId });
  *   const all = await nodeWideScopeGaps({ storage, config });
  * @version-history
+ *   v1.8.0 — 2026-12-24 — Security review portion 52: a request with no stored due date is overdue one
+ *     month after it came in (coherence C1); the processor gaps read what decides them themselves, so
+ *     the node scope and the node-wide list agree (C5); lia-register-changed (F-df6df630bc); two apps
+ *     whose names give one slug are two places (F-2a071410e1); a container is judged by the register's
+ *     stored keeper (C3) and register-container-unconfirmed names one to confirm (F-212261fd73). Every app
+ *     is read, and one whose records cannot be read is the gap app-data-map-not-read and does not stop
+ *     the others (F-69c6e23fb5, F-1b810a1210).
  *   v1.7.0 — 2026-12-23 — A container whose classification is off is no gap: the setting is the
  *     operator's or the owner's choice, and the report says it once in its limits (classificationOff).
  *   v1.6.0 — 2026-12-17 — The node scope names a register of the node on legitimate interests whose
@@ -56,18 +63,21 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { appSlug, localAccountName } from '../../utils/gaii.js';
+import { appSlug } from '../../utils/gaii.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { readNodePolicy } from '../classification/policy.js';
 import { packStatus } from '../classification/packs.js';
-import { listDocs, readDoc, type ComplianceScope } from './docs.js';
-import { applyDomainFloors } from './domain-floor.js';
+import { listDocs, readDoc, requestDueAt, type ComplianceScope } from './docs.js';
+import { applyDomainFloors, containersInForce, FLOOR_CONTAINERS_MAX, managerLookup } from './domain-floor.js';
 import {
   appRegisterDraft, derivedProcessors, frameworkVerdicts, inEea, processorsView,
 } from './derived.js';
 import { UNCLASSIFIED } from './register.js';
 import { appAiSignals } from './app-signals.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
+import { heldRows, personalMarkOf } from '../data-map/map-read.js';
+import { scanApps } from './app-scan.js';
+import { logger } from '../../utils/logger.js';
 import type { ComplianceBreach, ComplianceDpia, ComplianceRegister, ComplianceRequest } from './docs-schemas.js';
 import { appLiaReading, nodeLiaReading, restsOnLegitimateInterests, trialState } from './lia-need.js';
 import type { ComplianceTrial } from './lia-schemas.js';
@@ -80,15 +90,15 @@ import {
 export type ScopeGapKind =
   | 'register-without-legal-basis' | 'register-without-special-basis' | 'register-without-retention'
   | 'register-review-overdue' | 'register-unknown-domain' | 'register-domain-without-container'
-  | 'domain-label-below-floor' | 'dpia-missing' | 'dpia-incomplete' | 'dpia-overdue' | 'dpia-needs-prior-consultation'
+  | 'domain-label-below-floor' | 'register-container-unconfirmed' | 'dpia-missing' | 'dpia-incomplete' | 'dpia-overdue' | 'dpia-needs-prior-consultation'
   | 'request-overdue' | 'breach-risk-unassessed' | 'breach-notification-overdue' | 'breach-subjects-not-notified'
   | 'breach-hipaa-overdue' | 'framework-unanswered'
   | 'app-personal-data-without-register' | 'app-personal-data-unstated' | 'app-register-without-privacy-notice'
-  | 'app-personal-data-domain-unstated' | 'app-data-map-unreadable' | 'retention-conflict'
+  | 'app-personal-data-domain-unstated' | 'app-data-map-unreadable' | 'app-data-map-not-read' | 'retention-conflict'
   | 'processor-without-dpa' | 'processor-country-unknown' | 'transfer-without-basis' | 'processor-without-baa'
   | 'processor-not-itar-eligible' | 'classification-pack-not-accredited'
   // The balancing test of a register that rests on legitimate interests, and an app's trial (lia-need.ts).
-  | 'lia-missing' | 'lia-incomplete' | 'lia-reopened' | 'lia-review-overdue' | 'lia-not-suitable'
+  | 'lia-missing' | 'lia-incomplete' | 'lia-reopened' | 'lia-review-overdue' | 'lia-not-suitable' | 'lia-register-changed'
   | 'legitimate-interests-special-category' | 'app-trial-expired'
   // A transfer's impact assessment and an anonymised register's assessment (assessment-gaps.ts).
   | AssessmentGapKind;
@@ -100,7 +110,6 @@ export interface ScopeGap {
 }
 
 export const DEFAULT_REVIEW_MONTHS = 12;
-const APP_SCAN = 1000;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const SPECIAL = new Set(['health', 'special-category', 'biometric-genetic']);
@@ -164,11 +173,11 @@ function registerGaps(scope: ComplianceScope, regs: ComplianceRegister[], dpias:
 
 function requestGaps(scope: ComplianceScope, items: ComplianceRequest[], now: number): ScopeGap[] {
   return items
-    .filter(r => r.status === 'open' && Date.parse(r.extendedTo ?? r.dueAt ?? r.receivedAt) < now)
+    .filter(r => r.status === 'open' && Date.parse(requestDueAt(r)) < now)
     .map(r => ({
       kind: 'request-overdue' as const,
       detail: `${/^[aeiou]/.test(r.kind) ? 'An' : 'A'} ${r.kind} request from ${r.subject}, received ${r.receivedAt.slice(0, 10)}, is past its deadline (GDPR art. 12(3)).`,
-      evidence: { ...scopeName(scope), request: r.id, subject: r.subject, dueAt: r.extendedTo ?? r.dueAt },
+      evidence: { ...scopeName(scope), request: r.id, subject: r.subject, dueAt: requestDueAt(r) },
     }));
 }
 
@@ -190,6 +199,28 @@ function breachGaps(scope: ComplianceScope, items: ComplianceBreach[], now: numb
     }
     if (regimes.includes('hipaa') && b.riskToPeople !== 'none' && !b.subjectsNotifiedAt && since > 60 * DAY) {
       out.push({ kind: 'breach-hipaa-overdue', detail: `The breach "${b.title}" is older than 60 days and the people it affects are not told (HIPAA 45 CFR 164.404).`, evidence: ev });
+    }
+  }
+  return out;
+}
+
+/**
+ * Each container in another organism whose confirmation no longer fits (domain-floor.ts containersInForce):
+ * what was confirmed holds, and a person who manages that organism says whether it still should.
+ */
+async function unconfirmedContainerGaps({ storage, config }: Deps, scope: ComplianceScope, regs: ComplianceRegister[]): Promise<ScopeGap[]> {
+  const out: ScopeGap[] = [];
+  const manages = managerLookup(storage);
+  for (const reg of regs) {
+    for (const { named, unconfirmed: u } of await containersInForce(scope, reg, config.nodeId, manages)) {
+      if (!u) continue;
+      const place = `the ${named.kind} ${named.ws ? `${named.ws} of the organism ` : ''}${named.organism_id}`;
+      out.push({
+        kind: 'register-container-unconfirmed',
+        detail: `The register "${reg.title}" covers ${place}. ${u.confirmedBy} confirmed it on ${u.confirmedAt.slice(0, 10)} for the data ${u.confirmedDomains.join(', ')}. `
+          + `Since then the register changed, or that person no longer manages the organism, so what was confirmed then still holds there. A person who manages the organism ${named.organism_id} and may write this register saves it to confirm what it says now, or you take the ${named.kind} out of the register.`,
+        evidence: { ...scopeName(scope), register: reg.id, title: reg.title, container: named, ...u },
+      });
     }
   }
   return out;
@@ -231,8 +262,15 @@ export async function scopeGaps(
           : f.outcome === 'failed' ? 'its label could not be read'
             : f.outcome === 'not-in-scope' ? 'it is an organism or workspace this register\'s keeper does not manage, so the domain does not raise its label'
               : `it is below ${f.floor}`;
-    out.push({ kind: 'domain-label-below-floor', detail: `A container of the register "${f.register}": ${why}.`, evidence: { ...scopeName(scope), ...f } });
+    out.push({
+      kind: 'domain-label-below-floor',
+      detail: f.outcome === 'not-checked'
+        ? `These registers name more than ${FLOOR_CONTAINERS_MAX} different containers. The labels of ${f.count} containers were not checked. Name an organism in a register instead of each of its workspaces.`
+        : `A container of the register "${f.register}": ${why}.`,
+      evidence: { ...scopeName(scope), ...f },
+    });
   }
+  out.push(...await unconfirmedContainerGaps(deps, scope, regs.items));
   if (scope.kind !== 'app') {
     const fw = await readDoc(storage, config.nodeId, 'frameworks', scope);
     for (const v of frameworkVerdicts(fw, scope.kind)) {
@@ -275,6 +313,7 @@ async function nodeBalancingTestGaps(deps: Deps, regs: ComplianceRegister[], now
     } else if (lia.standing.state === 'review-due') {
       out.push({ kind: 'lia-review-overdue', detail: `The balancing test of the node's register "${n.register.title}" was due for review on ${lia.reviewAt!.slice(0, 10)}.`, evidence: { ...ev, lia: lia.id, reviewAt: lia.reviewAt } });
     }
+    out.push(...registerChangedGap(lia, `the node's register "${n.register.title}"`, 'The operator', ev));
   }
   return out;
 }
@@ -312,7 +351,7 @@ async function appGaps(deps: Deps, scope: Extract<ComplianceScope, { kind: 'app'
     const map = await readAppDataMap(deps.storage, ownerGhii, appDataMapId(scope.app));
     // The rows the register holds: the ones others can read, and regulated ones only the user sees.
     const held = draft.register.dataCategories ?? [];
-    const unstated = (map?.held ?? []).filter(r => r.personalData === 'yes' && r.domains === undefined
+    const unstated = heldRows(map).filter(r => personalMarkOf(r) === 'yes' && r.domains === undefined
       && held.some(c => c.startsWith(`${r.what}: `)));
     if (unstated.length) {
       const proposed = appAiSignals(map).domains.filter(d => d.source === 'proposed').map(d => d.domain);
@@ -387,17 +426,45 @@ async function balancingTestGaps(deps: Deps, scope: Extract<ComplianceScope, { k
     } else if (lia.standing.state === 'review-due') {
       out.push({ kind: 'lia-review-overdue', detail: `The balancing test of the register "${n.register.title}" was due for review on ${lia.reviewAt!.slice(0, 10)}.`, evidence: { ...ev, lia: lia.id, reviewAt: lia.reviewAt } });
     }
+    out.push(...registerChangedGap(lia, `the register "${n.register.title}"`, 'Its owner', ev));
   }
   return out;
 }
 
-/** C4.1, C4.2, C3.6: the processors, the transfers and the label packs. Node only. */
-export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string>; hipaaApplies?: boolean } = {}): Promise<ScopeGap[]> {
+/** An approved test whose register says something else than it did at the approval (lia-need.ts registerDigest). */
+function registerChangedGap(lia: ReturnType<typeof liasForRead>[number] | undefined, what: string, who: string, ev: Record<string, unknown>): ScopeGap[] {
+  if (!lia?.standing.registerChanged) return [];
+  return [{
+    kind: 'lia-register-changed',
+    detail: `The purpose, the data, the people, the recipients or the retention of ${what} changed after its balancing test was approved. The approval stands. ${who} reads the test and approves it again, or writes it again.`,
+    evidence: { ...ev, lia: lia.id, approvedAt: lia.approvedAt },
+  }];
+}
+
+/** The regulated data the registers of every scope name, together. */
+const domainsOf = (docs: Array<{ doc: { items: ComplianceRegister[] } }>): Set<string> =>
+  new Set(docs.flatMap(d => d.doc.items.flatMap(r => r.domains ?? [])));
+
+/** Does the node's own HIPAA answer say the law applies here? Unanswered is not a yes. */
+async function hipaaAppliesTo({ storage, config }: Deps): Promise<boolean> {
+  const fw = frameworkVerdicts(await readDoc(storage, config.nodeId, 'frameworks', { kind: 'node' }), 'node');
+  const hipaa = fw.find(f => f.id === 'hipaa')?.verdict.class;
+  return !!hipaa && hipaa !== 'not-in-scope' && hipaa !== UNCLASSIFIED;
+}
+
+/**
+ * C4.1, C4.2, C3.6: the processors, the transfers and the label packs. Node only. What decides the
+ * processor gaps is read here, so every caller gets the same list; `domainsInUse` saves the read when
+ * the caller holds it.
+ */
+export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string> } = {}): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const out: ScopeGap[] = [];
-  const [stored, tias] = await Promise.all([
+  const [stored, tias, hipaaApplies, domainsInUse] = await Promise.all([
     readDoc(storage, config.nodeId, 'processors', { kind: 'node' }),
     readDoc(storage, config.nodeId, 'tias', { kind: 'node' }),
+    hipaaAppliesTo(deps),
+    opts.domainsInUse ?? listDocs(storage, config.nodeId, 'registers').then(domainsOf),
   ]);
   const processors = processorsView(derivedProcessors(config), stored.items);
   out.push(...processorTransferGaps(processors, tias.items, country => inEea(country) === false));
@@ -409,10 +476,10 @@ export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string
     else if (!eea && (!p.transferBasis || p.transferBasis === 'none')) {
       out.push({ kind: 'transfer-without-basis', detail: `${p.name} processes data in ${p.country}, outside the EU and the EEA, with no transfer basis recorded (GDPR chapter V).`, evidence: ev });
     }
-    if (opts.hipaaApplies && opts.domainsInUse?.has('health') && p.hipaaBaa !== true) {
+    if (hipaaApplies && domainsInUse.has('health') && p.hipaaBaa !== true) {
       out.push({ kind: 'processor-without-baa', detail: `HIPAA applies and health data is kept here; no business associate agreement is recorded with ${p.name}.`, evidence: ev });
     }
-    if (opts.domainsInUse?.has('export-controlled') && p.itarEligible !== true) {
+    if (domainsInUse.has('export-controlled') && p.itarEligible !== true) {
       out.push({ kind: 'processor-not-itar-eligible', detail: `Export-controlled data is kept here, and ${p.name} is not recorded as allowed to handle it.`, evidence: ev });
     }
   }
@@ -427,27 +494,33 @@ export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string
 export async function nodeWideScopeGaps(deps: Deps, opts: { now?: number; classificationOff?: Set<string> } = {}): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const scopes = new Map<string, ComplianceScope>([['node', { kind: 'node' }]]);
-  const domainsInUse = new Set<string>();
+  let domainsInUse = new Set<string>();
   for (const kind of ['registers', 'requests', 'breaches', 'dpias', 'tias', 'anonymisations', 'frameworks'] as const) {
-    for (const { scope, doc } of await listDocs(storage, config.nodeId, kind)) {
-      const id = scope.kind === 'node' ? 'node' : scope.kind === 'organism' ? `org:${scope.organismId}` : `app:${scope.ownerName}/${appSlug(scope.app)}`;
-      // An app's documents are keyed by its slug; a listed app below replaces this entry with its
-      // filename, which its data map and record are read by. An unlisted one keeps the slug.
-      scopes.set(id, scope);
-      if (kind === 'registers') for (const r of (doc as { items: ComplianceRegister[] }).items) for (const d of r.domains ?? []) domainsInUse.add(d);
+    const docs = await listDocs(storage, config.nodeId, kind);
+    for (const { scope } of docs) {
+      scopes.set(scope.kind === 'node' ? 'node' : scope.kind === 'organism' ? `org:${scope.organismId}` : `app:${scope.ownerName}/${scope.app}`, scope);
     }
+    if (kind === 'registers') domainsInUse = domainsOf(docs as Array<{ doc: { items: ComplianceRegister[] } }>);
   }
   // Every app, parked, community and operator-hidden ones included: an app keeps personal data
   // whether or not the catalogue lists it, and the report is the operator's view of the whole node.
-  const { apps } = await storage.listApps({ limit: APP_SCAN, adminView: true });
-  for (const a of apps) {
-    const owner = localAccountName(a.ownerName ?? a.ownerGaii);
-    if (owner) scopes.set(`app:${owner}/${appSlug(a.filename)}`, { kind: 'app', ownerName: owner, app: a.filename });
+  for (const { app: a, owner } of await scanApps(storage, config)) {
+    // A document stored before the filename was kept with it is listed by its slug (docs.ts listDocs):
+    // the app's own scope reads it, so the slug is no place of its own. One no app has keeps the slug.
+    if (appSlug(a.filename) !== a.filename) scopes.delete(`app:${owner}/${appSlug(a.filename)}`);
+    scopes.set(`app:${owner}/${a.filename}`, { kind: 'app', ownerName: owner, app: a.filename });
   }
   const out: ScopeGap[] = [];
-  for (const scope of scopes.values()) out.push(...await scopeGaps(deps, scope, opts));
-  const nodeFw = frameworkVerdicts(await readDoc(storage, config.nodeId, 'frameworks', { kind: 'node' }), 'node');
-  const hipaa = nodeFw.find(f => f.id === 'hipaa')?.verdict.class;
-  out.push(...await nodeOnlyGaps(deps, { domainsInUse, hipaaApplies: !!hipaa && hipaa !== 'not-in-scope' && hipaa !== UNCLASSIFIED }));
+  for (const scope of scopes.values()) {
+    try {
+      out.push(...await scopeGaps(deps, scope, opts));
+    } catch (err) {
+      // One app's records stay that app's matter, and the report says that they were not read.
+      if (scope.kind !== 'app') throw err;
+      logger.warn('compliance: the gaps of one app could not be read', { app: `${scope.ownerName}/${scope.app}`, error: String(err) });
+      out.push({ kind: 'app-data-map-not-read', detail: `The records of the app ${scope.ownerName}/${scope.app} could not be read, so nothing here says what it keeps or what is open.`, evidence: { ...scopeName(scope), families: [], unread: true } });
+    }
+  }
+  out.push(...await nodeOnlyGaps(deps, { domainsInUse }));
   return out;
 }

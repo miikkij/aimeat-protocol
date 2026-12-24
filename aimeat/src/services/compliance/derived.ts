@@ -24,6 +24,10 @@
  *   transfersOf() · frameworkVerdicts() · EEA
  * @usage const draft = await appRegisterDraft(storage, 'alice', 'crm.html');
  * @version-history
+ *   v1.7.1 — 2026-12-24 — A data map with a field of another type gives a register from what it does
+ *     say, and stops no other app's (F-69c6e23fb5); a place that names a country outside the EU and the
+ *     EEA beside a member state is outside (F-3499dd1bb4); the personal-data mark is read by
+ *     services/data-map/map-read.ts (coherence C2; security review portion 52).
  *   v1.7.0 — 2026-12-06 — nodeHosting(), nodeStorePlaces() and the store words: the hosting and the
  *     node's file stores as one reading, which the privacy proof takes instead of a copy of its own.
  *   v1.6.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
@@ -70,7 +74,7 @@ import { classifyUseCase, type ComplianceRiskVerdict } from './register.js';
 import { COMPLIANCE_FRAMEWORKS } from '../../data/compliance-frameworks.js';
 import { readDoc } from './docs.js';
 import type { ComplianceFrameworkAnswers, ComplianceProcessor, ComplianceRegister } from './docs-schemas.js';
-import type { DataMapRow } from '../data-map/data-map-types.js';
+import { familyOf, heldRows, leavesOf, personalMarkOf, textOf } from '../data-map/map-read.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { readNodeStores } from '../file-store/node-file-stores.js';
 import type { StoreTarget } from '../file-store/store-target.js';
@@ -135,25 +139,6 @@ export function nodeRegistersDraft(config: Pick<AimeatConfig, 'operator' | 'cons
 }
 
 /**
- * What one map row says about personal data. A row stored without the mark (a map an AI wrote to
- * its own shape: `key` for `what`, `isA` and no `personalData`) is read for what it does say: a
- * family that is `schema:Person` is about people, and any other family is unsaid, never a "no".
- */
-function personalMark(row: DataMapRow): 'yes' | 'no' | 'unstated' {
-  const mark: unknown = row.personalData;
-  if (mark === 'yes' || mark === true) return 'yes';
-  if (mark === 'no' || mark === false) return 'no';
-  if (mark === 'unstated') return 'unstated';
-  return row.isA === 'schema:Person' ? 'yes' : 'unstated';
-}
-
-/** The row's key family: `what`, or `key` in a map that named it so. */
-function familyOf(row: DataMapRow): string {
-  const legacy = (row as DataMapRow & { key?: unknown }).key;
-  return row.what || (typeof legacy === 'string' ? legacy : '') || '(unnamed)';
-}
-
-/**
  * C1.4, C1.6: an app's register from its data map. Null when the app has no map: nobody has said
  * what it keeps, which the report names as a gap.
  *
@@ -178,7 +163,7 @@ export async function appRegisterDraft(
   // memory, data about other people that an employer answers for, whoever can read it.
   const regulated = new Set(found.flatMap(d => d.rows));
   const beyondOwner = new Set(reach.rows.filter(r => r.reach !== 'self').map(r => r.what));
-  const personal = map.held.filter(r => personalMark(r) === 'yes'
+  const personal = heldRows(map).filter(r => personalMarkOf(r) === 'yes'
     && ((reach.reach !== 'none' && reach.reach !== 'self' && beyondOwner.has(familyOf(r))) || regulated.has(familyOf(r))));
   const unstated = reach.personalUnstated;
   const keptForever = personal.some(r => r.keptFor === 'until-deleted' || r.keptFor === 'append-only');
@@ -188,11 +173,10 @@ export async function appRegisterDraft(
     hasMap: true, unstated, reach,
     register: personal.length ? {
       id: `app-${appDataMapId(filename).replace(/[^A-Za-z0-9_-]+/g, '-')}`,
-      title: `${map.what.slice(0, 120) || filename}`, type: 'personal', role: 'controller',
-      purposeText: map.usedFor.slice(0, 2000) || undefined,
-      dataCategories: personal.map(r => `${familyOf(r)}: ${r.holds}`.slice(0, 300)),
-      // A map an AI wrote to its own shape names what leaves as plain sentences, not { what, to }.
-      recipients: map.leaves.map(l => (typeof l === 'string' ? l : `${l.what} → ${l.to}`).slice(0, 300)),
+      title: textOf(map.what).slice(0, 120) || filename, type: 'personal', role: 'controller',
+      purposeText: textOf(map.usedFor).slice(0, 2000) || undefined,
+      dataCategories: personal.map(r => `${familyOf(r)}: ${textOf(r.holds)}`.slice(0, 300)),
+      recipients: leavesOf(map).map(l => l.text.slice(0, 300)),
       retentionText: keptForever ? 'Kept until deleted (data map).' : undefined,
       ...(domains.length ? { domains } : {}),
       containers: [{ kind: 'app', app: filename }], reviewEveryMonths: 12,
@@ -371,17 +355,36 @@ export async function nodeStorePlaces(deps: { storage: Storage; config: AimeatCo
   return { stores, filesInDatabase: !nodeStores.default && !env };
 }
 
+/** A text's words, lower case, with one space around each, so a name of several words is found whole. */
+const asWords = (text: string): string => ` ${text.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).join(' ')} `;
+
+/** Regions that are part of the EU though they have a code of their own, and the codes of the EU itself. */
+const EU_REGION_CODES = new Set(['ax', 'gf', 'gp', 'mq', 'yt', 're', 'mf', 'ic', 'ea', 'eu', 'ez']);
+
+/** The names of the countries outside the EU and the EEA, as asWords writes them: the runtime's own list, and the short names people write. */
+const OUTSIDE_NAMES: readonly string[] = (() => {
+  const names = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const found = letters.flatMap(a => letters.map(b => a + b)).flatMap(code => {
+    const name = names.of(code)?.toLowerCase();
+    return !name || EEA.has(code.toLowerCase()) || EEA.has(name) || EU_REGION_CODES.has(code.toLowerCase()) ? [] : [asWords(name)];
+  });
+  return [...new Set([...found, ...['us', 'usa', 'america', 'uk', 'great britain', 'england', 'scotland', 'wales', 'northern ireland', 'turkey'].map(asWords)])];
+})();
+
 /**
- * Is a country, as written, inside the EU or the EEA? Unknown when nothing is written. A cloud
- * region is written with the country in it ("Sweden Central (EU/EEA)"), so a member state's name
- * anywhere in the text as a whole word counts; a two-letter code counts only as the whole text,
- * because "it" or "no" inside a sentence is not Italy or Norway.
+ * Is a country, as written, inside the EU or the EEA? Unknown when nothing is written. A place is
+ * written with the country in it ("Sweden Central (EU/EEA)", "Helsinki, Finland"), so a member state's
+ * name anywhere in the text as a whole word counts; a two-letter code counts only as the whole text,
+ * because "it" or "no" inside a sentence is not Italy or Norway. A text that also names a country
+ * outside is outside, because a part of the data goes there: "United States and Ireland".
  */
 export function inEea(country: string | undefined): boolean | null {
   const text = country?.trim().toLowerCase();
   if (!text) return null;
   if (EEA.has(text)) return true;
-  return text.split(/[^\p{L}]+/u).some(word => word.length > 2 && EEA.has(word));
+  const words = asWords(text);
+  return words.split(' ').some(word => word.length > 2 && EEA.has(word)) && !OUTSIDE_NAMES.some(name => words.includes(name));
 }
 
 /** C4.2: every processor outside the EU and the EEA, or whose country nobody wrote. */

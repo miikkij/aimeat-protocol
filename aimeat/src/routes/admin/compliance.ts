@@ -37,6 +37,9 @@
  *   import { adminComplianceRouter } from './routes/admin/compliance.js';
  *   app.use(adminComplianceRouter(config, storage));
  * @version-history
+ *   v1.6.0 — 2026-12-24 — Security review portion 52: the reads of the register and the question set answer
+ *     `record_version`, and a whole write takes it (409 VERSION_CONFLICT; F-83690b617c). The rows of the operator's trail are
+ *     written by services/compliance/operator-reads.ts, which the MCP tools call too.
  *   v1.5.2 — 2026-12-23 — The audit rows name the principal that read or stored the report, and reading a
  *     kept report or the draft writes one too (security review portion 45, F-516c2a45f5).
  *   v1.5.1 — 2026-12-16 — The register's writes record the principal (an agent's GAII when an agent writes)
@@ -69,20 +72,19 @@ import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope
 import { success, error } from '../../middleware/envelope.js';
 import { validateBody } from '../../models/schemas.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
-import { recordUsageCall } from '../../services/usage/usage-buffer.js';
 import { logger } from '../../utils/logger.js';
-import {
-  buildComplianceReport, complianceUnlabelledDetail, MONTH_RE,
-} from '../../services/compliance/report.js';
-import { draftRegisterFromActivity } from '../../services/compliance/draft.js';
+import { complianceUnlabelledDetail, MONTH_RE } from '../../services/compliance/report.js';
+import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../../services/compliance/operator-reads.js';
 import { provenancePopulations } from '../../services/ai/transparency-report.js';
 import {
-  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, readUseCases,
-  writeQuestionnaire, writeUseCases, withStoredAppNames, listStoredReports, readStoredReport, storedReportKind,
-  type ComplianceQuestionnaire,
+  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, questionnaireRecord, readUseCasesVersioned,
+  listStoredReports, storedReportKind,
+  type ComplianceQuestionnaire, type ComplianceUseCase,
 } from '../../services/compliance/register.js';
-import { saveComplianceSnapshot } from '../../services/compliance/monthly-job.js';
 import { UseCasePatchBodySchema, UseCasePatchError, patchUseCase } from '../../services/compliance/usecase-patch.js';
+import { replaceQuestionnaire, replaceUseCases } from '../../services/compliance/usecase-write.js';
+import { actsForSomeone } from '../../services/operator/principal.js';
+import { callerOf } from '../../middleware/caller.js';
 import { builtInQuestionIds } from '../../data/compliance-questionnaire.js';
 
 export function adminComplianceRouter(config: AimeatConfig, storage: Storage): Router {
@@ -93,12 +95,20 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
   // Who wrote a register entry: the principal itself (an agent's GAII when an agent writes), as the
   // MCP tool records it, so the register names the same writer whichever surface was used.
   const writerOf = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
-  // The audit row of every read that returns the node-wide report, a kept copy or the draft, and of the
-  // snapshot: the operator's usage stream, with the principal that asked (F-516c2a45f5).
-  const recordRow = (req: Request, coordinate: string, meta: Record<string, string | number>) => recordUsageCall({
-    ownerGhii: operatorOf(req), actorGaii: writerOf(req), actorKind: 'operator', surface: 'operator',
-    coordinate, counterpartyGhii: '', outcome: 'ok', meta,
-  });
+  const senderOf = (req: Request) => ({ by: writerOf(req), forSomeone: actsForSomeone(callerOf(req, config.nodeId, storage).auth) });
+  // A write of the register or the question set: its refusal goes out with the service's status and code.
+  const stored = async <T>(res: Response, write: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await write();
+    } catch (err) {
+      if (!(err instanceof UseCasePatchError)) throw err;
+      res.status(err.status).json(error(config.nodeId, err.code, err.message, err.status, err.details));
+      return null;
+    }
+  };
+  // Every read that returns the node-wide report, a kept copy or the draft, and the snapshot, writes its
+  // line in the operator's trail with the principal that asked: compliance/operator-reads.ts.
+  const deps = { storage, config };
 
   // ── GET /v1/admin/compliance/report ───────────────────────────────────────────────────────
   router.get('/v1/admin/compliance/report', ...canRead, async (req: Request, res: Response) => {
@@ -112,20 +122,10 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
     // One reader for the report and the detail list below: with the same window (thirty days, the
     // page's own) the facet query and the share scan run once.
     const populations = provenancePopulations(storage, config);
-    const report = await buildComplianceReport(storage, config, {
+    const report = await readNodeReport(deps, writerOf(req), {
       month,
       sinceDays: Number.isFinite(sinceDays) ? sinceDays : undefined,
       populations,
-    });
-
-    // The audit row, written before the response. See the file header.
-    const operator = operatorOf(req);
-    recordRow(req, 'compliance.report', {
-      period: `${report.scope.period.from}..${report.scope.period.to}`,
-      usecases: report.register.usecases.length, gaps: report.gaps.length,
-    });
-    logger.info('admin-compliance: operator read the node-wide report', {
-      operator, gaps: report.gaps.length, usecases: report.register.usecases.length,
     });
 
     // One section alone, for a caller that asked only for the AI Act status (aimeat_compliance_report { section }).
@@ -152,14 +152,13 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
           'A stored report is named either 2026-08 for a month or 2026-08-23-1930 for a saved moment.'));
         return;
       }
-      const stored = await readStoredReport(storage, config.nodeId, raw);
+      const stored = await readKeptReport(deps, writerOf(req), raw);
       if (!stored) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND',
           `Nothing is stored under ${raw}. The monthly job runs on the first of the following month, `
           + 'and you can keep the report as it stands now with POST /v1/admin/compliance/snapshot.'));
         return;
       }
-      recordRow(req, 'compliance.report', { id: raw });
       res.json(success(config.nodeId, { id: raw, kind: storedReportKind(raw), report: stored }));
       return;
     }
@@ -175,15 +174,9 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
   // only read the report has no business adding to what the node keeps.
   router.post('/v1/admin/compliance/snapshot', ...canWrite, async (req: Request, res: Response) => {
     const sinceDays = Number.parseInt(String(req.body?.since_days ?? req.query.since_days ?? ''), 10);
-    const saved = await saveComplianceSnapshot(config, storage, {
+    const saved = await keepSnapshot(deps, writerOf(req), {
       sinceDays: Number.isFinite(sinceDays) ? sinceDays : undefined,
     });
-
-    // Same reason the report read is audited: a snapshot copies every account's activity into a
-    // record that outlives the page it was taken from.
-    const operator = operatorOf(req);
-    recordRow(req, 'compliance.snapshot', { id: saved.id, gaps: saved.gaps, usecases: saved.usecases });
-    logger.info('admin-compliance: operator kept a snapshot', { operator, id: saved.id });
 
     res.status(201).json(success(config.nodeId, saved, [
       { description: 'Read it back', method: 'GET', url: `/v1/admin/compliance/reports?id=${saved.id}` },
@@ -196,10 +189,9 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
   // list of models to retype.
   router.get('/v1/admin/compliance/draft', ...canRead, async (req: Request, res: Response) => {
     const sinceDays = Number.parseInt(String(req.query.since_days ?? ''), 10);
-    const draft = await draftRegisterFromActivity(storage, config, {
+    const draft = await readRegisterDraft(deps, writerOf(req), {
       sinceDays: Number.isFinite(sinceDays) ? sinceDays : undefined,
     });
-    recordRow(req, 'compliance.draft', { usecases: draft.usecases.length });
     res.json(success(config.nodeId, draft, [
       { description: 'Save it, once you have looked at it', method: 'PUT', url: '/v1/admin/compliance/usecases' },
     ]));
@@ -207,28 +199,31 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
 
   // ── The use-case register ─────────────────────────────────────────────────────────────────
   router.get('/v1/admin/compliance/usecases', ...canRead, async (_req: Request, res: Response) => {
-    const usecases = await readUseCases(storage, config.nodeId);
-    res.json(success(config.nodeId, { usecases, total: usecases.length }));
+    const { usecases, version } = await readUseCasesVersioned(storage, config.nodeId);
+    res.json(success(config.nodeId, { usecases, total: usecases.length, record_version: version }));
   });
 
   router.put('/v1/admin/compliance/usecases', ...canWrite,
     validateBody(UseCasesSchema, config.nodeId),
     async (req: Request, res: Response) => {
       const operator = operatorOf(req);
+      const dryRun = req.query.dry_run === 'true';
+      const saved = await stored(res, () => replaceUseCases({ storage, config }, req.body as { usecases: ComplianceUseCase[]; record_version?: number }, senderOf(req), { dryRun }));
+      if (!saved) return;
+      const unknown = { ...(saved.unknown_answers ? { unknown_answers: saved.unknown_answers, unknown_note: saved.unknown_note } : {}) };
       // The preview answers AFTER validateBody, so what it shows is what would actually land. A
       // preview that skipped the checks would show a document the real write then refuses.
-      if (req.query.dry_run === 'true') {
+      if (dryRun) {
         const unmarked = (req.body.usecases as Array<{ id: string; answers?: Record<string, unknown>; answerSources?: Record<string, string> }>)
           .flatMap(uc => Object.keys(uc.answers ?? {}).filter(q => !(uc.answerSources ?? {})[q]).map(q => `${uc.id}:${q}`));
         res.json(success(config.nodeId, {
-          would_store: await withStoredAppNames(storage, req.body.usecases), total: req.body.usecases.length, stored: false,
-          ...(unmarked.length ? { answers_with_no_recorded_source: unmarked } : {}),
+          would_store: saved.usecases, total: saved.usecases.length, stored: false, record_version: saved.record_version,
+          ...(unmarked.length ? { answers_with_no_recorded_source: unmarked } : {}), ...unknown,
         }));
         return;
       }
-      const saved = await writeUseCases(storage, config.nodeId, req.body.usecases, writerOf(req));
-      logger.info('admin-compliance: register replaced', { operator, count: saved.length });
-      res.json(success(config.nodeId, { usecases: saved, total: saved.length }, [
+      logger.info('admin-compliance: register replaced', { operator, count: saved.usecases.length });
+      res.json(success(config.nodeId, { usecases: saved.usecases, total: saved.usecases.length, record_version: saved.record_version, ...unknown }, [
         { description: 'See what the report makes of it', method: 'GET', url: '/v1/admin/compliance/report' },
       ]));
     });
@@ -238,41 +233,36 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
   router.patch('/v1/admin/compliance/usecases/:id', ...canWrite,
     validateBody(UseCasePatchBodySchema, config.nodeId),
     async (req: Request, res: Response) => {
-      try {
-        const out = await patchUseCase(storage, config, {
-          id: req.params.id as string, set: (req.body as { set: unknown }).set,
-          by: writerOf(req), dryRun: req.query.dry_run === 'true',
-        });
-        if (out.stored) logger.info('admin-compliance: one use case changed', { operator: operatorOf(req), id: req.params.id, removed: !!out.removed, fromDraft: !!out.added_from_draft });
-        res.json(success(config.nodeId, out, [
-          { description: 'See what the report makes of it', method: 'GET', url: '/v1/admin/compliance/report' },
-        ]));
-      } catch (err) {
-        if (err instanceof UseCasePatchError) {
-          res.status(err.status).json(error(config.nodeId, err.code, err.message));
-          return;
-        }
-        throw err;
-      }
+      const out = await stored(res, () => patchUseCase(storage, config, {
+        id: req.params.id as string, set: (req.body as { set: unknown }).set,
+        ...senderOf(req), dryRun: req.query.dry_run === 'true',
+      }));
+      if (!out) return;
+      if (out.stored) logger.info('admin-compliance: one use case changed', { operator: operatorOf(req), id: req.params.id, removed: !!out.removed, fromDraft: !!out.added_from_draft });
+      res.json(success(config.nodeId, out, [
+        { description: 'See what the report makes of it', method: 'GET', url: '/v1/admin/compliance/report' },
+      ]));
     });
 
   // ── The question set ──────────────────────────────────────────────────────────────────────
   router.get('/v1/admin/compliance/questionnaire', ...canRead, async (_req: Request, res: Response) => {
     const questionnaire = await effectiveQuestionnaire(storage, config.nodeId);
     // Beside the set, not inside it: the stored record stays what the operator wrote.
-    res.json(success(config.nodeId, { questionnaire, built_in: builtInQuestionIds(questionnaire) }));
+    const { version } = await questionnaireRecord(storage, config.nodeId);
+    res.json(success(config.nodeId, { questionnaire, built_in: builtInQuestionIds(questionnaire), record_version: version }));
   });
 
   router.put('/v1/admin/compliance/questionnaire', ...canWrite,
     validateBody(QuestionnaireSchema, config.nodeId),
     async (req: Request, res: Response) => {
-      const saved = await writeQuestionnaire(storage, config.nodeId, req.body as ComplianceQuestionnaire);
+      const saved = await stored(res, () => replaceQuestionnaire({ storage, config }, req.body as ComplianceQuestionnaire & { record_version?: number }));
+      if (!saved) return;
       logger.info('admin-compliance: question set replaced', {
-        operator: operatorOf(req), version: saved.version, questions: saved.questions.length,
+        operator: operatorOf(req), version: saved.questionnaire.version, questions: saved.questionnaire.questions.length,
       });
       // Changing the set re-classifies every use case, which is the point and is also a surprise if
       // nobody says so. The hint sends the reader straight at the consequence.
-      res.json(success(config.nodeId, { questionnaire: saved }, [
+      res.json(success(config.nodeId, { questionnaire: saved.questionnaire, record_version: saved.record_version }, [
         { description: 'Every use case is re-classified against this — see the result', method: 'GET', url: '/v1/admin/compliance/report' },
       ]));
     });

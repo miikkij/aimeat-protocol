@@ -20,6 +20,8 @@
  * @usage
  *   out.push(...transferAssessmentGaps(at, regs, tias, now), ...anonymisationGaps(at, regs, anons, now));
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Security review portion 52 (F-1a1b939882): friaGaps counts an assessment only
+ *     from a place that answers for the use, and names the others as said_elsewhere.
  *   v1.0.1 — 2026-12-11 — A processor's TIA gap is named by the processor's name, not its id
  *     (wish-compliance-a-processor-s-tia-gap-names-the-processor-not-its).
  *   v1.0.0 — 2026-12-10 — Initial (wish-compliance-transfer-impact-assessment-tia-for-transfers-outs,
@@ -180,20 +182,38 @@ export function anonymisationGaps(
  * The AI use cases of class `high`: each needs a DPIA section that answers whether article 27
  * applies, and when it does, a completed assessment and a notice to the market surveillance authority.
  * `dpias` are every scope's DPIAs, each with its scope's name for the evidence.
+ *
+ * `counts` says whether a DPIA's place answers for the use: the id of a use can be written into the
+ * DPIA of any app or organism, so one of an unrelated place is told as `said_elsewhere` and the gap
+ * stays open (security review portion 52, F-1a1b939882). `shows` says whether the reader may see
+ * where a DPIA is; without it the place and the id are left out, and the count stays.
  */
-export function friaGaps(
+export interface FriaReader<D> {
+  counts?: (usecaseId: string, d: D) => boolean;
+  shows?: (d: D) => boolean;
+}
+export function friaGaps<D extends { at: Record<string, string>; item: ComplianceDpia }>(
   usecases: Array<{ id: string; title: string; risk: { class: string } }>,
-  dpias: Array<{ at: Record<string, string>; item: ComplianceDpia }>,
+  dpias: D[], { counts = () => true, shows = () => true }: FriaReader<D> = {},
 ): Array<AssessmentGap<FriaGapKind>> {
   const out: Array<AssessmentGap<FriaGapKind>> = [];
   for (const uc of usecases) {
     if (uc.risk.class !== 'high') continue;
-    const held = dpias.find(d => d.item.usecaseId === uc.id && d.item.fria);
-    const ev = { usecase_id: uc.id, title: uc.title, ...(held ? { ...held.at, dpia: held.item.id } : {}) };
+    const said = dpias.filter(d => d.item.usecaseId === uc.id && d.item.fria);
+    const held = said.find(d => counts(uc.id, d));
+    const elsewhere = held ? [] : said;
+    const place = (d: D): Record<string, string> => (shows(d) ? { ...d.at, dpia: d.item.id } : {});
+    const ev = {
+      usecase_id: uc.id, title: uc.title, ...(held ? place(held) : {}),
+      ...(elsewhere.length ? {
+        said_elsewhere: { count: elsewhere.length, places: elsewhere.filter(shows).slice(0, 20).map(d => ({ ...place(d), applies: d.item.fria!.applies })) },
+      } : {}),
+    };
     if (!held) {
       out.push({
         kind: 'fria-unanswered',
-        detail: `"${uc.title}" is a high-risk AI use, and nobody has said whether a fundamental rights impact assessment applies to it (EU AI Act art. 27, from 2 December 2027). It applies when the deployer is a public body or provides a public service, or when the use scores credit or prices life or health insurance.`,
+        detail: `"${uc.title}" is a high-risk AI use, and nobody has said whether a fundamental rights impact assessment applies to it (EU AI Act art. 27, from 2 December 2027). It applies when the deployer is a public body or provides a public service, or when the use scores credit or prices life or health insurance.`
+          + (elsewhere.length ? ` ${elsewhere.length === 1 ? 'An assessment' : `${elsewhere.length} assessments`} in a place that does not answer for this use say${elsewhere.length === 1 ? 's' : ''} something about it, which does not close this.` : ''),
         evidence: ev,
       });
       continue;

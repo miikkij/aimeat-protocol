@@ -34,6 +34,8 @@
  *   - saveComplianceSnapshot(config, storage, opts) — keep the report as it stands right now
  * @usage registered as the core handler `compliance-report-monthly` in services/core-jobs.ts
  * @version-history
+ *   2026-12-24 — Only operators whose account is active are told (operators.ts activeOperators;
+ *     security review portion 52).
  *   2026-12-23 — The notification says the count of open items the page shows (report.open_items), not
  *     only the AI-use gaps.
  *   2026-11-14 — notify() passes i18n so the notification is written in its recipient's language
@@ -53,9 +55,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { buildComplianceReport } from './report.js';
 import { writeStoredReport, snapshotIdFor, listStoredReports } from './register.js';
+import { activeOperators } from '../operators.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
-import { isOperatorAccount } from '../../utils/operator-account.js';
 
 /** `YYYY-MM` of the calendar month before `now`, in UTC. */
 export function previousMonth(now: Date): string {
@@ -116,7 +118,7 @@ export async function runComplianceMonthlyReport(
   }
 
   const owners = await storage.listOwners();
-  const operators = owners.filter(isOperatorAccount);
+  const operators = activeOperators(owners);
   let last = { gaps: 0, usecases: 0 };
   for (const m of owed) {
     const report = await buildComplianceReport(storage, config, { month: m });

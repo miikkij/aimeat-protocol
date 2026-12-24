@@ -14,20 +14,27 @@
  * @structure appAiGaps()
  * @usage const gaps = await appAiGaps(storage, config, usecases, ownerGhii);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Every app is read (app-scan.ts), one that cannot be read is a gap of its own,
+ *     and which app an entry names is decided in one place (security review portion 52, F-1b810a1210,
+ *     F-69c6e23fb5, coherence C6).
  *   v1.0.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead of a regex of this file's own; no change in behaviour.
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/compliance-app-ai-gaps.ts to src/services/compliance/app-ai-gaps.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-28 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { localAccountName } from '../../utils/gaii.js';
-import { appAiSignals } from './app-signals.js';
+import { appAiSignals, type AppAiSignals } from './app-signals.js';
+import { appsNamed, eachApp, scanApps, type ScannedApp } from './app-scan.js';
 import type { ComplianceUseCase } from './register.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { appDataMapId } from '../app/app-ref.js';
 
-/** How many apps are read, as the records-of-processing gaps read them. */
-const APP_SCAN = 1000;
+/** An app whose own records could not be read: nobody can say what it does until they can. */
+export interface AppUnreadGap {
+  kind: 'app-data-map-not-read';
+  detail: string;
+  evidence: { scope: 'app'; owner: string; app: string; families: string[]; unread: true };
+}
 
 /** The gap this file produces; compliance-report.ts carries it in its union. */
 export interface AppAiGap {
@@ -43,35 +50,53 @@ export interface AppAiGap {
     annex3_reason: string | null;
     /** The facts behind `annex3`, as data: the domain, stated or proposed, its rows and words. */
     annex3_basis: { domain: string; source: 'evidence' | 'proposed'; rows: string[]; words: string[] } | null;
+    /** The map is longer than what is read of one, so it may hold more than this names. */
+    partly_read?: true;
   };
 }
 
-const keyOf = (ref: string): string => appDataMapId(ref).toLowerCase();
-
 /**
- * Every app that uses AI and that no use case names, owner's apps only when `ownerGhii` is given.
- * Matched by exact `owner/filename`, as the report matches models: a near-miss must not satisfy it.
+ * Every app that uses AI and that no use case names, owner's apps only when `ownerGhii` is given, and
+ * every app whose data map cannot be read. Which app an entry names is app-scan.ts's to say
+ * (appsNamed): a near-miss must not satisfy it.
  */
 export async function appAiGaps(
   storage: Storage, config: AimeatConfig, usecases: ComplianceUseCase[], ownerGhii?: string,
-): Promise<AppAiGap[]> {
-  const registered = new Set(usecases.flatMap(u => u.apps ?? []).map(keyOf));
-  const { apps } = await storage.listApps({ adminView: true, limit: APP_SCAN });
+): Promise<Array<AppAiGap | AppUnreadGap>> {
+  const apps = await scanApps(storage, config, { ownerGhii });
+  const registered = new Set(appsNamed(usecases.flatMap(u => u.apps ?? []), apps.map(a => a.ref)).values());
   const out: AppAiGap[] = [];
-  for (const app of apps) {
-    const owner = localAccountName(app.ownerName ?? app.ownerGaii ?? '');
-    if (!owner || (ownerGhii && `${owner}@${config.nodeId}` !== ownerGhii)) continue;
-    const ref = `${owner}/${app.filename}`;
-    if (registered.has(keyOf(ref))) continue;
-    const map = await readAppDataMap(storage, `${owner}@${config.nodeId}`, appDataMapId(app.filename));
-    const s = appAiSignals(map, app.manifest?.aiPosture);
-    if (!s.usesAi) continue;
+  const unread: AppUnreadGap[] = [];
+  const read = await eachApp<{ a: ScannedApp; s: AppAiSignals | null }>(apps.filter(a => !registered.has(a.ref)), 'whether it uses AI',
+    async a => ({ a, s: appAiSignals(await readAppDataMap(storage, a.ownerGhii, appDataMapId(a.app.filename)), a.app.manifest?.aiPosture) }),
+    a => ({ a, s: null }));
+  for (const { a, s } of read) {
+    const { ref } = a;
+    if (!s) {
+      unread.push({
+        kind: 'app-data-map-not-read',
+        detail: `The data map of ${ref} could not be read, so nothing here says whether the app uses AI.`,
+        evidence: { scope: 'app', owner: a.owner, app: a.app.filename, families: [], unread: true },
+      });
+      continue;
+    }
+    if (!s.usesAi) {
+      // Nothing in the part that was read names AI. The rest was not matched, so that is not an answer.
+      if (s.partlyRead) {
+        unread.push({
+          kind: 'app-data-map-not-read',
+          detail: `The data map of ${ref} is longer than what is read of one map, and the part that was read does not say whether the app uses AI.`,
+          evidence: { scope: 'app', owner: a.owner, app: a.app.filename, families: [], unread: true },
+        });
+      }
+      continue;
+    }
     const highRisk = s.annex3
       ? ` Its data map holds ${s.annex3.domain} data, which with AI is a candidate for the high-risk class (EU AI Act Annex III, ${s.annex3.area}).`
       : '';
     out.push({
       kind: 'app-uses-ai-not-in-register',
-      detail: `The app "${ref}" uses AI (${s.aiEvidence[0]}), and no use case in the register names it.${highRisk}`,
+      detail: `The app "${ref}" uses AI (${s.aiEvidence[0]}), and no use case in the register names it.${highRisk}${s.partlyRead ? ' Its data map is longer than what is read of one map, so it may hold data that is not named here.' : ''}`,
       evidence: {
         app: ref,
         uses_ai: s.aiEvidence,
@@ -80,9 +105,11 @@ export async function appAiGaps(
         annex3: s.annex3?.area ?? null,
         annex3_reason: s.annex3?.reason ?? null,
         annex3_basis: s.annex3?.basis ?? null,
+        ...(s.partlyRead ? { partly_read: true as const } : {}),
       },
     });
   }
   // The candidates for the high-risk class first: they are the ones an auditor asks about.
-  return out.sort((a, b) => Number(!!b.evidence.annex3) - Number(!!a.evidence.annex3) || a.evidence.app.localeCompare(b.evidence.app));
+  out.sort((a, b) => Number(!!b.evidence.annex3) - Number(!!a.evidence.annex3) || a.evidence.app.localeCompare(b.evidence.app));
+  return [...out, ...unread];
 }

@@ -25,25 +25,30 @@
  *   OPEN AGAIN IS READ, NEVER WRITTEN. An approved test keeps who could see the data and the
  *   regulated data at approval (`approvedOn`). When the data map later shows a wider reach or a new
  *   regulated domain, the test reads as `reopened` until a person approves it again. No code path
- *   that changes a data map has to remember the test.
+ *   that changes a data map has to remember the test. A change of the register's purpose, data, people,
+ *   recipients or retention opens nothing: it is said beside the state (`registerChanged`) and in the gaps.
  *
  *   THE NODE'S OWN REGISTERS (nodeLiaNeedOf, nodeLiaReading). A register of the node is about the
  *   node's own people, so it needs a test whenever it is personal and names legitimate interests: no
  *   reach is read and no trial exempts it. Special category data gets the same `not-allowed`.
  *
  *   PURE except appLiaReading() and nodeLiaReading(), which read the scope's documents (and the app's map).
- * @structure TrialState · trialState() · LiaNeed · liaNeedOf() · LiaStanding · liaStanding() · AppLiaReading · appLiaReading() ·
+ * @structure TrialState · trialState() · LiaNeed · liaNeedOf() · LiaStanding · registerDigest() · liaStanding() · AppLiaReading · appLiaReading() ·
  *   nodeLiaNeedOf() · NodeLiaReading · nodeLiaReading() · LiaReading · isNodeReading() · SPECIAL_CATEGORY_DOMAINS
  * @usage const r = await appLiaReading(deps, scope); for (const n of r.needs) if (n.need === 'required') ...
  * @version-history
+ *   v1.2.0 — 2026-12-24 — registerDigest(): an approved test whose register changed since says so
+ *     (`registerChanged`) and stays approved (security review portion 52, F-df6df630bc).
  *   v1.1.0 — 2026-12-17 — The node's own registers: nodeLiaNeedOf(), nodeLiaReading(); a need and an
  *     approval of a node test carry no reach, and liaStanding() compares reach only when both have one.
  *   v1.0.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.0.0 — 2026-11-13 — Initial.
  */
+import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
+import { stableStringify } from '../../utils/stable-json.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import type { DataMap } from '../data-map/data-map-types.js';
 import { appAiSignals, type AppAiSignals } from './app-signals.js';
@@ -107,13 +112,24 @@ export interface LiaStanding {
   state: 'draft' | 'approved' | 'reopened' | 'review-due';
   /** For `reopened`: what changed, as data a page can say in its reader's language. */
   changed?: { reachFrom?: AppReach; reachTo?: AppReach; newDomains?: string[] };
+  /** The register's purpose, data, people, recipients or retention changed after the approval. The approval stands. */
+  registerChanged?: true;
+}
+
+/** What a balancing test weighs in its register, as a digest: a later change of any of it shows. The regulated data is compared by itself (liaStanding). */
+export function registerDigest(r: ComplianceRegister): string {
+  return createHash('sha256').update(stableStringify({
+    purpose: r.purpose ?? null, purposeText: r.purposeText ?? null, dataCategories: r.dataCategories ?? [], subjects: r.subjects ?? [],
+    recipients: r.recipients ?? [], retentionMonths: r.retentionMonths ?? null, retentionText: r.retentionText ?? null,
+  })).digest('hex');
 }
 
 /**
  * Where a written test stands against the app, or the node's register, as it is now. A node test has
- * no reach: only new regulated data in its register opens it again.
+ * no reach: only new regulated data in its register opens it again. `register` is the digest of the
+ * register now; one that differs from the approved one is said beside the state and opens nothing.
  */
-export function liaStanding(lia: ComplianceLia, now: number, current: { reach?: AppReach; domains: string[] }): LiaStanding {
+export function liaStanding(lia: ComplianceLia, now: number, current: { reach?: AppReach; domains: string[]; register?: string }): LiaStanding {
   if (lia.status !== 'approved') return { state: 'draft' };
   const on = lia.approvedOn;
   if (on) {
@@ -124,8 +140,9 @@ export function liaStanding(lia: ComplianceLia, now: number, current: { reach?: 
       return { state: 'reopened', changed: { ...(wider ? { reachFrom: from, reachTo: to } : {}), ...(newDomains.length ? { newDomains } : {}) } };
     }
   }
-  if (lia.reviewAt && Date.parse(lia.reviewAt) < now) return { state: 'review-due' };
-  return { state: 'approved' };
+  const mark = lia.approvedRegister && current.register && lia.approvedRegister !== current.register ? { registerChanged: true as const } : {};
+  if (lia.reviewAt && Date.parse(lia.reviewAt) < now) return { state: 'review-due', ...mark };
+  return { state: 'approved', ...mark };
 }
 
 export interface AppLiaReading {

@@ -30,6 +30,12 @@
  *   prepareContactWrite() · liasForRead() · trialForRead() · approveLiaAs() · BalancingTestStep · balancingTestStepOf() · balancingTestStep()
  * @usage const p = await prepareLiasWrite(deps, caller, scope, doc); if (!p.ok) throw new ComplianceDocError(p.status, p.code, p.message);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Security review portion 52. A write: the owner's choice follows the register
+ *     and a test they approve themselves is removed by them alone (F-e8d4c706b2), and who prepared the
+ *     content is recorded (F-4ea32d1a7a). An approval: refused when the test changed between the check
+ *     and the write (F-275ec2aeaf), stores the facts of its moment (F-09aca2a0cb) and what the register
+ *     said (F-df6df630bc), and tells only organisms the owner belongs to, once per outcome
+ *     (F-56f93b1dca). A read answers each test's digest (F-21a5d03c9a).
  *   v1.2.0 — 2026-12-17 — The node's own balancing tests (LiaScope): prepareLiasWrite and approveLiaAs
  *     read a node register's reading (lia-need.ts nodeLiaReading); a node test never carries
  *     `ownerApproves`, records no reach and tells no organism; liasForRead takes either reading.
@@ -49,13 +55,13 @@ import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { actsForSomeone, type OperatorCaller } from '../operator/principal.js';
 import { patchDocItem, readDoc, type ComplianceScope } from './docs.js';
-import { DOC_SCHEMAS, type ComplianceDocs } from './docs-schemas.js';
+import { DOC_SCHEMAS, type ComplianceDocs, type ComplianceRegister } from './docs-schemas.js';
 import { factAnswers, liaFacts, nodeLiaFacts } from './lia-draft.js';
 import {
-  appLiaReading, isNodeReading, liaStanding, nodeLiaReading, trialState,
+  appLiaReading, isNodeReading, liaStanding, nodeLiaReading, registerDigest, trialState,
   type AppLiaReading, type LiaReading, type LiaStanding, type TrialState,
 } from './lia-need.js';
-import { TRIAL_DEFAULT_DAYS, TRIAL_MAX_DAYS, type ComplianceLia, type ComplianceTrial } from './lia-schemas.js';
+import { TRIAL_DEFAULT_DAYS, TRIAL_MAX_DAYS, type ComplianceLia, type ComplianceLiaFacts, type ComplianceTrial } from './lia-schemas.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type AppScope = Extract<ComplianceScope, { kind: 'app' }>;
@@ -68,6 +74,8 @@ const readingOf = (deps: Deps, scope: LiaScope, now?: number): Promise<LiaReadin
 
 export type LiaRefusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): LiaRefusal => ({ ok: false, status, code, message });
+
+export const LIA_CHANGED = refuse(409, 'LIA_CHANGED', 'The balancing test changed after it was read for this approval, so it was not approved. Read it as it is now, then approve it or ask again.');
 
 const DAY = 86_400_000;
 export const LIA_REVIEW_MONTHS = 12;
@@ -153,25 +161,32 @@ export async function prepareLiasWrite(
       return refuse(409, 'LIA_NOT_APPLICABLE', `The register "${reg.title}" does not name legitimate interests as its legal basis, so it has no balancing test. The basis is set in the register (part "registers", legalBasis).`);
     }
     if (need.need === 'not-allowed') return SPECIAL_REFUSAL(reg.title);
-    const prev = reading.lias.find(s => s.id === inc.id);
+    // A register has one test, so a test sent under another id is that register's test written again.
+    const prev = reading.lias.find(s => s.id === inc.id) ?? reading.lias.find(s => s.registerId === reg.id);
     // The owner's choice to approve this test themselves: only they set or clear it, and only by sending
-    // the field. A write by an agent or an app, or one that leaves the field out, keeps what was stored.
-    const ownerApproves = node ? false : who === 'human' && inc.ownerApproves !== undefined ? inc.ownerApproves : prev?.ownerApproves;
+    // the field. A write by an agent or an app, or one that leaves the field out, keeps what was stored
+    // for the register, whatever id the writer chose.
+    const ownerApproves = node ? false : who === 'human' && inc.ownerApproves !== undefined ? inc.ownerApproves
+      : reading.lias.some(s => (s.id === inc.id || s.registerId === reg.id) && s.ownerApproves);
     const withChoice = (l: ComplianceLia): ComplianceLia => {
       const next = { ...l };
       if (ownerApproves) next.ownerApproves = true;
       else delete next.ownerApproves;
       return next;
     };
-    if (prev?.status === 'approved' && editable(prev) === editable(inc)) { items.push(withChoice(prev)); continue; }
+    const same = prev?.id === inc.id && editable(prev) === editable({ ...inc, language: inc.language ?? prev.language });
+    if (prev?.status === 'approved' && prev.id === inc.id && editable(prev) === editable(inc)) { items.push(withChoice(prev)); continue; }
     const lang = inc.language ?? prev?.language ?? 'en';
-    const facts = isNodeReading(reading) ? nodeLiaFacts(deps.config, reg, lang) : liaFacts(deps.config, reading, reg, lang);
+    const facts = factsOf(deps, reading, reg, lang);
+    // A draft sent back as it is, about an app that is as it was, stays the entry it is, stamps included.
+    if (same && prev.status === 'draft' && prev.facts && !factsChanged(prev.facts, facts).length) { items.push(withChoice(prev)); continue; }
     const evidence = factAnswers(facts);
     const sources: NonNullable<ComplianceLia['answerSources']> = { facts: 'evidence' };
-    const kept = (key: string) => prev?.answerSources?.[key];
+    // What the node read stays "evidence" only while it still reads it.
+    const kept = (key: string, holds = true) => (prev?.answerSources?.[key] === 'evidence' && !holds ? undefined : prev?.answerSources?.[key]);
     for (const [q, a] of Object.entries(inc.answers ?? {})) {
       const key = `answers.${q}`;
-      sources[key] = prev?.answers?.[q] === a && kept(key) ? kept(key)! : !prev?.answers?.[q] && evidence[q] === a ? 'evidence' : who;
+      sources[key] = (prev?.answers?.[q] === a && kept(key, evidence[q] === a)) || (!prev?.answers?.[q] && evidence[q] === a ? 'evidence' : who);
     }
     const notes = Object.fromEntries(Object.entries(inc.notes ?? {}).filter(([, v]) => v.trim()));
     for (const [k, v] of Object.entries(notes)) {
@@ -185,9 +200,38 @@ export async function prepareLiasWrite(
       ...(Object.keys(notes).length ? { notes } : {}),
       ...(inc.outcome ? { outcome: inc.outcome } : {}),
       answerSources: sources,
+      ...(same ? preparedOf(prev) : { preparedBy: caller.sub, preparedAt: new Date().toISOString() }),
+      ...(prev?.contactTold ? { contactTold: prev.contactTold } : {}),
     }));
   }
+  // A test whose owner approves it themselves is removed by them alone: left out of a write by an agent
+  // or an app it stays, or the choice would go with it. The answer names it (docs-ops.ts kept_tests).
+  if (who === 'ai' && !node) {
+    for (const stay of reading.lias.filter(s => s.ownerApproves && !seen.has(s.registerId))) {
+      if (items.some(i => i.id === stay.id)) {
+        return refuse(409, 'LIA_OWNER_APPROVES', `The id "${stay.id}" is a balancing test of the register "${stay.registerId}" that the owner approves themselves, so it stays. Send the new test under another id.`);
+      }
+      items.push(stay);
+    }
+  }
   return { ok: true, doc: { items } };
+}
+
+/** Who wrote the content of a test: the recorded preparer, or for an older draft the one who last wrote it. */
+export function preparedOf(l: ComplianceLia): Pick<ComplianceLia, 'preparedBy' | 'preparedAt'> {
+  if (l.preparedBy || l.status !== 'draft') return { ...(l.preparedBy ? { preparedBy: l.preparedBy } : {}), ...(l.preparedAt ? { preparedAt: l.preparedAt } : {}) };
+  return { ...(l.updatedBy ? { preparedBy: l.updatedBy } : {}), ...(l.updatedAt ? { preparedAt: l.updatedAt } : {}) };
+}
+
+/** What the node reads for the test of one register, now. */
+const factsOf = (deps: Deps, reading: LiaReading, reg: ComplianceRegister, lang: 'en' | 'fi' | 'es'): ComplianceLiaFacts =>
+  (isNodeReading(reading) ? nodeLiaFacts(deps.config, reg, lang) : liaFacts(deps.config, reading, reg, lang));
+
+/** The facts that differ between two readings, by name; when each was read does not count. */
+function factsChanged(before: ComplianceLiaFacts | undefined, now: ComplianceLiaFacts): string[] {
+  const was = (before ?? {}) as Record<string, unknown>, is = now as Record<string, unknown>;
+  return [...new Set([...Object.keys(was), ...Object.keys(is)])]
+    .filter(k => k !== 'readAt' && stableStringify(was[k] ?? null) !== stableStringify(is[k] ?? null));
 }
 
 const TrialInput = z.object({
@@ -253,15 +297,18 @@ export async function prepareContactWrite(
 
 /**
  * A scope's tests as a read answers them: each with where it stands against the app, or the node's
- * register, as it is now.
+ * register, as it is now, and with the digest of its content, which an approval may name to say which
+ * text was read.
  */
-export function liasForRead(reading: LiaReading, now = Date.now()): Array<ComplianceLia & { standing: LiaStanding }> {
+export function liasForRead(reading: LiaReading, now = Date.now()): Array<ComplianceLia & { standing: LiaStanding; digest: string }> {
   return reading.lias.map((l) => {
     const need = reading.needs.find(n => n.register.id === l.registerId);
+    const reg = reading.registers.find(r => r.id === l.registerId);
+    const register = reg ? { register: registerDigest(reg) } : {};
     const current = isNodeReading(reading)
-      ? { domains: need?.domains ?? [] }
-      : { reach: reading.reach.reach, domains: need?.domains ?? reading.mapDomains };
-    return { ...l, standing: liaStanding(l, now, current) };
+      ? { domains: need?.domains ?? [], ...register }
+      : { reach: reading.reach.reach, domains: need?.domains ?? reading.mapDomains, ...register };
+    return { ...l, standing: liaStanding(l, now, current), digest: liaDigest(l) };
   });
 }
 
@@ -270,13 +317,34 @@ export function trialForRead(trial: ComplianceTrial, now = Date.now()): Complian
   return { ...trial, state: trialState(trial, now) };
 }
 
-/** The organisms an app is shared with: the one its access names, and each a register of it names as a container. */
-function organismsOf(reading: AppLiaReading): string[] {
-  const out = new Set<string>();
+/**
+ * The privacy contacts to tell of an approval: of the organism the app's access names, and of each
+ * organism a register of it names as a container and the app's owner belongs to. A register's
+ * containers are the owner's own words, so an organism they are no member of is not told.
+ */
+async function contactsOf(deps: Deps, scope: AppScope, reading: AppLiaReading): Promise<Array<{ organismId: string; contact: string }>> {
+  const { storage, config } = deps;
   const access = reading.app?.access;
-  if (typeof access === 'string' && access.startsWith('organism:')) out.add(access.slice('organism:'.length));
-  for (const r of reading.registers) for (const c of r.containers ?? []) if (c.organism_id) out.add(c.organism_id);
-  return [...out];
+  const shared = typeof access === 'string' && access.startsWith('organism:') ? access.slice('organism:'.length) : null;
+  const named = new Set(reading.registers.flatMap(r => (r.containers ?? []).flatMap(c => (c.organism_id ? [c.organism_id] : []))));
+  const active = async (organismId: string, name: string) => (await storage.getMembership(organismId, name))?.status === 'active';
+  const out: Array<{ organismId: string; contact: string }> = [];
+  for (const organismId of new Set([...(shared ? [shared] : []), ...named])) {
+    try {
+      if (organismId !== shared && !await active(organismId, scope.ownerName)) continue;
+      const doc = await readDoc(storage, config.nodeId, 'contact', { kind: 'organism', organismId });
+      if (!doc.privacyContact || doc.notifyApprovedLia === false || !await active(organismId, doc.privacyContact)) continue;
+      out.push({ organismId, contact: doc.privacyContact });
+    } catch (err) {
+      logger.warn('compliance: an organism\'s privacy contact could not be read', { organismId, error: String(err) });
+    }
+  }
+  return out;
+}
+
+/** A refusal decided while the test is written: the test changed between the check and the write. */
+class LiaMeanwhile extends Error {
+  constructor(public refusal: LiaRefusal) { super(refusal.message); this.name = 'LiaMeanwhile'; }
 }
 
 /**
@@ -284,11 +352,15 @@ function organismsOf(reading: AppLiaReading): string[] {
  * for a test of the node's own register, the operator or something acting for them.
  * `digest`, when given, is the content the person was shown: a test changed since is not approved.
  * The caller decides who may approve (lia-ops.ts); this records it. Answers the stored test or why not.
+ *
+ * The checks count for the test that is stored: one written between them and the approval is refused.
+ * The facts are read again, so the approved file prints what the node read then, and `factsChanged`
+ * names the ones that differ from the last save.
  */
 export async function approveLiaAs(
   deps: Deps, scope: LiaScope, liaId: string,
   by: { approvedBy: string; kind: 'person' | 'agent' | 'app'; requestedBy?: string; digest?: string; reviewMonths?: number; now?: number },
-): Promise<{ ok: true; item: ComplianceLia } | LiaRefusal> {
+): Promise<{ ok: true; item: ComplianceLia; factsChanged: string[] } | LiaRefusal> {
   const { storage, config } = deps;
   const off = liaOff(config);
   if (off) return off;
@@ -297,7 +369,8 @@ export async function approveLiaAs(
   const where = scope.kind === 'node' ? 'of the node' : 'for this app';
   const lia = reading.lias.find(l => l.id === liaId);
   if (!lia) return refuse(404, 'NOT_FOUND', `No balancing test ${liaId} ${where}.`);
-  if (by.digest && liaDigest(lia) !== by.digest) return refuse(409, 'LIA_CHANGED', 'The balancing test changed after the approval was asked for, so it was not approved. Ask again for the test as it is now.');
+  const checked = liaDigest(lia);
+  if (by.digest && checked !== by.digest) return LIA_CHANGED;
   const need = reading.needs.find(n => n.register.id === lia.registerId);
   if (!need) return refuse(409, 'LIA_NOT_APPLICABLE', 'The register of this test no longer names legitimate interests as its legal basis.');
   if (need.need === 'not-allowed') return SPECIAL_REFUSAL(need.register.title);
@@ -306,31 +379,52 @@ export async function approveLiaAs(
   const months = Math.min(Math.max(Math.round(by.reviewMonths ?? LIA_REVIEW_MONTHS), 1), 60);
   const review = new Date(now);
   review.setUTCMonth(review.getUTCMonth() + months);
+  const reg = reading.registers.find(r => r.id === lia.registerId)!;
+  const facts = factsOf(deps, reading, reg, lia.language ?? 'en');
+  const evidence = factAnswers(facts);
+  // The node's own test is shared with no organism, so nobody's privacy contact is told.
+  const contacts = isNodeReading(reading) || scope.kind !== 'app' ? [] : await contactsOf(deps, scope, reading);
+  let tell: typeof contacts = [];
   const saved = await patchDocItem(storage, config.nodeId, 'lias', scope, liaId, (item) => {
+    const cur = item as unknown as ComplianceLia;
+    if (liaDigest(cur) !== checked) throw new LiaMeanwhile(LIA_CHANGED);
+    if (cur.ownerApproves && !lia.ownerApproves && by.kind !== 'person') {
+      throw new LiaMeanwhile(refuse(409, 'LIA_CHANGED', 'The owner now approves this balancing test themselves, so it was not approved. Send the approval again: it asks them.'));
+    }
+    // An answer the node read and no longer reads is the approver's own statement now.
+    const sources = Object.fromEntries(Object.entries(cur.answerSources ?? {}).map(([k, s]) => {
+      const q = k.startsWith('answers.') ? k.slice('answers.'.length) : null;
+      return [k, q && s === 'evidence' && evidence[q] !== cur.answers?.[q] ? (by.kind === 'person' ? 'human' : 'ai') : s];
+    }));
+    const outcome = cur.outcome!.result;
+    tell = contacts.filter(c => cur.contactTold?.[c.organismId] !== `${c.contact}:${outcome}`);
     const next: Record<string, unknown> = {
-      ...item, status: 'approved', approvedBy: by.approvedBy, approvedByKind: by.kind, approvedAt: new Date(now).toISOString(), reviewAt: review.toISOString(),
+      ...item, ...preparedOf(cur), facts, ...(cur.answerSources ? { answerSources: sources } : {}),
+      status: 'approved', approvedBy: by.approvedBy, approvedByKind: by.kind, approvedAt: new Date(now).toISOString(), reviewAt: review.toISOString(),
       // A node test has no reach: only new regulated data in its register opens it again.
-      approvedOn: isNodeReading(reading) ? { domains: need.domains } : { reach: reading.reach.reach, domains: need.domains },
+      approvedOn: { ...(isNodeReading(reading) ? {} : { reach: reading.reach.reach }), domains: need.domains }, approvedRegister: registerDigest(reg),
+      // Recorded before the notices go out, so a second approval of the same outcome sends none.
+      ...(tell.length ? { contactTold: { ...cur.contactTold, ...Object.fromEntries(tell.map(c => [c.organismId, `${c.contact}:${outcome}`])) } } : {}),
     };
     // Who asked for this approval; an earlier approval's asker does not carry over.
     if (by.requestedBy) next.requestedBy = by.requestedBy;
     else delete next.requestedBy;
     return next;
-  }, d => DOC_SCHEMAS.lias.parse(d), by.approvedBy);
+  }, d => DOC_SCHEMAS.lias.parse(d), by.approvedBy).catch((err: unknown) => {
+    if (err instanceof LiaMeanwhile) return err.refusal;
+    throw err;
+  });
   if (!saved) return refuse(404, 'NOT_FOUND', `No balancing test ${liaId} ${where}.`);
+  if (saved.ok === false) return saved as LiaRefusal;
   const item = saved as unknown as ComplianceLia;
-  // The node's own test is shared with no organism, so nobody's privacy contact is told.
-  if (isNodeReading(reading) || scope.kind !== 'app') return { ok: true, item };
+  const done = { ok: true as const, item, factsChanged: factsChanged(lia.facts, facts) };
+  if (isNodeReading(reading) || scope.kind !== 'app') return done;
 
   // The privacy contact of each organism the app is shared with, when that organism asked to hear.
-  for (const organismId of organismsOf(reading)) {
+  for (const { organismId, contact } of tell) {
     try {
-      const contact = await readDoc(storage, config.nodeId, 'contact', { kind: 'organism', organismId });
-      if (!contact.privacyContact || contact.notifyApprovedLia === false) continue;
-      const m = await storage.getMembership(organismId, contact.privacyContact);
-      if (!m || m.status !== 'active') continue;
       const title = reading.app?.manifest?.name || scope.app;
-      await notify(storage, `${contact.privacyContact}@${config.nodeId}`, {
+      await notify(storage, `${contact}@${config.nodeId}`, {
         type: 'compliance_lia_approved',
         title: `The balancing test of the app ${title} was approved`,
         body: `${by.approvedBy}${by.kind === 'agent' ? ', an AI agent of the app\'s owner,' : by.kind === 'app' ? ', an app acting for the app\'s owner,' : ''} approved it. The outcome: legitimate interests ${item.outcome?.result === 'suitable' ? 'fit' : 'do not fit'} the processing in the register "${need.register.title}".`,
@@ -341,7 +435,7 @@ export async function approveLiaAs(
       logger.warn('compliance: the privacy contact could not be told of an approved balancing test', { organismId, error: String(err) });
     }
   }
-  return { ok: true, item };
+  return done;
 }
 
 export interface BalancingTestStep {

@@ -40,6 +40,9 @@
  *   const out = await gate.show(items, targets, covers);       // HELD for what is held back
  *   const use = await gate.use(targets, { model, capability, redacts }, covers);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — RegulatedFact.unavailable: content waits for an outside model while the
+ *     registers cannot be read on a node with a stricter mode, and the reason says to try again (security
+ *     review portion 52, F-4cc63dfc0a).
  *   v1.2.0 — 2026-12-14 — leave() holds protect and drop content back from an outside AI reader unless
  *     the person's exception opens it, and marks a notify item it lets go (F-d7a78859b5); show() takes
  *     `whole` for a caller that serves the original, and holds protect and drop for it the same way
@@ -67,6 +70,11 @@ export interface RegulatedFact {
   registers: string[];
   /** The container a register named (its label address as targetId), the nearest first. */
   container: string;
+  /**
+   * The registers could not be read, so nothing says whether this content is regulated: `mode` is
+   * `local` until they can be, and no exception opens it (compliance/regulated-ai.ts).
+   */
+  unavailable?: true;
 }
 
 /** Answers, for each target, what makes it regulated, or null. */
@@ -99,13 +107,13 @@ async function regulatedOf(deps: Deps, targets: ReadonlyArray<ContentLabelTarget
 export const REGULATED_LABEL = (f: Pick<RegulatedFact, 'domains'>): string => `domain:${f.domains.join('+')}`.slice(0, 120);
 
 /** What a mark says: the domains and mode, then what happened. */
-export function regulatedMarkPurpose(f: Pick<RegulatedFact, 'domains' | 'mode'>, what: string): string {
-  return `regulated ${f.domains.join(', ')} (${f.mode}): ${what}`.slice(0, 500);
+export function regulatedMarkPurpose(f: Pick<RegulatedFact, 'domains' | 'mode' | 'unavailable'>, what: string): string {
+  return `regulated ${f.domains.join(', ')} (${f.unavailable ? 'the registers could not be read' : f.mode}): ${what}`.slice(0, 500);
 }
 
 /** Write one mark; `count` stands for that many items of one scope and mode. Buffered by audit.ts. */
 function recordRegulatedMark(
-  target: ContentLabelTarget, fact: Pick<RegulatedFact, 'domains' | 'mode'>, reader: { principal: string; kind: ClassificationAuditReaderKind },
+  target: ContentLabelTarget, fact: Pick<RegulatedFact, 'domains' | 'mode' | 'unavailable'>, reader: { principal: string; kind: ClassificationAuditReaderKind },
   action: 'regulated' | 'refused' | 'exception', what: string, ownerGaii: string | null, count = 1,
 ): void {
   recordClassificationAudit({
@@ -128,7 +136,10 @@ interface Deps {
 interface Who { kind: ReaderKind | 'system'; principal: string }
 
 /** One item of an AI call this gate refused, and why in words. */
-export interface RegulatedRefusal { target: ContentLabelTarget; fact: RegulatedFact; why: 'block' | 'local' | 'protect' | 'drop' }
+export interface RegulatedRefusal { target: ContentLabelTarget; fact: RegulatedFact; why: 'block' | 'local' | 'protect' | 'drop' | 'unavailable' }
+
+/** What is said while the registers cannot be read. */
+const UNAVAILABLE = 'The node could not read its registers of processing just now, so it cannot tell whether this content is in a regulated data domain, and it keeps it from an AI model outside this server. Try again in a moment, or use a local: model.';
 
 /** Protect and drop change the content before it goes; the others pass it whole or hold it back. */
 const changesContent = (f: Pick<RegulatedFact, 'mode'>): boolean => f.mode === 'protect' || f.mode === 'drop';
@@ -166,6 +177,7 @@ export function regulatedRefusalMessage(refused: readonly RegulatedRefusal[]): s
   const domains = [...new Set(refused.flatMap(r => r.fact.domains))].join(', ');
   const keys = `${refused.slice(0, 5).map(r => r.target.key).join(', ')}${refused.length > 5 ? ', …' : ''}`;
   const why = new Set(refused.map(r => r.why));
+  if (why.has('unavailable')) return `${UNAVAILABLE} Held back: ${keys}.`;
   return [
     `${refused.length} of the items for this AI call are in the regulated data domain ${domains}: ${keys}.`,
     ...(why.has('block') ? ['The setting of that domain keeps them from every AI model, and an exception does not open that. Leave them out.'] : []),
@@ -233,7 +245,7 @@ function writeMarks(who: Who, marks: readonly Mark[]): void {
  * `asked` is what the exceptions are read for: everything but notify when outside, so an exception
  * also lets protect and drop content go with its details on a path that would protect it.
  */
-const asked = (f: RegulatedFact | null, outside: boolean): boolean => !!f && (f.mode === 'block' || (outside && f.mode !== 'notify'));
+const asked = (f: RegulatedFact | null, outside: boolean): boolean => !!f && !f.unavailable && (f.mode === 'block' || (outside && f.mode !== 'notify'));
 const heldWithout = (f: RegulatedFact, outside: boolean, whole: boolean): boolean =>
   f.mode === 'block' || (outside && (f.mode === 'local' || (whole && changesContent(f))));
 
@@ -330,7 +342,7 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
           continue;
         }
         if (f.mode === 'local' || !use.redacts) {
-          refused.push({ target: t, fact: f, why: f.mode === 'local' ? 'local' : f.mode === 'drop' ? 'drop' : 'protect' });
+          refused.push({ target: t, fact: f, why: f.unavailable ? 'unavailable' : f.mode === 'local' ? 'local' : f.mode === 'drop' ? 'drop' : 'protect' });
           held.push({ target: t, fact: f, action: 'refused', what: f.mode === 'local'
             ? `refused for ${model} (${use.capability})`
             : `refused for ${model} (${use.capability}): this AI call cannot ${f.mode === 'drop' ? 'remove' : 'replace'} identifying details first` });
@@ -372,7 +384,8 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
       facts.forEach((f, i) => {
         if (f && outside && f.mode === 'notify') marks.push({ target: targets[i]!, fact: f, action: 'regulated', what: 'sent out by an AI reader outside this server' });
       });
-      const excepted = held.length ? await aiSendExceptions(deps, who, targets, held, covers) : new Map<number, ClassificationException>();
+      const ask = held.filter(i => !facts[i]!.unavailable);
+      const excepted = ask.length ? await aiSendExceptions(deps, who, targets, ask, covers) : new Map<number, ClassificationException>();
       for (const i of held) {
         const f = facts[i]!;
         const t = targets[i]!;
@@ -382,7 +395,7 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
           marks.push({ target: t, fact: f, action: 'regulated', what: `sent out ${changesContent(f) ? 'with its identifying details ' : ''}by an AI reader outside this server by exception ${e.id}` });
           continue;
         }
-        out[i] = f.mode === 'block'
+        out[i] = f.unavailable ? UNAVAILABLE : f.mode === 'block'
           ? `in the regulated data domain ${f.domains.join(', ')}, which no AI model may read here. An exception does not open this.`
           : f.mode === 'local'
             ? `in the regulated data domain ${f.domains.join(', ')}, which only a model on this server may read. The person can make an exception with a written reason in their Data Wallet.`

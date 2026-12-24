@@ -25,6 +25,8 @@
  * @structure LiaFactsSchema · LiaSchema · TrialSchema · ContactSchema · the inferred types · TRIAL_DEFAULT_DAYS · TRIAL_MAX_DAYS
  * @usage const parsed = LiaSchema.safeParse(item);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — Security review portion 52: preparedBy and preparedAt (F-4ea32d1a7a),
+ *     approvedRegister (F-df6df630bc) and contactTold (F-56f93b1dca). All optional, all the node's.
  *   v1.2.0 — 2026-12-17 — A balancing test of the node's own register: the facts `recipients` and
  *     `retention`, and `reach`, `usesAi` and `approvedOn.reach` optional (an app's test has them).
  *   v1.1.0 — 2026-11-14 — approvedByKind and ownerApproves: an agent with compliance:write may approve
@@ -98,8 +100,20 @@ export const LiaSchema = z.object({
    * What the test was approved on: who could see the data (an app's test only), and the regulated
    * data the app or the node's register held.
    */
-  approvedOn: z.object({ reach: reach.optional(), domains: z.array(z.string().max(60)).max(20) }).optional(),
+  approvedOn: z.object({
+    reach: reach.optional(), domains: z.array(z.string().max(60)).max(20),
+  }).optional(),
+  /** The digest of what the register said at the approval (lia-need.ts registerDigest). Absent on an older approval. */
+  approvedRegister: z.string().max(64).optional(),
   answerSources: z.record(z.string().max(80), z.enum(['human', 'ai', 'evidence', 'proposed'])).optional(),
+  /**
+   * Who last wrote the answers, the notes or the outcome, and when: the node's own record, which an
+   * approval leaves as it is. Absent on a test stored before 2026-12-24.
+   */
+  preparedBy: z.string().max(300).optional(),
+  preparedAt: iso.optional(),
+  /** Organism id → the privacy contact told of an approval and the outcome it had, so a second approval of the same outcome sends nothing. Written by the node. */
+  contactTold: z.record(z.string().max(INPUT_LIMITS.id), z.string().max(300)).optional(),
   ...stamp,
 }).superRefine((v, ctx) => {
   for (const k of Object.keys(v.answers ?? {})) {

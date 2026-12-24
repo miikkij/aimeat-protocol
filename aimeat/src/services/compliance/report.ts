@@ -35,6 +35,12 @@
  *   const report = await buildComplianceReport(storage, config, { sinceDays: 30 });
  *   res.json(success(config.nodeId, report));
  * @version-history
+ *   v1.12.0 — 2026-12-24 — Security review portion 52: a fundamental rights assessment counts only from a
+ *     place that answers for the use (F-1a1b939882); an owner's report shows of an entry that names
+ *     nobody its title, class, purpose and the reader's own apps and models (F-0c3dcad395); a past
+ *     period is counted from its own first day, and `period-ended` says what runs on after its last
+ *     (F-8bf679b1cf); an app whose data map cannot be read is a gap (F-69c6e23fb5); which app an entry
+ *     names comes from app-scan.ts (coherence C6).
  *   v1.11.0 — 2026-12-23 — `open_items`: the one count of what waits for the operator, with the apps of
  *     other accounts counted apart (open-items.ts). A limit may carry `count`.
  *   v1.10.0 — 2026-12-05 — `ai_act`, section 14 of the page: the AI Act status of the whole node as
@@ -81,16 +87,20 @@ import {
   type ComplianceQuestionnaire, type ComplianceRiskVerdict, type ComplianceUseCase,
 } from './register.js';
 import { buildProcessingSummary, type ProcessingSummary } from './processing.js';
-import { appAiGaps } from './app-ai-gaps.js';
+import { appAiGaps, type AppUnreadGap } from './app-ai-gaps.js';
+import { appsNamed } from './app-scan.js';
+import { managerLookup } from './domain-floor.js';
 import { reportReads } from './report-reads.js';
 import type { ScopeGap } from './scope-gaps.js';
 import { buildDataIntermediationSection, type DataIntermediationSection } from '../data-intermediation/report.js';
 import { buildAmlSection, type AmlSection } from '../aml/report.js';
 import { buildRegulatedAiSection, type RegulatedAiSection } from './regulated-ai-report.js';
 import { buildNodeAiActStatus, type AiActStatus } from './ai-act-status.js';
-import { listDocs, type ComplianceScope } from './docs.js';
-import { friaGaps, type FriaGapKind } from './assessment-gaps.js';
+import { isAppScope, listDocs, type ComplianceScope } from './docs.js';
+import { friaGaps, type FriaGapKind, type FriaReader } from './assessment-gaps.js';
+import type { ComplianceDpia } from './docs-schemas.js';
 import { countOpenItems, type OpenItems } from './open-items.js';
+import { appOwnerName, htmlFilenameOf, splitAppRef } from '../app/app-ref.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { listOperatorGhiis } from '../operators.js';
 
@@ -130,6 +140,8 @@ export interface ComplianceGap {
     | 'unlabelled-public-content'
     | 'app-declares-generation-with-gap'
     | 'app-uses-ai-not-in-register'
+    // An owner's report only: the operator's has it among the records' gaps (`processing.gaps`).
+    | 'app-data-map-not-read'
     | 'font-licence-unknown'
     // A high-risk use's fundamental rights impact assessment (EU AI Act art. 27, assessment-gaps.ts).
     | FriaGapKind;
@@ -188,7 +200,7 @@ export interface ComplianceReport {
    * Node-wide ring only. Their gaps stay here and not in `gaps`, which holds the AI-use gaps the
    * page's first section counts and shows row by row.
    */
-  processing?: ProcessingSummary & { gaps: ScopeGap[] };
+  processing?: ProcessingSummary & { gaps: Array<ScopeGap | AppUnreadGap> };
   gaps: ComplianceGap[];
   /**
    * How many things wait for the operator, and which apps wait for their own makers (open-items.ts).
@@ -273,6 +285,18 @@ const SHARES_OPEN_ONLY: ComplianceLimit = {
     + 'label is owed and it is not counted as public.',
 };
 
+/**
+ * Said in both rings of a period that ended before the report was made. The counts of content and of
+ * permissions have a start and no end, and the registers are the present ones, so a report filed under
+ * a past month must say that they are not of that month alone.
+ */
+const PERIOD_ENDED: ComplianceLimit = {
+  code: 'period-ended',
+  text: 'The period ended before this report was made. The AI usage is of the period. The counts of '
+    + 'content and of permissions run from its first day to the day the report was made, and the '
+    + 'registers and the gaps are as they were on that day.',
+};
+
 function notCoveredForOwner(config: AimeatConfig, transparencyNote: string): ComplianceLimit[] {
   return [
     { code: 'no-record', text: transparencyNote },
@@ -290,7 +314,8 @@ function notCoveredForOwner(config: AimeatConfig, transparencyNote: string): Com
     {
       code: 'owner-register-is-the-operators',
       text: 'The list of what AI is used for is kept by whoever runs this installation, not by you. '
-        + 'What you see below are the entries that name your account; if something of yours is '
+        + 'What you see below are the entries that name your account, and the entries that name no '
+        + 'account, of which you see the title, the class and the purpose. If something of yours is '
         + 'missing from it, that is a conversation with them rather than something you can fix here.',
     },
     {
@@ -424,18 +449,15 @@ async function consentTotals(
   storage: Storage, config: AimeatConfig, since: string, ownerGhii?: string,
 ): Promise<ComplianceReport['derived']['consent']> {
   const facets = await storage.consentFacets({ since, ownerGhii });
-  const out = {
-    active: 0, revoked: 0, expired: 0,
-    by_scope: {} as Record<string, number>,
-    audit_retention_days: config.consentAuditRetentionDays,
-  };
+  const out = { active: 0, revoked: 0, expired: 0 };
+  const byScope = new Map<string, number>();
   for (const f of facets) {
     if (f.status === 'active') out.active += f.count;
     else if (f.status === 'revoked') out.revoked += f.count;
     else if (f.status === 'expired') out.expired += f.count;
-    out.by_scope[f.scope] = (out.by_scope[f.scope] ?? 0) + f.count;
+    byScope.set(f.scope, (byScope.get(f.scope) ?? 0) + f.count);
   }
-  return out;
+  return { ...out, by_scope: Object.fromEntries(byScope), audit_retention_days: config.consentAuditRetentionDays };
 }
 
 /**
@@ -444,7 +466,7 @@ async function consentTotals(
  * Forward: something in the trail that no register entry mentions. Backward: a register entry whose
  * answers are incomplete. Both matter, and only the pair answers "have we written down what we run".
  *
- * Matching is by exact model id and exact `owner/filename`, deliberately. A fuzzy match would let a
+ * Matching is by exact model id and by the app an entry names (app-scan.ts appsNamed), deliberately. A fuzzy match would let a
  * near-miss silently satisfy a register entry, and a gap list that under-reports is worse than one
  * that asks about something already covered — the first hides work, the second costs a glance.
  */
@@ -465,8 +487,9 @@ function findGaps(
     });
   }
 
-  const registeredApps = new Set(usecases.flatMap(u => u.apps ?? []));
-  for (const app of transparency.apps_declaring_generation_with_gap) {
+  const declaring = transparency.apps_declaring_generation_with_gap;
+  const registeredApps = new Set(appsNamed(usecases.flatMap(u => u.apps ?? []), declaring.map(a => `${a.owner}/${a.filename}`)).values());
+  for (const app of declaring) {
     const ref = `${app.owner}/${app.filename}`;
     gaps.push({
       kind: 'app-declares-generation-with-gap',
@@ -498,6 +521,57 @@ function findGaps(
 }
 
 /**
+ * An entry that names no account, as another account reads it: the title, the class and the purpose,
+ * with the reader's own apps and the models the reader used. The answers, the notes, who wrote them and
+ * other people's apps are the operator's (security review portion 52, F-0c3dcad395).
+ */
+function forAnyAccount(
+  uc: ComplianceUseCase & { risk: ComplianceRiskVerdict }, reader: string, used: string[],
+): ComplianceUseCase & { risk: ComplianceRiskVerdict } {
+  const apps = (uc.apps ?? []).filter(ref => appOwnerName(splitAppRef(ref).owner ?? '') === reader);
+  const models = (uc.models ?? []).filter(m => used.includes(m));
+  return {
+    id: uc.id, title: uc.title, ...(uc.purpose ? { purpose: uc.purpose } : {}),
+    ...(apps.length ? { apps } : {}), ...(models.length ? { models } : {}),
+    risk: { ...uc.risk, reasons: [] },
+  };
+}
+
+type PlacedDpia = { scope: ComplianceScope; at: Record<string, string>; item: ComplianceDpia };
+
+/**
+ * Whose fundamental rights assessment counts for a use, and which places the reader may see
+ * (assessment-gaps.ts FriaReader). The id of a use can be written into any app's or organism's DPIA, so
+ * the place decides: the node's own, an app the use names, or an app or organism of the use's account
+ * or of a person who runs the node.
+ */
+async function friaPlaces(
+  storage: Storage, stored: ComplianceUseCase[], dpias: PlacedDpia[], operators: ReadonlySet<string>, reader: string | undefined,
+): Promise<FriaReader<PlacedDpia>> {
+  const manages = managerLookup(storage);
+  const holds = async (scope: ComplianceScope, account: string): Promise<boolean> => (scope.kind === 'app' ? scope.ownerName === account
+    : scope.kind === 'organism' && await manages(scope.organismId, account));
+  const uses = new Map(stored.map(uc => [uc.id, uc]));
+  const answering = new Set<PlacedDpia>();
+  const shown = new Set<PlacedDpia>();
+  for (const d of dpias) {
+    const uc = d.item.usecaseId ? uses.get(d.item.usecaseId) : undefined;
+    if (!reader || await holds(d.scope, localAccountName(reader))) shown.add(d);
+    if (!uc) continue;
+    const { scope } = d;
+    const named = scope.kind === 'app' && (uc.apps ?? []).some((ref) => {
+      const { owner, name } = splitAppRef(ref);
+      return !!owner && isAppScope(scope, appOwnerName(owner), htmlFilenameOf(name));
+    });
+    const accounts = [...(uc.ownerGhii ? [localAccountName(uc.ownerGhii)] : []), ...operators];
+    let counted = scope.kind === 'node' || named;
+    for (const account of accounts) counted ||= await holds(scope, account);
+    if (counted) answering.add(d);
+  }
+  return { counts: (_id, d) => answering.has(d), shows: d => shown.has(d) };
+}
+
+/**
  * Build the whole picture.
  *
  * `month` wins over `sinceDays` because the scheduled report asks for a calendar month and a
@@ -506,19 +580,25 @@ function findGaps(
 export async function buildComplianceReport(
   storage: Storage, config: AimeatConfig, opts: ComplianceReportOptions = {},
 ): Promise<ComplianceReport> {
-  const window = opts.month && MONTH_RE.test(opts.month)
-    ? monthWindow(opts.month)
+  const month = opts.month && MONTH_RE.test(opts.month) ? opts.month : null;
+  const window = month
+    ? monthWindow(month)
     : (() => {
       const days = Math.min(Math.max(opts.sinceDays ?? DEFAULT_TREND_DAYS, 1), 3650);
       const to = new Date();
       return { from: new Date(to.getTime() - days * 86_400_000).toISOString(), to: to.toISOString(), days };
     })();
 
+  // The roll-up counts back from now, so a past period is asked for by the days since its first one.
+  const now = Date.now();
+  const ended = month !== null && Date.parse(window.to) < now;
+  const countedDays = ended ? (now - Date.parse(window.from)) / 86_400_000 : window.days;
+
   const owner = opts.ownerGhii;
   const questionnaire = await effectiveQuestionnaire(storage, config.nodeId);
   const [transparency, usage, consent, rawUseCases, reads] = await Promise.all([
     buildAiTransparencyReport(storage, {
-      sinceDays: window.days, ownerGhii: owner, labelPolicy: config.aiLabelPublic, config, populations: opts.populations,
+      sinceDays: countedDays, ownerGhii: owner, labelPolicy: config.aiLabelPublic, config, populations: opts.populations,
     }),
     aiUsage(storage, window.from, window.to, owner),
     consentTotals(storage, config, window.from, owner),
@@ -532,7 +612,8 @@ export async function buildComplianceReport(
   // reading a different one: the entries that name this account, plus the ones that name nobody,
   // because a use that belongs to the installation itself is still one this account runs under.
   const visible = owner ? rawUseCases.filter(uc => !uc.ownerGhii || uc.ownerGhii === owner) : rawUseCases;
-  const usecases = visible.map(uc => ({ ...uc, risk: classifyUseCase(uc, questionnaire) }));
+  const usecases = visible.map(uc => ({ ...uc, risk: classifyUseCase(uc, questionnaire) }))
+    .map(uc => (owner && !uc.ownerGhii ? forAnyAccount(uc, localAccountName(owner), usage.models) : uc));
 
   // A face the operator added without a licence or a copyright holder (the font manager). The node
   // serves it, so it is the installation's, and only the operator's report carries it.
@@ -550,7 +631,16 @@ export async function buildComplianceReport(
   // Apps that use AI and that no use case names, by their own statements (compliance-app-ai-gaps.ts).
   // Against the whole stored register, not the owner's slice of it: an entry the operator wrote
   // without an owner still covers the app.
-  const appGaps: ComplianceGap[] = await appAiGaps(reads, config, rawUseCases, owner);
+  const found = await appAiGaps(reads, config, rawUseCases, owner);
+  // An app that cannot be read is told once: with the records' gaps in the operator's report, where the
+  // page draws that kind, and with the owner's own gaps in theirs.
+  const unread = found.filter(g => g.kind === 'app-data-map-not-read');
+  const appGaps: ComplianceGap[] = owner ? found : found.filter(g => g.kind !== 'app-data-map-not-read');
+
+  // The records' own list (scope-gaps.ts) may already name the same app: one line per app.
+  const appOf = (g: { evidence?: Record<string, unknown> }): string => `${String(g.evidence?.owner)}/${String(g.evidence?.app)}`;
+  const named = new Set((processing?.gaps ?? []).filter(g => String(g.kind) === 'app-data-map-not-read').map(appOf));
+  const recordGaps = [...(processing?.gaps ?? []), ...(owner ? [] : unread.filter(g => !named.has(appOf(g))))];
 
   // Section 12, data intermediation (plan doc-mvwxcas3dom3, D7): both rings, the owner's own in a slice.
   const dataIntermediation = await buildDataIntermediationSection({ storage, config }, owner ? { ownerGhii: owner } : {});
@@ -564,13 +654,15 @@ export async function buildComplianceReport(
   const where = (s: ComplianceScope): Record<string, string> => (s.kind === 'node' ? { scope: 'node' }
     : s.kind === 'organism' ? { scope: 'organism', organism_id: s.organismId } : { scope: 'app', owner: s.ownerName, app: s.app });
   const dpias = usecases.some(uc => uc.risk.class === 'high')
-    ? (await listDocs(reads, config.nodeId, 'dpias')).flatMap(d => d.doc.items.map(item => ({ at: where(d.scope), item })))
+    ? (await listDocs(reads, config.nodeId, 'dpias')).flatMap(d => d.doc.items.filter(item => item.fria).map(item => ({ scope: d.scope, at: where(d.scope), item })))
     : [];
-  const gaps = [...findGaps(usecases, usage, transparency), ...friaGaps(usecases, dpias), ...appGaps, ...fontGaps];
+  const operatorNames = new Set((await listOperatorGhiis(storage, config)).map(localAccountName));
+  const places = dpias.length ? await friaPlaces(storage, rawUseCases, dpias, operatorNames, owner) : {};
+  const gaps = [...findGaps(usecases, usage, transparency), ...friaGaps(usecases, dpias, places), ...appGaps, ...fontGaps];
   // What waits for the operator and what waits for the makers of other accounts' apps (open-items.ts).
-  const operators = owner ? null : new Set((await listOperatorGhiis(storage, config)).map(localAccountName));
+  const operators = owner ? null : operatorNames;
   const openItems = operators && countOpenItems({
-    aiGaps: gaps, recordGaps: processing?.gaps ?? [], drafts: processing?.summary.registers.drafts, aml: aml.totals.proposed,
+    aiGaps: gaps, recordGaps, drafts: processing?.summary.registers.drafts, aml: aml.totals.proposed,
   }, operators);
   // The AI Act status of the whole node, from the parts above and the onboarding records (ai-act-status.ts).
   const aiAct = owner ? null : await buildNodeAiActStatus({ storage, config }, { usecases, gaps, transparency, reads });
@@ -584,12 +676,15 @@ export async function buildComplianceReport(
       generated_at: new Date().toISOString(),
       questionnaire_version: questionnaire.version,
     },
-    not_covered: owner
-      ? notCoveredForOwner(config, transparency.scope.note)
-      : [...notCovered(config, transparency.scope.note), ...(processing?.limits ?? [])],
+    not_covered: [
+      ...(ended ? [PERIOD_ENDED] : []),
+      ...(owner
+        ? notCoveredForOwner(config, transparency.scope.note)
+        : [...notCovered(config, transparency.scope.note), ...(processing?.limits ?? [])]),
+    ],
     derived: { ai_transparency: transparency, ai_usage: usage, consent },
     register: { usecases, questionnaire },
-    ...(processing ? { processing: { ...processing.summary, gaps: processing.gaps } } : {}),
+    ...(processing ? { processing: { ...processing.summary, gaps: recordGaps } } : {}),
     gaps,
     ...(openItems ? { open_items: openItems } : {}),
     data_intermediation: dataIntermediation,

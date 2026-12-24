@@ -13,11 +13,14 @@
  *   the operator keeps the node's documents and their own apps', an organism's creator or admin keeps
  *   its, so the page offers a status change only where the same call would be accepted.
  *
- *   AN APP IS NAMED BY ITS FILENAME. Its documents are keyed by the app's slug (compliance-docs.ts);
- *   an app on the node, parked or hidden too, gives back the filename and title; a deleted one keeps the slug.
+ *   AN APP IS NAMED BY ITS FILENAME, which its documents keep (docs.ts); one stored before that names
+ *   the app's slug, and an app on the node, parked or hidden too, gives back the filename and title.
  * @structure readAllPlacesOp()
  * @usage const out = await readAllPlacesOp(deps, caller, 'registers');
  * @version-history
+ *   v1.1.3 — 2026-12-24 — Security review portion 52: each place answers its document's `record_version`
+ *     (F-48c9ec2d49), and two apps whose names give one slug are named each by its own filename (F-2a071410e1).
+ *     Every app is read for the names (app-scan.ts, F-1b810a1210).
  *   v1.1.2 — 2026-11-26 — The register drafts read every app's data map and registration record in
  *     batches (report-reads.ts); they were about three reads an app.
  *   v1.1.1 — 2026-11-05 — Moved unchanged from src/services/compliance-docs-places.ts to src/services/compliance/docs-places.ts (codebase analysis 2026-11-03, item D-h).
@@ -28,7 +31,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { appSlug, localAccountName } from '../../utils/gaii.js';
+import { appSlug } from '../../utils/gaii.js';
 import type { OperatorCaller } from '../operator/principal.js';
 import { complianceDocAccess } from './docs-access.js';
 import { listDocs, readDoc, scopeAllows, type ComplianceScope } from './docs.js';
@@ -37,11 +40,9 @@ import { COMPLIANCE_DOC_KINDS, isComplianceDocKind, type ComplianceDocKind, type
 import { ComplianceDocError } from './docs-ops.js';
 import { registerDrafts } from './register-drafts.js';
 import { reportReads } from './report-reads.js';
+import { scanApps } from './app-scan.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
-
-/** How many apps are read to give a slug its filename, as the gaps scan does. */
-const APP_SCAN = 1000;
 
 /** A place as the answer names it. */
 interface PlaceName { scope: ComplianceScope['kind']; name: string; organism_id?: string; owner?: string; app?: string }
@@ -55,7 +56,8 @@ export async function readAllPlacesOp(deps: Deps, caller: OperatorCaller, rawKin
   if (!a.ok) throw new ComplianceDocError(a.status, a.code, a.message);
 
   const stored = await listDocs(storage, config.nodeId, kind);
-  const places: Array<{ scope: ComplianceScope; doc: ComplianceDocs[typeof kind]; draft?: boolean }> = [];
+  // `version` is the record's (0: nothing stored there), which a whole write of the place may name.
+  const places: Array<{ scope: ComplianceScope; doc: ComplianceDocs[typeof kind]; version?: number; draft?: boolean }> = [];
   if (scopeAllows(kind, { kind: 'node' }) && !stored.some(s => s.scope.kind === 'node')) {
     places.push({ scope: { kind: 'node' }, doc: await readDoc(storage, config.nodeId, kind, { kind: 'node' }) });
   }
@@ -72,15 +74,15 @@ export async function readAllPlacesOp(deps: Deps, caller: OperatorCaller, rawKin
     }
   }
 
-  const apps = places.some(p => p.scope.kind === 'app') ? (await storage.listApps({ limit: APP_SCAN, adminView: true })).apps : [];
-  const appBySlug = new Map<string, { filename: string; title?: string }>();
-  for (const app of apps) {
-    const owner = localAccountName(app.ownerName ?? app.ownerGaii);
-    if (owner) appBySlug.set(`${owner}/${appSlug(app.filename)}`, { filename: app.filename, title: app.manifest?.name });
-  }
+  // By filename, and by slug for a document stored before the filename was kept with it.
+  const listedApps = new Map<string, { filename: string; title?: string }>();
+  const named = (places.some(p => p.scope.kind === 'app') ? await scanApps(storage, config) : [])
+    .map(({ app, owner }) => ({ owner, filename: app.filename, title: app.manifest?.name }));
+  for (const app of named) listedApps.set(`${app.owner}/${appSlug(app.filename)}`, app);
+  for (const app of named) listedApps.set(`${app.owner}/${app.filename}`, app);
 
   const out = [];
-  for (const { scope: raw, doc, draft } of places) {
+  for (const { scope: raw, doc, version, draft } of places) {
     let scope = raw;
     let place: PlaceName;
     if (raw.kind === 'node') place = { scope: 'node', name: config.nodeId };
@@ -88,7 +90,7 @@ export async function readAllPlacesOp(deps: Deps, caller: OperatorCaller, rawKin
       const org = await storage.getOrganism(raw.organismId);
       place = { scope: 'organism', organism_id: raw.organismId, name: org?.name || raw.organismId };
     } else {
-      const listed = appBySlug.get(`${raw.ownerName}/${appSlug(raw.app)}`);
+      const listed = listedApps.get(`${raw.ownerName}/${raw.app}`);
       if (listed) scope = { ...raw, app: listed.filename };
       place = { scope: 'app', owner: raw.ownerName, app: listed?.filename ?? raw.app, name: listed?.title || listed?.filename || raw.app };
     }
@@ -99,7 +101,7 @@ export async function readAllPlacesOp(deps: Deps, caller: OperatorCaller, rawKin
         ? { ...(doc as ComplianceDocs['frameworks']), verdicts: frameworkVerdicts(doc as ComplianceDocs['frameworks'], raw.kind === 'organism' ? 'organism' : 'node') }
         : doc;
     // A draft is not stored, so nothing in it can be changed in place: it is written whole first.
-    out.push({ place, may_write: may.ok && !draft, ...(draft ? { draft: true } : {}), ...(body as object) });
+    out.push({ place, may_write: may.ok && !draft, record_version: version ?? 0, ...(draft ? { draft: true } : {}), ...(body as object) });
   }
   return { kind, scope: 'all', places: out };
 }

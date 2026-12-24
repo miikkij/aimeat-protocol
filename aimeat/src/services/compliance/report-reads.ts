@@ -26,20 +26,19 @@
  *   const reads = await reportReads(storage, config, { docs: true, parties: true });
  *   const overview = await appsOverview({ storage: reads, config });
  * @version-history
+ *   v1.1.1 — 2026-12-24 — Reads ahead for every app, not the first 1000 (app-scan.ts; security review
+ *     portion 52, F-1b810a1210).
  *   v1.1.0 — 2026-12-10 — The gap scan's transfer impact and anonymisation assessments are read ahead too.
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { scanApps } from './app-scan.js';
 import { appDataMapKey } from '../data-map/data-map-types.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { appPartiesKey } from '../app-parties/contract.js';
 import { docKey } from './docs.js';
 import { systemGhiiFor } from './register.js';
-
-/** How many apps a report reads (apps-overview.ts, scope-gaps.ts, register-drafts.ts, draft.ts). */
-const APP_SCAN = 1000;
 
 /** How many keys one batch read names. */
 const KEY_CHUNK = 500;
@@ -104,11 +103,7 @@ export async function reportReads(
   const system = systemGhiiFor(config.nodeId);
   const owned: Array<{ ownerGaii: string; key: string }> = [];
   const docs: string[] = [];
-  const { apps } = await view.listApps({ adminView: true, limit: APP_SCAN });
-  for (const app of apps) {
-    const owner = localAccountName(app.ownerName ?? app.ownerGaii ?? '');
-    if (!owner) continue;
-    const ownerGaii = `${owner}@${config.nodeId}`;
+  for (const { app, owner, ownerGhii: ownerGaii } of await scanApps(view, config)) {
     owned.push({ ownerGaii, key: appDataMapKey(appDataMapId(app.filename)) });
     if (ahead.parties) owned.push({ ownerGaii, key: appPartiesKey(`${owner}/${app.filename}`) });
     if (ahead.docs) {

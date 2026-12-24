@@ -10,6 +10,8 @@
  * @structure BALANCING_TEST_SKILL_ENTRY
  * @usage import { BALANCING_TEST_SKILL_ENTRY } from './builtin-skills.balancing-test.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-24 -- The read's record_version with a save, the digest with an approval, and a
+ *     register that changed after the approval (security review portion 52).
  *   v1.2.0 -- 2026-12-17 -- The node's own test: a node register on legitimate interests, with the operator (scope "node").
  *   v1.1.1 -- 2026-11-20 -- The examples name the app without `.html` (`app: "<app>"`); the file name works too.
  *   v1.1.0 -- 2026-11-14 -- The server's mode (required, optional, off), and an agent with compliance:write
@@ -118,7 +120,9 @@ aimeat_compliance_register_write {
 A save stores a draft whatever you send. The server writes the facts again from the app and marks
 every answer and note you wrote as \`ai\`; what the person writes on the app's page is marked \`human\`.
 The record keeps both, so a reader of the test sees what a model drafted. A write replaces the whole
-document: send every test of the app you want to keep.
+document: send every test of the app you want to keep, with the read's \`record_version\` beside
+\`items\`. When somebody saved in between, the server answers VERSION_CONFLICT and stores nothing: read
+again and put your change into that.
 
 ## Approval
 
@@ -130,7 +134,9 @@ aimeat_compliance_register_write { part: "lias", app: "<app>", item_id: "<test i
 
 With the permission \`compliance:write\` you approve it at once, and the record names you as an AI
 agent acting for the owner, so every reader of the test and its files sees that an agent approved
-it. Approve only what the person decided.
+it. Approve only what the person decided. Add the \`digest\` of the test they read to \`set\`: a test
+changed since is then refused with LIA_CHANGED, and you show them the new text first. When the answer
+has \`facts_changed\`, tell the person which facts are different from the last save.
 
 The owner can keep the approval of a test for themselves (\`ownerApproves: true\` on the test, set by
 them signed in, on the app's page or with \`set: { "ownerApproves": true }\`; you cannot change it).
@@ -154,6 +160,9 @@ when the owner allowed an agent's question, and a review date twelve months on (
 - **Open again.** \`standing.state\` is \`reopened\` when more people can see the data than at approval,
   or the app keeps new regulated data. The approval is kept; the owner reads the test against the
   change and approves again.
+- **The register changed.** \`standing.registerChanged\` (gap \`lia-register-changed\`) says that the
+  purpose, the data, the people, the recipients or the retention in the register are not what they
+  were at approval. The test stays approved: show the owner the change and ask whether it still holds.
 - **Not suitable.** A test approved with \`not-suitable\` means legitimate interests do not cover the
   processing: the register needs another basis, or the processing stops. Where the server requires
   the test it stays a gap until one of the two happens.

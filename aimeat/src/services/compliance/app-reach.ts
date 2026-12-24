@@ -32,11 +32,15 @@
  * @structure AppReach · REACH_ORDER · AppReachReading · appReach()
  * @usage const r = appReach(map); if (r.reach === 'self') // no app register
  * @version-history
+ *   v1.0.3 — 2026-12-24 — A location or a reader is looked up as an entry of its table (F-aae18d10f1);
+ *     rows of another type than a row are said to be unreadable (F-69c6e23fb5); the personal-data mark
+ *     is read by services/data-map/map-read.ts (coherence C2; security review portion 52).
  *   v1.0.2 — 2026-12-08 — The location `app-space` decides by its readers column, as file storage does.
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/compliance-app-reach.ts to src/services/compliance/app-reach.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-29 — Initial.
  */
 import type { DataMap, DataMapRow } from '../data-map/data-map-types.js';
+import { familyOf, heldRows, heldUnreadable, personalMarkOf, textOf } from '../data-map/map-read.js';
 
 /**
  * Who can see the app's personal data. `none`: it is not kept on the node (no personal data, or
@@ -95,23 +99,12 @@ export interface AppReachReading {
   unreadable: Array<{ what: string; where: string | null; readers: string | null }>;
 }
 
-const rowName = (r: DataMapRow): string => r.what || (r as DataMapRow & { key?: string }).key || '(unnamed)';
-
-/** The personal-data mark, with the spellings maps use: a boolean, `maybe`, `unknown`. */
-function personalOf(r: DataMapRow): 'yes' | 'no' | 'unstated' {
-  const mark: unknown = r.personalData;
-  if (mark === 'yes' || mark === true) return 'yes';
-  if (mark === 'no' || mark === false) return 'no';
-  if (mark === undefined && r.isA === 'schema:Person') return 'yes';
-  return 'unstated';
-}
-
-/** One row's reach, or null when its words cannot be read. */
+/** One row's reach, or null when its words cannot be read. A word is looked up as the table's own entry, so a word of the language itself ("constructor") is one the node does not know. */
 function rowReach(r: DataMapRow): AppReach | null {
-  const where = typeof r.where === 'string' ? r.where : '';
-  const readers = typeof r.readers === 'string' ? r.readers : '';
-  const loc = where in LOCATION ? LOCATION[where] : undefined;
-  const rd = readers in READERS ? READERS[readers] : undefined;
+  const where = textOf(r.where);
+  const readers = textOf(r.readers);
+  const loc = Object.hasOwn(LOCATION, where) ? LOCATION[where] : undefined;
+  const rd = Object.hasOwn(READERS, readers) ? READERS[readers] : undefined;
   if (loc === 'none') return 'none';
   if (loc === 'exposed' || rd === 'exposed') return 'exposed';
   if (loc === undefined || rd === undefined) return null;
@@ -123,15 +116,20 @@ function rowReach(r: DataMapRow): AppReach | null {
 export function appReach(map: DataMap | null): AppReachReading {
   if (!map) return { reach: 'unknown', hasMap: false, personal: false, rows: [], personalUnstated: [], unreadable: [] };
   const out: AppReachReading = { reach: 'none', hasMap: true, personal: false, rows: [], personalUnstated: [], unreadable: [] };
-  for (const r of Array.isArray(map.held) ? map.held : []) {
-    const personal = personalOf(r);
+  if (heldUnreadable(map)) {
+    out.unreadable.push({ what: '(unnamed)', where: null, readers: null });
+    out.rows.push({ what: '(unnamed)', reach: 'unknown', personal: 'unstated' });
+    out.reach = 'unknown';
+  }
+  for (const r of heldRows(map)) {
+    const personal = personalMarkOf(r);
     if (personal === 'no') continue;
     const reach = rowReach(r);
     if (reach === 'none') continue;
     if (reach === null) {
       // An unsaid row the node cannot place could be anything; a personal one certainly matters.
-      out.unreadable.push({ what: rowName(r), where: typeof r.where === 'string' ? r.where : null, readers: typeof r.readers === 'string' ? r.readers : null });
-      out.rows.push({ what: rowName(r), reach: 'unknown', personal });
+      out.unreadable.push({ what: familyOf(r), where: typeof r.where === 'string' ? r.where : null, readers: typeof r.readers === 'string' ? r.readers : null });
+      out.rows.push({ what: familyOf(r), reach: 'unknown', personal });
       out.reach = wider(out.reach, 'unknown');
       if (personal === 'yes') out.personal = true;
       continue;
@@ -139,9 +137,9 @@ export function appReach(map: DataMap | null): AppReachReading {
     // Whether an unsaid row holds personal data matters only when someone else can read it: data
     // only its owner sees asks nothing of the app either way.
     if (personal === 'unstated' && reach === 'self') continue;
-    if (personal === 'unstated') out.personalUnstated.push(rowName(r));
+    if (personal === 'unstated') out.personalUnstated.push(familyOf(r));
     else out.personal = true;
-    out.rows.push({ what: rowName(r), reach, personal });
+    out.rows.push({ what: familyOf(r), reach, personal });
     out.reach = wider(out.reach, reach);
   }
   return out;
