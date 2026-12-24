@@ -24,6 +24,7 @@
  *   writePendingPeer() · deletePendingPeer() · listPendingPeers() · pendingRegistrationView() · revokePeerApprovals() ·
  *   forgetPeer() · removalOf() · removedByOperator()
  * @version-history
+ *   2026-12-24 — The source `home-computer`: an account holder's own computer, proved by its signed request.
  *   v1.4.0 — 2026-12-23 — A removal by the operator always leaves a revoked peering request, also for a peer
  *     that never had one, and removedByOperator() reads it: such a server waits for the operator at an open
  *     join or an open network role (Jouni, 2026-12-23; security review portion 47). A removal of an id is
@@ -50,7 +51,9 @@ export type PeerOriginSource =
     | 'package-sale'            // a seller node granted the node a package, signed with its own key
     | 'package-seller'          // a package author named the node a seller
     | 'sale-repository'         // this node's operator linked a repository to sell from
-    | 'install-set-repository'; // an install set linked the repository it installs from
+    | 'install-set-repository' // an install set linked the repository it installs from
+    | 'home-computer'         // an account holder allowed their own computer (services/home-link/ops.ts)
+    | 'home-link';            // this home computer joined the node (services/home-link/join.ts)
 
 export interface PeerOrigin {
     nodeId: string;
@@ -61,8 +64,8 @@ export interface PeerOrigin {
     groupId?: string;
     url: string;
     publicKey: string;
-    /** What was checked: the node's own card answered with this id and key. */
-    proof: 'node-card';
+    /** What was checked: the node's own card answered with this id and key, or the node signed its request with the key. */
+    proof: 'node-card' | 'signed-request';
     /** When the request was made, and when the card answered (later than `requestedAt` for a pending one). */
     requestedAt: string;
     provenAt: string;

@@ -3,6 +3,28 @@
   "entries": [
     {
       "date": "2026-12-24",
+      "kind": "feature",
+      "id": "2026-12-24-join-your-home-computer",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Join your home computer to an AIMEAT on the internet",
+        "fi": "Liitä kotikoneesi internetissä olevaan AIMEATiin"
+      },
+      "body": {
+        "en": "The AIMEAT on your own computer exchanges messages, files and free work with the AIMEAT where you have an account.",
+        "fi": "Oman tietokoneesi AIMEAT vaihtaa viestejä, tiedostoja ja maksutonta työtä sen AIMEATin kanssa, jossa sinulla on tili."
+      },
+      "summary": {
+        "en": "Your home computer exchanges messages, files and free work with an AIMEAT on the internet.",
+        "fi": "Kotikoneesi vaihtaa viestejä, tiedostoja ja maksutonta työtä internetissä olevan AIMEATin kanssa."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "kind": "fix",
       "id": "2026-12-24-a-moved-agent-stays-connected",
       "highlight": false,

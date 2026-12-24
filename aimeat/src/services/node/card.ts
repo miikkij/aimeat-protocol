@@ -18,6 +18,8 @@
  *   const card = await readNodeCard(url, config.federationTimeoutMs);
  *   if (card.ok && card.nodeId === nodeId && card.publicKey === key) ...
  * @version-history
+ *   2026-12-24 — homeComputers: whether the node takes home computers (services/home-link/).
+ *   2026-12-24 — The card of a home computer is read through its connection (safeFetch `toPeer`).
  *   v1.2.0 — 2026-12-15 — Also answers the card's encryption bundle, unchecked, for a sender of a relayed
  *     message (federation phase 5.1).
  *   v1.1.0 — 2026-12-13 — Also answers the node's ML-DSA-65 key when the card lists one, so a network
@@ -32,7 +34,9 @@ import { readBodyCapped } from '../../utils/read-capped.js';
 const MAX_NODE_CARD_BYTES = 64 * 1024;
 
 export type NodeCardRead =
-    | { ok: true; nodeId: string; publicKey: string; pqPublicKey?: string | null; encryption?: unknown }
+    | { ok: true; nodeId: string; publicKey: string; pqPublicKey?: string | null; encryption?: unknown;
+        /** Whether people with an account there may join a home computer; null when the card does not say (an older version). */
+        homeComputers: boolean | null }
     /** The url is not one this node may reach (a private address on a public node, a bad scheme). */
     | { ok: false; reason: 'blocked'; detail: string }
     /** Nothing usable answered: down, a timeout, an error status, or a body that is not a card. */
@@ -45,7 +49,7 @@ export async function readNodeCard(url: string, timeoutMs: number): Promise<Node
     if (!check.valid) return { ok: false, reason: 'blocked', detail: check.reason ?? 'The address is not allowed.' };
     let res: Response;
     try {
-        res = await safeFetch(`${base}/.well-known/aimeat`, { signal: AbortSignal.timeout(timeoutMs) });
+        res = await safeFetch(`${base}/.well-known/aimeat`, { signal: AbortSignal.timeout(timeoutMs), toPeer: true });
     } catch (err) {
         return { ok: false, reason: 'unreachable', detail: String(err).slice(0, 200) };
     }
@@ -55,7 +59,7 @@ export async function readNodeCard(url: string, timeoutMs: number): Promise<Node
     }
     const raw = await readBodyCapped(res, MAX_NODE_CARD_BYTES);
     if (!raw) return { ok: false, reason: 'unreachable', detail: 'The card is larger than a card can be.' };
-    let body: { data?: { node_id?: unknown; public_key?: unknown; public_keys?: unknown; encryption?: unknown } } | null;
+    let body: { data?: { node_id?: unknown; public_key?: unknown; public_keys?: unknown; encryption?: unknown; home_computers?: unknown } } | null;
     try { body = JSON.parse(raw.toString('utf8')); } catch (err) {
         return { ok: false, reason: 'unreachable', detail: `The card is not JSON: ${String(err).slice(0, 120)}` };
     }
@@ -69,5 +73,6 @@ export async function readNodeCard(url: string, timeoutMs: number): Promise<Node
     const pq = keys.find(k => k?.alg === 'ML-DSA-65' && typeof k.public_key === 'string' && k.public_key);
     // The node's encryption bundle as the card carries it, unchecked: the reader verifies it against
     // the node key it trusts for that node (auth/node-enc-key.ts verifyEncryptionBundle).
-    return { ok: true, nodeId, publicKey, pqPublicKey: (pq?.public_key as string | undefined) ?? null, encryption: body?.data?.encryption ?? null };
+    return { ok: true, nodeId, publicKey, pqPublicKey: (pq?.public_key as string | undefined) ?? null, encryption: body?.data?.encryption ?? null,
+        homeComputers: typeof body?.data?.home_computers === 'boolean' ? body.data.home_computers : null };
 }

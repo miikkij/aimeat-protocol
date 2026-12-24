@@ -20,6 +20,7 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-24 — The page that allows a home computer to join is on the open list.
  *   2026-12-23 — POST /v1/federation/act/receipt joins the open list: it takes only a question the home node
  *     signed (credential 'member-act-receipt'); e2e-federation-member-act holds the refusal of a forged one.
  *   2026-12-23 — A partner hub's answer to a handover, and the decider's accept and refuse, join the list of
@@ -153,8 +154,8 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /index.html',
     'GET /v1/portfolio/{}', 'GET /v1/use-with-ai/{}/{}', 'GET /v1/dataset/{}/{}', 'GET /v1/connect', 'GET /v1/connect/{}', 'GET /v1/connect/install', 'GET /v1/connect/mcp.json',
     'GET /v1/privacy', 'GET /v1/privacy/{}', 'GET /v1/terms', 'GET /v1/terms/{}', 'GET /v1/admin/ui', 'GET /v1/admin/setup', 'GET /v1/agents/verify', 'GET /v1/oauth/consent',
-    // The page that approves a backup computer: the approval itself needs a session.
-    'GET /v1/backup-computers/approve',
+    // The pages that approve a backup computer and a home computer: the approval itself needs a session.
+    'GET /v1/backup-computers/approve', 'GET /v1/home-computers/approve',
     'GET /v1/site/header-nav', 'GET /v1/portal/cookie-consent.js', 'GET /v1/portal/platforms', 'GET /v1/portal/prompt/{}', 'GET /v1/portal/prompts', 'GET /v1/portal/prompts/{}',
     'GET /favicon.ico', 'GET /favicon.svg', 'GET /sw.js', 'GET /app-frame.js', 'GET /app-frame-core.js', 'GET /robots.txt', 'GET /{}.txt', 'GET /docs/specs/{}',
     // Sign-in, registration, recovery, invitations, setup.

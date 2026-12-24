@@ -57,6 +57,8 @@
  *     return { status: res.status, body: await res.json() };
  *   });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — `from`: a request another node sent through a home computer's connection keeps
+ *     that node's address for it, its own remote address, and no mark of this node's own dispatch.
  *   v1.1.0 — 2026-11-27 — A path with a dot segment is refused, not sent (secaudit2026nov26).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item D-j).
  */
@@ -171,12 +173,16 @@ function asConnection(end: Duplex, remote: { address: string; family: 'IPv4' | '
 }
 
 /** One in-process connection to the target: the client end for the dispatcher, the server end to the server. */
-function connect(target: Target, port: number, bearer: string | null, callback: (err: Error | null, socket: Duplex | null) => void): void {
-  const remote = remoteOf(target);
-  if (!remote) { setImmediate(() => callback(refused(port), null)); return; }
+function connect(
+  target: Target, port: number, opts: { bearer: string | null; from?: DispatchedFor }, callback: (err: Error | null, socket: Duplex | null) => void,
+): void {
+  const local = remoteOf(target);
+  if (!local) { setImmediate(() => callback(refused(port), null)); return; }
+  const remote = opts.from ? { address: opts.from.address, family: 'IPv4' as const } : local;
   const [clientEnd, serverEnd] = duplexPair();
   const traffic = asConnection(serverEnd, remote, port);
-  markInjectedConnection(serverEnd, bearer);
+  // A request another node sent is not this node's own dispatch, so it carries no mark of one.
+  if (!opts.from) markInjectedConnection(serverEnd, opts.bearer);
   // Every chunk the client writes reaches the server in a fresh async context, so the server's
   // parser, the 'request' event and everything the app runs for it start with no store of the
   // caller's, as they do for a request read from a socket.
@@ -205,6 +211,13 @@ function dotSegmentRefusal(): Response {
   return new Response(JSON.stringify(body), { status: 400, headers: { 'Content-Type': 'application/json' } });
 }
 
+/**
+ * A request that came from outside through a connection this node opened (a home computer's,
+ * services/home-link/client.ts): the origin the sender addressed, which gives the Host header its
+ * signature covers, and the address the app sees it come from.
+ */
+export interface DispatchedFor { origin: string; address: string }
+
 /** A fetch whose path is node-relative and whose request goes to this node in process. */
 export type InProcessFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -216,16 +229,16 @@ export type InProcessFetch = (path: string, init?: RequestInit) => Promise<Respo
  */
 export async function withInProcessFetch<T>(
   config: { port: number },
-  opts: { forBearer?: string | null },
+  opts: { forBearer?: string | null; from?: DispatchedFor },
   run: (fetchIn: InProcessFetch) => Promise<T>,
 ): Promise<T> {
   const port = config.port;
-  const origin = inProcessOrigin(config);
+  const origin = opts.from?.origin ?? inProcessOrigin(config);
   const agent = new Agent({
     connect: (_options, callback) => {
       const target = targets.get(port);
       if (!target) { setImmediate(() => callback(refused(port), null)); return; }
-      connect(target, port, opts.forBearer ?? null, callback as (err: Error | null, socket: Duplex | null) => void);
+      connect(target, port, { bearer: opts.forBearer ?? null, from: opts.from }, callback as (err: Error | null, socket: Duplex | null) => void);
     },
   });
   const fetchIn: InProcessFetch = (path, init) => {

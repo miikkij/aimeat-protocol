@@ -11,6 +11,7 @@
  *   - gaiiCache/peerFailures: in-memory resolution cache and consecutive-failure counters
  *
  * @version-history
+ *   2026-12-24 — A home computer is asked only for an agent whose GAII names it (resolveGaii step 4).
  *   2026-12-23 — The end of a de-peering grace ends everything the node holds of the peer and survives a
  *     restart (federation/peer-end.ts); each cycle first drops the directory entries of peers that are
  *     removed, parked, down, private or not sharing (F-cd8a81649a, F-a0b1eae3d8, F-01a432447d).
@@ -76,6 +77,8 @@ import { serviceSummaryForm, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../conf
 import { readServiceSummary, type ServiceSummary } from '../utils/service-summary.js';
 import { logger } from '../utils/logger.js';
 import { endFinishedPeerings } from './federation/peer-end.js';
+import { isHomePeer } from './federation/tiers.js';
+import { homeConnected, homeIdOf } from '../utils/home-route.js';
 import { peerFetch, type PeerAnswer } from '../utils/peer-fetch.js';
 import { LIVENESS_RECOVERABLE } from './peer/registry.js';
 // The node's live peer map, made knowing the node's own id (peer-registry.ts).
@@ -138,7 +141,7 @@ export interface PeerInfo {
     federationAuthScopes: string[];
     /** Trust tier (see services/federation/tiers.ts). Absent → 'member'. `contact` is the floor:
      *  messages and nothing else. */
-    tier?: 'genesis' | 'member' | 'visiting' | 'contact';
+    tier?: 'genesis' | 'member' | 'visiting' | 'home' | 'contact';
     /** Does this node's `support@operators` resolve to THIS peer? Deliberately NOT a TierFlag: it is
      *  a per-link routing decision rather than a capability, so a tier change never flips it. */
     supportUpstream?: boolean;
@@ -276,7 +279,8 @@ export async function resolveGaii(
 
     // 4. Broadcast resolve to peers
     // Peers that can hold an agent: a packages-only peer is told nobody's GAII (PKG-8).
-    const activePeers = [...peers.values()].filter(peerCarriesAgents);
+    // A home computer is one person's: it is asked when the GAII names it (step 3), never in the round.
+    const activePeers = [...peers.values()].filter(p => peerCarriesAgents(p) && !isHomePeer(p));
     for (const peer of activePeers) {
         try {
             const resp = await peerFetch(`${peer.url}/v1/agents/${encodeURIComponent(gaii)}`, {}, { timeoutMs: 5_000 });
@@ -308,6 +312,11 @@ let onPeerRecovery: ((peerId: string) => void) | null = null;
 /** Register a callback for peer recovery events (used by catalogue sync). */
 export function setOnPeerRecovery(cb: (peerId: string) => void): void {
     onPeerRecovery = cb;
+}
+
+/** A peer that was down is up again, seen by another way than a heartbeat (a home computer connected). */
+export function notePeerRecovered(peerId: string): void {
+    onPeerRecovery?.(peerId);
 }
 
 /**
@@ -420,14 +429,16 @@ export async function runHeartbeatCycle(
         }
 
         // ── Heartbeat active/degraded peers ──
-        const activePeers = [...peers.entries()].filter(([, p]) => p.status === 'active' || p.status === 'degraded');
+        const activePeers = [...peers.entries()].filter(([, p]) => (p.status === 'active' || p.status === 'degraded')
+            // A home computer is asked only by the process that holds its connection; its status is the connection's.
+            && (!isHomePeer(p) || homeConnected(homeIdOf(p.url) ?? '')));
 
         // ── Peers that are down: asked last, less often, and a bounded number of them, because each
         // one that is gone for good costs this cycle a full time limit. The longest unasked goes first.
         const downKey = (key: string): string => `${config.nodeId} ${key}`;
         const askedAt = (key: string): number => downAskedAt.get(downKey(key)) ?? 0;
         const downPeers = [...peers.entries()]
-            .filter(([key, p]) => (p.status === 'offline' || p.status === 'unreachable')
+            .filter(([key, p]) => !isHomePeer(p) && (p.status === 'offline' || p.status === 'unreachable')
                 && (opts.everyPeer || Date.now() - askedAt(key) >= DOWN_ASK_INTERVAL_MS))
             .sort(([a], [b]) => askedAt(a) - askedAt(b))
             .slice(0, opts.everyPeer ? undefined : DOWN_ASKS_PER_CYCLE);

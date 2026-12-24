@@ -21,6 +21,8 @@ A personal node is an AIMEAT node that you run on your own hardware: a laptop, a
 
 While your node is offline, the operator stores items for it in a mailbox. When the tunnel connects, the operator sends the stored items.
 
+**To exchange messages, files and work between the AIMEAT on your own computer and one on the internet, join it as a home computer instead.** That needs none of the steps below: open the Federation page of your own AIMEAT (or press *Join an AIMEAT on the internet* in AIMEAT Desktop), and allow the computer in your browser. See [People's home computers](operations/federation.md#peoples-home-computers).
+
 ---
 
 ## 2. What you need

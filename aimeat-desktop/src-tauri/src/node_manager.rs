@@ -698,10 +698,11 @@ pub fn open_portal(app: AppHandle) -> Result<(), String> {
     open_own_page(&app, "/v1/portal")
 }
 
-/// Open the Federation page of the node's admin pages, where a join is asked for.
+/// Open the Federation page of the node's admin pages. With `join`, the page opens the form that joins
+/// an AIMEAT on the internet as this person's home computer; the join and its state are on that page.
 #[tauri::command]
-pub fn open_federation(app: AppHandle) -> Result<(), String> {
-    open_own_page(&app, "/v1/admin?tab=federation")
+pub fn open_federation(app: AppHandle, join: Option<bool>) -> Result<(), String> {
+    open_own_page(&app, if join == Some(true) { "/v1/admin?tab=federation&join=home" } else { "/v1/admin?tab=federation" })
 }
 
 fn open_own_page(app: &AppHandle, page: &str) -> Result<(), String> {

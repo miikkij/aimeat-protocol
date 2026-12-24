@@ -24,6 +24,7 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
+ *   2026-12-24 — Paid work over a link that settles nothing is refused before the escrow.
  *   v1.5.0 — 2026-12-23 — A request the provider's server took is answered as made, also when its answer was lost; a
  *     repeated status step is answered and not stored; a remote delivery's metadata has the local limit
  *     (security review portion 47, F-fb81715933, F-bd31e3eb57).
@@ -136,6 +137,8 @@ export async function createRemoteWork(
   const read = await readToll(deps, providerNode, body.provider_gaii, body.action_id);
   if (!read.ok) return { error: read.error, status: read.status, code: read.code };
   const toll = body.priority === 'high' ? read.toll * 2 : read.toll;
+  const unpaid = linkRefusal(deps, providerNode, 'request', toll);
+  if (unpaid) return { error: unpaid.message, status: unpaid.status, code: unpaid.code };
   const cost = calculateWorkCost(toll, config.burnRate);
   // The person's limit read and the hold written one at a time with every other such section in this
   // process (withSettlementRoom): two requests at once cannot both fit under the limit (change-prover run

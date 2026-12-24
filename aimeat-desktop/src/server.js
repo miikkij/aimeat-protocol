@@ -4,6 +4,7 @@
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
  *   2026-12-21: backup dates in Latin American Spanish when the screen is in Spanish.
  *   2026-12-23: the identifier can change until the first account; the federation page has a button.
+ *   2026-12-24: a button that joins an AIMEAT on the internet as a home computer.
  */
 // Tauri v2 exposes the invoke API at window.__TAURI__.core.invoke. Opened in a plain browser
 // there is no backend, and the page says so rather than failing silently.
@@ -92,7 +93,7 @@ function applyLanguage() {
   $('resetSettings').textContent = t('resetSettings');
   $('logReload').textContent = t('logReload');
   $('logClear').textContent = t('logClear');
-  for (const id of ['connectLocal', 'createBackup', 'inspectBackup', 'confirmRestore', 'cancelRestore', 'openFederation']) $(id).textContent = t(id);
+  for (const id of ['connectLocal', 'createBackup', 'inspectBackup', 'confirmRestore', 'cancelRestore', 'joinOnline', 'openFederation']) $(id).textContent = t(id);
   showIdState();
   if (owner) $('signedInAs').textContent = t('signedInAs', { user: owner });
   showState(lastState);
@@ -131,7 +132,7 @@ function showState(s) {
   $('toggle').textContent = running ? t('stop') : t('start');
   $('toggle').disabled = s.state === 'stopping' || backupBusy;
   $('openBrowser').disabled = !s.ready;
-  $('openFederation').disabled = !s.ready;
+  $('joinOnline').disabled = $('openFederation').disabled = !s.ready;
   $('fedAddress').textContent = t('fedAddress', { address: localAddress() });
   $('connectLocal').hidden = !s.ready;
   $('connectLocal').href = 'index.html?local=' + encodeURIComponent(localAddress());
@@ -175,8 +176,9 @@ async function openBrowser() {
   try { await invoke('open_portal'); } catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
 }
 
-async function openFederation() {
-  try { await invoke('open_federation'); } catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
+/** `join` opens the page with the form that joins an AIMEAT on the internet as this person's home computer. */
+async function openFederation(join) {
+  try { await invoke('open_federation', { join }); } catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
 }
 
 // ── The identifier ────────────────────────────────────────────────
@@ -676,7 +678,8 @@ $('lang').addEventListener('change', (e) => {
 });
 $('toggle').addEventListener('click', toggle);
 $('openBrowser').addEventListener('click', openBrowser);
-$('openFederation').addEventListener('click', openFederation);
+$('openFederation').addEventListener('click', () => openFederation(false));
+$('joinOnline').addEventListener('click', () => openFederation(true));
 $('signIn').addEventListener('click', signIn);
 $('aiPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn(); });
 $('aiCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn(); });

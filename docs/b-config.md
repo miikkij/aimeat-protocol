@@ -149,6 +149,7 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `totp` | Two-factor: period, window, failed-attempt ceiling |
 | `extensions` | The QuickJS-WASM sandbox: memory, timeout, outbound call budget |
 | `push` | Web push and its VAPID keys |
+| `home_computers` | Whether people may join their own computer's AIMEAT to this one, and how many per account |
 | `personal_nodes` | Slots and mailbox quota for personal nodes anchored here |
 | `connect_tunnel` | The connector's forward tunnel: heartbeat, offline threshold, timeouts |
 | `work` | Queue depth, webhook retries |

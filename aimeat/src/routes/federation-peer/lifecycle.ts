@@ -6,6 +6,7 @@
  *   Ed25519 key-exchange with key-continuity rotation guard. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-24 — key-exchange compares the caller's address in one pass, and an incident keeps 500 characters of it.
+ *   2026-12-24 — A ping from a home computer does not write its status; its connection does.
  *   2026-12-23 — A signed key rotation passes inside the five-minute window and once, and for this node when
  *     it names one. key-exchange answers about a private peer as about an unknown node to a caller it cannot
  *     check (security review portion 47).
@@ -81,7 +82,7 @@ import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { emitChange } from '../../services/event-bus.js';
 import { peerKeyCache } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
-import { deriveTierFlags, coerceTier, type PeerTier } from '../../services/federation/tiers.js';
+import { deriveTierFlags, coerceTier, isHomePeer, type PeerTier } from '../../services/federation/tiers.js';
 import { proveNodeCard } from '../../services/packages/peer/package-peer-register.js';
 import { moveGrantKeys } from '../../services/packages/sale/package-grant-keys.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
@@ -180,10 +181,12 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                 // A liveness signal proves the peer is up. It does not undo a decision about whether we
                 // want to talk to it: `depeering`, `suspended`, `pending` and `approved` are states an
                 // operator or an admission flow put the peer in, and only that flow may leave them.
-                if (LIVENESS_RECOVERABLE.has(peer.status)) peer.status = 'active';
+                // A home computer is up when its connection is open (services/home-link/hub.ts), not when it calls.
+                const home = isHomePeer(peer);
+                if (LIVENESS_RECOVERABLE.has(peer.status) && !home) peer.status = 'active';
                 // Federation version visibility: record the peer's advertised AIMEAT version.
                 if (typeof software_version === 'string') peer.softwareVersion = software_version.slice(0, 64);
-                saveHeartbeat(storage, peer).catch(err => { logger.warn('fromId: continuing after a suppressed failure', { error: String(err) }); });
+                (home ? storage.saveFederationPeer(peer, { fields: ['softwareVersion'] }) : saveHeartbeat(storage, peer)).catch(err => { logger.warn('fromId: continuing after a suppressed failure', { error: String(err) }); });
             }
         }
 

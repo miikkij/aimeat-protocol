@@ -29,6 +29,7 @@
  *   (settlement-ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   2026-12-24 — A paid request over a link that settles nothing is refused before it is stored.
  *   v1.3.0 — 2026-12-23 — A row is cancelled only on the home's signed refusal; one other server fills at most half of a
  *     provider's queue; a repeated cancellation or rating is answered and stores nothing (security review
  *     portion 47, F-99db906758, F-b30f489956, F-bd31e3eb57).
@@ -51,7 +52,7 @@ import { refreshTrustScore } from '../../trust.js';
 import { takeLock } from '../../ephemeral-claims.js';
 import { sentNow, settlementRoom, settlementRefusalMessage } from '../../settlement-ceiling.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
-import { errorOf, sendWorkStep } from './send.js';
+import { errorOf, linkRefusal, sendWorkStep } from './send.js';
 import { recordWorkUsage } from './usage.js';
 import { periodOf, settlementTermsOf } from './settlement.js';
 
@@ -127,6 +128,9 @@ export async function receiveRequest(
   if (toll !== expected) {
     return refuse(409, 'PRICE_CHANGED', `The action paces ${expected} morsels now, not ${toll}. Ask again.`, { toll: expected });
   }
+  // The pay for a delivery comes over the direct link: one that settles nothing brings no paid work.
+  const unpaid = from.via === 'peer' && toll > 0 ? linkRefusal(deps, from.node, 'request', toll) : null;
+  if (unpaid) return refuse(unpaid.status, unpaid.code, unpaid.message);
   const full = await queueRefusal(deps, provider, from.node);
   if (full) return refuse(429, 'QUEUE_FULL', full.message, full.details);
   const hook = await executeHooks(config, storage, 'pre_work_request', { requester_gaii: requester, action_id, provider_gaii: provider });

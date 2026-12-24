@@ -26,6 +26,7 @@
  *   - WhoMaySignIn (02) — the policy, the scopes, and what this node offers
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   2026-12-24 — The line under "Linked" when a home computer is off.
  *   v2.1.0 — 2026-10-02 — The question marks that explain federated sign-in: federation.auth_policy, federation.default_scopes, federation.open_join (components/HelpTip.js).
  *   v2.0.0 — 2026-09-27 — Library components, no class: the standing is the Verdict with the needs
  *     as Readings (each need's door at the row's end), the strip is the FigureStrip (the waiting
@@ -107,7 +108,7 @@ export function WhereWeStand({ data, onGoPeers, onGoRequests }) {
       <${Verdict} word=${S('now.word_' + standing)} tone=${tone}
         line=${/* The same number the strip prints. It used to be needs.length, so a page with one
                  request and two peers to switch on said "2 things" beside a strip saying 3. */
-          S('now.line_' + standing, { n: num(waiting) })}
+          S('now.line_' + (standing === 'linked' && peers.offline > 0 ? 'linkedHomeOff' : standing), { n: num(waiting) })}
         stamp=${stamp}>
         <${Readings} rows=${[
           ...needs.map(need),

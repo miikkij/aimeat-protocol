@@ -8,6 +8,7 @@
  * @structure registerOwnNodeTools(mcp, storage, config, peers, caller)
  * @usage registerOwnNodeTools(mcp, storage, config, peers, caller);
  * @version-history
+ *   2026-12-24 — The person's home computers: in the list, and removed by node_id without a network.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -21,6 +22,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
 import { listOwnNodes, ownNodeCode, removeOwnNode } from '../services/federation/network/own-nodes.js';
+import { listHomeComputers, removeHomeComputer } from '../services/home-link/ops.js';
 
 export function registerOwnNodeTools(
   mcp: McpServer, storage: Storage, config: AimeatConfig, peers: Map<string, PeerInfo> | undefined, caller: () => CallerContext,
@@ -37,12 +39,21 @@ export function registerOwnNodeTools(
     const action = String(a.action ?? 'list');
     const network = typeof a.network === 'string' ? a.network : '';
     let out;
-    if (action === 'list') out = await listOwnNodes(deps, c.owner);
+    if (action === 'list') {
+      const own = await listOwnNodes(deps, c.owner);
+      const home = await listHomeComputers(deps, c);
+      out = own.ok && home.ok ? { ...own, home_computers: home.data.computers } : own;
+    }
     else if (action === 'code') {
       if (!network || typeof a.kind !== 'string') return toolError('VALIDATION_ERROR', 'code needs network and kind.');
       out = await ownNodeCode(deps, c.owner, { network, kind: a.kind, label: typeof a.label === 'string' ? a.label : undefined, ttlHours: typeof a.ttl_hours === 'number' ? a.ttl_hours : undefined });
     } else if (action === 'remove') {
-      if (!network || typeof a.node_id !== 'string') return toolError('VALIDATION_ERROR', 'remove needs network and node_id.');
+      if (typeof a.node_id !== 'string') return toolError('VALIDATION_ERROR', 'remove needs node_id, and network for an own node of a network.');
+      if (!network) {
+        const gone = await removeHomeComputer(deps, c, a.node_id);
+        if (!gone.ok) return toolError(gone.code, gone.message);
+        return { content: [{ type: 'text' as const, text: JSON.stringify(gone.data) }] };
+      }
       out = await removeOwnNode(deps, c.owner, { network, nodeId: a.node_id });
     } else return toolError('VALIDATION_ERROR', 'action is list, code or remove.');
     if (!out.ok) return toolError(out.code, out.message);

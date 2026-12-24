@@ -212,6 +212,8 @@ export const revokeAnchorVouch = (serial) => apiDelete(`/v1/federation/anchor/vo
 export const joinGenesisNetwork = (genesisUrl, role) => apiPost('/v1/admin/federation/join', { genesis_url: genesisUrl, role: role || 'contributor' });
 // Ask another server to become this server's peer, at the tier this server gives it (services/federation/join.ts).
 export const joinServer = (url, tier) => apiPost('/v1/admin/federation/join', { url, tier });
+// Leave the AIMEAT this one joined as a home computer, or stop asking (services/home-link/join.ts).
+export const leaveHomeLink = () => apiDelete('/v1/home-link');
 
 // ── Hooks ──
 // One read for the whole page: the eleven moments, which of them decide rather than notify, what is

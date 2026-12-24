@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-24 — aimeat_admin_federation_join forwards name (tier home).
  *   2026-12-23 — aimeat_admin_app_errors_review (POST /v1/admin/app-errors/review with owner, app and until).
  *   2026-12-23 — aimeat_admin_federation_request_decide (PUT /v1/admin/peering/requests/:id with decision,
  *     replace_key and reason; security review portion 47).
@@ -124,6 +125,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
             url: requiredString(input, 'url'),
             tier: optionalString(input, 'tier'),
             role: optionalString(input, 'role'),
+            name: optionalString(input, 'name'),
         }),
     },
     {

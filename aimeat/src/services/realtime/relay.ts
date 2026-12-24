@@ -21,6 +21,7 @@
  *   const relays = new FederationRelays(config, (roomId, msg) => broadcast(roomId, msg));
  *   relays.connect(localRoomId, 'https://other.example', remoteRoomId, token);
  * @version-history
+ *   2026-12-24 — A home computer is not asked for its rooms.
  *   2026-12-22 — Initial (moved from manager.ts; security review portion 32).
  */
 import type { WebSocket } from 'ws';
@@ -28,6 +29,7 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { runAsNode } from '../../utils/gaii.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
+import { isHomePeer } from '../federation/tiers.js';
 import { cached } from '../cache.js';
 import { rateBuckets } from '../rate-buckets.js';
 import type { RealtimeMessage } from './types.js';
@@ -71,9 +73,9 @@ export async function fetchPeerRooms(peerUrl: string, filter?: { appType?: strin
 
 /** The public rooms of every active peer, from the shared answer. Throws PeerRoomsBusyError past the round limit. */
 export async function discoverPeerRooms(
-  nodeId: string, peers: Map<string, { url: string; status: string }>, filter?: { appType?: string },
+  nodeId: string, peers: Map<string, { url: string; status: string; tier?: string | null }>, filter?: { appType?: string },
 ): Promise<PeerRooms> {
-  const urls = [...peers.values()].filter(p => p.status === 'active').map(p => p.url).sort();
+  const urls = [...peers.values()].filter(p => p.status === 'active' && !isHomePeer(p)).map(p => p.url).sort();
   if (urls.length === 0) return [];
   // The peers are in the key, so a peer that is linked or paused changes the answer at once.
   const key = `realtime:peer-rooms:${nodeId}:${JSON.stringify([filter?.appType ?? '', urls])}`;

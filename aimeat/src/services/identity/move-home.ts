@@ -24,11 +24,13 @@
  *   moveRound()
  * @usage const out = await confirmMoveOut(deps, caller.ownerGhii, { request_id });
  * @version-history
+ *   2026-12-24 — A home computer holds no member account, so it gets no log of a moved person.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
+import { isHomePeer } from '../federation/tiers.js';
 import { sign, verify } from '../../auth/keypair.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -186,7 +188,7 @@ async function tellNewHome(deps: MoveDeps, move: MoveOut, log: unknown): Promise
 export async function announceMove(deps: MoveDeps, log: unknown, except: string, only?: ReadonlySet<string>): Promise<PeerTold[]> {
   const told: PeerTold[] = [];
   for (const peer of deps.peers.values()) {
-    if (peer.status !== 'active' || peer.nodeId === except || peer.nodeId === deps.config.nodeId) continue;
+    if (peer.status !== 'active' || isHomePeer(peer) || peer.nodeId === except || peer.nodeId === deps.config.nodeId) continue;
     if (only && !only.has(peer.nodeId)) continue;
     const out = await sendMove(deps, peer, 'person-moved', { request_id: `pm-${Date.now().toString(36)}`, log });
     const outcome: PeerTold['outcome'] = out.ok ? (out.data.followed === true ? 'followed' : 'no_account')

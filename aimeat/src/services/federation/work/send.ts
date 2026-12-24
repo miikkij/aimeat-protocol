@@ -21,6 +21,7 @@
  *   means for a step that can be sent again.
  * @structure StepSent · errorOf() · stepOutcome() · peeringStopped() · linkRefusal() · sendWorkStep()
  * @version-history
+ *   2026-12-24 — linkRefusal takes the toll: a link without payments (a home computer) carries no paid work.
  *   v1.5.0 — 2026-12-23 — The other server's signed refusal is read (`refusal`), and stepOutcome is the one reading of an
  *     answer for every step that can be sent again (security review portion 47, F-99db906758, C6).
  *   v1.4.0 — 2026-12-23 — A link in its de-peering grace carries the steps of open work and refuses a new
@@ -148,12 +149,14 @@ export function peeringStopped(node: string, graceEnd?: string | null): string {
  * Whether the direct link with `targetNode` refuses routed work: a link that is not up, or one that
  * carries none (a visiting-tier peer, allowRouting false). Null when there is no direct link or it
  * carries work. Asked before anything is sent or held: the requester asks it before it reads the
- * provider's price, so a visiting peer is never contacted and no escrow is held for it.
+ * provider's price, so a visiting peer is never contacted and no escrow is held for it. With `toll`,
+ * paid work over a link that settles nothing (allowSettlement false) is refused too: the provider's
+ * share could never cross it, so the work would be done unpaid.
  *
  * A link in its de-peering grace takes no new request and carries every step of work that is already
  * open, so that work finishes, is delivered and is settled as agreed (Jouni, 2026-12-23).
  */
-export function linkRefusal(deps: Deps, targetNode: string, step: 'request' | 'open' = 'request'): { status: number; code: 'POLICY_DENIED'; message: string } | null {
+export function linkRefusal(deps: Deps, targetNode: string, step: 'request' | 'open' = 'request', toll = 0): { status: number; code: 'POLICY_DENIED'; message: string } | null {
   const link = linkTo(deps, targetNode);
   if (!link) return null;
   if (link.status === 'depeering' && step === 'request') {
@@ -164,6 +167,9 @@ export function linkRefusal(deps: Deps, targetNode: string, step: 'request' | 'o
   }
   if (link.allowRouting === false) {
     return { status: 403, code: 'POLICY_DENIED', message: `The link with ${targetNode} carries no routed work.` };
+  }
+  if (toll > 0 && link.allowSettlement === false) {
+    return { status: 403, code: 'POLICY_DENIED', message: `The link with ${targetNode} carries no payments, so only free work crosses it.` };
   }
   return null;
 }

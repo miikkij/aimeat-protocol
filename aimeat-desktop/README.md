@@ -20,8 +20,8 @@ can do. Two things, in this order:
 
 What Desktop is for: working privately on one's own computer, keeping a copy of an online AIMEAT, and
 joining other AIMEATs (Jouni, 2026-12-23). The front page opens with these three, which a person can
-hide, and says what does not work yet: a home computer without an https address of its own cannot join
-an AIMEAT on the internet. The copy is made on its own page ([src/copy.html](src/copy.html)): the person
+hide. Joining an AIMEAT on the internet needs no address of its own: this computer opens the connection,
+and the person allows it once in the browser. The copy is made on its own page ([src/copy.html](src/copy.html)): the person
 approves this computer once in the browser, and one press then makes, checks and keeps a copy.
 
 A menu that stays in view ([src/nav.js](src/nav.js)) leads from every page to the AI tools, the server
@@ -118,10 +118,13 @@ end with it, so it can change only while the server is stopped and no account ex
 which of these is in the way. An install made by version 0.9.0 or earlier has `aimeat-local-001-dev`, unless
 its person changed it.
 
-**Federation** on the local AIMEAT page opens the Federation page of the server's own admin pages, where
-an operator asks to join a network. The app has no setting for it. The other server has to reach this one
-at an https address of its own, set as `AIMEAT_BASE_URL` in the `.env`; `http://localhost:41050` is refused by a
-server on the internet. The app does not set up such an address.
+**Federation** on the local AIMEAT page has two buttons, and both open the Federation page of the server's
+own admin pages. *Join an AIMEAT on the internet* opens its form for joining as a home computer
+(`?join=home`): the server signs a request with its own key, the person allows it on the other AIMEAT, and
+the server then keeps a WebSocket open to it (`aimeat/src/services/home-link/`). The join, its state and
+leaving are on that page, so the app keeps nothing of them. *Open the Federation page* is for a server that
+joins a network of servers: the others have to reach it at an https address of its own, set as
+`AIMEAT_BASE_URL` in the `.env`, and the app does not set up such an address.
 
 The packaged app is fully self-contained — the end user installs **one** installer with **no prerequisites**
 (no Node.js, no build tools). Three things are bundled together:

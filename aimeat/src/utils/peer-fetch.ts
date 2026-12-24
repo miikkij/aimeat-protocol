@@ -23,6 +23,7 @@
  *   if (!out.ok) return refuse(out.reason);
  *   const card = out.json;
  * @version-history
+ *   2026-12-24 — A home computer's URL goes through the connection it holds open here (utils/home-route.ts).
  *   v1.4.0 — 2026-12-23 — A peer once reached at a public address is not reached at a private one later:
  *     its name could change what it answers and this node's heartbeat went to a host of the internal
  *     network (utils/public-origin.ts; security review portion 46, F-e9993a9110).
@@ -40,6 +41,7 @@ import { pqRequestHeaders } from '../auth/pq-request.js';
 import { validateOutboundUrl } from './url-validator.js';
 import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
 import { isPublicOrigin, reachedPublic } from './public-origin.js';
+import { homeFetch, homeIdOf } from './home-route.js';
 
 /** The most of one answer this node reads from a peer: 4 MB, the outbound read ceiling. */
 export const PEER_ANSWER_MAX_BYTES = 4 * 1024 * 1024;
@@ -82,8 +84,10 @@ export async function peerFetch(
   // name cannot answer a private address when the socket opens (DNS rebinding). A peer the operator
   // placed on a private network does not pass the check and connects as before. One this node has
   // reached at a public address stays guarded: its name may not lead to a private one now.
-  const publicNow = (await validateOutboundUrl(url)).valid;
-  const guarded = publicNow || isPublicOrigin(url);
+  // A home computer has no address: its request goes through the connection it holds open here.
+  const home = homeIdOf(url) !== null;
+  const publicNow = !home && (await validateOutboundUrl(url)).valid;
+  const guarded = !home && (publicNow || isPublicOrigin(url));
   let res: Response;
   try {
     // CodeQL js/request-forgery (code scanning 1884) reports this call because three callers pass an
@@ -91,8 +95,10 @@ export async function peerFetch(
     // connect to. Each caller checks that address with validateOutboundUrl and reads the node's card
     // through safeFetch before it calls here, and the guard above holds the connect to the checked
     // addresses, so the alert is dismissed as a false positive with this reason.
-    res = await fetch(url, {
-      ...init, headers, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(timeoutMs),
+    const signal = init.signal ?? AbortSignal.timeout(timeoutMs);
+    if (home) res = await homeFetch(url, { ...init, headers, signal });
+    else res = await fetch(url, {
+      ...init, headers, redirect: 'error', signal,
       ...(guarded ? { dispatcher: guardedDispatcher() } as Record<string, unknown> : {}),
     });
   } catch (err) {

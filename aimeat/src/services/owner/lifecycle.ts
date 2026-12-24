@@ -40,6 +40,7 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-24 — A deactivation closes the connections of the account's home computers.
  *   2026-12-23 -- The operator's deactivation refuses the last active operator inside its transaction
  *     (operators.ts keepAnotherOperator; change-prover, security review portion 45).
  *   2026-12-22 -- A revoked app grant takes the app's push devices (app/grant-end.ts) (security review portion 32).
@@ -88,6 +89,7 @@ import { recordOperatorAction } from '../operator/access-audit.js';
 import { keepAnotherOperator, LastOperatorError } from '../operators.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { nodeContext } from '../node/context.js';
+import { closeHomeComputersOf } from '../home-link/registry.js';
 import { inSavepoint } from '../tolerant-step.js';
 import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { emitAccountSessionsClose } from '../event-bus.js';
@@ -254,6 +256,8 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
   //    Outside the transaction: a socket close is not a storage write and cannot roll back.
   try {
     nodeContext().tunnel?.closeForOwner(name);
+    // The home computers of the account stay joined and connect again when it is active again.
+    closeHomeComputersOf(name);
   } catch (err) {
     incomplete.push('tunnels');
     logger.warn('deactivateOwner: tunnel close failed', { owner: name, error: String(err) });

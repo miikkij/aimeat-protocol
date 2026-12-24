@@ -24,6 +24,7 @@
  *   import { pullPackage } from './package-pull.js';
  *   const out = await pullPackage({ storage, config, peers }, caller, { groupId, nodeId });
  * @version-history
+ *   2026-12-24 — A package of a home computer is read through its connection (safeFetch `toPeer`).
  *   2026-12-21 — Security review portion 29. A pull over the caller's copy of another package of the
  *     same name from the same node is refused (409 CONFLICT) before anything is fetched: the copy is
  *     of the group it was pulled for (package-own-copy.ts isCopyFrom; F-de5c7a7be2). A pull records
@@ -199,7 +200,7 @@ async function peerRemoved(storage: Storage, nodeId: string): Promise<boolean> {
 /** A node's own public key, from the address every AIMEAT node publishes it at. */
 async function tofuKeyOf(baseUrl: string, timeoutMs: number): Promise<ResolvedSource | null> {
     const res = await safeFetch(`${stripTrailingSlashes(baseUrl)}/.well-known/aimeat`, {
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs), toPeer: true,
     });
     if (!res.ok) return null;
     // Read with its cap while it arrives, like the package itself: the address is the one a caller
@@ -405,7 +406,7 @@ export async function pullPackage(
         // is entitled to (package-node-auth.ts). A public package is served whether or not it is.
         let res = await safeFetch(path, {
             headers: await signedPackageHeaders(storage, config, groupId, source.nodeId, path),
-            signal: AbortSignal.timeout(timeoutMs),
+            signal: AbortSignal.timeout(timeoutMs), toPeer: true,
         });
         const ended = res.status === 403 ? await updatesEnded(res) : null;
         // A repository that does not hold this node as a peer refuses the signed request before it
@@ -413,7 +414,7 @@ export async function pullPackage(
         // unsigned; the attestation below is checked against the same key either way.
         // When that fails too, the signed answer stands: it is the one that says why.
         if (!ended && (res.status === 401 || res.status === 403)) {
-            const unsigned = await safeFetch(path, { signal: AbortSignal.timeout(timeoutMs) });
+            const unsigned = await safeFetch(path, { signal: AbortSignal.timeout(timeoutMs), toPeer: true });
             if (unsigned.ok) res = unsigned;
         }
         if (ended) return { ok: false, status: 403, code: 'UPDATES_ENDED', message: ended };
@@ -623,7 +624,7 @@ export async function checkUpstream(
     try {
         const res = await safeFetch(url, {
             ...(signed ? { headers: await signedPackageHeaders(deps.storage, config, up.groupId, up.node, url) } : {}),
-            signal: AbortSignal.timeout(timeoutMs),
+            signal: AbortSignal.timeout(timeoutMs), toPeer: true,
         });
         if (!res.ok) {
             const ended = res.status === 403 ? await updatesEnded(res) : null;
@@ -693,7 +694,7 @@ export async function listRepositoryPackages(
     try {
         const res = await safeFetch(url, {
             headers: await signedPackageHeaders(deps.storage, deps.config, '*', nodeId, url),
-            signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 10000),
+            signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 10000), toPeer: true,
         });
         if (res.status === 404) return { ok: false, status: 404, code: 'NOT_A_REPOSITORY', message: `${nodeId} does not serve packages as a repository.` };
         if (!res.ok) return { ok: false, status: 502, code: 'SOURCE_REFUSED', message: `${nodeId} answered ${res.status}.` };

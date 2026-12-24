@@ -24,6 +24,7 @@
  *   const moved = await portRedirectFor(storage, gaii);
  *   if (moved) { res.setHeader('Location', moved.location); res.status(301)… }
  * @version-history
+ *   2026-12-24 — Never to a home computer, whose address has this node's own origin.
  *   2026-10-15 — The pointer moves to the NS_AGENT_PORT system namespace (putPortRedirect), which the
  *     agent's deletion does not touch, so the redirect is served after the agent is gone; its 30-day
  *     lifetime is checked on read (feature-list audit #35).
@@ -33,6 +34,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { peerCarriesAgents } from '../federation.js';
+import { isHomePeer } from '../federation/tiers.js';
 
 /** The key older nodes wrote under the agent's own GAII. utils/reserved-keys.ts keeps every memory door off it. */
 export const PORT_REDIRECT_KEY = '__redirect__';
@@ -111,7 +113,7 @@ export async function portRedirectFor(
 
     const peers = await storage.listFederationPeers();
     // A peer that can hold an agent, never a packages-only one (PKG-8).
-    const peer = peers.find(p => peerCarriesAgents(p) && httpOrigin(p.url) === origin);
+    const peer = peers.find(p => peerCarriesAgents(p) && !isHomePeer(p) && httpOrigin(p.url) === origin);
     if (!peer) return null;
 
     const base = peer.url.replace(/\/+$/, '');

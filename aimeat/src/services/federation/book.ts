@@ -19,6 +19,7 @@
  *   - readPeerOperators(peer, timeoutMs) — the operator GHIIs a peer's own node card names
  * @usage import { buildNodeCard, assembleBook, getActiveBook } from './book.js';
  * @version-history
+ *   2026-12-24 — The card of a home computer is read through its connection (safeFetch `toPeer`).
  *   2026-12-16 — assembleBook skips a peer's card that names another node id than the peer, as
  *     readPeerOperators already did: a peer address that came to serve a rebuilt node had put that
  *     node, never linked, into the signed book.
@@ -189,7 +190,7 @@ export async function readPeerOperators(
     const check = await validateOutboundUrl(base);
     if (!check.valid) return { ok: false, detail: check.reason ?? 'The peer address is not allowed.' };
     // safeFetch re-validates each redirect hop; the address is remote-supplied (CodeQL request-forgery).
-    const resp = await safeFetch(`${base}/v1/federation/node-card`, { signal: AbortSignal.timeout(timeoutMs) });
+    const resp = await safeFetch(`${base}/v1/federation/node-card`, { signal: AbortSignal.timeout(timeoutMs), toPeer: true });
     if (!resp.ok) {
       // The status is the answer; the body is only released.
       await resp.body?.cancel().catch(err => logger.warn('readPeerOperators: releasing the body failed', { error: String(err) }));
@@ -254,7 +255,7 @@ export async function assembleBook(config: AimeatConfig, storage: Storage, peers
       const check = await validateOutboundUrl(peer.url);
       if (!check.valid) continue;
       // safeFetch re-validates each redirect hop; peer.url is remote-supplied (CodeQL request-forgery).
-      const resp = await safeFetch(`${peer.url}/v1/federation/node-card`, { signal: AbortSignal.timeout(config.federationTimeoutMs ?? 5_000) });
+      const resp = await safeFetch(`${peer.url}/v1/federation/node-card`, { signal: AbortSignal.timeout(config.federationTimeoutMs ?? 5_000), toPeer: true });
       if (!resp.ok) continue;
       let body: { data?: NodeCard };
       try {

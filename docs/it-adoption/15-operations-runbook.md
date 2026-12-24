@@ -1,6 +1,6 @@
 # 15 Operations runbook
 
-> Checked against AIMEAT node 4.9.0 (commit d95098575) on 2026-12-23. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 9e11df16c) on 2026-12-24. Maintained with the code: see the README for how.
 
 How an AIMEAT node is installed, configured and run day to day, what to do when a common symptom appears, and who is responsible for what. It is for the operator (the account with the node's admin role, `docs/coding-guidelines/identity-model.md`) and for the IT and security staff behind that account. The order of first-time steps is on [00 Go-live checklist](00-go-live-checklist.md); this page is what comes after, plus the short install sequence.
 
@@ -57,6 +57,7 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 | `AIMEAT_OPERATOR_*` | none (privacy and terms pages answer 503) | The controller's details, filled by the DPO | `aimeat/.env.example`, Operator info |
 | `AIMEAT_AI_SUPERVISORY_NAME`, `AIMEAT_AI_SUPERVISORY_URL` | empty (reported as unstated) | The AI Act market-surveillance authority | `aimeat/.env.example` |
 | `AIMEAT_FEDERATION_ROLE` | `standalone` | `standalone` unless the node joins a federation | [running federation](../operations/federation.md#the-settings-that-decide-it) |
+| `AIMEAT_HOME_COMPUTERS_ENABLED`, `AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT` | `true`, `0` (no limit) | `false` when people may not join an AIMEAT on a computer of their own to this node | [people's home computers](../operations/federation.md#peoples-home-computers) |
 | `AIMEAT_UPDATE_CHECK` | on (asks the npm registry) | Off on a node without internet egress | `aimeat/src/config/update-check.ts` |
 | `AIMEAT_SEALED_CONFIG_KEYS` | empty | The paths the hosting party fixes, when host and operator differ | [environment examples, host-sealed settings](../coding-guidelines/environment-configs.md#host-sealed-settings) |
 | `AIMEAT_LOG_LEVEL` | `info` | `info` or `warn` | `aimeat/src/config/runtime.ts` |

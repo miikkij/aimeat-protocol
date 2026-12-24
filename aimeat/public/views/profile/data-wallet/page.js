@@ -20,6 +20,7 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.38.0 — 2026-12-24 — 01.4 the person's home computers (home-computers.js), an open part of 01.
  *   v1.37.0 — 2026-12-23 — 04.1 the computers allowed to back up the account (backup-computers.js), an
  *     open part of 04 with its count in the rail.
  *   v1.36.0 — 2026-12-15 — 01.3 the applications you allowed (embed-apps.js): the applications on another
@@ -138,6 +139,7 @@ import { secContentClasses, contentCount } from './content-classes.js';
 import { secContentRisk, riskCount } from './content-risk.js';
 import { secParties, partyCount } from './parties.js';
 import { secEmbedApps, embedAppsCount } from './embed-apps.js';
+import { secHomeComputers, homeComputersCount } from './home-computers.js';
 import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
 import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
@@ -157,6 +159,7 @@ export function renderPage(ctx) {
     { id: 'dw-parties', num: '01.1', label: t('dataout.party.title'), count: partyCount(ctx.parties) },
     { id: 'dw-grant', num: '01.2', label: x('secGrant'), count: ov ? `${ctx.active.length} / ${ctx.quota}` : '' },
     { id: 'dw-embed', num: '01.3', label: x('embed.title'), count: embedAppsCount(ctx.embedApps) },
+    { id: 'dw-homes', num: '01.4', label: x('homes.title'), count: homeComputersCount(ctx.homes) },
     { id: 'dw-trail', num: '02', label: x('secTrail'), count: ov ? n(ctx.deniedCount) : '' },
     { id: 'dw-class', num: '03', label: x('cls.title'), count: classificationCount(ctx.cls) },
     { id: 'dw-content', num: '03.1', label: x('cc.title'), count: contentCount(ctx.content) },
@@ -177,6 +180,7 @@ export function renderPage(ctx) {
         ${secParties(ctx, '01.1')}
         ${secGrant(ctx)}
         ${secEmbedApps(ctx, '01.3')}
+        ${secHomeComputers(ctx, '01.4')}
         ${secTrail(ctx)}
         ${secClassification(ctx, '03')}
         ${secContentClasses(ctx, '03.1')}

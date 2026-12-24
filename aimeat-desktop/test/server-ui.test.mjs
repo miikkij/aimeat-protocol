@@ -120,12 +120,15 @@ test('the settings offer no federation role, and the federation page opens only 
   assert.equal(s.elements.has('setRole'), false);
   assert.equal(s.elements.has('setGenesis'), false);
   assert.equal(s.elements.get('openFederation').disabled, true);
+  assert.equal(s.elements.get('joinOnline').disabled, true);
   s.run("showState({state:'ready', running:true, ready:true, port:41777, configured_port:41777});");
   assert.equal(s.elements.get('openFederation').disabled, false);
+  assert.equal(s.elements.get('joinOnline').disabled, false);
   assert.match(s.elements.get('fedAddress').textContent, /http:\/\/localhost:41777/);
   s.calls.length = 0;
   await s.elements.get('openFederation').handlers.click();
-  assert.deepEqual(s.calls.map(c => c.name), ['open_federation']);
+  await s.elements.get('joinOnline').handlers.click();
+  assert.deepEqual(s.calls.map(c => [c.name, c.args?.join]), [['open_federation', false], ['open_federation', true]]);
   await s.run('saveSettings()');
   const saved = s.calls.find(c => c.name === 'write_config').args.config;
   assert.equal('federation_role' in saved || 'genesis_url' in saved, false);

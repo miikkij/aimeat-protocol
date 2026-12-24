@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-24 — home_computers.enabled and home_computers.max_per_account (0 = no limit).
  *   2026-12-23 — ai.chat_max_message_kb (AIMEAT_CHAT_MAX_MESSAGE_KB, 0-5120, default 512, 0 = no limit).
  *   2026-12-23 — decide.max_run_kb (AIMEAT_DECIDE_MAX_RUN_KB, 0-1048576, default 5120, 0 = no limit).
  *   2026-12-22 — features.capability_log_retention_days (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 0-3650, default 365).
@@ -444,6 +445,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'genesisMemoryCacheTtlHours', dotPath: 'federation_sync.genesis_memory_cache_ttl_hours', envVar: 'AIMEAT_GENESIS_MEMORY_CACHE_TTL_HOURS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 168, immutable: false, description: 'Genesis memory cache TTL in hours', range: '1-168' },
 
   // ── Personal Nodes (mutable) ──
+  { key: 'homeComputersEnabled', dotPath: 'home_computers.enabled', envVar: 'AIMEAT_HOME_COMPUTERS_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'People with an account here may join their own computer\'s AIMEAT to this one' },
+  { key: 'homeComputersMaxPerAccount', dotPath: 'home_computers.max_per_account', envVar: 'AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Home computers one account may have joined at a time. 0 = no limit. Computers that are joined already stay', range: '0-10000' },
   { key: 'personalNodesEnabled', dotPath: 'personal_nodes.enabled', envVar: 'AIMEAT_PERSONAL_NODES_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Personal node hosting enabled' },
   { key: 'personalNodeMaxSlots', dotPath: 'personal_nodes.max_slots', envVar: 'AIMEAT_PERSONAL_NODE_MAX_SLOTS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max personal node slots', range: '1-10000' },
   { key: 'personalNodeMaxPerOwner', dotPath: 'personal_nodes.max_per_owner', envVar: 'AIMEAT_PERSONAL_NODE_MAX_PER_OWNER', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Personal nodes one owner may anchor here, so the shared slots stay open to every owner. 0 = no limit. Anchors that exist stay', range: '0-10000' },

@@ -79,6 +79,7 @@ This edition adds; it does not change or remove a requirement of 2026-11. A node
 | Added 2026-12-14: a person's persistent identifier and its signed log; member accounts are found by it and follow their person. Requirement FED-42, which applies only to a node that signs or takes the identifier. | §9.5 |
 | Added 2026-12-14: network agreements. Two hubs sign one agreement whose role maps say what a member of the other network gets; members connect across it, check the partner's withdrawals and freeze when those are stale. Requirement FED-44, which applies only to a hub or member that uses agreements. | §9.8 |
 | Added 2026-12-14: merging two networks. A hub hands its network over to the partner of an active agreement; each member joins the partner network with its membership, in the mapped role, and says it moved; the old hub withdraws the memberships that moved. Requirement FED-45, which applies only to a hub or member that hands over or follows a handover. | §9.8 |
+| Added 2026-12-24: home computers. A person joins the AIMEAT on their own computer, which has no public address, to a node where they have an account: the computer signs a request, the person allows it signed in, and the computer opens a WebSocket through which the node reaches it at the tier `home`. Requirement FED-59, which applies only to a node that takes home computers or is one. | §9.1, §9.7 |
 | Added 2026-12-16: publications to partners. A node signs use-right credentials for partners' keys, answers the changes of a publication by audience, and takes feedback back; a credential may be narrowed for someone further down when it allows it. Requirement FED-58. | §9.5 |
 | Added 2026-12-16: outsiders on a company node. An invitation names how its person signs in and how long they stay as an outsider, and a network role can name the only calls a project node's people may make. Requirement FED-57. | §9.5 |
 | Added 2026-12-16: what a network opens. A capability can be offered to a network or to the members with a tag, the hub's directory lists only nodes connected now, and an open contact-tier role lets any node join with no code. Requirement FED-56, which applies only to a node in a network. | §9.5 |
@@ -711,7 +712,8 @@ A peer stands on one tier. A tier sets the ceiling of what the peer may do.
 | Tier | What it may do | How it is reached |
 |---|---|---|
 | `contact` | direct messages, their read receipts and attachment grants; nothing else; neither node lists the other publicly | an operator's choice, or a link invitation |
-| `visiting` | the above, plus catalogue read, directory presence and requesting paid work | signed self-join when the node allows open join, or a link invitation |
+| `home` | direct messages with attachments, catalogue read and work without payment, with the computer of a person of this node; no memory replication, broadcast, settlement or federated sign-in, and no promotion to another tier | the person allows their own computer (FED-59) |
+| `visiting` | as `contact`, plus catalogue read, directory presence and requesting paid work | signed self-join when the node allows open join, or a link invitation |
 | `member` | full peer capability; federated sign-in stays off until turned on | an operator promotes a visiting peer |
 | `genesis` | as `member`, marking the anchor relationship between federations | operator configuration |
 
@@ -826,6 +828,10 @@ The reference parent node does not forward live requests through the tunnel. A n
 - **FED-25** A call that arrives through a forwarding tunnel MUST pass the same authentication, scope checks and envelope as a direct call, under the credential of the principal it names.
 
 **Relay routing (optional).** A node MAY forward work to a node it cannot reach directly, through peers that allow routing. Every forward includes a relay claim (FED-10). The reference node computes the relay shares of a multi-hop settlement but does not pay them.
+
+**Home computers (optional).** A person MAY join the node on their own computer, which nothing on the internet can reach, to a node where they have an account.
+
+- **FED-59** The computer MUST sign a request with its node key that names the node it asks, its own node id and key, a name for the person and the time. The joined node MUST take the request only from the account holder in a session of their own, only when the signature is by the key it names, it names this node, and it is no older than fifteen minutes; it MUST refuse a node id that it knows as another node's, as a peer, through a network or from the directory. The computer then opens one WebSocket (`GET /v1/home-computers/socket`) with a signed node request; the joined node MUST admit only a computer it holds as a peer, whose account is active, and sends its requests to the computer through that connection and in no other way. The computer MUST answer only requests of the kinds a peer at tier `home` sends, MUST NOT take a sign-in header from the connection, and MUST verify each request's signature as for a request that arrived directly. The person, the joined node's operator and the computer MAY each end the join; both nodes MUST then remove the peer, and erasing the account MUST end the joins of its computers. A computer that the joined node's operator suspended or banned MUST NOT join again before the operator allows it. The joined node MUST NOT send a computer a message that was written before the computer joined. The joined node MUST say on its node card whether it takes home computers (`home_computers`).
 
 ### 9.8 Networks of nodes (profile Federation, optional)
 
@@ -1267,6 +1273,7 @@ One line per requirement. The profile column says which profile the line belongs
 | FED-34 | 9.5 | Federation | Erase the member account on the home's erasure; never lift the local operator's closing |
 | FED-35 | 9.5 | Federation | A home account made at another time is another person: close the old member account, make a new one |
 | FED-42 | 9.5 | Federation | The persistent identifier: a log signed from entry 0, its hash the identifier; a member account found by it and following its person; a different identifier under one address is another person |
+| FED-59 | 9.7 | Federation | Home computers: a request signed by the computer and allowed by the account holder in person; one WebSocket the computer opens; only a peer's requests at tier `home`, no sign-in; ended from either side and by erasure |
 | FED-58 | 9.5 | Federation | Publications to partners: a signed use-right credential, narrowed only when it allows it; changes by audience; feedback back on the app feedback statuses; known issues without the sender |
 | FED-57 | 9.5 | Federation | Outsiders on a company node: an invitation names the sign-in way and the outsider's days; a role names its calls, and its nodes' people get no session of their own |
 | FED-56 | 9.5 | Federation | A capability for a network or a tag; the network's directory lists only connected nodes; an open role any node joins with no code, at contact tier |

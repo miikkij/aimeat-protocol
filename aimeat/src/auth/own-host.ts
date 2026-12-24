@@ -15,16 +15,19 @@
  * @structure isOwnHost(host, config)
  * @usage if (config && !isOwnHost(req.get('host'), config)) refuse();
  * @version-history
+ *   2026-12-24 — A joined home computer's name at the node it joined is its own (utils/home-route.ts).
  *   v1.0.0 — 2026-12-14 — Initial (F-93f1a2fa79, F-0fbbd776e5).
  */
 import type { AimeatConfig } from '../config.js';
 import { nodeOwnHosts } from '../services/app-domains/names.js';
+import { ownHomeHost } from '../utils/home-route.js';
 
-type HostConfig = Pick<AimeatConfig, 'baseUrl' | 'appHost' | 'portfolioHost' | 'coHost' | 'pageHost' | 'appDomainsCnameTarget'>;
+type HostConfig = Pick<AimeatConfig, 'baseUrl' | 'appHost' | 'portfolioHost' | 'coHost' | 'pageHost' | 'appDomainsCnameTarget'> & { nodeId?: string };
 
 /**
  * True when `host` (a Host header value, `name` or `name:port`) is this node's own: equal to the host
- * of its base URL with the port, or, without a port, one of the names the node serves.
+ * of its base URL with the port, or, without a port, one of the names the node serves, or the name a
+ * home computer has at the node it joined (utils/home-route.ts).
  */
 export function isOwnHost(host: string | null | undefined, config: HostConfig): boolean {
   const h = String(host ?? '').trim().toLowerCase();
@@ -32,5 +35,5 @@ export function isOwnHost(host: string | null | undefined, config: HostConfig): 
   const base = URL.canParse(config.baseUrl) ? new URL(config.baseUrl).host.toLowerCase() : '';
   if (base && h === base) return true;
   if (/:\d+$/.test(h)) return false;
-  return nodeOwnHosts(config).includes(h);
+  return h === ownHomeHost(config.nodeId) || nodeOwnHosts(config).includes(h);
 }

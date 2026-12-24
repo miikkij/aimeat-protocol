@@ -1859,6 +1859,33 @@ components:
               next_at: { type: string, format: date-time }
         max: { type: integer }
         mail_on: { type: boolean, description: False when this node sends no mail. }
+    HomeComputer:
+      type: object
+      description: A person's own computer joined to this AIMEAT (services/home-link/).
+      properties:
+        id: { type: string }
+        name: { type: string }
+        node_id: { type: string }
+        approved_at: { type: string, format: date-time }
+        connected: { type: boolean }
+        last_seen_at: { type: string, format: date-time, description: "Left out until it has connected once" }
+    HomeLink:
+      type: object
+      description: The AIMEAT this one joined, or waits to join, as a home computer.
+      properties:
+        state: { type: string, enum: [none, waiting, joined, ended] }
+        url: { type: string }
+        node_id: { type: string }
+        name: { type: string }
+        asked_at: { type: string, format: date-time }
+        approve_url: { type: string }
+        expires_at: { type: string, format: date-time }
+        account: { type: string, description: "The account that allowed it, as name@node-id" }
+        joined_at: { type: string, format: date-time }
+        connected: { type: boolean }
+        problem: { type: string, enum: [replaced, paused, disconnected, unreachable, "off", refused] }
+        ended_at: { type: string, format: date-time }
+        ended_why: { type: string, enum: [expired, removed, left] }
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -4232,10 +4259,13 @@ components:
           enum: [active, degraded, offline]
         tier:
           type: string
-          enum: [genesis, member, visiting, contact]
+          enum: [genesis, member, visiting, home, contact]
           default: member
           description: >-
-            Trust tier, low to high: contact < visiting < member < genesis. 'contact' is the lowest
+            Trust tier, low to high: contact < home < visiting < member < genesis. 'home' = a person's
+            own computer that joined this server through their account (GET /v1/home-computers):
+            messages, the public offering and calls cross; no memory copies, payments, broadcasts or
+            sign-ins. It is set by the joining alone, never by an edit (409 HOME_COMPUTER). 'contact' is the lowest
             tier — direct messages cross and nothing else does: no catalogue, no memory
             replication, no routing, no broadcast, no settlement, no federated auth, and the peer is
             absent from both nodes' public directory (peer_mode is forced to 'private'). This is
@@ -14108,6 +14138,171 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/home-computers:
+    get:
+      operationId: homeComputersList
+      summary: The person's home computers joined to this AIMEAT
+      tags: [Federation]
+      description: >
+        A home computer is a person's own AIMEAT on their own machine, joined here through a WebSocket it
+        opens itself (GET /v1/home-computers/socket, signed with its node key), so it needs no public
+        address. The account holder and their agents (tunnel:connect) read their own. `max` is the
+        operator's limit per account, 0 for none. MCP: aimeat_own_node { action: list }.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The home computers, the newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          enabled: { type: boolean, description: "False when the operator turned home computers off" }
+                          max: { type: integer }
+                          computers: { type: array, items: { $ref: '#/components/schemas/HomeComputer' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: homeComputerApprove
+      summary: Allow a computer to join as the person's home computer
+      tags: [Federation]
+      description: >
+        The account holder, in a session of their own; an agent, an app and an access token are refused.
+        The page GET /v1/home-computers/approve calls it with the `r` of its address: the computer's
+        request, signed with its node key, for this AIMEAT and for 15 minutes. The computer becomes a peer
+        at tier `home`: messages with files, the public offering and free work cross, memory copies and
+        payments do not. Allowing the same computer again answers 200 with the same record. Refusals:
+        JOIN_REQUEST_INVALID and JOIN_REQUEST_ELSEWHERE (400), HOME_COMPUTERS_OFF (403),
+        STOPPED_BY_OPERATOR (403, the operator suspended or banned this computer; it joins again after
+        they remove the peer or set it active),
+        TOO_MANY_HOME_COMPUTERS and ALREADY_PEER (409; ALREADY_PEER also when the identifier is the one of
+        another server this AIMEAT knows through its networks or the federation's directory),
+        JOIN_REQUEST_EXPIRED (410), NETWORK_UNANSWERED (503, a network could not be asked; try later).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request]
+              properties:
+                request: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '201': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
+        '503': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/home-computers/{id}:
+    delete:
+      operationId: homeComputerRemove
+      summary: Remove a home computer
+      tags: [Federation]
+      description: >
+        The account holder or their agent (tunnel:connect), for their own computer. `id` is its id or its
+        node id. The connection closes, the peer goes, and the computer learns that it was removed.
+        MCP: aimeat_own_node { action: remove, node_id }, with no network.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/home-link:
+    get:
+      operationId: homeLinkGet
+      summary: Which AIMEAT this one has joined as a home computer
+      tags: [Federation]
+      description: >
+        Operator only, at the home computer. `{ link, suggested_name }`, where `link.state` is `none`,
+        `waiting` (with `approve_url` and `expires_at`), `joined` (with `account` and `connected`) or
+        `ended` (with `ended_why`: expired, removed or left). `link.problem` says why it is not connected.
+        The same link is `home_link` of GET /v1/admin/federation/overview.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The link.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          link: { $ref: '#/components/schemas/HomeLink' }
+                          suggested_name: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: homeLinkStart
+      summary: Ask to join an AIMEAT on the internet as a home computer
+      tags: [Federation]
+      description: >
+        Operator only, at the home computer. Reads the other AIMEAT's card, signs a request with this
+        node's key and answers `link` with `approve_url`: the person opens it signed in there and allows
+        this computer within 15 minutes. This node connects by itself once it is allowed, and again after
+        every break. The same as POST /v1/admin/federation/join with tier `home` and the MCP tool
+        aimeat_admin_federation_join. Refusals: INVALID_URL and SELF_NODE_ID (400), ALREADY_JOINED,
+        ALREADY_PEER, HOME_COMPUTERS_OFF and HOME_COMPUTERS_UNSUPPORTED (409), DISCOVERY_FAILED (502),
+        NODE_KEY_MISSING (503).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url]
+              properties:
+                url: { type: string, minLength: 1, maxLength: 500, description: "The other AIMEAT's address, such as https://aimeat.io" }
+                name: { type: string, minLength: 1, maxLength: 80, description: "The computer's name as the person sees it there; the machine's own name when left out" }
+      responses:
+        '201': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/AimeatError' }
+        '503': { $ref: '#/components/responses/AimeatError' }
+    delete:
+      operationId: homeLinkLeave
+      summary: Leave the joined AIMEAT, or stop asking
+      tags: [Federation]
+      description: >
+        Operator only, at the home computer. `{ left, told, note? }`: `told` is false when the other AIMEAT
+        was not reached, and then the person removes the computer on their Data Wallet page there.
+        404 NOT_JOINED when there is no link. Removing the joined AIMEAT from the peers does the same.
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/backup-computers:
     get:
@@ -42395,7 +42590,9 @@ paths:
         `{"Base": ["AUTH-06"]}`; Core §0.3: a client reads a listed requirement as not met); before
         4.0.0 all four are left out, because a 3.x node does not yet keep the 2026-11 removals. `payment_bindings` lists the payment
         bindings the node accepts (`stripe`, `invoice`, `ucp`, `acp`, `x402`), empty while commerce
-        is off. `endpoints.mcp` is the MCP endpoint. `endpoints.auth` is a string, as it has been
+        is off. `home_computers` (from 2026-12-24) says whether a person with an account here can join the
+        AIMEAT on their own computer (POST /v1/home-computers); a node without the field takes none.
+        `endpoints.mcp` is the MCP endpoint. `endpoints.auth` is a string, as it has been
         since v1 began: the owner sign-in, `/v1/ghii/login` (until 2026-10-12 it named
         `/v1/auth/token`, whose owner branch 4.0.0 removes). `endpoints.sign_in` is an object naming
         each way to get a token: `owner_password`, `owner_refresh`, `agent_device_authorization`,
@@ -46010,6 +46207,8 @@ paths:
         `not_stated` row too; the other uses of a refused period are. Every row with `reason` or `unstated`
         and the newest difference with each server are always listed; older differences fill the list up to
         30 rows.
+        `home_link` is the AIMEAT this one joined
+        as a person's home computer, as on GET /v1/home-link.
       tags: [Admin, Federation]
       security:
         - BearerAuth: []
@@ -48116,7 +48315,8 @@ paths:
 
         **This node's operator** (Bearer session, operator role; a body without `signature`): a
         warning, suspension or ban against a target node, acted on here. A `ban` removes the target
-        peer as DELETE /v1/federation/peers/{nodeId}?emergency=true does, a `suspend` demotes it to the visiting tier, a `warning` changes nothing. Every
+        peer as DELETE /v1/federation/peers/{nodeId}?emergency=true does (a person's home computer stays in the list as `suspended`,
+        so its person cannot join it again before the operator removes it), a `suspend` demotes it to the visiting tier, a `warning` changes nothing. Every
         advisory is stored (`acted` says what was done) and listed in
         GET /v1/admin/federation/trust-advisories.
 
@@ -48189,7 +48389,7 @@ paths:
                           acted:
                             description: What this node did. false for a warning and for every notice from a peer.
                             oneOf:
-                              - { type: string, enum: [removed, demoted] }
+                              - { type: string, enum: [removed, demoted, stopped] }
                               - { type: boolean, enum: [false] }
                           stored: { type: boolean }
                           created_at:
@@ -80594,6 +80794,7 @@ paths:
                                       expires_at: { type: string, format: date-time }
                                       live: { type: boolean }
                                       withdrawn_at: { type: string, format: date-time }
+                          home_computers: { type: array, description: "The person's home computers, as on GET /v1/home-computers", items: { $ref: '#/components/schemas/HomeComputer' } }
         '401':
           description: UNAUTHORIZED
         '403':
@@ -106282,6 +106483,10 @@ paths:
         exchange fails or answers as another node, and never replaces a peer it already has.
         The answer's `next` says what happens now, and every refusal says what to do. The same
         as the MCP tool aimeat_admin_federation_join.
+
+        Tier `home` is for an AIMEAT on a person's own computer with no public address, and joins as
+        POST /v1/home-link does: the answer has `approve_url`, which the person opens signed in on the
+        other AIMEAT, and no operator approves anything there. Its refusals are named on that endpoint.
       security:
         - BearerAuth: []
       requestBody:
@@ -106295,8 +106500,9 @@ paths:
                 genesis_url: { type: string, description: "The same as url, its older name; url wins when both are sent" }
                 tier:
                   type: string
-                  enum: [contact, visiting, member]
-                  description: The tier this node gives the target once it accepts; member when left out
+                  enum: [contact, visiting, member, home]
+                  description: The tier this node gives the target once it accepts; member when left out. home joins as a person's home computer
+                name: { type: string, minLength: 1, maxLength: 80, description: "For tier home: the computer's name as the person sees it there" }
                 role:
                   type: string
                   enum: [operator, contributor]
@@ -106318,9 +106524,11 @@ paths:
                           target_url: { type: string }
                           request_id: { type: string }
                           status: { type: string }
-                          tier: { type: string, enum: [contact, visiting, member] }
+                          tier: { type: string, enum: [contact, visiting, member, home] }
                           message: { type: string, description: "This node's own words" }
                           their_message: { type: string, description: "What the other node said, at most 300 characters of it, named as that node's words. Absent when it said nothing." }
+                          approve_url: { type: string, description: "Tier home: where the person allows this computer" }
+                          expires_at: { type: string, format: date-time, description: "Tier home: until when approve_url works" }
                           next: { type: string, description: "What happens now, in a sentence for the operator" }
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -106329,7 +106537,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: ALREADY_PEER, the target is a peer already
+          description: ALREADY_PEER, the target is a peer already; for tier home also ALREADY_JOINED, HOME_COMPUTERS_OFF and HOME_COMPUTERS_UNSUPPORTED
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

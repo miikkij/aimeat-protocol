@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:c3a3d794c135ed5be6c97118"
+      "digest": "sha256:1ba728db39d4c52364013e46"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-24",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:3d1d4a0839ae7e49a2d32db4"
+      "digest": "sha256:f60a23503f0e84bc99e922fc"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-24",
@@ -407,7 +407,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:7386c8f2eb669b6fe54d400f"
+      "digest": "sha256:78341c83c44506118110cace"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-12-22",
@@ -1362,18 +1362,19 @@
     },
     "18. Federation and your own node": {
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
-      "aimeat/src/services/federation.ts": "f4a1b04ded988a76",
+      "aimeat/src/services/federation.ts": "bc2e893b35a51906",
       "aimeat/src/services/settlement-ceiling.ts": "4a9a830fc6955ed6",
       "aimeat/src/routes/federation-peer/agreements.ts": "2c4a064e4d57cc74",
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
       "aimeat/src/routes/federation-peer/directory.ts": "955fd1d1e66efebd",
-      "aimeat/src/routes/federation-peer/introduce.ts": "653877c820c0d1cd",
-      "aimeat/src/routes/federation-peer/lifecycle.ts": "7181fc7a84407e43",
+      "aimeat/src/routes/federation-peer/home-computers.ts": "31fe6eefc1baecf2",
+      "aimeat/src/routes/federation-peer/introduce.ts": "f0835b53dcd1aae7",
+      "aimeat/src/routes/federation-peer/lifecycle.ts": "3b9194401ebd9f03",
       "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
       "aimeat/src/routes/federation-peer/network.ts": "1c96a6005ce26c72",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
-      "aimeat/src/routes/federation-peer/own-nodes.ts": "bf0f3a4aca3d1ef3",
-      "aimeat/src/routes/federation-peer/peers.ts": "60e07401c1f67054",
+      "aimeat/src/routes/federation-peer/own-nodes.ts": "c5f00de858f9671a",
+      "aimeat/src/routes/federation-peer/peers.ts": "c0ae330b638959ae",
       "aimeat/src/routes/federation-peer/policy-book.ts": "64bbb78a5382880e",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
       "aimeat/src/routes/federation-peer/publications.ts": "4cbdaa112a65a015",
@@ -1411,7 +1412,7 @@
       "aimeat/src/services/federation/network/relay-hold.ts": "6d99cf11eae60213",
       "aimeat/src/services/federation/network/relay-hub.ts": "95704d88710c77fc",
       "aimeat/src/services/federation/network/relay-receive.ts": "7e9124c4cf69aa8e",
-      "aimeat/src/services/federation/network/relay-send.ts": "d3347acb18177a5f",
+      "aimeat/src/services/federation/network/relay-send.ts": "80b01fd0009ac630",
       "aimeat/src/services/federation/network/role-calls.ts": "75658733d9d50123",
       "aimeat/src/services/federation/network/roles-organism.ts": "05959cb902000224",
       "aimeat/src/services/federation/network/rules-preview.ts": "dc66b9f13625bf74",
@@ -1455,7 +1456,7 @@
       "aimeat/src/middleware/app-origin-sign-in.ts": "9944dc1e844669c7",
       "aimeat/src/middleware/rate-limit.ts": "758f7e3f3d80c740",
       "aimeat/src/config/posture.ts": "4376b600f7f09f67",
-      "aimeat/src/utils/url-validator.ts": "c62c5d7a5b71451b",
+      "aimeat/src/utils/url-validator.ts": "1e407c2796ca010b",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",
       "aimeat/src/services/rate-buckets.ts": "a96ec2b08aff5e50",
       "aimeat/src/services/web-bot-auth.ts": "5930a27c7093fe02",
@@ -1463,7 +1464,7 @@
     },
     "21. Standards the node speaks": {
       "aimeat/security/protocol-versions.json": "1e011f4527dab59f",
-      "aimeat/src/routes/wellknown.ts": "7afad90f324116d4",
+      "aimeat/src/routes/wellknown.ts": "95e0a6ffb65c1939",
       "aimeat/src/routes/a2a.ts": "ce206968a754afa0",
       "aimeat/src/routes/agui.ts": "2ac032b5f2a216d1",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",

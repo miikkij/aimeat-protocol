@@ -20,6 +20,7 @@
  *   - the ARD manifest (/.well-known/ard.json, /.well-known/ai-catalog.json) is routes/ard-manifest.ts, mounted here
  *
  * @version-history
+ *   2026-12-24 — GET /.well-known/aimeat names home_computers, which a home computer reads before it asks to join.
  *   v1.17.0 — 2026-12-15 — /.well-known/aimeat carries `encryption`, the node's X25519 and ML-KEM-768 keys signed with
  *     its node key, for a message relayed to it through a network's hub (federation phase 5.1, V3).
  *   v1.16.0 — 2026-12-03 — /.well-known/aimeat lists `public_keys`, each naming its algorithm: the
@@ -173,6 +174,8 @@ export function wellknownRouter(config: AimeatConfig, storage: Storage): Router 
       capabilities: capsByType[config.nodeType],
       features_enabled: descriptor.capabilities,
       federation_settings: descriptor.settings,
+      // May a person with an account here join the AIMEAT on their own computer (services/home-link/)?
+      home_computers: config.homeComputersEnabled,
       endpoints: {
         bootstrap: '/',
         spec: '/v1/spec',

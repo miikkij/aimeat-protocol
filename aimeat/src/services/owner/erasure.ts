@@ -30,6 +30,7 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-24 — The account's home computers go with it: their peers and the record of who allowed each.
  *   2026-12-24 — Step compliance_docs also takes the person out of the use-case register and the reminder
  *     dates (compliance/account-erasure.ts; security review portion 52, F-52535c6294).
  *   2026-12-24 — The step memberships is leaveOrganismsOf in ./erasure-organisms.ts (the 800-line limit;
@@ -353,6 +354,7 @@ import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
+import { homeLinksOf } from '../home-link/registry.js';
 import { emitAccountErased, emitChange } from '../event-bus.js';
 import { eraseFromMatters } from '../matters/store.js';
 import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
@@ -1040,6 +1042,13 @@ export async function eraseOwner(
     nodeContext().tunnel?.closeForOwner(name, 'erased');
   } catch (err) {
     logger.warn('eraseOwner: tunnel close failed', { owner: name, error: String(err) });
+  }
+  //    The person's home computers: their peers go, with the record that names the account beside each.
+  //    What a failure leaves is ended at the next start (services/home-link/ops.ts settleHomePeers).
+  try {
+    await homeLinksOf(nodeId)?.forgetAccount(ghii);
+  } catch (err) {
+    logger.warn('eraseOwner: a home computer of the erased account was not removed; the next start removes it', { owner: name, error: String(err) });
   }
   //    The open MCP sessions of the account's agents, on every process: a 2025-era session forwards
   //    notifications by the GAII string the next account of the name produces again. A service does

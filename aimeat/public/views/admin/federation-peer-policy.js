@@ -23,6 +23,7 @@
  *   - PeerPolicyCell — the per-peer control group
  * @usage <${PeerPolicyCell} peer=${p} onUpdate=${(field, value) => doUpdatePolicy(p.node_id, field, value)} />
  * @version-history
+ *   2026-12-24 — The tier `home`, a person's own computer (services/home-link/), in the ladder and the ceilings.
  *   v2.2.0 — 2026-10-31 — Settlements a day, under the settlement switch while it is on: this server's
  *     daily ceiling, no limit, or a ceiling of the peer's own, with its question mark
  *     (federation.settlement_ceiling; secaudit2026oct31w2 round 10, W2-4).
@@ -58,6 +59,7 @@ import { ExpandableHelp } from './shared.js';
  */
 const CEILING = {
   contact: { share_catalogue: false, replicate_memory: false, allow_routing: false, allow_messaging: true, allow_broadcast: false, allow_settlement: false, allow_federated_auth: false, peer_mode: 'private' },
+  home: { share_catalogue: true, replicate_memory: false, allow_routing: true, allow_messaging: true, allow_broadcast: false, allow_settlement: false, allow_federated_auth: false, peer_mode: 'private' },
   visiting: { share_catalogue: true, replicate_memory: false, allow_routing: false, allow_messaging: true, allow_broadcast: true, allow_settlement: true, allow_federated_auth: false, peer_mode: null },
   member: { share_catalogue: true, replicate_memory: true, allow_routing: true, allow_messaging: true, allow_broadcast: true, allow_settlement: true, allow_federated_auth: true, peer_mode: null },
   genesis: { share_catalogue: true, replicate_memory: true, allow_routing: true, allow_messaging: true, allow_broadcast: true, allow_settlement: true, allow_federated_auth: true, peer_mode: null },
@@ -90,7 +92,7 @@ const CAPABILITIES = [
 export function TierLadderLegend() {
   return html`
     <${ExpandableHelp} title=${t('dashboard.fedTierLadderTitle')}>
-      <${Facts} rows=${['contact', 'visiting', 'member', 'genesis'].map(tier => ({
+      <${Facts} rows=${['contact', 'home', 'visiting', 'member', 'genesis'].map(tier => ({
         key: tier, k: t(`dashboard.fedTier_${tier}`), v: t(`dashboard.fedTierMeaning_${tier}`),
       }))} />
     <//>`;

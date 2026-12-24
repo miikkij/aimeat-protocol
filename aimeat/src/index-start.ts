@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — The upgrade of a home computer (/v1/home-computers/socket), and its connections close at the stop.
  *   2026-12-23 — The config files that could not be read go to createServer (security review portion 50, F-a16d8ed388).
  *   2026-12-23 — The dev mode warning reads the host of the base address (isThisMachineUrl), not its
  *     text (security review portion 50, F-b6f09e1f2b).
@@ -140,6 +141,9 @@ import { runAfterListen } from './server-bootstrap/after-listen.js';
 import { relaunchProcess, watchRelaunchParent, takeCarriedSetupCode, SETUP_CODE_CARRY_ENV } from './server-bootstrap/relaunch.js';
 import { setRestarter } from './services/node/lifecycle.js';
 import { shutdownTimes } from './config/runtime.js';
+import { HOME_SOCKET_PATH } from './services/home-link/contract.js';
+import { homeHubOf, stopHomeLinks } from './services/home-link/start.js';
+import { homeSocketUpgrade } from './services/home-link/upgrade.js';
 
 /** How long shutdown waits for scheduled runs in progress; it runs beside the request drain. */
 const SCHEDULER_SHUTDOWN_GRACE_MS = 4000;
@@ -370,7 +374,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
   noteListeningServer(config.port, server);
 
   // WebSocket upgrade handling for personal node tunnels + realtime P2P + connector forward tunnel
-  if (tunnelManager || realtimeManager || connectTunnelManager) {
+  const homeHub = homeHubOf(config.nodeId);
+  if (tunnelManager || realtimeManager || connectTunnelManager || homeHub) {
     const { WebSocketServer } = await import('ws');
     const { authenticateUpgrade, refuseUpgrade, upgradeDeprecationHeaderLines } = await import('./auth/ws-upgrade.js');
     const { watchSocketCredential, SOCKET_REVOKED_CLOSE } = await import('./auth/socket-credential-watch.js');
@@ -410,6 +415,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     // limits do not count it (security review portion 32).
     const REALTIME_UPGRADES_PER_MINUTE = 300;
     const accountTake = rateBuckets(60_000);
+
+    const onHomeSocket = homeHub ? homeSocketUpgrade(homeHub, request => upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1])) : null;
 
     const { onServerUpgrade } = await import('./server-bootstrap/upgrade-entry.js');
     const onUpgrade = async (request: IncomingMessage, url: URL, socket: Duplex, head: Buffer): Promise<void> => {
@@ -660,6 +667,12 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
         return;
       }
 
+      // ── A home computer that joined this node (services/home-link/upgrade.ts) ──
+      if (url.pathname === HOME_SOCKET_PATH && onHomeSocket) {
+        await onHomeSocket(request, socket, head);
+        return;
+      }
+
       // Unknown WebSocket path
       socket.destroy();
     };
@@ -719,6 +732,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     logger.info('Stop: buffered rows written');
     const { shutdownCache } = await import('./services/cache.js');
     shutdownCache();
+    stopHomeLinks(config.nodeId);
     if (tunnelManager) await tunnelManager.shutdown();
     if (connectTunnelManager) await connectTunnelManager.shutdown();
     if (realtimeManager) await realtimeManager.shutdown();

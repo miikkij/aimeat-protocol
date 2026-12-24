@@ -25,6 +25,7 @@
  *   - entryMatches / pageRank / groupOfPath / domainOf / groupRank / partsOf
  * @usage import { DOMAINS, groupOfPath, partsOf } from './config-layout.js';
  * @version-history
+ *   2026-12-24 — The group home_computers, under Federation.
  *   2026-12-23 -- ai.chat_max_message_kb in the chat part (security review portion 42, F-5572626f9b).
  *   2026-12-23 -- ai.legacy_settings_routes is gone with its setting (security review portion 31, D2).
  *   2026-12-19 -- Initial: DOMAINS, PAGE_GROUPS, pageRank, groupOfPath and domainOf moved here from
@@ -50,7 +51,7 @@ export const DOMAINS = [
   { id: 'communication', groups: ['email', 'push', 'support', 'realtime', 'boards'] },
   { id: 'reach', groups: ['site', 'visibility', 'seo', 'app_domains', 'cors_geo', 'themes'] },
   { id: 'apps', groups: ['apps', 'packages', 'extensions', 'connections', 'descriptions'] },
-  { id: 'federation', groups: ['federation', 'personal_nodes', 'monitoring', 'consul'] },
+  { id: 'federation', groups: ['federation', 'home_computers', 'personal_nodes', 'monitoring', 'consul'] },
 ];
 
 /** The groups an operator sets first on a new server, in that order. Each is a group of DOMAINS. */

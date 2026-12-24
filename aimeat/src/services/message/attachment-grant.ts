@@ -13,6 +13,7 @@
  *   verified which node asks (`sourceNode`); nothing here reads a request.
  * @structure grantAttachment()
  * @version-history
+ *   2026-12-24 — A home computer's download address is the one the AIMEAT it joined reaches it at.
  *   v1.0.0 — 2026-12-15 — Moved from routes/federation-sync/messaging.ts unchanged (federation phase 5.1).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -21,6 +22,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
+import { federationBaseUrl } from '../../utils/home-route.js';
 import { generateDownloadToken } from '../download-token.js';
 import { sameAccount, isSentVersion, FILE_CHANGED_REASON } from '../attachment-duplication.js';
 import { systemReader } from '../classification/reader.js';
@@ -84,7 +86,8 @@ export async function grantAttachment(
         300,
     );
     return { status: 200, body: success(config.nodeId, {
-        download_url: `${config.baseUrl}/v1/download/${token}`,
+        // A home computer names the address the AIMEAT it joined reaches it at (utils/home-route.ts).
+        download_url: `${federationBaseUrl(config, sourceNode)}/v1/download/${token}`,
         expires_in_seconds: 300,
     }) };
 }

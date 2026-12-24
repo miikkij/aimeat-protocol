@@ -17,6 +17,7 @@
  * @structure SaleRepositoryRef · saleRequest() · saleConfigNeeds() · saleGrant() · saleRevoke() ·
  *   saleOffer() · saleClaim() · saleEndOrder() · redeemClaimAt()
  * @version-history
+ *   2026-12-24 — A repository on a home computer is reached through its connection (safeFetch `toPeer`).
  *   2026-12-23 — Claiming a package shares the catalogue on the peer row as it is, never the whole row
  *     (security review portion 46).
  *   2026-12-22 — saleEndOrder: what one order bought with a claim code ends when its payment is refunded.
@@ -96,7 +97,7 @@ export async function saleRequest(
             // refuses a sale, a claim or an end without it (signed-node-request.ts, PQ_SIGNATURE_REQUIRED).
             headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}), ...pqRequestHeaders(url, { method: input.method, body: text, headers }) },
             ...(text ? { body: text } : {}),
-            signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 10000),
+            signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 10000), toPeer: true,
         });
     } catch (err) {
         return { ok: false, status: 502, code: 'REPOSITORY_UNREACHABLE', message: `Could not reach ${repo.nodeId}: ${String(err)}` };

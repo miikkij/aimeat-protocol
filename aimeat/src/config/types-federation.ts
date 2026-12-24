@@ -8,6 +8,7 @@
  * @structure FederationRole · FederationPeeringConfig
  * @usage export interface AimeatConfig extends FederationPeeringConfig { … }
  * @version-history
+ *   2026-12-24 — homeComputersEnabled and homeComputersMaxPerAccount.
  *   2026-12-23 — federationPartnerTagNetworks (security review portion 47).
  *   v1.1.0 — 2026-12-15 — federationUnvouchedNetworkTier (federation phase 5.5, anchors).
  *   v1.0.0 — 2026-12-13 — Extracted from config-types.ts (max-file-lines), with federationMemberAccounts
@@ -54,6 +55,13 @@ export interface FederationPeeringConfig {
    *  message that names an audience is checked either way, and a peer that has once sent a delivery
    *  proof is held to it whatever this says (secaudit 2026-10 follow-up, A7; 2026-10-10 I21, I22). */
   federationAudienceRequired: boolean;
+  /** May a person with an account here join their own computer's AIMEAT to this one (services/home-link/)?
+   *  Default on. Off: no new joining, and the connections that are open close; the records stay, so
+   *  the same computers connect again when it is turned on. */
+  homeComputersEnabled: boolean;
+  /** Home computers one account may have joined at a time. 0, the default, is no limit. The ones that
+   *  are joined stay when it is lowered; it decides only the next one. */
+  homeComputersMaxPerAccount: number;
   /** Peer availability window (days) over which heartbeat uptime % is computed. */
   federationAvailabilityWindowDays: number;
   /** Uptime % at/above which a peer is labelled 'permanent' (else 'temporary'). */

@@ -30,6 +30,12 @@ describe('the return address on the front page', () => {
     expect(target('/v1/backup-computers')).toBeNull();
   });
 
+  it('takes the page that allows a home computer to join, with its request', () => {
+    const r = 'A'.repeat(700);
+    expect(target(`/v1/home-computers/approve?r=${r}`)).toBe(`/v1/home-computers/approve?r=${r}`);
+    expect(target('/v1/home-computers')).toBeNull();
+  });
+
   it('takes the Apps page with its view and entry, so an app\'s page opens again after the sign-in', () => {
     expect(target('/v1/appcat?view=get&entry=tosite%3A%3Aalice')).toBe('/v1/appcat?view=get&entry=tosite%3A%3Aalice');
     expect(target('/v1/appcat/../profile')).toBeNull();

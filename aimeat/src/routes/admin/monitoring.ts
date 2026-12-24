@@ -13,6 +13,7 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2026-12-24 — POST /v1/admin/federation/join takes tier home and name.
  *   2026-12-23 — A join of another node and a trust advisory write the operator's usage line with the
  *     principal that asked (security review portion 45, F-8c3448485b).
  *   2026-12-23 — The operator role is given and taken by services/operators.ts changeOperatorRole, one
@@ -82,7 +83,7 @@ import { emitChange } from '../../services/event-bus.js';
 
 import { changeOperatorRole, type OperatorRoleChange } from '../../services/operators.js';
 import type { PeerInfo } from '../../services/federation.js';
-import { joinNode } from '../../services/federation/join.js';
+import { joinAnyTier } from '../../services/home-link/join-tier.js';
 import { recordOperatorAction, recordOperatorAccess, recordOperatorNodeAct, recordFederationJoin, operatorActor } from '../../services/operator/access-audit.js';
 import { resolveIdentity, ownerGhiiOf, isOwnerInPerson } from '../../utils/gaii.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -171,10 +172,10 @@ export function adminMonitoringRouter(
     });
 
     // POST /v1/admin/federation/join — ask another node to become this node's peer (operator only).
-    // The same as the MCP tool aimeat_admin_federation_join (services/federation/join.ts).
+    // The same as the MCP tool aimeat_admin_federation_join (services/federation/join.ts; tier home: services/home-link/join.ts).
     router.post('/v1/admin/federation/join', requireAuth(), requireOperator(storage), async (req, res) => {
-        const { genesis_url, url, role, tier } = req.body ?? {};
-        const out = await joinNode({ config, storage, peers }, { url: url ?? genesis_url, role, tier });
+        const { genesis_url, url, role, tier, name } = req.body ?? {};
+        const out = await joinAnyTier({ config, storage, peers: peers ?? new Map<string, PeerInfo>() }, { url: url ?? genesis_url, role, tier, name });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         recordFederationJoin(resolveIdentity(req.auth!, config.nodeId), out.body);
         res.json(success(config.nodeId, out.body));

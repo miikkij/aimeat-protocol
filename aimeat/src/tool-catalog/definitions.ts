@@ -33,6 +33,7 @@
  *   v1.x -- 2026-12-04 -- cultivarTools: the Cultivar part registry (definitions/cultivar.ts).
  *   v1.x -- 2026-12-01 -- appDomainTools: an app on its own domain (definitions/app-domains.ts).
  *   v1.x -- 2026-12-16 -- publicationTools: aimeat_publication and aimeat_publication_follow (definitions/publication.ts, federation phase E).
+ *   v1.x -- 2026-12-24 -- adminFederationTools (definitions/admin-federation.ts), out of discoveryWorkBoardsTools.
  *   v1.x -- 2026-12-16 -- ownNodeTools: aimeat_own_node (definitions/own-node.ts, federation phase C.1).
  *   v1.x -- 2026-12-14 -- networkAgreementTools: aimeat_network_agreement (definitions/network-agreement.ts).
  *   v1.x -- 2026-12-14 -- accountMoveTools: aimeat_account_move (definitions/account-move.ts).
@@ -136,6 +137,7 @@ import { decideTools } from './definitions/decide.js';
 import { voiceTools } from './definitions/ai-voice.js';
 import { aiModelTools } from './definitions/ai-models.js';
 import { discoveryWorkBoardsTools } from './definitions/discovery-work-boards.js';
+import { adminFederationTools } from './definitions/admin-federation.js';
 import { adminAppErrorsTools } from './definitions/admin-app-errors.js';
 import { federationRequestTools } from './definitions/federation-requests.js';
 import { capabilitiesGroupsSkillsTools } from './definitions/capabilities-groups-skills.js';
@@ -233,6 +235,7 @@ const CATALOG: CatalogTool[] = [
     ...voiceTools,
     ...aiModelTools,
     ...discoveryWorkBoardsTools,
+    ...adminFederationTools,
     ...adminAppErrorsTools,
     ...federationRequestTools,
     ...capabilitiesGroupsSkillsTools,
@@ -336,7 +339,7 @@ export const CLI_FALLBACK_TOOL_DEFINITIONS: AimeatToolDefinition[] = CATALOG.map
 export type CatalogTool =
     | (typeof agentMessagingTools)[number] | (typeof crewTools)[number] | (typeof schedulesTasksMemoryTools)[number]
     | (typeof aiJobTools)[number] | (typeof decideTools)[number] | (typeof voiceTools)[number]
-    | (typeof aiModelTools)[number] | (typeof discoveryWorkBoardsTools)[number] | (typeof adminAppErrorsTools)[number] | (typeof federationRequestTools)[number] | (typeof capabilitiesGroupsSkillsTools)[number]
+    | (typeof aiModelTools)[number] | (typeof discoveryWorkBoardsTools)[number] | (typeof adminFederationTools)[number] | (typeof adminAppErrorsTools)[number] | (typeof federationRequestTools)[number] | (typeof capabilitiesGroupsSkillsTools)[number]
     | (typeof operatorConfigTools)[number] | (typeof organismsWorkspacesAppsTools)[number] | (typeof appManageTools)[number]
     | (typeof extensionsCortexTools)[number] | (typeof packagesTools)[number] | (typeof commerceTools)[number]
     | (typeof companyTools)[number] | (typeof exchangeTools)[number] | (typeof complianceTools)[number]

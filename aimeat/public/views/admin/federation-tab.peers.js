@@ -26,6 +26,7 @@
  *   - AskingToJoin (05) — the pending requests, and the door to the history
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   2026-12-24 — A home computer: how it arrived, and that it is off without that being a fault.
  *   2026-12-23 — A request says what its approval does to a peer held under the same id, with both keys, and
  *     that the server was removed here before (security review portion 47).
  *   v2.2.0 — 2026-12-22 — "Join a server" first among the doors: asking another server to become a peer
@@ -94,8 +95,11 @@ function stateOf(p) {
   }
   if (p.status === 'active') return { word: S('peers.state_active'), why: S('peers.stateWhy_active', { at: dt(p.added_at) }), tone: 'good' };
   if (p.status === 'degraded') return { word: S('peers.state_degraded'), why: S('peers.stateWhy_degraded'), tone: 'wait' };
+  // A person's own computer is off every night: a state, not a fault.
+  if (p.status === 'offline' && p.tier === 'home') return { word: S('peers.state_offline'), why: S('peers.stateWhy_offlineHome'), tone: '' };
   if (p.status === 'offline') return { word: S('peers.state_offline'), why: S('peers.stateWhy_offline'), tone: 'bad' };
   if (p.status === 'depeering') return { word: S('peers.state_leaving'), why: S('peers.stateWhy_leaving', { at: dt(p.depeer_grace_end) }), tone: 'bad' };
+  if (p.status === 'suspended') return { word: S('peers.state_stopped'), why: p.tier === 'home' ? S('peers.stateWhy_stoppedHome') : null, tone: 'bad' };
   return { word: p.status || '—', why: null, tone: '' };
 }
 

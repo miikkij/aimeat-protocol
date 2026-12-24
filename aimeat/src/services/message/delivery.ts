@@ -12,6 +12,7 @@
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   2026-12-24 -- A message written before a home computer joined under the recipient's node id is not sent to it; the sender is told.
  *   v1.13.0 -- 2026-12-22 -- An answer in a support ticket of another node travels with the id that node
  *     knows the ticket by (security review portion 32, F-d621a6466d). The read receipts of one thread are
  *     sent together, and the reader waits for other nodes at most one request timeout (F-6de19a768c).
@@ -45,11 +46,13 @@ import type { Storage, DirectMessageRecord, MessageDeliveryLog } from '../../sto
 import type { PeerInfo } from '../federation.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof, deliveryProof } from '../signed-node-request.js';
-import { parseGaiiLoose } from '../../utils/gaii.js';
+import { ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor, LOCAL_TICKET_PREFIX } from '../../utils/messaging.js';
 import { logger } from '../../utils/logger.js';
 import { sweepReferenceAttachments } from '../attachment-duplication.js';
 import { peerTakesMessages } from '../federation/peer-gate.js';
+import { isHomePeer } from '../federation/tiers.js';
+import { notify } from '../notify.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { claimedSweep } from '../process-lease.js';
 import { livePeersOf } from '../peer/registry.js';
@@ -114,6 +117,21 @@ function peerForNode(peers: ReadonlyMap<string, PeerInfo>, nodeId: string, thisN
   return find(peers) ?? find(livePeersOf<PeerInfo>(thisNodeId) ?? new Map());
 }
 
+const WRITTEN_BEFORE_JOIN = 'written_before_join';
+
+/** The sender hears that a message that waited for an unknown AIMEAT was not sent, and why. */
+async function tellNotDelivered({ storage }: DeliveryCtx, record: DirectMessageRecord): Promise<void> {
+  await notify(storage, ownerGhiiOf(record.ownerGhii), {
+    type: 'message_not_delivered',
+    title: 'A message was not delivered',
+    body: `Your message to ${record.recipientGhii} waited because their AIMEAT was not known here. A home computer has now joined with that identifier, and the message was not sent to it. Send it again if you know whose computer it is.`,
+    link: `/v1/profile#inbox/${record.conversationId}`,
+    i18n: { key: 'message_not_delivered', vars: { to: record.recipientGhii } },
+    messageId: record.id,
+    accountSince: record.createdAt,
+  }).catch(err => logger.warn('message delivery: the sender could not be told', { error: String(err) }));
+}
+
 /**
  * Attempt to deliver a queued outbound message to its recipient node. Updates the sender's copy
  * status and returns the outcome. Never throws.
@@ -136,6 +154,14 @@ export async function deliverDirectMessage(
     // No direct link: through the hub of a network both nodes are in (federation phase 5.1, V1).
     // No network knows the target either: queued for the retry job, as a missing peer always was.
     return deliverByRelay(ctx, record, deliveryGhii, targetNode, log);
+  }
+  // Written before this home computer joined, so it was meant for whoever the sender thought had the
+  // id. An account holder let this computer in, not an operator, and it may be somebody else's.
+  if (isHomePeer(peer) && Date.parse(record.createdAt) < Date.parse(peer.addedAt)) {
+    await storage.updateMessageDeliveryStatus(record.id, 'undeliverable', { error: WRITTEN_BEFORE_JOIN });
+    await log('undeliverable', { errorMessage: WRITTEN_BEFORE_JOIN });
+    await tellNotDelivered(ctx, record);
+    return 'undeliverable';
   }
   if (peer.status !== 'active' && peer.status !== 'degraded') {
     // Not a link that is up (unknown, pending, approved, leaving, parked, down): leave it queued; the

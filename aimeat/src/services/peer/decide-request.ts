@@ -19,6 +19,7 @@
  * @usage
  *   const out = await decidePeeringRequest({ storage, config, peers }, id, { decision: 'approve' }, req.auth?.owner ?? null);
  * @version-history
+ *   v1.0.3 — 2026-12-24 — A home computer approved as a server of its own is first removed as a home computer.
  *   v1.0.2 — 2026-12-23 — The answer names the server the request came from, for the operator trail.
  *   v1.0.1 — 2026-12-23 — An approval that lets a server join a network with the same code again says so in `next`.
  *   v1.0.0 — 2026-12-23 — Moved out of routes/federation-peer/peers.ts, with `replace_key`, the kept
@@ -30,7 +31,8 @@ import type { FederationPeerRecord, PeeringRequestRecord } from '../../storage/t
 import type { PeerInfo } from '../federation.js';
 import { ed25519PublicKeyProblem } from '../../auth/keypair.js';
 import { emitChange } from '../event-bus.js';
-import { deriveTierFlags, coerceTier, staysPrivate } from '../federation/tiers.js';
+import { deriveTierFlags, coerceTier, isHomePeer, staysPrivate } from '../federation/tiers.js';
+import { removePeer } from '../federation/peer-remove.js';
 import { selfNodeIdMessage } from '../federation/peer-gate.js';
 import { peeringRequestExpired, expiredRequestMessage } from '../peering-request-expiry.js';
 import { decidePeerReplacement } from './replace-ask.js';
@@ -134,7 +136,7 @@ export async function decidePeeringRequest(
 
 /** Write the approved peer, or answer why not. The live list is changed only when the row was written. */
 async function admit(
-    deps: { storage: Storage; peers: Map<string, PeerInfo> }, request: PeeringRequestRecord, nodeId: string, requestKey: string, replaceKey: string | undefined,
+    deps: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> }, request: PeeringRequestRecord, nodeId: string, requestKey: string, replaceKey: string | undefined,
 ): Promise<DecideResult | null> {
     const { storage, peers } = deps;
     const url = request.targetUrl ?? request.fromNodeUrl;
@@ -154,8 +156,16 @@ async function admit(
             details: { held_peer: heldView(held), request: { node_id: nodeId, url, public_key: requestKey } } };
     }
 
+    // A home computer approved as a server of its own starts anew: its join ends whole, with its
+    // connection and the record of its account, and none of its row is kept.
+    const home = !!held && isHomePeer(held);
+    if (home) {
+        if (!live) peers.set(nodeId, held as PeerInfo);
+        await removePeer(deps, nodeId, { emergency: true, reason: 'replaced' });
+    }
+
     // The peer's own request under its own key: the address is updated, and what the operator set stays.
-    if (held && held.publicKey === requestKey && LIVENESS_RECOVERABLE.has(held.status)) {
+    if (held && !home && held.publicKey === requestKey && LIVENESS_RECOVERABLE.has(held.status)) {
         const same = { ...held, url } as PeerInfo;
         if (await storage.saveFederationPeer(same, { fields: ['url'], heldKey: requestKey, whileStatus: [...LIVENESS_RECOVERABLE] }) === false || peers.get(nodeId) !== live) return changed();
         if (live) live.url = url; else peers.set(nodeId, same);
@@ -170,10 +180,10 @@ async function admit(
     const peer: PeerInfo = {
         nodeId, url, publicKey: requestKey, status: 'approved', addedAt: now, lastSeen: now, ...deriveTierFlags(tier), tier, ...staysPrivate(held),
     };
-    if (peers.get(nodeId) !== live) return changed();
+    if (peers.get(nodeId) !== (home ? undefined : live)) return changed();
     peers.set(nodeId, peer);
     // Nothing of a replaced peer stays on the row: its proof time and its ML-DSA-65 pin belong to its key.
-    if (held && held.publicKey !== requestKey) await replaceStoredPeer(storage, peer);
+    if (held && !home && held.publicKey !== requestKey) await replaceStoredPeer(storage, peer);
     else await storage.saveFederationPeer(peer);
     return null;
 }

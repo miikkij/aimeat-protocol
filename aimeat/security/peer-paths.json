@@ -1,6 +1,18 @@
 {
   "about": "Every file under src/ that writes a federation peer (saveFederationPeer) or trusts a peer url or key (<name with peer>.url / .publicKey), how many times, and on what proof. pnpm check:peer-paths fails on a new file and on a count that grew. UNREVIEWED marks an entry nobody has answered yet. Written 2026-10-01 after the peer-registration incident.",
   "writers": {
+    "src/services/home-link/ops.ts": {
+      "count": 2,
+      "why": "join writes a person's home computer only when that account holder, in a session of their own (POST /v1/home-computers; no agent, app or visitor), allowed a request signed by the key it names, for this node, at most fifteen minutes old; the address is made here (hc-<16 hex>.home.invalid, reachable only through the connection the computer opens), the tier is home, and an id already held by any peer is refused (409 ALREADY_PEER). The start-up pass writes status only (2026-12-24)."
+    },
+    "src/services/home-link/hub.ts": {
+      "count": 1,
+      "why": "syncStatus writes status and lastSeen of a home computer whose connection opened or closed, only while the status is one a heartbeat may change, so a parked peer stays parked; never a url or a key (2026-12-24)."
+    },
+    "src/services/home-link/join.ts": {
+      "count": 2,
+      "why": "On the home computer: the node its operator chose to join (requireOperator on POST /v1/home-link, operator:admin on the MCP tool), written when that node's hello arrives on the connection this computer opened to the operator's address; the node id and key are the ones that node's card named when the operator asked. A peer already held keeps its url and key and gets status only (2026-12-24)."
+    },
     "src/services/federation/network/links.ts": {
       "count": 2,
       "why": "applyRelation writes a peer row only for a link the network made (callers pass it only for a connection recorded madeByNetwork, or the hub's own link to a member it admitted), only while the row is active, and only the tier and flags a hub-signed rules document gives, held by clampFlagsToTier, or status suspended; it never writes a url or a key (federation phase 1, 2026-12-13)."
@@ -26,8 +38,8 @@
       "why": "The heartbeat cycle gives a leaving peer that has no end one: it writes depeerGraceEnd and no other field, only while the stored row is depeering. No request reaches it (security review portion 46, 2026-12-23)."
     },
     "src/routes/federation-peer/lifecycle.ts": {
-      "count": 2,
-      "why": "Key exchange (no sign-in): admits only on an approved peering request, at the approved address and with the approved key, or a key the card at that operator-approved address publishes; a key change needs a signature by the current key. Ping and the de-peering grace change status only."
+      "count": 3,
+      "why": "Key exchange (no sign-in): admits only on an approved peering request, at the approved address and with the approved key, or a key the card at that operator-approved address publishes; a key change needs a signature by the current key. Ping and the de-peering grace change status only. 2026-12-24: a ping from a home computer writes softwareVersion only, on a row that is still there; its status is written with its connection (services/home-link/hub.ts)."
     },
     "src/routes/federation-peer/peers.ts": {
       "count": 5,
@@ -83,6 +95,14 @@
     }
   },
   "readers": {
+    "src/services/home-link/ops.ts": {
+      "count": 2,
+      "why": "again answers a second allow of a computer already joined only when the held key equals the key that signed the request and the record is the same account's; removal compares the peer's url with the one made for that record, so another peer of the same id is never removed. No request is sent to either (2026-12-24)."
+    },
+    "src/services/home-link/store.ts": {
+      "count": 1,
+      "why": "homeComputerOfPeer reads the id out of a home address (hc-<16 hex>.home.invalid) and takes it only with a recorded origin home-computer; the account comes from that record, never from the address (2026-12-24)."
+    },
     "src/services/federation/member-act/forward.ts": {
       "count": 2,
       "why": "forwardToolCall reads the url and the pinned Ed25519 key of the peer the caller named, only when that peer is active: it sends the person's call through peerFetch to that url, signed by this node, and verifies the receipt of the answer against the pinned key before anything of the answer is used (BAD_RECEIPT otherwise). The url carries nothing this node trusts (federation phase 3, 2026-12-13)."

@@ -13,6 +13,8 @@
  *   that is only a waiting package registration is deleted as that.
  * @structure PeerRemoveResult · removePeer()
  * @version-history
+ *   2026-12-24 — A person's home computer ends at once, with its connection and the record of its account
+ *     (services/home-link/). One the operator stopped or bans keeps its peer row, `suspended` (keepStopped).
  *   v1.7.0 — 2026-12-23 — `automatic` for a cleanup that is not the operator's decision: such a removal does
  *     not keep the server out of an open join (peer/origin.ts removedByOperator; security review portion 47).
  *   v1.6.0 — 2026-12-23 — The end of the grace is stored with the row, and the answer says what the grace
@@ -56,6 +58,9 @@ import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './pee
 import { removeExpiringReplicas, settleReplicas } from './peer-replicas.js';
 import { forgetPeer, readPendingPeer, deletePendingPeer } from '../peer/origin.js';
 import { noteSupportUpstreamChoice } from './support-upstream.js';
+import { isHomePeer } from './tiers.js';
+import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers } from '../home-link/store.js';
+import { homeLinksOf } from '../home-link/registry.js';
 
 export type PeerRemoveResult =
     | { ok: false; status: number; code: string; message: string }
@@ -68,14 +73,18 @@ export async function removePeer(
         emergency: boolean; notifyNetwork?: boolean; reason?: string;
         /** A cleanup of this node, not the operator's decision: the peer may come in again by an open join. */
         automatic?: boolean;
+        /** A home computer the operator stopped or bans. All of it goes but the peer row, which stays
+         *  `suspended`, so its person cannot join it again until the operator removes that row. */
+        keepStopped?: boolean;
     },
-):Promise<PeerRemoveResult> {
+): Promise<PeerRemoveResult> {
     const { config, storage, peers } = deps;
-    const emergency = opts.emergency;
     const notifyNetwork = opts.notifyNetwork === true;
-    const reason = opts.reason ?? (emergency ? 'emergency_depeer' : 'operator_decision');
-
     const peer = peers.get(nodeId);
+    // A person's home computer has no grace period: it serves nobody but its person.
+    const home = !!peer && isHomePeer(peer);
+    const emergency = opts.emergency || home;
+    const reason = opts.reason ?? (opts.emergency ? 'emergency_depeer' : 'operator_decision');
     if (!peer) {
         // Not a peer, but a package grant may still be waiting for a node by this id. Deleting it
         // frees the id for a grant under another key.
@@ -87,6 +96,11 @@ export async function removePeer(
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Peer not found: ${nodeId}` };
     }
 
+    // The AIMEAT this home computer joined: leaving it removes the peer, and no connection brings it back.
+    if (await homeLinksOf(config.nodeId)?.leaveJoined(nodeId)) {
+        return { ok: true, body: { deleted: true, node_id: nodeId, emergency: true, reason, note: 'This home computer left the AIMEAT it had joined, and the peer is removed.' } };
+    }
+
     // Removing the support upstream the settings name is the operator switching it off: the next
     // start does not link it again (services/federation/support-upstream.ts).
     await noteSupportUpstreamChoice(storage, config, nodeId, false);
@@ -95,27 +109,37 @@ export async function removePeer(
 
     if (emergency) {
         // ── Emergency de-peering: immediate disconnect ──
+        const computer = home ? await homeComputerOfPeer(storage, peer) : null;
+        // A home computer the operator stopped or bans: all of it goes but the row, which holds its id.
+        const stopped = home && opts.keepStopped === true;
+
         // 1. From here on every signed door refuses the peer: it is out of the live list, and its cached
         // key with it, so a document it signed no longer verifies from the cache.
         peers.delete(nodeId);
         peerKeyCache.delete(nodeId);
+        // Out of the list first, so a computer that connects again at once finds no peer.
+        if (home) homeLinksOf(config.nodeId)?.closeForNode(nodeId, 'removed');
 
         // 2. What the node holds of the peer goes, and the stored peer row goes LAST. The row is first
         // parked as leaving, so a stop part way (an error, a restart) keeps the peer refused and listed,
         // and the operator's second call finishes what is left; with the row deleted first, a second
         // call answered 404 and the rest stayed (security review portion 48).
         const parked = {
-            ...peer, status: 'depeering' as const,
+            ...peer, status: stopped ? 'suspended' as const : 'depeering' as const,
             // The end is now: an emergency removal has no grace. A stop part way leaves the peer listed
             // and refused, a second call of the operator finishes at once, and without one the next
             // heartbeat cycle does (peer-end.ts).
-            depeerGraceEnd: new Date().toISOString(),
+            depeerGraceEnd: stopped ? undefined : new Date().toISOString(),
         };
         let cancelledCount: number;
         let removedActions: number;
         let replicas: { expired: number; removed: number };
         try {
             await storage.saveFederationPeer(parked);
+            if (computer) {
+                await homeComputers(storage).delete(computer.ownerGhii, computer.id);
+                emitChange(HOME_COMPUTERS_DOMAIN, computer.ownerGhii);
+            }
             // Every open work item with the peer ends and what was held for it is returned (open-work.ts).
             cancelledCount = await endOpenWorkWith(storage, nodeId);
             // The stored template listings of this peer go with it (services/federation/remote-templates.ts).
@@ -128,9 +152,16 @@ export async function removePeer(
             replicas.removed += await removeExpiringReplicas(storage, nodeId);
             // And the copies of its actions, which stayed in the catalogue for ever until 2026-12-23.
             removedActions = await removePeerActions(storage, nodeId);
-            // The recorded origin goes with the row, so the name is free.
-            await forgetPeer(storage, nodeId, { byOperator: opts.automatic !== true });
-            await storage.deleteFederationPeer(nodeId);
+            if (stopped) {
+                // The origin stays too: it names the account, whose erasure removes the row.
+                peers.set(nodeId, parked);
+            } else {
+                // The recorded origin goes with the row, so the name is free. No removal of a home computer
+                // is kept as the operator's: the one who stops it keeps its row, and removing that row is
+                // what lets the person join it again.
+                await forgetPeer(storage, nodeId, { byOperator: opts.automatic !== true && !home });
+                await storage.deleteFederationPeer(nodeId);
+            }
         } catch (err) {
             peers.set(nodeId, parked);
             emitChange('federation');

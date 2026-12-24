@@ -5,6 +5,7 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A home computer admitted as a server of its own is first removed as a home computer.
  *   2026-12-23 — A network code the operator allowed for a held id makes that server a member when it shows the
  *     code again, a private peer that is leaving is not named to a stranger with a code, and a member the
  *     network withdrew may come back under a new id (security review portion 47).
@@ -99,7 +100,8 @@ import { validateOutboundUrl, safeFetch } from '../../utils/url-validator.js';
 import { emitChange } from '../../services/event-bus.js';
 import { performKeyExchange } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
-import { coerceTier, deriveTierFlags, staysPrivate, tierRank, type PeerTier } from '../../services/federation/tiers.js';
+import { coerceTier, deriveTierFlags, isHomePeer, staysPrivate, tierRank, type PeerTier } from '../../services/federation/tiers.js';
+import { removePeer } from '../../services/federation/peer-remove.js';
 import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
 import { admitToNetwork, mayRejoinNetwork, newCodeRefusal, openJoinInvite, OPEN_JOINS_PER_DAY } from '../../services/federation/network/admission.js';
 import { applyNetworkRelations, networkMadeRow, plainVisitor, recordApplied, setByOperator, VISITOR } from '../../services/federation/network/relations.js';
@@ -550,7 +552,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             }
             // A peer that was only down comes back with its own key: its row keeps the tier and the permissions
             // the operator set, and only an invite the operator made decides them anew.
-            const keepsRow = (wasDown || existingPeer?.status === 'offline') && existingPeer!.publicKey === public_key
+            // A home computer that comes as a server of its own starts anew: its row says how it was joined.
+            const comesFromHome = !!existingPeer && isHomePeer(existingPeer);
+            const keepsRow = !comesFromHome && (wasDown || existingPeer?.status === 'offline') && existingPeer!.publicKey === public_key
                 && (!invited.ok || !!opensNetwork || !!networkInvite?.owner);
             const operatorsOwn = keepsRow && invited.ok && await setByOperator(storage, config, existingPeer!);
             // Asked before the admission makes this node a member. What the networks applied before is on record already.
@@ -573,6 +577,8 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
                 refuseMoved();
                 return;
             }
+            // Its join ends whole, with its connection and the record of its account.
+            if (comesFromHome) await removePeer({ config, storage, peers }, node_id, { emergency: true, reason: 'replaced' });
             const back = { url: node_url as string, status: 'active' as const, lastSeen: now };
             const admittedPeer: PeerInfo = keepsRow ? { ...peers.get(node_id)!, ...back } : {
                 nodeId: node_id,

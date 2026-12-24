@@ -26,6 +26,7 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, five writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-24 — aimeat_admin_federation_join takes tier home: this AIMEAT joins another as a person's home computer.
  *   2026-12-23 — aimeat_admin_federation_request_decide: approve or reject a waiting peering request, through
  *     the service PUT /v1/admin/peering/requests/:id calls (security review portion 47).
  *   2026-12-23 — aimeat_admin_federation_peer_remove takes `close_member_accounts` (security review portion 46).
@@ -71,7 +72,7 @@ import { buildFederationOverview } from '../services/federation/overview.js';
 import { setPeerRelayClaim, peerRelayClaimView } from '../services/relay-claim-policy.js';
 import { emitChange } from '../services/event-bus.js';
 import { removePeerAndMemberships } from '../services/federation/peer-remove-networks.js';
-import { joinNode } from '../services/federation/join.js';
+import { joinAnyTier } from '../services/home-link/join-tier.js';
 import { decidePeeringRequest } from '../services/peer/decide-request.js';
 import { recordFederationJoin, recordPeeringDecision } from '../services/operator/access-audit.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
@@ -158,9 +159,9 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_admin_federation_join', { description: descriptionFor('aimeat_admin_federation_join'),
     inputSchema: zodShapeFor('aimeat_admin_federation_join'),
     annotations: annotationsFor('aimeat_admin_federation_join') },
-    async ({ url, tier, role }) => {
+    async ({ url, tier, role, name }) => {
       if (!(await resolveOperatorAgentName(storage, agentGaii, scopes))) return refuse(OPERATOR_AGENT_REFUSAL);
-      const out = await joinNode({ config, storage, peers }, { url, tier, role });
+      const out = await joinAnyTier({ config, storage, peers }, { url, tier, role, name });
       if (!out.ok) return toolError(out.code, out.message);
       recordFederationJoin(agentGaii, out.body);
       return text(out.body);

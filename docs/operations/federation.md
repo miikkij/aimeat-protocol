@@ -69,6 +69,37 @@ An operator's AI reads the whole picture with `aimeat_admin_federation`
 relay-claim readiness. These operator routes and tools need the operator, or an operator's agent
 holding `operator:admin`.
 
+## People's home computers
+
+A person with an account on this node can join the AIMEAT on their own computer to it. The computer has no
+address on the internet: it opens a WebSocket to `/v1/home-computers/socket`, signed with its node key, and
+this node sends its requests through that connection. No operator approves it. The person allows the
+computer, signed in, on the page the computer gives them (`/v1/home-computers/approve`).
+
+- **What crosses.** Messages with files, the public offering and work without payment, in both directions.
+  Memory copies, payments, broadcasts and sign-ins do not, and no edit of the peer turns them on (tier
+  `home`, `aimeat/src/services/federation/tiers.ts`).
+- **The settings.** Admin Config, group Home computers: `home_computers.enabled`
+  (`AIMEAT_HOME_COMPUTERS_ENABLED`, on by default) and `home_computers.max_per_account`
+  (`AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT`, 0 for no limit). Turned off, no computer joins and the open
+  connections close within a minute; the computers stay on their lists and connect again when it is turned on.
+- **The proxy.** The path needs `Upgrade` and `Connection` passed and a long read timeout. The node pings
+  each connection every 30 seconds.
+- **What the operator sees.** Each computer is a peer in the list, at tier `home`, `offline` while the
+  computer is off, with an address that ends in `.home.invalid`, which is no address on any network. Removing
+  the peer ends the join at both ends, and the person can join the computer again. To keep it out, suspend
+  the peer (`PUT /v1/federation/peers/{nodeId}` with `status: suspended`) or ban it
+  (`POST /v1/federation/trust-advisory`): it stays in the list as stopped, and joins again only after you
+  remove it there. A computer can take a new identifier, so deactivate the account to keep a person's
+  computers out for certain.
+- **Old messages.** A message that waited for an unknown node is not sent to a home computer that joins later
+  with that node's identifier. The sender is told, and can send it again.
+- **Several processes.** The process that holds a computer's connection is the one that can reach it. A
+  message written in another process waits in the retry job until this one sends it.
+
+To join this node to another as a home computer, use *Join a server* on the Federation page with the tier
+Home computer, `aimeat_admin_federation_join` with tier `home`, or `POST /v1/home-link`.
+
 ## Levels of peering
 
 A peer has a tier. Higher tiers allow more:

@@ -173,8 +173,8 @@ outbound DNS queries for these checks, through the resolver the machine is set u
   client: nginx passes a client's header through unchanged unless the location sets it, so set it
   (to the label, or to `""` on the node's own name) and set `X-Forwarded-Host ""` so a client's copy
   is not passed either.
-- **WebSocket upgrades** on `/v1/realtime/ws`, `/v1/connect/tunnel` and `/v1/personal/tunnel`. Pass
-  `Upgrade` and `Connection`, and give them a long read timeout. The node closes an upgrade on any
+- **WebSocket upgrades** on `/v1/realtime/ws`, `/v1/connect/tunnel`, `/v1/personal/tunnel` and
+  `/v1/home-computers/socket` (people's home computers, each with one long connection). Pass `Upgrade` and `Connection`, and give them a long read timeout. The node closes an upgrade on any
   other path.
 - **Streams.** Server-sent events (`/v1/events`, `/v1/public/events`, `/v1/agui/...`, the chat turn,
   `/v1/llm/chat/completions`, `/v1/ai/stream`, `/v1/ai/speak`) and the MCP endpoint (`/v1/mcp`, `/mcp`)

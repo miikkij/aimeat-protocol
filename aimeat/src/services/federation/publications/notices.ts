@@ -99,7 +99,7 @@ export async function deliverNotice(
       try {
         const r = await safeFetch(url, {
           method: 'POST', headers: { 'content-type': 'application/json' }, body,
-          signal: AbortSignal.timeout(Math.min(left, deps.config.federationTimeoutMs ?? 5000)),
+          signal: AbortSignal.timeout(Math.min(left, deps.config.federationTimeoutMs ?? 5000)), toPeer: true,
         });
         // The status is the answer; the body is only released.
         await r.body?.cancel().catch((err: unknown) => { logger.debug('publication notice: the answer\'s body was not released', { ...about, error: String(err).slice(0, 200) }); });

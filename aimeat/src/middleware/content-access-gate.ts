@@ -47,6 +47,8 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-24 — The page that allows a home computer to join is open. Its socket is a WebSocket upgrade,
+ *     which does not pass this gate and has its own signed credential (services/home-link/upgrade.ts).
  *   2026-12-23 — The approval page and the endpoints of an approved backup computer, and a data
  *     export's signed download link, are open: each carries its own credential. They answered 401
  *     SIGN_IN_REQUIRED, so on such a node no computer could be approved and no export link opened.
@@ -170,6 +172,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: 'GET', path: /^\/v1\/agents\/verify$/, why: 'device authorization consent page' },
   { method: 'GET', path: /^\/v1\/oauth\/consent$/, why: 'OAuth consent page' },
   { method: 'GET', path: /^\/v1\/backup-computers\/approve$/, why: 'the page that approves a backup computer; the approval itself needs a session' },
+  { method: 'GET', path: /^\/v1\/home-computers\/approve$/, why: 'the page that allows a home computer to join; the approval itself needs a session' },
   { method: 'GET', path: /^\/v1\/site\/header-nav$/, why: 'the operator\'s navigation' },
   { method: 'GET', path: /^\/v1\/portal\/(cookie-consent\.js|platforms|prompts|prompts\/[^/]+|prompt\/[^/]+)$/, why: 'the node\'s connect prompts and consent script' },
   { method: 'GET', path: /^\/(favicon\.(ico|svg)|sw\.js|app-frame(-core)?\.js|robots\.txt)$/, why: 'static files' },

@@ -17,6 +17,7 @@
  *   holderCall() · pullOp() · followerAsk() · narrowOp() · CheckedNotice · noticeRefusal() · pullFollows()
  * @usage await followOp(deps, owner, { publisher_url, publication, credential });
  * @version-history
+ *   2026-12-24 — A home computer is asked through its connection, and tells the AIMEAT it joined its address there.
  *   v1.3.0 — 2026-12-23 — A notice is checked with each publisher key held here, inside five minutes and once, and has
  *     one answer when it reaches no follow; a long stream is pulled in parts; a request carries this node's
  *     ML-DSA-65 signature; a follow ends when its publisher's account was erased (security review portion 47).
@@ -49,6 +50,7 @@ import { ACCOUNT_GONE, nodeKeys, OUTSIDER, type Out } from './publisher.js';
 import { isExternalAccount } from '../../account/external.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { emitChange } from '../../event-bus.js';
+import { federationBaseUrl } from '../../../utils/home-route.js';
 
 export interface FollowerDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs'> }
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -96,7 +98,7 @@ function view(f: FollowRecord, withEntries = false) {
 
 const sameFollow = (a: FollowRecord, b: FollowRecord): boolean => (a.follow_id ?? a.followed_at) === (b.follow_id ?? b.followed_at);
 /** Where this node takes a publisher's change notices. */
-const noticeUrl = (deps: FollowerDeps): string => `${(deps.config.baseUrl ?? '').replace(/\/+$/, '')}/v1/federation/publication-notice`;
+const noticeUrl = (deps: FollowerDeps, publisher: string): string => `${(federationBaseUrl(deps.config, publisher) ?? '').replace(/\/+$/, '')}/v1/federation/publication-notice`;
 
 /** Follow a publication with the credential its publisher (or the one who narrowed it) gave this node. */
 export async function followOp(
@@ -133,7 +135,7 @@ export async function followOp(
   if (await gone()) return ACCOUNT_GONE;
   emitChange('publications', owner);
   // Ask to be told of changes, at this node's receiver; a publisher that cannot reach it still answers a pull.
-  const told = await holderCall(deps, rec, 'notify', { url: noticeUrl(deps) });
+  const told = await holderCall(deps, rec, 'notify', { url: noticeUrl(deps, card.nodeId) });
   const pulled = await pullOp(deps, owner, card.nodeId, input.publication);
   if (await gone()) {
     await stopNotices(deps, rec);
@@ -184,7 +186,7 @@ async function followedWith(storage: Storage, f: FollowCall): Promise<boolean> {
 export async function stopNotices(deps: FollowerDeps, f: FollowCall): Promise<Out> {
   if (await followedWith(deps.storage, f)) return { ok: true };
   const out = await holderCall(deps, f, 'notify', { url: null });
-  if (out.ok && await followedWith(deps.storage, f)) return holderCall(deps, f, 'notify', { url: noticeUrl(deps) });
+  if (out.ok && await followedWith(deps.storage, f)) return holderCall(deps, f, 'notify', { url: noticeUrl(deps, f.publisher) });
   return out;
 }
 
@@ -209,7 +211,7 @@ export async function holderCall(
   try {
     res = await safeFetch(url, {
       method: 'POST', headers: { 'content-type': 'application/json', ...headers, ...pq }, body: text,
-      signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 5000),
+      signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 5000), toPeer: true,
     });
   } catch (err) {
     return refuse(502, 'PUBLISHER_UNREACHABLE', `The publisher's node did not answer: ${String(err).slice(0, 200)}`);

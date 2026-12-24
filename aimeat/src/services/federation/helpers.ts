@@ -12,6 +12,7 @@
  *   - performKeyExchange(peerUrl, config, storage, expectNodeId): exchange and cache peer public keys
  *
  * @version-history
+ *   2026-12-24 — A key exchange with a home computer goes through its connection, and a home computer names its address there.
  *   2026-11-15 — performKeyExchange fails, caching nothing, when the answered node_public_key is not an
  *     Ed25519 public key or is a small-order one, unless it is the key on file for that peer
  *     (ed25519PublicKeyProblem; audit 2026-11 L056).
@@ -33,6 +34,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { safeFetch } from '../../utils/url-validator.js';
+import { federationBaseUrl } from '../../utils/home-route.js';
 import { readJson, readText, OUTBOUND_READ_MAX_BYTES } from '../../utils/read-capped.js';
 import { peerUrlRefusal } from '../peer/url-policy.js';
 import { ed25519PublicKeyProblem } from '../../auth/keypair.js';
@@ -115,7 +117,7 @@ export async function performKeyExchange(
         // the field still parses the request. The roster is not sent to any tier (QA audit S6-04).
         const payload = {
             node_id: config.nodeId,
-            node_url: config.baseUrl,
+            node_url: federationBaseUrl(config, expectNodeId),
             node_public_key: nodeKey.publicKey,
             agent_keys: [] as Array<{ gaii: string; public_key: string }>,
             timestamp: new Date().toISOString(),
@@ -129,6 +131,7 @@ export async function performKeyExchange(
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
             signal: AbortSignal.timeout(config.federationTimeoutMs),
+            toPeer: true,
         });
 
         if (!resp.ok) {

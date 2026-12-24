@@ -19,6 +19,7 @@
  *   - deleteRemoteTemplates(storage, peerId): the cleanup on peer removal
  * @usage import { syncRemoteTemplates, readRemoteTemplates } from './remote-templates.js';
  * @version-history
+ *   2026-12-24 — The listing of a home computer is read through its connection (safeFetch `toPeer`).
  *   2026-12-03 — The listing request carries the ML-DSA-65 request signature (auth/pq-request.ts).
  *   2026-10-16 — The listing request carries the audience headers the receiving route checks (QA audit S6-09).
  *   v1.0.0 — 2026-10-16 — Initial: the sync stores what it fetched and the Packages page reads it
@@ -153,7 +154,7 @@ export async function syncRemoteTemplates(
         const response = await safeFetch(peerUrl, {
           // The ML-DSA-65 half over the whole request, as peerFetch adds it (auth/pq-request.ts).
           headers: { 'Content-Type': 'application/json', 'x-source-node': config.nodeId, 'x-timestamp': timestamp, 'x-signature': listSignature, ...listAudience, ...pqRequestHeaders(peerUrl, { method: 'GET' }) },
-          signal: AbortSignal.timeout(30_000),
+          signal: AbortSignal.timeout(30_000), toPeer: true,
         });
         if (!response.ok) {
           failure = `HTTP ${response.status}`;

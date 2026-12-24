@@ -60,6 +60,7 @@ e2e-archived-count
 e2e-archived-count-scale
 e2e-audience-memory-files
 e2e-backup-computers
+e2e-home-computer
 e2e-board-bounds
 e2e-board-readers
 e2e-beneficiary-money-safety

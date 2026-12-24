@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-24 — startHomeLinks: a person's own computer joins this node, or this node joins one.
  *   2026-12-22 — The personal-node notices send mail through the node's mail service (security review
  *     portion 37, F-d9df1b509d).
  *   2026-12-23 — keepPublicAddresses(): which peers were reached at a public address is kept with their
@@ -193,6 +194,7 @@ import { flagOrphanPeerApprovalsOnce } from '../services/federation/orphan-appro
 import { peerInfoFromRow } from '../services/federation/peer-reload.js';
 import { keepPublicAddresses } from '../services/federation/peer-address.js';
 import { startNodeBusRelay } from './bus-relay-start.js';
+import { startHomeLinks } from '../services/home-link/start.js';
 import { migrateOperatorAdminOnce } from '../services/operator/admin-migration.js';
 import { migrateAppToolsKeysOnce } from '../services/app/tools-key.js';
 import { sealStoredPspRecords } from '../commerce/psp-secrets.js';
@@ -878,6 +880,9 @@ export async function initializeServices(
   if (tunnelManager && mailboxNotificationService) {
     tunnelManager.setNotificationService(mailboxNotificationService);
   }
+
+  // The home computers of this node's people, and this node's own link when it is one (services/home-link/).
+  await startHomeLinks({ config, storage, peers });
 
   // The event bus between this node's processes, with the registries above (PostgreSQL only).
   await startNodeBusRelay({ storage, config, peers, maintenance });

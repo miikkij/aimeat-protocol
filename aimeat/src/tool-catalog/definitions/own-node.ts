@@ -9,6 +9,7 @@
  * @structure OWN_NODE_ACTIONS · ownNodeTools
  * @usage import { ownNodeTools } from './definitions/own-node.js';
  * @version-history
+ *   2026-12-24 — The person's home computers, listed and removed.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
 import { z } from 'zod';
@@ -22,7 +23,8 @@ export const ownNodeTools = [
     name: 'aimeat_own_node',
     description: 'Your own nodes in a network of AIMEAT nodes: a backup node, a node to try things on, a device, a work node or a node that offers a capability, attached to the network in your name with nobody approving it, when the network\'s rules let the people of your home node do it. Call it on the network\'s hub: on your own node when it is the hub, or with `node` set to the hub when you have a member account there. '
       + '"list" (the default) answers your own nodes in each network this node runs and what each network lets you attach (kinds, how many, the role they get); "code" makes a one-time code for a node of `kind` in `network`: give it to the new node\'s operator, who joins with aimeat_federation_network action "join" and the `hub_url` the answer names; "remove" withdraws your own node `node_id` from `network`, and the other members drop it at their next round. '
-      + 'An own node gets the role the network names for own nodes, never more than your home node\'s, and it goes when your account here closes, your home node leaves the network or the rule stops allowing it. Refusals: OWN_NODES_NOT_ALLOWED (the rules allow your home node no own nodes), KIND_NOT_ALLOWED, OWN_NODE_LIMIT (you have the most the rules allow; remove one), NETWORK_NOT_FOUND, NOT_YOUR_NODE, OWNER_GONE. The same as GET /v1/federation/own-nodes, POST /v1/federation/networks/{id}/own-nodes and DELETE /v1/federation/networks/{id}/own-nodes/{nodeId}.',
+      + 'The list also has `home_computers`: the AIMEATs on the person\'s own computers that they allowed to join this one, each with its name, node_id and whether it is connected now; "remove" with that node_id and no `network` ends one at once. A computer joins from its own side (aimeat_admin_federation_join with tier home there), and only the person, signed in here, allows it. '
+      + 'An own node gets the role the network names for own nodes, never more than your home node\'s, and it goes when your account here closes, your home node leaves the network or the rule stops allowing it. Refusals: OWN_NODES_NOT_ALLOWED (the rules allow your home node no own nodes), KIND_NOT_ALLOWED, OWN_NODE_LIMIT (you have the most the rules allow; remove one), NETWORK_NOT_FOUND, NOT_YOUR_NODE, NOT_FOUND (no such home computer), OWNER_GONE. The same as GET /v1/federation/own-nodes, DELETE /v1/home-computers/{id}, POST /v1/federation/networks/{id}/own-nodes and DELETE /v1/federation/networks/{id}/own-nodes/{nodeId}.',
     caller: 'agent',
     visibility: agentEverywhere,
     annotations: { title: 'Own nodes', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -30,11 +32,11 @@ export const ownNodeTools = [
     surfaces: ['agent'],
     input: {
       action: { type: 'string', enum: [...OWN_NODE_ACTIONS], description: 'list (the default), code or remove.', zod: z.enum(OWN_NODE_ACTIONS) },
-      network: { type: 'string', description: 'For code and remove: the network id, as list shows it.', zod: z.string().min(2).max(48) },
+      network: { type: 'string', description: 'For code and remove: the network id, as list shows it. Leave it out to remove a home computer.', zod: z.string().min(2).max(48) },
       kind: { type: 'string', enum: [...KINDS], description: 'For code: backup, trial, device, work or capability, one the network allows.', zod: z.enum(KINDS) },
       label: { type: 'string', description: 'For code: a note, such as which machine the node is.', zod: z.string().max(200) },
       ttl_hours: { type: 'number', description: 'For code: how long the unused code holds, in hours, at most 72. Defaults to 24.', zod: z.number().positive().max(72) },
-      node_id: { type: 'string', description: 'For remove: the node id of your own node, as list shows it.', zod: z.string().min(3).max(128) },
+      node_id: { type: 'string', description: 'For remove: the node id of your own node or home computer, as list shows it.', zod: z.string().min(3).max(128) },
     },
   },
 ] as const satisfies readonly AimeatToolDefinition[];

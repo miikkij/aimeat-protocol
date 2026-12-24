@@ -26,6 +26,7 @@
  *   useAnotherAccount(jwt, path, lang) · startSignInReturn(deps)
  * @usage import { signInAddress, refreshedSession } from '/js/sign-in-return.js';
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The page that allows a home computer to join is a return address.
  *   v1.2.0 — 2026-12-23 — The page that allows a computer to back up the account is a return address.
  *   v1.1.0 — 2026-12-04 — The Apps page is a return address: a visitor opening an app's page in Get
  *     apps (/v1/appcat?view=get&entry=…) signed in and landed on the home page instead.
@@ -34,11 +35,11 @@
 
 const PARAM = 'sign_in_return';
 /**
- * The only pages the front page sends a person back to: the two connect pages, the page that allows a
- * computer to back up the account, and the Apps page,
+ * The only pages the front page sends a person back to: the two connect pages, the pages that allow a
+ * computer to back up the account and to join as a home computer, and the Apps page,
  * whose Get apps view and entry pages ask a visitor to sign in and install nothing without a press.
  */
-const RETURN_PATHS = ['/v1/oauth/consent', '/v1/agents/verify', '/v1/backup-computers/approve', '/v1/appcat'];
+const RETURN_PATHS = ['/v1/oauth/consent', '/v1/agents/verify', '/v1/backup-computers/approve', '/v1/home-computers/approve', '/v1/appcat'];
 /** Marks a forward in this tab, so a connect page that cannot read the session cannot cause a loop. */
 const SENT_KEY = 'aimeat_sign_in_return_sent';
 const BOUNCE_MS = 30_000;

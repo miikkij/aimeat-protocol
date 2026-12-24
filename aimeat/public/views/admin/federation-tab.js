@@ -23,6 +23,8 @@
  *   - FederationTab (default) — one read, six sections, and the actions
  * @usage Mounted by the admin dashboard tab router.
  * @version-history
+ *   v3.5.0 — 2026-12-24 — This AIMEAT as a person's home computer: its box under the standing
+ *     (federation-tab.home-link.js), and ?join=home opens the join form at that tier.
  *   2026-12-23 — Approving a request that would replace a held peer asks for that by name (security review portion 47).
  *   2026-12-23 — Stopping or cutting off a peer says how many member accounts of its people are open here, and
  *     deactivates them when ticked (security review portion 46).
@@ -75,6 +77,7 @@ import { WhereWeStand, WhoMaySignIn } from './federation-tab.stands.js';
 import { PeerTable, AskingToJoin } from './federation-tab.peers.js';
 import { TheBook, WhatIsOffered, Reference, AddPeerForm, TestNodeForm } from './federation-tab.book.js';
 import { JoinForm } from './federation-tab.join.js';
+import { HomeLinkBox } from './federation-tab.home-link.js';
 import { buildFederationPrompt } from './federation-tab.prompt.js';
 import { Networks } from './federation-tab.networks.js';
 import { RemoveServerDialog, removedWords } from './federation-tab.withdraw.js';
@@ -109,7 +112,9 @@ export default function FederationTab({ data, reload }) {
   const [adding, setAdding] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
-  const [joining, setJoining] = useState(false);
+  // ?join=home is the link of AIMEAT Desktop: the form is open at the home computer's tier.
+  const [joining, setJoining] = useState(() => new URLSearchParams(location.search).get('join') === 'home');
+  const [joinHome] = useState(joining);
   const [joinResult, setJoinResult] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [toast, showErr, showOk, clearToast] = useToast();
@@ -126,7 +131,7 @@ export default function FederationTab({ data, reload }) {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => onLiveUpdate(['federation'], () => load()), [load]);
+  useEffect(() => onLiveUpdate(['federation', 'home-link'], () => load()), [load]);
 
   const refresh = useCallback(() => { load(); reload(); }, [load, reload]);
 
@@ -250,12 +255,25 @@ export default function FederationTab({ data, reload }) {
     setBusy(true); setJoinResult(null);
     try {
       const r = await api.joinServer(url, tier);
-      setJoinResult({ ok: true, data: r.data, nodeId: overview?.this_node?.node_id || '' });
+      // A home computer's join goes on in its own box, which has the page where the person allows it.
+      if (tier === 'home') { setJoining(false); setJoinResult(null); }
+      else setJoinResult({ ok: true, data: r.data, nodeId: overview?.this_node?.node_id || '' });
       load();
     } catch (e) {
       setJoinResult({ ok: false, code: e.code || '', answer: e.response?.error?.message || e.message });
     } finally { setBusy(false); }
   }, [overview, load]);
+
+  const homeLink = overview?.home_link;
+  const homeForm = joinHome && joining && (!homeLink || homeLink.state === 'none' || homeLink.state === 'ended');
+  const onLeaveHome = useCallback(() => {
+    const go = () => run(async () => {
+      const r = await api.leaveHomeLink();
+      if (r.data?.note) showErr(r.data.note); else showOk(S('homeLink.left', { url: homeLink?.url || '' }));
+    });
+    if (homeLink?.state === 'joined') confirm(S('homeLink.confirmLeave', { url: homeLink.url }), go, { danger: true });
+    else go();
+  }, [confirm, run, homeLink, showErr, showOk]);
 
   const onRebuildBook = useCallback(() =>
     run(() => api.rebuildFederationBook(), S('done.bookRebuilt')), [run]);
@@ -273,12 +291,20 @@ export default function FederationTab({ data, reload }) {
   const byId = new Map(overview.roster.map(r => [r.node_id, r]));
   const peers = livePeers.map(p => ({ ...p, versions_behind: byId.get(p.node_id)?.versions_behind ?? null }));
   const history = requests.filter(r => r.status !== 'pending');
+  // First on the page for a person who came through AIMEAT Desktop's link, who came for this alone.
+  const homePart = html`
+    <${HomeLinkBox} link=${homeLink} busy=${busy} onLeave=${onLeaveHome} />
+    ${homeForm && html`
+      <${JoinForm} home busy=${busy} result=${joinResult} onJoin=${onJoin}
+        onClose=${() => { setJoining(false); setJoinResult(null); }} />`}`;
 
   return html`
     ${toast && html`<${Toast} ...${toast} onDismiss=${clearToast} />`}
 
+    ${joinHome && homePart}
     <${WhereWeStand} data=${overview}
       onGoPeers=${goTo('adm-fed-03')} onGoRequests=${goTo('adm-fed-05')} />
+    ${!joinHome && homePart}
 
     <${WhoMaySignIn} data=${overview} saving=${saving}
       onPolicy=${(p) => savePolicy(p, overview.signin.scopes)}
@@ -290,7 +316,7 @@ export default function FederationTab({ data, reload }) {
       onAdd=${() => { setAdding(a => !a); setTesting(false); setJoining(false); }}
       onTest=${() => { setTesting(x => !x); setAdding(false); setJoining(false); }}
       onJoin=${() => { setJoining(x => !x); setAdding(false); setTesting(false); }} />
-    ${joining && html`<${JoinForm} busy=${busy} result=${joinResult} onJoin=${onJoin}
+    ${joining && !homeForm && html`<${JoinForm} busy=${busy} result=${joinResult} onJoin=${onJoin}
       onClose=${() => { setJoining(false); setJoinResult(null); }} />`}
     ${adding && html`<${AddPeerForm} busy=${busy} onAdd=${onAdd} onClose=${() => setAdding(false)} />`}
     ${testing && html`<${TestNodeForm} busy=${busy} result=${testResult}

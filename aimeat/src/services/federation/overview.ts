@@ -44,6 +44,8 @@
  * @usage
  *   import { buildFederationOverview } from './overview.js';
  * @version-history
+ *   2026-12-24 — home_link: the AIMEAT this one joined as a home computer; standingOf, where a home
+ *     computer that is off is no fault.
  *   2026-12-23 — Each roster row has `member_accounts` (security review portion 46).
  *   2026-12-23 — A waiting request carries its key, the peer held under its id and whether the operator
  *     removed that server before (peer/decide-request.ts; security review portion 47).
@@ -79,6 +81,8 @@ import { peeringRequestView } from '../peer/decide-request.js';
 import { sweepExpiredPeeringRequests } from '../peering-request-expiry.js';
 import { listWorkSettlements } from './work/settlement.js';
 import { openMemberAccountsByHome } from './member-account/close-by-home.js';
+import { homeLinkView } from '../home-link/join.js';
+import { isHomePeer } from './tiers.js';
 
 type WorkSettlements = Awaited<ReturnType<typeof listWorkSettlements>>;
 
@@ -213,6 +217,8 @@ export interface FederationOverview {
   /** The highest version anywhere in the federation, this node included. The badge's baseline. */
   newest_version: string | null;
   this_node: { node_id: string; software_version: string | null; is_primary: boolean };
+  /** The AIMEAT this one joined as a person's home computer, or `{ state: 'none' }` (services/home-link/join.ts). */
+  home_link: Record<string, unknown>;
 }
 
 /**
@@ -272,6 +278,17 @@ function ageInDays(iso: string | null | undefined): number | null {
   const then = Date.parse(iso);
   if (!Number.isFinite(then)) return null;
   return Math.max(0, Math.floor((Date.now() - then) / 86_400_000));
+}
+
+/**
+ * The one word for where this node stands. A home computer that is off is not a fault: a person's own
+ * computer is off every night, so it never makes the federation read as degraded.
+ */
+export function standingOf(peers: Pick<PeerInfo, 'status' | 'tier'>[], needs: number, pendingRequests: number): FederationStanding {
+  if (peers.length === 0 && pendingRequests === 0) return 'alone';
+  if (needs > 0) return 'waiting';
+  const down = peers.some(p => !isHomePeer(p) && (p.status === 'degraded' || p.status === 'offline'));
+  return down ? 'degraded' : 'linked';
 }
 
 /** Everything the Federation page shows, in one read. */
@@ -428,11 +445,7 @@ export async function buildFederationOverview(
   // ── Where this node stands ──
   // One word, and the worst true thing wins: something needs you beats a peer being down, because
   // one is your move and the other is theirs.
-  const standing: FederationStanding =
-    counts.total === 0 && allPending.length === 0 ? 'alone'
-      : needs.length > 0 ? 'waiting'
-        : counts.degraded + counts.offline > 0 ? 'degraded'
-          : 'linked';
+  const standing = standingOf(all, needs.length, allPending.length);
 
   const origins = await describePeerOrigins(storage, all);
   const memberAccounts = await openMemberAccountsByHome(storage);
@@ -486,5 +499,6 @@ export async function buildFederationOverview(
     work_settlements: await listWorkSettlements(storage, undefined, 30),
     newest_version: newest,
     this_node: { node_id: config.nodeId, software_version: ownVersion, is_primary: isPrimary },
+    home_link: await homeLinkView({ config, storage }),
   };
 }

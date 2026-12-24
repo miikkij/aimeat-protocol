@@ -23,8 +23,9 @@
  *
  *   No route at all (no network knows the target) answers `no_route`, which the caller treats as it
  *   treated a missing peer before: the message stays queued for the retry job.
- * @structure relaySend() · targetBundle() · keepBundle() · findMember() · RelayOutcome
+ * @structure relaySend() · targetBundle() · keepBundle() · findMember() · networkKeysOf() · RelayOutcome
  * @version-history
+ *   2026-12-24 — networkKeysOf(): the keys this node's networks name for a node id, and whether every hub answered.
  *   2026-12-23 — A target is sent to by the key that is its own, whichever network names it first
  *     (node-keys.ts); the hub lookup moved to hub-lookup.ts; the request to the hub is signed whole
  *     (member-request.ts) (security review portion 47).
@@ -86,6 +87,27 @@ async function route(deps: Deps, targetNode: string): Promise<Member | { members
 export async function findMember(deps: Deps, targetNode: string): Promise<Member | null> {
   const found = await route(deps, targetNode);
   return found && !('refused' in found) ? found : null;
+}
+
+/**
+ * The keys this node's networks name for `nodeId`. `unanswered` when a hub could not be asked or its
+ * answer could not be read, so a member of that id may exist. A hub that says it has no such member, or
+ * that this node is no member any more, gives this node no route to one, so it counts as an answer. Memberships that cannot be read throw.
+ */
+export async function networkKeysOf(deps: Deps, nodeId: string): Promise<{ keys: string[]; unanswered: boolean }> {
+  const keys: string[] = [];
+  let unanswered = false;
+  for (const m of (await listMemberships(deps.storage)).filter(x => Date.parse(x.expiresAt) > Date.now())) {
+    try {
+      const r = await askHub(deps, m, nodeId);
+      if (r.answer === 'found') keys.push(r.found.credential.public_key);
+      else if (r.answer === 'unreachable') unanswered = true;
+    } catch (err) {
+      logger.warn('relay-send: a hub could not be asked for a node id', { network: m.network, hub: m.hub, error: (err as Error).message });
+      unanswered = true;
+    }
+  }
+  return { keys, unanswered };
 }
 
 /**

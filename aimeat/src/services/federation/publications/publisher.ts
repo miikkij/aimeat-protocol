@@ -13,6 +13,7 @@
  *   revokeCredential() · postChange() · feedbackList() · feedbackUpdate() · safetyAcks() · nodeKeys()
  * @usage const out = await issueCredential(deps, owner, { publications: ['manual'], holder_key, tags, days: 365 });
  * @version-history
+ *   2026-12-24 — A notice reaches a home computer through its connection (safeFetch `toPeer`).
  *   v1.3.0 — 2026-12-23 — A revocation stays until its credential's end, however many there are, and takes the notice
  *     addresses below it away; what a holder revokes is kept apart (chain-record.ts); a change too long to be
  *     signed is refused; sendNotices moved to notices.ts (security review portion 47). A request that crosses

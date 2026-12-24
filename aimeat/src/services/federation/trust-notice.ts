@@ -16,6 +16,7 @@
  * @structure trustNoticeSignString · TrustNotice · TrustNoticeOutcome · sendTrustNotice()
  * @usage const notices = await sendTrustNotice({ config, storage, peers }, { target_node, advisory_type, reason });
  * @version-history
+ *   2026-12-24 — A trust notice goes to the network's servers, not to people's home computers.
  *   v1.1.0 — 2026-12-23 — A peer's refusal is cut and named as the peer's words (security review portion
  *     46, F-739e13966b).
  *   v1.0.0 — 2026-10-16 — Initial: the signed notice and the per-peer outcome, replacing an unsigned
@@ -24,6 +25,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
+import { isHomePeer } from './tiers.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
@@ -68,7 +70,7 @@ export async function sendTrustNotice(
   notice: TrustNotice,
 ): Promise<TrustNoticeOutcome[]> {
   const { config, storage, peers } = deps;
-  const targets = [...peers.values()].filter(p => p.status === 'active' && p.nodeId !== notice.target_node);
+  const targets = [...peers.values()].filter(p => p.status === 'active' && !isHomePeer(p) && p.nodeId !== notice.target_node);
   if (targets.length === 0) return [];
   const key = await storage.getNodeKey();
   if (!key?.privateKey) {

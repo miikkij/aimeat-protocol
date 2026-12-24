@@ -5,6 +5,8 @@
  * @description Federation catalogue sync (signed upsert of peer actions) + trust-advisory routes
  *   (warning/suspend/ban with tier demotion and peer purge). Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A ban removes the peer through removePeer (services/federation/peer-remove.ts), as every
+ *     other removal: its work is cancelled, its stored copies go, and a home computer's join ends.
  *   2026-12-23 — The catalogue sync's storing moved to services/federation/peer-actions.ts: a maximum
  *     per peer, the shape of each action, the source always the signing node, and an action the peer
  *     withdrew deleted (`removed`, `resync_required`). A ban ends the link as the emergency removal
@@ -51,7 +53,7 @@ const NODE_ID_SHAPE = /^[A-Za-z0-9._-]{1,128}$/;
 const MAX_REASON_CHARS = 1000;
 /** How many trust notices one peer may have stored here at a time. */
 const MAX_RECEIVED_PER_PEER = 50;
-import { deriveTierFlags, tierRank, coerceTier } from '../../services/federation/tiers.js';
+import { deriveTierFlags, isHomePeer, tierRank, coerceTier } from '../../services/federation/tiers.js';
 import { emitChange } from '../../services/event-bus.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { revokePeerApprovals } from '../../services/peer/origin.js';
@@ -231,7 +233,7 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
 
         // Store advisory and optionally de-peer
         const advisoryId = `adv-${randomBytes(8).toString('hex')}`;
-        let acted: 'removed' | 'demoted' | false = false;
+        let acted: 'removed' | 'demoted' | 'stopped' | false = false;
 
         // A ban ends the link with the target as the emergency removal does (services/federation/
         // peer-remove.ts): its open work ends with what was held for it returned, and its replicas,
@@ -239,11 +241,12 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
         if (advisory_type === 'ban') {
             const targetPeer = [...peers.values()].find(p => p.nodeId === target_node);
             if (targetPeer) {
-                const removed = await removePeer({ config, storage, peers }, targetPeer.nodeId, { emergency: true, reason: String(reason) });
+                // A home computer's id stays held as a stopped peer: its person allows it, not the operator.
+                const removed = await removePeer({ config, storage, peers }, targetPeer.nodeId, { emergency: true, reason: String(reason), keepStopped: true });
                 // A banned node does not come back through a key exchange on its old approval (Core
                 // FED-15; secaudit2026oct22).
                 await revokePeerApprovals(storage, targetPeer.nodeId);
-                if (removed.ok) acted = 'removed';
+                if (removed.ok) acted = isHomePeer(targetPeer) ? 'stopped' : 'removed';
             }
         }
 

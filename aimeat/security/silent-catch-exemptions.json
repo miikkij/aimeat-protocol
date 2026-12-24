@@ -241,6 +241,14 @@
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
+    "src/services/home-link/contract.ts": {
+      "count": 1,
+      "reason": "2026-12-24: the text of a join request comes from the address bar, so text that is not JSON is one of the ways it is malformed. The function answers null as for the other malformed shapes, and its caller refuses the request."
+    },
+    "src/services/home-link/frames.ts": {
+      "count": 1,
+      "reason": "2026-12-24: a frame comes from the other end of a home computer's connection, so a header that is not JSON is a malformed frame. The function answers null as for a wrong length, and its caller handles it as a malformed frame."
+    },
     "src/services/hooks.ts": {
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."

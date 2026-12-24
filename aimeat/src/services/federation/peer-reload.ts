@@ -15,11 +15,17 @@
  *   unreachable) while storage also holds a liveness status, its software version and its heartbeat
  *   counts. The inbound heartbeat route sets those in memory only.
  *
+ *   A HOME COMPUTER'S STATUS IS STORAGE'S. One process holds its connection and writes the status
+ *   (services/home-link/hub.ts); no ping or heartbeat tells the other processes, so they take what it
+ *   wrote. When a reload brings a wrong `offline` to the process with the connection, its next round
+ *   writes `active` again.
+ *
  *   A PEER THIS PROCESS CHANGED DURING THE READ is left as this process made it: a peer added, replaced
  *   or removed in memory while the storage read was under way is newer than what the read saw.
  * @structure peerInfoFromRow(row) · reloadPeers(storage, peers, nodeId)
  * @usage await reloadPeers(storage, peers, config.nodeId);
  * @version-history
+ *   2026-12-24 — The status of a home computer is taken from storage, written by the process with its connection.
  *   v1.2.0 — 2026-12-23 — peerInfoFromRow carries the end of a peer's grace and whether it was reached at
  *     a public address, so both hold over a restart (security review portion 46).
  *   v1.1.0 — 2026-12-03 — peerInfoFromRow carries the pinned ML-DSA-65 key (pqPublicKey, pqPinnedAt).
@@ -30,6 +36,7 @@ import type { FederationPeerRecord, Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { forgetPublic, knownPublic } from '../../utils/public-origin.js';
+import { isHomePeer } from './tiers.js';
 
 /** One stored peer row as the in-memory peer. A row written before a column existed keeps what it could already do. */
 export function peerInfoFromRow(sp: FederationPeerRecord): PeerInfo {
@@ -80,8 +87,10 @@ const LEARNED_FIELDS: ReadonlyArray<keyof PeerInfo> = [
 /** Bring one in-memory peer to the stored row, keeping what this process learned from the peer. */
 function mergeStored(cur: PeerInfo, stored: PeerInfo): void {
   const keep: Partial<Record<keyof PeerInfo, unknown>> = {};
-  for (const f of LEARNED_FIELDS) keep[f] = cur[f];
-  const keepStatus = LIVENESS_RECOVERABLE.has(cur.status) && LIVENESS_RECOVERABLE.has(stored.status) ? cur.status : stored.status;
+  const home = isHomePeer(stored);
+  // lastSeen is written with the status, so it is storage's too.
+  for (const f of LEARNED_FIELDS) if (!(home && f === 'lastSeen')) keep[f] = cur[f];
+  const keepStatus = !home && LIVENESS_RECOVERABLE.has(cur.status) && LIVENESS_RECOVERABLE.has(stored.status) ? cur.status : stored.status;
   Object.assign(cur, stored, keep, { status: keepStatus });
 }
 

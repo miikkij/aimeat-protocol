@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — The tier `home` of a person's home computer.
  *   2026-12-22 — PushSubscriptionRecord.failureCount and registeredBy (migration 0171; security review
  *     portion 32, F-bdb03560f2, F-4b7742f766).
  *   2026-12-23 — PeeringRequestRecord.status takes `lapsed` (services/peer/origin.ts revokePeerApprovals).
@@ -82,7 +83,7 @@ export interface PeeringRequestRecord {
    *  before the ladder had a floor. Load-bearing: de-peering does not delete the request, and the
    *  key-exchange auto-add reads it, so without this a de-peered contact link comes back as a
    *  member on the next key exchange. */
-  tier?: 'genesis' | 'member' | 'visiting' | 'contact';
+  tier?: 'genesis' | 'member' | 'visiting' | 'home' | 'contact';
   createdAt: string;
   updatedAt: string;
 }
@@ -360,7 +361,7 @@ export interface FederationPeerRecord {
   allowFederatedAuth: boolean;
   federationAuthScopes: string[];
   /** Trust tier. Absent (legacy rows) → 'member'. `contact` is the floor: messages only. */
-  tier?: 'genesis' | 'member' | 'visiting' | 'contact';
+  tier?: 'genesis' | 'member' | 'visiting' | 'home' | 'contact';
   /** Does this node's `support@operators` resolve to THIS peer? At most one active peer may carry
    *  it. Not a TierFlag, so promoting the link does not lose the routing. Legacy rows FALSE. */
   supportUpstream?: boolean;

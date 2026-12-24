@@ -6,6 +6,7 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A home computer is not asked for its apps.
  *   2026-12-16 — GET /v1/apps lists an app opened to signed-in people or to one organism only to the
  *     readers that audience admits; the owner and an operator see every app as before
  *     (services/app/catalogue-page.ts; decision 2026-12-17).
@@ -83,6 +84,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appListingOf } from '../../storage/interface.js';
 import type { PeerInfo } from '../../services/federation.js';
+import { isHomePeer } from '../../services/federation/tiers.js';
 import { requireAuth, optionalAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
@@ -307,7 +309,7 @@ export function registerCatalogueAdminRoutes(
         // Federated peer apps (H1 + H2)
         const peerApps: Record<string, unknown>[] = [];
         if (req.query.include_peers === 'true' && peers.size > 0) {
-            const activePeers = Array.from(peers.values()).filter(p => p.status === 'active');
+            const activePeers = Array.from(peers.values()).filter(p => p.status === 'active' && !isHomePeer(p));
             const queryParams = new URLSearchParams();
             if (opts.category) queryParams.set('category', opts.category);
             if (opts.q) queryParams.set('q', opts.q);

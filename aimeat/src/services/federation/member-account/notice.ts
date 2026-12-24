@@ -32,6 +32,7 @@
  *   await keepAccountNotices(nodeId, 'alice', 'erased', managedBy, createdAt);                  // services/owner/erasure.ts
  *   const checked = await accountNoticeRefusal(config, peers, req.headers, req.body);
  * @version-history
+ *   2026-12-24 — A home computer holds no member account, so it gets no account notice.
  *   v1.2.0 — 2026-12-23 — A notice is kept for each linked peer until it takes it; `account_created_at` when the name has
  *     a new holder (security review portion 46, F-d21cb8b769). A notice a later one replaced is not sent, and one
  *     that crossed a later one is followed by the account's present state (change-prover run of portion 46).
@@ -46,6 +47,7 @@ import type { PeerInfo } from '../../federation.js';
 import { LIVENESS_RECOVERABLE } from '../../peer/registry.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { OUTBOX_NS } from '../work/outbox.js';
+import { isHomePeer } from '../tiers.js';
 import { PerNode } from '../../../auth/node-auth.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
@@ -163,7 +165,7 @@ export async function keepAccountNotices(
   if (!deps || (nodeId !== null && deps.config.nodeId !== nodeId)) return none;
   const ghii = `${name}@${deps.config.nodeId}`;
   // A link still being asked for has carried no sign-in, so it holds no member account.
-  const targets = [...deps.peers.values()].filter(p => p.status !== 'pending' && p.status !== 'approved');
+  const targets = [...deps.peers.values()].filter(p => p.status !== 'pending' && p.status !== 'approved' && !isHomePeer(p));
   if (!targets.length) return none;
   let created = createdAt ?? null;
   if (action !== 'erased' && !created) {

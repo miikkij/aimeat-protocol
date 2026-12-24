@@ -5,6 +5,7 @@
  * @description Peering-request admin decisions + peer lifecycle routes (approve/reject/delete requests,
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A home computer's address, key and tier come from its joining: the edit and the promotion refuse them (HOME_COMPUTER).
  *   2026-12-23 — The decision of a peering request moved to services/peer/decide-request.ts: an approval
  *     that would replace a peer held under another key asks for `replace_key`, and the list shows both keys.
  *     The presence answer says how many entries were left out. The decision is on the operator trail
@@ -94,7 +95,7 @@ import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationP
 import { emitChange } from '../../services/event-bus.js';
 import { performKeyExchange } from '../../services/federation/helpers.js';
 import { presence, presenceSignString, type PresenceUpdate } from '../../services/presence.js';
-import { deriveTierFlags, coerceTier, clampFlagsToTier } from '../../services/federation/tiers.js';
+import { deriveTierFlags, coerceTier, clampFlagsToTier, isHomePeer } from '../../services/federation/tiers.js';
 import { gatePeer, selfNodeIdMessage } from '../../services/federation/peer-gate.js';
 import { getActivePolicy, evaluatePromotion } from '../../services/network-policy.js';
 import { parsePeerRelayClaim, setPeerRelayClaim, peerRelayClaimView } from '../../services/relay-claim-policy.js';
@@ -288,7 +289,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             peer.lastSeen = new Date().toISOString();
             // Liveness recovers a peer from a liveness state, never from an operator decision
             // (depeering, suspended) or an admission state (pending, approved). Same rule as ping.
-            if (LIVENESS_RECOVERABLE.has(peer.status)) peer.status = 'active';
+            if (LIVENESS_RECOVERABLE.has(peer.status) && !isHomePeer(peer)) peer.status = 'active';
             // Only a verified heartbeat changed a peer; every process reads the peers again on it.
             emitChange('federation');
         }
@@ -495,6 +496,18 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
 
         const { url, public_key, status, share_catalogue, replicate_memory, allow_routing, allow_messaging, allow_broadcast, allow_settlement, support_upstream, peer_mode, allow_federated_auth, federation_auth_scopes, tier, relay_claim, settlement_ceiling } = req.body ?? {};
 
+        // Its address is this node's own, its key came with the person's approval, and its tier is what
+        // the person was told. The operator turns flags off, pauses it or removes it.
+        if (isHomePeer(peer) && (url || public_key || (tier && tier !== 'home') || support_upstream)) {
+            res.status(409).json(error(config.nodeId, 'HOME_COMPUTER',
+                'This is the home computer of a person with an account here. Its address, key and tier come from its joining. Turn permissions off, pause it or remove it.'));
+            return;
+        }
+        if (tier === 'home' && !isHomePeer(peer)) {
+            res.status(409).json(error(config.nodeId, 'HOME_COMPUTER', 'A peer becomes a home computer only when a person with an account here joins it.'));
+            return;
+        }
+
         // Every change is staged on a COPY and the live peers-Map object is only touched after the
         // last refusal has passed (invariant 14 — refuse before you write; audit AI-triage
         // 2026-08-23). The old shape mutated `peer` field by field and 409'd in the middle, so a
@@ -697,6 +710,11 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         if (coerceTier(peer.tier) === 'contact') {
             res.status(409).json(error(config.nodeId, 'TIER_NOT_PROMOTABLE',
                 'This is a contact link (messages only). Widening it is a re-peering decision, not a promotion.'));
+            return;
+        }
+
+        if (isHomePeer(peer)) {
+            res.status(409).json(error(config.nodeId, 'TIER_NOT_PROMOTABLE', 'This is a person\'s home computer. It does not become a member of the network.'));
             return;
         }
 

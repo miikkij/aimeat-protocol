@@ -7,6 +7,7 @@
  * @structure ownNodeCliTools
  * @usage import { ownNodeCliTools } from './tool-call-defs-own-node.js';
  * @version-history
+ *   2026-12-24 — aimeat_own_node "remove" without network removes a home computer.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -26,6 +27,7 @@ export const ownNodeCliTools: ConnectCliToolDefinition[] = [
           ...(typeof input.ttl_hours === 'number' ? { ttl_hours: input.ttl_hours } : {}),
         });
       }
+      if (action === 'remove' && !network) return client.delete(`/v1/home-computers/${encodeURIComponent(optionalString(input, 'node_id') ?? '')}`);
       if (action === 'remove') return client.delete(`/v1/federation/networks/${network}/own-nodes/${encodeURIComponent(optionalString(input, 'node_id') ?? '')}`);
       throw new Error('INVALID_INPUT: action is list, code or remove.');
     },

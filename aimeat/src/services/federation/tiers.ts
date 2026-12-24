@@ -13,13 +13,18 @@
  *   refusing to be reachable. Presented as one switch the only answer is no, so
  *   the tiers are rungs and `contact` is the floor:
  *
- *     contact  <  visiting  <  member  <  genesis
+ *     contact  <  home  <  visiting  <  member  <  genesis
  *
  *   - `contact` — messages and nothing else. The floor. Two nodes can talk while
  *     sharing no catalogue, no memory, no routing, no login, no presence, and
  *     without appearing in each other's public directory (peerMode 'private').
  *     This is where an infrastructure operator sits on a managed instance by
  *     default: reachable for support, and reachable for nothing else.
+ *   - `home` — a person's own computer that joined this node through their account
+ *     (services/home-link/). Messages, the public offering and calls cross the link in
+ *     both directions; memory copies, payments, broadcasts and sign-ins do not. It is
+ *     private like a contact link, and it is never asked as if it were one of the
+ *     network's servers (`isHomePeer`): it relays for nobody.
  *   - `visiting` — low-trust self-join tier. Can browse/discover (catalogue read,
  *     directory, presence) and originate paid work as a REQUESTER, but is never a
  *     provider-of-record, relay, memory-replication target, or federated-auth
@@ -34,11 +39,12 @@
  *   this file had to be split to avoid. `deriveTierFlags` answers "what does this
  *   tier start with" and is applied on a tier change. `tierCeiling` answers "what
  *   is this tier allowed to reach" and is what an operator's flag edit is clamped
- *   against. They coincide at `contact` and `visiting`; at `member` they do not,
+ *   against. They coincide below `member`; at `member` they do not,
  *   because federated auth defaults OFF and may deliberately be raised.
  * @structure
  *   - PeerTier / TierFlags — the vocabulary
  *   - coerceTier(raw) — a missing or unknown tier is 'member' (legacy rows)
+ *   - isHomePeer(peer) — is this a person's home computer
  *   - tierRank(tier) — the ladder as a number, for "is this a demotion"
  *   - deriveTierFlags(tier) — what a tier STARTS with
  *   - staysPrivate(held) — a peer the operator hid stays hidden through a new admission
@@ -46,6 +52,7 @@
  *   - clampFlagsToTier(tier, requested) — an edit, held to the ceiling
  * @usage import { deriveTierFlags, coerceTier, clampFlagsToTier } from './tiers.js';
  * @version-history
+ *   2026-12-24 — `home`: the tier of a person's home computer, and isHomePeer().
  *   v1.0.0 — 2026-06-19 — Initial tier model (visiting/member/genesis) + flag derivation.
  *   v1.1.0 — 2026-08-23 — `contact`: the floor of the ladder, messages only. Three new permission
  *     words (allowMessaging / allowBroadcast / allowSettlement) because no existing flag separated a
@@ -59,7 +66,7 @@
  *     directory when its new key was approved (security review portion 47).
  */
 
-export type PeerTier = 'genesis' | 'member' | 'visiting' | 'contact';
+export type PeerTier = 'genesis' | 'member' | 'visiting' | 'home' | 'contact';
 
 /** The permission flags a tier grants. Mirrors the flag fields on PeerInfo/FederationPeerRecord. */
 export interface TierFlags {
@@ -80,10 +87,10 @@ export interface TierFlags {
   federationAuthScopes: string[];
 }
 
-const VALID_TIERS = new Set<PeerTier>(['genesis', 'member', 'visiting', 'contact']);
+const VALID_TIERS = new Set<PeerTier>(['genesis', 'member', 'visiting', 'home', 'contact']);
 
 /** The ladder, low to high. Every tier appears exactly once. */
-const TIER_ORDER: PeerTier[] = ['contact', 'visiting', 'member', 'genesis'];
+const TIER_ORDER: PeerTier[] = ['contact', 'home', 'visiting', 'member', 'genesis'];
 
 /**
  * Map a (possibly missing/invalid) tier value to a valid one. Existing peers and
@@ -95,6 +102,15 @@ const TIER_ORDER: PeerTier[] = ['contact', 'visiting', 'member', 'genesis'];
  */
 export function coerceTier(raw: unknown): PeerTier {
   return VALID_TIERS.has(raw as PeerTier) ? raw as PeerTier : 'member';
+}
+
+/**
+ * Is this peer a person's home computer (tier `home`)? Asked wherever this node goes through its peers
+ * as the network's servers: to relay, to look for an agent, to tell them about its people. A home
+ * computer is one person's, so it is left out of every such round.
+ */
+export function isHomePeer(peer: { tier?: string | null }): boolean {
+  return peer.tier === 'home';
 }
 
 /**
@@ -112,6 +128,8 @@ export function tierRank(tier: PeerTier): number {
  * Canonical permission flags a tier STARTS with. The ONLY place these literals live.
  * - contact: messages only; invisible in the directory; no catalogue, replication, routing,
  *   broadcast, settlement or auth.
+ * - home: messages, the public offering and calls; private; no memory copies, broadcast,
+ *   settlement or auth.
  * - visiting: discovery + paid-requester only; no provider/relay/replication/auth.
  * - member/genesis: full federation capability; federated auth stays opt-in.
  */
@@ -126,6 +144,19 @@ export function deriveTierFlags(tier: PeerTier): TierFlags {
       allowSettlement: false,     // may not move money onto this node's ledger
       peerMode: 'private',        // absent from /v1/federation/directory and the federation book
       allowFederatedAuth: false,
+      federationAuthScopes: [],
+    };
+  }
+  if (tier === 'home') {
+    return {
+      shareCatalogue: true,       // the public offering is shown in both directions
+      replicateMemory: false,     // no memory copies
+      allowRouting: true,         // calls and free work reach the home computer
+      allowMessaging: true,
+      allowBroadcast: false,      // may not reach every human here at once
+      allowSettlement: false,     // no payments, so no paid work either (work/send.ts linkRefusal)
+      peerMode: 'private',        // a person's computer is on no public list
+      allowFederatedAuth: false,  // it is not an identity provider for anyone
       federationAuthScopes: [],
     };
   }
@@ -174,7 +205,7 @@ export function staysPrivate(held: { tier?: string; peerMode?: string } | null |
  * rule the old inline guard enforced for `visiting` and now also covers `contact`.
  */
 export function tierCeiling(tier: PeerTier): TierFlags {
-  if (tier === 'contact' || tier === 'visiting') return deriveTierFlags(tier);
+  if (tier === 'contact' || tier === 'home' || tier === 'visiting') return deriveTierFlags(tier);
   return { ...deriveTierFlags(tier), allowFederatedAuth: true };
 }
 

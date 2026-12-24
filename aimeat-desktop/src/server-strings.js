@@ -4,6 +4,7 @@
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
  *   2026-12-21: Spanish (es), every key in the same shape as English.
  *   2026-12-23: when the identifier can change, and a Federation section in place of the role.
+ *   2026-12-24: joining an AIMEAT on the internet as a home computer.
  */
 const STRINGS = {
   en: {
@@ -112,8 +113,10 @@ const STRINGS = {
     bindAsBefore: 'Every network, as set before this choice existed',
     setBindHint: 'This computer only is the safe choice. On the local network, anyone who reaches this computer can open its sign-in page, and it then uses the safety rules of a public server. The AI server on this computer that you chose above keeps working; nothing else on this computer is in its reach. A change takes effect the next time you start it.',
     fedTitle: 'Federation',
-    fedLead: 'Your AIMEAT can be joined to other AIMEATs. You ask to join on its Federation page, and whoever runs the other AIMEAT accepts the request.',
-    fedAddress: 'An AIMEAT on the internet accepts yours only at an https address it can reach. {address} works on this computer only, so joining from it is refused.',
+    fedLead: 'Join your AIMEAT to one on the internet where you have an account, such as aimeat.io. This computer opens the connection itself, and you allow it once in your browser. Messages and files then go both ways, and each side sees what the other has published.',
+    fedSees: 'The messages and the work go through the other AIMEAT, and whoever runs it can see them. Your memory is not copied, and no payments go between them.',
+    joinOnline: 'Join an AIMEAT on the internet',
+    fedAddress: 'A server can also join a federation of servers. That needs an https address the others can reach, and {address} works on this computer only.',
     openFederation: 'Open the Federation page',
     fedOpenHint: 'The page opens in your browser once your AIMEAT is ready. Sign in with the first account you made here: it has the administrator rights.',
     setEnc: 'Key encryption',
@@ -248,8 +251,10 @@ const STRINGS = {
     bindAsBefore: 'Kaikki verkot, kuten ennen tätä valintaa',
     setBindHint: 'Vain tämä kone on turvallinen valinta. Lähiverkossa kuka tahansa, joka yltää tähän koneeseen, voi avata sen kirjautumissivun. Silloin se noudattaa julkisen palvelimen turvasääntöjä. Ylempänä valitsemasi tekoälypalvelin tällä koneella toimii edelleen, mutta mihinkään muuhun tällä koneella se ei yllä. Muutos tulee voimaan, kun käynnistät sen seuraavan kerran.',
     fedTitle: 'Federaatio',
-    fedLead: 'Voit liittää oman AIMEATisi muihin AIMEATeihin. Lähetä liittymispyyntö Federaatio-sivulta. Olet mukana, kun toisen AIMEATin ylläpitäjä on hyväksynyt pyynnön.',
-    fedAddress: 'Jos haluat liittyä internetissä olevaan AIMEATiin, omalla AIMEATillasi pitää olla https-osoite, johon toinen AIMEAT saa yhteyden. Osoite {address} toimii vain tällä koneella, joten se ei riitä liittymiseen.',
+    fedLead: 'Liitä oma AIMEATisi internetissä olevaan AIMEATiin, jossa sinulla on tili, esimerkiksi aimeat.ioon. Tämä kone avaa yhteyden itse, ja sinä annat sille luvan kerran selaimessa. Sen jälkeen viestit ja tiedostot kulkevat molempiin suuntiin, ja kumpikin puoli näkee, mitä toinen on julkaissut.',
+    fedSees: 'Viestit ja työt kulkevat toisen AIMEATin kautta, ja sen ylläpitäjä voi nähdä ne. Muistiasi ei kopioida, eikä maksuja kulje.',
+    joinOnline: 'Liity internetissä olevaan AIMEATiin',
+    fedAddress: 'Palvelin voi liittyä myös palvelinten federaatioon. Siihen tarvitaan https-osoite, johon muut saavat yhteyden, ja osoite {address} toimii vain tällä koneella.',
     openFederation: 'Avaa Federaatio-sivu',
     fedOpenHint: 'Sivu avautuu selaimeen, kun AIMEAT on käynnistynyt. Kirjaudu ensimmäisellä tilillä, jonka loit tähän AIMEATiin: sillä on ylläpitäjän oikeudet.',
     setEnc: 'Avainten salaus',
@@ -384,8 +389,10 @@ const STRINGS = {
     bindAsBefore: 'Todas las redes, como estaba antes de que existiera esta opción',
     setBindHint: 'Solo esta computadora es la opción segura. En la red local, cualquiera que llegue a esta computadora puede abrir su página de inicio de sesión, y entonces aplica las reglas de seguridad de un servidor público. El servidor de IA de esta computadora que elegiste arriba sigue funcionando; nada más de esta computadora queda a su alcance. Un cambio se aplica la próxima vez que lo inicies.',
     fedTitle: 'Federación',
-    fedLead: 'Puedes unir tu AIMEAT a otros AIMEAT. Envías la solicitud desde su página Federación, y quien administra el otro AIMEAT la acepta.',
-    fedAddress: 'Un AIMEAT en internet solo acepta el tuyo si tiene una dirección https a la que pueda llegar. {address} funciona solo en esta computadora, así que con ella no podrás unirte.',
+    fedLead: 'Une tu AIMEAT a uno en internet donde tienes una cuenta, por ejemplo aimeat.io. Esta computadora abre la conexión por sí misma, y tú la permites una vez en tu navegador. Después, los mensajes y archivos van en ambos sentidos, y cada lado ve lo que el otro publicó.',
+    fedSees: 'Los mensajes y el trabajo pasan por el otro AIMEAT, y quien lo administra puede verlos. Tu memoria no se copia y no pasan pagos.',
+    joinOnline: 'Unirse a un AIMEAT en internet',
+    fedAddress: 'Un servidor también puede unirse a una federación de servidores. Para eso hace falta una dirección https a la que los demás puedan llegar, y {address} funciona solo en esta computadora.',
     openFederation: 'Abrir la página Federación',
     fedOpenHint: 'La página se abre en tu navegador cuando tu AIMEAT está listo. Inicia sesión con la primera cuenta que creaste aquí: tiene los permisos de administración.',
     setEnc: 'Cifrado de claves',

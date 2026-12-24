@@ -10,6 +10,7 @@
  *   the request to an internal target.
  * @usage const resp = await safeFetch(url, { method, headers, body });
  * @version-history
+ *   2026-12-24 — A home computer's URL is valid, and safeFetch reaches it only with `toPeer` (utils/home-route.ts).
  *   2026-12-19 -- isLinkLocalHost reads every spelling of an address that carries a link-local one
  *     (`::ffff:a9fe:a9fe`, NAT64, 6to4) through blockedIpReason; it read only the dotted forms, so an
  *     operator-named origin written as an IPv4-mapped IPv6 address reached 169.254.169.254
@@ -61,6 +62,7 @@ import { isIP } from 'node:net';
 import { logger } from '../utils/logger.js';
 import { blockedIpReason, isLoopbackIp, isLoopbackLiteral, loopbackEgressAllowed } from './blocked-ip.js';
 import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
+import { homeFetch, homeIdOf } from './home-route.js';
 
 /**
  * Whether an address is link-local (169.254/16, fe80::/10). The cloud metadata service lives there,
@@ -89,6 +91,10 @@ export async function validateOutboundUrl(
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return { valid: false, reason: `Protocol ${parsed.protocol} not allowed` };
   }
+
+  // A home computer that joined this node: no DNS answers the name, so only peerFetch and a safeFetch
+  // with `toPeer` reach it, through the connection it holds open here (utils/home-route.ts).
+  if (homeIdOf(urlStr)) return { valid: true };
 
   const hostname = parsed.hostname.toLowerCase();
   // URL.hostname keeps an IPv6 literal's brackets ("[::1]"). The literal check and the lookup take the
@@ -186,6 +192,12 @@ export interface SafeFetchInit extends RequestInit {
    * An extension's manifest `network: { hosts }` is the caller that names it.
    */
   allowHosts?: readonly string[];
+  /**
+   * This call goes to another AIMEAT, which may be a home computer that joined this node
+   * (utils/home-route.ts). Named only by the callers that send a federation request; every other
+   * fetch to a home computer's name is refused, and a redirect never reaches one.
+   */
+  toPeer?: boolean;
 }
 
 /**
@@ -216,7 +228,7 @@ export function setOutboundRequestSigner(signer: OutboundRequestSigner | null): 
  * in `allowOrigins` connects without it: the operator's own word decides that host.
  */
 export async function safeFetch(urlStr: string, init: SafeFetchInit = {}): Promise<Response> {
-  const { maxRedirects = 5, sensitiveHeaders = [], allowOrigins, allowHosts, ...fetchInit } = init;
+  const { maxRedirects = 5, sensitiveHeaders = [], allowOrigins, allowHosts, toPeer, ...fetchInit } = init;
   const hostList = allowHosts ? allowHosts.map(h => h.toLowerCase()) : null;
   let target = urlStr;
   // The origin the caller's headers were meant for. Once a redirect leaves it, anything the caller
@@ -250,6 +262,12 @@ export async function safeFetch(urlStr: string, init: SafeFetchInit = {}): Promi
     }
     const check = await validateOutboundUrl(target, allowOrigins ? { allowOrigins } : {});
     if (!check.valid) throw new Error(`Fetch blocked: ${check.reason}`);
+    if (homeIdOf(target)) {
+      if (!toPeer || hop > 0) throw new Error('Fetch blocked: a home computer answers only the AIMEAT it joined.');
+      const answer = await homeFetch(target, fetchInit);
+      if (answer.status >= 300 && answer.status < 400) throw new Error('Fetch blocked: a home computer answered with a redirect.');
+      return answer;
+    }
     let hopHeaders = headers;
     if (originOf(target) !== firstOrigin) {
       const stripped = new Headers(headers);

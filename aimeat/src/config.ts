@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-24 — homeComputersEnabled (AIMEAT_HOME_COMPUTERS_ENABLED, default on) and homeComputersMaxPerAccount (AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT, default 0, no limit).
  *   2026-12-23 — Every list setting is read by textList (config/list-text.ts): comma-separated, or the JSON
  *     array an earlier export wrote. AIMEAT_FEDERATION_DEFAULT_SCOPES trims its words, and
  *     AIMEAT_AGENT_SYSTEM_PRINCIPLES that is no JSON no longer stops the start (security review portion 50, C1, C6).
@@ -524,6 +525,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // TEST ONLY: register a fake EUR/USD payment handler so the priced-raw-call money chain can be
     // E2E-proven without a real PSP. NEVER set in production (real money = the EE Stripe handler).
     testMoneyHandler: process.env.AIMEAT_TEST_MONEY_HANDLER === 'true',
+    homeComputersEnabled: process.env.AIMEAT_HOME_COMPUTERS_ENABLED !== 'false',
+    homeComputersMaxPerAccount: Math.max(0, parseInt(process.env.AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT ?? '0', 10) || 0),
     personalNodesEnabled: process.env.AIMEAT_PERSONAL_NODES_ENABLED !== 'false',
     personalNodeMaxSlots: parseInt(process.env.AIMEAT_PERSONAL_NODE_MAX_SLOTS ?? '100', 10),
     personalNodeMaxPerOwner: parseInt(process.env.AIMEAT_PERSONAL_NODE_MAX_PER_OWNER ?? '3', 10),

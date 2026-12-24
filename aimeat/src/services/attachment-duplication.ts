@@ -12,6 +12,7 @@
  *   - requestStorageGrant(ctx, message, attachment) — recipient→origin signed grant + download
  * @usage import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
  * @version-history
+ *   2026-12-24 — The grant and the download reach a home computer (safeFetch `toPeer`).
  *   2026-12-22 — A received file takes its room as it is stored (services/quota/room.ts).
  *   v1.9.0 -- 2026-12-15 -- An attachment of a message that came through a network's hub is granted by the sender's node to a member of that network (federation/network/relay-attachments.ts; phase 5.1, V6); the download is one function for both ways.
  *   v1.8.0 -- 2026-12-03 -- The grant request carries the ML-DSA-65 request signature (auth/pq-request.ts).
@@ -254,6 +255,7 @@ async function pullFromOrigin(ctx: AttachmentCtx, message: DirectMessageRecord, 
       headers: { 'Content-Type': 'application/json', 'x-source-node': ctx.config.nodeId, ...pqRequestHeaders(grantUrl, { method: 'POST', body: grantBody }) },
       body: grantBody,
       signal: AbortSignal.timeout(ctx.config.federationTimeoutMs),
+      toPeer: true,
     });
     if (resp.status === 409) {
       const refusal = await readBodyCapped(resp, MAX_GRANT_ANSWER_BYTES);
@@ -288,7 +290,7 @@ async function pullFromOrigin(ctx: AttachmentCtx, message: DirectMessageRecord, 
 async function downloadGranted(ctx: AttachmentCtx, att: DirectMessageAttachment, url: string): Promise<Buffer | null> {
   try {
     // safeFetch: the address is the origin's word, so every hop is checked against private addresses.
-    const dl = await safeFetch(url, { signal: AbortSignal.timeout(ctx.config.federationTimeoutMs) });
+    const dl = await safeFetch(url, { signal: AbortSignal.timeout(ctx.config.federationTimeoutMs), toPeer: true });
     if (!dl.ok) return null;
     // The bytes are read up to the size the attachment declares, which is the size the recipient's
     // quota was checked against, and not one chunk further. A size the descriptor does not state as

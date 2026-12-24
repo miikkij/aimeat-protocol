@@ -2342,6 +2342,13 @@
     "src/services/usage-watch/watch.ts :: map :: active": { "count": 1, "reason": "The finding each rule's group holds in this process until its window passes; a second process makes its own finding for the acts it served." },
     "src/services/usage-watch/watch.ts :: let :: offUsage": { "count": 1, "reason": "This process's listener on its own usage stream." },
     "src/services/usage-watch/watch.ts :: let :: offRefusal": { "count": 1, "reason": "This process's listener on its own refusal log." },
+    "src/services/home-link/client.ts :: interval :: serve": { "count": 1, "reason": "Watches the one connection this process opened to the joined node, and stops with it (2026-12-24)." },
+    "src/services/home-link/hub.ts :: interval :: start": { "count": 1, "reason": "Each process pings and checks the home computers' connections it holds itself; the setting, the account and the peer are read from storage each round (2026-12-24)." },
+    "src/services/home-link/join.ts :: map :: runners": { "count": 1, "reason": "The connection this process holds to the node it joined; the stored link says whether there is one to open, and the joined node keeps the newest when two processes open one (2026-12-24)." },
+    "src/services/home-link/registry.ts :: map :: links": { "count": 1, "reason": "The hub object of this process, so erasure and deactivation reach it; another process closes its own connections within 30 s, when its round reads the peer and the account (2026-12-24)." },
+    "src/services/home-link/start.ts :: map :: hubs": { "count": 1, "reason": "The hub this process made for the node, one per node id (2026-12-24)." },
+    "src/utils/home-route.ts :: map :: open": { "count": 1, "reason": "The connections this process holds; another process answers 'not connected', and a message waits in the retry job until the process that holds the connection sends it (2026-12-24)." },
+    "src/utils/home-route.ts :: map :: own": { "count": 1, "reason": "The host this home computer is known by, read from the stored link by each process that opens the connection (2026-12-24)." },
     "src/services/usage-watch/watch.ts :: let :: offExport": { "count": 1, "reason": "This process's listener on its own export's failures." },
     "src/services/federation/peer-actions.ts :: map :: lastFullSync": {
       "count": 1,

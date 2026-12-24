@@ -14,6 +14,7 @@
  * @structure registerOwnNodeRoutes()
  * @usage registerOwnNodeRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   2026-12-24 — GET /v1/federation/own-nodes lists the person's home computers too.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
 import type { Router, Response } from 'express';
@@ -22,12 +23,14 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { requireAuth, requireLocalSession, requireOperator, requireScope } from '../../auth/middleware.js';
+import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
 import { validateBody } from '../../models/schemas.js';
 import { OwnNodesRuleInput } from '../../models/own-nodes-schemas.js';
 import { listOwnNodes, ownNodeCode, removeOwnNode, setHubOwnNodesOp } from '../../services/federation/network/own-nodes.js';
 import { OWN_NODE_KINDS, type OwnNodesRule } from '../../services/federation/network/documents.js';
 import type { NetworkDeps } from '../../services/federation/network/operations.js';
+import { listHomeComputers } from '../../services/home-link/ops.js';
 
 const CodeBody = z.object({
   kind: z.enum(OWN_NODE_KINDS),
@@ -49,7 +52,9 @@ export function registerOwnNodeRoutes(router: Router, config: AimeatConfig, stor
   const person = [requireAuth(), requireLocalSession(), requireScope('tunnel:connect')];
 
   router.get('/v1/federation/own-nodes', ...person, async (req, res) => {
-    answer(res, await listOwnNodes(deps, req.auth!.owner));
+    const own = await listOwnNodes(deps, req.auth!.owner);
+    const home = await listHomeComputers(deps, callerOf(req, config.nodeId, storage));
+    answer(res, own.ok && home.ok ? { ...own, home_computers: home.data.computers } : own);
   });
 
   router.post('/v1/federation/networks/:id/own-nodes', ...person, validateBody(CodeBody, config.nodeId), async (req, res) => {

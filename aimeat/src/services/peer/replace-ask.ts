@@ -30,6 +30,7 @@
  *   const asked = await askPeerReplacement({ storage, config }, { inviteKey, invite, nodeId, nodeUrl, publicKey, held, message });
  *   const decided = await decidePeerReplacement({ storage, config, peers }, requestId, 'approve', decidedBy);
  * @version-history
+ *   2026-12-24 — A home computer that is replaced is removed as one, with its connection and its account's record.
  *   v1.2.0 — 2026-12-23 — Allow on a network code lets the server show the code again and become a member; it
  *     made an ordinary peer with the whole tier (security review portion 47).
  *   v1.1.0 — 2026-12-23 — Allow replaces only the peer the question named: when it is gone or has another
@@ -43,7 +44,8 @@ import type { PeerInfo } from '../federation.js';
 import { notify } from '../notify.js';
 import { approverGhiis, closeQuestion } from '../approval-standard.js';
 import { LINK_INVITE_GAII, allowLinkInviteAtKey, consumeLinkInviteAtKey, type LinkInviteRecord } from '../link-invites.js';
-import { deriveTierFlags, coerceTier, staysPrivate } from '../federation/tiers.js';
+import { deriveTierFlags, coerceTier, isHomePeer, staysPrivate } from '../federation/tiers.js';
+import { removePeer } from '../federation/peer-remove.js';
 import { performKeyExchange } from '../federation/helpers.js';
 import { emitChange } from '../event-bus.js';
 import { replaceStoredPeer } from './registry.js';
@@ -202,6 +204,7 @@ export async function decidePeerReplacement(
     if (!used.ok) return notOpen;
     // The same admission an invite makes at once (routes/federation-peer/introduce.ts), now that the
     // operator decided it for this node id.
+    if (held && isHomePeer(held)) await removePeer(deps, ask.nodeId, { emergency: true, reason: 'replaced' });
     peers.delete(ask.nodeId);
     const now = new Date().toISOString();
     const tier = coerceTier(used.tier);

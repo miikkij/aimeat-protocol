@@ -5,6 +5,7 @@
  * @description Cross-node query routing — multi-hop relay with signed route manifest + routing-fee debit,
  *   GAII→node resolution, and cross-node work submission. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A home computer is no relay hop.
  *   2026-12-23 — The relay claim covers the body that is sent and the hop count, direct and over other
  *     nodes (services/relay-claim.ts; security review portion 46).
  *   2026-12-23 — POST /v1/federation/route goes through at most this node's own federation.max_relay_hops
@@ -65,6 +66,7 @@ import { requireAuth, requireRole, requireOwnerPrincipal } from '../../auth/midd
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
 import type { PeerInfo } from '../../services/federation.js';
+import { isHomePeer } from '../../services/federation/tiers.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { addOwnHop, readRouteManifest, relayHopsLeft } from '../../services/federation/relay-route.js';
@@ -317,7 +319,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
 
         // 2. Not a direct peer — try multi-hop relay through active peers
         const activePeers = [...peers.values()].filter(p =>
-            p.status === 'active' && p.allowRouting && !pathNodes.includes(p.nodeId));
+            p.status === 'active' && p.allowRouting && !isHomePeer(p) && !pathNodes.includes(p.nodeId));
         if (activePeers.length === 0) {
             res.status(404).json(error(config.nodeId, 'FEDERATION_ERROR', `No route to node ${target_node}`));
             return;
