@@ -18,8 +18,12 @@
  *   - retentionUntil(): end of the record retention period (default 5 years, art. 77).
  *   - addMonthsIso(): UTC month arithmetic that clamps to the last day of the target month.
  * @version-history
+ *   2026-12-23 — Countries are compared as codes, so a name counts as its country, and a text that is no
+ *     country gives the reason country-not-recognised (security review portion 44, F-71dc9fbd03). The
+ *     blocking reason identity-name-differs (F-3068854bdf).
  *   v1.0.0 — 2026-11-19 — Initial.
  */
+import { countryCode } from './country.js';
 
 /** Customer risk level. `prohibited` means the relationship may not be started or continued. */
 export type RiskLevel = 'low' | 'medium' | 'high' | 'prohibited';
@@ -40,6 +44,8 @@ export interface RiskFacts {
   /** eIDAS assurance level of the identity verification. */
   identityLevel: 'none' | 'low' | 'substantial' | 'high';
   faceToFace: boolean;
+  /** The customer's own verification proved another name than the card's, or none, and nobody has decided on it. */
+  identityNameDiffers?: boolean;
   /** Entity only; a person is its own beneficial owner. */
   beneficialOwnersKnown: boolean;
   ownershipLayers?: number;
@@ -86,6 +92,7 @@ export const RISK_REASON_CODES = [
   'pep',
   'pep-unknown',
   'high-risk-country',
+  'country-not-recognised',
   'nominee-or-bearer-shares',
   'ownership-layers',
   'cash-intensive',
@@ -100,6 +107,7 @@ export const RISK_REASON_CODES = [
   'sanctions-not-screened',
   'beneficial-owners-unknown',
   'identity-none',
+  'identity-name-differs',
   'review-months-clamped',
 ] as const;
 
@@ -111,6 +119,7 @@ export const DEFAULT_WEIGHTS: Readonly<Record<RiskReasonCode, number>> = {
   pep: 40,
   'pep-unknown': 10,
   'high-risk-country': 40,
+  'country-not-recognised': 10,
   'nominee-or-bearer-shares': 25,
   'ownership-layers': 10,
   'cash-intensive': 20,
@@ -125,6 +134,7 @@ export const DEFAULT_WEIGHTS: Readonly<Record<RiskReasonCode, number>> = {
   'sanctions-not-screened': 0,
   'beneficial-owners-unknown': 0,
   'identity-none': 0,
+  'identity-name-differs': 0,
   'review-months-clamped': 0,
 };
 
@@ -235,11 +245,17 @@ export function rateRisk(facts: RiskFacts, rules: RiskRules, now: Date): RiskRes
   }
 
   // High-risk third countries (art. 29).
-  const hrc = new Set(rules.highRiskCountries.map((c) => c.trim().toUpperCase()));
-  const hits = [...new Set(facts.countries.map((c) => c.trim().toUpperCase()))].filter((c) => hrc.has(c));
+  const asCode = (c: string): string => countryCode(c) ?? c.trim().toUpperCase();
+  const hrc = new Set(rules.highRiskCountries.map(asCode));
+  const hits = [...new Set(facts.countries.map(asCode))].filter((c) => hrc.has(c));
   if (hits.length > 0) {
     add('high-risk-country', `Link to high-risk third country: ${hits.join(', ')}`, 'AMLR art. 29');
     forceHigh = true;
+  }
+  // A text that is no country cannot be compared with the list, and the card says which text it is.
+  const unknown = [...new Set(facts.countries.map((c) => c.trim()))].filter((c) => c && !countryCode(c) && !hrc.has(c.toUpperCase()));
+  if (unknown.length > 0) {
+    add('country-not-recognised', `Not compared with the high-risk third countries, write the country or its two-letter code: ${unknown.join(', ')}`, 'AMLR art. 29');
   }
 
   // Ownership structure (entity only).
@@ -268,6 +284,10 @@ export function rateRisk(facts: RiskFacts, rules: RiskRules, now: Date): RiskRes
   if (facts.identityLevel === 'none') {
     add('identity-none', 'Identity not verified', 'AMLR art. 22');
     blocking.push('identity-none');
+  }
+  if (facts.identityNameDiffers) {
+    add('identity-name-differs', 'The verification proved another name than the card has, or no name', 'AMLR art. 22');
+    blocking.push('identity-name-differs');
   }
 
   if (!facts.purposeKnown) add('purpose-unknown', 'Purpose and intended nature not known', 'AMLR art. 20');

@@ -17,9 +17,13 @@
  *   again. Then the head moves to the new number on its own version (updateRecord), never back. A crash
  *   between the two leaves a version the head does not point to yet; the next write finds that key
  *   taken and builds on it, so nothing is lost and nothing is written twice.
- * @structure keys · readSettings · writeSettings · readHead · listHeads · appendVersion · readVersion ·
- *   readVersions · versionAsOf · readReport · writeReport · listReports · purgeCustomer
+ * @structure keys · readSettings · writeSettings · readHead · listHeads · reviewIsDue · retainedUntil ·
+ *   organismsWithKyc · deleteKycSettings · appendVersion · readVersion · newestVersion · readVersions ·
+ *   versionAsOf · readReport · writeReport · listReports · purgeCustomer · purgeReport
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The purge reads the retention day again; a report leaves a receipt; an event about a
+ *     report reaches the officers alone; retainedUntil gives no count; the lists read keys first and then
+ *     only the heads; noteScreened (security review portion 44).
  *   v1.1.0 — 2026-11-19 — announce(): a write tells the organism's KYC people on the `kyc` live domain.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
@@ -28,6 +32,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { systemGhiiFor } from '../compliance/register.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
+import { cardPeople, officersNow } from './people.js';
 import {
   CustomerHeadSchema, CustomerVersionSchema, KycSettingsSchema, SuspicionReportSchema,
   type CustomerHead, type CustomerVersion, type KycSettings, type PurgeReceipt, type SuspicionReport,
@@ -57,15 +62,18 @@ export const keys = {
 };
 
 /**
- * Tell the people of an organism's customer due diligence that something changed: its officers, its
- * staff and its admins, each on their own stream (the `kyc` live domain). Nobody else hears it.
+ * Tell the people of an organism's customer due diligence that something changed, each on their own
+ * stream (the `kyc` live domain): of a card, the officers, the staff and the admins; of a suspicion
+ * report, the officers alone, because the event itself says that a report exists (AMLR art. 73).
  */
-export async function announce(storage: Storage, nodeId: string, org: string): Promise<void> {
+export async function announce(storage: Storage, nodeId: string, org: string, about: 'cards' | 'reports' = 'cards'): Promise<void> {
   try {
     const s = await readSettings(storage, nodeId, org);
-    const people = new Set<string>([...s.officers, ...s.staff]);
-    for (const m of await storage.listMembers(org, { status: 'active' })) {
-      if (m.role === 'creator' || m.role === 'admin') people.add(m.ghii.includes('@') ? m.ghii : `${m.ghii}@${nodeId}`);
+    const people = new Set<string>(about === 'reports' ? await officersNow(storage, org, s) : await cardPeople(storage, org, s));
+    if (about === 'cards') {
+      for (const m of await storage.listMembers(org, { status: 'active' })) {
+        if (m.role === 'creator' || m.role === 'admin') people.add(m.ghii.includes('@') ? m.ghii : `${m.ghii}@${nodeId}`);
+      }
     }
     for (const ghii of people) emitChange('kyc', ghii);
   } catch (err) {
@@ -100,51 +108,111 @@ export async function readHead(storage: Storage, nodeId: string, org: string, id
   return parsed.success ? parsed.data : null;
 }
 
-/** Every card head of an organism. */
+/** Keys of a page, and heads of one read. */
+const PAGE = 1000;
+const READ = 200;
+/** Sorts after every character a key part may hold, so `<prefix>~` is a cursor past everything under the prefix. */
+const PAST = '~';
+
+/**
+ * Every card head of an organism. The heads lie between the versions of the cards, so the keys are read
+ * first, without a value and by pages, and then only the heads: a list of customers must not load every
+ * version of every card (security review portion 44, F-6efa736f1e).
+ */
 export async function listHeads(storage: Storage, nodeId: string, org: string): Promise<CustomerHead[]> {
   if (!safeKeyPart(org)) return [];
-  const rows = await storage.listMemory(systemGhiiFor(nodeId), { prefix: keys.customers(org) });
+  const owner = systemGhiiFor(nodeId);
+  const prefix = keys.customers(org);
+  const heads: string[] = [];
+  for (let after: string | undefined; ;) {
+    const page = await storage.listMemoryMeta(owner, { prefix, limit: PAGE, ...(after ? { after } : {}) });
+    for (const r of page) if (r.key.endsWith('.head')) heads.push(r.key);
+    if (page.length < PAGE) break;
+    // The rest of the last card's versions is passed over; its head sorts before them.
+    const last = page[page.length - 1].key;
+    const id = last.slice(prefix.length).split('.')[0];
+    after = last.endsWith('.head') ? last : `${prefix}${id}.${PAST}`;
+  }
   const out: CustomerHead[] = [];
-  for (const r of rows) {
-    if (!r.key.endsWith('.head')) continue;
-    const parsed = CustomerHeadSchema.safeParse(r.value);
-    if (parsed.success) out.push(parsed.data);
+  for (let i = 0; i < heads.length; i += READ) {
+    for (const r of await storage.getMemoryByKeys(owner, heads.slice(i, i + READ))) {
+      const parsed = CustomerHeadSchema.safeParse(r.value);
+      if (parsed.success) out.push(parsed.data);
+    }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
- * Whether an organism still holds customer due diligence records the law keeps: any card that is not
- * purged yet, or any suspicion. Answers the latest day one of them may go, or null when none is held.
+ * Whether a customer's review day has come: the one answer for the daily notice, the operator's view, the
+ * compliance report, the risk assessment draft and the customer list. A blocked customer is due like any other.
  */
-export async function retainedUntil(storage: Storage, nodeId: string, org: string): Promise<{ cards: number; reports: number; until: string | null } | null> {
-  if (!safeKeyPart(org)) return null;
-  const heads = await listHeads(storage, nodeId, org);
-  const reports = await listReports(storage, nodeId, org);
-  if (heads.length === 0 && reports.length === 0) return null;
-  // An open relationship has no end yet, so its records are held with no date.
-  const open = heads.some(h => h.status !== 'ended') || reports.some(r => !r.retainUntil);
-  const dates = [...heads.map(h => h.retainUntil), ...reports.map(r => r.retainUntil)].filter((d): d is string => !!d).sort();
-  return { cards: heads.length, reports: reports.length, until: open ? null : (dates.at(-1) ?? null) };
+export function reviewIsDue(head: Pick<CustomerHead, 'status' | 'nextReviewAt'>, today = new Date().toISOString().slice(0, 10)): boolean {
+  return head.status !== 'ended' && !!head.nextReviewAt && head.nextReviewAt.slice(0, 10) <= today;
 }
 
-/** The organisms that hold KYC records, from the keys (for the node-wide jobs and the operator's counts). */
+/**
+ * Whether an organism still holds customer due diligence records the law keeps: any card that is not
+ * purged yet, or any suspicion. A record that cannot be read counts too, because it is there.
+ *
+ * `until` is the latest day a CARD may go, null while a relationship is open, and null too when the only
+ * records are not cards. Whoever asks for a delete is seldom an officer, so nothing here says that a
+ * suspicion exists: no count and no date of one (AMLR art. 73).
+ */
+export async function retainedUntil(storage: Storage, nodeId: string, org: string): Promise<{ until: string | null } | null> {
+  if (!safeKeyPart(org)) return null;
+  if (!await holdsAny(storage, nodeId, keys.customers(org)) && !await holdsAny(storage, nodeId, keys.reports(org))) return null;
+  const heads = await listHeads(storage, nodeId, org);
+  const open = heads.some(h => h.status !== 'ended' || !h.retainUntil);
+  return { until: open ? null : (heads.map(h => h.retainUntil!).sort().at(-1) ?? null) };
+}
+
+/**
+ * The organisms that hold KYC records, from the keys (for the node-wide jobs and the operator's counts):
+ * one key is read per organism, and no value. A receipt of a purge is no reason to list an organism, it
+ * holds nothing more to do (C13).
+ */
 export async function organismsWithKyc(storage: Storage, nodeId: string): Promise<string[]> {
-  const rows = await storage.listMemory(systemGhiiFor(nodeId), { prefix: 'kyc.org.' });
-  const orgs = new Set<string>();
-  for (const r of rows) {
-    const m = /^kyc\.org\.([^.]+)\./.exec(r.key);
-    if (m) orgs.add(m[1]);
+  const out: string[] = [];
+  for (let after: string | undefined; ;) {
+    const [row] = await storage.listMemoryMeta(systemGhiiFor(nodeId), { prefix: 'kyc.org.', limit: 1, ...(after ? { after } : {}) });
+    const org = row && /^kyc\.org\.([^.]+)\./.exec(row.key)?.[1];
+    if (!org) return out;
+    // The keys sort c. < r. < receipt. < settings, so a receipt first means neither a card nor a report.
+    if (!row.key.startsWith(`${keys.org(org)}receipt.`) || await storage.getMemoryMeta(systemGhiiFor(nodeId), keys.settings(org))) out.push(org);
+    after = `${keys.org(org)}${PAST}`;
   }
-  return [...orgs];
+}
+
+/** Whether anything is stored under a prefix. */
+async function holdsAny(storage: Storage, nodeId: string, prefix: string): Promise<boolean> {
+  return (await storage.listMemoryMeta(systemGhiiFor(nodeId), { prefix, limit: 1 })).length > 0;
+}
+
+/**
+ * Remove an organism's KYC settings when the organism is deleted: they name its officers and staff. The
+ * purge receipts stay, they hold no personal data. Cards and reports refuse the delete before this
+ * (retainedUntil), so none is removed here.
+ */
+export async function deleteKycSettings(storage: Storage, nodeId: string, org: string): Promise<void> {
+  if (safeKeyPart(org)) await storage.deleteMemory(systemGhiiFor(nodeId), keys.settings(org));
 }
 
 function headOf(v: CustomerVersion, openedAt: string): CustomerHead {
   return {
     id: v.id, n: v.n, name: v.name, kind: v.kind, status: v.status, risk: v.risk?.level ?? null,
     sanctions: v.screening.status, pep: v.pep, nextReviewAt: v.nextReviewAt ?? null, retainUntil: v.retainUntil ?? null,
-    openedAt, updatedAt: v.at,
+    openedAt, updatedAt: v.at, screenedAt: v.screening.screenedAt, lists: v.screening.lists, listDates: v.screening.listDates,
   };
+}
+
+/**
+ * A rescreening that found the same answer on newer lists: the head says when and against which lists,
+ * and no version is written, because nothing about the customer changed. Leaves a head that moved on.
+ */
+export async function noteScreened(storage: Storage, nodeId: string, org: string, id: string, n: number, s: Pick<CustomerHead, 'screenedAt' | 'lists' | 'listDates'>): Promise<void> {
+  await updateRecord(storage, systemGhiiFor(nodeId), keys.head(org, id), (v) => { const p = CustomerHeadSchema.safeParse(v); return p.success ? p.data : null; },
+    (cur) => (cur && cur.n === n ? { ...cur, screenedAt: s.screenedAt, lists: s.lists, listDates: s.listDates } : UNCHANGED), { tag: 'kyc', tags: TAGS });
 }
 
 /**
@@ -182,6 +250,20 @@ export async function readVersion(storage: Storage, nodeId: string, org: string,
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The newest version of a card, also one the head does not point to yet; null when there is no card.
+ * Throws when the newest version cannot be read: an older one must not be taken for it.
+ */
+export async function newestVersion(storage: Storage, nodeId: string, org: string, id: string): Promise<CustomerVersion | null> {
+  if (!safeKeyPart(org) || !safeKeyPart(id)) return null;
+  let n = (await readHead(storage, nodeId, org, id))?.n ?? 0;
+  while (await storage.getMemory(systemGhiiFor(nodeId), keys.version(org, id, n + 1))) n++;
+  if (n === 0) return null;
+  const v = await readVersion(storage, nodeId, org, id, n);
+  if (!v) throw new Error(`version ${n} of the card ${id} cannot be read`);
+  return v;
+}
+
 /** Every version of a card, oldest first. */
 export async function readVersions(storage: Storage, nodeId: string, org: string, id: string): Promise<CustomerVersion[]> {
   if (!safeKeyPart(org) || !safeKeyPart(id)) return [];
@@ -216,7 +298,7 @@ export async function writeReport(storage: Storage, nodeId: string, org: string,
     (v) => { const p = SuspicionReportSchema.safeParse(v); return p.success ? p.data : null; },
     (cur) => { const next = change(cur); return next === UNCHANGED ? UNCHANGED : SuspicionReportSchema.parse(next); },
     { tag: 'kyc', tags: TAGS });
-  await announce(storage, nodeId, org);
+  await announce(storage, nodeId, org, 'reports');
   return out;
 }
 
@@ -232,22 +314,74 @@ export async function listReports(storage: Storage, nodeId: string, org: string)
 }
 
 /**
- * Delete a card whole (every version and the head) and leave a receipt with no personal data. Only
- * the retention purge calls this, and only after the card's retainUntil.
+ * Delete a decided suspicion report whose retention day has passed, and leave a receipt with no personal
+ * data and no word of what it was about. Reads the report again. It stays while the card it names is
+ * kept by an officer's longer hold: the authority or the proceeding the hold names may need the case.
+ */
+export async function purgeReport(storage: Storage, nodeId: string, org: string, id: string): Promise<boolean> {
+  const today = new Date().toISOString().slice(0, 10);
+  const r = await readReport(storage, nodeId, org, id);
+  if (!r || (r.status !== 'submitted' && r.status !== 'not-reported') || !r.retainUntil || r.retainUntil.slice(0, 10) >= today) return false;
+  if (r.customerId) {
+    const card = await newestVersion(storage, nodeId, org, r.customerId);
+    if (card?.change === 'hold-extended' && card.retainUntil && card.retainUntil.slice(0, 10) >= today) return false;
+  }
+  const now = new Date().toISOString();
+  const receipt: PurgeReceipt = {
+    id, organism: org, openedAt: r.markedAt, endedAt: r.submittedAt ?? r.updatedAt, purgedAt: now, versions: 1,
+    basis: 'AMLR art. 77: five years after the case was reported or closed',
+  };
+  await storage.createMemoryIfAbsent(record(nodeId, keys.receipt(org, id), receipt, now));
+  await storage.bulkDeleteMemory([{ ownerGaii: systemGhiiFor(nodeId), key: keys.report(org, id) }]);
+  return true;
+}
+
+/**
+ * Delete a card whole (every version and the head) and leave a receipt with no personal data. Reads the
+ * card again and deletes only an ended one whose retention day in its newest version has passed: a hold
+ * an officer set a moment ago stands. The purge takes the card by adding the next version (`purging`), so a
+ * hold saved after the read wins that number and the card stays, and one that comes later is refused
+ * (cards.ts extendHold). A purge that stopped half way goes on at the next run. Answers null when nothing was
+ * deleted.
  */
 export async function purgeCustomer(storage: Storage, nodeId: string, org: string, id: string, basis: string): Promise<PurgeReceipt | null> {
   const owner = systemGhiiFor(nodeId);
+  const now = new Date().toISOString();
+  const newest = await newestVersion(storage, nodeId, org, id);
+  if (!newest || newest.status !== 'ended' || !newest.retainUntil || newest.retainUntil.slice(0, 10) >= now.slice(0, 10)) return null;
   const versions = await readVersions(storage, nodeId, org, id);
   const head = await readHead(storage, nodeId, org, id);
-  if (!head && versions.length === 0) return null;
-  const now = new Date().toISOString();
   const receipt: PurgeReceipt = {
     id, organism: org, openedAt: head?.openedAt ?? versions[0]?.at ?? now, endedAt: versions.at(-1)?.endedAt ?? null,
-    purgedAt: now, versions: versions.length, basis,
+    purgedAt: now, versions: versions.filter(v => v.change !== 'purging').length, basis,
   };
-  await storage.createMemoryIfAbsent(record(nodeId, keys.receipt(org, id), receipt, now));
+  const written = await storage.createMemoryIfAbsent(record(nodeId, keys.receipt(org, id), receipt, now));
+  let lastN = newest.n;
+  if (newest.change !== 'purging') {
+    let moved = false;
+    await appendVersion(storage, nodeId, org, id, (prev, n) => {
+      moved = prev?.n !== newest.n;
+      if (moved) throw new Error('moved');
+      lastN = n;
+      return { ...newest, n, at: now, by: owner, change: 'purging', note: basis };
+    }).catch((err) => { if (!moved) throw err; });
+    if (moved) {
+      // Another purge that took the card, or finished it, leaves this receipt as the card's only one.
+      // A card deleted while it is read gives an error; the receipt then stays.
+      const still = written ? await newestVersion(storage, nodeId, org, id).catch((err) => {
+        logger.warn('[kyc] a card that moved during its purge could not be read, so its receipt stays', { error: String(err) });
+        return null;
+      }) : null;
+      if (still && still.change !== 'purging') await storage.deleteMemory(owner, keys.receipt(org, id), owner);
+      return null;
+    }
+  }
+  // The rows go in groups on PostgreSQL. The head and the newest version, by which the next run finds the
+  // card, go last and together.
+  const lastKeys = [keys.version(org, id, lastN), keys.head(org, id)];
   const rows = await storage.listMemory(owner, { prefix: `kyc.org.${must(org)}.c.${must(id)}.` });
-  await storage.bulkDeleteMemory(rows.map(r => ({ ownerGaii: owner, key: r.key })));
+  await storage.bulkDeleteMemory(rows.filter(r => !lastKeys.includes(r.key)).map(r => ({ ownerGaii: owner, key: r.key })));
+  await storage.bulkDeleteMemory(lastKeys.map(key => ({ ownerGaii: owner, key })));
   await announce(storage, nodeId, org);
   return receipt;
 }

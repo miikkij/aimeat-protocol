@@ -27,17 +27,22 @@
  *   this server enforces in code (the module named beside it).
  * @structure riskAssessmentDraft · recordRiskAssessment · dpiaDraft · RiskAssessmentFacts · RiskAssessmentSection
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The DPIA draft is saved on the records' version and does not replace an
+ *     assessment the firm has written in (F-4ac85d127c). Countries are counted by their code
+ *     (F-71dc9fbd03), a card that cannot be read is counted as not read, and an overdue review is the
+ *     one rule the customer list has (security review portion 44).
  *   v1.0.1 — 2026-11-19 — The DPIA's risks and measures one per line, in plain words with no file
  *     names; `stored` reads the organism's records; the draft's English counts take their plurals.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import type { CallerContext } from '../caller-context.js';
 import { amlDocRefusal, readAmlDeclarations } from '../aml/gate.js';
-import { patchDocItem, readDoc, writeDoc, type ComplianceScope } from '../compliance/docs.js';
+import { patchDocItem, putDocItem, readDoc, type ComplianceScope } from '../compliance/docs.js';
 import { DOC_SCHEMAS, DpiaSchema, type AmlDeclaration, type ComplianceDocs, type ComplianceDpia } from '../compliance/docs-schemas.js';
 import { KycError, kycContext, requireInPerson, type KycContext, type KycDeps } from './access.js';
 import type { CustomerVersion } from './contract.js';
-import { listHeads, readVersion } from './store.js';
+import { countryCode } from './country.js';
+import { listHeads, readVersion, reviewIsDue } from './store.js';
 
 /** The numbers the draft states, all from the organism's own open cards. */
 export interface RiskAssessmentFacts {
@@ -65,6 +70,8 @@ export interface RiskAssessmentFacts {
   /** Open cards with a possible sanctions hit nobody has decided yet. */
   openSanctionsHits: number;
   reviewsOverdue: number;
+  /** Open cards whose newest version could not be read, so none of these numbers holds them; absent when there is none. */
+  notRead?: number;
 }
 
 export interface RiskAssessmentSection { id: 'customers' | 'countries' | 'products' | 'channels' | 'transactions'; title: string; text: string }
@@ -96,21 +103,22 @@ function plusMonths(isoDate: string, months: number): string {
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
 
-/** The newest version of every open card, and the count of ended ones. */
-async function openCards(deps: KycDeps, org: string): Promise<{ cards: CustomerVersion[]; ended: number }> {
+/** The newest version of every open card, the count of ended ones and of the open ones that cannot be read. */
+async function openCards(deps: KycDeps, org: string): Promise<{ cards: CustomerVersion[]; ended: number; notRead: number }> {
   const heads = await listHeads(deps.storage, deps.config.nodeId, org);
   const cards: CustomerVersion[] = [];
   let ended = 0;
+  let notRead = 0;
   for (const h of heads) {
     if (h.status === 'ended') { ended++; continue; }
     const v = await readVersion(deps.storage, deps.config.nodeId, org, h.id, h.n);
-    if (v) cards.push(v);
+    if (v) cards.push(v); else notRead++;
   }
-  return { cards, ended };
+  return { cards, ended, notRead };
 }
 
 function factsOf(cards: CustomerVersion[], ended: number, highRiskCountries: string[], today: string): RiskAssessmentFacts {
-  const high = new Set(highRiskCountries.map(c => c.toUpperCase()));
+  const high = new Set(highRiskCountries.map(c => countryCode(c) ?? c.toUpperCase()));
   const f: RiskAssessmentFacts = {
     asOf: today,
     customers: {
@@ -134,7 +142,7 @@ function factsOf(cards: CustomerVersion[], ended: number, highRiskCountries: str
     f.customers.byRisk[v.risk?.level ?? 'unrated']++;
     f.customers.byDueDiligence[v.risk?.dueDiligence ?? 'unrated']++;
     const mine = new Set([v.country, v.nationality, ...v.beneficialOwners.map(o => o.country)]
-      .filter((c): c is string => !!c?.trim()).map(c => c.trim().toUpperCase()));
+      .filter((c): c is string => !!c?.trim()).map(c => countryCode(c) ?? c.trim().toUpperCase()));
     for (const c of mine) countries.set(c, (countries.get(c) ?? 0) + 1);
     if ([...mine].some(c => high.has(c))) f.highRiskCountryCustomers++;
     if (PEP_YES.has(v.pep)) f.pep.customers++;
@@ -151,7 +159,7 @@ function factsOf(cards: CustomerVersion[], ended: number, highRiskCountries: str
     if (!v.purpose?.trim()) f.purposeUnknown++;
     if (!v.sourceOfFunds?.trim()) f.sourceOfFundsUnknown++;
     if (v.screening.status === 'possible') f.openSanctionsHits++;
-    if (v.nextReviewAt && v.nextReviewAt.slice(0, 10) <= today) f.reviewsOverdue++;
+    if (reviewIsDue({ status: v.status, nextReviewAt: v.nextReviewAt ?? null }, today)) f.reviewsOverdue++;
   }
   f.countries = [...countries.entries()]
     .map(([country, customers]) => ({ country, customers, highRisk: high.has(country) }))
@@ -167,6 +175,7 @@ function sectionsOf(f: RiskAssessmentFacts): RiskAssessmentSection[] {
     {
       id: 'customers', title: 'Customers',
       text: `On ${f.asOf} you have ${n(c.open, 'open customer', 'open customers')} (${n(c.byKind.person, 'person', 'persons')}, ${n(c.byKind.entity, 'legal person or arrangement', 'legal persons or arrangements')}) and ${n(c.ended, 'ended relationship', 'ended relationships')} still kept. `
+        + (f.notRead ? `${n(f.notRead, 'more open card could not be read and is', 'more open cards could not be read and are')} in none of these numbers. ` : '')
         + `By risk: ${c.byRisk.low} low, ${c.byRisk.medium} medium, ${c.byRisk.high} high, ${c.byRisk.prohibited} prohibited, ${c.byRisk.unrated} not rated. `
         + `By due diligence: ${c.byDueDiligence.simplified} simplified, ${c.byDueDiligence.standard} standard, ${c.byDueDiligence.enhanced} enhanced. `
         + `${n(f.pep.customers, 'customer is', 'customers are')} a politically exposed person or close to one, and for ${f.pep.unknown} the PEP status is not known. `
@@ -222,8 +231,8 @@ export async function riskAssessmentDraft(deps: KycDeps, caller: CallerContext, 
   const ctx = await assessmentContext(deps, caller, org);
   const declaration = await declarationOf(deps, org);
   const today = new Date().toISOString().slice(0, 10);
-  const { cards, ended } = await openCards(deps, org);
-  const facts = factsOf(cards, ended, ctx.settings.highRiskCountries, today);
+  const { cards, ended, notRead } = await openCards(deps, org);
+  const facts: RiskAssessmentFacts = { ...factsOf(cards, ended, ctx.settings.highRiskCountries, today), ...(notRead ? { notRead } : {}) };
   const last = declaration.riskAssessmentAt ?? null;
   return {
     organism: org,
@@ -344,20 +353,46 @@ export async function dpiaDraft(deps: KycDeps, caller: CallerContext, org: strin
 }
 
 /**
- * Store the DPIA draft in the organism's records (the compliance document `dpias`), replacing an item
- * with the same id and keeping every other. The KYC role decides, as for the risk assessment: the
- * compliance officer or an admin, in person; a named officer who is not an admin may store it too.
+ * Whether a stored impact assessment holds something the firm wrote: a result, an answer marked as a
+ * person's or their AI's, or a text that is not the draft's. The one line of the draft that follows the
+ * operator's AI setting may differ.
+ */
+function hasOwnAnswers(stored: Record<string, unknown>, draft: ComplianceDpia): boolean {
+  const s = stored as Partial<ComplianceDpia>;
+  if (s.completedAt || s.reviewedAt || s.residualRisk || s.dpoOpinion?.trim() || s.fria || s.priorConsultation !== undefined) return true;
+  if (Object.values(s.answerSources ?? {}).some(x => x !== 'proposed')) return true;
+  const own = (a: string | undefined, b: string | undefined) => !!a?.trim() && a !== b;
+  const withoutAiLine = (m?: string) => m?.split('\n').filter(l => !l.includes('AIMEAT_KYC_AI')).join('\n');
+  return own(s.description, draft.description) || own(s.necessity, draft.necessity) || own(s.risks, draft.risks)
+    || own(withoutAiLine(s.measures), withoutAiLine(draft.measures));
+}
+
+/**
+ * Store the DPIA draft in the organism's records (the compliance document `dpias`): an unedited draft
+ * stored before is replaced, every other entry stays, and an assessment the firm has written in is
+ * refused with 409. The KYC role decides, as for the risk assessment: the compliance officer or an
+ * admin, in person; a named officer who is not an admin may store it too.
  */
 export async function storeDpiaDraft(deps: KycDeps, caller: CallerContext, org: string) {
   const ctx = await assessmentContext(deps, caller, org);
   requireInPerson(ctx, 'Saving the impact assessment');
   const { item } = await dpiaDraft(deps, caller, org);
   const scope: ComplianceScope = { kind: 'organism', organismId: org };
-  const current = await readDoc(deps.storage, deps.config.nodeId, 'dpias', scope);
-  const next = DOC_SCHEMAS.dpias.safeParse({ ...current, items: [...current.items.filter(i => i.id !== item.id), item] });
-  if (!next.success) {
-    throw new KycError(400, 'VALIDATION_ERROR', `The records were not changed: ${next.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
-  }
-  const saved = await writeDoc(deps.storage, deps.config.nodeId, 'dpias', scope, next.data as ComplianceDocs['dpias'], ctx.by);
-  return { item, items: saved.items.length };
+  const items = await putDocItem(deps.storage, deps.config.nodeId, 'dpias', scope, item.id,
+    (stored) => {
+      if (stored && hasOwnAnswers(stored, item)) {
+        throw new KycError(409, 'DPIA_HAS_ANSWERS', 'Your records already hold this impact assessment with your own answers, and the draft would replace them. Nothing was changed. '
+          + 'Edit the stored assessment in your records, or remove it there first to start again from the draft.');
+      }
+      // The draft leaves the register empty when it finds none; the one a person named stays.
+      return { ...item, registerId: item.registerId || String(stored?.registerId ?? '') };
+    },
+    (doc) => {
+      const parsed = DOC_SCHEMAS.dpias.safeParse(doc);
+      if (!parsed.success) {
+        throw new KycError(400, 'VALIDATION_ERROR', `The records were not changed: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+      }
+      return parsed.data as ComplianceDocs['dpias'];
+    }, ctx.by);
+  return { item, items };
 }

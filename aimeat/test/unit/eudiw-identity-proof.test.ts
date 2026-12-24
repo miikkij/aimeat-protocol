@@ -7,6 +7,8 @@
  *   listed for the issuer, when a list is there. Through the public callback with real SD-JWTs, on a
  *   SQLite storage in memory; the account is read back after every answer.
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The account that opened the round saves the finished check, as the node asks since
+ *     security review portion 44; the assertions are the same.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -55,6 +57,11 @@ beforeEach(async () => {
   } as never);
   const app = express();
   app.use(express.json());
+  app.use((req, _res, next) => {
+    const who = req.headers['x-test-user'];
+    if (typeof who === 'string') req.auth = { sub: who, owner: who, roles: ['owner'], scopes: [] } as never;
+    next();
+  });
   app.use(verificationRouter(config, storage, createEudiwService(config, storage, createSdJwtVerifier()), {} as never, {} as never, null));
   await new Promise<void>((r) => { server = app.listen(0, '127.0.0.1', () => r()); });
   const addr = server.address();
@@ -90,7 +97,15 @@ async function show(claims: Record<string, unknown>, kind: Record<string, unknow
   const res = await fetch(`${base}/v1/ghii/verify/eudiw/callback`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vp_token: credential + kb, state }),
   });
-  const body = await res.json() as { error?: { code: string; message: string }; data?: { verificationLevel: number } };
+  const body = await res.json() as { error?: { code: string; message: string }; redirect_uri?: string };
+  if (body.redirect_uri) {
+    // What the wallet proved waits until the account that opened the round saves it.
+    const saved = await fetch(`${base}/v1/ghii/verify/finish`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-test-user': 'alice' },
+      body: JSON.stringify({ code: new URL(body.redirect_uri).searchParams.get('finish') }),
+    });
+    expect(saved.status).toBe(200);
+  }
   return { status: res.status, code: body.error?.code, message: body.error?.message ?? '' };
 }
 const level = async () => (await storage.getGHII(ALICE))?.verificationLevel;

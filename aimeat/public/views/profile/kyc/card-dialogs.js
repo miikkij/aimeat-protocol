@@ -10,6 +10,9 @@
  * @structure cardDialog(c)
  * @usage html`${cardDialog(card)}` in the page's `after` slot
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The dialog that decides a name difference between the card and the verification; a
+ *     hit's decision names the person it is about, so a card that changed meanwhile is refused (security
+ *     review portion 44).
  *   v1.0.2 — 2026-11-19 — Each dialog's opening line is the caption's body size, with its own space
  *     under it before the first field; the hit's score is named as the match strength.
  *   v1.0.1 — 2026-11-19 — A hit's reasons in the decide dialog are locale words (hitReasonWords).
@@ -76,10 +79,25 @@ export function cardDialog(c) {
       <//>`;
   }
 
+  if (d.kind === 'nameConfirm') {
+    const run = () => c.act('identity/confirm', { note: d.note.trim(), proven_name: d.provenName }, x('card.nameConfirmed'));
+    return html`
+      <${Modal} open size="md" title=${x('dlg.nameTitle')} titleRef=${name} onClose=${close} footer=${footer(c, x('dlg.nameSave'), !!d.note.trim(), run)}>
+        <${Facts} rows=${[
+          { k: x('dlg.nameOnCard'), v: name },
+          { k: x('f.provenName'), v: d.provenName || x('f.nameMissing'), warn: true },
+        ]} />
+        <${Note} kind="aside" tone="irreversible">${x('dlg.inPerson')}<//>
+        <${TextArea} label=${x('dlg.ground')} hint=${x('dlg.nameHint')} rows=${3} value=${d.note} onInput=${(v) => set({ note: v })} />
+        <${Note} kind="hint">${x('dlg.nameElse')}<//>
+        ${errLine(d)}
+      <//>`;
+  }
+
   if (d.kind === 'hit') {
     const hit = d.hit;
     const ready = !!d.note.trim();
-    const run = () => c.act('hits', { verdict: d.verdict, hit_id: hit.id, source: hit.source, subject: hit.subject, note: d.note.trim() }, x('card.hitDecided'));
+    const run = () => c.act('hits', { verdict: d.verdict, hit_id: hit.id, source: hit.source, subject: hit.subject, ...(hit.person ? { person: hit.person } : {}), note: d.note.trim() }, x('card.hitDecided'));
     return html`
       <${Modal} open size="md" title=${x('dlg.hitTitle')} titleRef=${hit.listedName} onClose=${close} footer=${footer(c, x('dlg.hitSave'), ready, run)}>
         <${Facts} rows=${[

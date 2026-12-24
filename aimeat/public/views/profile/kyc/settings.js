@@ -9,6 +9,9 @@
  * @structure useSettings · secSettings · formOf
  * @usage const st = useSettings({ org, role }); ... secSettings(st, num)
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Names whose role has ended (the person left the organism, or the account is
+ *     another person's now) are shown with what to do: an admin names them again (security review
+ *     portion 44, F-fe820234d8).
  *   v1.2.0 — 2026-11-27 — The section is a row (Section fold) that says in one line how many compliance
  *     officers, staff and high-risk countries the settings name, and opens in place; it opens by
  *     itself while no compliance officer is named and the reader may name one. "Save" is an ordinary
@@ -50,6 +53,8 @@ export function useSettings({ org, role }) {
   const editor = role === 'manager' || role === 'officer';
   const reader = editor;
   const [settings, setSettings] = useState(null);
+  // Names on the stored lists whose role is not in force (services/kyc/people.ts): an admin names them again.
+  const [lapsed, setLapsed] = useState([]);
   const [form, setFormState] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,7 +66,7 @@ export function useSettings({ org, role }) {
     if (!org || !reader) { setSettings(null); return; }
     try {
       const r = await kycApi.settings(org);
-      setSettings(r.settings); setErr('');
+      setSettings(r.settings); setLapsed(r.lapsed || []); setErr('');
     } catch (e) { setErr(errWords(e)); }
   }, [org, reader]);
   useEffect(() => { setSettings(null); setFormState(null); setShown(null); load(); }, [load]);
@@ -82,10 +87,11 @@ export function useSettings({ org, role }) {
         reviewMonths: { low: months(form.low, 60), medium: months(form.medium, 60), high: months(form.high, 12) },
       });
       setSettings(s); setFormState(null); setMsg({ text: x('set.saved') });
+      await load();
     } catch (e) { setMsg({ text: errWords(e), error: true }); }
     setBusy(false);
   };
-  return { org, role, editor, reader, settings, err, load, open, toggle, form, edit, setForm, cancel: () => setFormState(null), valid, save, busy, msg };
+  return { org, role, editor, reader, settings, lapsed, err, load, open, toggle, form, edit, setForm, cancel: () => setFormState(null), valid, save, busy, msg };
 }
 
 /** The country codes typed: two letters each, in capitals, each once. */
@@ -100,6 +106,7 @@ function readView(st) {
     <${Facts} rows=${[
       { k: x('set.officers'), v: list(s.officers), missing: !s.officers?.length, warn: !s.officers?.length && st.editor },
       { k: x('set.staff'), v: list(s.staff), missing: !s.staff?.length },
+      st.lapsed.length && { k: x('set.lapsed'), v: st.lapsed.join(', '), sub: x('set.lapsedWhy'), warn: true },
       { k: x('set.countries'), v: s.highRiskCountries?.length ? s.highRiskCountries.join(' ') : x('set.noCountries'), mono: !!s.highRiskCountries?.length, missing: !s.highRiskCountries?.length },
       { k: x('set.months'), v: LEVELS.map((l) => x('set.monthsOf', { level: word('risk', l), n: m[l] })).join(' · ') },
       s.updatedAt && { k: x('set.updated'), v: timeWord(s.updatedAt), sub: s.updatedBy },

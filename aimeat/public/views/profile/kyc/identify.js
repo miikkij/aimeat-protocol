@@ -9,9 +9,15 @@
  *   once with a press (GET and POST /v1/kyc/links/{token}). After it says what was given and that the
  *   firm keeps it as the law says. A used, expired or unknown link, or a session that is not the
  *   person in person, gets its own plain sentence.
- * @structure IdentifyTab() · tokenOf · refusal
+ *   An identity check that was finished in another browser or in a wallet comes here with `finish`, a
+ *   code: the page saves it to the account that started it, with a press, and then goes on with the
+ *   firm's link when there is one (POST /v1/ghii/verify/finish).
+ * @structure IdentifyTab() · param · refusal
  * @usage registered in profile.js TABS as id 'identify' (hidden)
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The step that saves a check finished elsewhere, with the warning not to save one
+ *     that somebody else asked for; the verified name is shown before it is given (security review
+ *     portion 44).
  *   v1.0.2 — 2026-11-27 — The two section headings that were sentences are noun phrases ("Identity
  *     request from …", "Identity given"). The page stays one task with no figure strip and no page
  *     start: the person arrives from the firm's link, the section says who asks and what it gets, and
@@ -36,12 +42,11 @@ import { sharedWords } from './mine.js';
 const html = htm.bind(h);
 
 /** The refusals the link answers, each with its own sentence. */
-const REFUSALS = new Set(['LINK_USED', 'LINK_EXPIRED', 'LINK_NOT_FOUND', 'IN_PERSON_ONLY', 'NOT_VERIFIED']);
+const REFUSALS = new Set(['LINK_USED', 'LINK_EXPIRED', 'LINK_NOT_FOUND', 'IN_PERSON_ONLY', 'NOT_VERIFIED',
+  'IDENTITY_CHECK_NOT_FOUND', 'IDENTITY_CHECK_OTHER_ACCOUNT']);
 
-/** The token in the address, or ''. */
-function tokenOf() {
-  return new URLSearchParams(window.location.search).get('token') || '';
-}
+/** One value of the address, or ''. */
+const param = (name) => new URLSearchParams(window.location.search).get(name) || '';
 
 /** A refusal in words: the link's own sentences, else the page's shared ones. */
 function refusal(e) {
@@ -49,9 +54,12 @@ function refusal(e) {
 }
 
 export default function IdentifyTab() {
-  const [token] = useState(tokenOf);
+  const [token] = useState(() => param('token'));
+  // The code of a check that waits to be saved; '' once it is saved or there was none.
+  const [pending, setPending] = useState(() => param('finish'));
+  const [saved, setSaved] = useState(null);
   const [view, setView] = useState(null);
-  const [err, setErr] = useState(token ? '' : x('id.err.LINK_NOT_FOUND'));
+  const [err, setErr] = useState(token || pending ? '' : x('id.err.LINK_NOT_FOUND'));
   const [given, setGiven] = useState(null);
   const [busy, setBusy] = useState(false);
   const [giveErr, setGiveErr] = useState('');
@@ -71,6 +79,20 @@ export default function IdentifyTab() {
   const give = async () => {
     setBusy(true); setGiveErr('');
     try { setGiven(await kycApi.give(token)); } catch (e) { setGiveErr(refusal(e)); }
+    setBusy(false);
+  };
+
+  /** Save the waiting check to this account; the code leaves the address, because it works once. */
+  const save = async () => {
+    setBusy(true); setGiveErr('');
+    try {
+      setSaved(await kycApi.finish(pending));
+      setPending('');
+      const q = new URLSearchParams(window.location.search);
+      q.delete('finish');
+      history.replaceState(history.state, '', `${window.location.pathname}?${q}`);
+      await load();
+    } catch (e) { setGiveErr(refusal(e)); }
     setBusy(false);
   };
 
@@ -100,6 +122,22 @@ export default function IdentifyTab() {
           <${Actions}><${Action} small href="/v1/profile?tab=kyc">${x('id.seeMine')}<//><//>
         <//>`;
     }
+    if (pending) {
+      return html`
+        <${Section} id="kyc-id" num="01" title=${x('id.finishHead')} first=${true}>
+          <${Note} kind="lead">${x('id.finishLead')}<//>
+          <${Note} kind="aside">${x('id.finishWarn')}<//>
+          <${Actions}><${Loud} control disabled=${busy} onClick=${save}>${busy ? x('saving') : x('id.finishSave')}<//><//>
+          ${giveErr ? html`<${Note} kind="message" error>${giveErr}<//>` : null}
+        <//>`;
+    }
+    if (saved && !token) {
+      return html`
+        <${Section} id="kyc-id" num="01" title=${x('id.savedHead')} first=${true}>
+          <${Note} kind="state" tone="fine">${saved.name ? x('id.savedName', { name: saved.name }) : x('id.saved')}<//>
+          <${Actions}><${Action} small href="/v1/profile?tab=kyc">${x('id.seeMine')}<//><//>
+        <//>`;
+    }
     if (err) return html`<${Section} id="kyc-id" num="01" title=${x('id.title')} first=${true}><${Note} kind="aside">${err}<//><//>`;
     if (!view) return html`<${Note} kind="loading">${x('loading')}<//>`;
     const v = view.verification;
@@ -109,6 +147,7 @@ export default function IdentifyTab() {
         <${Facts} rows=${[
           { k: x('id.willGet'), v: sharedWords(view.shared) },
           { k: x('id.yours'), v: v ? `${word('method', v.method)} · ${x('mine.eidas', { level: word('level', v.level) })}` : x('id.noneYet'), sub: v ? dateWord(v.at) : undefined, warn: !v },
+          v && { k: x('f.provenName'), v: v.name || x('f.nameMissing'), warn: !v.name, sub: v.name ? undefined : x('id.nameMissingWhy') },
         ]} />
         ${v ? html`
           <${Note} kind="hint">${x('id.kept')}<//>

@@ -9,7 +9,8 @@
  *   declaration (the compliance document `aml`, Compliance page section 13). Otherwise every call
  *   answers KYC_NOT_ENABLED and says which of the two is missing.
  *
- *   ROLES, from the organism's KYC settings (store.ts) and its membership:
+ *   ROLES, from the organism's KYC settings (store.ts) and its membership, decided by people.ts, which
+ *   holds a named role to the membership and the account it was given to:
  *   - officer: the compliance officer and deputy (AMLR art. 11). Everything, and the only readers of a
  *     suspicion report (art. 73: nobody else may learn of it, the customer least of all).
  *   - staff: the members who do the due diligence: read and write cards, mark a suspicion.
@@ -19,6 +20,7 @@
  *   a hold is made by the person in person. A visitor from another node gets nothing.
  * @structure KycError · KycRole · KycContext · kycContext() · requireCards · requireOfficer · requireInPerson
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The role comes from people.ts (security review portion 44, F-fe820234d8).
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -29,12 +31,25 @@ import { amlMode, readAmlDeclarations } from '../aml/gate.js';
 import { agentBarred } from '../organism/agent-access.js';
 import { readSettings, safeKeyPart } from './store.js';
 import type { KycSettings } from './contract.js';
+import { kycRoleOf, type KycRole } from './people.js';
+
+export type { KycRole } from './people.js';
 
 export class KycError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
-export type KycRole = 'officer' | 'staff' | 'manager' | 'none';
+/**
+ * A day a caller names for something that already happened, as an ISO time: it can be read, and it is not
+ * in the future (one day is allowed for a time zone). The day decides when a record is deleted, so a
+ * wrong one is refused and never replaced in silence.
+ */
+export function knownDay(value: string, field: string): string {
+  const t = Date.parse(value);
+  if (!Number.isFinite(t)) throw new KycError(400, 'INVALID_INPUT', `${field} must be a date (YYYY-MM-DD) or a time (ISO 8601).`);
+  if (t > Date.now() + 86_400_000) throw new KycError(400, 'INVALID_INPUT', `${field} is in the future. Record it on the day it happens.`);
+  return new Date(t).toISOString();
+}
 
 export interface KycDeps { storage: Storage; config: AimeatConfig }
 
@@ -70,13 +85,7 @@ export async function kycContext(deps: KycDeps, caller: CallerContext, org: stri
   }
   if (agentBarred(organism, caller.principal)) throw new KycError(403, 'AGENT_NOT_ADMITTED', 'This organism admits only the agents it lists, and this agent is not on the list.');
   const settings = await readSettings(deps.storage, deps.config.nodeId, org);
-  const member = await deps.storage.getMembership(org, caller.owner);
-  const active = !!member && member.status === 'active';
-  const ghii = caller.ownerGhii;
-  let role: KycRole = 'none';
-  if (active && settings.officers.includes(ghii)) role = 'officer';
-  else if (active && settings.staff.includes(ghii)) role = 'staff';
-  else if (active && (member.role === 'creator' || member.role === 'admin')) role = 'manager';
+  const role = await kycRoleOf(deps.storage, org, settings, caller.ownerGhii);
   return { org, organism, settings, role, agent: !caller.isPerson, by: caller.principal };
 }
 

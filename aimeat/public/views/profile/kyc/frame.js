@@ -8,9 +8,12 @@
  *   tone a status mark takes, a refusal said in words (errWords: the error codes of routes/kyc/routes.ts),
  *   dates, the crumb, the rail's page links, and the REST calls under /v1/kyc as one small client.
  * @structure x · word · tone · errWords · reasonWords · reasonDetail · hitReasonWords · dateWord ·
- *   endOfLocalDay · timeWord · today · crumb · pageLinks · kycApi · ORG_ROLES
+ *   gapWords · endOfLocalDay · timeWord · today · crumb · pageLinks · kycApi · ORG_ROLES
  * @usage import { x, word, kycApi } from './frame.js';
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The words of a screening's gaps (gapWords), of a hit found by parts of the name,
+ *     of a country the server did not recognise, and of a name difference; the call that saves a finished
+ *     identity check (finish).
  *   v1.1.0 — 2026-11-19 — Browser check: a bare day reads as the reader's own day (dateWord), the "as
  *     of" read sends the end of the local day (endOfLocalDay), a risk reason shows only locale words
  *     (reasonDetail), and a hit's reasons are words (hitReasonWords).
@@ -62,7 +65,7 @@ export function reasonWords(code, text) {
 const OWN_WORDS = new Set([
   'KYC_NOT_OFFICER', 'KYC_OFFICER_IN_PERSON', 'KYC_DECISION_IN_PERSON', 'KYC_NOT_MANAGER',
   'CUSTOMER_ENDED', 'CUSTOMER_CHANGED', 'CUSTOMER_NOT_FOUND', 'NOT_A_PERSON', 'NO_APPROVAL_NEEDED', 'CUSTOMER_NOT_ENDED',
-  'KYC_AI_OFF', 'REPORT_CLOSED', 'REPORT_NOT_FOUND', 'KYC_VISITOR', 'AGENT_NOT_ADMITTED', 'HIT_NOT_FOUND',
+  'KYC_AI_OFF', 'REPORT_CLOSED', 'REPORT_NOT_FOUND', 'KYC_VISITOR', 'AGENT_NOT_ADMITTED', 'HIT_NOT_FOUND', 'NO_NAME_DIFFERENCE',
 ]);
 
 /**
@@ -114,6 +117,7 @@ export function reasonDetail(code, text) {
   const s = text || '';
   if (!has(`kyc.reason.${code}`)) return s;
   if (code === 'high-risk-country') { const m = /:\s*([A-Z, ]+)$/.exec(s); return m ? x('reasonDetail.countries', { list: m[1].trim() }) : ''; }
+  if (code === 'country-not-recognised') { const m = /:\s*([^:]+)$/.exec(s); return m ? x('reasonDetail.countryUnknown', { list: m[1].trim() }) : ''; }
   if (code === 'ownership-layers') { const m = /^(\d+)/.exec(s); return m ? x('reasonDetail.layers', { n: m[1] }) : ''; }
   if (code === 'pep') { const m = /\(([a-z-]+)\)/.exec(s); return m ? word('pep', m[1]) : ''; }
   if (code === 'review-months-clamped') {
@@ -127,14 +131,30 @@ export function reasonDetail(code, text) {
 const HIT_REASONS = {
   'name exact': 'nameExact', 'name tokens reordered': 'nameReordered', 'birth date equal': 'birthDateEqual',
   'birth year differs': 'birthYearDiffers', 'birth year equal': 'birthYearEqual', 'country listed': 'countryListed',
-  'legal form ignored': 'legalFormIgnored',
+  'legal form ignored': 'legalFormIgnored', 'name parts equal': 'partsEqual', 'name parts similar': 'partsSimilar',
+  'confirmed earlier, not found any more': 'gone',
 };
 
 /** One hit reason in the reader's words; 'name similar 0.93' keeps its number as a percentage. */
 export function hitReasonWords(r) {
   const m = /^name similar ([\d.]+)$/.exec(r || '');
   if (m) return x('hitReason.nameSimilar', { n: Math.round(Number(m[1]) * 100) });
+  // A name found by its parts, with how many of them only one of the two names has.
+  const p = /^(name parts equal|name parts similar), (\d+) missing or added$/.exec(r || '');
+  if (p) return x(`hitReason.${HIT_REASONS[p[1]]}Missing`, { n: p[2] });
   return HIT_REASONS[r] ? x('hitReason.' + HIT_REASONS[r]) : r;
+}
+
+/**
+ * What a screening could not do, in the reader's words (services/kyc/contract.ts ScreeningGapSchema): a
+ * list that is not on the server or is too old, or a name that no list can be compared with.
+ * @param {{ kind: string, source?: string, fetchedAt?: string, name?: string, text?: string }} g
+ */
+export function gapWords(g) {
+  if (g.kind === 'name-not-comparable') return x('gap.name', { name: g.name || '' });
+  if (g.kind === 'list-old') return x('gap.listOld', { source: word('source', g.source), when: dateWord(g.fetchedAt) });
+  if (g.kind === 'list-missing') return g.source ? x('gap.listMissing', { source: word('source', g.source) }) : x('gap.noLists');
+  return g.text || '';
 }
 /** A day and its time, or a dash. */
 export const timeWord = (s) => (s ? fmtDateTime(s) : '–');
@@ -181,4 +201,6 @@ export const kycApi = {
   report: (org, id, what, body) => data(apiPost(`${base(org)}/suspicions/${enc(id)}/${what}`, body || {})),
   link: (token) => data(apiGet(`/v1/kyc/links/${enc(token)}`)),
   give: (token) => data(apiPost(`/v1/kyc/links/${enc(token)}`, {})),
+  /** Save an identity check that was finished in another browser or in a wallet (routes/verification.ts). */
+  finish: (code) => data(apiPost('/v1/ghii/verify/finish', { code })),
 };

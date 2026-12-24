@@ -17,6 +17,8 @@
  * @structure AML_NOT_OFFERED · amlMode · AmlDeclarationAt · readAmlDeclarations · amlDocRefusal
  * @usage const refused = await amlDocRefusal(deps, scope, doc); if (refused) throw refused;
  * @version-history
+ *   2026-12-23 — The same declaration is the same id, business id and sector, so another entity under a
+ *     stored id is a new declaration and is refused (security review portion 44, F-5a46ec2224).
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design, stage A).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -44,8 +46,15 @@ export async function readAmlDeclarations(storage: Storage, nodeId: string): Pro
   return out;
 }
 
-const declarationIds = (doc: ComplianceDocs['aml']): string[] =>
-  doc.items.filter(i => i.type === 'declaration').map(i => i.id).sort();
+/**
+ * Who each declaration declares: its id, the business id (without case, spaces and hyphens) and the
+ * sector. A declaration's id belongs to its entity, so another entity under a stored id is a new
+ * declaration. The officers, the dates, the assessment, the scope and a changed legal name are edits of
+ * the same one.
+ */
+const declarationEntities = (doc: ComplianceDocs['aml']): string[] =>
+  doc.items.flatMap(i => (i.type === 'declaration'
+    ? [JSON.stringify([i.id, i.businessId.toLowerCase().replace(/[\s-]/g, ''), i.sector])] : []));
 
 /**
  * The refusal for storing `next` as the `aml` document of `scope`, or null. Asked by the one write
@@ -57,10 +66,10 @@ export async function amlDocRefusal(
   next: ComplianceDocs['aml'],
 ): Promise<{ status: 403; code: typeof AML_NOT_OFFERED; message: string } | null> {
   if (amlMode(deps.config) !== 'none' || scope.kind !== 'organism') return null;
-  const wanted = declarationIds(next);
+  const wanted = declarationEntities(next);
   if (!wanted.length) return null;
-  const stored = declarationIds(await readDoc(deps.storage, deps.config.nodeId, 'aml', scope));
-  if (wanted.every(id => stored.includes(id))) return null;
+  const stored = declarationEntities(await readDoc(deps.storage, deps.config.nodeId, 'aml', scope));
+  if (wanted.every(e => stored.includes(e))) return null;
   return {
     status: 403, code: AML_NOT_OFFERED,
     message: 'The operator has set that no one on this server is an anti-money-laundering obliged entity, so an organism cannot declare itself one here. '

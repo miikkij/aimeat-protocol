@@ -12,6 +12,9 @@
  * @structure useCard · secCard · cardFacts
  * @usage const card = useCard({ org, role, toast, onChanged }); ... secCard(card, num)
  * @version-history
+ *   v1.4.0 — 2026-12-23 — What a screening could not do is said above the hits (gaps, moreHits). The identity
+ *     says whether this server verified it or the firm wrote it, and which name it proved; a name
+ *     difference is decided here, in person (security review portion 44).
  *   v1.3.0 — 2026-11-19 — After the actions, "Fill the card with your own AI" (fill.js): a prompt with
  *     the card's facts for an AI that cannot connect, and a paste box whose answer the person checks
  *     before it is saved.
@@ -38,7 +41,7 @@ import { TextField } from '/components/TextField.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { useFill, fillPart } from './fill.js';
 import { registerPart } from './register-part.js';
-import { x, word, tone, reasonWords, reasonDetail, hitReasonWords, errWords, dateWord, endOfLocalDay, timeWord, today, kycApi } from './frame.js';
+import { x, word, tone, reasonWords, reasonDetail, hitReasonWords, gapWords, errWords, dateWord, endOfLocalDay, timeWord, today, kycApi } from './frame.js';
 
 const html = htm.bind(h);
 
@@ -122,6 +125,25 @@ export function useCard({ org, role, toast, onChanged }) {
   return { org, role, id, read, err, day, setDay, asOf, setAsOf, loadAsOf, dlg, setDlg, busy, msg, open, close, load, act, makeLink, fill };
 }
 
+/**
+ * Whether a person has still to decide that the verification is this customer's: the risk's own blocking
+ * reason (services/kyc/card-identity.ts nameUndecided), so the page never judges the names itself.
+ * @param {any} v a CustomerVersion
+ */
+const nameUndecided = (v) => !!v.risk?.blocking?.includes('identity-name-differs');
+
+/** What the card says about the name the verification proved, or '' when nothing is to be said. */
+function nameLine(v) {
+  const id = v.identity;
+  if (!id || id.source === 'stated') return '';
+  if (id.nameConfirmedAt) return x('f.nameConfirmed', { name: id.provenName || x('f.nameMissing'), who: id.nameConfirmedBy || '–', when: dateWord(id.nameConfirmedAt) });
+  if (nameUndecided(v)) return id.provenName ? x('f.nameDiffers', { name: id.provenName }) : x('f.nameMissing');
+  return id.provenName ? x('f.nameProven', { name: id.provenName }) : '';
+}
+
+/** Who made the verification: this server through the customer's own link, or the firm says so. */
+const sourceLine = (id) => (id.source === 'node' ? x('f.byServer') : id.source === 'stated' ? x('f.byFirm', { who: id.statedBy || '–' }) : '');
+
 /** A status mark for a code of a group. */
 const mark = (group, code) => html`<${Mark} kind="status" tone=${tone(group, code)}>${word(group, code)}<//>`;
 
@@ -145,8 +167,9 @@ export function cardFacts(v) {
       k: x('f.identity'),
       v: id ? `${word('level', id.level)} · ${word('method', id.method)}` : x('f.noIdentity'),
       warn: !id || id.level === 'none',
-      sub: id ? [dateWord(id.verifiedAt), id.faceToFace ? x('f.faceToFace') : x('f.remote'), id.issuer, id.evidence].filter(Boolean).join(' · ') : undefined,
+      sub: id ? [dateWord(id.verifiedAt), id.faceToFace ? x('f.faceToFace') : x('f.remote'), id.issuer, id.evidence, sourceLine(id)].filter(Boolean).join(' · ') : undefined,
     },
+    nameLine(v) && { k: x('f.provenName'), v: nameLine(v), warn: nameUndecided(v), sub: id.nameNote || undefined },
     v.kind === 'entity' && {
       k: x('f.owners'),
       v: owners.length ? owners.map((o, i) => html`<${FactLine} key=${i} sub=${[o.share !== undefined ? x('f.share', { n: o.share }) : '', o.control, o.country, dateWord(o.birthDate) === '–' ? '' : dateWord(o.birthDate)].filter(Boolean).join(' · ')}>${o.name}<//>`) : x('f.noOwners'),
@@ -193,12 +216,18 @@ function riskPart(c) {
 
 /** The screening hits, each with its decision; an open one is decided here, in person. */
 function hitsPart(c) {
-  const hits = c.read.card.screening?.hits || [];
-  if (!hits.length) return null;
+  const screening = c.read.card.screening || {};
+  const hits = screening.hits || [];
+  const gaps = screening.gaps || [];
+  if (!hits.length && !gaps.length) return null;
   const ended = c.read.card.status === 'ended';
+  const gapNotes = gaps.map((g, i) => html`<${Note} key=${i} kind="state" tone="attention">${gapWords(g)}<//>`);
+  if (!hits.length) return html`${part(x('part.hits'))}${gapNotes}`;
   return html`
     ${part(x('part.hits'))}
+    ${gapNotes}
     <${Note} kind="lead">${x('hits.lead')}<//>
+    ${screening.moreHits ? html`<${Note} kind="state" tone="attention">${x('hits.more', { shown: hits.length, more: screening.moreHits })}<//>` : null}
     <${List} cols="name-desc-state-doors" labels head=${[x('col.listed'), x('col.match'), x('col.verdict'), '']}>
       ${hits.map((hit) => html`
         <${Row} key=${hit.source + hit.id + hit.subject} rail=${hit.verdict === 'open' ? 'warn' : undefined}>
@@ -222,6 +251,7 @@ function actionsPart(c) {
     <${Actions}>
       ${!ended ? html`
         <${Action} small onClick=${() => c.setDlg({ kind: 'identity', level: 'substantial', method: 'document', verifiedAt: today(), faceToFace: true, evidence: '' })}>${x('act.identity')}<//>
+        ${nameUndecided(v) ? html`<${Action} small onClick=${() => c.setDlg({ kind: 'nameConfirm', provenName: v.identity?.provenName || '', note: '' })}>${x('act.nameConfirm')}<//>` : null}
         ${v.kind === 'person' ? html`<${Action} small disabled=${b === 'link'} onClick=${c.makeLink}>${x('act.link')}<//>` : null}
         <${Action} small disabled=${b === 'screen'} onClick=${() => c.act('screen', {}, x('card.screened'))}>${b === 'screen' ? x('act.screening') : x('act.screen')}<//>
         <${Action} small onClick=${() => c.setDlg({ kind: 'review', note: '' })}>${x('act.review')}<//>

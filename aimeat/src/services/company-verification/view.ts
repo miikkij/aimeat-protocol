@@ -19,6 +19,9 @@
  * @structure CheckWire · currentChecks · verificationWire · signingRule · cardView
  * @usage res.json(success(nodeId, { verification: await verificationWire(deps, company) }));
  * @version-history
+ *   v1.1.0 — 2026-12-23 — cardView: with several companies for one business id it names none of their
+ *     signatories and says how many there are; with one it says that the account behind it is not checked
+ *     (coherence review of portion 44, C1).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -114,15 +117,26 @@ export async function verificationWire(deps: Deps, company: CompanyRecord): Prom
 }
 
 /**
- * What a customer card shows about the company it names by business id: the checks of the first
- * active company on this server with that business id, and its confirmed signatories. `found` false
- * when no company here has the id.
+ * What a customer card shows about the company it names by business id: the checks of the active
+ * company on this server with that business id, and its confirmed signatories. `found` false when no
+ * company here has the id.
+ *
+ * ANYBODY CAN WRITE ANY BUSINESS ID on a company of their own, and a real id checks out in the register
+ * whoever wrote it. So the answer says that the account that keeps the company confirmed the list and
+ * that this server has not checked that account (`account_checked` false), and with more than one company
+ * for the id it gives their number and nobody's checks or signatories (coherence review of portion 44, C1).
  */
 export async function cardView(deps: Pick<Deps, 'storage'>, businessId: string | null | undefined): Promise<Record<string, unknown> | null> {
   const id = businessId?.trim();
   if (!id) return null;
-  const [company] = await deps.storage.listCompanies({ businessId: id, status: 'active', limit: 1 });
+  const [company, another] = await deps.storage.listCompanies({ businessId: id, status: 'active', limit: 2 });
   if (!company) return { found: false, business_id: id };
+  if (another) {
+    return {
+      found: true, companies: await deps.storage.countCompanies({ businessId: id, status: 'active' }), account_checked: false,
+      company_name: null, business_id: null, vat_id: null, signatories: [], rule: signingRule([]),
+    };
+  }
   const f = await readFields(deps.storage, company.id);
   const checks = currentChecks(company, f.verification);
   const brief = (c: CheckWire | null) => (c ? {
@@ -131,7 +145,7 @@ export async function cardView(deps: Pick<Deps, 'storage'>, businessId: string |
     trade_register: c.trade_register, situations: c.situations,
   } : null);
   return {
-    found: true, company_name: company.name,
+    found: true, companies: 1, account_checked: false, company_name: company.name,
     business_id: brief(checks.business_id), vat_id: brief(checks.vat_id),
     signatories: (f.signatories?.list ?? []).map(s => ({ name: s.name, role: s.role, rule: s.rule, confirmed_at: s.confirmedAt, extract_date: s.source.extractDate })),
     rule: signingRule(f.signatories?.list ?? []),

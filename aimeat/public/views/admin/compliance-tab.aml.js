@@ -27,6 +27,9 @@
  *   AmlSection (default) · AmlPrint
  * @usage html`<${AmlSection} aml=${report.aml} switchPage=${switchPage} onChanged=${reload} onMessage=${msg} />`
  * @version-history
+ *   2026-12-23 — The sanctions row says which list is missing or too old, and that sellers are not screened
+ *     even when the lists are here; the cash row says when not every voucher was read (security review
+ *     portion 44, F-1737fe346c, F-4877a6b7a7).
  *   2026-11-19 — The obligation row aml-ob-cash (AMLR art. 80) has its own sentence in each state; the
  *     generic "no obliged entity" line no longer covers it, since the limit binds every business.
  *   v1.1.0 — 2026-11-19 — The head's second action opens the admin page Customer due diligence (aml).
@@ -93,14 +96,24 @@ export function findingText(f) {
 /** One obligation row's sentence in the page's language; the node's English otherwise. */
 export function obligationText(row) {
   const e = row.evidence || {};
+  // An owner's own slice reads no customer card: the node's sentence says who sees them.
+  if (e.read === false) return row.text;
   // The cash limit binds every business, so its rows have their own words, not "no obliged entity works here".
   if (row.code === 'aml-ob-cash') {
-    const cashVariant = row.status === 'not_applicable' ? 'textNone' : row.status === 'check' ? 'textCheck' : 'text';
-    return AOr(`ob.aml-ob-cash.${cashVariant}`, row.text, { n: String(e.over_limit ?? 0) });
+    const cashVariant = row.status === 'not_applicable' ? 'textNone' : row.status === 'check' && e.over_limit ? 'textCheck' : e.truncated ? 'textCut' : 'text';
+    const said = AOr(`ob.aml-ob-cash.${cashVariant}`, row.text, { n: String(e.over_limit ?? 0), read: String(e.cash_vouchers ?? 0) });
+    return e.truncated && cashVariant === 'textCheck' ? `${said} ${A('ob.aml-ob-cash.textCut', { read: String(e.cash_vouchers ?? 0) })}` : said;
   }
   if (row.status === 'not_applicable' && row.code !== 'aml-ob-sanctions') return A('ob.notApplicable');
-  const screened = Array.isArray(e.lists) && e.lists.length > 0 && row.status !== 'missing' && row.status !== 'not_applicable';
-  const variant = row.code === 'aml-ob-sanctions' ? (screened ? (e.cards_not_screened ? 'textScreenedSome' : 'textScreened') : row.status === 'missing' ? 'textMissing' : 'textNone')
+  const hasLists = Array.isArray(e.lists) && e.lists.length > 0;
+  const screened = hasLists && row.status !== 'missing' && row.status !== 'not_applicable';
+  // A list that is missing or too old comes before the cards: until it is here, no new customer is answered "no match".
+  if (screened && e.gaps?.length) {
+    const lists = [...new Set(e.gaps.map((g) => g.source).filter(Boolean))].map((s) => tOr('admin.aml.source.' + s, s)).join(', ');
+    return AOr('ob.aml-ob-sanctions.textListProblem', row.text, { lists: lists || '–' });
+  }
+  const variant = row.code === 'aml-ob-sanctions' ? (screened ? (e.cards_not_screened ? 'textScreenedSome' : 'textScreened')
+    : row.status === 'missing' ? (hasLists ? 'textSellersOnly' : e.sellers ? 'textMissing' : 'textMissingEntity') : 'textNone')
     : row.code === 'aml-ob-cdd' ? (e.bank_identification ? 'textOn' : 'textOff')
     : row.code === 'aml-ob-monitoring' ? (e.due ? 'textDue' : 'text') : 'text';
   const n = row.code === 'aml-ob-sanctions' ? (screened ? e.cards_not_screened : e.sellers)

@@ -29,11 +29,13 @@
  *   A SCOPE THAT GOES TAKES ITS DOCUMENTS. removeComplianceDocs() is called when an organism is
  *   deleted, an app is deleted or an owner is erased (their apps' documents).
  * @structure ComplianceScope · SCOPES_OF · scopeAllows() · docKey() · scopeOfKey() · readDoc() · writeDoc() ·
- *   patchDocItem() · appendRequest() · listDocs() · removeComplianceDocs() · appDocsOfOwner() · removeAppDocsOfOwner()
+ *   patchDocItem() · putDocItem() · appendRequest() · listDocs() · removeComplianceDocs() · appDocsOfOwner() · removeAppDocsOfOwner()
  * @usage
  *   const doc = await readDoc(storage, nodeId, 'registers', { kind: 'organism', organismId });
  *   await writeDoc(storage, nodeId, 'registers', scope, { items }, 'alice@node');
  * @version-history
+ *   2026-12-23 — listDocs reads every page: it stopped at 5 000 documents without a word. putDocItem adds or
+ *     replaces one entry on the document's version (security review portion 44, F-4ac85d127c).
  *   2026-12-17 — `lias` at the node scope too: the balancing tests of the node's own registers.
  *   2026-12-13 — appDocsOfOwner: what removeAppDocsOfOwner removes, for the owner's data export.
  *   v1.5.0 — 2026-12-10 — The documents `tias` and `anonymisations`, at every scope (assessment-schemas.ts).
@@ -47,6 +49,7 @@
  *   v1.2.1 — 2026-11-05 — Moved unchanged from src/services/compliance-docs.ts to src/services/compliance/docs.ts (codebase analysis 2026-11-03, item D-h).
  */
 import type { Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { appSlug } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
@@ -174,6 +177,28 @@ export async function patchDocItem<K extends Exclude<ComplianceDocKind, 'framewo
   return found;
 }
 
+/**
+ * Add one entry to a document, or put it in the place of the stored entry with its id. `build` gets the
+ * stored entry (null when there is none) and answers the new one, or throws to refuse; every other entry
+ * stays as it is stored at that moment. Atomic like patchDocItem. Answers how many entries there are.
+ */
+export async function putDocItem<K extends Exclude<ComplianceDocKind, 'frameworks'>>(
+  storage: Storage, nodeId: string, kind: K, scope: ComplianceScope, itemId: string,
+  build: (stored: Record<string, unknown> | null) => object,
+  validate: (doc: { items: Array<Record<string, unknown>> }) => ComplianceDocs[K], by: string,
+): Promise<number> {
+  const key = docKey(kind, scope);
+  if (!key) throw new Error(`no ${kind} document for this scope`);
+  const out = await updateRecord(storage, systemGhiiFor(nodeId), key, parseDoc(kind), (cur) => {
+    const items = (cur as { items: Array<Record<string, unknown>> }).items;
+    const at = items.findIndex(it => it.id === itemId);
+    const next = { ...build(at < 0 ? null : items[at]!), id: itemId, updatedAt: new Date().toISOString(), updatedBy: by };
+    return validate({ items: at < 0 ? [...items, next] : items.map((it, i) => (i === at ? next : it)) });
+  }, { tag: 'compliance', tags: ['compliance', kind] });
+  emitChange('compliance');
+  return (out as { items: unknown[] }).items.length;
+}
+
 /** One month after an ISO time, the GDPR art. 12(3) deadline. */
 export function oneMonthAfter(iso: string): string {
   const d = new Date(iso);
@@ -205,8 +230,8 @@ export async function appendRequest(
 export async function listDocs<K extends ComplianceDocKind>(
   storage: Storage, nodeId: string, kind: K,
 ): Promise<Array<{ scope: ComplianceScope; doc: ComplianceDocs[K] }>> {
-  const { items } = await storage.listAllMemory({
-    ownerPrefix: systemGhiiFor(nodeId), prefix: `compliance.${kind}`, limit: 5000, excludeVersionRows: true,
+  const { items } = await listAllMemoryPages(storage, {
+    ownerPrefix: systemGhiiFor(nodeId), prefix: `compliance.${kind}`, excludeVersionRows: true,
   });
   const out: Array<{ scope: ComplianceScope; doc: ComplianceDocs[K] }> = [];
   for (const r of items) {

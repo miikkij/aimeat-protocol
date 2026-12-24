@@ -24,16 +24,31 @@
  *   at least half of the smaller mask's bits, which skips most of the list before Jaro-Winkler runs,
  *   and only when the highest score the two names' character counts allow reaches the threshold
  *   (jwUpperBound, exact: it skips no pair that could be a hit).
+ *
+ *   TWO FUNCTIONS. screen() is the whole-name comparison above. screenSubject() is what a customer card
+ *   is screened with, and it never loses a listed person without a word:
+ *   - it also compares the names part by part (name-parts.ts), so a part that is missing, added or
+ *     spelled in another way gives a hit, "name parts equal, 1 missing or added";
+ *   - a birth year that differs lowers the score and is said on the hit; it never removes the hit, since
+ *     the year comes from the customer and one wrong digit is no ground to clear anyone;
+ *   - it answers `compared: false` when no name of the subject is in Latin letters. The lists give every
+ *     name in Latin letters and few in another script, so "no hit" would say nothing there.
  * @structure Subject · Hit · ScreenOptions · LEGAL_FORM_TOKENS · normaliseName · jaroWinkler ·
- *   screen · _clearScreeningCache (test seam)
- * @usage const hits = screen({ kind: 'person', name: 'Ivan Petrovski', birthDate: '1971-04-12' }, [euList, unList]);
+ *   screen · SubjectScreening · screenSubject · _clearScreeningCache (test seam)
+ * @usage const { hits, compared } = screenSubject({ kind: 'person', name: 'Ivan Petrovski', birthDate: '1971-04-12' }, [euList, unList]);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — screenSubject for the customer cards: part-by-part comparison, a differing
+ *     birth year keeps the hit, a name in another script is not compared (security review portion 44,
+ *     F-7629658bdc, F-1599a2d2e4, F-b9a5756897). normaliseName drops invisible characters and the
+ *     modifier letters that transliterations write for ayn and hamza.
  *   v1.1.0 — 2026-12-11 — jwUpperBound: a pair whose character counts cannot reach the threshold is
  *     not scored. A card whose names start with every letter had every listed name scored, seconds per
  *     save (secaudit2026nov23 round 1, services/kyc/screening/match.ts:screen:p).
  *   v1.0.0 — 2026-11-19 — Initial.
  */
+import { countryCode } from '../country.js';
 import type { SanctionsEntry, SanctionsList, SanctionsSource } from './lists.js';
+import { buildPartsIndex, findByParts, isLatinOnly, type PartsIndex } from './name-parts.js';
 
 /** The customer being screened. */
 export interface Subject {
@@ -79,14 +94,15 @@ export const LEGAL_FORM_TOKENS: ReadonlySet<string> = new Set([
 
 /** Letters NFKD does not decompose into a base letter plus a combining mark. */
 const FOLD: Readonly<Record<string, string>> = {
-  'ß': 'ss', 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'đ': 'd', 'ł': 'l', 'þ': 'th', 'ð': 'd', 'ı': 'i', 'ħ': 'h',
+  'ß': 'ss', 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'đ': 'd', 'ł': 'l', 'þ': 'th', 'ð': 'd', 'ı': 'i', 'ħ': 'h', 'ə': 'a',
 };
-const FOLD_RE = /[ßøæœđłþðıħ]/g;
+const FOLD_RE = /[ßøæœđłþðıħə]/g;
 
 /**
  * Normalises a name for comparison: lowercase, folded transliteration variants, NFKD with the
- * combining marks removed, dots and apostrophes dropped, other punctuation turned into spaces, and
- * spaces collapsed. Non-Latin letters are kept as they are.
+ * combining marks removed, dots, apostrophes, modifier letters (ʿ, ʼ) and invisible characters
+ * dropped, other punctuation turned into spaces, and spaces collapsed. Non-Latin letters are kept as
+ * they are.
  * @param s The name as written.
  * @param opts dropLegalForms: remove LEGAL_FORM_TOKENS (for entity names). When that would leave
  *   nothing, the tokens are kept.
@@ -95,8 +111,8 @@ export function normaliseName(s: string, opts?: { dropLegalForms?: boolean }): s
   const base = s.toLowerCase()
     .replace(FOLD_RE, (c) => FOLD[c] ?? c)
     .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .replace(/[.'’`´ʼ]/g, '')
+    .replace(/[\p{M}\p{Cf}]+/gu, '')
+    .replace(/[.'’‘`´\u02b0-\u02ff]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
   if (!opts?.dropLegalForms) return base;
@@ -203,10 +219,19 @@ interface PreparedEntry {
   fullDates: Set<string>;
 }
 
+/** The names of one kind of a list, flat, with the index of their parts (name-parts.ts). */
+interface PreparedParts {
+  index: PartsIndex;
+  entries: PreparedEntry[];
+  names: PreparedName[];
+}
+
 /** A list prepared for screening, split by kind. */
 interface PreparedList {
   person: PreparedEntry[];
   entity: PreparedEntry[];
+  /** Built on the first screenSubject() of that kind. */
+  parts: Partial<Record<'person' | 'entity', PreparedParts>>;
 }
 
 /** The most prepared lists kept at once. */
@@ -256,14 +281,17 @@ function isFullDate(d: string): boolean {
 
 /** Prepares a list, or returns its cached prepared form. */
 function prepared(list: SanctionsList): PreparedList {
-  const key = `${list.source}:${list.version}`;
+  // The names too: a list stored again by a newer parser keeps the version of its bytes.
+  let count = 0;
+  for (const e of list.entries) count += e.names.length;
+  const key = `${list.source}:${list.version}:${count}`;
   const hit = preparedCache.get(key);
   if (hit) {
     preparedCache.delete(key);
     preparedCache.set(key, hit);
     return hit;
   }
-  const out: PreparedList = { person: [], entity: [] };
+  const out: PreparedList = { person: [], entity: [], parts: {} };
   for (const entry of list.entries) {
     const names: PreparedName[] = [];
     for (const raw of entry.names) {
@@ -303,21 +331,80 @@ function scorePair(s: PreparedName, e: PreparedName): { score: number; reason: s
   return { score, reason: `name similar ${score.toFixed(2)}` };
 }
 
-/** Whether the subject's country equals one of the entry's countries (ISO2 or normalised text). */
+/** Whether the subject's country is one of the entry's countries: the same code, or the same text when neither is a known country. */
 function countryListed(country: string, entry: SanctionsEntry): boolean {
+  const code = countryCode(country);
   const c = normaliseName(country);
-  return c !== '' && entry.countries.some((x) => normaliseName(x) === c);
+  return c !== '' && entry.countries.some((x) => (code ? countryCode(x) === code : normaliseName(x) === c));
 }
 
 /**
- * Screens one subject against sanctions lists.
+ * Screens one subject against sanctions lists by the whole name (the header's SCORING).
  * @param subject The customer: kind, name, aliases, optional birth date and country.
  * @param lists Parsed lists (listOf in lists.ts).
  * @param opts threshold: the lowest score returned (default 0.88).
  * @returns The best hit per entry at or above the threshold, sorted by score, highest first.
  */
 export function screen(subject: Subject, lists: SanctionsList[], opts?: ScreenOptions): Hit[] {
-  const threshold = opts?.threshold ?? DEFAULT_THRESHOLD;
+  return compare(subject, lists, opts?.threshold ?? DEFAULT_THRESHOLD, false);
+}
+
+/** What screening one subject of a customer card gave. */
+export interface SubjectScreening {
+  /** The best hit per entry, highest score first. A hit whose birth year differs may be under the threshold. */
+  hits: Hit[];
+  /** False when no name of the subject is in Latin letters: then an empty `hits` says nothing about it. */
+  compared: boolean;
+}
+
+/** Screens one subject of a customer card: whole names and name parts, and no hit removed by a birth year. */
+export function screenSubject(subject: Subject, lists: SanctionsList[]): SubjectScreening {
+  return {
+    hits: compare(subject, lists, DEFAULT_THRESHOLD, true),
+    compared: [subject.name, ...(subject.aliases ?? [])].some(isLatinOnly),
+  };
+}
+
+/** The parts of one kind of a prepared list, built once. */
+function partsIndexOf(p: PreparedList, kind: 'person' | 'entity'): PreparedParts {
+  const have = p.parts[kind];
+  if (have) return have;
+  const entries: PreparedEntry[] = [];
+  const names: PreparedName[] = [];
+  for (const pe of p[kind]) for (const n of pe.names) { entries.push(pe); names.push(n); }
+  const made = { index: buildPartsIndex(names.map(n => n.norm), kind), entries, names };
+  p.parts[kind] = made;
+  return made;
+}
+
+/** One name pair that is a candidate, with its score and its ground. */
+interface Best { score: number; reason: string; s: PreparedName; e: PreparedName }
+
+/** A part-by-part match never reads as certain as the whole name in another order (0.97), and each missing part lowers it. */
+const PARTS_MAX_SCORE = 0.96;
+const PARTS_MISSING_STEP = 0.02;
+
+/** The best part-by-part candidate per entry (name-parts.ts), never under the threshold. */
+function bestByParts(p: PreparedList, kind: 'person' | 'entity', subjectNames: PreparedName[], threshold: number): Map<PreparedEntry, Best> {
+  const out = new Map<PreparedEntry, Best>();
+  const { index, entries, names } = partsIndexOf(p, kind);
+  for (const s of subjectNames) {
+    for (const m of findByParts(index, s.norm, jaroWinkler)) {
+      const score = Math.max(threshold, Math.min(PARTS_MAX_SCORE, m.mean) - PARTS_MISSING_STEP * m.missing);
+      const was = out.get(entries[m.name]);
+      if (was && was.score >= score) continue;
+      const alike = m.mean === 1 ? 'name parts equal' : 'name parts similar';
+      out.set(entries[m.name], { score, reason: m.missing ? `${alike}, ${m.missing} missing or added` : alike, s, e: names[m.name] });
+    }
+  }
+  return out;
+}
+
+/**
+ * The comparison behind screen() and screenSubject(). `card` adds the part-by-part candidates and keeps
+ * a hit whose birth year differs.
+ */
+function compare(subject: Subject, lists: SanctionsList[], threshold: number, card: boolean): Hit[] {
   const subjectNames: PreparedName[] = [];
   for (const raw of [subject.name, ...(subject.aliases ?? [])]) {
     const p = prepareName(raw, subject.kind);
@@ -330,8 +417,10 @@ export function screen(subject: Subject, lists: SanctionsList[], opts?: ScreenOp
   const hits: Hit[] = [];
 
   for (const list of lists) {
-    for (const pe of prepared(list)[subject.kind]) {
-      let best: { score: number; reason: string; s: PreparedName; e: PreparedName } | null = null;
+    const p = prepared(list);
+    const byParts = card ? bestByParts(p, subject.kind, subjectNames, threshold) : null;
+    for (const pe of p[subject.kind]) {
+      let best: Best | null = null;
       for (const s of subjectNames) {
         for (const e of pe.names) {
           if (!prefilter(s, e)) continue;
@@ -344,6 +433,8 @@ export function screen(subject: Subject, lists: SanctionsList[], opts?: ScreenOp
         }
         if (best?.score === 1) break;
       }
+      const parts = byParts?.get(pe);
+      if (parts && (!best || parts.score > best.score)) best = parts;
       // A birth date can only lower a name score or confirm one that reached the threshold already.
       if (!best || best.score < threshold) continue;
 
@@ -363,7 +454,8 @@ export function screen(subject: Subject, lists: SanctionsList[], opts?: ScreenOp
       }
       if (subject.country && countryListed(subject.country, pe.entry)) reasons.push('country listed');
       score = Math.round(Math.min(1, Math.max(0, score)) * 1000) / 1000;
-      if (score < threshold) continue;
+      // Only the whole-name comparison drops it here; on a card a person decides (the header's TWO FUNCTIONS).
+      if (score < threshold && !card) continue;
       hits.push({
         source: pe.entry.source, id: pe.entry.id, kind: pe.entry.kind,
         matchedName: best.s.raw, listedName: best.e.raw, score, reasons, programme: pe.entry.programme,

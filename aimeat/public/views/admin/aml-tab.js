@@ -17,6 +17,9 @@
  * @structure SOURCE_ORDER · sourcesValue · totalsOf · countWords · toSetting · AmlAdminTab (default)
  * @usage Registered in views/admin.js NAV_GROUPS as the `aml` page.
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A list that is missing or too old is marked on its row, with the age limit's
+ *     setting; a download much shorter than the stored list waits for the operator's yes; the answer
+ *     says how many cards were screened and how many failed (security review portion 44, F-1737fe346c).
  *   v1.0.3 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.0.2 — 2026-11-19 — The organisms list says each column's name on a phone (`labels`); a card's
  *     status and risk in the KYC page's words (kyc.status.*, kyc.risk.*).
@@ -85,12 +88,16 @@ function RefreshResult({ result }) {
   if (!result) return null;
   const lines = (result.lists || []).map((l) => {
     const name = XOr('source.' + l.source, l.source);
+    if (l.code === 'shorter') return X('refresh.shorter', { source: name, entries: num(l.entries ?? 0), stored: num(l.previousEntries ?? 0) });
+    if (l.code === 'empty') return X('refresh.empty', { source: name });
     if (l.error) return X('refresh.error', { source: name, error: l.error });
     return l.changed ? X('refresh.changed', { source: name, entries: num(l.entries ?? 0), version: l.version || '–' })
       : X('refresh.unchanged', { source: name });
   });
   if (!lines.length) lines.push(X('refresh.noSources'));
+  if (result.screened !== undefined) lines.push(X('refresh.screened', { n: String(result.screened) }));
   lines.push(X('refresh.flagged', { n: String(result.flagged ?? 0) }));
+  if (result.failedCards) lines.push(X('refresh.notScreened', { n: String(result.failedCards) }));
   return html`${lines.map((line, i) => html`<${Note} key=${String(i)}>${line}<//>`)}`;
 }
 
@@ -113,10 +120,12 @@ export default function AmlAdminTab({ switchPage }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => onLiveUpdate(null, () => load()), [load]);
 
-  const refresh = async () => {
+  const refresh = async (acceptShorter = false) => {
     setBusy(true);
     try {
-      setResult((await apiPost('/v1/admin/kyc/lists/refresh', {}))?.data || { lists: [], flagged: 0 });
+      const got = (await apiPost('/v1/admin/kyc/lists/refresh', acceptShorter ? { accept_shorter: true } : {}))?.data || { lists: [], flagged: 0 };
+      // `failed` is the count of cards here and the words of a failed call below.
+      setResult({ ...got, failed: undefined, failedCards: got.failed || 0 });
       await load();
     } catch (err) {
       swallowed('admin aml: refresh lists', err);
@@ -150,14 +159,15 @@ export default function AmlAdminTab({ switchPage }) {
     <//>
 
     <${Section} id="adm-aml-02" num="02" title=${X('lists.title')}
-      doors=${html`<${Loud} control disabled=${busy || !sources.length} onClick=${refresh}>${X(busy ? 'refresh.busy' : 'refresh.action')}<//>`}>
+      doors=${html`<${Loud} control disabled=${busy || !sources.length} onClick=${() => refresh()}>${X(busy ? 'refresh.busy' : 'refresh.action')}<//>`}>
       <${Note} kind="lead">${X('lists.lead')}<//>
       <${List} cols="name-desc-code-n" labels head=${[X('col.source'), X('col.fetched'), X('col.version'), { label: X('col.entries'), num: true }]}
         empty=${X('lists.none')}>
         ${sources.map((s) => {
           const meta = lists.find((l) => l.source === s);
-          return html`<${Row} key=${s} rail=${meta ? undefined : 'warn'}>
-            <${Name} meta=${meta?.url || undefined} clip>${XOr('source.' + s, s)}<//>
+          const old = (view.gaps || []).some((g) => g.source === s && g.kind === 'list-old');
+          return html`<${Row} key=${s} rail=${meta && !old ? undefined : 'warn'}>
+            <${Name} meta=${meta?.url || undefined} note=${old ? X('lists.tooOld', { days: String(view.maxAgeDays ?? '') }) : undefined} clip>${XOr('source.' + s, s)}<//>
             <${Desc}>${meta ? dateTime(meta.fetchedAt) : X('lists.notFetched')}<//>
             <${Cell} meta clip>${meta?.version || '–'}<//>
             <${Num}>${meta ? num(meta.entries) : '–'}<//>
@@ -165,12 +175,19 @@ export default function AmlAdminTab({ switchPage }) {
         })}
       <//>
       ${result?.failed ? html`<${Note} error>${result.failed}<//>` : html`<${RefreshResult} result=${result} />`}
+      ${(result?.lists || []).some((l) => l.code === 'shorter') ? html`
+        <${Action} small disabled=${busy} onClick=${() => refresh(true)}>${X('refresh.acceptShorter')}<//>` : null}
       <${Facts} rows=${[{
         k: X('lists.setting'),
         v: X('lists.value.' + sourcesValue(sources, lists)),
         sub: html`${sources.length ? X('lists.settingOn', { sources: sources.map((s) => XOr('source.' + s, s)).join(', ') }) : X('lists.settingOff')}
           <${Code}>compliance.kyc_sanctions_sources<//>`,
         action: settingDoor('compliance.kyc_sanctions_sources'),
+      }, {
+        k: X('lists.maxAge'),
+        v: X('lists.maxAgeDays', { days: String(view.maxAgeDays ?? '') }),
+        sub: html`${X('lists.maxAgeWhy')} <${Code}>compliance.kyc_list_max_age_days<//>`,
+        action: settingDoor('compliance.kyc_list_max_age_days'),
       }]} />
     <//>
 

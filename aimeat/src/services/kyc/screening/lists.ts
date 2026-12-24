@@ -22,6 +22,9 @@
  *   parseUnConsolidated · listOf · listVersion
  * @usage const list = listOf('eu-fsf', xmlBytes, new Date().toISOString());
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The UN list's NAME_ORIGINAL_SCRIPT is one of the names, and the EU list's year
+ *     range is read (security review portion 44, F-b9a5756897, F-1599a2d2e4). A change of what is read
+ *     from the same bytes raises PARSER in store.ts, so stored lists are parsed again.
  *   v1.0.0 — 2026-11-19 — Initial.
  */
 import { createHash } from 'node:crypto';
@@ -129,6 +132,14 @@ function euCountry(el: XmlElement): string {
   return desc.toUpperCase() === 'UNKNOWN' ? '' : desc;
 }
 
+/** Every year of a range that spans at most ten years; none for a longer or a broken one. */
+function yearRange(fromText: string, toText: string): string[] {
+  const from = Number(fromText);
+  const to = Number(toText);
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from <= 999 || to < from || to - from > 10) return [];
+  return Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
+}
+
 /**
  * Parses the EU Financial Sanctions Files consolidated XML.
  * @param xml The file's text.
@@ -155,6 +166,7 @@ export function parseEuFsf(xml: string): SanctionsEntry[] {
       const full = attr(bd, 'birthdate');
       if (/^\d{4}-\d{2}-\d{2}$/.test(full)) pushUnique(birthDates, full);
       else if (/^\d{4}$/.test(attr(bd, 'year'))) pushUnique(birthDates, attr(bd, 'year'));
+      else for (const y of yearRange(attr(bd, 'yearRangeFrom'), attr(bd, 'yearRangeTo'))) pushUnique(birthDates, y);
     }
     const countries: string[] = [];
     for (const c of children(se, 'citizenship')) pushUnique(countries, euCountry(c));
@@ -184,11 +196,7 @@ function unBirthDates(el: XmlElement): string[] {
     if (m) { pushUnique(out, m[2] ? m[0] : m[1]); continue; }
     const year = childText(dob, 'YEAR');
     if (/^\d{4}$/.test(year)) { pushUnique(out, year); continue; }
-    const from = Number(childText(dob, 'FROM_YEAR'));
-    const to = Number(childText(dob, 'TO_YEAR'));
-    if (Number.isInteger(from) && Number.isInteger(to) && from > 999 && to >= from && to - from <= 10) {
-      for (let y = from; y <= to; y++) pushUnique(out, String(y));
-    }
+    for (const y of yearRange(childText(dob, 'FROM_YEAR'), childText(dob, 'TO_YEAR'))) pushUnique(out, y);
   }
   return out;
 }
@@ -204,6 +212,7 @@ function unEntry(el: XmlElement, kind: SanctionsEntry['kind']): SanctionsEntry |
   pushUnique(names, whole);
   const aliasTag = kind === 'person' ? 'INDIVIDUAL_ALIAS' : 'ENTITY_ALIAS';
   for (const a of children(el, aliasTag)) pushUnique(names, childText(a, 'ALIAS_NAME'));
+  pushUnique(names, childText(el, 'NAME_ORIGINAL_SCRIPT'));
   if (names.length === 0) return null;
   const countries: string[] = [];
   for (const nat of children(el, 'NATIONALITY')) {

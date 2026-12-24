@@ -19,6 +19,8 @@
  * @structure markSuspicion · listSuspicions · readSuspicion · updateSuspicion · submitSuspicion ·
  *   closeSuspicion · assistNarrative
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The notice of a suspicion goes to officers whose role is in force; the day a report was
+ *     sent lies between the mark and now (security review portion 44: F-f33e4acd15, F-36efd3362c).
  *   v1.0.2 — 2026-11-20 — DraftSchema is a patchOf() schema, which carries no defaults; sentFields removed.
  *   v1.0.1 — 2026-11-20 — A draft update keeps the fields it does not send (sentFields): a new
  *     narrative emptied the indicators and transactions through the zod partial defaults.
@@ -30,8 +32,9 @@ import type { CallerContext } from '../caller-context.js';
 import { completeForOwner } from '../ai/completion.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
-import { KycError, kycContext, requireCards, requireOfficer, type KycDeps } from './access.js';
+import { KycError, knownDay, kycContext, requireCards, requireOfficer, type KycDeps } from './access.js';
 import { SuspicionReportSchema, type SuspicionReport } from './contract.js';
+import { officersNow } from './people.js';
 import { patchOf } from '../../utils/zod-patch.js';
 import { retentionUntil } from './risk.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -54,7 +57,7 @@ export async function markSuspicion(deps: KycDeps, caller: CallerContext, org: s
     id, organism: org, customerId: input.customerId, status: 'marked', observation: observation.slice(0, 4000),
     markedBy: ctx.by, markedAt: at, indicators: [], transactions: [], updatedAt: at, updatedBy: ctx.by,
   }));
-  for (const officer of ctx.settings.officers) {
+  for (const officer of await officersNow(deps.storage, org, ctx.settings)) {
     await notify(deps.storage, officer, {
       type: 'kyc.suspicion', title: 'A suspicion was marked', body: `${ctx.organism.name}: open it on the customer due diligence page.`,
       link: `/v1/profile?tab=kyc&org=${encodeURIComponent(org)}&report=${encodeURIComponent(id)}`,
@@ -100,10 +103,14 @@ export async function submitSuspicion(deps: KycDeps, caller: CallerContext, org:
   const ctx = await kycContext(deps, caller, org);
   requireOfficer(ctx);
   if (!input.goamlRef?.trim()) throw new KycError(400, 'INVALID_INPUT', 'Give the reference goAML answered.');
-  const at = input.submittedAt && Number.isFinite(Date.parse(input.submittedAt)) ? new Date(input.submittedAt).toISOString() : now();
+  const at = input.submittedAt ? knownDay(input.submittedAt, 'submitted_at') : now();
   const out = await writeReport(deps.storage, deps.config.nodeId, org, id, (cur) => {
     if (!cur) throw new KycError(404, 'REPORT_NOT_FOUND', 'No such suspicion in this organism.');
     if (cur.status === 'submitted') return UNCHANGED;
+    // The day sets when the report is deleted, so it lies between the mark and now. A bare date is that whole day.
+    if (at.slice(0, 10) < cur.markedAt.slice(0, 10)) {
+      throw new KycError(400, 'INVALID_INPUT', `submitted_at is before the suspicion was marked (${cur.markedAt.slice(0, 10)}). Give the day the report was sent in goAML.`);
+    }
     return { ...cur, status: 'submitted', goamlRef: input.goamlRef.trim().slice(0, 120), submittedAt: at, decision: input.decision?.slice(0, 2000),
       retainUntil: retentionUntil(at), updatedAt: now(), updatedBy: ctx.by };
   });

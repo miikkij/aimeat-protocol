@@ -13,23 +13,32 @@
  *   disclosures list (services/account/verification-history.ts) records whom they gave it to. A link
  *   works once and for 14 days.
  *
+ *   WHOEVER IS SIGNED IN GIVES THEIR IDENTITY. The page shows the name that goes to the firm, and the card
+ *   compares it with the customer's (card-identity.ts): another name, or none, waits for a person of the
+ *   firm. The link never tells the giver which name the firm expected.
+ *
  *   The token is stored only as its sha256, so a stored record cannot be turned back into a link.
  * @structure createLink · describeLink · acceptLink
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Security review portion 44: the proven name is compared with the card's and shown to
+ *     the giver, it is taken only from the verification that is given, the level is what the provider
+ *     stated, a spend that fails gives nothing, and a link whose card write failed can be used again.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { CallerContext } from '../caller-context.js';
 import { systemGhiiFor } from '../compliance/register.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { readVerifiedName } from '../verified-name.js';
-import { eidasLevelOf, latestStrongVerification, recordDisclosure } from '../account/verification-history.js';
+import { nameOfVerification, readVerifiedName } from '../verified-name.js';
+import { assuranceOf, latestStrongVerification, recordDisclosure } from '../account/verification-history.js';
+import { logger } from '../../utils/logger.js';
 import { KycError, kycContext, requireCards, type KycContext, type KycDeps } from './access.js';
 import { readHead, readSettings } from './store.js';
-import { writeIdentity } from './cards.js';
-import type { CustomerVersion } from './contract.js';
+import { writeNodeIdentity } from './cards.js';
 
 const DAYS = 14;
+/** The link's record outlives the link by a day, used or not, so that a late press is told what happened. */
+const LINK_TTL_HOURS = DAYS * 24 + 24;
 const hashOf = (token: string): string => createHash('sha256').update(token).digest('hex').slice(0, 40);
 const linkKey = (token: string): string => `kyc.link.${hashOf(token)}`;
 
@@ -52,7 +61,7 @@ export async function createLink(deps: KycDeps, caller: CallerContext, org: stri
   const rec: LinkRecord = { org, card, createdBy: ctx.by, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + DAYS * 86_400_000).toISOString() };
   await deps.storage.createMemoryIfAbsent({
     key: linkKey(token), ownerGaii: systemGhiiFor(deps.config.nodeId), value: rec, visibility: 'private', tags: ['kyc'],
-    ttlHours: DAYS * 24 + 24, version: 1, createdAt: rec.createdAt, updatedAt: rec.createdAt,
+    ttlHours: LINK_TTL_HOURS, version: 1, createdAt: rec.createdAt, updatedAt: rec.createdAt,
   });
   // The page the customer opens (Settings & Controls, signed in); it calls GET and POST /v1/kyc/links/{token}.
   return { token, path: `/v1/profile?tab=identify&token=${token}`, expiresAt: rec.expiresAt };
@@ -74,7 +83,7 @@ function requirePerson(caller: CallerContext): void {
 export interface LinkView {
   organism: { id: string; name: string };
   shared: readonly string[];
-  verification: { level: string; method: string; at: string } | null;
+  verification: { level: string; method: string; at: string; name: string | null } | null;
   verifyPath: string | null;
 }
 
@@ -87,7 +96,11 @@ export async function describeLink(deps: KycDeps, caller: CallerContext, token: 
   return {
     organism: { id: organism.id, name: organism.name },
     shared: SHARED,
-    verification: strong ? { level: eidasLevelOf(strong.method), method: strong.method, at: strong.at } : null,
+    // The name goes to the firm, so the person sees it before they agree: theirs, or somebody else's.
+    verification: strong ? {
+      level: assuranceOf(strong), method: strong.method, at: strong.at,
+      name: nameOfVerification(await readVerifiedName(deps.storage, caller.ownerGhii), strong),
+    } : null,
     // After the bank the person comes back to this same link (routes/verification.ts FTN_RETURN).
     verifyPath: strong ? null : `/v1/ghii/verify/ftn/authorize?return_to=${encodeURIComponent(`/v1/profile?tab=identify&token=${token}`)}`,
   };
@@ -98,23 +111,37 @@ export async function acceptLink(deps: KycDeps, caller: CallerContext, token: st
   const rec = await readLink(deps, token);
   const strong = await latestStrongVerification(deps.storage, caller.ownerGhii);
   if (!strong) throw new KycError(409, 'NOT_VERIFIED', 'Verify your identity with your bank ID first, then give it.');
-  const name = await readVerifiedName(deps.storage, caller.ownerGhii);
+  const name = nameOfVerification(await readVerifiedName(deps.storage, caller.ownerGhii), strong);
   const organism = await deps.storage.getOrganism(rec.org);
   if (!organism) throw new KycError(404, 'LINK_NOT_FOUND', 'This link is not valid.');
-  // Spend the link first: a second press, or a second tab, cannot give twice.
-  await updateRecord(deps.storage, systemGhiiFor(deps.config.nodeId), linkKey(token), parseLink, (cur) => {
+  // Spend the link first: a second press, or a second tab, cannot give twice. A write that fails stops here.
+  const usedAt = new Date().toISOString();
+  const link = (mutate: (cur: LinkRecord | null) => LinkRecord | null | typeof UNCHANGED) => updateRecord(
+    deps.storage, systemGhiiFor(deps.config.nodeId), linkKey(token), parseLink, mutate, { tag: 'kyc', tags: ['kyc'], ttlHours: LINK_TTL_HOURS });
+  await link((cur) => {
     if (!cur || cur.usedAt) throw new KycError(410, 'LINK_USED', 'This link has been used.');
-    return { ...cur, usedAt: new Date().toISOString(), usedBy: caller.ownerGhii };
-  }, { tag: 'kyc', tags: ['kyc'] }).catch((e) => { if (e instanceof KycError) throw e; return UNCHANGED; });
+    return { ...cur, usedAt, usedBy: caller.ownerGhii };
+  });
   // The firm's own context, as the node acting on the firm's link: the version names the customer as its writer.
   const ctx: KycContext = {
     org: rec.org, organism, settings: await readSettings(deps.storage, deps.config.nodeId, rec.org), role: 'staff', agent: false, by: caller.ownerGhii,
   };
-  const identity: CustomerVersion['identity'] = {
-    level: eidasLevelOf(strong.method), method: strong.method === 'eudiw' ? 'eudiw' : 'ftn', issuer: strong.issuer,
-    verifiedAt: strong.at, faceToFace: false, ghii: caller.ownerGhii, evidence: name ? `Verified name: ${name.name}` : undefined,
-  };
-  await writeIdentity(deps, ctx, rec.card, identity!, 'The customer gave their own verified identity through the identify link.');
+  try {
+    await writeNodeIdentity(deps, ctx, rec.card, {
+      level: assuranceOf(strong), method: strong.method === 'eudiw' ? 'eudiw' : 'ftn', issuer: strong.issuer, verifiedAt: strong.at,
+      faceToFace: false, ghii: caller.ownerGhii, ...(name ? { provenName: name, evidence: `Verified name: ${name}` } : {}),
+    }, 'The customer gave their own verified identity through the identify link.');
+  } catch (err) {
+    // Nothing reached the card, so the link is still the customer's to use.
+    await link((cur) => {
+      if (!cur || cur.usedAt !== usedAt) return UNCHANGED;
+      const unused = { ...cur };
+      delete unused.usedAt;
+      delete unused.usedBy;
+      return unused;
+    }).catch((e) => logger.warn('An identify link could not be given back after the card refused the identity', { organism: rec.org, error: String(e) }));
+    throw err;
+  }
   await recordDisclosure(deps.storage, caller.ownerGhii, { at: new Date().toISOString(), organism: rec.org, organismName: organism.name, card: rec.card, what: [...SHARED] });
   return { organism: organism.name, given: SHARED };
 }

@@ -12,6 +12,8 @@
  *   organism's cards (the operator is not the firm).
  * @structure kycRouter(config, storage)
  * @version-history
+ *   v1.3.0 — 2026-12-23 — The list refresh takes accept_shorter, a hit decision the hit's person, and
+ *     POST .../identity/confirm records a person's decision on a name difference (security review portion 44).
  *   v1.2.0 — 2026-11-19 — The risk assessment draft and its record (AMLR art. 10) and the DPIA draft
  *     (services/kyc/assessment.ts): GET /risk-assessment, POST /risk-assessment/recorded, GET /dpia-draft.
  *   v1.1.0 — 2026-11-19 — Moved to routes/kyc/; every writing door validates its body (bodies.ts), the
@@ -28,7 +30,7 @@ import { validateBody } from '../../models/schemas.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { KycError } from '../../services/kyc/access.js';
 import {
-  approveCustomer, customerAsOf, decideHit, endCustomer, extendHold, listCustomers, openCustomer, readCustomer,
+  approveCustomer, confirmIdentityName, customerAsOf, decideHit, endCustomer, extendHold, listCustomers, openCustomer, readCustomer,
   readSettingsFor, recordIdentity, reviewCustomer, screenCustomer, updateCustomer, updateSettings,
 } from '../../services/kyc/cards.js';
 import {
@@ -38,7 +40,7 @@ import { acceptLink, createLink, describeLink } from '../../services/kyc/identif
 import { kycMine, kycOperatorView, kycOrganismsOf, kycRefreshLists } from '../../services/kyc/overview.js';
 import { dpiaDraft, recordRiskAssessment, riskAssessmentDraft, storeDpiaDraft } from '../../services/kyc/assessment.js';
 import {
-  CloseBody, CustomerBody, EmptyBody, EndBody, HitBody, HoldBody, IdentityBody, MarkBody, NoteBody, RiskAssessmentRecordedBody, SettingsBody,
+  CloseBody, CustomerBody, EmptyBody, EndBody, HitBody, HoldBody, IdentityBody, IdentityConfirmBody, MarkBody, NoteBody, RefreshBody, RiskAssessmentRecordedBody, SettingsBody,
   SubmitBody, SuspicionDraftBody,
 } from './bodies.js';
 
@@ -78,7 +80,7 @@ export function kycRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── The operator's counts (no names) ──
   router.get('/v1/admin/kyc', ...OP, answer((req, _res) => kycOperatorView(deps, caller(req))));
-  router.post('/v1/admin/kyc/lists/refresh', ...OP, validateBody(EmptyBody, config.nodeId), answer((req, _res) => kycRefreshLists(deps, caller(req))));
+  router.post('/v1/admin/kyc/lists/refresh', ...OP, validateBody(RefreshBody, config.nodeId), answer((req, _res) => kycRefreshLists(deps, caller(req), { acceptShorter: body(req).accept_shorter === true })));
 
   // ── Settings ──
   router.get('/v1/kyc/:org/settings', ...R, answer((req, _res) => readSettingsFor(deps, caller(req), p(req, 'org'))));
@@ -102,11 +104,15 @@ export function kycRouter(config: AimeatConfig, storage: Storage): Router {
     const b = body(req);
     return recordIdentity(deps, caller(req), p(req, 'org'), p(req, 'id'), b, str(b.note) || undefined);
   }));
+  router.post('/v1/kyc/:org/customers/:id/identity/confirm', ...W, validateBody(IdentityConfirmBody, config.nodeId), answer((req, _res) => {
+    const b = body(req);
+    return confirmIdentityName(deps, caller(req), p(req, 'org'), p(req, 'id'), str(b.note), typeof b.proven_name === 'string' ? b.proven_name : undefined);
+  }));
   router.post('/v1/kyc/:org/customers/:id/screen', ...W, validateBody(EmptyBody, config.nodeId), answer((req, _res) => screenCustomer(deps, caller(req), p(req, 'org'), p(req, 'id'))));
   router.post('/v1/kyc/:org/customers/:id/hits', ...W, validateBody(HitBody, config.nodeId), answer((req, _res) => {
     const b = body(req);
     const verdict = b.verdict === 'confirmed' ? 'confirmed' : 'false-positive';
-    return decideHit(deps, caller(req), p(req, 'org'), p(req, 'id'), { source: str(b.source), id: str(b.hit_id), subject: str(b.subject) || 'customer' }, verdict, str(b.note));
+    return decideHit(deps, caller(req), p(req, 'org'), p(req, 'id'), { source: str(b.source), id: str(b.hit_id), subject: str(b.subject) || 'customer', person: str(b.person) || undefined }, verdict, str(b.note));
   }));
   router.post('/v1/kyc/:org/customers/:id/approve', ...W, validateBody(NoteBody, config.nodeId), answer((req, _res) => approveCustomer(deps, caller(req), p(req, 'org'), p(req, 'id'), str(body(req).note))));
   router.post('/v1/kyc/:org/customers/:id/review', ...W, validateBody(NoteBody, config.nodeId), answer((req, _res) => reviewCustomer(deps, caller(req), p(req, 'org'), p(req, 'id'), str(body(req).note))));

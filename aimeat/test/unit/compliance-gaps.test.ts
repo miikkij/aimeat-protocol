@@ -17,6 +17,8 @@
  *   already covered.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-gaps.test.ts
  * @version-history
+ *   2026-12-23 — The stub answers listMemoryMeta (section 13 finds the organisms with customer cards by their
+ *     keys, with no value read) with none.
  *   2026-12-23 — The stub answers fileProvenanceIds (the records on stored files) with none.
  *   2026-12-12 — The stub answers listCapabilities (the AI functions the draft reads) with none.
  *   2026-12-08 — The stub answers getAppIdentityByApp (the apps overview's organism) with none.
@@ -118,6 +120,7 @@ function storageWith(opts: {
     listMemory: async () => [],
     // The count of open items asks which accounts run the node (services/compliance/open-items.ts): none here.
     listOwners: async () => [],
+    listMemoryMeta: async () => [],
     // Section 13 reads the cash vouchers across the node (services/aml/cash.ts): none here.
     listVouchersByPaymentMethod: async () => [],
     countVouchersWithPaymentMethod: async () => 0,

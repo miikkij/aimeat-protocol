@@ -12,6 +12,9 @@
  * @structure registerPart
  * @usage ${registerPart(c.read.register)}
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Several companies with the business id: their number and nobody's signatories.
+ *     One company: the page says that this server has not checked the account that keeps it (coherence
+ *     review of portion 44, C1).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import { h } from 'preact';
@@ -48,10 +51,11 @@ export function registerPart(reg) {
   if (!reg) return null;
   const head = html`<${SubHeading} level=${3} rule>${R('title')}<//>`;
   if (!reg.found) return html`${head}<${Note} kind="quiet">${R('noCompany')}<//>`;
+  if (reg.companies > 1) return html`${head}<${Note} kind="quiet">${R('several', { n: reg.companies })}<//>`;
   const sigs = reg.signatories || [];
   return html`
     ${head}
-    <${Note} kind="lead">${R('lead', { name: reg.company_name })}<//>
+    <${Note} kind="lead">${R('lead', { name: reg.company_name })}${sigs.length ? ` ${R('accountNotChecked')}` : ''}<//>
     <${Facts} rows=${[
       checkRow(R('businessId'), reg.business_id, 'YTJ'),
       checkRow(R('vatId'), reg.vat_id, 'VIES'),

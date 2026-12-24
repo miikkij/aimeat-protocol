@@ -12,21 +12,25 @@
  *   even as a number (AMLR art. 73: their existence is not disclosed outside the firm).
  * @structure kycMine · kycOrganismsOf · kycOperatorView · kycRefreshLists
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The operator's view says which list is missing or too old, a shorter list is accepted by
+ *     choice, and the role comes from people.ts (security review portion 44). A person's own view gives
+ *     no hash of their identity code (F-6f5e6dafa4) and the level the provider stated.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import type { CallerContext } from '../caller-context.js';
 import { amlMode, readAmlDeclarations } from '../aml/gate.js';
-import { eidasLevelOf, readDisclosures, readVerificationHistory } from '../account/verification-history.js';
+import { assuranceOf, readDisclosures, readVerificationHistory, withoutHash } from '../account/verification-history.js';
 import { KycError, type KycDeps } from './access.js';
-import { listMetas, sanctionsSources } from './screening/store.js';
+import { DEFAULT_MAX_AGE_DAYS, listGaps, listMetas, sanctionsSources } from './screening/store.js';
+import { kycRoleOf, officersNow } from './people.js';
 import { runKycLists } from './jobs.js';
-import { listHeads, organismsWithKyc, readSettings } from './store.js';
+import { listHeads, organismsWithKyc, readSettings, reviewIsDue } from './store.js';
 
 export async function kycMine(deps: KycDeps, caller: CallerContext) {
   if (caller.visitor) throw new KycError(403, 'KYC_VISITOR', 'A session from another node has no verification history here.');
   const history = await readVerificationHistory(deps.storage, caller.ownerGhii);
   return {
-    verifications: history.map(v => ({ ...v, eidasLevel: eidasLevelOf(v.method) })),
+    verifications: history.map(v => ({ ...withoutHash(v), eidasLevel: assuranceOf(v) })),
     disclosures: await readDisclosures(deps.storage, caller.ownerGhii),
     note: 'A disclosure cannot be taken back from the firm: the anti-money-laundering law keeps its copy for five years after the relationship ends (AMLR art. 77).',
   };
@@ -43,8 +47,7 @@ export async function kycOrganismsOf(deps: KycDeps, caller: CallerContext) {
     const org = await deps.storage.getOrganism(m.organismId);
     if (!org) continue;
     const settings = await readSettings(deps.storage, deps.config.nodeId, org.id);
-    const role = settings.officers.includes(caller.ownerGhii) ? 'officer' : settings.staff.includes(caller.ownerGhii) ? 'staff'
-      : (m.role === 'creator' || m.role === 'admin') ? 'manager' : 'none';
+    const role = await kycRoleOf(deps.storage, org.id, settings, caller.ownerGhii);
     if (role === 'none' && !declared.has(org.id)) continue;
     out.push({ id: org.id, name: org.name, role, declared: declared.has(org.id) });
   }
@@ -62,24 +65,32 @@ export async function kycOperatorView(deps: KycDeps, caller: CallerContext) {
     const count = (k: (h: typeof heads[number]) => string | null) => heads.reduce<Record<string, number>>((a, h) => { const v = k(h) ?? 'none'; a[v] = (a[v] ?? 0) + 1; return a; }, {});
     organisms.push({
       id: orgId, name: org?.name ?? orgId, cards: heads.length, byStatus: count(h => h.status), byRisk: count(h => h.risk),
-      due: heads.filter(h => h.status !== 'ended' && h.nextReviewAt && h.nextReviewAt <= today).length,
+      due: heads.filter(h => reviewIsDue(h, today)).length,
       openHits: heads.filter(h => h.sanctions === 'possible').length,
       notScreened: heads.filter(h => h.status !== 'ended' && h.sanctions === 'not-screened').length,
-      officers: settings.officers.length,
+      officers: (await officersNow(deps.storage, orgId, settings)).length,
     });
   }
   const { urls } = sanctionsSources(deps.config);
+  const lists = await listMetas(deps.storage, deps.config.nodeId);
   return {
     mode: amlMode(deps.config),
     ai: deps.config.kycAi,
     sources: Object.keys(urls),
-    lists: await listMetas(deps.storage, deps.config.nodeId),
+    lists,
+    // What is missing from the lists now, and the age after which one counts as too old.
+    gaps: listGaps(lists, deps.config),
+    maxAgeDays: deps.config.kycListMaxAgeDays ?? DEFAULT_MAX_AGE_DAYS,
     organisms,
   };
 }
 
-/** The operator fetches the sanctions lists now (the first time, or after changing the sources), and every open card is screened again when one changed. */
-export async function kycRefreshLists(deps: KycDeps, caller: CallerContext) {
+/**
+ * The operator fetches the sanctions lists now (the first time, or after changing the sources), and every
+ * open card is screened again. A download much shorter than the stored list is refused; `acceptShorter`
+ * takes it, after the operator compared it with the source.
+ */
+export async function kycRefreshLists(deps: KycDeps, caller: CallerContext, opts: { acceptShorter?: boolean } = {}) {
   if (!await caller.operator()) throw new KycError(403, 'OPERATOR_ONLY', 'Only the operator fetches the sanctions lists.');
-  return runKycLists(deps.storage, deps.config, { force: true });
+  return runKycLists(deps.storage, deps.config, { force: true, acceptShorter: opts.acceptShorter });
 }

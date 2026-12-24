@@ -18,6 +18,10 @@
  * @structure AmlSection · MODE_TEXT · amlObligations · buildAmlSection
  * @usage const aml = await buildAmlSection({ storage, config }, { ownerGhii });
  * @version-history
+ *   2026-12-23 — The sanctions row is evidence only while every configured list is here and fresh, and it
+ *     names the list that is not (F-1737fe346c, F-e038a3bbda). A row whose facts an owner's slice does not
+ *     read says so instead of zero (F-2b6c850787); a cut read of the cash vouchers makes its row `check`
+ *     (F-4877a6b7a7). The retention row says from which day each record is kept.
  *   2026-11-19 — Obligation aml-ob-cash (art. 80): evidence, check or not applicable from the cash vouchers, on the node's view.
  *   2026-11-19 — The duties read what customer due diligence now does (services/kyc/): screening, cards, the review calendar and the retention hold.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design, stage A).
@@ -58,6 +62,41 @@ const MODE_TEXT: Record<AimeatConfig['amlMode'], string> = {
   node: 'The operator is an obliged entity itself and keeps its own declaration. Owners\' declarations are accepted too.',
 };
 
+/** What a row says in an owner's slice, where the customer cards are not read. */
+const NOT_READ = 'Not read here: an owner\'s own report reads no customer card. The people named for this work see it in the organism, on Knowing the customer, and the operator sees the numbers in the server\'s report.';
+
+/**
+ * The sanctions row. Evidence only while every list the server is set to use is stored and fresh and every
+ * open card is screened; a list that is missing or old makes it `check` and is named with its date.
+ */
+function sanctionsRow(f: AmlFacts, applies: boolean): AmlObligationRow {
+  const base = { code: 'aml-ob-sanctions', ref: AMLR_REFS.sanctions };
+  const sellers = f.sellers.length;
+  if (!f.kyc) {
+    return applies || sellers
+      ? { ...base, status: 'check', evidence: { sellers, read: false }, text: NOT_READ }
+      : { ...base, status: 'not_applicable', evidence: { sellers, read: false }, text: 'You take no money here and none of your organisms is an obliged entity, so there is nobody to screen.' };
+  }
+  const { lists, notScreened } = f.kyc;
+  const gaps = f.kyc.gaps ?? [];
+  const evidence = { sellers, lists, cards_not_screened: notScreened, ...(gaps.length ? { gaps: gaps.map(g => ({ kind: g.kind, source: g.source ?? null, fetched_at: g.fetchedAt ?? null })) } : {}) };
+  if (!lists.length) {
+    return !applies && !sellers
+      ? { ...base, status: 'not_applicable', evidence, text: 'No account takes money here, so there is nobody to screen.' }
+      : { ...base, status: 'missing', evidence, text: `${sellers ? 'Sellers take money here and nobody' : 'An obliged entity works here and nobody'} is screened against the sanctions lists: no list is fetched yet (Admin › Customer due diligence › Fetch the lists now).` };
+  }
+  if (!applies) {
+    return sellers
+      ? { ...base, status: 'missing', evidence, text: 'Sellers take money here and are not screened: this server screens only the customers of an obliged organism.' }
+      : { ...base, status: 'not_applicable', evidence, text: 'No account takes money here, so there is nobody to screen.' };
+  }
+  const gapText = gaps.map(g => ` ${g.text}${g.source ? ` (${g.source})` : ''}`).join('');
+  return {
+    ...base, status: gaps.length || notScreened ? 'check' : 'evidence', evidence,
+    text: `An obliged organism's customers and their beneficial owners are screened against the ${lists.map(l => l.source === 'un' ? 'UN' : 'EU').join(' and ')} sanctions lists, fetched daily; a possible hit waits for a person's decision.${gapText}${notScreened ? ` ${notScreened} open card(s) are not screened yet.` : ''} Sellers who take money here are not customers of an obliged entity and are not screened.`,
+  };
+}
+
 /** The obligations, from the facts. Pure. */
 export function amlObligations(f: AmlFacts, config: Pick<AimeatConfig, 'ftnEnabled'>): AmlObligationRow[] {
   const decls = f.declarations.map(d => d.declaration);
@@ -67,27 +106,21 @@ export function amlObligations(f: AmlFacts, config: Pick<AimeatConfig, 'ftnEnabl
   const rows: AmlObligationRow[] = [
     { code: 'aml-ob-custody', ref: AMLR_REFS.obliged, status: 'evidence', evidence: { rails: ['card: the seller\'s own Stripe key', 'stablecoin: the seller\'s own address', 'invoice: billed by the seller'] },
       text: 'This server holds no funds and no payout key: every rail settles to the seller directly, and a beneficiary payout is signed by the provider.' },
-    {
-      code: 'aml-ob-sanctions', ref: AMLR_REFS.sanctions,
-      status: f.kyc.lists.length && applies ? (f.kyc.notScreened ? 'check' : 'evidence') : f.sellers.length ? 'missing' : 'not_applicable',
-      evidence: { sellers: f.sellers.length, lists: f.kyc.lists, cards_not_screened: f.kyc.notScreened },
-      text: f.kyc.lists.length && applies
-        ? `An obliged organism's customers and their beneficial owners are screened against the ${f.kyc.lists.map(l => l.source === 'un' ? 'UN' : 'EU').join(' and ')} sanctions lists, fetched daily; a possible hit waits for a person's decision.${f.kyc.notScreened ? ` ${f.kyc.notScreened} open card(s) are not screened yet.` : ''} Sellers who take money here are not customers of an obliged entity and are not screened.`
-        : f.sellers.length ? 'Sellers take money here and nobody is screened against the sanctions lists: no list is fetched yet (Admin › Customer due diligence › Fetch the lists now).' : 'No account takes money here, so there is nobody to screen.',
-    },
+    sanctionsRow(f, applies),
   ];
   // Art. 80 binds every business, obliged or not, so this row does not wait for `applies`. Node view only.
   if (f.cash) {
     const over = f.cash.overLimit.length;
     rows.push({
       code: 'aml-ob-cash', ref: AMLR_REFS.cash,
-      status: !f.cash.recorded ? 'not_applicable' : over ? 'check' : 'evidence',
-      evidence: { vouchers_with_payment_method: f.cash.recorded, cash_vouchers: f.cash.cash, over_limit: over, other_currency: f.cash.otherCurrency },
-      text: !f.cash.recorded
+      status: !f.cash.recorded ? 'not_applicable' : over || f.cash.truncated ? 'check' : 'evidence',
+      evidence: { vouchers_with_payment_method: f.cash.recorded, cash_vouchers: f.cash.cash, over_limit: over, other_currency: f.cash.otherCurrency, ...(f.cash.truncated ? { truncated: true } : {}) },
+      text: (!f.cash.recorded
         ? 'No voucher records how it was paid, so cash payments cannot be told apart. A person records it when booking a voucher (payment method).'
         : over
           ? `${over} cash payment(s) of more than EUR 10 000 are booked, alone or linked within 30 days. Each one is checked with the business that booked it.`
-          : 'Vouchers record how they were paid, and no cash payment of more than EUR 10 000 is booked, alone or linked within 30 days. Only vouchers in EUR are summed.',
+          : 'Vouchers record how they were paid, and no cash payment of more than EUR 10 000 is booked, alone or linked within 30 days. Only vouchers in EUR are summed.')
+        + (f.cash.truncated ? ` This server holds more cash vouchers than this report reads: only the oldest ${f.cash.cash} of the period were read.` : ''),
     });
   }
   if (!applies) {
@@ -117,22 +150,22 @@ export function amlObligations(f: AmlFacts, config: Pick<AimeatConfig, 'ftnEnabl
       text: 'Each declaration names the compliance officer, the compliance manager from the management and a deputy.',
     },
     {
-      code: 'aml-ob-cdd', ref: AMLR_REFS.cdd, status: config.ftnEnabled ? 'evidence' : 'check', evidence: { bank_identification: config.ftnEnabled, cards: f.kyc.cards },
+      code: 'aml-ob-cdd', ref: AMLR_REFS.cdd, status: config.ftnEnabled ? 'evidence' : 'check', evidence: { bank_identification: config.ftnEnabled, ...(f.kyc ? { cards: f.kyc.cards } : { read: false }) },
       text: (config.ftnEnabled
         ? 'Customer cards record each customer\'s identity, beneficial owners, purpose and source of funds, and a customer can give their own bank identification through an identify link.'
         : 'Customer cards record each customer\'s identity, beneficial owners, purpose and source of funds; identity is recorded as seen (a document, a register extract), because bank identification (FTN) is off and a customer cannot give their own.')
-        + ` ${f.kyc.cards} card(s) on this server.`,
+        + (f.kyc ? ` ${f.kyc.cards} card(s) on this server.` : ''),
     },
-    { code: 'aml-ob-monitoring', ref: AMLR_REFS.monitoring, status: f.kyc.due ? 'check' : 'evidence', evidence: { cards: f.kyc.cards, due: f.kyc.due },
-      text: `Each customer card has its next review from its risk (high within 12 months, at most 5 years), and the people doing the work get a notice when reviews fall due.${f.kyc.due ? ` ${f.kyc.due} card(s) are due now.` : ''}` },
+    { code: 'aml-ob-monitoring', ref: AMLR_REFS.monitoring, status: !f.kyc || f.kyc.due ? 'check' : 'evidence', evidence: f.kyc ? { cards: f.kyc.cards, due: f.kyc.due } : { read: false },
+      text: `Each customer card has its next review from its risk (high within 12 months, at most 5 years), and the people doing the work get a notice when reviews fall due.${f.kyc?.due ? ` ${f.kyc.due} card(s) are due now.` : ''}${f.kyc ? '' : ` ${NOT_READ}`}` },
     {
       code: 'aml-ob-reporting', ref: AMLR_REFS.reporting,
       status: all(d => !!d.fiuRegisteredAt) ? 'evidence' : decls.length ? 'check' : 'missing',
       evidence: { declarations: decls.length, fiu_registered: decls.filter(d => !!d.fiuRegisteredAt).length },
       text: 'Each obliged entity records its registration with the FIU\'s reporting service. Reports themselves are made there by a person, never by this server.',
     },
-    { code: 'aml-ob-retention', ref: AMLR_REFS.retention, status: 'evidence', evidence: { cards: f.kyc.cards },
-      text: 'Customer cards and suspicions are kept five years after the relationship ends, longer when the officer extends the hold with its ground; no member, memory or organism delete removes them before, and the daily purge removes them after, leaving a receipt that names nobody.' },
+    { code: 'aml-ob-retention', ref: AMLR_REFS.retention, status: 'evidence', evidence: f.kyc ? { cards: f.kyc.cards } : { read: false },
+      text: 'A customer card is kept until its relationship ends and five years after that, longer when the officer extends the hold with its ground. A suspicion is kept five years after it was reported or closed, and longer while the officer\'s longer hold on its customer runs. No member, memory or organism delete removes them before, and the daily purge removes them after, leaving a receipt that names nobody.' },
   );
   return rows;
 }

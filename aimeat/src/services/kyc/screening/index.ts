@@ -9,6 +9,7 @@
  * @structure re-exports of lists.ts and match.ts
  * @usage import { listOf, screen } from '../kyc/screening/index.js';
  * @version-history
+ *   v1.1.0 — 2026-12-23 — screenSubject, the function the customer cards use (security review portion 44).
  *   v1.0.0 — 2026-11-19 — Initial.
  */
 export {
@@ -16,6 +17,6 @@ export {
   type SanctionsEntry, type SanctionsList, type SanctionsSource,
 } from './lists.js';
 export {
-  DEFAULT_THRESHOLD, LEGAL_FORM_TOKENS, jaroWinkler, normaliseName, screen,
-  type Hit, type ScreenOptions, type Subject,
+  DEFAULT_THRESHOLD, LEGAL_FORM_TOKENS, jaroWinkler, normaliseName, screen, screenSubject,
+  type Hit, type ScreenOptions, type Subject, type SubjectScreening,
 } from './match.js';

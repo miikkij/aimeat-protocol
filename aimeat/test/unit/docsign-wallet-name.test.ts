@@ -7,6 +7,7 @@
  *   NAME_NOT_VERIFIED. The certificate subject goes into the sealed statement, the checks and the
  *   public lookup. The verified name lives under a service-owned key no memory route writes.
  * @version-history
+ *   v1.0.1 -- 2026-12-23 -- The storage stub has the conditional writes; no assertion changed.
  *   v1.0.0 -- 2026-10-25 -- Initial (secaudit2026oct22, lead 3924).
  */
 import { describe, it, expect } from 'vitest';
@@ -49,6 +50,9 @@ describe('the verified name', () => {
     const storage = {
       getMemory: async (o: string, k: string) => mem.get(`${o}|${k}`) ?? null,
       setMemory: async (r: Record<string, unknown>) => { mem.set(`${r.ownerGaii}|${r.key}`, r); },
+      // The conditional writes every Storage has: the name is written on its record's version.
+      createMemoryIfAbsent: async (r: Record<string, unknown>) => { const k = `${r.ownerGaii}|${r.key}`; return mem.has(k) ? null : (mem.set(k, r), r); },
+      setMemoryIfVersion: async (r: Record<string, unknown>, v: number) => { const k = `${r.ownerGaii}|${r.key}`; return mem.get(k)?.version === v ? (mem.set(k, r), r) : null; },
     } as unknown as Storage;
     expect(await readVerifiedName(storage, 'matti@n')).toBeNull();
     await recordVerifiedName(storage, 'matti@n', 'Matti Meikäläinen', 'ftn');

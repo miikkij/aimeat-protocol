@@ -25,25 +25,33 @@
  *
  *   THE OWNER'S SLICE holds only the owner's own: the organisms they manage, their splits, payouts,
  *   agents, rails and offerings. Nothing about another account.
- * @structure ITEM_CAP · AmlFacts · gatherAmlFacts · buildAmlFindings
+ * @structure ITEM_CAP · AmlFacts · amlReviewApplies · readCashVouchers · gatherAmlFacts · buildAmlFindings
  * @usage const facts = await gatherAmlFacts(deps, { owner }); const findings = buildAmlFindings(facts);
  * @version-history
+ *   2026-12-23 — A paid share of a test payment is no payout (security review portion 43, F-52cac75f0b).
+ *   2026-12-23 — An organism's review decides only a finding about that organism (F-1665dc6c09). The cash
+ *     vouchers are read to the end of the period, and a cut read says so (F-4877a6b7a7). An owner's slice
+ *     carries no customer due diligence facts instead of zeros (F-2b6c850787). The facts name a sanctions
+ *     list that is missing or too old (security review portion 44, F-1737fe346c). The agents that spend
+ *     money are counted: their limits lie one level deeper in the record than this read, so it said 0.
  *   2026-11-19 — cash_over_limit: the cash vouchers across the node, read on the node's view only (cash.ts).
  *   2026-11-19 — The facts carry the customer due diligence state (lists, cards, due, not screened) for section 13's duties.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design, stage A).
  */
-import { listMetas } from '../kyc/screening/store.js';
-import { listHeads, organismsWithKyc } from '../kyc/store.js';
+import { listGaps, listMetas } from '../kyc/screening/store.js';
+import type { ScreeningGap } from '../kyc/contract.js';
+import { listHeads, organismsWithKyc, reviewIsDue } from '../kyc/store.js';
 import type { AimeatConfig } from '../../config.js';
+import type { VoucherRecord } from '../../models/finance-schemas.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
-import { listDocs } from '../compliance/docs.js';
+import { listDocs, type ComplianceScope } from '../compliance/docs.js';
 import type { IntermediationReview } from '../compliance/docs-schemas.js';
 import { isOrgManager } from '../workspace/access.js';
 import { listOfferings } from '../exchange/market.js';
 import { NS_BENEFICIARY_SPLIT, type BeneficiarySplit } from '../../commerce/beneficiary-split.js';
-import { LIMITS_KEY, type PurchaseLimits } from '../../commerce/agent-purchase-limit.js';
+import { LIMITS_KEY, readPurchaseLimit, storedPurchaseLimits } from '../../commerce/agent-purchase-limit.js';
 import { isMoneyCurrency } from '../../commerce/money.js';
 import { AMLR_REFS, type AmlFinding } from './contract.js';
 import { readAmlDeclarations, type AmlDeclarationAt } from './gate.js';
@@ -67,14 +75,54 @@ export interface AmlFacts {
   sellers: Array<{ owner: string; rails: string[] }>;
   personalServices: Array<{ offeringId: string; title: string; provider: string }>;
   traders: Array<{ provider: string; offerings: number }>;
-  /** Customer due diligence on this server (services/kyc/): the lists fetched, and the cards kept. */
-  kyc: { lists: Array<{ source: string; entries: number; fetchedAt: string }>; cards: number; due: number; notScreened: number };
+  /**
+   * Customer due diligence on this server (services/kyc/): the lists fetched, what is missing from them
+   * (`gaps`), and the cards kept. On the node's view only; null in an owner's slice, where it is not read.
+   */
+  kyc: { lists: Array<{ source: string; entries: number; fetchedAt: string }>; gaps?: ScreeningGap[]; cards: number; due: number; notScreened: number } | null;
   /**
    * Cash payments (art. 80, services/aml/cash.ts), on the node's view only; null in an owner's slice.
    * `recorded` is how many vouchers on the node record any payment method, `cash` how many say cash,
-   * `otherCurrency` how many cash vouchers are not in EUR and so not summed.
+   * `otherCurrency` how many cash vouchers are not in EUR and so not summed, `truncated` that the period
+   * holds more cash vouchers than were read.
    */
-  cash: { recorded: number; cash: number; otherCurrency: number; overLimit: CashOverLimitItem[] } | null;
+  cash: { recorded: number; cash: number; otherCurrency: number; overLimit: CashOverLimitItem[]; truncated?: boolean } | null;
+}
+
+/**
+ * Whether a review written in a document of `scope` decides the finding it names, the rule the data
+ * intermediation section has (data-intermediation/findings.ts, reviewApplies): the node's review decides
+ * every finding, and an organism's only a finding about that organism (`<kind>:<its id>`).
+ */
+export function amlReviewApplies(scope: ComplianceScope, reviewId: string): boolean {
+  if (scope.kind === 'node') return true;
+  return scope.kind === 'organism' && reviewId.endsWith(`:${scope.organismId}`);
+}
+
+/** Cash vouchers one storage read answers, the providers' own ceiling. */
+const CASH_PAGE = 10_000;
+/** Pages read before the report says that it was cut. */
+const CASH_PAGES = 20;
+
+/**
+ * Every cash voucher booked since `since`, oldest first. The storage read has no cursor, so the next
+ * page starts at the last day read and the rows already held are left out by id.
+ */
+export async function readCashVouchers(
+  storage: Pick<Storage, 'listVouchersByPaymentMethod'>, since: string, pageSize = CASH_PAGE,
+): Promise<{ vouchers: VoucherRecord[]; truncated: boolean }> {
+  const byId = new Map<string, VoucherRecord>();
+  let from = since;
+  for (let page = 0; page < CASH_PAGES; page++) {
+    const rows = await storage.listVouchersByPaymentMethod('cash', { since: from, limit: pageSize });
+    for (const v of rows) byId.set(v.id, v);
+    if (rows.length < pageSize) return { vouchers: [...byId.values()], truncated: false };
+    const last = rows[rows.length - 1]!.date;
+    // A whole page on one day: a read from that day answers the same rows again.
+    if (last === from) break;
+    from = last;
+  }
+  return { vouchers: [...byId.values()], truncated: true };
 }
 
 const isLocalAccount = (ghii: string, nodeId: string): boolean => ghii.endsWith(`@${nodeId}`) && !ghii.includes('#');
@@ -86,9 +134,14 @@ export async function gatherAmlFacts(deps: { storage: Storage; config: AimeatCon
   const mine = (account: string) => !owner || account === owner;
 
   const reviews = new Map<string, IntermediationReview>();
-  // The node's reviews win over an organism's for the same finding.
+  // The node's reviews win over an organism's for the same finding, and an organism's counts only where
+  // amlReviewApplies() says so. A review is shown with its note and its author, so an owner's slice reads
+  // no document of an organism the owner does not manage.
   const docs = (await listDocs(storage, config.nodeId, 'aml')).sort((a, b) => (a.scope.kind === 'node' ? 1 : 0) - (b.scope.kind === 'node' ? 1 : 0));
-  for (const d of docs) for (const i of d.doc.items) if (i.type === 'review') reviews.set(i.id, i);
+  for (const d of docs) {
+    if (owner && d.scope.kind === 'organism' && !(await isOrgManager(storage, d.scope.organismId, owner))) continue;
+    for (const i of d.doc.items) if (i.type === 'review' && amlReviewApplies(d.scope, i.id)) reviews.set(i.id, i);
+  }
 
   const declarations: AmlFacts['declarations'] = [];
   for (const d of await readAmlDeclarations(storage, config.nodeId)) {
@@ -120,9 +173,10 @@ export async function gatherAmlFacts(deps: { storage: Storage; config: AimeatCon
     if (!isLocalAccount(r.ownerGaii, config.nodeId)) continue;
     const beneficiary = localAccountName(r.ownerGaii);
     // The book's shape: { items: BeneficiaryEntry[] } (commerce/beneficiary-book.ts entriesOf).
-    const entries = (r.value as { items?: Array<{ status?: string; payoutRail?: string; fromGhii?: string }> } | null)?.items ?? [];
+    const entries = (r.value as { items?: Array<{ status?: string; payoutRail?: string; fromGhii?: string; test?: boolean }> } | null)?.items ?? [];
     for (const e of entries) {
-      if (e.status !== 'paid' || !e.payoutRail?.startsWith('x402') || !e.fromGhii) continue;
+      // The share of a test payment, paid on a test network, moved no money.
+      if (e.test || e.status !== 'paid' || !e.payoutRail?.startsWith('x402') || !e.fromGhii) continue;
       const from = localAccountName(e.fromGhii);
       if (!mine(from) && !mine(beneficiary)) continue;
       const k = `${from}>${beneficiary}`;
@@ -138,8 +192,12 @@ export async function gatherAmlFacts(deps: { storage: Storage; config: AimeatCon
     if (r.key !== LIMITS_KEY || !isLocalAccount(r.ownerGaii, config.nodeId)) continue;
     const account = localAccountName(r.ownerGaii);
     if (!mine(account)) continue;
-    const limits = (r.value ?? {}) as PurchaseLimits;
-    const agents = Object.values(limits).filter(per => Object.entries(per ?? {}).some(([cur, n]) => isMoneyCurrency(cur) && Number(n) > 0)).length;
+    let agents = 0;
+    for (const gaii of Object.keys(storedPurchaseLimits(r.value))) {
+      // A removed agent spends nothing, and its limit is not the one of a new agent with its name.
+      if (!await storage.getAgent(gaii)) continue;
+      if (Object.entries(await readPurchaseLimit(storage, r.ownerGaii, gaii)).some(([cur, n]) => isMoneyCurrency(cur) && Number(n) > 0)) agents++;
+    }
     if (agents) agentLimits.push({ owner: account, agents });
   }
 
@@ -166,15 +224,19 @@ export async function gatherAmlFacts(deps: { storage: Storage; config: AimeatCon
     if (o.kind === 'agent-work') personalServices.push({ offeringId: o.offeringId, title: o.title, provider: o.providerOwner });
   }
 
-  // Customer due diligence: counts only, on the node's view; an owner's slice carries none.
-  const kyc: AmlFacts['kyc'] = { lists: [], cards: 0, due: 0, notScreened: 0 };
+  // Customer due diligence: counts only, on the node's view; an owner's slice carries null, "not read".
+  let kyc: AmlFacts['kyc'] = null;
   if (!owner) {
-    kyc.lists = (await listMetas(storage, config.nodeId)).map(m => ({ source: m.source, entries: m.entries, fetchedAt: m.fetchedAt }));
-    const today = (opts.now ?? new Date().toISOString()).slice(0, 10);
+    const now = opts.now ?? new Date().toISOString();
+    const metas = await listMetas(storage, config.nodeId);
+    kyc = {
+      lists: metas.map(m => ({ source: m.source, entries: m.entries, fetchedAt: m.fetchedAt })),
+      gaps: listGaps(metas, config, Date.parse(now)), cards: 0, due: 0, notScreened: 0,
+    };
     for (const org of await organismsWithKyc(storage, config.nodeId)) {
       for (const h of await listHeads(storage, config.nodeId, org)) {
         kyc.cards++;
-        if (h.status !== 'ended' && h.nextReviewAt && h.nextReviewAt <= today) kyc.due++;
+        if (reviewIsDue(h, now.slice(0, 10))) kyc.due++;
         if (h.status !== 'ended' && h.sanctions === 'not-screened') kyc.notScreened++;
       }
     }
@@ -183,10 +245,11 @@ export async function gatherAmlFacts(deps: { storage: Storage; config: AimeatCon
   // Cash payments at or over the art. 80 limit: every business on the node, on the node's view only.
   let cash: AmlFacts['cash'] = null;
   if (!owner) {
-    // The last 400 days (a year and the 30 days that link payments), at most 5 000 cash vouchers node-wide.
+    // The last 400 days (a year and the 30 days that link payments).
     const since = new Date(Date.parse(opts.now ?? new Date().toISOString()) - 400 * 86_400_000).toISOString().slice(0, 10);
-    const vouchers = await storage.listVouchersByPaymentMethod('cash', { since, limit: 5000 });
+    const { vouchers, truncated } = await readCashVouchers(storage, since);
     cash = {
+      ...(truncated ? { truncated } : {}),
       recorded: await storage.countVouchersWithPaymentMethod(),
       cash: vouchers.length,
       otherCurrency: vouchers.filter(v => v.currency.toUpperCase() !== 'EUR').length,
@@ -292,7 +355,7 @@ export function buildAmlFindings(f: AmlFacts): AmlFinding[] {
     id: 'payers_not_screened', kind: 'payers_not_screened', code: 'aml-payers-not-screened',
     count: f.sellers.length, items: cap(f.sellers.map(s => ({ owner: s.owner, rails: s.rails }))),
     reason: f.sellers.length
-      ? `${f.sellers.length} seller(s) take money here and pay the platform fee. This server screens nobody against the EU sanctions lists yet, and sanctions apply to every business, obliged or not.`
+      ? `${f.sellers.length} seller(s) take money here and pay the platform fee. This server does not screen them against the sanctions lists: it screens only the customers of an obliged organism. Sanctions apply to every business, obliged or not.`
       : 'No account takes money here.',
     regulation: [AMLR_REFS.sanctions],
   });
@@ -327,7 +390,8 @@ export function buildAmlFindings(f: AmlFacts): AmlFinding[] {
         : c.recorded
           ? `No cash payment of more than EUR 10 000 is booked, alone or as linked payments to the same counterparty within ${CASH_LINK_DAYS} days. The limit applies to every business on this server, not only to obliged entities.`
           : 'No voucher on this server records how it was paid, so a cash payment cannot be told apart. The limit applies to every business, not only to obliged entities.')
-        + (c.recorded ? eurOnly : ''),
+        + (c.recorded ? eurOnly : '')
+        + (c.truncated ? ` This server holds more cash vouchers than this report reads: the oldest ${c.cash} of the period were read, and the later ones were not.` : ''),
       regulation: [AMLR_REFS.cash],
       ...(n ? { proposal: { action: 'review_cash_payments', text: 'Check each payment with the business that booked it. A payment booked as cash by mistake is corrected by reversing the voucher and booking it again with the right payment method.' } } : {}),
     });

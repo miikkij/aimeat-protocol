@@ -20,6 +20,10 @@
  *   does, after AMLR art. 77's five years.
  * @structure CustomerVersion · CustomerHead · KycSettings · SuspicionReport · PurgeReceipt · the zod schemas
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A screening says what it could not do (gaps), how old its lists were (listDates)
+ *     and how many hits it did not store (moreHits); a hit says whom its verdict is about (person). An
+ *     identity says who made the verification and which name it proved (IdentityInputSchema is what a
+ *     caller gives) (security review portion 44).
  *   v1.0.2 — 2026-11-20 — CustomerInputSchema is a patchOf() schema (no defaults); sentFields removed.
  *   v1.0.1 — 2026-11-20 — sentFields: a partial update keeps only the fields the caller sent.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
@@ -38,6 +42,8 @@ export const CUSTOMER_STATUSES = ['open', 'active', 'blocked', 'ended'] as const
 export const IDENTITY_LEVELS = ['none', 'low', 'substantial', 'high'] as const;
 export const CHANGE_KINDS = [
   'opened', 'updated', 'identified', 'screened', 'hit-decided', 'rated', 'approved', 'reviewed', 'ended', 'hold-extended', 'reopened',
+  // The retention ended and the purge has taken the card (store.ts purgeCustomer): nothing is added after it.
+  'purging',
 ] as const;
 
 export const BeneficialOwnerSchema = z.object({
@@ -51,7 +57,8 @@ export const BeneficialOwnerSchema = z.object({
 });
 export type BeneficialOwner = z.infer<typeof BeneficialOwnerSchema>;
 
-export const IdentitySchema = z.object({
+/** An identity as a person or an agent of the firm records it. */
+export const IdentityInputSchema = z.object({
   level: z.enum(IDENTITY_LEVELS),
   /** How: 'ftn' (Finnish Trust Network bank ID), 'eudiw' (EU wallet), 'document' (seen in person), 'register' (trade register). */
   method: z.enum(['ftn', 'eudiw', 'document', 'register', 'other']),
@@ -59,10 +66,30 @@ export const IdentitySchema = z.object({
   verifiedAt: iso,
   expiresAt: iso.optional(),
   faceToFace: z.boolean().default(false),
-  /** The person's account on this node when they shared their own verification (the identify link). */
-  ghii: text(200).optional(),
   /** The document or register extract the verification rests on, in words (number, issuer). */
   evidence: text(500).optional(),
+});
+export type IdentityInput = z.infer<typeof IdentityInputSchema>;
+
+/** How the name a verification proved compares with the card's: the same, another, or no name was proved. */
+export const NAME_CHECKS = ['same', 'differs', 'missing'] as const;
+
+/**
+ * An identity as the card keeps it. The fields below the caller's are set by the server alone: they say
+ * whether this node made the verification (`node`, the customer's own identify link) or somebody of the
+ * firm says that it was made (`stated`). A version from before 2026-12-23 has no `source`.
+ */
+export const IdentitySchema = IdentityInputSchema.extend({
+  source: z.enum(['node', 'stated']).optional(),
+  statedBy: text(200).optional(),
+  /** The person's account on this node when they shared their own verification (the identify link). */
+  ghii: text(200).optional(),
+  provenName: text(200).optional(),
+  nameCheck: z.enum(NAME_CHECKS).optional(),
+  /** Who of the firm decided, in person, that a verification with another name or none is this customer's, and why. */
+  nameConfirmedBy: text(200).optional(),
+  nameConfirmedAt: iso.optional(),
+  nameNote: text(1000).optional(),
 });
 export type Identity = z.infer<typeof IdentitySchema>;
 
@@ -81,15 +108,46 @@ export const ScreeningHitSchema = z.object({
   decidedBy: text(200).optional(),
   decidedAt: iso.optional(),
   note: text(1000).optional(),
+  /**
+   * Whom the verdict is about: a hash of the screened person's facts and the listed name (card-screening.ts
+   * personHash). A verdict is carried to a later screening only with the same hash.
+   */
+  person: z.string().max(64).optional(),
 });
 export type ScreeningHit = z.infer<typeof ScreeningHitSchema>;
+
+export const GAP_KINDS = ['list-missing', 'list-old', 'name-not-comparable'] as const;
+
+/** Something a screening could not do. While a card has one, its screening is never `clear`. */
+export const ScreeningGapSchema = z.object({
+  kind: z.enum(GAP_KINDS),
+  /** For a list: which one, and when it was last fetched. */
+  source: z.enum(['eu-fsf', 'un']).optional(),
+  fetchedAt: iso.optional(),
+  /** For a name: whose, as on a hit. */
+  subject: z.string().max(12).optional(),
+  name: text(300).optional(),
+  /** What is wrong and what to do, for a reader without the page (an AI, the API). */
+  text: text(400),
+});
+export type ScreeningGap = z.infer<typeof ScreeningGapSchema>;
+
+/** The most undecided hits one version stores; the rest are counted in `moreHits`. */
+export const MAX_HITS = 200;
+/** The most decided hits a card keeps, beside those: a decision is never left out to make room for a hit. */
+export const MAX_DECIDED = 1000;
 
 export const ScreeningSchema = z.object({
   status: z.enum(SANCTION_STATUSES),
   screenedAt: iso.optional(),
   /** The version of each list the screening read (sha256 prefix of its bytes), so the answer can be redone. */
   lists: z.record(z.string().max(INPUT_LIMITS.id), z.string().max(INPUT_LIMITS.id)).default({}),
-  hits: z.array(ScreeningHitSchema).max(200).default([]),
+  /** When each of those lists was last fetched. */
+  listDates: z.record(z.string().max(INPUT_LIMITS.id), z.string().max(40)).optional(),
+  hits: z.array(ScreeningHitSchema).max(MAX_HITS + MAX_DECIDED).default([]),
+  /** How many hits were found and not stored (over MAX_HITS). The card stays `possible` while there are any. */
+  moreHits: z.number().int().min(0).optional(),
+  gaps: z.array(ScreeningGapSchema).max(60).optional(),
 });
 export type Screening = z.infer<typeof ScreeningSchema>;
 
@@ -171,6 +229,10 @@ export const CustomerHeadSchema = z.object({
   retainUntil: z.string().max(40).nullable(),
   openedAt: z.string().max(40),
   updatedAt: z.string().max(40),
+  /** The last screening and the lists it read; newer than the version's own when the answer stayed the same. */
+  screenedAt: z.string().max(40).optional(),
+  lists: z.record(z.string().max(INPUT_LIMITS.id), z.string().max(INPUT_LIMITS.id)).optional(),
+  listDates: z.record(z.string().max(INPUT_LIMITS.id), z.string().max(40)).optional(),
 });
 export type CustomerHead = z.infer<typeof CustomerHeadSchema>;
 
@@ -183,6 +245,8 @@ export const KycSettingsSchema = z.object({
   highRiskCountries: z.array(z.string().max(2).regex(/^[A-Z]{2}$/)).max(100).default([]),
   reviewMonths: z.object({ low: z.number().int().min(1).max(60), medium: z.number().int().min(1).max(60), high: z.number().int().min(1).max(12) })
     .default({ low: 60, medium: 36, high: 12 }),
+  /** When each officer and staff member was named (people.ts): the role holds for the membership and the account of that time. */
+  namedAt: z.record(z.string().max(200), z.string().max(40)).optional(),
   updatedAt: z.string().max(40).optional(),
   updatedBy: z.string().max(INPUT_LIMITS.id).optional(),
 });

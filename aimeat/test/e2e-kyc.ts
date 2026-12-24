@@ -12,6 +12,8 @@
  *
  *   Each refusal is the one a second principal gets (security.md: cross-owner and cross-scope 403).
  * @version-history
+ *   v1.3.0 — 2026-12-23 — What a screening says (a name part missing, a name that cannot be compared, an empty
+ *     list), an identity the firm states, and a delete refusal without counts (security review portion 44).
  *   v1.2.0 — 2026-12-14 — aimeat_kyc_suspicion_mark read back by the officer in person (the list and the observation);
  *     the refused mark is not listed.
  *   v1.1.0 — 2026-11-19 — The risk assessment draft and its record, the DPIA draft (services/kyc/assessment.ts).
@@ -40,9 +42,11 @@ const show = (r: { status: number; body: unknown }) => `${r.status} ${JSON.strin
 // A far side that serves the fixture lists, on a port the OS picks.
 const EU = readFileSync(new URL('./fixtures/kyc/eu-fsf-sample.xml', import.meta.url));
 const UN = readFileSync(new URL('./fixtures/kyc/un-consolidated-sample.xml', import.meta.url));
+/** What the UN address answers now; a test replaces it with a list that holds no entry. */
+let unServed: Buffer | string = UN;
 const far = http.createServer((req, res) => {
   if (req.url === '/eu.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); res.end(EU); return; }
-  if (req.url === '/un.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); res.end(UN); return; }
+  if (req.url === '/un.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); res.end(unServed); return; }
   res.writeHead(404); res.end();
 });
 await new Promise<void>(r => far.listen(0, '127.0.0.1', () => r()));
@@ -331,6 +335,7 @@ await test('Every door refuses a second principal: an outside owner on the organ
     ['GET', `/v1/kyc/${org}/customers/${bob}`, undefined],
     ['PATCH', `/v1/kyc/${org}/customers/${dark}`, { purpose: 'x' }],
     ['POST', `/v1/kyc/${org}/customers/${dark}/identity`, { level: 'low', method: 'document', verifiedAt: iso }],
+    ['POST', `/v1/kyc/${org}/customers/${dark}/identity/confirm`, { note: 'x' }],
     ['POST', `/v1/kyc/${org}/customers/${dark}/screen`, {}],
     ['POST', `/v1/kyc/${org}/customers/${dark}/hits`, { source: 'eu-fsf', hit_id: '1', verdict: 'false-positive', note: 'x' }],
     ['POST', `/v1/kyc/${org}/customers/${dark}/approve`, { note: 'x' }],
@@ -378,6 +383,56 @@ await test('The operator counts and never names; a non-operator is refused', asy
   const text = JSON.stringify(v.body.data);
   assert(!/Bob Example|Darkwater|Dave Customer|GOAML|Cash deposits/.test(text), 'no customer, no suspicion');
   assert(v.body.data.lists.length === 2, 'both lists');
+});
+
+console.log('\nwhat a screening says (security review portion 44)');
+
+await test('A listed name is found with a name part missing, over MCP; a name no list can be compared with is not clear and says why', async () => {
+  const s = await openSession(BASE, agentA, 'e2e-kyc-names');
+  // The UN fixture lists "Petar Stefan Dragić".
+  const petar = await callTool(s, 'aimeat_kyc_customer', { organism: org, action: 'open', fields: { kind: 'person', name: 'Petar Dragic', country: 'FI', pep: 'no' } });
+  const hit = ((petar.data?.screening?.hits ?? []) as Body[]).find(h => h.source === 'un');
+  assert(!petar.isError && petar.data?.screening?.status === 'possible' && !!hit && typeof hit.person === 'string', `middle name missing: ${petar.text.slice(0, 500)}`);
+  const other = await callTool(s, 'aimeat_kyc_customer', { organism: org, action: 'open', fields: { kind: 'person', name: 'بلال نموذج', country: 'FI', pep: 'no' } });
+  assert(!other.isError && other.data?.screening?.status === 'not-screened', `not clear: ${other.text.slice(0, 500)}`);
+  assert((other.data.screening.gaps as Body[]).some(g => g.kind === 'name-not-comparable' && /alias/i.test(g.text)), `says what to do: ${JSON.stringify(other.data.screening.gaps)}`);
+  // The Latin spelling as an alias makes it comparable, and the read says so.
+  const fixed = await callTool(s, 'aimeat_kyc_customer', { organism: org, action: 'update', customer_id: other.data.id, fields: { aliases: ['Bilal Example'] } });
+  const back = await call(K(`/customers/${other.data.id}`), B.token);
+  assert(!fixed.isError && back.body.data.card.screening.status === 'clear' && !(back.body.data.card.screening.gaps ?? []).length, `clear with the alias: ${show(back)}`);
+});
+
+await test('A sanctions list that comes back empty does not replace the stored one: the operator is told, and hits stay', async () => {
+  unServed = '<?xml version="1.0" encoding="UTF-8"?><CONSOLIDATED_LIST><INDIVIDUALS></INDIVIDUALS><ENTITIES></ENTITIES></CONSOLIDATED_LIST>';
+  const f = await call('/v1/admin/kyc/lists/refresh', OP.token, { body: {} });
+  const un = (f.body.data?.lists as Body[] | undefined)?.find(l => l.source === 'un');
+  assert(f.status === 200 && un?.changed === false && un?.code === 'empty' && un.previousEntries > 0, `refused as empty: ${show(f)}`);
+  const v = await call('/v1/admin/kyc', OP.token);
+  const stored = (v.body.data.lists as Body[]).find(l => l.source === 'un');
+  assert(stored?.entries === un!.previousEntries && v.body.data.gaps.length === 0, `the stored list stays: ${JSON.stringify(v.body.data.lists)}`);
+  const again = await call(K('/customers'), B.token, { body: { kind: 'person', name: 'Petar Dragic', country: 'FI', pep: 'no' } });
+  assert(again.status === 200 && again.body.data.screening.status === 'possible', `still found: ${show(again)}`);
+  unServed = UN;
+});
+
+await test('An identity the firm states stays a statement: no account is taken from the caller, and there is no name difference to decide', async () => {
+  const p = await call(K('/customers'), B.token, { body: { kind: 'person', name: 'Erin Example', country: 'FI', pep: 'no' } });
+  const id = p.body.data.id as string;
+  const identity = { level: 'high', method: 'ftn', verifiedAt: new Date().toISOString() };
+  expectRefusal(await call(K(`/customers/${id}/identity`), agentA, { body: { ...identity, ghii: D.ghii } }), 400, 'INVALID_INPUT');
+  assert((await call(K(`/customers/${id}`), B.token)).body.data.card.identity === null, 'nothing recorded');
+  assert((await call(K(`/customers/${id}/identity`), agentA, { body: identity })).status === 200, 'stated');
+  const card = (await call(K(`/customers/${id}`), B.token)).body.data.card as Body;
+  assert(card.identity.source === 'stated' && !card.identity.ghii && typeof card.identity.statedBy === 'string', `kept as stated: ${JSON.stringify(card.identity)}`);
+  expectRefusal(await call(K(`/customers/${id}/identity/confirm`), agentA, { body: { note: 'x' } }), 403, 'KYC_DECISION_IN_PERSON');
+  expectRefusal(await call(K(`/customers/${id}/identity/confirm`), B.token, { body: { note: 'The same person' } }), 409, 'NO_NAME_DIFFERENCE');
+});
+
+await test('The refusal to delete the organism says until when, and nothing about how many cards or suspicions there are', async () => {
+  const r = await call(`/v1/organisms/${org}`, A.token, { method: 'DELETE' });
+  expectRefusal(r, 409, 'KYC_RECORDS_RETAINED');
+  assert(Object.keys(r.body.error.details).sort().join(',') === 'archive,until', `details: ${JSON.stringify(r.body.error.details)}`);
+  assert(!/suspicion/i.test(JSON.stringify(r.body.error)), `no word of a suspicion: ${JSON.stringify(r.body.error)}`);
 });
 
 await test('Mode none again: the door closes, and the records stay', async () => {

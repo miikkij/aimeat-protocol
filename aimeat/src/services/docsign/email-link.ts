@@ -15,7 +15,8 @@
  *
  *   THE LINK. A 256-bit random token, mailed once; the request keeps only its SHA-256, the time it
  *   was made and when it stops working. It is bound to one request and one party, works once
- *   (`usedAt`), and a new link for the same party replaces the old one. A wrong token, a used link,
+ *   (`usedAt`), and a new link for the same party replaces the old one: at once, or with keepEarlier when
+ *   its mail has left, so a mail that fails leaves the party the link they hold. A wrong token, a used link,
  *   an expired link, a closed request and an unknown request answer the same refusal, so the answer
  *   says nothing about which of them it was.
  *
@@ -28,11 +29,13 @@
  *
  *   The one verifier is openSigningLink: the credential strategy 'docsign-link'
  *   (auth/credential-strategies.ts) calls it, and nothing else decides whether a link opens.
- * @structure LINK_REFUSAL · createAcceptanceRequest · mintSigningLink · openSigningLink ·
+ * @structure LINK_REFUSAL · createAcceptanceRequest · mintSigningLink · confirmSigningLink · openSigningLink ·
  *   signByLink · linkCard · OpenedLink · LinkCard
  * @usage const { request, token } = await createAcceptanceRequest(ctx, ownerGhii, { title, document, email, expiresAt, subject });
  * @version-history
- *   v1.0.4 — 2026-12-24 — createAcceptanceRequest takes the account mark its caller read before the quote
+ *   v1.1.0 — 2026-12-23 — A new link can stand beside the one the party holds until its mail has left
+ *     (mintSigningLink keepEarlier, confirmSigningLink; security review portion 44: F-7417ed2473).
+ *   v1.0.4— 2026-12-24 — createAcceptanceRequest takes the account mark its caller read before the quote
  *     (security review portion 51, change-prover).
  *   v1.0.3 — 2026-12-23 — An acceptance request is made only for an account that exists (account-mark.ts;
  *     security review portion 51, change-prover).
@@ -45,6 +48,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { windowCounter } from '../ephemeral-claims.js';
+import { UNCHANGED } from '../record-cas.js';
 import { sha256Hex, type Assurance } from './statement.js';
 import { requireAccount, assertSameAccount } from './account-mark.js';
 import {
@@ -67,22 +71,44 @@ export function checkedEmail(email: string): string {
   return e;
 }
 
-/** A new one-time link for one email party of a request. The token is returned once and never stored. */
-export async function mintSigningLink(ctx: DocsignCtx, id: string, identity: string, expiresAt?: string): Promise<{ token: string; link: SigningLink }> {
+/**
+ * A new one-time link for one email party of a request. The token is returned once and never stored.
+ * With `keepEarlier` the link the party has opens too, until confirmSigningLink says the new one left.
+ */
+export async function mintSigningLink(
+  ctx: DocsignCtx, id: string, identity: string, expiresAt?: string, opts: { keepEarlier?: boolean } = {},
+): Promise<{ token: string; link: SigningLink }> {
   const token = randomBytes(32).toString('base64url');
   const now = new Date();
-  const link: SigningLink = {
+  const fresh: SigningLink = {
     hash: sha256Hex(token), madeAt: now.toISOString(),
     expiresAt: expiresAt ?? new Date(now.getTime() + DEFAULT_LINK_DAYS * 86_400_000).toISOString(), usedAt: null,
   };
+  let link = fresh;
   await changeRequest(ctx, id, (rec) => {
     if (rec.state !== 'open') throw new DocsignError('NOT_OPEN', 409, `The request is ${rec.state}; no link can be made for it.`);
     if (!rec.parties.some((p) => p.identity === identity && p.kind === 'email')) throw new DocsignError('NOT_A_PARTY', 404, 'This request has no such email party.');
     if (rec.signatures[identity]) throw new DocsignError('ALREADY_SIGNED', 409, 'This party has already accepted.');
-    rec.links = { ...(rec.links ?? {}), [identity]: link };
+    const held = opts.keepEarlier ? rec.links?.[identity] : undefined;
+    // A link whose mail never left was not confirmed: the party still holds the one before it.
+    const earlier = held?.earlier ?? (held ? { hash: held.hash, madeAt: held.madeAt, expiresAt: held.expiresAt } : undefined);
+    link = earlier ? { ...fresh, earlier } : fresh;
+    rec.links ={ ...(rec.links ?? {}), [identity]: link };
     return rec;
   });
   return { token, link };
+}
+
+/** The mail with this link left: the link the party held before opens nothing any more. */
+export async function confirmSigningLink(ctx: DocsignCtx, id: string, identity: string, link: Pick<SigningLink, 'hash'>): Promise<void> {
+  await changeRequest(ctx, id, (rec) => {
+    const now = rec.links?.[identity];
+    if (!now?.earlier || now.hash !== link.hash) return UNCHANGED;
+    const kept: SigningLink = { ...now };
+    delete kept.earlier;
+    rec.links = { ...rec.links, [identity]: kept };
+    return rec;
+  });
 }
 
 export interface AcceptanceInput {
@@ -119,12 +145,19 @@ export async function createAcceptanceRequest(
 }
 
 /** What a verified link is: the request it opens and the party it was mailed to. */
-export interface OpenedLink { requestId: string; party: string; email: string }
+export interface OpenedLink { requestId: string; party: string; email: string; /** Which of the party's links it was. */ linkHash: string }
 
 const sameHash = (a: string, b: string): boolean => {
   const x = Buffer.from(a, 'hex'), y = Buffer.from(b, 'hex');
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 };
+
+/** The link of a party that has this hash: the newest one, or the one the party held before it. */
+function linkWithHash(link: SigningLink | undefined, hash: string): Omit<SigningLink, 'earlier' | 'usedAt'> | undefined {
+  if (!link) return undefined;
+  if (sameHash(link.hash, hash)) return link;
+  return link.earlier && sameHash(link.earlier.hash, hash) ? link.earlier : undefined;
+}
 
 /**
  * The one verifier of a signing link: does `token` open request `id` now? Every failure is the same
@@ -154,12 +187,13 @@ export async function openSigningLink(
     throw err;
   }
   const offered = sha256Hex(token);
-  const hit = Object.entries(rec.links ?? {}).find(([, l]) => sameHash(l.hash, offered));
+  const hit = Object.entries(rec.links ?? {}).find(([, l]) => linkWithHash(l, offered));
   if (!hit) return miss();
-  const [party, link] = hit;
+  const [party, newest] = hit;
+  const link = linkWithHash(newest, offered) ?? newest;
   // The right token of a link that no longer opens: the same refusal, and no wrong-token count.
-  if (rec.state !== 'open' || link.usedAt || Date.parse(link.expiresAt) < now || rec.signatures[party]) return { ok: false, ...LINK_REFUSAL };
-  return { ok: true, link: { requestId: rec.id, party, email: party.replace(/^email:/, '') } };
+  if (rec.state !== 'open' || newest.usedAt || Date.parse(link.expiresAt) < now || rec.signatures[party]) return { ok: false, ...LINK_REFUSAL };
+  return { ok: true, link: { requestId: rec.id, party, email: party.replace(/^email:/, ''), linkHash: link.hash } };
 }
 
 /**
@@ -168,11 +202,12 @@ export async function openSigningLink(
  */
 export async function signByLink(ctx: DocsignCtx, opened: OpenedLink): Promise<DocSignRecord> {
   return storeSignature(ctx, opened.requestId, async (rec) => {
-    const link = rec.links?.[opened.party];
-    if (rec.state !== 'open' || !link || link.usedAt || Date.parse(link.expiresAt) < Date.now() || rec.signatures[opened.party]) {
+    const newest = rec.links?.[opened.party];
+    const link = linkWithHash(newest, opened.linkHash);
+    if (rec.state !== 'open' || !newest || !link || newest.usedAt ||Date.parse(link.expiresAt) < Date.now() || rec.signatures[opened.party]) {
       throw new DocsignError(LINK_REFUSAL.code, LINK_REFUSAL.status, LINK_REFUSAL.message);
     }
-    link.usedAt = new Date().toISOString();
+    newest.usedAt = new Date().toISOString();
     // No identity check and no device check stand behind an emailed link: the assurance says so.
     const assurance: Assurance = { verificationLevel: 0, userVerified: null, principalKind: 'email' };
     return sealInto(ctx, rec, opened.party, 'link', { link: { email: opened.email, linkHash: link.hash, linkMadeAt: link.madeAt } }, assurance);
