@@ -35,6 +35,7 @@ import { listRequests } from '../../src/services/docsign/records.js';
 import { createQuoteDraft } from '../../src/services/quotes/quote-service.js';
 import { sendQuote, mailQuote } from '../../src/services/quotes/quote-requests.js';
 import { createDraft, send as sendInvoice } from '../../src/services/finance/invoice-service.js';
+import { ensureVatCodesSeeded, resetVatSeedCache } from '../../src/services/finance/vat-codes.js';
 import { mailInvoice } from '../../src/services/finance/invoice-mail.js';
 import { sendReminder, writeReminderText } from '../../src/services/payment-reminders/reminders.js';
 import type { AiProvenanceRecordRow } from '../../src/storage/interface.js';
@@ -44,7 +45,11 @@ const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_UR
 const config: AimeatConfig = { ...loadConfig({}).config, nodeId: NODE, docsignEnabled: true, aiProvenance: true };
 beforeAll(async () => {
   setThisNodeId(NODE);
-  for (const n of names) { const k = await generateKeyPair(); await storageOf(n).setNodeKey(k.publicKey, k.privateKey); }
+  for (const n of names) {
+    const k = await generateKeyPair(); await storageOf(n).setNodeKey(k.publicKey, k.privateKey);
+    // The process stores the VAT codes once, in the first database that asks; here there are two.
+    resetVatSeedCache(); await ensureVatCodesSeeded(storageOf(n));
+  }
 });
 
 /** The node's mail service: `sent` lists the addresses, and `during` runs while a mail is on its way. */
