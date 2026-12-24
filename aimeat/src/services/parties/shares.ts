@@ -41,9 +41,11 @@
  *   steps registered with onSharesEnded run (the Dataspace provider ends that agreement).
  * @structure SHARE_PATTERN_PREFIX · sharePatternOf · packageOfPattern · ShareMeta · shareMetaOf ·
  *   isLiveShare · standingShares · partySharesOf · normalizePartyShare · endShares · endSharesListed ·
- *   onSharesEnded · sharesEnded · setShareMeta · connectionFileOf · shareView
+ *   revokeShares · noteSharesEnded · onSharesEnded · sharesEnded · setShareMeta · connectionFileOf · shareView
  * @usage const n = await normalizePartyShare(deps, caller, input); if (!n.ok) return n;
  * @version-history
+ *   2026-12-23 — revokeShares and noteSharesEnded: the writes of endSharesListed, and what follows them, for a
+ *     caller that ends shares inside a storage transaction (security review portion 48).
  *   2026-11-08 — onSharesEnded and sharesEnded: a step that runs after an owner's named share ended,
  *     from setShareMeta, endSharesListed and consent-write.ts revokeConsent (secaudit2026nov08 round 14b).
  *   2026-11-08 — `sourceShare` (node-written) and standingShares: a Dataspace agreement made on a share
@@ -397,16 +399,25 @@ export async function endShares(storage: Storage, ownerGhii: string, match: (c: 
 
 /** endShares, answering the shares it ended as they were before, so a caller can tell their parties. */
 export async function endSharesListed(storage: Storage, ownerGhii: string, match: (c: ConsentRecord) => boolean, reason: string): Promise<ConsentRecord[]> {
-    const active = await storage.listConsents(ownerGhii, { status: 'active' });
-    const ended: ConsentRecord[] = [];
-    for (const c of active) {
-        if (!isNamedShare(c) || !match(c)) continue;
-        await setShareMetaOnly(storage, c, { endedReason: reason }, 'revoked');
-        await auditDataAccess(storage, c.id, c.ownerGaii, c.recipient, c.dataPattern, 'revoke', true);
-        ended.push(c);
-    }
-    if (ended.length) await sharesEnded(storage, ownerGhii);
+    const ended = await revokeShares(storage, ownerGhii, match, reason);
+    await noteSharesEnded(storage, ownerGhii, ended);
     return ended;
+}
+
+/**
+ * The writes of endSharesListed alone, for a caller that ends shares inside a storage transaction. It calls
+ * noteSharesEnded after the commit: the steps registered there send messages and start timers.
+ */
+export async function revokeShares(storage: Storage, ownerGhii: string, match: (c: ConsentRecord) => boolean, reason: string): Promise<ConsentRecord[]> {
+    const ended = (await storage.listConsents(ownerGhii, { status: 'active' })).filter(c => isNamedShare(c) && match(c));
+    for (const c of ended) await setShareMetaOnly(storage, c, { endedReason: reason }, 'revoked');
+    return ended;
+}
+
+/** What follows shares revokeShares ended: an audit entry each, and the registered steps once. */
+export async function noteSharesEnded(storage: Storage, ownerGhii: string, ended: readonly ConsentRecord[]): Promise<void> {
+    for (const c of ended) await auditDataAccess(storage, c.id, c.ownerGaii, c.recipient, c.dataPattern, 'revoke', true);
+    if (ended.length) await sharesEnded(storage, ownerGhii);
 }
 
 /**

@@ -34,6 +34,8 @@
  *   - POST /dsp/2025-1/transfers/:pid/{start,completion,suspension,termination}
  * @usage app.use(dspRouter(config, storage))
  * @version-history
+ *   2026-12-23 — A catalog page builds its own page only; the participant's used token ids are kept in the
+ *     storage (security review portion 48).
  *   2026-12-03 — The participant DID document lists the node's ML-DSA-65 key as `#key-pq-1`.
  *   2026-11-08 — Installs the step that ends a share-offer agreement when the share it stood on ends
  *     (services/dataspace/source-share.ts; secaudit2026nov08 round 14b).
@@ -51,7 +53,7 @@ import { DspMessageSchema } from '../../models/dataspace-schemas.js';
 import { DSP_PATH, DSP_VERSION, catalogError, negotiationError, transferError } from '../../services/dataspace/contract.js';
 import type { Participant } from '../../services/dataspace/verifier.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
-import { CATALOG_PAGE, catalogJson, datasetFor, datasetJson, visibleDatasets } from '../../services/dataspace/catalog.js';
+import { CATALOG_PAGE, catalogJson, catalogPage, datasetFor, datasetJson } from '../../services/dataspace/catalog.js';
 import { tckDataset, tckDatasets } from '../../services/dataspace/tck.js';
 import { tckModeOn } from '../../services/dataspace/settings.js';
 import {
@@ -82,9 +84,9 @@ export function dspRouter(config: AimeatConfig, storage: Storage): Router {
 
     // The participant is verified by the route's acceptCredential('dsp-participant') (auth/credential-strategies.ts),
     // which answers the 401 in the DSP error shape of `process`; each handler reads it with credentialOf().
-    const catalog = { config, process: 'catalog' } as const;
-    const negotiation = { config, process: 'negotiation' } as const;
-    const transfer = { config, process: 'transfer' } as const;
+    const catalog = { storage, config, process: 'catalog' } as const;
+    const negotiation = { storage, config, process: 'negotiation' } as const;
+    const transfer = { storage, config, process: 'transfer' } as const;
     const participantOf = (req: Request): Participant => credentialOf(req, 'dsp-participant');
     /** Send the 400 of a body that is not a DSP message. */
     const invalid = (res: Response, kind: Kind, err: z.ZodError, pid = ''): void => {
@@ -126,12 +128,15 @@ export function dspRouter(config: AimeatConfig, storage: Storage): Router {
         const msg = m.data as Record<string, unknown>;
         if (msg['@type'] !== 'CatalogRequestMessage') { res.status(400).json(catalogError('INVALID_MESSAGE', 'A CatalogRequestMessage is expected.')); return; }
         if (Array.isArray(msg.filter) && msg.filter.length) { res.status(400).json(catalogError('UNSUPPORTED_FILTER', 'This server takes no catalog filter; send an empty one.')); return; }
-        const all = [...(tckModeOn(config) ? tckDatasets() : []), ...(await visibleDatasets(deps, participant))];
+        // The seeded TCK datasets first (none outside the TCK mode), then the packages; the token counts over both.
+        const seeds = tckModeOn(config) ? tckDatasets() : [];
         const offset = Math.max(0, Number.parseInt(String(req.query.continuationToken ?? '0'), 10) || 0);
-        const page = all.slice(offset, offset + CATALOG_PAGE);
+        const first = seeds.slice(offset, offset + CATALOG_PAGE);
+        const rest = await catalogPage(deps, participant, Math.max(0, offset - seeds.length), CATALOG_PAGE - first.length);
+        const page = [...first, ...rest.datasets];
         const self = `${config.baseUrl.replace(/\/+$/, '')}${DSP_PATH}/catalog/request`;
         const links: string[] = [];
-        if (offset + CATALOG_PAGE < all.length) links.push(`<${self}?continuationToken=${offset + CATALOG_PAGE}>; rel="next"`);
+        if (rest.next !== undefined) links.push(`<${self}?continuationToken=${seeds.length + rest.next}>; rel="next"`);
         if (offset > 0) links.push(`<${self}?continuationToken=${Math.max(0, offset - CATALOG_PAGE)}>; rel="previous"`);
         if (links.length) res.setHeader('Link', links.join(', '));
         res.json(catalogJson(config, page));

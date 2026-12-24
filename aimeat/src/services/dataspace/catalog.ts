@@ -18,10 +18,14 @@
  *   base, and `dataset` only when there is one (its schema has minItems 1). A Dataset carries `dct:title`,
  *   `dct:description`, `dct:license` and `dcat:keyword` when the package states them, its Offers
  *   (./policy.ts) and the Distribution `HttpData-PULL` through that DataService.
- * @structure DatasetView · OfferEntry · visibleDatasets · datasetFor · datasetJson · catalogJson · offerById ·
- *   CATALOG_PAGE
- * @usage const list = await visibleDatasets(deps, participant); res.json(catalogJson(config, list));
+ * @structure DatasetView · OfferEntry · catalogPage · datasetFor · datasetJson · catalogJson · offerById ·
+ *   pricedTermsOf · CATALOG_PAGE
+ * @usage const { datasets } = await catalogPage(deps, participant, 0, CATALOG_PAGE); res.json(catalogJson(config, datasets));
  * @version-history
+ *   2026-12-23 — catalogPage (it replaces visibleDatasets) builds the offers of one page only, and one dataset reads the listings of its own
+ *     owner instead of the node's (security review portion 48, F-1e5a14980a).
+ *   2026-12-22 — pricedTermsOf: the price a listing asks now, also read beside the price of a signed request
+ *     (./owner.ts; security review portion 36, coherence C1).
  *   v1.0.3 — 2026-11-02 — An open offer also needs the service's recorded audience to be public, beside the
  *     public listing (secaudit2026nov02d round 13).
  *   v1.0.2 — 2026-11-02 — A share offer carries the share's pinned version, so the agreement's share keeps
@@ -37,7 +41,7 @@ import { publicDatasetFacts } from '../datapackage/catalogue-facts.js';
 import { trustedPackageOf } from '../datapackage/audience-record.js';
 import { saleTermsOf } from '../datapackage/sale-terms-record.js';
 import { descriptorFor, isLiveShare, packageOfPattern, partySharesOf, shareMetaOf } from '../parties/shares.js';
-import { listOfferings, type Offering } from '../exchange/market.js';
+import { listOfferings, listOfferingsOf, type Offering } from '../exchange/market.js';
 import { dataListingRefusal } from '../data-intermediation/gate.js';
 import type { PartyRecord } from '../parties/contract.js';
 import { DSP_CONTEXT, DSP_PATH, PULL_FORMAT, datasetIdOf, offerIdOf, parseDatasetId, type OfferKind } from './contract.js';
@@ -86,7 +90,11 @@ interface OfferSources {
     offerings: Offering[];
 }
 
-async function sourcesFor(deps: Deps, participant: Participant): Promise<OfferSources> {
+/** A data package listing with a money price: the only kind a data space offer is made from. */
+const soldPackage = (o: Offering): boolean => o.kind === 'datapackage' && o.surface?.kind === 'datapackage' && o.unit === 'money';
+
+/** With `only`, the listings are those of one package, read from its owner's own records. */
+async function sourcesFor(deps: Deps, participant: Participant, only?: { ownerGhii: string; name: string }): Promise<OfferSources> {
     const pub = await publicDatasetFacts(deps.config, deps.storage);
     const gate = new Map<string, boolean>();
     const parties = new Map<string, PartyRecord | undefined>();
@@ -100,8 +108,19 @@ async function sourcesFor(deps: Deps, participant: Participant): Promise<OfferSo
             if (!parties.has(ownerGhii)) parties.set(ownerGhii, await findParticipantParty(deps.storage, ownerGhii, participant.id));
             return parties.get(ownerGhii);
         },
-        offerings: (await listOfferings(deps.storage)).filter(o => o.kind === 'datapackage' && o.surface?.kind === 'datapackage' && o.unit === 'money'),
+        offerings: only
+            ? await listOfferingsOf(deps.storage, only.ownerGhii, o => soldPackage(o) && o.surface?.kind === 'datapackage' && o.surface.packageName === only.name)
+            : (await listOfferings(deps.storage)).filter(soldPackage),
     };
+}
+
+/** The price a data package listing asks now, as its offer states it; null for a listing without a money price. */
+export function pricedTermsOf(o: Offering): PricedTerms | null {
+    if (o.unit !== 'money' || o.surface?.kind !== 'datapackage') return null;
+    const { model } = o.surface;
+    const plan = model === 'per_month' ? o.plans.find(p => p.id === 'per_month') : undefined;
+    const amount = plan?.model === 'subscription' ? plan.periodPrice : o.basePrice;
+    return { amount, currency: o.currency ?? 'EUR', model, offeringId: o.offeringId };
 }
 
 /** The offers of one package for the participant, or [] (the package is then no Dataset for it). */
@@ -134,10 +153,7 @@ async function offersOf(deps: Deps, src: OfferSources, ownerGhii: string, name: 
     for (const o of src.offerings) {
         if (o.providerGhii !== ownerGhii || o.surface?.kind !== 'datapackage' || o.surface.packageName !== name) continue;
         if (!(await src.openAllowed(owner))) continue;
-        const priced: PricedTerms = {
-            amount: o.surface.model === 'per_month' ? (o.plans.find(p => p.id === 'per_month' && p.model === 'subscription') as { periodPrice?: number } | undefined)?.periodPrice ?? o.basePrice : o.basePrice,
-            currency: o.currency ?? 'EUR', model: o.surface.model, offeringId: o.offeringId,
-        };
+        const priced = pricedTermsOf(o)!;
         offers.push({ kind: 'exchange', ref: o.offeringId, priced, offer: offerOf(offerIdOf(owner, name, 'exchange', o.offeringId), { usage: o.usageTerms ?? usage, priced }) });
     }
     if (!offers.length) return { offers };
@@ -153,9 +169,8 @@ async function offersOf(deps: Deps, src: OfferSources, ownerGhii: string, name: 
     };
 }
 
-/** Every dataset the participant may see, newest package first within each owner. */
-export async function visibleDatasets(deps: Deps, participant: Participant): Promise<DatasetView[]> {
-    const src = await sourcesFor(deps, participant);
+/** Every package that may be a dataset for the participant; offersOf decides on each. */
+async function candidatesOf(deps: Deps, src: OfferSources, participant: Participant): Promise<Array<{ ownerGhii: string; name: string }>> {
     const candidates = new Map<string, { ownerGhii: string; name: string }>();
     const add = (ownerGhii: string, name: string) => candidates.set(`${ownerGhii}|${name}`, { ownerGhii, name });
     for (const f of await publicDatasetFacts(deps.config, deps.storage)) add(f.ownerGhii, f.name);
@@ -166,12 +181,26 @@ export async function visibleDatasets(deps: Deps, participant: Participant): Pro
         }
     }
     for (const o of src.offerings) if (o.surface?.kind === 'datapackage') add(o.providerGhii, o.surface.packageName);
-    const out: DatasetView[] = [];
-    for (const { ownerGhii, name } of candidates.values()) {
-        const { offers, view } = await offersOf(deps, src, ownerGhii, name);
-        if (view && offers.length) out.push({ ...view, offers });
+    return [...candidates.values()];
+}
+
+/**
+ * One page of the datasets the participant may see, in the order of their ids: the offers of that page only
+ * are built, and of one dataset more, so `next` (where the next page starts) never leads to an empty page.
+ */
+export async function catalogPage(deps: Deps, participant: Participant, offset: number, limit: number): Promise<{ datasets: DatasetView[]; next?: number }> {
+    const src = await sourcesFor(deps, participant);
+    const idOf = (c: { ownerGhii: string; name: string }): string => datasetIdOf(localAccountName(c.ownerGhii), c.name);
+    const candidates = (await candidatesOf(deps, src, participant)).map(c => ({ ...c, id: idOf(c) }))
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const datasets: DatasetView[] = [];
+    for (let i = offset; i < candidates.length; i++) {
+        const { offers, view } = await offersOf(deps, src, candidates[i]!.ownerGhii, candidates[i]!.name);
+        if (!view || !offers.length) continue;
+        if (datasets.length === limit) return { datasets, next: i };
+        datasets.push({ ...view, offers });
     }
-    return out;
+    return { datasets };
 }
 
 /** One dataset by id for the participant, or null when it does not exist or is not offered to it. */
@@ -179,7 +208,7 @@ export async function datasetFor(deps: Deps, participant: Participant, id: strin
     const parsed = parseDatasetId(id);
     if (!parsed) return null;
     const ownerGhii = `${parsed.owner}@${deps.config.nodeId}`;
-    const src = await sourcesFor(deps, participant);
+    const src = await sourcesFor(deps, participant, { ownerGhii, name: parsed.name });
     const { offers, view } = await offersOf(deps, src, ownerGhii, parsed.name);
     return view && offers.length ? { ...view, offers } : null;
 }

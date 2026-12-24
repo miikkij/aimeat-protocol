@@ -19,6 +19,8 @@
  *   didCacheSize · DID_CACHE_MAX
  * @usage const doc = await resolveDid(did, { fetchJson, allowOrigins }); const key = pickKey(doc, kid, 'capabilityInvocation');
  * @version-history
+ *   2026-12-23 — A did:web that is not percent-encoded, and a document whose lists are not lists of objects,
+ *     give null instead of an error (security review portion 48, F-1a97ca03ae).
  *   2026-12-16 — FetchJson answers `url`, the address the document came from after any redirect, so an
  *     agent identity check names the host it read (services/agent/identities.ts; security review portion 20).
  *   v1.0.1 — 2026-11-02 — The document cache is bounded (DID_CACHE_MAX): the expired go first, then the
@@ -64,9 +66,16 @@ export interface DidDocumentLike {
 export function didWebUrl(did: string, allowOrigins: readonly string[] = []): string | null {
     const m = /^did:web:([^:]+)((?::[^:]+)*)$/.exec(typeof did === 'string' ? did : '');
     if (!m) return null;
-    const host = decodeURIComponent(m[1]!);
+    let host: string, path: string[];
+    try {
+        host = decodeURIComponent(m[1]!);
+        path = m[2] ? m[2].split(':').filter(Boolean).map(s => encodeURIComponent(decodeURIComponent(s))) : [];
+    } catch (err) {
+        // A percent sign with no two hex digits after it: the DID names no address, and the caller refuses it.
+        logger.debug('dataspace: a did:web is not percent-encoded', { did, error: String(err) });
+        return null;
+    }
     if (!/^[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(host)) return null;
-    const path = m[2] ? m[2].split(':').filter(Boolean).map(s => encodeURIComponent(decodeURIComponent(s))) : [];
     const httpOrigin = `http://${host}`;
     const scheme = allowOrigins.includes(httpOrigin) && !allowOrigins.includes(`https://${host}`) ? 'http' : 'https';
     return `${scheme}://${host}/${path.length ? `${path.join('/')}/did.json` : '.well-known/did.json'}`;
@@ -120,6 +129,10 @@ export async function resolveDid(did: string, opts: { fetchJson?: FetchJson; all
 
 const absolute = (did: string, id: string): string => (id.startsWith('#') ? `${did}${id}` : id);
 
+/** A list of a DID document. The participant wrote the document, so the field may hold anything. */
+const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 /**
  * The public key of `doc` the relationship `rel` allows, named by `kid` (absolute or `#frag`), or the
  * only verification method when no kid is given. Null when there is none, several and no kid, or the
@@ -129,15 +142,15 @@ export async function pickKey(
     doc: DidDocumentLike, kid: string | undefined, rel: 'capabilityInvocation' | 'authentication' | 'assertionMethod',
 ): Promise<{ key: CryptoKey | Uint8Array; alg: string } | null> {
     const did = doc.id ?? '';
-    const methods = (doc.verificationMethod ?? []).filter(m => typeof m.id === 'string');
-    const embedded = (doc[rel] ?? []).filter((r): r is Record<string, unknown> => !!r && typeof r === 'object');
+    const methods = listOf(doc.verificationMethod).filter(isObject).filter(m => typeof m.id === 'string');
+    const embedded = listOf(doc[rel]).filter(isObject);
     const all = [...methods, ...embedded];
     let vm: Record<string, unknown> | undefined;
     if (kid) vm = all.find(m => absolute(did, String(m.id)) === absolute(did, kid));
     else if (all.length === 1) vm = all[0];
     if (!vm) return null;
     const vmId = absolute(did, String(vm.id));
-    const allowed = (doc[rel] ?? []).some(r => (typeof r === 'string' ? absolute(did, r) === vmId : !!r && absolute(did, String((r as Record<string, unknown>).id ?? '')) === vmId));
+    const allowed = listOf(doc[rel]).some(r => (typeof r === 'string' ? absolute(did, r) === vmId : isObject(r) && absolute(did, String(r.id ?? '')) === vmId));
     if (!allowed) return null;
     const jwk = vm.publicKeyJwk as JWK | undefined;
     if (!jwk || typeof jwk !== 'object' || jwk.d) return null;
@@ -151,7 +164,7 @@ export async function pickKey(
 
 /** The endpoint of the first service of `type` in the document, or null. */
 export function serviceEndpoint(doc: DidDocumentLike, type: string): string | null {
-    for (const s of doc.service ?? []) {
+    for (const s of listOf(doc.service).filter(isObject)) {
         const types = Array.isArray(s.type) ? s.type : [s.type];
         if (types.includes(type) && typeof s.serviceEndpoint === 'string') return s.serviceEndpoint;
     }

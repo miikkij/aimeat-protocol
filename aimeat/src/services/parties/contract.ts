@@ -21,9 +21,11 @@
  * @structure PARTIES_KEY · PARTY_READS_PREFIX · PARTY_MANAGE_SCOPE · PARTY_KINDS · PartyKind · PartyKey ·
  *   PartyRecord · PartyInvite · PartiesValue · PARTY_NAME_RE · validatePartyName · partyRefOf · parsePartyRef ·
  *   parsePartyUser · parsePartiesValue · partyView · PARTY_TOKEN_PREFIX · PARTY_TOKEN_TTL_SECONDS ·
- *   MAX_PARTIES · MAX_KEYS_PER_PARTY · isPartyRef · PARTY_TOKEN_ROUTES · takesPartyToken
+ *   MAX_PARTIES · MAX_DATASPACE_PARTIES · partyPlaceFree · MAX_KEYS_PER_PARTY · isPartyRef · PARTY_TOKEN_ROUTES · takesPartyToken
  * @usage const ref = partyRefOf('alice', 'matti', config.nodeId);   // party:alice/matti@node
  * @version-history
+ *   2026-12-23 — The participants of a data space have places of their own (partyPlaceFree; security review
+ *     portion 48, F-0fd76452ff).
  *   v1.6.0 — 2026-11-02 — PARTY_TOKEN_ROUTES takes GET /v1/catalogue/knowledge: the library's reach
  *     "party" lists what the party's shares give (WP11).
  *   v1.5.0 — 2026-11-01 — PARTY_TOKEN_ROUTES takes GET /v1/apps/{owner}/{filename}/members/me and
@@ -134,9 +136,21 @@ export interface PartiesValue {
 /** A party name: a slug, unique per owner. */
 export const PARTY_NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-/** The most parties one owner holds, and the most keys one party holds at once. */
+/**
+ * The most parties one owner holds, and the most keys one party holds at once. The participants of a data
+ * space are counted apart: an agreement makes them, not the owner, so they do not use the owner's own places.
+ */
 export const MAX_PARTIES = 100;
+export const MAX_DATASPACE_PARTIES = 400;
 export const MAX_KEYS_PER_PARTY = 5;
+
+const isDataspaceParty = (p: { kind: PartyKind; did?: string }): boolean => p.kind === 'dataspace' && !!p.did;
+
+/** Is there a place for one more party of this kind among `parties`? */
+export function partyPlaceFree(parties: readonly PartyRecord[], next: { kind: PartyKind; did?: string }): boolean {
+    const dataspace = isDataspaceParty(next);
+    return parties.filter(p => isDataspaceParty(p) === dataspace).length < (dataspace ? MAX_DATASPACE_PARTIES : MAX_PARTIES);
+}
 
 /**
  * The prefix of a party access token. A party token is a signed purpose token (`typ: 'party'`), and

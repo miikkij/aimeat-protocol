@@ -7,6 +7,10 @@
  * @structure dataspaceTools · DATASPACE_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-23 — A request of a participant whose access is stopped: `party_stopped` and the refusal
+ *     (security review portion 48, F-53fa9bb1ea).
+ *   2026-12-22 — The person hears the signed price, the listing price now and what a buyer loses before they
+ *     approve a priced request (security review portion 36, C1; Jouni, 2026-12-22).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.3).
  */
 import { z } from 'zod';
@@ -20,6 +24,8 @@ export const dataspaceTools = [
         description: 'The person\'s data packages in data spaces (Eclipse Dataspace Protocol): who asked for which package, and what was agreed. '
             + 'A participant of a data space reads the catalogue of this server, asks for a package and, once the person agrees, pulls the data with a token that ends when the agreement ends. '
             + 'When the person asks "who wants my data" or "is anyone waiting", call action "list" with waiting true and tell them, for each, who asks (the participant) and for which package, in plain words. '
+            + 'A request for a priced package is agreed at the price that was signed, `price`. When `price_changed` is true, tell the person both that price and `listing_price`, the price of the listing now (null: no longer listed), before they answer, and that they may decline; when `gives_up` is there, tell them what the participant loses of an earlier paid month or block. '
+            + 'When `party_stopped` is true, the access of that participant is stopped and approve is refused (PARTY_STOPPED): tell the person, who resumes the outside party first or declines. '
             + 'Approve only when the person says so: action "approve" { provider_pid }. Then tell them the sentence in `say`. Decline with action "decline" { provider_pid, reason? }; on an agreement that is already in force, decline ends it, and the next read is refused, though copies already taken stay with the participant. '
             + 'A package can agree on its own to offers within the published policy: action "settings" { package, auto_agree: true } (false or null puts it back to waiting, the default). A priced offer always waits, because the price is paid by invoice outside this server. '
             + 'Actions: "list" { state?, waiting? }; "get" { provider_pid } (with its transfers); "approve" { provider_pid }; "decline" { provider_pid, reason? }; "settings" (read) or { package, auto_agree } (set). '

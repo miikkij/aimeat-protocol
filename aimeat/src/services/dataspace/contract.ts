@@ -29,9 +29,12 @@
  *   datasetIdOf · parseDatasetId · offerIdOf · parseOfferId · negotiationKey · transferKey · archiveKey ·
  *   NEGOTIATIONS_PREFIX · TRANSFERS_PREFIX · ARCHIVE_PREFIX · SETTINGS_KEY · dspBody · negotiationAck ·
  *   negotiationError · transferAck · transferError · catalogError · takesDataspaceCredential · callbackUrl ·
- *   withHistory · MAX_HISTORY · ARCHIVE_AFTER_DAYS · MAX_LIVE_PROCESSES · negotiationNext · transferNext
+ *   withHistory · MAX_HISTORY · ARCHIVE_AFTER_DAYS · MAX_LIVE_PROCESSES · MAX_NEWCOMER_PROCESSES ·
+ *   UNANSWERED_AFTER_DAYS · didWebHost · AgreementSale · waitsForOwner · agreementStands · negotiationNext · transferNext
  * @usage const pid = negotiationPid('alice', newProcessHex()); const at = locatePid(pid);
  * @version-history
+ *   2026-12-23 — The record names its sale and when it was booked; waitsForOwner and agreementStands are the
+ *     one answer each; the shares of the process room (security review portion 48).
  *   2026-11-08 — NegotiationRecord.agreeing: the call that makes the agreement claims the record first
  *     (secaudit2026nov08 round 14).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8).
@@ -64,6 +67,11 @@ export interface HistoryEntry { at: string; event: string; from: string; to: str
 /** The most history entries a record keeps; the oldest drop first. */
 export const MAX_HISTORY = 40;
 
+/** The sale a priced agreement books on the invoice rail once it is made. `trackingCode` names it in every book. */
+export interface AgreementSale {
+    gross: number; currency: string; sellerGhii: string; buyerRef: string; ext: string; action: string; owner: string; trackingCode?: string;
+}
+
 /** A negotiation as this node keeps it, under the owner of the package. */
 export interface NegotiationRecord {
     providerPid: string;
@@ -95,8 +103,9 @@ export interface NegotiationRecord {
     waitingForOwner?: boolean;
     /**
      * The call that is making the agreement now (./negotiation.ts providerAgree): set before anything
-     * is written for the agreement, cleared when the record moves on. A second approval while it is
-     * fresh makes nothing.
+     * is written for the agreement, cleared when the record moves on or when an agreement the consumer did
+     * not take is undone. A second approval while it is fresh makes nothing. One that is not fresh is of a
+     * call that stopped: the next approval, or the end of the negotiation, ends what it left first.
      */
     agreeing?: { claim: string; at: string };
     decidedBy?: string;
@@ -105,6 +114,14 @@ export interface NegotiationRecord {
     agreement?: Record<string, unknown>;
     /** What the agreement made: the party and its share, and the contract of a priced offer. */
     materialised?: { partyName: string; partyUid: string; shareId: string; entitlementId?: string };
+    /**
+     * The sale of a priced agreement, written with the agreement and booked once (./steps.ts bookSaleOnce):
+     * `saleBooking` is the call that books it now, `saleBookedAt` says it is done. An agreement made before
+     * these fields has none, and its sale was booked when the consumer took it.
+     */
+    sale?: AgreementSale;
+    saleBooking?: { claim: string; at: string };
+    saleBookedAt?: string;
     /** When the agreement ended after it was finalised (the owner ended it, or a termination). */
     agreementEndedAt?: string;
     endedReason?: string;
@@ -151,6 +168,26 @@ export const SETTINGS_KEY = 'dsp.settings';
 export const ARCHIVE_AFTER_DAYS = 90;
 /** The most live processes (negotiations plus transfers) one owner holds; past it a new request is 400. */
 export const MAX_LIVE_PROCESSES = 400;
+/**
+ * The most of them the participants nobody chose hold together (./store.ts processRoom): the rest is kept
+ * for the ones the owner approved or shared with, a trusted issuer vouches for, or the operator named.
+ */
+export const MAX_NEWCOMER_PROCESSES = 300;
+/** A request nobody answered for this long ends when the room is full (./room.ts); while there is room it waits. */
+export const UNANSWERED_AFTER_DAYS = 30;
+
+/**
+ * The host behind a did:web id, without its port: whoever holds the host makes as many ids under it as it
+ * wants, so the process room and the account events count them as one. Null for an id that is not a did:web.
+ */
+export function didWebHost(id: string): string | null {
+    const m = /^did:web:([^:]+)/.exec(id);
+    if (!m) return null;
+    const host = m[1]!.replace(/%3a.*$/i, '').toLowerCase();
+    let end = host.length;
+    while (end > 0 && host[end - 1] === '.') end--;
+    return host.slice(0, end) || null;
+}
 
 const b64u = (s: string): string => Buffer.from(s, 'utf8').toString('base64url');
 const unb64u = (s: string): string => Buffer.from(s, 'base64url').toString('utf8');
@@ -254,6 +291,19 @@ export function callbackUrl(callbackAddress: string, what: 'negotiations' | 'tra
 export function withHistory<T extends { history: HistoryEntry[]; updatedAt: string }>(rec: T, entry: Omit<HistoryEntry, 'at'>): T {
     const at = new Date().toISOString();
     return { ...rec, updatedAt: at, history: [...rec.history, { at, ...entry }].slice(-MAX_HISTORY) };
+}
+
+/**
+ * Does this request wait for the owner's decision? `callbackError` on a REQUESTED record is an agreement
+ * the consumer did not take: the request waits again, on a record written before the mark was put back too.
+ */
+export function waitsForOwner(n: Pick<NegotiationRecord, 'state' | 'tck' | 'waitingForOwner' | 'callbackError'>): boolean {
+    return n.state === 'REQUESTED' && !n.tck && (n.waitingForOwner === true || !!n.callbackError);
+}
+
+/** Does the agreement of this negotiation stand now? Whether it may be read is FINALIZED alone (./transfer.ts). */
+export function agreementStands(n: Pick<NegotiationRecord, 'state' | 'agreementEndedAt'>): boolean {
+    return (n.state === 'AGREED' || n.state === 'VERIFIED' || n.state === 'FINALIZED') && !n.agreementEndedAt;
 }
 
 /** Negotiation transitions a message makes, by the state it is in. Null: the transition is not allowed. */

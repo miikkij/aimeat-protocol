@@ -13,10 +13,11 @@
  *   sandbox's dev mode, or NODE_ENV=test). A public node that sets it is told so in the admin status and
  *   acts as if it were off.
  * @structure nodeParticipantId · nodeDidWeb · authMethods · trustedIssuers · trustsNoReadableIssuer · staticParticipantFor ·
- *   callbackOrigins · maxProcessesPerParticipant · processRoomRefusal · tckModeVerdict · tckModeOn ·
+ *   callbackOrigins · maxProcessesPerParticipant · tckModeVerdict · tckModeOn ·
  *   PackageDspSettings · OwnerDspSettings · readOwnerSettings · writeOwnerSettings · autoAgreeFor
  * @usage if (tckModeOn(config)) …;  const did = nodeParticipantId(config);
  * @version-history
+ *   2026-12-23 — processRoomRefusal moved to ./room.ts (security review portion 48).
  *   v1.2.0 — 2026-12-23 — trustsNoReadableIssuer: a list with no readable issuer is not an empty list
  *     (security review portion 49, F-2c8241e70d).
  *   v1.1.1 — 2026-11-03 — Both refusals say why the limit exists, and PARTICIPANT_BUSY names the Config
@@ -31,8 +32,7 @@ import type { Storage } from '../../storage/interface.js';
 import { DEFAULT_MAX_PROCESSES_PER_PARTICIPANT, parseDataspaceAuth, parseTrustedIssuers, type DataspaceAuthMethod } from '../../config/dataspace.js';
 import { isLoopbackBaseUrl } from '../../utils/test-money-guard.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { MAX_LIVE_PROCESSES, SETTINGS_KEY } from './contract.js';
-import { processRoom } from './store.js';
+import { SETTINGS_KEY } from './contract.js';
 
 type Cfg = Pick<AimeatConfig, 'baseUrl'> & Partial<Pick<AimeatConfig,
     'dataspaceParticipantId' | 'dataspaceAuth' | 'dataspaceTrustedIssuers' | 'dataspaceStaticTokens' |
@@ -100,25 +100,6 @@ export function callbackOrigins(config: Cfg): string[] {
 export function maxProcessesPerParticipant(config: Cfg): number {
     const v = config.dataspaceMaxProcessesPerParticipant;
     return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_MAX_PROCESSES_PER_PARTICIPANT;
-}
-
-/**
- * The refusal of a new process when the owner has no room for it (./store.ts processRoom), as the
- * consumer reads it: the code and the reason, which names the setting the operator raises. Null: room.
- */
-export async function processRoomRefusal(
-    storage: Storage, config: Cfg, ownerGhii: string, participantId: string, what: 'negotiations' | 'transfers',
-): Promise<{ code: string; reason: string } | null> {
-    const limit = maxProcessesPerParticipant(config);
-    const room = await processRoom(storage, ownerGhii, participantId, limit);
-    if (!room) return null;
-    if (room.full === 'provider') return { code: 'PROVIDER_BUSY', reason: `This provider holds the most open negotiations and transfers one account may hold at a time (${MAX_LIVE_PROCESSES}), so it takes no new ${what} now. Try again later: ended ones leave the count as they finish.` };
-    return {
-        code: 'PARTICIPANT_BUSY',
-        reason: `You hold ${room.live} open negotiations and transfers with this provider, the most one participant may (AIMEAT_DATASPACE_MAX_PROCESSES_PER_PARTICIPANT is ${limit} on this server). `
-            + 'The limit keeps room for the provider\'s other participants. Complete or terminate one first, or ask the operator of this server to raise '
-            + '"Open negotiations and transfers per participant" in the admin settings, under Config.',
-    };
 }
 
 /** Whether the TCK mode is in force, and when it is set but refused, why. */

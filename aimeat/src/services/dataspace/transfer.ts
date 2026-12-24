@@ -5,9 +5,9 @@
  * @description The provider side of the DSP 2025-1 transfer process, pull only (plan doc-mvwxcas3dom3,
  *   D8.4).
  *
- *   A REQUEST names an agreement this node made with the same participant (AGREED, VERIFIED or
- *   FINALIZED, and not ended) and the format HttpData-PULL; it opens a transfer in REQUESTED (201), or
- *   answers the open transfer of the same consumerPid again. Then the provider starts it: a key for the
+ *   A REQUEST names an agreement this node made with the same participant (FINALIZED and not ended) and
+ *   the format HttpData-PULL; it opens a transfer in REQUESTED (201), or answers the open transfer of the
+ *   same consumerPid again. An agreement not final yet is 400 AGREEMENT_NOT_FINALIZED. Then the provider starts it: a key for the
  *   transfer on the participant's party and its token (./transfer-token.ts), the record STARTED, and a
  *   TransferStartMessage whose dataAddress points at the package's OData feed:
  *     { endpointType: https://w3id.org/idsa/v4.1/HTTP, endpoint: <base>/v1/odata/<owner>/<package>,
@@ -17,13 +17,19 @@
  *   a new TransferStartMessage); a completion (STARTED → COMPLETED) and a termination (any live state →
  *   TERMINATED) remove it for good. Any other message is 400 with a TransferError; a transfer of another
  *   participant, or none, is 404.
- *   ENDING THE AGREEMENT terminates every live transfer of it (endAgreementTransfers), with a
+ *   ENDING THE AGREEMENT terminates every live transfer of it (./end-final.ts, endTransferRecords), with a
  *   TransferTerminationMessage to the consumer.
  *   TCK mode: an ATPxxyy agreement is a seed, its data address is a placeholder, and the provider acts
  *   out the scripted steps (./tck.ts), one at a time, a second apart.
- * @structure requestTransfer · readTransferFor · transferMessage · endAgreementTransfers · locateTransfer
+ * @structure requestTransfer · readTransferFor · transferMessage · EndOptions · endTransferRecords ·
+ *   sendTransferEnds · locateTransfer
  * @usage const out = await requestTransfer(deps, participant, req.body);
  * @version-history
+ *   2026-12-23 — The end of an agreement writes its transfers in its own transaction and sends their messages
+ *     after it; a transfer whose agreement ended before it started is terminated; a new one is written under the
+ *     room's lock (security review portion 48, change-prover round 1).
+ *   2026-12-23 — A transfer needs a FINALIZED agreement; AGREED and VERIFIED were enough, so a priced
+ *     package could be read before its sale was booked (security review portion 48, F-79a37e81c9).
  *   2026-11-08 — endAgreementTransfers takes EndOptions: keep the key to expire, send the message after
  *     the answer (secaudit2026nov08 round 14b, ./source-share.ts).
  *   v1.0.1 — 2026-11-02 — A new transfer asks the process room (./settings.ts processRoomRefusal): ended
@@ -36,13 +42,15 @@ import { localAccountName } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
 import {
-    DSP_PATH, HTTP_ENDPOINT_TYPE, PULL_FORMAT, TRANSFER_TERMINAL, callbackUrl, dspBody,
+    DSP_PATH, HTTP_ENDPOINT_TYPE, PULL_FORMAT, TRANSFER_TERMINAL, agreementStands, callbackUrl, dspBody,
     locateAgreement, locatePid, newProcessHex, transferAck, transferError, transferNext, transferPid, withHistory,
     type NegotiationRecord, type TransferRecord, type TransferState,
 } from './contract.js';
 import { callbackAllowed, later, sendCallback } from './callbacks.js';
 import { changeTransfer, createTransfer, listTransfers, readNegotiation, readTransfer, sweepArchive } from './store.js';
-import { processRoomRefusal, tckModeOn } from './settings.js';
+import { tckModeOn } from './settings.js';
+import { isVouched, openInRoom } from './room.js';
+import { providerFinalize } from './steps.js';
 import { isTckAgreement, tckOwnerGhii, transferScript, type TransferStep } from './tck.js';
 import { dropTransferKey, mintTransferKey, restoreTransferKey } from './transfer-token.js';
 import type { Participant } from './verifier.js';
@@ -72,20 +80,25 @@ async function agreementFor(deps: Deps, participant: Participant, agreementId: s
     const ownerGhii = `${at.owner}@${deps.config.nodeId}`;
     const n = await readNegotiation(deps.storage, ownerGhii, at.hex);
     if (!n || n.participantId !== participant.id || n.agreementId !== agreementId) return null;
-    if (!['AGREED', 'VERIFIED', 'FINALIZED'].includes(n.state) || n.agreementEndedAt) return null;
-    return { ownerGhii, n };
+    return agreementStands(n) ? { ownerGhii, n } : null;
 }
 
-/** Move a transfer from one of `from` to `next`; the record after, or null when it was elsewhere. */
-async function move(deps: Deps, t: TransferRecord, from: readonly TransferState[], next: TransferState, event: string, extra: Partial<TransferRecord> = {}): Promise<TransferRecord | null> {
+/** Move a transfer from one of `from` to `next`; the record after, or null when it was elsewhere. The write alone. */
+async function moveRecord(deps: Deps, t: TransferRecord, from: readonly TransferState[], next: TransferState, event: string, extra: Partial<TransferRecord> = {}): Promise<TransferRecord | null> {
     let moved = false;
     const after = await changeTransfer(deps.storage, t.ownerGhii, hexOf(t), cur => {
         if (!from.includes(cur.state)) { moved = false; return UNCHANGED; }
         moved = true;
         return withHistory({ ...cur, ...extra, state: next }, { event, from: cur.state, to: next, by: 'provider' });
     });
-    emitChange('dataspace', t.ownerGhii);
     return moved ? after : null;
+}
+
+/** moveRecord, and the event that tells the owner's open pages. */
+async function move(...of: Parameters<typeof moveRecord>): Promise<TransferRecord | null> {
+    const moved = await moveRecord(...of);
+    emitChange('dataspace', of[1].ownerGhii);
+    return moved;
 }
 
 /** The data address of a started transfer. */
@@ -106,6 +119,8 @@ function dataAddress(deps: Deps, t: TransferRecord, n: NegotiationRecord | null,
 /** Start (or start again) a transfer as the provider: a key, STARTED, the TransferStartMessage. */
 async function providerStart(deps: Deps, t: TransferRecord): Promise<TransferRecord | null> {
     const n = t.negotiationPid ? await readNegotiation(deps.storage, t.ownerGhii, locatePid(t.negotiationPid, 'cn')!.hex) : null;
+    // The agreement ended after the transfer was asked for: no key, and the consumer is told.
+    if (n && !agreementStands(n)) { await providerEnd(deps, t, 'terminate', 'The agreement has ended.'); return null; }
     let token = 'tck-placeholder-token';
     let keyId: string | undefined, expiresAt: string | undefined, partyName: string | undefined;
     if (n?.materialised) {
@@ -135,19 +150,21 @@ async function providerStart(deps: Deps, t: TransferRecord): Promise<TransferRec
 }
 
 /**
- * How the provider ends a transfer: `keepKey` leaves the transfer's key to expire (its share has ended,
+ * How the provider ends an agreement: `keepKey` leaves the keys of its transfers to expire (its share has ended,
  * so it opens nothing), `sendLater` sends the message after the current answer (./callbacks.ts later).
  */
 export interface EndOptions { keepKey?: boolean; sendLater?: boolean }
 
-/** End, complete or suspend as the provider: the key goes, the record moves, the message goes out. */
-async function providerEnd(deps: Deps, t: TransferRecord, step: Exclude<TransferStep, 'start'>, reason: string, opts: EndOptions = {}): Promise<void> {
-    const plan = { terminate: { from: ['REQUESTED', 'STARTED', 'SUSPENDED'], to: 'TERMINATED', type: 'TransferTerminationMessage', path: 'termination' },
-        complete: { from: ['STARTED'], to: 'COMPLETED', type: 'TransferCompletionMessage', path: 'completion' },
-        suspend: { from: ['STARTED'], to: 'SUSPENDED', type: 'TransferSuspensionMessage', path: 'suspension' } }[step] as { from: TransferState[]; to: TransferState; type: string; path: string };
-    const moved = await move(deps, t, plan.from, plan.to, step);
-    if (!moved) return;
-    if (moved.keyId && moved.partyName && !opts.keepKey) await dropTransferKey(deps.storage, t.ownerGhii, moved.partyName, moved.keyId);
+/** From which states the provider ends, completes or suspends a transfer, and the message that says so. */
+const PROVIDER_ENDS: Record<Exclude<TransferStep, 'start'>, { from: TransferState[]; to: TransferState; type: string; path: string }> = {
+    terminate: { from: ['REQUESTED', 'STARTED', 'SUSPENDED'], to: 'TERMINATED', type: 'TransferTerminationMessage', path: 'termination' },
+    complete: { from: ['STARTED'], to: 'COMPLETED', type: 'TransferCompletionMessage', path: 'completion' },
+    suspend: { from: ['STARTED'], to: 'SUSPENDED', type: 'TransferSuspensionMessage', path: 'suspension' },
+};
+
+/** The message of a provider's end. One that does not arrive is on the record. */
+async function sendEnd(deps: Deps, t: TransferRecord, step: Exclude<TransferStep, 'start'>, reason: string, opts: EndOptions = {}): Promise<void> {
+    const plan = PROVIDER_ENDS[step];
     const send = async (): Promise<void> => {
         const out = await sendCallback(deps.config, to(t), callbackUrl(t.callbackAddress, 'transfers', t.consumerPid, plan.path), dspBody(plan.type, {
             providerPid: t.providerPid, consumerPid: t.consumerPid, ...(step !== 'complete' ? { code: 'PROVIDER', reason: [reason] } : {}),
@@ -156,6 +173,14 @@ async function providerEnd(deps: Deps, t: TransferRecord, step: Exclude<Transfer
     };
     if (opts.sendLater) later(send);
     else await send();
+}
+
+/** End, complete or suspend as the provider: the key goes, the record moves, the message goes out. */
+async function providerEnd(deps: Deps, t: TransferRecord, step: Exclude<TransferStep, 'start'>, reason: string): Promise<void> {
+    const moved = await move(deps, t, PROVIDER_ENDS[step].from, PROVIDER_ENDS[step].to, step);
+    if (!moved) return;
+    if (moved.keyId && moved.partyName) await dropTransferKey(deps.storage, t.ownerGhii, moved.partyName, moved.keyId);
+    await sendEnd(deps, t, step, reason);
 }
 
 /** Act out a TCK script's steps, a second apart. */
@@ -183,10 +208,19 @@ export async function requestTransfer(deps: Deps, participant: Participant, msg:
     // Idempotent on consumerPid: the open transfer of the same consumer answers again.
     const open = (await listTransfers(deps.storage, ag.ownerGhii)).find(x => x.consumerPid === consumerPid && x.participantId === participant.id && x.agreementId === agreementId && !TRANSFER_TERMINAL.includes(x.state));
     if (open) return { status: 201, body: transferAck(open) };
+    // A transfer needs a FINALIZED agreement (DSP 2025-1, Contract Negotiation Protocol, States: only then
+    // "Data is now available to the Consumer"). Before that the consumer may still refuse the agreement, and
+    // the sale of a priced one is not booked yet (./steps.ts). A verified agreement is finalised again here:
+    // a FINALIZED message that did not arrive would otherwise leave the consumer waiting for good.
+    if (ag.n && ag.n.state !== 'FINALIZED') {
+        const n = ag.n;
+        if (n.state === 'VERIFIED') later(() => providerFinalize(deps, n), FIRST_STEP_MS);
+        return bad({ consumerPid }, 'AGREEMENT_NOT_FINALIZED', n.state === 'VERIFIED'
+            ? 'The agreement is verified and not final yet. This server sends the FINALIZED event now; ask for the transfer after it.'
+            : 'The agreement is not final yet: send its verification first, and ask for the transfer after the FINALIZED event.');
+    }
     await sweepArchive(deps.storage, ag.ownerGhii);
-    const full = await processRoomRefusal(deps.storage, deps.config, ag.ownerGhii, participant.id, 'transfers');
-    if (full) return bad({ consumerPid }, full.code, full.reason);
-
+    const asker = { id: participant.id, chosen: isVouched(participant) };
     const hex = newProcessHex();
     const now = new Date().toISOString();
     const t: TransferRecord = {
@@ -195,7 +229,8 @@ export async function requestTransfer(deps: Deps, participant: Participant, msg:
         wireFormat: PULL_FORMAT, callbackAddress: msg.callbackAddress as string, ...(ag.n ? {} : { tck: agreementId }),
         history: [{ at: now, event: 'request', from: '', to: 'REQUESTED', by: 'consumer' }], createdAt: now, updatedAt: now,
     };
-    await createTransfer(deps.storage, t, hex);
+    const refused = await openInRoom(deps, ag.ownerGhii, asker, 'transfers', () => createTransfer(deps.storage, t, hex));
+    if (refused) return bad({ consumerPid }, refused.code, refused.reason, refused.status);
     emitChange('dataspace', t.ownerGhii);
     const steps = t.tck ? transferScript(t.tck) ?? [] : ['start' as const];
     if (steps.length) later(() => runScript(deps, t, steps), FIRST_STEP_MS);
@@ -257,13 +292,22 @@ export async function transferMessage(
     return { status: 200, body: transferAck(rec) };
 }
 
-/** Terminate every live transfer of an agreement, as the provider. */
-export async function endAgreementTransfers(deps: Deps, n: NegotiationRecord, reason: string, opts: EndOptions = {}): Promise<number> {
-    let ended = 0;
+/**
+ * Terminate the record of every live transfer of an agreement, as the provider. Storage writes only, in the
+ * transaction that ends the agreement (./end-final.ts), which ends the keys with the agreement's share
+ * (./agreement.ts endGrants). Answers the transfers this call terminated, for sendTransferEnds.
+ */
+export async function endTransferRecords(deps: Deps, n: NegotiationRecord): Promise<TransferRecord[]> {
+    const ended: TransferRecord[] = [];
     for (const t of await listTransfers(deps.storage, n.ownerGhii)) {
         if (t.negotiationPid !== n.providerPid || TRANSFER_TERMINAL.includes(t.state)) continue;
-        await providerEnd(deps, t, 'terminate', reason, opts);
-        ended++;
+        const moved = await moveRecord(deps, t, PROVIDER_ENDS.terminate.from, 'TERMINATED', 'terminate');
+        if (moved) ended.push(moved);
     }
     return ended;
+}
+
+/** Tell the consumer of the transfers endTransferRecords terminated, after the commit. */
+export async function sendTransferEnds(deps: Deps, ended: readonly TransferRecord[], reason: string, opts: EndOptions = {}): Promise<void> {
+    for (const t of ended) await sendEnd(deps, t, 'terminate', reason, opts);
 }

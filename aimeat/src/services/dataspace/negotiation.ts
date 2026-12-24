@@ -20,15 +20,23 @@
  *     on agreeing    one call claims the record (`agreeing`), so two approvals that arrive together make
  *                    one agreement; then the agreement materialises (./agreement.ts), then the record is
  *                    AGREED, then the ContractAgreementMessage goes out. The record moves before the
- *                    send, because the consumer answers the agreement with its verification at once; a
- *                    send that fails puts the record back and ends what the agreement made.
- *     on VERIFIED    the FINALIZED event.
+ *                    send, because the consumer answers the agreement with its verification at once.
+ *                    After the send the record is read again: an agreement still AGREED that the consumer
+ *                    did not take is undone and the request waits for the owner; one the consumer
+ *                    verified stands, whatever it answered; one it terminated has ended already.
+ *     on VERIFIED    the FINALIZED event, after the sale of a priced agreement is booked (./steps.ts).
  *   In the TCK mode a TCK dataset follows its scripted reactions instead (./tck.ts).
  * @structure DspAnswer · requestNegotiation · readNegotiationFor · counterOffer · negotiationEvent ·
- *   verifyAgreement · terminateNegotiation · providerAgree · providerTerminate · providerFinalize ·
- *   providerOffer · locateNegotiation
+ *   verifyAgreement · terminateNegotiation · providerAgree · ownerAgree · providerOffer · locateNegotiation
  * @usage const out = await requestNegotiation(deps, participant, req.body); res.status(out.status).json(out.body);
  * @version-history
+ *   2026-12-23 — An approval first ends what a stopped call left of the same agreement; one that crosses a stop of
+ *     the participant leaves the request waiting; a termination is ./end-final.ts, one transaction; a request is
+ *     counted and written under one lock (security review portion 48, change-prover round 1).
+ *   2026-12-23 — An agreement is undone or kept by what its record says after the message, not by the
+ *     consumer's answer alone; a request whose agreement message failed waits for the owner again; a stopped
+ *     participant is refused; the record moves and the sale are in ./steps.ts, the room in ./room.ts and the
+ *     owner's events in ./owner-events.ts (security review portion 48).
  *   2026-11-08 — providerTerminate takes EndOptions and answers whether it moved the record
  *     (secaudit2026nov08 round 14b, ./source-share.ts).
  *   2026-11-08 — providerAgree claims the record before it materialises, so a second approval that
@@ -45,24 +53,27 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { recordAccountEvent } from '../account/events.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { UNCHANGED } from '../record-cas.js';
 import {
-    NEGOTIATION_TERMINAL, agreementIdOf, callbackUrl, dspBody, locatePid, negotiationAck,
-    negotiationError, negotiationNext, negotiationPid, newProcessHex, parseDatasetId, withHistory,
+    NEGOTIATION_TERMINAL, agreementIdOf, agreementStands, dspBody, locatePid, negotiationAck,
+    negotiationError, negotiationNext, negotiationPid, newProcessHex, parseDatasetId, waitsForOwner, withHistory,
     type NegotiationRecord, type NegotiationState,
 } from './contract.js';
 import { datasetFor, offerById, type OfferEntry } from './catalog.js';
 import { agreementOf } from './policy.js';
-import { materialiseAgreement, endAgreement, bookAgreementSale } from './agreement.js';
+import { clearUnfinished, endOwnShare, materialiseAgreement } from './agreement.js';
 import { callbackAllowed, later, sendCallback } from './callbacks.js';
 import { changeNegotiation, createNegotiation, readNegotiation, sweepArchive } from './store.js';
-import { autoAgreeFor, nodeParticipantId, processRoomRefusal, tckModeOn } from './settings.js';
+import { autoAgreeFor, nodeParticipantId, tckModeOn } from './settings.js';
+import { agreeingNow, bookSaleOnce, cbUrl, move, moveBack, providerFinalize, to } from './steps.js';
+import { endInOneAct, providerTerminate } from './end-final.js';
+import { isVouched, openInRoom } from './room.js';
+import { tellOwner } from './owner-events.js';
+import { findParticipantParty } from './participant.js';
 import { negotiationScript, tckDataset, tckOwnerGhii } from './tck.js';
 import type { Participant } from './verifier.js';
-import { endAgreementTransfers, type EndOptions } from './transfer.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export interface DspAnswer { status: number; body: Record<string, unknown> }
@@ -88,34 +99,6 @@ async function own(deps: Deps, participant: Participant, pid: string, consumerPi
 }
 const isAnswer = (v: unknown): v is DspAnswer => !!v && typeof (v as DspAnswer).status === 'number';
 
-/** The callback a negotiation message goes to. */
-const cbUrl = (n: NegotiationRecord, action: string) => callbackUrl(n.callbackAddress, 'negotiations', n.consumerPid, action);
-const to = (n: NegotiationRecord) => ({ participantId: n.participantId, authMethod: n.authMethod });
-
-/**
- * Move a record to `to` before a send; answers the record or null when it was no longer in `from` (or
- * `guard` refused the record as it stands).
- */
-async function move(deps: Deps, n: NegotiationRecord, from: readonly NegotiationState[], next: NegotiationState, event: string, by: 'provider' | 'owner', extra: Partial<NegotiationRecord> = {}, guard: (cur: NegotiationRecord) => boolean = () => true) {
-    const hex = locatePid(n.providerPid, 'cn')!.hex;
-    let moved = false;
-    const after = await changeNegotiation(deps.storage, n.ownerGhii, hex, cur => {
-        if (!from.includes(cur.state) || !guard(cur)) { moved = false; return UNCHANGED; }
-        moved = true;
-        return withHistory({ ...cur, ...extra, state: next }, { event, from: cur.state, to: next, by });
-    });
-    emitChange('dataspace', n.ownerGhii);
-    return moved ? after : null;
-}
-
-/** Put a record back after a send that failed, if nothing moved it meanwhile. */
-async function moveBack(deps: Deps, n: NegotiationRecord, was: NegotiationState, now: NegotiationState, error: string, extra: Partial<NegotiationRecord> = {}) {
-    const hex = locatePid(n.providerPid, 'cn')!.hex;
-    await changeNegotiation(deps.storage, n.ownerGhii, hex, cur => (cur.state === now
-        ? withHistory({ ...cur, ...extra, state: was, callbackError: error }, { event: 'callback-failed', from: now, to: was, by: 'provider' })
-        : { ...cur, callbackError: error }));
-}
-
 /** Send the provider's offer (TCK scripts only: this node publishes its offers in the catalog). */
 export async function providerOffer(deps: Deps, n: NegotiationRecord): Promise<void> {
     const moved = await move(deps, n, ['REQUESTED'], 'OFFERED', 'offer', 'provider', { lastOfferFrom: 'provider' });
@@ -126,103 +109,115 @@ export async function providerOffer(deps: Deps, n: NegotiationRecord): Promise<v
     if (!out.ok) await moveBack(deps, n, 'REQUESTED', 'OFFERED', out.error, { lastOfferFrom: 'consumer' });
 }
 
-/** How long one call's claim to make an agreement holds: longer than the agreement callback's three tries. */
-const AGREEING_HOLD_MS = 2 * 60_000;
-
 /**
  * Claim the record for one call that makes its agreement, before anything is written for it: the
  * record is still REQUESTED or ACCEPTED and no other call holds a fresh claim. Answers the claim, or
- * null when another call makes the agreement or the record moved on.
+ * null when another call makes the agreement or the record moved on. `unfinished`: the record held the
+ * claim of a call that stopped, so what that call made or did not take back is still there.
  */
-async function claimAgreeing(deps: Deps, n: NegotiationRecord, hex: string): Promise<string | null> {
+async function claimAgreeing(deps: Deps, n: NegotiationRecord, hex: string): Promise<{ claim: string; unfinished: boolean } | null> {
     const claim = randomUUID();
     let won = false;
+    let unfinished = false;
     await changeNegotiation(deps.storage, n.ownerGhii, hex, cur => {
         won = false;
         if (cur.state !== 'REQUESTED' && cur.state !== 'ACCEPTED') return UNCHANGED;
-        if (cur.agreeing && Date.now() - Date.parse(cur.agreeing.at) < AGREEING_HOLD_MS) return UNCHANGED;
+        if (agreeingNow(cur)) return UNCHANGED;
         won = true;
+        unfinished = !!cur.agreeing;
         return { ...cur, agreeing: { claim, at: new Date().toISOString() } };
     });
-    return won ? claim : null;
+    return won ? { claim, unfinished } : null;
 }
+
+/** Agree as the owner. `stopped`: the participant's access is stopped, so nothing was made and the request still waits. */
+export const ownerAgree = (deps: Deps, n: NegotiationRecord, decidedBy: string): Promise<{ n: NegotiationRecord | null; stopped?: boolean }> =>
+    agree(deps, n, 'owner', decidedBy);
 
 /** Agree: claim, materialise, move to AGREED, send the agreement. Answers the record as it stands after. */
 export async function providerAgree(deps: Deps, n: NegotiationRecord, by: 'provider' | 'owner', decidedBy?: string): Promise<NegotiationRecord | null> {
-    if (n.state !== 'REQUESTED' && n.state !== 'ACCEPTED') return n;
+    return (await agree(deps, n, by, decidedBy)).n;
+}
+
+const NOT_MADE = 'dsp-agreement-not-made';
+
+async function agree(deps: Deps, n: NegotiationRecord, by: 'provider' | 'owner', decidedBy?: string): Promise<{ n: NegotiationRecord | null; stopped?: boolean }> {
+    if (n.state !== 'REQUESTED' && n.state !== 'ACCEPTED') return { n };
     const hex = locatePid(n.providerPid, 'cn')!.hex;
+    const asItStands = async () => ({ n: await readNegotiation(deps.storage, n.ownerGhii, hex) });
     // One call makes the agreement: a second approval that arrives meanwhile writes nothing.
-    const claim = await claimAgreeing(deps, n, hex);
-    if (!claim) return readNegotiation(deps.storage, n.ownerGhii, hex);
+    const won = await claimAgreeing(deps, n, hex);
+    if (!won) return asItStands();
+    const { claim } = won;
+    if (won.unfinished) await clearUnfinished(deps, n, NOT_MADE);
     const agreementId = agreementIdOf(localAccountName(n.ownerGhii), hex);
     const made = await materialiseAgreement(deps, { ...n, agreementId });
     if (!made.ok) {
+        if (made.code === 'PARTY_STOPPED' && by === 'owner') {
+            // Stopped after the owner's call looked (./owner.ts). The contract may be written already, so what
+            // was made ends before the claim goes, and the owner decides again. A call that took over after this
+            // one's claim ran out made the same agreement, or clears it itself: its share and block stay.
+            const mine = (await readNegotiation(deps.storage, n.ownerGhii, hex))?.agreeing?.claim === claim;
+            if (mine) await clearUnfinished(deps, n, NOT_MADE);
+            await releaseClaim(deps, n, hex, claim);
+            return { ...await asItStands(), stopped: true };
+        }
+        // Ends what was made before the refusal too, because the record holds this call's claim (./end-final.ts).
         await providerTerminate(deps, n, made.code, made.message, by);
-        return readNegotiation(deps.storage, n.ownerGhii, hex);
+        return asItStands();
     }
     const agreement = agreementOf(agreementId, n.offer, { target: n.datasetId, assigner: nodeParticipantId(deps.config), assignee: n.participantId });
     const moved = await move(deps, n, ['REQUESTED', 'ACCEPTED'], 'AGREED', 'agreement', by, {
-        agreementId, agreement, waitingForOwner: false, agreeing: undefined,
-        ...(made.value ? { materialised: made.value } : {}),
+        agreementId, agreement, waitingForOwner: false, agreeing: undefined, callbackError: undefined,
+        ...(made.value ? { materialised: made.value } : {}), ...(made.sale ? { sale: made.sale } : {}),
         ...(decidedBy ? { decidedBy, decidedAt: new Date().toISOString() } : {}),
     }, cur => cur.agreeing?.claim === claim);
     if (!moved) {
         // Terminated meanwhile, or another call took over after this call's claim ran out: what this call
-        // made ends again. Unless the negotiation was terminated, the other call's agreement stands on
-        // the same contract slot, so only this call's addition is taken back.
+        // made ends again. The other call's agreement has the same id, so the contract holds its month or
+        // block once whichever of the two added it, and only this call's own share is taken back. A request that
+        // ended keeps the claim it had, and no call makes an agreement of it any more.
         const cur = await readNegotiation(deps.storage, n.ownerGhii, hex);
-        const keepSlot = !!cur && cur.state !== 'TERMINATED';
-        if (made.value) await endAgreement(deps, { ...n, agreementId, materialised: made.value }, 'dsp-terminated', { keepSlot });
-        return readNegotiation(deps.storage, n.ownerGhii, hex);
+        if (made.value && cur && (agreementStands(cur) || (cur.state !== 'TERMINATED' && agreeingNow(cur)))) await endOwnShare(deps, n.ownerGhii, made.value.shareId, 'dsp-terminated');
+        else if (made.value) await clearUnfinished(deps, { ...n, materialised: made.value }, 'dsp-terminated');
+        return asItStands();
     }
     const out = await sendCallback(deps.config, to(n), cbUrl(n, 'agreement'), dspBody('ContractAgreementMessage', {
         providerPid: n.providerPid, consumerPid: n.consumerPid, agreement,
     }));
-    if (!out.ok) {
-        if (made.value) await endAgreement(deps, { ...n, agreementId, materialised: made.value }, 'dsp-callback-failed');
-        await moveBack(deps, n, n.state, 'AGREED', out.error, { agreementId: undefined, agreement: undefined, materialised: undefined, agreeing: undefined });
-    } else if (made.value) {
-        // The agreement is made: its sale is booked now, once (./agreement.ts).
-        if (made.sale) await bookAgreementSale(deps, { ...n, agreementId }, made.sale);
-        void recordAccountEvent(deps.storage, {
-            ownerGhii: n.ownerGhii, kind: 'contract_started', actorGaii: `dsp:${n.participantId}`, subject: agreementId,
-            link: '/v1/dataspace/negotiations', data: { name: `${n.packageName} (Dataspace: ${n.participantId})` },
-        }, deps.config);
+    // The consumer's answer to the message is one proof; what it sent meanwhile is another. The record says
+    // which: AGREED is an agreement it did not take, VERIFIED or FINALIZED one it took, and TERMINATED one
+    // whose end the termination undid already (terminateNegotiation).
+    if (!out.ok && await undoAgreed(deps, moved, n.state, claim, out.error)) return asItStands();
+    const taken = await readNegotiation(deps.storage, n.ownerGhii, hex);
+    if (made.value && taken && agreementStands(taken)) {
+        await bookSaleOnce(deps, taken);
+        await tellOwner(deps, taken, 'contract_started', by);
     }
-    return readNegotiation(deps.storage, n.ownerGhii, hex);
+    return asItStands();
 }
 
-/** Send the FINALIZED event of a verified negotiation. */
-export async function providerFinalize(deps: Deps, n: NegotiationRecord): Promise<void> {
-    const moved = await move(deps, n, ['VERIFIED'], 'FINALIZED', 'finalized', 'provider');
-    if (!moved) return;
-    const out = await sendCallback(deps.config, to(n), cbUrl(n, 'events'), dspBody('ContractNegotiationEventMessage', {
-        providerPid: n.providerPid, consumerPid: n.consumerPid, eventType: 'FINALIZED',
-    }));
-    if (!out.ok) await moveBack(deps, n, 'VERIFIED', 'FINALIZED', out.error);
+/** Take this call's claim off the record: nothing it made is left, and a request nobody scripted waits for the owner. */
+async function releaseClaim(deps: Deps, n: NegotiationRecord, hex: string, claim: string): Promise<void> {
+    await changeNegotiation(deps.storage, n.ownerGhii, hex, cur => (cur.agreeing?.claim === claim
+        ? { ...cur, agreeing: undefined, ...(cur.state === 'REQUESTED' && !cur.tck ? { waitingForOwner: true } : {}) } : UNCHANGED));
+    emitChange('dataspace', n.ownerGhii);
 }
 
 /**
- * Terminate as the provider: end what an agreement made, move to TERMINATED, send the termination.
- * Answers whether this call moved the record. `opts` as in ./transfer.ts EndOptions: `keepKey` leaves
- * the share's transfer keys to expire, `sendLater` sends the messages after the current answer, so the
- * local end never waits on the consumer (./source-share.ts).
+ * Take back an agreement the consumer did not take: the record goes back to where it was and waits for the
+ * owner, and what the agreement made ends. The record goes first and keeps this call's claim, so neither a
+ * verification nor another approval meets a half-ended agreement. When the process stops before the claim is
+ * taken off, the next approval finds it and ends what is left first (claimAgreeing). False: the consumer moved
+ * the record.
  */
-export async function providerTerminate(deps: Deps, n: NegotiationRecord, code: string, reason: string, by: 'provider' | 'owner', opts: EndOptions = {}): Promise<boolean> {
-    const moved = await move(deps, n, ['REQUESTED', 'OFFERED', 'ACCEPTED', 'AGREED', 'VERIFIED'], 'TERMINATED', 'termination', by, { waitingForOwner: false, endedReason: reason });
-    if (!moved) return false;
-    if (moved.materialised) {
-        await endAgreement(deps, moved, 'dsp-terminated', { keepKeys: opts.keepKey === true });
-        await endAgreementTransfers(deps, moved, 'The agreement was terminated.', opts);
-    }
-    const send = async (): Promise<void> => {
-        const out = await sendCallback(deps.config, to(n), cbUrl(n, 'termination'), dspBody('ContractNegotiationTerminationMessage', {
-            providerPid: n.providerPid, consumerPid: n.consumerPid, code, reason: [reason],
-        }));
-        if (!out.ok) await changeNegotiation(deps.storage, n.ownerGhii, locatePid(n.providerPid, 'cn')!.hex, cur => ({ ...cur, callbackError: out.error }));
-    };
-    if (opts.sendLater) later(send);
-    else await send();
+async function undoAgreed(deps: Deps, n: NegotiationRecord, was: NegotiationState, claim: string, error: string): Promise<boolean> {
+    const back = await moveBack(deps, n, was, 'AGREED', error, {
+        agreeing: { claim, at: new Date().toISOString() }, agreementId: undefined, agreement: undefined, materialised: undefined, sale: undefined,
+    });
+    if (!back) return false;
+    if (n.materialised) await clearUnfinished(deps, n, 'dsp-callback-failed');
+    await releaseClaim(deps, n, locatePid(n.providerPid, 'cn')!.hex, claim);
     return true;
 }
 
@@ -253,10 +248,13 @@ export async function requestNegotiation(deps: Deps, participant: Participant, m
     if (!target || !offerId) return bad({ consumerPid }, 'INVALID_MESSAGE', 'offer carries its @id and its target, the dataset id.');
     const found = await offerFor(deps, participant, target, offerId);
     if (!found.ok) return bad({ consumerPid }, found.code, found.reason, found.status);
+    if (!found.tck && (await findParticipantParty(deps.storage, found.owner, participant.id))?.status === 'stopped') {
+        return bad({ consumerPid }, 'PARTY_STOPPED', 'This provider has stopped your access, so it takes no request from you now. Ask the provider to resume it.');
+    }
 
     await sweepArchive(deps.storage, found.owner);
-    const full = await processRoomRefusal(deps.storage, deps.config, found.owner, participant.id, 'negotiations');
-    if (full) return bad({ consumerPid }, full.code, full.reason);
+    // A named share is the owner's own choice of this participant, so its request does not count as a newcomer's.
+    const asker = { id: participant.id, chosen: isVouched(participant) || found.entry.kind === 'share' };
     const hex = newProcessHex();
     const now = new Date().toISOString();
     const n: NegotiationRecord = {
@@ -271,7 +269,8 @@ export async function requestNegotiation(deps: Deps, participant: Participant, m
         lastOfferFrom: 'consumer', ...(found.tck ? { tck: found.tck } : {}),
         history: [{ at: now, event: 'request', from: '', to: 'REQUESTED', by: 'consumer' }], createdAt: now, updatedAt: now,
     };
-    await createNegotiation(deps.storage, n, hex);
+    const refused = await openInRoom(deps, found.owner, asker, 'negotiations', () => createNegotiation(deps.storage, n, hex));
+    if (refused) return bad({ consumerPid }, refused.code, refused.reason, refused.status);
     emitChange('dataspace', n.ownerGhii);
     later(() => afterRequest(deps, n), FIRST_STEP_MS);
     return { status: 201, body: negotiationAck(n) };
@@ -294,14 +293,18 @@ async function afterRequest(deps: Deps, n: NegotiationRecord): Promise<void> {
     }
     const free = n.offerKind === 'open' || n.offerKind === 'share';
     if (free && n.packageName && await autoAgreeFor(deps.storage, n.ownerGhii, n.packageName)) {
-        await providerAgree(deps, n, 'provider');
+        const after = await providerAgree(deps, n, 'provider');
+        // The consumer did not take the agreement: the request waits for the owner now, who is told as of any other.
+        if (after && waitsForOwner(after)) await tellOwner(deps, after, 'dataspace_request', 'provider');
         return;
     }
-    await changeNegotiation(deps.storage, n.ownerGhii, locatePid(n.providerPid, 'cn')!.hex, cur => (cur.state === 'REQUESTED' ? { ...cur, waitingForOwner: true } : UNCHANGED));
-    void recordAccountEvent(deps.storage, {
-        ownerGhii: n.ownerGhii, kind: 'dataspace_request', actorGaii: `dsp:${n.participantId}`, subject: n.providerPid,
-        link: '/v1/dataspace/negotiations', data: { name: n.packageName ?? n.datasetId, who: n.participantId },
-    }, deps.config);
+    let waits = false;
+    await changeNegotiation(deps.storage, n.ownerGhii, locatePid(n.providerPid, 'cn')!.hex, cur => {
+        waits = cur.state === 'REQUESTED';
+        return waits ? { ...cur, waitingForOwner: true } : UNCHANGED;
+    });
+    if (!waits) return;
+    await tellOwner(deps, n, 'dataspace_request', 'provider');
     emitChange('dataspace', n.ownerGhii);
 }
 
@@ -311,8 +314,15 @@ export async function readNegotiationFor(deps: Deps, participant: Participant, p
     return isAnswer(o) ? o : { status: 200, body: negotiationAck(o.n) };
 }
 
-/** Apply one consumer message's transition. Answers 200 or the 400 of a transition the state does not allow. */
-async function consumerMove(deps: Deps, n: NegotiationRecord, hex: string, msg: 'counter' | 'accepted' | 'verification' | 'termination', extra: (cur: NegotiationRecord) => Partial<NegotiationRecord> = () => ({})): Promise<{ ok: true; n: NegotiationRecord } | { ok: false; answer: DspAnswer }> {
+/** Apply one consumer message's transition. Answers the record or the 400 of a transition the state does not allow. */
+async function consumerMove(...of: Parameters<typeof consumerWrite>): ReturnType<typeof consumerWrite> {
+    const moved = await consumerWrite(...of);
+    if (moved.ok) emitChange('dataspace', moved.n.ownerGhii);
+    return moved;
+}
+
+/** The write of consumerMove alone, for a transaction (terminateNegotiation). */
+async function consumerWrite(deps: Deps, n: NegotiationRecord, hex: string, msg: 'counter' | 'accepted' | 'verification' | 'termination', extra: (cur: NegotiationRecord) => Partial<NegotiationRecord> = () => ({})): Promise<{ ok: true; n: NegotiationRecord } | { ok: false; answer: DspAnswer }> {
     let refusedIn: NegotiationState | null = null;
     const after = await changeNegotiation(deps.storage, n.ownerGhii, hex, cur => {
         const next = negotiationNext(cur.state, msg);
@@ -321,7 +331,6 @@ async function consumerMove(deps: Deps, n: NegotiationRecord, hex: string, msg: 
         return withHistory({ ...cur, ...extra(cur), state: next }, { event: msg, from: cur.state, to: next, by: 'consumer' });
     });
     if (refusedIn) return { ok: false, answer: bad(n, 'INVALID_STATE', `A ${msg} is not allowed in state ${refusedIn}.`) };
-    emitChange('dataspace', n.ownerGhii);
     return { ok: true, n: after! };
 }
 
@@ -384,11 +393,11 @@ export async function terminateNegotiation(deps: Deps, participant: Participant,
     if (msg['@type'] !== 'ContractNegotiationTerminationMessage' || !pidsMatch(o.n, msg)) return bad(o.n, 'INVALID_MESSAGE', 'A ContractNegotiationTerminationMessage with this negotiation\'s pids is expected.');
     if (NEGOTIATION_TERMINAL.includes(o.n.state)) return bad(o.n, 'INVALID_STATE', `The negotiation is ${o.n.state}; nothing is left to terminate.`);
     const reason = Array.isArray(msg.reason) ? msg.reason.map(r => (typeof r === 'string' ? r : JSON.stringify(r))).join('; ').slice(0, 500) : '';
-    const moved = await consumerMove(deps, o.n, o.hex, 'termination', () => ({ waitingForOwner: false, endedReason: reason || 'Terminated by the consumer.' }));
-    if (!moved.ok) return moved.answer;
-    if (moved.n.materialised) {
-        await endAgreement(deps, moved.n, 'dsp-terminated');
-        await endAgreementTransfers(deps, moved.n, 'The agreement was terminated.');
-    }
-    return { status: 200, body: negotiationAck(moved.n) };
+    let refusal: DspAnswer | null = null;
+    const ended = await endInOneAct(deps, async () => {
+        const moved = await consumerWrite(deps, o.n, o.hex, 'termination', () => ({ waitingForOwner: false, endedReason: reason || 'Terminated by the consumer.' }));
+        refusal = moved.ok ? null : moved.answer;
+        return moved.ok ? moved.n : null;
+    }, null);
+    return ended ? { status: 200, body: negotiationAck(ended) } : refusal!;
 }

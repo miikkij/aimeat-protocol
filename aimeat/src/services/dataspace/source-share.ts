@@ -27,26 +27,23 @@
  * @structure SOURCE_ENDED_REASON · endAgreementsOnEndedSources · installSourceShareEnd
  * @usage installSourceShareEnd({ storage, config }); // once, at boot
  * @version-history
+ *   2026-12-23 — The end of an agreement, finalised or not, is ./end-final.ts endNegotiation, which the owner's
+ *     decline uses too (security review portion 48).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14b, item B).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { emitChange } from '../event-bus.js';
 import { recordAccountEvent } from '../account/events.js';
-import { UNCHANGED } from '../record-cas.js';
 import { isLiveShare, onSharesEnded, shareMetaOf } from '../parties/shares.js';
-import { locatePid, withHistory, type NegotiationRecord } from './contract.js';
-import { changeNegotiation, listNegotiations } from './store.js';
-import { endAgreement } from './agreement.js';
-import { endAgreementTransfers } from './transfer.js';
-import { providerTerminate } from './negotiation.js';
+import { agreementStands, type NegotiationRecord } from './contract.js';
+import { listNegotiations } from './store.js';
+import { endNegotiation } from './end-final.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
 /** What the negotiation and the consumer's messages say. */
 export const SOURCE_ENDED_REASON = 'The share this agreement stood on has ended.';
-const LIVE_AGREEMENT = ['AGREED', 'VERIFIED', 'FINALIZED'];
 
 /** The share a share-offer agreement stood on: its share's `sourceShare`, else the negotiation's offerRef. */
 async function sourceOf(storage: Storage, n: NegotiationRecord): Promise<string | undefined> {
@@ -56,22 +53,7 @@ async function sourceOf(storage: Storage, n: NegotiationRecord): Promise<string 
 
 /** End one agreement whose source share ended. Answers whether this call ended it. */
 async function endOne(deps: Deps, n: NegotiationRecord): Promise<boolean> {
-    const opts = { keepKey: true, sendLater: true };
-    if (n.state !== 'FINALIZED') return providerTerminate(deps, n, 'SHARE_ENDED', SOURCE_ENDED_REASON, 'provider', opts);
-    const hex = locatePid(n.providerPid, 'cn')!.hex;
-    let claimed = false;
-    const after = await changeNegotiation(deps.storage, n.ownerGhii, hex, cur => {
-        claimed = false;
-        if (cur.state !== 'FINALIZED' || cur.agreementEndedAt) return UNCHANGED;
-        claimed = true;
-        return withHistory({ ...cur, agreementEndedAt: new Date().toISOString(), endedReason: SOURCE_ENDED_REASON },
-            { event: 'agreement-ended', from: cur.state, to: cur.state, by: 'provider' });
-    });
-    if (!claimed || !after) return false;
-    await endAgreement(deps, after, 'dsp-source-share-ended', { keepKeys: true });
-    await endAgreementTransfers(deps, after, SOURCE_ENDED_REASON, opts);
-    emitChange('dataspace', n.ownerGhii);
-    return true;
+    return !!await endNegotiation(deps, n, { why: SOURCE_ENDED_REASON, code: 'SHARE_ENDED', by: 'provider', finalShareReason: 'dsp-source-share-ended' }, { keepKey: true, sendLater: true });
 }
 
 /**
@@ -83,7 +65,7 @@ export async function endAgreementsOnEndedSources(deps: Deps, ownerGhii: string,
     if (deps.config.dataspaceEnabled !== true) return 0;
     let ended = 0;
     for (const n of await listNegotiations(deps.storage, ownerGhii)) {
-        if (n.offerKind !== 'share' || !n.materialised || !LIVE_AGREEMENT.includes(n.state) || n.agreementEndedAt) continue;
+        if (n.offerKind !== 'share' || !n.materialised || !agreementStands(n)) continue;
         const sourceId = await sourceOf(deps.storage, n);
         if (!sourceId) continue;
         const source = await deps.storage.getConsent(sourceId);

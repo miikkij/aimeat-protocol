@@ -19,6 +19,8 @@
  *   stopParty · resumeParty · deleteParty · createKey · deleteKey · readsOfParty · shareWithParty
  * @usage const out = await createParty({ deps, caller }, body); if (!out.ok) render(out);
  * @version-history
+ *   2026-12-22 — A deleted party with a paid part left is told, and the owner gets a record that it is owed
+ *     (services/exchange/product-ended.ts; Jouni, 2026-12-22).
  *   v1.4.0 — 2026-12-22 — Security review portion 30: the owner's stop is kept beside the operator's
  *     (F-63eadc0cf5), deleting a party ends its prepaid contracts, and the reads answer counts the reads
  *     of the party asked for (F-89684cf7e8).
@@ -51,6 +53,7 @@ import { packageFreshness } from '../datapackage/freshness-read.js';
 import { partyReads, shareReadStats } from './read-stats.js';
 import { readContractForCall, revokeEntitlement } from '../metered/entitlements.js';
 import { datapackageCoordinate } from '../exchange/datapackage.js';
+import { tellPaidProductEnded } from '../exchange/product-ended.js';
 
 export type PartyAnswer<T> =
     | { ok: true; data: T }
@@ -211,7 +214,9 @@ async function endContractsOf(ctx: PartyServiceCtx, removed: PartyRecord): Promi
         if (!bought || !pkg) continue;
         const { ext, action } = datapackageCoordinate(ctx.caller.owner, pkg);
         const ent = await readContractForCall(storage, ref, ext, action);
-        if (ent && ent.entitlementId === bought.entitlementId && ent.state !== 'revoked') await revokeEntitlement(storage, ref, ext, action);
+        if (!ent || ent.entitlementId !== bought.entitlementId || ent.state === 'revoked') continue;
+        await revokeEntitlement(storage, ref, ext, action);
+        await tellPaidProductEnded(storage, { sellerGhii: ctx.caller.ownerGhii, why: 'party_deleted', at: new Date().toISOString(), contracts: [ent], party: removed });
     }
 }
 
