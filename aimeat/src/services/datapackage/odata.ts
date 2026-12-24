@@ -32,6 +32,7 @@
  *   const page = applyQueryPaged(rows, q.value, schema);
  *   if (page.next) body['@odata.nextLink'] = nextLinkFor(entitySetUrl, searchParams, page.next, contentHash);
  * @version-history
+ *   2026-12-24 — rowMatcher: the same comparison for a file while it is read (table-file/survey.ts).
  *   2026-12-23 — The search is shared with the rows endpoint (./search.ts): parseFilter, parseOrderby,
  *     parseSelect and searchRows. A value is read as its column's type and one that does not fit is
  *     refused; a date needs no quotes; tolower(column) compares without letter case; a quoted value may
@@ -421,6 +422,12 @@ function matches(row: Record<string, unknown>, f: FilterNode, type: FieldType | 
     if (isEmpty(v) || isEmpty(f.value)) return false;
     const c = cmpValue(v, f.value, as);
     return f.op === 'gt' ? c > 0 : f.op === 'ge' ? c >= 0 : f.op === 'lt' ? c < 0 : c <= 0;
+}
+
+/** Whether one row passes every condition. Its cells are typed as the schema says. */
+export function rowMatcher(filters: readonly FilterNode[], schema: TableSchema): (row: Record<string, unknown>) => boolean {
+    const types = typesOf(schema);
+    return row => filters.every(f => matches(row, f, types.get(f.field)));
 }
 
 export interface QueryPage {

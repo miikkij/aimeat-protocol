@@ -7,6 +7,7 @@
  * @structure reuseCliTools
  * @usage imported by tool-dispatch/index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The actions `look` and `untake`.
  *   v1.1.0 — 2026-12-24 — The action `import`.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -16,7 +17,7 @@ import { requiredString } from './tool-call-helpers.js';
 
 export const reuseCliTools: ConnectCliToolDefinition[] = [
     {
-        // → GET /v1/reuse/find, /uses, /users and /rule; POST /v1/reuse/uses, /imports, /wants, /share and /rule/ask
+        // → GET /v1/reuse/find, /material, /uses, /users and /rule; POST /v1/reuse/uses, /imports, /wants, /share and /rule/ask; DELETE /v1/reuse/uses/{receipt}
         name: 'aimeat_reuse',
         handler: ({ client }, input) => {
             const action = requiredString(input, 'action');
@@ -30,6 +31,8 @@ export const reuseCliTools: ConnectCliToolDefinition[] = [
             };
             switch (action) {
                 case 'find': return client.get(`/v1/reuse/find${query()}`);
+                case 'look': return client.get(`/v1/reuse/material${query()}`);
+                case 'untake': return client.delete(`/v1/reuse/uses/${encodeURIComponent(String(body.receipt))}`);
                 case 'take': return client.post('/v1/reuse/uses', body);
                 case 'import': return client.post('/v1/reuse/imports', body);
                 case 'uses': return client.get(`/v1/reuse/uses${query()}`);

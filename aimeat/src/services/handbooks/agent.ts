@@ -789,11 +789,14 @@ account accepts it with \`aimeat_exchange_accept\`, a buyer with none buys at th
 address and gets a key. When you make something out of other people's material (a newsletter, a game,
 a report), find it with \`aimeat_reuse\` \`find\`: say in \`uses\` what will be done with it (publish,
 commercial, modify, resell, ai_training), and only material whose terms allow that comes back, from
-here, the person's other AIMEATs and the open data catalogues. \`take\` each one with the purpose and
+here, the person's other AIMEATs and the open data catalogues; \`country\` puts one country first. \`look\` shows what a table holds before
+you take it. \`take\` each one with the purpose and
 the name of the work: it answers how to read it and its credit line, and \`uses\` with that work is the
 source list to put at the end. When the work lives in a workspace, use \`import\` instead of \`take\` for an
 item marked \`importable\`: the node fetches the file, keeps the whole table for the members and files a
-document with its source, licence and credit line in the workspace. Nothing found: \`want\` asks for it in public under the person's name, so
+document with its source, licence and credit line in the workspace. A large table is brought in part with
+\`filter\` (\`year eq 2026 and city eq 'Turku'\`) and \`columns\`, and \`untake\` removes the receipt of something
+that did not go into the work. Nothing found: \`want\` asks for it in public under the person's name, so
 tell them first. When the server offers packages to data spaces (the Eclipse Dataspace
 Protocol), a partner's connector asks for a package and the request waits for the person:
 \`aimeat_dataspace\` action \`list\` with \`waiting\` true, then \`approve\` or \`decline\` on the person's word.

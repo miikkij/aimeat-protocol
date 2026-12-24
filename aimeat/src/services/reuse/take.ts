@@ -27,7 +27,6 @@
 import { randomUUID } from 'node:crypto';
 import { heldScopes } from '../../auth/effective-scopes.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { logger } from '../../utils/logger.js';
 import type { CallerContext } from '../caller-context.js';
 import { allDatasetFacts, datasetLinks } from '../datapackage/catalogue-facts.js';
 import { creditLine, termsOfLicence, usesNotGiven, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
@@ -36,7 +35,7 @@ import { licenseOf } from '../datapackage/version-audience.js';
 import { getOffering, type Offering } from '../exchange/market.js';
 import { forwardingDeps, forwardToolCall } from '../federation/member-act/forward.js';
 import { contractForOffer, type StatedPrice } from './buy.js';
-import { CATALOGUE_LABELS, cataloguesOf, readCatalogueItem } from './catalogues.js';
+import { openCatalogueItem } from './catalogues.js';
 import { cut, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
 import { cleanTerms, WORKS_RESOURCE } from './find.js';
 import { howToRead, offerItem, offersForData } from './offers.js';
@@ -122,17 +121,9 @@ async function localOffer(deps: ReuseDeps, offer: Offering): Promise<Source> {
 }
 
 async function fromCatalogue(deps: ReuseDeps, id: ItemId & { kind: 'catalogue' }): Promise<ReuseResult<Source>> {
-    const label = CATALOGUE_LABELS[id.catalogue];
-    if (!cataloguesOf(deps.config).includes(id.catalogue)) return refuse(403, 'CATALOGUE_OFF', `The operator of this server does not let it ask ${label}.`);
-    let read: Awaited<ReturnType<typeof readCatalogueItem>>;
-    try {
-        read = await readCatalogueItem(id.catalogue, id.id);
-    } catch (err) {
-        logger.warn('reuse: a catalogue item could not be read', { catalogue: id.catalogue, error: String(err) });
-        return refuse(502, 'CATALOGUE_UNREACHABLE', `${label} did not answer. Try again in a moment.`);
-    }
-    if (!read) return notFound(`${id.catalogue}:${id.id}`);
-    const { item, files } = read;
+    const read = await openCatalogueItem(deps, id);
+    if (!read.ok) return read;
+    const { item, files } = read.data;
     return { ok: true, data: {
         id: item.id, title: item.title, maker: item.maker, where: item.where, version: item.updated, terms: item.terms, owner: null,
         ...(item.address ? { address: item.address } : {}), read: { files },

@@ -9,18 +9,32 @@
  * @structure findMaterial · takeMaterial · importMaterial · myPlaces · myUses · myUsers · wantMaterial · getRule · setRule · clearRule
  * @usage import * as reuse from '/js/services/reuse.js';
  * @version-history
+ *   v1.1.0 — 2026-12-24 — untakeMaterial.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { getRegion } from '/js/display-prefs.js';
+import { getLocale } from '/js/i18n.js';
 
 const data = (r) => r?.data ?? null;
 
-/** `{ items, total, asked, unreached }` from every place, for the words and the uses. */
+/**
+ * The reader's country as two letters, or '' when nothing says it: the region they chose, the language of one
+ * country, then the browser. A browser in American English is the default of many and says no country.
+ */
+function countryHere() {
+  const tags = [getRegion(), getLocale() === 'fi' ? 'fi-FI' : '', navigator.language === 'en-US' ? '' : navigator.language];
+  return (tags.map(tag => /[-_]([A-Za-z]{2})$/.exec(tag || '')?.[1]).find(Boolean) || '').toLowerCase();
+}
+
+/** `{ items, total, asked, unreached }` from every place, for the words and the uses; the reader's country comes first. */
 export async function findMaterial({ q, uses = [], free = false, limit = 30 }) {
   const p = new URLSearchParams({ q, limit: String(limit) });
   if (uses.length) p.set('uses', uses.join(','));
   if (free) p.set('free', '1');
+  const country = countryHere();
+  if (country) p.set('country', country);
   return data(await apiGet(`/v1/reuse/find?${p.toString()}`));
 }
 /** `{ receipt, credit, read }`; with a price, `accept_price` and `accept_currency` are what the person read. */
@@ -35,6 +49,8 @@ export async function myPlaces() {
   } catch (err) { swallowed('reuse: places', err); return []; }
 }
 /** `{ uses, total, credits }`. */
+/** Remove the receipt of a free material that was not used after all. */
+export async function untakeMaterial(id) { return data(await apiDelete(`/v1/reuse/uses/${encodeURIComponent(id)}`)); }
 export async function myUses() { return data(await apiGet('/v1/reuse/uses?limit=200')); }
 /** `{ materials }`: each of the account's materials somebody used. */
 export async function myUsers() { return data(await apiGet('/v1/reuse/users')); }

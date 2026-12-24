@@ -16,7 +16,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: material from the web is taken into a project).
  */
-import type { TableBuilder } from './columns.js';
+import type { HeadedRows } from './columns.js';
 import { TableFileError } from './contract.js';
 
 type Json = Record<string, unknown>;
@@ -64,7 +64,7 @@ function feature(item: Json): Json {
     return { ...item.properties, ...(at ? { longitude: at[0], latitude: at[1] } : {}) };
 }
 
-export function addJsonRows(text: string, builder: TableBuilder, rowsAt?: string): void {
+export function addJsonRows(text: string, builder: HeadedRows, rowsAt?: string): void {
     let root: unknown;
     try {
         root = JSON.parse(text.replace(/^\uFEFF/, ''));

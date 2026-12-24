@@ -20,10 +20,17 @@
  *   answer, because the table and the receipt are there.
  *
  *   IMPORTING THE SAME FILE AGAIN brings its newest version into the same package and document: the name
- *   is made from the file's address and the organism.
+ *   is made from the file's address, the part taken of it and the organism.
+ *
+ *   A PART OF A LARGE FILE: `filter` and `columns` are applied while the file is read, so the row limit
+ *   counts what stays. A file past the size limit is asked from its publisher's own server a part at a
+ *   time when the catalogue has one (dataproduct/datastore.ts). A refusal says what the table holds,
+ *   which other files there are, and what to send next, in its message: over MCP that is all there is.
  * @structure ImportInput · Imported · importMaterial(deps, caller, input, opts)
  * @usage const out = await importMaterial(deps, caller, { id: 'avoindata:hinnat', organism_id, ws, purpose: 'City newsletter' }, {});
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `filter` and `columns`, a file past the size limit by its publisher's datastore,
+ *     the values that add up others, and refusals that say what to do next.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: material is taken into a project).
  */
 import { createHash } from 'node:crypto';
@@ -33,13 +40,16 @@ import type { CallerContext } from '../caller-context.js';
 import { creditLine, termsOfLicence, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { openPackage, readAllRows } from '../datapackage/store.js';
 import { defineProduct, deleteProduct, getProduct, runStored, type DataProductCtx } from '../dataproduct/service.js';
+import { datastorePart, surveyDatastore } from '../dataproduct/datastore.js';
 import type { FetchedFile } from '../dataproduct/source-url.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { isRefusal, refuseUnlessMayChange, workspaceStanding } from '../workspace/change-core.js';
 import { addWorkspaceSpaces } from '../workspace/member-changes.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { publishWorkspaceOp, writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
-import { CATALOGUE_LABELS, cataloguesOf, readCatalogueItem, tableFormat, type CatalogueFile } from './catalogues.js';
+import { TableFileError, type TableSurvey } from '../table-file/contract.js';
+import { tableInWords, totalsIn } from '../table-file/survey.js';
+import { fileNamed, openCatalogueItem, tableFormat, type CatalogueFile } from './catalogues.js';
 import { COPY_KEYWORD, cut, localItemId, parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseRefusal, type ReuseResult } from './contract.js';
 import { WORKS_RESOURCE } from './find.js';
 import { takeMaterial, termsRefusal } from './take.js';
@@ -52,6 +62,10 @@ export interface ImportInput {
     file?: string;
     /** The sheet of a workbook. Left out, the largest one. */
     sheet?: string;
+    /** The rows to keep: `year eq 2026 and city eq 'Turku'`. */
+    filter?: string;
+    /** The columns to keep. */
+    columns?: string[];
     purpose?: string;
     work?: string;
     uses?: ReuseUse[];
@@ -71,6 +85,8 @@ export interface Imported {
     columns: string[];
     /** Who reads the package: `organism:<id>`, or the audience its maker chose. */
     readers: string;
+    /** Cells that add up others ("Yhteensä"). For a sum over one column, leave its own out and keep the total of the others. */
+    total_rows?: Array<{ column: string; value: string }>;
     file?: { title: string; url: string };
     /** The other tables of the dataset, which `file` picks. */
     other_files?: Array<{ title: string; format: string; url: string }>;
@@ -127,7 +143,7 @@ async function spaceFor(deps: ReuseDeps, caller: CallerContext, orgId: string, w
     return { ok: true, data: add };
 }
 
-interface Table { ref: string; version: string | null; resource: string | null; rows: number | null; columns: string[]; preview: Array<Record<string, unknown>>; readers: string }
+interface Table { ref: string; version: string | null; resource: string | null; rows: number | null; columns: string[]; preview: Array<Record<string, unknown>>; totals: Array<{ column: string; value: string }>; readers: string }
 
 async function tableOfPackage(deps: ReuseDeps, caller: CallerContext, ref: string, readers: string): Promise<Table | null> {
     const opened = await openPackage(deps, ref, deps.config.nodeId, caller.auth);
@@ -136,18 +152,45 @@ async function tableOfPackage(deps: ReuseDeps, caller: CallerContext, ref: strin
     const read = await readAllRows(deps, ref, deps.config.nodeId, first.name, caller.auth);
     return {
         ref, version: opened.descriptor.aimeat.contentHash, resource: first.name, rows: read?.total ?? null,
-        columns: (read?.schema.fields ?? []).map(f => f.name), preview: (read?.rows ?? []).slice(0, PREVIEW_ROWS), readers,
+        columns: (read?.schema.fields ?? []).map(f => f.name), preview: (read?.rows ?? []).slice(0, PREVIEW_ROWS),
+        totals: read && first.name !== WORKS_RESOURCE ? totalsIn(read.schema.fields.map(f => f.name), read.rows) : [], readers,
     };
 }
 
 /** The files of a dataset that may be a table, the likeliest first. */
 function candidates(files: CatalogueFile[], wanted?: string): CatalogueFile[] {
     if (wanted?.trim()) {
-        const w = wanted.trim().toLowerCase();
-        return files.filter(f => f.url.toLowerCase() === w || f.title.toLowerCase() === w).slice(0, 1);
+        const one = fileNamed(files, wanted);
+        return one ? [one] : [];
     }
     const order = ['csv', 'xlsx', 'json'];
     return files.map(f => ({ f, at: order.indexOf(tableFormat(f) ?? '') })).filter(x => x.at >= 0).sort((a, b) => a.at - b.at).map(x => x.f).slice(0, TRIES);
+}
+
+/** The part of the file that is asked, as one line of words; empty for the whole file. */
+const partOf = (input: ImportInput): string => [input.filter?.trim(), input.columns?.length ? input.columns.join(', ') : ''].filter(Boolean).join('; ');
+
+const NARROW = 'Send the import again with filter (year eq 2026 and city eq \'Turku\') and, when it helps, columns.';
+/** The refusal in an import's own words: it has no source by a letter, and the file is not the caller's to split. */
+function inWords(no: ReuseRefusal): ReuseRefusal {
+    const { what, ...details } = no.details ?? {};
+    if (typeof what !== 'string') return { ...no, message: no.message.replace(/^Source A \(url\): /, '') };
+    const table = details.table as TableSurvey | undefined;
+    const large = no.code === 'TOO_MANY_ROWS' || no.code === 'TABLE_TOO_LARGE';
+    return { ...no, details, message: [what, ...(large ? [NARROW] : []), ...(table ? [tableInWords(table)] : [])].join(' ') };
+}
+
+/** The address the rows are asked from when the file itself is past the size limit. */
+async function partFromPublisher(datastore: string, filter: string | undefined, refused: ReuseRefusal): Promise<ReuseResult<string>> {
+    try {
+        if (filter?.trim()) return { ok: true, data: await datastorePart(datastore, filter) };
+        const table = await surveyDatastore(datastore);
+        return refuse(413, refused.code, `${refused.message} Its publisher hands out a part of it by conditions on a place, a subject or a year. ${NARROW} ${tableInWords(table)}`, { ...refused.details, table });
+    } catch (err) {
+        if (err instanceof TableFileError) return refuse(400, err.code, `${err.message}${err.details.table ? ` ${tableInWords(err.details.table as TableSurvey)}` : ''}`, err.details);
+        logger.warn('reuse: a datastore did not answer', { error: String(err) });
+        return refused;
+    }
 }
 
 /** Read one file of a dataset into a data package the organism reads. */
@@ -156,7 +199,8 @@ async function copyTable(
     item: { id: string; title: string; description: string; maker: string; address?: string; terms: ReuseTerms }, file: CatalogueFile, terms: ReuseTerms, title: string,
 ): Promise<ReuseResult<{ table: Table; publish_request?: unknown }>> {
     const readers = `organism:${input.organism_id}`;
-    const name = packageName(item.title, `${file.url}\n${input.sheet ?? ''}\n${readers}`);
+    const part = partOf(input);
+    const name = packageName(item.title, `${file.url}\n${input.sheet ?? ''}\n${readers}${part ? `\n${part}` : ''}`);
     const ctx: DataProductCtx = {
         deps, caller, fetched: new Map<string, FetchedFile>(),
         ...(opts.app ? { app: opts.app } : {}), ...(opts.appGrant ? { appGrant: opts.appGrant } : {}),
@@ -164,20 +208,28 @@ async function copyTable(
     // What the person changed on the product after an earlier import (its name, its schedule) is theirs.
     const before = await getProduct(ctx, name);
     if (!before.ok && before.code !== 'NOT_FOUND') return passed(before);
-    if (!before.ok) {
-        const made = await defineProduct(ctx, name, {
+    const attempt = async (url: string): Promise<ReuseResult<Awaited<ReturnType<typeof runStored>> & { ok: true }>> => {
+        const made = before.ok ? before : await defineProduct(ctx, name, {
             title: cut(title, 200), description: cut(item.description || item.title, 2000), visibility: readers, keywords: [COPY_KEYWORD],
             ...(terms.licence ? { license: terms.licence } : {}),
             attribution: cut(creditLine({ title: item.title, maker: item.maker, terms, ...(item.address ? { address: item.address } : {}) }), 300),
-            sources: [{ id: 'A', kind: 'url', url: file.url, resource_name: 'table', ...(input.sheet ? { sheet: input.sheet } : {}) }],
+            sources: [{
+                id: 'A', kind: 'url', url, resource_name: 'table', ...(input.sheet ? { sheet: input.sheet } : {}),
+                ...(input.filter?.trim() ? { filter: input.filter.trim() } : {}), ...(input.columns?.length ? { columns: input.columns } : {}),
+            }],
         });
-        if (!made.ok) return passed(made);
+        const run = made.ok ? await runStored(ctx, name) : null;
+        if (run?.ok) return { ok: true, data: run };
+        if (made.ok && !before.ok) await deleteProduct(ctx, name);
+        return inWords(passed(run ?? made as ReuseRefusal));
+    };
+    let tried = await attempt(file.url);
+    if (!tried.ok && tried.code === 'FILE_TOO_LARGE' && file.datastore && !before.ok) {
+        const from = await partFromPublisher(file.datastore, input.filter, tried);
+        tried = from.ok ? await attempt(from.data) : from;
     }
-    const run = await runStored(ctx, name);
-    if (!run.ok) {
-        if (!before.ok) await deleteProduct(ctx, name);
-        return passed(run);
-    }
+    if (!tried.ok) return tried;
+    const run = tried.data;
     const table = await tableOfPackage(deps, caller, `pkg:${caller.owner}/${name}`, readers);
     if (!table) return refuse(500, 'IMPORT_UNREADABLE', 'The table was stored and could not be read back.');
     return { ok: true, data: { table, ...(run.data.publish_request ? { publish_request: run.data.publish_request } : {}) } };
@@ -200,6 +252,7 @@ function documentText(input: ImportInput, item: { title: string; description: st
         `- **${w('maker')}:** ${plain(item.maker)}`,
         ...(item.address ? [`- **${w('source')}:** ${link(item.address)}`] : []),
         ...(file ? [`- **${w('file')}:** ${link(file.url)}`] : []),
+        ...(partOf(input) ? [`- **${w('part')}:** ${plain(partOf(input))}`] : []),
         `- **${w('licence')}:** ${terms.licence ? plain(terms.licence) : w('noLicence')}${terms.url ? `, ${link(terms.url)}` : ''}`,
         ...(uses('yes') ? [`- **${w('allowed')}:** ${uses('yes')}`] : []),
         ...(uses('no') ? [`- **${w('forbidden')}:** ${uses('no')}`] : []),
@@ -209,6 +262,7 @@ function documentText(input: ImportInput, item: { title: string; description: st
         `## ${w('table')}`, '',
         table.rows === null ? w('works') : w('size', { rows: table.rows, columns: table.columns.length }), '',
         w('read', { ref: table.ref, resource: table.resource ?? '' }), '',
+        ...(table.totals.length ? [w('totals', { list: table.totals.map(x => `${plain(x.column)}: ${plain(x.value)}`).join('; ') }), ''] : []),
         ...(shown.length && table.preview.length ? [
             `| ${shown.map(inCell).join(' | ')} |`, `|${shown.map(() => ' --- |').join('')}`,
             ...table.preview.map(r => `| ${shown.map(c => inCell(r[c])).join(' | ')} |`), '',
@@ -263,33 +317,25 @@ export async function importMaterial(deps: ReuseDeps, caller: CallerContext, inp
         return finish(deps, caller, input, space.data, item, taken.data.terms, taken.data.receipt, works ? { ...table, columns: ['title', 'description', 'credit'].filter(c => table.columns.includes(c)) } : table);
     }
 
-    const label = CATALOGUE_LABELS[id.catalogue];
-    if (!cataloguesOf(deps.config).includes(id.catalogue)) return refuse(403, 'CATALOGUE_OFF', `The operator of this server does not let it ask ${label}.`);
-    let read: Awaited<ReturnType<typeof readCatalogueItem>>;
-    try {
-        read = await readCatalogueItem(id.catalogue, id.id);
-    } catch (err) {
-        logger.warn('reuse: a catalogue item could not be read', { catalogue: id.catalogue, error: String(err) });
-        return refuse(502, 'CATALOGUE_UNREACHABLE', `${label} did not answer. Try again in a moment.`);
-    }
-    if (!read) return refuse(404, 'NOT_FOUND', `${label} has no dataset "${id.id}".`);
-    const { item, files } = read;
+    const read = await openCatalogueItem(deps, id);
+    if (!read.ok) return read;
+    const { item, files } = read.data;
     const no = termsRefusal(item.terms, input.uses ?? []);
     if (no) return no;
     const listed = files.map(f => ({ title: f.title || f.format || f.url, format: f.format, url: f.url }));
     const tries = candidates(files, input.file);
     if (!tries.length) {
         return refuse(422, 'NO_TABLE', input.file
-            ? `The dataset has no file "${cut(input.file, 200)}". Its files are in details.`
+            ? `The dataset has no file "${cut(input.file, 200)}".${otherFiles(files)}`
             : 'The dataset lists no CSV, Excel or JSON file, so it cannot be imported as a table. Open its page and read it there.', { files: listed, page: item.address });
     }
     const failed: Array<{ file: string; code: string; message: string }> = [];
     for (const file of tries) {
-        const copied = await copyTable(deps, caller, opts, input, item, file, fileTerms(item.terms, file), titleOf(item, file, files));
+        const copied = await copyTable(deps, caller, opts, input, item, file, fileTerms(item.terms, file), titleOf(item, file, files, input));
         if (!copied.ok) {
             failed.push({ file: file.title || file.url, code: copied.code, message: copied.message });
             // Only what the file itself is sends the import to the next one.
-            if (input.file || !['NOT_ROWS', 'SOURCE_UNREACHABLE'].includes(copied.code)) return refuse(copied.status, copied.code, copied.message, { ...copied.details, files: listed });
+            if (input.file || !['NOT_ROWS', 'SOURCE_UNREACHABLE'].includes(copied.code)) return refuse(copied.status, copied.code, `${copied.message}${otherFiles(files, file)}`, { ...copied.details, file: { title: file.title || file.format, url: file.url }, files: listed });
             continue;
         }
         const taken = await takeMaterial(deps, caller, take);
@@ -310,16 +356,35 @@ function fileTerms(item: ReuseTerms, file: CatalogueFile): ReuseTerms {
     return file.licence && file.licence !== item.licence ? termsOfLicence(file.licence) : item;
 }
 
-/** The dataset's title, with the file's own when the dataset has several tables: each is a document of its own. */
-function titleOf(item: { title: string }, file: CatalogueFile, files: CatalogueFile[]): string {
-    return files.filter(f => tableFormat(f)).length > 1 && file.title && file.title !== item.title ? `${cut(item.title, 120)}: ${cut(file.title, 75)}` : item.title;
+const FILES_NAMED = 12;
+
+/** The dataset's other tables by name, for a refusal: another year's file may be the one that fits. */
+function otherFiles(files: CatalogueFile[], not?: CatalogueFile): string {
+    const others = files.filter(f => f !== not && tableFormat(f));
+    if (!others.length) return '';
+    const more = others.length > FILES_NAMED ? `; and ${others.length - FILES_NAMED} more, which action look lists` : '';
+    return ` The dataset's ${not ? 'other ' : ''}tables, for file: ${others.slice(0, FILES_NAMED).map(f => `${cut(f.title || f.url, 100)} (${f.format})`).join('; ')}${more}.`;
+}
+
+/** A filter in a few words for a title: the values it asks for. "city eq 'Turku' and year ge 2020" is "Turku, ≥ 2020". */
+export function partInWords(filter: string): string {
+    const SIGN: Record<string, string> = { ne: '≠ ', gt: '> ', ge: '≥ ', lt: '< ', le: '≤ ' };
+    const found = [...filter.matchAll(/,\s*'((?:[^']|'')*)'\s*\)|\b(eq|ne|gt|ge|lt|le)\s+(?:'((?:[^']|'')*)'|([^\s')]+))/g)];
+    return found.map(m => `${SIGN[m[2] ?? ''] ?? ''}${(m[1] ?? m[3] ?? m[4] ?? '').replaceAll("''", "'")}`).join(', ') || filter;
+}
+
+/** The dataset's title, with the file's own when the dataset has several tables, and the part taken: each is a document of its own. */
+function titleOf(item: { title: string }, file: CatalogueFile, files: CatalogueFile[], input: ImportInput): string {
+    const base = files.filter(f => tableFormat(f)).length > 1 && file.title && file.title !== item.title ? `${cut(item.title, 100)}: ${cut(file.title, 60)}` : cut(item.title, 160);
+    // A list shows the start of a title, so a long one is cut to leave the part in sight.
+    return input.filter?.trim() ? `${cut(base, 80)} (${cut(partInWords(input.filter.trim()), 100)})` : base;
 }
 
 async function finish(
     deps: ReuseDeps, caller: CallerContext, input: ImportInput, space: { name: string; namespace: string },
     item: { title: string; description: string; maker: string; address?: string }, terms: ReuseTerms, receipt: Receipt, table: Table, file?: CatalogueFile, files: CatalogueFile[] = [],
 ): Promise<ReuseResult<Imported>> {
-    const named = file ? titleOf(item, file, files) : item.title;
+    const named = file ? titleOf(item, file, files, input) : item.title;
     const markdown = documentText(input, item, terms, receipt.credit, table, file);
     const document = await writeDocument(deps, caller, input, space, table.ref.split('/').pop()!, {
         title: cut(named, 200), markdown,
@@ -327,6 +392,7 @@ async function finish(
     });
     return { ok: true, data: {
         title: named, package: table.ref, resource: table.resource, rows: table.rows, columns: table.columns, readers: table.readers,
+        ...(table.totals.length ? { total_rows: table.totals } : {}),
         document, credit: receipt.credit, terms, receipt,
         read: { tool: 'aimeat_datapackage_export', input: { ref: table.ref, ...(table.resource ? { resource: table.resource } : {}), format: 'json' } },
     } };

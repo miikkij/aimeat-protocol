@@ -8657,6 +8657,7 @@ components:
               input: { type: object, description: 'extension: the action''s input' }
               instance_id: { type: string, description: 'extension' }
               sheet: { type: string, description: 'file, url: the XLSX sheet (default the first of a stored file, the largest of a file on the web)' }
+              filter: { type: string, description: "file, url: the rows to keep, applied while the file is read, so the row limit counts what stays: year eq 2026 and city eq 'Turku'" }
               name: { type: string, description: 'datapackage: the package name' }
               resource: { type: string, description: 'datapackage: the resource (default the first)' }
               resource_name: { type: string, description: 'tables: the resource this source becomes' }
@@ -38867,22 +38868,77 @@ paths:
         Searches data packages, collections of works and paid data offers of this node, the other nodes
         where the person has a member account (each answers for itself), and the open data catalogues the
         operator allows (`AIMEAT_REUSE_CATALOGUES`: avoindata.suomi.fi, data.europa.eu). Only the search
-        words go to a catalogue. Any signed-in account; the shared anonymous principal is refused.
+        words and the country go to a catalogue. Any signed-in account; the shared anonymous principal is refused.
       tags: [Data Packages]
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 500 }, description: 'What the material is about. The words of the person and the same in English find the most.' }
         - { name: uses, in: query, schema: { type: string }, description: 'CSV of modify, publish, commercial, resell, ai_training: only material whose terms give every named use.' }
         - { name: free, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Only what costs nothing. }
+        - { name: importable, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Only what POST /v1/reuse/imports can bring into a workspace as a table. }
+        - { name: country, in: query, schema: { type: string, pattern: '^[A-Za-z]{2}$' }, description: 'The country the material is about, as two letters. The datasets of that country and of the whole of Europe come first.' }
         - { name: where, in: query, schema: { type: string }, description: 'CSV of here, nodes, catalogues. All when left out.' }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
       responses:
         '200':
-          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, own? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `importable` on an item: POST /v1/reuse/imports can bring it into a workspace (`yes` a table on this node, `probably` a file a catalogue lists as CSV, XLSX or JSON). `asked` names the places that answered and `unreached` the ones that did not.'
+          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, country?, own? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `importable` on an item: POST /v1/reuse/imports can bring it into a workspace (`yes` a table on this node, `probably` a file a catalogue lists as CSV, XLSX or JSON). `asked` names the places that answered and `unreached` the ones that did not. `country` on an item of a catalogue is two letters, `eu` for the whole of Europe.'
         '400':
-          description: INVALID_INPUT. A use or a place that does not exist
+          description: INVALID_INPUT. A use or a place that does not exist, or a country that is not two letters
         '401':
           description: AUTH_REQUIRED
+  /v1/reuse/material:
+    get:
+      operationId: reuseLook
+      summary: What one item holds, before it is taken
+      description: |
+        The files of a dataset of an open data catalogue, or the tables of a package of this node, and what
+        one table holds: the one `file` names, or the only one there is. The node fetches the file and
+        reads it within `quota.table_file_max_mb`; the row limit does not apply, because no row is kept. For
+        a larger file of avoindata.suomi.fi or Eurostat the columns and the number of rows come from the
+        publisher's own server. No receipt is written and the maker is told nothing. Needs `storage:read`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, maxLength: 600 }, description: "The item's id from /v1/reuse/find." }
+        - { name: file, in: query, schema: { type: string }, description: 'One file of a dataset by its address, its title, or its format when one file has it; or one table of a package.' }
+        - { name: sheet, in: query, schema: { type: string }, description: 'The sheet of a workbook. Left out, the largest one.' }
+      responses:
+        '200':
+          description: '`{ id, title, description, maker, address?, terms, files?: [{ title, format, url, table }], tables?, table?: { file, rows, columns: [{ name, type, values? | from?, to? | examples?, totals? }], more_columns?, sample, sheet?, sheets?, note? }, table_error?, next }`. `values` is every value of a column that has at most 12; `totals` are its values that add up others. `table_error` says why a table could not be read.'
+        '400':
+          description: INVALID_INPUT
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: CATALOGUE_OFF, or SCOPE_DENIED
+        '404':
+          description: NOT_FOUND. No such material, or none the caller may open
+        '409':
+          description: NOT_HERE. It is on another node, or a service on sale
+        '502':
+          description: CATALOGUE_UNREACHABLE
+  /v1/reuse/uses/{receipt}:
+    delete:
+      operationId: reuseUntake
+      summary: Remove the receipt of a free material that was not used after all
+      description: |
+        The receipt leaves the account's list and its credit line the source list. When the maker is on this
+        node, the maker's count goes down by one. The receipt of a purchase stays. Needs `memory:write`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: receipt, in: path, required: true, schema: { type: string }, description: The receipt's id. }
+      responses:
+        '200':
+          description: '`{ removed, title, maker_count }`. `maker_count` is lowered, kept (the maker is on another node, which counted it) or none (nobody counted it).'
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED
+        '404':
+          description: NOT_FOUND
+        '409':
+          description: PAID_RECEIPT
   /v1/reuse/uses:
     get:
       operationId: reuseMyUses
@@ -38968,14 +39024,16 @@ paths:
           uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
           file: { type: string, maxLength: 2000, description: 'Which file of a dataset, by its address or title. Left out, the first one that reads as a table.' },
           sheet: { type: string, maxLength: 200, description: 'The sheet of a workbook. Left out, the largest one.' },
+          filter: { type: string, description: "The rows to keep, as the `filter` of a package's rows: year eq 2026 and city eq 'Turku'. Applied while the file is read, so the row limit counts the rows it keeps. A file past the size limit is asked from its publisher's server by the eq conditions, when the catalogue has the file's rows (avoindata.suomi.fi)." },
+          columns: { type: array, maxItems: 200, items: { type: string, maxLength: 300 }, description: 'The columns to keep. Left out, all.' },
           space: { type: string, maxLength: 100, description: 'The document space it is filed in, made when the workspace has none of that name.' },
           language: { type: string, enum: [en, fi, es], default: en, description: "The language of the document's own words." },
           name_visible: { type: boolean, default: false } } } } }
       responses:
         '201':
-          description: '`{ title, package, resource, rows, columns, readers, file?: { title, url }, other_files?: [{ title, format, url }], document: { space, id, published, note? } | null, credit, terms, receipt, read: { tool, input }, publish_request? }`. `document` is null when the table stands and the document could not be written; `published: false` when it waits for an approval.'
+          description: '`{ title, package, resource, rows, columns, readers, total_rows?: [{ column, value }], file?: { title, url }, other_files?: [{ title, format, url }], document: { space, id, published, note? } | null, credit, terms, receipt, read: { tool, input }, publish_request? }`. `document` is null when the table stands and the document could not be written; `published: false` when it waits for an approval.'
         '400':
-          description: INVALID_INPUT, PURPOSE_REQUIRED, NOT_A_DOCUMENT_SPACE, or NOT_ROWS (the named file is no table)
+          description: 'INVALID_INPUT, PURPOSE_REQUIRED, NOT_A_DOCUMENT_SPACE, NOT_ROWS (the named file is no table), or BAD_FILTER, NO_SUCH_COLUMN and NOTHING_LEFT for a filter or a column that does not fit the table'
         '403':
           description: 'ACCESS_DENIED (the caller may not write in the workspace), LICENCE_FORBIDS, TERMS_UNSTATED, CATALOGUE_OFF, or SCOPE_DENIED. Nothing was imported.'
         '404':
@@ -38983,7 +39041,7 @@ paths:
         '409':
           description: 'NOT_OPEN_TO_PROJECT (the maker shares it with fewer people than the organism), NOT_IMPORTABLE (on another node, or a service), SPACE_WAITS_FOR_APPROVAL, ARCHIVED, or SHAPE_CHANGED (the newest file would take columns away from the readers of an earlier import)'
         '413':
-          description: TOO_MANY_ROWS, FILE_TOO_LARGE, TABLE_TOO_LARGE or READ_LIMIT. The message says the size; nothing was imported
+          description: 'TOO_MANY_ROWS, FILE_TOO_LARGE, TABLE_TOO_LARGE or READ_LIMIT. The message says the size, the columns with their values and the other files; `details.table` has the same as data. Nothing was imported'
         '422':
           description: 'NO_TABLE. None of the dataset''s files reads as a table; `details.files` lists them'
         '502':

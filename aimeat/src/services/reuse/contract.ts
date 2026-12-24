@@ -71,6 +71,8 @@ export interface ReuseItem {
     /** The page or the file a person opens. */
     address?: string;
     formats?: string[];
+    /** A catalogue's dataset: the country it is about, as two letters; `eu` for the whole of Europe. */
+    country?: string;
     /** Can action import bring it into a project: `yes` for a table on this node, `probably` for a file a catalogue lists. */
     importable?: 'yes' | 'probably';
     /** The caller's own. */

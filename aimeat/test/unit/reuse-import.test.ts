@@ -32,7 +32,7 @@ const { listReceipts } = await import('../../src/services/reuse/receipts.js');
 const { setThisNodeId } = await import('../../src/utils/gaii.js');
 const { forgetCatalogueAnswers } = await import('../../src/services/reuse/catalogues.js');
 const { findMaterial } = await import('../../src/services/reuse/find.js');
-const { importMaterial } = await import('../../src/services/reuse/import.js');
+const { importMaterial, partInWords } = await import('../../src/services/reuse/import.js');
 
 const CSV = 'https://files.example.org/rent.csv';
 const JSON_FILE = 'https://files.example.org/rent.json';
@@ -143,6 +143,56 @@ describe('importMaterial', () => {
         expect(await bring({ uses: ['commercial'] })).toMatchObject({ ok: false, code });
         expect(await w.written()).toEqual({ files: 0, products: 0, documents: 0 });
         expect(await myReceipts(w)).toHaveLength(0);
+    });
+
+    it('takes the part a filter keeps, as a table of its own beside another part', async () => {
+        files.set('catalogue', dataset('CC-BY-4.0', [csvResource, { name: 'Other year', format: 'CSV', url: 'https://files.example.org/other.csv' }]));
+        files.set(CSV, () => new Response(`year,city,rent\n${Array.from({ length: 60_000 }, (_, i) => `${2000 + (i % 20)},${i % 2 ? 'Turku' : 'Yhteensä'},${i}`).join('\n')}\n`));
+        const no = await bring({ file: 'Rents' });
+        // Over MCP the message is all there is: the columns with their values, how to go on, and the other file.
+        expect(no).toMatchObject({ ok: false, code: 'TOO_MANY_ROWS', details: { rows: 60_000, table: { rows: 60_000 } } });
+        if (no.ok) return;
+        for (const part of ['60 000 rows', 'filter', 'year (integer: 2000 to 2019)', 'city (text: Yhteensä, Turku)', 'Other year']) expect(no.message).toContain(part);
+        expect(no.message).not.toMatch(/Source A|operator/);
+        expect(await w.written()).toEqual({ files: 0, products: 0, documents: 0 });
+
+        const one = await bring({ file: 'Rents', filter: 'year eq 2019', columns: ['city', 'rent'] });
+        expect(one).toMatchObject({ ok: true, data: { rows: 3000, columns: ['city', 'rent'], title: 'Rent index: Rents (2019)' } });
+        const two = await bring({ file: 'Rents', filter: 'year eq 2018' });
+        expect(two).toMatchObject({ ok: true, data: { rows: 3000, total_rows: [{ column: 'city', value: 'Yhteensä' }] } });
+        if (!one.ok || !two.ok) return;
+        expect(two.data.package).not.toBe(one.data.package);
+        const text = await w.documentText(two.data.document!.id);
+        expect(text).toContain('year eq 2018');
+        expect(text).toContain(two.data.package);
+        expect(text).toContain('3000');
+        // A name between braces is a word that was never filled in.
+        expect(text).not.toMatch(/\{\s*\w+\s*\}/);
+        expect(await bring({ file: 'Rents', filter: 'yaer eq 2018' })).toMatchObject({ ok: false, code: 'BAD_FILTER', message: expect.stringContaining('year, city, rent') });
+    }, 60_000);
+
+    it('a part is named by the values it holds', () => {
+        expect(partInWords("contains(Entity (declaring),'Tampere') and TIME_PERIOD ge 2015 and kind ne 'O''Hara'")).toBe("Tampere, ≥ 2015, ≠ O'Hara");
+        expect(partInWords('year eq 2019')).toBe('2019');
+    });
+
+    it('a file past the size limit comes from its publisher\'s datastore, a part at a time', async () => {
+        const deps = { storage: w.storage, config: { ...w.deps.config, tableFileMaxMb: 1 } };
+        const ask = { id: 'avoindata:rent-index', organism_id: w.org, ws: w.ws, purpose: 'City newsletter' };
+        const store = 'https://avoindata.suomi.fi/data/api/3/action/datastore_search?resource_id=r1';
+        const rows = [{ _id: 1, year: 2026, city: 'Turku' }, { _id: 2, year: 2026, city: 'Oulu' }];
+        const page = () => new Response(JSON.stringify({ result: { total: rows.length, records: rows, fields: [{ id: 'year', type: 'numeric' }, { id: 'city', type: 'text' }] } }));
+        files.set('catalogue', dataset('CC-BY-4.0', [{ ...csvResource, id: 'r1', datastore_active: true }]));
+        files.set(CSV, () => new Response('x'.repeat(2 * 1024 * 1024)));
+        files.set(`${store}&limit=500`, page);
+        files.set(`${store}&filters=%7B%22year%22%3A2026%7D&limit=32000`, page);
+        expect(await importMaterial(deps, w.alice, ask)).toMatchObject({ ok: false, code: 'FILE_TOO_LARGE', message: expect.stringContaining('year (number: for example 2026)') });
+        const got = await importMaterial(deps, w.alice, { ...ask, filter: "year eq 2026 and city ne 'Oulu'" });
+        expect(got).toMatchObject({ ok: true, data: { rows: 1, columns: ['year', 'city'], file: { url: CSV } } });
+        // Again: the stored product asks the datastore at once.
+        asked.length = 0;
+        expect(await importMaterial(deps, w.alice, { ...ask, filter: "year eq 2026 and city ne 'Oulu'" })).toMatchObject({ ok: true, data: { rows: 1 } });
+        expect(asked).not.toContain(CSV);
     });
 
     it('a person who may not change the workspace is refused before the file is asked', async () => {

@@ -20,6 +20,8 @@
  * @structure FindInput · FindAnswer · findMaterial(deps, caller, input)
  * @usage const out = await findMaterial({ storage, config }, caller, { q: 'city prices, kaupunkien hinnat', uses: ['commercial'] });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — `country`, and tables over Europe's cities for a question that names one; `importable` keeps the tables, and a catalogue's dataset that meets few of the
+ *     words is left out when others meet more.
  *   v1.1.0 — 2026-12-24 — A project's own imported copy is not a search result.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -30,11 +32,11 @@ import type { CallerContext } from '../caller-context.js';
 import { REUSE_USES, termsOfLicence, usesNotGiven, type ReuseAnswer, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { allDatasetFacts, datasetLinks } from '../datapackage/catalogue-facts.js';
 import { visiblePackages, viewerOf, type VisiblePackage } from '../datapackage/visible.js';
-import { purposeQuery, pickByPurpose } from '../discovery/purpose-match.js';
+import { purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
 import { DISCOVER_NODE_MS } from '../federation/member-act/discover.js';
 import { forwardingDeps, forwardToolCall, type ForwardCaller, type ForwardDeps } from '../federation/member-act/forward.js';
 import { memberNodes } from '../federation/member-act/memberships.js';
-import { CATALOGUE_LABELS, cataloguesOf, searchCatalogue } from './catalogues.js';
+import { CATALOGUE_LABELS, cataloguesOf, coversPlaces, searchCatalogue } from './catalogues.js';
 import { COPY_KEYWORD, cut, itemIdOn, REUSE_LIMITS, type ReuseDeps, type ReuseItem, type ReusePrice } from './contract.js';
 import { offerItem, offersForData } from './offers.js';
 
@@ -49,6 +51,10 @@ export interface FindInput {
     /** Places to ask: `here`, `nodes`, `catalogues`. Empty: all three. */
     where?: string[];
     limit?: number;
+    /** The country the material is about (two letters): its datasets come first. */
+    country?: string;
+    /** Only what action import can bring into a project: a table. */
+    importable?: boolean;
 }
 
 export interface FindAnswer {
@@ -162,21 +168,49 @@ async function onNode(fd: ForwardDeps, who: ForwardCaller, node: string, input: 
 const SHARED_FIRST = 1.25;
 const inCatalogue = (i: ReuseItem): boolean => Object.values<string>(CATALOGUE_LABELS).includes(i.where);
 
+/** Of the words the best answer meets, the share a catalogue's dataset has to meet too. */
+const SHARE_OF_BEST = 0.6;
+/** With a country named, what a dataset of another country is worth beside one of that country or of all Europe. */
+const ELSEWHERE = 0.4;
+/** A table over Europe's cities holds the asked place without naming it, so it is one word short of its worth. */
+const BY_PLACE = 1.5;
+
 /**
  * The items that match, best first. The parts of a query between commas are alternatives, because an
  * AI asks in two languages at once ("weather forecast, sääennuste"): an item counts by the part it
  * answers best, so one described in a single language is not ranked under those described in both.
+ *
+ * A catalogue answers any dataset that has one of the words. When another dataset meets more of them,
+ * the ones that share a single word ("Turku" of "Turku cycling counter") are left out. What a person
+ * shares is never left out for that reason: there is little of it. A table by city or region may miss
+ * one word more, which is the name of the place.
  */
-export function bestFirst(found: readonly ReuseItem[], q: string): ReuseItem[] {
+export function bestFirst(found: readonly ReuseItem[], q: string, country?: string): ReuseItem[] {
     const parts = q.split(/[,;\n]/).filter(p => purposeQuery(p));
     const best = new Map<ReuseItem, number>();
+    const worth = (i: ReuseItem): number => (!inCatalogue(i) ? SHARED_FIRST
+        : (coversPlaces(i) ? BY_PLACE : 1) * (country && i.country && i.country !== country && i.country !== 'eu' ? ELSEWHERE : 1));
     for (const part of parts) {
-        const hits = pickByPurpose(found, part, i => ({ name: `${i.title} ${i.id}`, lead: i.description, ...(inCatalogue(i) ? {} : { body: i.maker }) }), found.length);
-        for (const { item, score } of hits) best.set(item, Math.max(best.get(item) ?? 0, score));
+        const query = purposeQuery(part)!;
+        const hits = rankByPurpose(found, query, i => ({ name: `${i.title} ${i.id}`, lead: i.description, ...(inCatalogue(i) ? {} : { body: i.maker }) }));
+        const least = query.words.length >= 4 ? 2 : 1;
+        const share = Math.max(least, Math.ceil(Math.max(0, ...hits.map(h => h.met)) * SHARE_OF_BEST));
+        for (const { item, score, met } of hits) if (met >= (!inCatalogue(item) ? least : coversPlaces(item) ? Math.max(1, share - 1) : share)) best.set(item, Math.max(best.get(item) ?? 0, score));
     }
     return [...best].filter(([, score]) => score > 0)
-        .map(([item, score]) => ({ ...item, score: Math.round(score * (inCatalogue(item) ? 1 : SHARED_FIRST) * 1000) / 1000 }))
-        .sort((a, b) => b.score - a.score);
+        .map(([item, score]) => ({ ...item, score: Math.round(score * worth(item) * 1000) / 1000 }))
+        // Equal by the words: what can be brought in first, then the newest.
+        .sort((a, b) => b.score - a.score || Number(!!b.importable) - Number(!!a.importable) || ((a.updated ?? '') < (b.updated ?? '') ? 1 : -1));
+}
+
+/** data.europa.eu holds copies of avoindata.suomi.fi's datasets, some of them twice: the original stays, or the first copy. */
+function withoutCopies(items: ReuseItem[]): ReuseItem[] {
+    const seen = new Set(items.filter(i => i.where === CATALOGUE_LABELS.avoindata).map(i => i.title.toLowerCase()));
+    return items.filter(i => {
+        if (i.where !== CATALOGUE_LABELS.europa || i.country !== 'fi') return true;
+        const title = i.title.toLowerCase();
+        return !seen.has(title) && !!seen.add(title);
+    });
 }
 
 /** Search every place the caller asked for. */
@@ -196,7 +230,7 @@ export async function findMaterial(deps: ReuseDeps, caller: CallerContext, input
     }
     if (where.has('catalogues') && query) {
         for (const name of cataloguesOf(deps.config)) {
-            places.push(searchCatalogue(name, query.words).then(
+            places.push(searchCatalogue(name, query.words, input.country).then(
                 items => ({ where: CATALOGUE_LABELS[name], items }),
                 (err: unknown) => {
                     logger.warn('reuse: an open data catalogue did not answer', { catalogue: name, error: String(err) });
@@ -207,11 +241,11 @@ export async function findMaterial(deps: ReuseDeps, caller: CallerContext, input
     }
 
     const uses = input.uses ?? [];
-    const allowed = (i: ReuseItem): boolean => !usesNotGiven(i.terms, uses).length && (!input.free || !i.price);
+    const allowed = (i: ReuseItem): boolean => !usesNotGiven(i.terms, uses).length && (!input.free || !i.price) && (!input.importable || !!i.importable);
     const done = await Promise.all(places);
-    const found = done.flatMap(p => ('items' in p ? p.items.filter(allowed) : []));
+    const found = withoutCopies(done.flatMap(p => ('items' in p ? p.items.filter(allowed) : [])));
     const ranked = query
-        ? bestFirst(found, q!)
+        ? bestFirst(found, q!, input.country)
         : [...found].sort((a, b) => ((a.updated ?? '') < (b.updated ?? '') ? 1 : -1));
     const left = new Set(ranked.map(i => i.id));
     const limit = Math.min(Math.max(1, Math.floor(input.limit ?? REUSE_LIMITS.items)), REUSE_LIMITS.itemsMax);

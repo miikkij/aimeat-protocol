@@ -34,7 +34,7 @@ export const DataProductSourceSchema = z.object({
     app: name.optional(), key_prefix: key.optional(),
     key: key.optional(), owner: id.optional(), rows_at: key.optional(),
     ext: name.optional(), action: name.optional(), input: z.record(z.string(), z.unknown()).optional(), instance_id: id.optional(),
-    sheet: name.optional(), url: z.string().max(2000).optional(), name: name.optional(), resource: name.optional(), resource_name: name.optional(),
+    sheet: name.optional(), filter: z.string().max(INPUT_LIMITS.line).optional(), url: z.string().max(2000).optional(), name: name.optional(), resource: name.optional(), resource_name: name.optional(),
     columns: z.union([z.array(name), z.record(z.string(), key)]).optional(),
 });
 

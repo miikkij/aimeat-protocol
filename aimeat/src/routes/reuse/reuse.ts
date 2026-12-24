@@ -8,6 +8,8 @@
  *   file reads the request and renders the answer.
  * @structure
  *   - GET    /v1/reuse/find       search (a signed-in account)
+ *   - GET    /v1/reuse/material   what one item holds, before it is taken (storage:read)
+ *   - DELETE /v1/reuse/uses/:receipt   remove the receipt of a free material not used after all (memory:write)
  *   - POST   /v1/reuse/uses       take one item into use (memory:write)
  *   - GET    /v1/reuse/uses       the account's receipts and credit lines (memory:read)
  *   - GET    /v1/reuse/users      who uses the account's own material (storage:read)
@@ -19,6 +21,7 @@
  *   - POST   /v1/reuse/rule/ask   an agent asks for it (memory:read, memory:write)
  * @usage app.use(reuseRouter(config, storage))
  * @version-history
+ *   v1.2.0 — 2026-12-24 — GET /v1/reuse/material and DELETE /v1/reuse/uses/:receipt.
  *   v1.1.0 — 2026-12-24 — POST /v1/reuse/imports.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -31,13 +34,13 @@ import type { AimeatConfig } from '../../config.js';
 import { callerOf } from '../../middleware/caller.js';
 import { error, success } from '../../middleware/envelope.js';
 import {
-    ReuseImportBodySchema, ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema,
+    ReuseCountrySchema, ReuseImportBodySchema, ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema,
 } from '../../models/reuse-schemas.js';
 import { validateBody } from '../../models/schemas.js';
 import { readUses, unknownUsesText } from '../../services/datapackage/reuse-terms.js';
 import type { ReuseResult } from '../../services/reuse/contract.js';
 import {
-    reuseFind, reuseImport, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUsers, reuseUses, reuseWant,
+    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUntake, reuseUsers, reuseUses, reuseWant,
     type RuleInput,
 } from '../../services/reuse/service.js';
 import type { ImportInput } from '../../services/reuse/import.js';
@@ -47,6 +50,8 @@ import type { Storage } from '../../storage/interface.js';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown): number | undefined => { const n = Number(str(v)); return Number.isFinite(n) && n > 0 ? n : undefined; };
+
+const yes = (v: unknown): boolean => str(v) === '1' || str(v) === 'true';
 
 export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -61,10 +66,23 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
     router.get('/v1/reuse/find', requireAuth(), refuseAnonymousPrincipal(), async (req, res) => {
         const { uses, unknown } = readUses(req.query.uses);
         if (unknown.length) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', unknownUsesText(unknown))); return; }
+        const country = req.query.country === undefined ? undefined : ReuseCountrySchema.safeParse(req.query.country);
+        if (country && !country.success) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'country is two letters, e.g. fi.')); return; }
         const where = str(req.query.where)?.split(',').map(w => w.trim()).filter(Boolean);
         render(req, res, await reuseFind(deps, who(req), {
-            q: str(req.query.q), uses, free: str(req.query.free) === '1' || str(req.query.free) === 'true', where, limit: num(req.query.limit),
+            q: str(req.query.q), uses, free: yes(req.query.free), importable: yes(req.query.importable), country: country?.data, where, limit: num(req.query.limit),
         }), 200, [{ description: 'Take an item into use', method: 'POST', url: '/v1/reuse/uses' }]);
+    });
+
+    router.get('/v1/reuse/material', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:read'), async (req, res) => {
+        const id = str(req.query.id);
+        if (!id) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'id is the id of an item a search found.')); return; }
+        render(req, res, await reuseLook(deps, who(req), { id, file: str(req.query.file), sheet: str(req.query.sheet) }), 200,
+            [{ description: 'Bring it into a workspace', method: 'POST', url: '/v1/reuse/imports' }]);
+    });
+
+    router.delete('/v1/reuse/uses/:receipt', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), async (req, res) => {
+        render(req, res, await reuseUntake(deps, who(req), { receipt: req.params.receipt as string }));
     });
 
     router.post('/v1/reuse/uses', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), validateBody(ReuseTakeBodySchema, config.nodeId), async (req, res) => {

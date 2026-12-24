@@ -24,7 +24,11 @@
  *   R10 Material goes into a project: a package becomes a document of the workspace with its source and
  *      licence, over REST and MCP; a table at an address on the web becomes a data product, whole; a page, a
  *      workspace of somebody else and a package its members may not read are refused and leave nothing.
+ *   R11 A table is looked at before it is taken, over REST, MCP and the CLI, and the look leaves no
+ *      receipt; a receipt of something unused is removed and the maker's count goes down, a paid one and
+ *      another account's stay; a part of a table past the row limit becomes a data product, packed or not.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — R11.
  *   v1.2.0 — 2026-12-24 — R10.
  *   v1.1.0 — 2026-12-24 — R9.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -35,6 +39,9 @@ import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harne
 import { registerOwner } from './helpers/owner-login.js';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
@@ -117,6 +124,8 @@ await test('R1 `uses` keeps only what gives every use; a word that is no use, an
     assert(!ids(f).includes(`pkg:${dave.name}/${NC}`) && !ids(f).includes(`pkg:${dave.name}/${NONE}`), `left out: ${ids(f).join()}`);
     assert(codeOf(await find(bob.token, WORD, '&uses=steal')) === 'INVALID_INPUT', 'unknown use');
     assert(codeOf(await call(`/v1/reuse/find?where=moon&q=${WORD}`, { token: bob.token })) === 'INVALID_INPUT', 'unknown place');
+    assert(codeOf(await call(`/v1/reuse/find?where=here&country=finland&q=${WORD}`, { token: bob.token })) === 'INVALID_INPUT', 'a country is two letters');
+    assert((await find(bob.token, WORD, '&country=fi')).status === 200, 'a country is accepted');
     assert((await call(`/v1/reuse/find?where=here&q=${WORD}`)).status === 401, 'no account');
 });
 
@@ -313,6 +322,12 @@ await test('R8 each endpoint refuses an agent without its word, and the permissi
     assert(set.status === 200, `Carol's permission: ${set.status}`);
     const taken = await json('/v1/reuse/uses', { method: 'POST', ...as(files.token, { id: `pkg:${alice.name}/${ALBUM}`, purpose: 'x' }) });
     expectRefusal(taken, 403);
+    const imported = await json('/v1/reuse/imports', { method: 'POST', ...as(files.token, { id: `pkg:${alice.name}/${ALBUM}`, organism_id: 'x', ws: 'x', purpose: 'x' }) });
+    expectRefusal(imported, 403);
+    const looked = await json('/v1/reuse/material?id=x', { method: 'GET', ...as(words.token) });
+    expectRefusal(looked, 403);
+    const untaken = await json('/v1/reuse/uses/use-x', { method: 'DELETE', ...as(files.token) });
+    expectRefusal(untaken, 403);
     const wanted = await json('/v1/reuse/wants', { method: 'POST', ...as(words.token, { q: `refused${stamp}` }) });
     expectRefusal(wanted, 403);
     const shared = await json('/v1/reuse/share', { method: 'POST', ...as(words.token, { name: `refused-${stamp}`, license: 'CC0-1.0', works: [{ title: 'x', text: 'y' }] }) });
@@ -538,6 +553,92 @@ await test('R10 a table at an address on the web becomes a data product, whole; 
         }
         const kept = await call(`/v1/datapackages/${bob.name}/bad${stamp}`, { token: bob.token });
         assert(kept.status === 404, `nothing was published: ${show(kept)}`);
+    } finally { server.close(); }
+});
+
+console.log('\nR11 look first, take a part, and take a use back');
+/** aimeat_reuse as the CLI runs it: its own handler with its own client, against this node. */
+const cli = async (token: string, input: Body): Promise<Body> => {
+    const handler = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_reuse')!.handler;
+    return await handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' }, input) as Body;
+};
+const LOOKED = `rents${stamp}`;
+const material = () => `pkg:${alice.name}/${LOOKED}`;
+/** What Alice sees of her material: how many uses there are. */
+const countOf = async (): Promise<number> => {
+    const u = await call('/v1/reuse/users', { token: alice.token });
+    assert(u.status === 200, `users: ${show(u)}`);
+    return (u.body.data.materials as Body[]).find(x => x.material === material())?.total ?? 0;
+};
+
+await test('R11 a look shows what the table holds, the same on each surface, and leaves no receipt', async () => {
+    const rows = [{ city: 'Turku', year: 2026, rent: 15 }, { city: 'Oulu', year: 2026, rent: 12 }, { city: 'Yhteensä', year: 2026, rent: 27 }];
+    assert((await publish(alice, LOOKED, 'Rents', 'CC-BY-4.0', 'public', rows)).status === 201, 'publish');
+    const before = (await call('/v1/reuse/uses', { token: bob.token })).body.data.total;
+    const rest = await call(`/v1/reuse/material?id=${encodeURIComponent(material())}`, { token: bob.token });
+    const mcp = await tool(s, { action: 'look', id: material() });
+    const viaCli = await cli(agent.token, { action: 'look', id: material() });
+    for (const [name, data] of [['REST', rest.body.data], ['MCP', mcp.data], ['CLI', viaCli.data]] as Array<[string, Body]>) {
+        const city = data?.table?.columns.find((c: Body) => c.name === 'city');
+        assert(data?.table?.rows === 3 && city.values.includes('Turku') && city.totals?.join() === 'Yhteensä' && data.terms.licence === 'CC-BY-4.0', `${name}: ${JSON.stringify(data).slice(0, 500)}`);
+    }
+    assert((await call('/v1/reuse/uses', { token: bob.token })).body.data.total === before && await countOf() === 0, 'a look left a receipt or a use');
+});
+
+await test('R11 what the caller may not read, and who may not look, is refused', async () => {
+    const hidden = await call(`/v1/reuse/material?id=${encodeURIComponent(`pkg:${alice.name}/${HIDDEN}`)}`, { token: bob.token });
+    assert(hidden.status === 404 && !hidden.text.includes('nobody sees'), `a private package: ${show(hidden)}`);
+    const weak = await call(`/v1/reuse/material?id=${encodeURIComponent(material())}`, { token: reader.token });
+    assert(weak.status === 403, `an agent without storage:read: ${show(weak)}`);
+    assert((await call(`/v1/reuse/material?id=${encodeURIComponent(material())}`)).status === 401, 'no account');
+});
+
+await test('R11 a use that was none is removed by its person alone, and the maker counts one less', async () => {
+    const work = 'Letter 54';
+    const got = await take(bob.token, { id: material(), purpose: 'The rent table', work });
+    const kept = await take(bob.token, { id: material(), purpose: 'The rent chart', work });
+    assert(got.status < 300 && kept.status < 300 && await countOf() === 2, `two uses: ${show(got)}`);
+    const id = got.body.data.receipt.id as string;
+    const remove = (token: string | undefined, receipt = id) => call(`/v1/reuse/uses/${receipt}`, { token, method: 'DELETE' });
+    assert((await remove(carol.token)).status === 404, 'another account');
+    assert((await remove(reader.token)).status === 403, 'an agent without memory:write');
+    assert((await remove(undefined)).status === 401, 'no account');
+    assert(await countOf() === 2, 'a refusal changed the count');
+    const gone = await tool(s, { action: 'untake', receipt: id });
+    assert(!gone.isError && gone.data.maker_count === 'lowered', `untake: ${gone.text.slice(0, 300)}`);
+    const left = await call(`/v1/reuse/uses?work=${encodeURIComponent(work)}`, { token: bob.token });
+    assert(left.body.data.total === 1 && left.body.data.uses[0].id === kept.body.data.receipt.id && await countOf() === 1, `one is left: ${show(left)}`);
+    assert((await remove(bob.token)).status === 404 && await countOf() === 1, 'the second time removes nothing');
+    const viaCli = await cli(agent.token, { action: 'untake', receipt: kept.body.data.receipt.id });
+    assert(viaCli.data?.maker_count === 'lowered' && await countOf() === 0, `the CLI: ${JSON.stringify(viaCli).slice(0, 300)}`);
+    const paid = ((await call('/v1/reuse/uses?limit=500', { token: bob.token })).body.data.uses as Body[]).find(u => u.paid);
+    assert(!!paid, 'R5 left a purchase');
+    const no = await remove(bob.token, paid!.id);
+    assert(no.status === 409 && codeOf(no) === 'PAID_RECEIPT', `a purchase: ${show(no)}`);
+});
+
+await test('R11 a part of a table past the row limit becomes a data product, from a packed file too', async () => {
+    const csv = `year,city,price\n${Array.from({ length: 60_000 }, (_, i) => `${2000 + (i % 20)},City ${i % 7},${i}`).join('\n')}\n`;
+    const server = http.createServer((req, res) => res.end(req.url === '/packed' ? gzipSync(csv) : csv));
+    await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready));
+    try {
+        const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        const name = `part${stamp}`;
+        const run = async (source: Body): Promise<Answer> => {
+            const put = await call(`/v1/dataproducts/${name}`, { token: bob.token, method: 'PUT', body: { sources: [{ kind: 'url', ...source }] } });
+            return put.status < 300 ? call(`/v1/dataproducts/${name}/run`, { token: bob.token, body: {} }) : put;
+        };
+        const whole = await run({ url: `${at}/a.csv` });
+        assert(codeOf(whole) === 'TOO_MANY_ROWS' && whole.text.includes('60 000') && whole.text.includes('filter'), `the whole table: ${show(whole)}`);
+        assert((await call(`/v1/datapackages/${bob.name}/${name}`, { token: bob.token })).status === 404, 'a refusal published something');
+        for (const path of ['/a.csv', '/packed']) {
+            const part = await run({ url: at + path, filter: "year eq 2019 and city eq 'City 3'" });
+            assert(part.status < 300 && part.body.data.rows === Array.from({ length: 60_000 }, (_, i) => i).filter(i => i % 20 === 19 && i % 7 === 3).length, `${path}: ${show(part)}`);
+            const read = await call(`/v1/datapackages/${bob.name}/${name}/rows/rows?limit=1000`, { token: bob.token });
+            assert(read.body.data.rows.every((x: Body) => x.year === 2019 && x.city === 'City 3'), `${path}, the rows: ${show(read)}`);
+        }
+        const wrong = await run({ url: `${at}/a.csv`, filter: 'yaer eq 2019' });
+        assert(codeOf(wrong) === 'BAD_FILTER', `a column that is not there: ${show(wrong)}`);
     } finally { server.close(); }
 });
 

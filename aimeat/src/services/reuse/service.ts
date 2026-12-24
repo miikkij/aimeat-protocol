@@ -14,6 +14,7 @@
  * @structure reuseFind · reuseTake · reuseUses · reuseUsers · reuseWant · reuseShare · reuseRuleRead · reuseRuleAsk · reuseRuleSet · reuseRuleClear
  * @usage const out = await reuseFind({ storage, config }, callerOf(req, config.nodeId, storage), { q: 'weather forecast, sääennuste' });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — look and untake.
  *   v1.1.0 — 2026-12-24 — importMaterial (import.ts).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -27,7 +28,8 @@ import { visiblePackages, viewerOf } from '../datapackage/visible.js';
 import { termsOfLicence, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseResult } from './contract.js';
 import { findMaterial, type FindAnswer, type FindInput } from './find.js';
-import { listReceipts, usesOfMine, type MaterialUsesView } from './receipts.js';
+import { lookAtMaterial, type Looked, type LookInput } from './look.js';
+import { listReceipts, removeReceipt, uncountUse, usesOfMine, type MaterialUsesView } from './receipts.js';
 import { askRule, clearRule, readRule, ruleView, RULE_PAGE, setRule } from './rule.js';
 import { importMaterial, type Imported, type ImportInput, type ImportOptions } from './import.js';
 import { shareWorks, type Shared, type ShareInput } from './share.js';
@@ -65,6 +67,26 @@ export async function reuseImport(deps: ReuseDeps, caller: CallerContext, input:
     const out = await importMaterial(deps, caller, input, opts);
     if (out.ok) emitChange('memory');
     return out;
+}
+
+/** The files of a dataset and what a table holds, before anything is taken. */
+export async function reuseLook(deps: ReuseDeps, caller: CallerContext, input: LookInput): Promise<ReuseResult<Looked>> {
+    return refusal(caller, 'look') ?? lookAtMaterial(deps, caller, input);
+}
+
+/** A free material was not used after all: its receipt goes, and the maker's count with it. */
+export async function reuseUntake(deps: ReuseDeps, caller: CallerContext, input: { receipt: string }): Promise<ReuseResult<{ removed: string; title: string; maker_count: 'lowered' | 'kept' | 'none' }>> {
+    const no = refusal(caller, 'untake');
+    if (no) return no;
+    const receipt = (await listReceipts(deps.storage, caller.ownerGhii)).find(r => r.id === input.receipt);
+    if (!receipt) return refuse(404, 'NOT_FOUND', 'The account has no receipt with this id. Action uses lists them.');
+    if (receipt.paid) return refuse(409, 'PAID_RECEIPT', 'This material was bought, and the receipt of a purchase stays.');
+    if (!await removeReceipt(deps.storage, caller.ownerGhii, receipt.id)) return refuse(404, 'NOT_FOUND', 'The receipt is gone already.');
+    // A maker on another server counted the use there, and this server cannot change that count.
+    const here = receipt.maker_told && receipt.material.where === deps.config.nodeId;
+    if (here) await uncountUse(deps, { owner: receipt.material.maker, material: receipt.material.id }, receipt.id);
+    emitChange('memory');
+    return { ok: true, data: { removed: receipt.id, title: receipt.material.title, maker_count: here ? 'lowered' : receipt.maker_told ? 'kept' : 'none' } };
 }
 
 /** What became of a material since the receipt: null when its place is not asked here. */

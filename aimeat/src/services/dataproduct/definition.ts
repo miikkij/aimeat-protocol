@@ -30,6 +30,7 @@
  *   const out = normaliseDefinition(name, body);
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-24 — A file or url source takes a `filter`: a part of a table past the row limit.
  *   2026-12-24 — The source kind `url`: a CSV, XLSX or JSON file on the open web (source-url.ts).
  *   2026-12-23 — `content` (what the rows are, their time column) and `history` (one state per day, kept
  *     12 months unless said otherwise; ./history.ts).
@@ -108,6 +109,8 @@ export interface SourceSpec {
     ext?: string; action?: string; input?: Record<string, unknown>; instance_id?: string;
     /** file, url: the sheet of an XLSX (its name). Absent: the first sheet of a stored file, the largest one of a file on the web. */
     sheet?: string;
+    /** file, url: the rows to keep, applied while the file is read: `year eq 2026 and city eq 'Turku'`. */
+    filter?: string;
     /** url: the address of a CSV, XLSX or JSON file on the open web, read again at each run (./source-url.ts). */
     url?: string;
     /** datapackage: the package (owner defaults to the product's owner) and its resource. */
@@ -310,8 +313,10 @@ export function normaliseDefinition(name: string, raw: Record<string, unknown>):
         if (kind === 'url' && !isWebAddress(str(s.url)!)) return bad(`sources[${i}].url must be the http or https address of a file, without a user name or a password in it.`);
         if (s.input !== undefined && (typeof s.input !== 'object' || s.input === null || Array.isArray(s.input))) return bad(`sources[${i}].input must be an object.`);
         if (s.columns !== undefined && !validSourceColumns(s.columns)) return bad(`sources[${i}].columns is a list of column names or a map of column name to a dotted path.`);
+        if (s.filter !== undefined && kind !== 'file' && kind !== 'url') return bad(`sources[${i}].filter belongs to a file or a url source. Use the product's own filter for the others.`);
+        if (s.filter !== undefined && typeof s.filter !== 'string') return bad(`sources[${i}].filter is a condition written as text: year eq 2026 and city eq 'Turku'.`);
         const spec: SourceSpec = { id, kind };
-        for (const f of ['organism_id', 'ws', 'space', 'app', 'key_prefix', 'key', 'owner', 'rows_at', 'ext', 'action', 'instance_id', 'sheet', 'url', 'name', 'resource', 'resource_name'] as const) {
+        for (const f of ['organism_id', 'ws', 'space', 'app', 'key_prefix', 'key', 'owner', 'rows_at', 'ext', 'action', 'instance_id', 'sheet', 'filter', 'url', 'name', 'resource', 'resource_name'] as const) {
             const v = str(s[f]);
             if (v !== undefined) (spec as unknown as Record<string, unknown>)[f] = v;
         }

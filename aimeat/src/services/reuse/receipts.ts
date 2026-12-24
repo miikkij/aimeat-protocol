@@ -17,11 +17,12 @@
  *
  *   The same material, version, work and purpose is one use, however many times it is taken: an agent
  *   that runs its job again gets the same receipt, and the maker's count does not grow.
- * @structure addReceipt · listReceipts · recordUse · usesOfMine · readMaterialUses · changeMaterialUses · forgetReuseOf · materialKey
+ * @structure addReceipt · listReceipts · removeReceipt · recordUse · uncountUse · usesOfMine · readMaterialUses · changeMaterialUses · forgetReuseOf · materialKey
  * @usage
  *   const { receipt, first } = await addReceipt(storage, ownerGhii, draft);
  *   await recordUse(deps, { material: 'pkg:alice/prices', owner: 'alice', ... }, entry);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A receipt of a free material that was not used after all can be removed.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { createHash } from 'node:crypto';
@@ -67,6 +68,19 @@ export async function addReceipt(storage: Storage, ownerGhii: string, receipt: R
     }
 }
 
+/** Take one free receipt out of the account's book. Null when there is none with this id, or it was paid. */
+export async function removeReceipt(storage: Storage, ownerGhii: string, id: string): Promise<Receipt | null> {
+    const month = (await books(storage).list(ownerGhii)).find(r => r.value.receipts.some(x => x.id === id && !x.paid));
+    if (!month) return null;
+    let gone: Receipt | undefined;
+    await books(storage).update(ownerGhii, month.key, live => {
+        const receipts = live?.receipts ?? [];
+        gone = receipts.find(r => r.id === id && !r.paid);
+        return { receipts: receipts.filter(r => r !== gone) };
+    });
+    return gone ?? null;
+}
+
 const USES_PREFIX = 'reuse.uses.';
 const TAG = 'reuse';
 const systemOf = (nodeId: string): string => `system@${nodeId}`;
@@ -93,6 +107,18 @@ export async function recordUse(
             total: (live?.total ?? 0) + 1, entries: [entry, ...(live?.entries ?? [])].slice(0, REUSE_LIMITS.usesKept), holders,
         };
     }, { tag: TAG });
+}
+
+/** The use was not one: out of the maker's count, and out of the accounts a notice goes to when it was their only use. */
+export async function uncountUse(deps: ReuseDeps, m: { owner: string; material: string }, id: string): Promise<void> {
+    await changeMaterialUses(deps.storage, deps.config.nodeId, m.owner, m.material, live => {
+        const use = live.entries.find(e => e.id === id);
+        if (!use || use.paid) return null;
+        const entries = live.entries.filter(e => e !== use);
+        const { [use.who]: at, ...others } = live.holders;
+        const last = entries.find(e => e.who === use.who)?.at;
+        return { ...live, total: Math.max(0, live.total - 1), entries, holders: last ? { ...others, [use.who]: last } : at === use.at ? others : live.holders };
+    });
 }
 
 /** One material as its maker sees it: how many uses, for what, and a name only where it may be shown. */

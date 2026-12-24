@@ -8,6 +8,7 @@
  * @structure SecUses · SecUsers · SecRule
  * @usage html`<${SecUses} data=${uses} />`  // discover/reuse.js
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A free material that was not used after all is removed from the list.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { h } from 'preact';
@@ -18,7 +19,7 @@ import { t } from '/js/i18n.js';
 import { fmtMoney, microsFromInput } from '/js/utils.js';
 import * as reuse from '/js/services/reuse.js';
 import { PageSection } from '/components/PageSection.js';
-import { List, Row, Name, Desc, When, Group, More } from '/components/List.js';
+import { List, Row, Name, Desc, When, Group, More, Doors } from '/components/List.js';
 import { Action, Loud } from '/components/Action.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
@@ -26,6 +27,7 @@ import { Choice } from '/components/Choice.js';
 import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { Facts } from '/components/Facts.js';
+import { useConfirm } from '/components/Modal.js';
 import { getNodeId } from '/js/services/auth.js';
 import { rel } from './frame.js';
 
@@ -42,8 +44,14 @@ const usesLine = (uses) => (uses || []).map((u) => m('can.' + u)).join(', ');
 const loading = html`<${Note} kind="loading" />`;
 
 /* ── What the person has used ──────────────────────────────────────────────────────────────── */
-export function SecUses({ data }) {
+export function SecUses({ data, onChanged }) {
   const [all, setAll] = useState(false);
+  const [error, setError] = useState('');
+  const { confirm, ConfirmUI } = useConfirm();
+  const remove = (u) => confirm([m('untakeAsk', { title: u.material.title }), u.maker_told ? m('untakeMaker') : ''].filter(Boolean).join(' '), () => {
+    setError('');
+    reuse.untakeMaterial(u.id).then(onChanged).catch((err) => setError(err?.message || m('err.other')));
+  }, { title: m('untakeTitle'), confirmLabel: m('untake'), danger: true });
   const works = new Map();
   for (const u of data?.uses || []) {
     const key = u.work || '';
@@ -62,12 +70,17 @@ export function SecUses({ data }) {
               <${Name} href=${/^https?:\/\//.test(u.material.address || '') ? u.material.address : undefined} newTab clip=${2} meta=${`${licenceWords(u)} · ${makerWords(u.material.maker, u.material.where)}`}>${u.material.title}<//>
               <${Desc} sub=${usesLine(u.uses)}>${u.purpose}<//>
               <${When}>${rel(u.at)}<//>
-              ${u.now === 'gone' || u.now === 'licence_changed' ? html`<${Mark} kind="status" tone="warn">${m('now.' + u.now)}<//>`
-                : u.paid ? html`<${Mark}>${fmtMoney(u.paid.price.amount, u.paid.price.currency)}<//>` : html`<span></span>`}
+              <${Doors}>
+                ${u.now === 'gone' || u.now === 'licence_changed' ? html`<${Mark} kind="status" tone="warn">${m('now.' + u.now)}<//>` : null}
+                ${u.paid ? html`<${Mark}>${fmtMoney(u.paid.price.amount, u.paid.price.currency)}<//>`
+                  : html`<${Action} small row tone="danger" onClick=${() => remove(u)}>${m('untake')}<//>`}
+              <//>
             <//>`)}
         <//>
       <//>`)}
     ${list.length > WORKS_SHOWN ? html`<${More} onMore=${() => setAll((v) => !v)} label=${all ? t('discover.cover.showFewer') : t('discover.cover.showMore', { n: list.length - WORKS_SHOWN })} />` : null}
+    ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
+    <${ConfirmUI} />
   <//>`;
 }
 

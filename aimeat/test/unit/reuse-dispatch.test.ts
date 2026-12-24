@@ -26,7 +26,7 @@ async function run(input: JsonObject): Promise<Sent[]> {
         return Promise.resolve({ ok: true, data: { forwarded: false } } as never);
     };
     const ctx = {
-        client: { get: (p: string) => push('GET', p), post: (p: string, b?: unknown) => push('POST', p, b) },
+        client: { get: (p: string) => push('GET', p), post: (p: string, b?: unknown) => push('POST', p, b), delete: (p: string) => push('DELETE', p) },
         config: { agent: 'probe', owner: 'prober', node_url: 'http://node.test' }, agentPath: 'probe',
     };
     const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_reuse');
@@ -39,10 +39,10 @@ const VALUES: JsonObject = {
     q: 'city prices', uses: ['publish', 'commercial'], free: true, where: ['here', 'nodes'], limit: 7, id: 'pkg:alice/prices', purpose: 'The table',
     work: 'Newsletter 52', name_visible: false, accept_price: 1_500_000, accept_currency: 'EUR', material: 'pkg:bob/rain', max_month: 5_000_000,
     name: 'roofs', title: 'Roofs', description: 'Roofs in rain', license: 'CC-BY-4.0', attribution: 'Alice A.', keywords: ['roof'], visibility: 'public',
-    works: [{ title: 'Poem', text: 'Rain.' }], remove: ['Old poem'], currency: 'EUR', organism_id: 'org-1', ws: 'ws-1', file: 'https://example.org/a.csv', sheet: 'Data', space: 'Sources', language: 'fi', why: 'The newsletter needs it.',
+    works: [{ title: 'Poem', text: 'Rain.' }], remove: ['Old poem'], currency: 'EUR', organism_id: 'org-1', ws: 'ws-1', file: 'https://example.org/a.csv', sheet: 'Data', importable: true, country: 'fi', filter: "year eq 2026 and city eq 'Turku'", columns: ['city', 'rent'], receipt: 'use-1', space: 'Sources', language: 'fi', why: 'The newsletter needs it.',
 };
 const ROUTES: Record<string, [string, string]> = {
-    find: ['GET', '/v1/reuse/find'], take: ['POST', '/v1/reuse/uses'], import: ['POST', '/v1/reuse/imports'], uses: ['GET', '/v1/reuse/uses'], users: ['GET', '/v1/reuse/users'],
+    find: ['GET', '/v1/reuse/find'], look: ['GET', '/v1/reuse/material'], untake: ['DELETE', '/v1/reuse/uses/use-1'], take: ['POST', '/v1/reuse/uses'], import: ['POST', '/v1/reuse/imports'], uses: ['GET', '/v1/reuse/uses'], users: ['GET', '/v1/reuse/users'],
     want: ['POST', '/v1/reuse/wants'], share: ['POST', '/v1/reuse/share'], rule: ['POST', '/v1/reuse/rule/ask'],
 };
 
@@ -72,6 +72,8 @@ describe('aimeat_reuse on the CLI dispatch', () => {
             expect(more).toEqual([]);
             expect([sent!.method, sent!.path]).toEqual([method, path]);
             if (method === 'POST') expect(sent!.body).toEqual(given);
+            // The receipt is in the address, so nothing else is sent.
+            else if (method === 'DELETE') expect(sent!.query).toEqual({});
             else expect(sent!.query).toEqual(Object.fromEntries(fields.map(f => [f, Array.isArray(VALUES[f]) ? (VALUES[f] as string[]).join(',') : String(VALUES[f])])));
         });
     }

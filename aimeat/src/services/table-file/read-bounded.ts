@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { Semaphore } from '../../utils/semaphore.js';
 import { ContainedWorker } from '../isolation/contained-worker.js';
-import { TableFileError, fileTooLarge, type PreviewRead, type TableAsk, type TableFileLimits, type TableRead } from './contract.js';
+import { TableFileError, fileTooLarge, type PreviewRead, type TableAsk, type TableFileLimits, type TableRead, type TableSurvey } from './contract.js';
 import type { FromReader, Job } from './reader.js';
 
 export const READ_SECONDS = 120;
@@ -54,6 +54,14 @@ export async function readTable(bytes: Buffer, ask: TableAsk, limits: TableFileL
     return { ...last.table, rows };
 }
 
+/** What the table holds, whatever its number of rows. */
+export async function surveyTable(bytes: Buffer, ask: TableAsk, limits: TableFileLimits, bounds: ReadBounds = {}): Promise<TableSurvey> {
+    if (bytes.length > limits.maxBytes) throw fileTooLarge(bytes.length, limits.maxBytes);
+    const last = await reads.run(() => oneRead({ do: 'survey', bytes, ask }, bounds, () => undefined));
+    if (last.t !== 'survey') throw new Error(`the table reader answered "${last.t}"`);
+    return last.survey;
+}
+
 /** The beginning of a workbook as text, with how much of it that is. */
 export async function previewTable(bytes: Buffer, maxBytes: number, bounds: ReadBounds = {}): Promise<PreviewRead> {
     const last = await reads.run(() => oneRead({ do: 'preview', bytes, maxBytes }, bounds, () => undefined));
@@ -83,7 +91,7 @@ function oneRead(job: Job, bounds: ReadBounds, onRows: (rows: TableRead['rows'])
             if (settled) return;
             if (m.t === 'rows') { onRows(m.rows); return; }
             end(() => {
-                if (m.t === 'refused') reject(new TableFileError(m.code, m.message, m.details));
+                if (m.t === 'refused') reject(new TableFileError(m.code, m.what, m.details, m.advice));
                 else if (m.t === 'failed') reject(new Error(m.message));
                 else resolve(m);
             });

@@ -11,9 +11,10 @@
  *
  *   CELLS ARE TEXT. A cell is the text the file holds (a date as an ISO date), and `types` says what each
  *   column is. Text keeps a number's own digits, so the same file publishes the same bytes every time.
- * @structure TableFileLimits · tableFileLimits(config) · TableAsk · TableRead · PreviewRead · TableFileCode · TableFileError
+ * @structure TableFileLimits · tableFileLimits(config) · TableAsk · TableRead · ColumnSurvey · TableSurvey · PreviewRead · TableFileCode · TableFileError
  * @usage import { TableFileError, tableFileLimits } from './contract.js';
  * @version-history
+ *   2026-12-24 — `filter` and `columns` take a part of a table, and a survey says what one holds.
  *   2026-12-24 — The kind `json` and `rowsAt`: a table inside a JSON file (json-rows.ts).
  *   v1.0.0 — 2026-12-24 — Initial: one reader for every table file, 50 MB and 50 000 rows by default.
  */
@@ -52,6 +53,35 @@ export interface TableAsk {
     header?: 'first' | 'auto';
     /** JSON: the dotted path to the list of rows. Absent: the longest list of objects near the top. */
     rowsAt?: string;
+    /** The rows to keep, as a data package's row search has it (datapackage/odata.ts): `year eq 2026 and city eq 'Turku'`. */
+    filter?: string;
+    /** The columns to keep, by name. */
+    columns?: string[];
+    /** A refusal about the size or the choice carries a survey of the table (`details.table`). It costs one more pass. */
+    explain?: boolean;
+}
+
+/** One column: every value it has when they are few, the first and the last, or some of them. */
+export interface ColumnSurvey {
+    name: string;
+    type: FieldType;
+    values?: string[];
+    from?: string;
+    to?: string;
+    examples?: string[];
+    /** The values that stand for the sum of others: "Yhteensä", "Rented homes, total". */
+    totals?: string[];
+}
+
+/** What a table holds, without its rows. */
+export interface TableSurvey {
+    rows: number;
+    columns: ColumnSurvey[];
+    more_columns?: number;
+    /** The first rows. */
+    sample: Array<Record<string, string | null>>;
+    sheet?: string;
+    sheets?: string[];
 }
 
 /** One table, whole. */
@@ -66,6 +96,8 @@ export interface TableRead {
     skipped: number;
     /** Rows that hold a value to the right of the last heading. Those values are not in the table. */
     outside: number;
+    /** With a filter: the rows the whole table has. */
+    of?: number;
 }
 
 /** The beginning of every sheet as CSV text, for a model to read. */
@@ -78,11 +110,13 @@ export interface PreviewRead {
 
 export type TableFileCode =
     | 'TOO_MANY_ROWS' | 'FILE_TOO_LARGE' | 'TABLE_TOO_LARGE'
-    | 'NOT_A_TABLE' | 'NO_SUCH_SHEET' | 'READ_LIMIT';
+    | 'NOT_A_TABLE' | 'NO_SUCH_SHEET' | 'READ_LIMIT'
+    | 'BAD_FILTER' | 'NO_SUCH_COLUMN' | 'NOTHING_LEFT';
 
 export class TableFileError extends Error {
-    constructor(public readonly code: TableFileCode, message: string, public readonly details: Record<string, unknown> = {}) {
-        super(message);
+    /** `what` happened, and the `advice` for somebody whose own file it is; the message is both. */
+    constructor(public readonly code: TableFileCode, public readonly what: string, public readonly details: Record<string, unknown> = {}, public readonly advice = '') {
+        super(advice ? `${what} ${advice}` : what);
         this.name = 'TableFileError';
     }
 }
@@ -92,19 +126,19 @@ export const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g
 
 export function tooManyRows(rows: number, maxRows: number): TableFileError {
     return new TableFileError('TOO_MANY_ROWS',
-        `The table has ${count(rows)} rows, and this node reads at most ${count(maxRows)} from one file. Nothing was read. `
-        + 'Split the file, or ask the operator to raise quota.table_file_max_rows.', { rows, max_rows: maxRows });
+        `The table has ${count(rows)} rows, and this node reads at most ${count(maxRows)} from one file. Nothing was read.`,
+        { rows, max_rows: maxRows }, 'Split the file, or ask the operator to raise quota.table_file_max_rows.');
 }
 
 /** `bytes` is null when the reading stopped at the limit, so the whole size is not known. */
 export function fileTooLarge(bytes: number | null, maxBytes: number): TableFileError {
     return new TableFileError('FILE_TOO_LARGE',
-        `The file is ${bytes === null ? `larger than ${Math.floor(maxBytes / MB)}` : Math.ceil(bytes / MB)} MB, and this node reads a table file of at most ${Math.floor(maxBytes / MB)} MB. Nothing was read. `
-        + 'Split the file, or ask the operator to raise quota.table_file_max_mb.', { ...(bytes === null ? {} : { bytes }), max_bytes: maxBytes, max_mb: Math.floor(maxBytes / MB) });
+        `The file is ${bytes === null ? `larger than ${Math.floor(maxBytes / MB)}` : Math.ceil(bytes / MB)} MB, and this node reads a table file of at most ${Math.floor(maxBytes / MB)} MB. Nothing was read.`,
+        { ...(bytes === null ? {} : { bytes }), max_bytes: maxBytes, max_mb: Math.floor(maxBytes / MB) }, 'Split the file, or ask the operator to raise quota.table_file_max_mb.');
 }
 
 export function tableTooLarge(maxChars: number): TableFileError {
     return new TableFileError('TABLE_TOO_LARGE',
-        `The cells of the table hold more than ${Math.floor(maxChars / MB)} million characters together, more than this node reads from one file. Nothing was read. `
-        + 'Split the file, or ask the operator to raise quota.table_file_max_mb.', { max_chars: maxChars });
+        `The cells of the table hold more than ${Math.floor(maxChars / MB)} million characters together, more than this node reads from one file. Nothing was read.`,
+        { max_chars: maxChars }, 'Split the file, or ask the operator to raise quota.table_file_max_mb.');
 }

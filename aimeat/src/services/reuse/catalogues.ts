@@ -5,7 +5,7 @@
  * @description The open data catalogues a reuse search asks beside the AIMEAT nodes: avoindata.suomi.fi
  *   (the Finnish one, a CKAN) and data.europa.eu (the European one, which harvests the national ones).
  *
- *   WHAT LEAVES THIS NODE. The telling words of the query and nothing else: no account, no agent, no
+ *   WHAT LEAVES THIS NODE. The telling words of the query, the country asked for and nothing else: no account, no agent, no
  *   node name. The operator chooses the catalogues (`reuse.catalogues`; empty asks none), and a caller
  *   leaves them out of one search with `where`.
  *
@@ -19,9 +19,12 @@
  *   whose files name several licences gets the strictest answer of them.
  *
  *   Answers are kept ten minutes in memory; one that takes over three seconds is named as not reached.
- * @structure CATALOGUE_LABELS · cataloguesOf(config) · searchCatalogue(name, words) · readCatalogueItem(name, id)
+ * @structure CATALOGUE_LABELS · cataloguesOf(config) · searchCatalogue(name, words, country) · coversPlaces(item) · readCatalogueItem(name, id) ·
+ *   openCatalogueItem(deps, id) · tableFormat(file) · fileNamed(files, wanted)
  * @usage const items = await searchCatalogue('avoindata', ['weather', 'forecast']);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — openCatalogueItem, shared by take, import and look; a file's datastore address;
+ *     the country of a dataset, Eurostat's tables by place, and its files with the names of their codes.
  *   v1.1.0 — 2026-12-24 — `importable`: whether a dataset has a file the node reads as a table.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse; the external catalogues in the search).
  */
@@ -29,7 +32,8 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { REUSE_USES, termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
-import { CATALOGUES, cut, REUSE_LIMITS, type CatalogueName, type ReuseItem } from './contract.js';
+import { namedTableAddress } from '../dataproduct/eurostat.js';
+import { CATALOGUES, cut, refuse, REUSE_LIMITS, type CatalogueName, type ItemId, type ReuseDeps, type ReuseItem, type ReuseResult } from './contract.js';
 
 export const CATALOGUE_LABELS: Record<CatalogueName, string> = { avoindata: 'avoindata.suomi.fi', europa: 'data.europa.eu' };
 
@@ -121,13 +125,24 @@ const plainText = (s: string): string => cut(s.replace(/<[^>]+>/g, ' ').replace(
 const CKAN = 'https://avoindata.suomi.fi/data/api/3/action/';
 /** Which table reader a catalogue's file is for, by its stated format and its address; null when it is no table. */
 export function tableFormat(f: { format: string; url?: string }): 'csv' | 'xlsx' | 'json' | null {
-    const end = /\.(csv|tsv|xlsx|json|geojson)(?:$|[?#])/i.exec(f.url ?? '')?.[1]?.toLowerCase();
+    const end = /\.(csv|tsv|xlsx|json|geojson)(?:\.gz)?(?:$|[?#])/i.exec(f.url ?? '')?.[1]?.toLowerCase();
     if (end) return end === 'xlsx' ? 'xlsx' : end.endsWith('json') ? 'json' : 'csv';
     const said = f.format.toUpperCase();
     return /^(CSV|TSV|TEXT\/CSV)\b/.test(said) ? 'csv' : /^(XLSX|EXCEL)\b/.test(said) ? 'xlsx' : /^(JSON|GEOJSON|APPLICATION\/JSON)$/.test(said) ? 'json' : null;
 }
 
-export interface CatalogueFile { title: string; format: string; url: string; licence: string | null }
+export interface CatalogueFile {
+    title: string; format: string; url: string; licence: string | null;
+    /** The address where the publisher's server answers this file's rows by a query (dataproduct/datastore.ts). */
+    datastore?: string;
+}
+
+/** The file a caller names, by its address, its title, or its format when one file has it. */
+export function fileNamed(files: CatalogueFile[], wanted: string): CatalogueFile | undefined {
+    const w = wanted.trim().toLowerCase();
+    const ofFormat = files.filter(f => f.format.toLowerCase() === w);
+    return files.find(f => f.url.toLowerCase() === w) ?? files.find(f => f.title.toLowerCase() === w) ?? (ofFormat.length === 1 ? ofFormat[0] : undefined);
+}
 
 function fromCkan(raw: unknown): ReuseItem | null {
     const d = obj(raw);
@@ -135,7 +150,7 @@ function fromCkan(raw: unknown): ReuseItem | null {
     if (!/^[A-Za-z0-9._~-]{1,200}$/.test(name)) return null;
     const files = list(d.resources).map(obj);
     return {
-        id: `avoindata:${name}`, title: cut(words(d.title_translated) || str(d.title) || name, 300),
+        country: 'fi', id: `avoindata:${name}`, title: cut(words(d.title_translated) || str(d.title) || name, 300),
         description: plainText(words(d.notes_translated) || str(d.notes)), kind: 'data', where: CATALOGUE_LABELS.avoindata,
         maker: cut(words(obj(d.organization).title_translated) || str(obj(d.organization).title) || CATALOGUE_LABELS.avoindata, 200),
         terms: termsOfLicence(cut(str(d.license_id), 200), web(d.license_url)), price: null, updated: day(d.metadata_modified),
@@ -146,15 +161,21 @@ function fromCkan(raw: unknown): ReuseItem | null {
 }
 
 const EUROPA = 'https://data.europa.eu/api/hub/search/';
+const EUROPE = 'eu';
+/** The country a dataset is about, as two letters; `eu` for the whole of Europe. */
+const countryOf = (v: unknown): string | null => { const id = str(obj(v).id).toLowerCase(); return id === 'europe' ? EUROPE : /^[a-z]{2}$/.test(id) ? id : null; };
 function fromEuropa(raw: unknown): ReuseItem | null {
     const d = obj(raw);
     const id = str(d.id);
     if (!/^[A-Za-z0-9._~%-]{1,400}$/.test(id)) return null;
     const files = list(d.distributions).map(obj);
     const terms = files.map(f => { const l = obj(f.license); return termsOfLicence(cut(str(l.id) || str(l.label), 200), web(l.resource) || web(l.la_url)); });
+    const title = words(d.title);
+    const about = words(d.description);
     const maker = str(obj(d.publisher).name) || words(obj(d.catalog).title) || CATALOGUE_LABELS.europa;
     return {
-        id: `europa:${id}`, title: cut(words(d.title) || id, 300), description: plainText(words(d.description)), kind: 'data',
+        ...(countryOf(d.country) ? { country: countryOf(d.country)! } : {}),
+        id: `europa:${id}`, title: cut(title || id, 300), description: about === title ? '' : plainText(about), kind: 'data',
         where: CATALOGUE_LABELS.europa, maker: cut(maker, 200), terms: strictest(terms), price: null, updated: day(d.modified),
         address: `https://data.europa.eu/data/datasets/${encodeURIComponent(id)}`,
         formats: [...new Set(files.map(f => cut((str(obj(f.format).label) || str(obj(f.format).id)).toUpperCase(), 20)).filter(Boolean))].slice(0, 8),
@@ -162,15 +183,38 @@ function fromEuropa(raw: unknown): ReuseItem | null {
     };
 }
 
-/** The datasets one catalogue finds for any of the words. Throws when it does not answer in time. */
-export async function searchCatalogue(name: CatalogueName, query: readonly string[]): Promise<ReuseItem[]> {
+/** What Eurostat calls its tables by place: they hold the figures of a city without naming it, so its name finds none of them. */
+const BY_PLACE = 'cities kaupungit';
+const BY_PLACE_ROWS = 50;
+const PLACE_TABLE = /\bcit(?:y|ies)\b|\bNUTS [23]\b|\bmetropolitan\b/i;
+
+/** Whether the item is a table over Europe's cities or regions. */
+export const coversPlaces = (i: ReuseItem): boolean => i.country === EUROPE && PLACE_TABLE.test(i.title);
+
+/**
+ * The datasets one catalogue finds for any of the words. Throws when it does not answer in time.
+ *
+ * data.europa.eu answers 25 of up to hundreds of thousands, in translations a machine made, so its first
+ * answers rarely hold the asker's own country. It is asked two or three times at once: for everything,
+ * for Eurostat's tables by city and region, and for the datasets of `country` when one is named.
+ */
+export async function searchCatalogue(name: CatalogueName, query: readonly string[], country?: string): Promise<ReuseItem[]> {
     const q = encodeURIComponent(query.join(' '));
     if (name === 'avoindata') {
         const out = await getJson(`${CKAN}package_search?q=${q}&mm=1&rows=${ROWS}`, 'avoindata.suomi.fi', SEARCH_MS);
         return list(obj(out?.result).results).map(fromCkan).filter((x): x is ReuseItem => !!x);
     }
-    const out = await getJson(`${EUROPA}search?q=${q}&filter=dataset&limit=${ROWS}&includes=id,title,description,distributions.license,distributions.format,publisher,modified,catalog.title`, 'data.europa.eu', SEARCH_MS);
-    return list(obj(out?.result).results).map(fromEuropa).filter((x): x is ReuseItem => !!x);
+    const ask = async (words: string, facets?: Record<string, string[]>, rows = ROWS): Promise<ReuseItem[]> => {
+        const out = await getJson(`${EUROPA}search?q=${words}&filter=dataset&limit=${rows}${facets ? `&facets=${encodeURIComponent(JSON.stringify(facets))}` : ''}&includes=id,title,description,country,distributions.license,distributions.format,publisher,modified,catalog.title,catalog.id`, 'data.europa.eu', SEARCH_MS);
+        return list(obj(out?.result).results).map(fromEuropa).filter((x): x is ReuseItem => !!x);
+    };
+    const [all, ...more] = await Promise.allSettled([
+        ask(q), ask(`${q}${encodeURIComponent(` ${BY_PLACE}`)}`, { catalog: ['estat'] }, BY_PLACE_ROWS),
+        ...(country ? [ask(q, { country: [country] })] : []),
+    ]);
+    if (all.status === 'rejected') throw all.reason;
+    const found = [...all.value, ...more.flatMap(p => (p.status === 'fulfilled' ? p.value : []))];
+    return [...new Map(found.map(i => [i.id, i])).values()];
 }
 
 /**
@@ -188,6 +232,32 @@ export async function readCatalogueItem(name: CatalogueName, id: string): Promis
         format: cut((str(f.format) || str(obj(f.format).label) || str(obj(f.format).id)).toUpperCase(), 20),
         url: web(f.url) || list(f.download_url).map(web).find(Boolean) || list(f.access_url).map(web).find(Boolean) || '',
         licence: name === 'europa' ? termsOfLicence(str(obj(f.license).id), web(obj(f.license).resource)).licence : item.terms.licence,
+        ...(name === 'avoindata' && f.datastore_active === true && /^[A-Za-z0-9-]{1,100}$/.test(str(f.id)) ? { datastore: `${CKAN}datastore_search?resource_id=${str(f.id)}` } : {}),
     })).filter(f => f.url).slice(0, 30);
-    return { item, files };
+    return { item, files: withNames(files) };
+}
+
+/** Eurostat's CSV with the names of its codes, in place of its CSV and TSV without them: the same table in a form that is read and filtered. */
+function withNames(files: CatalogueFile[]): CatalogueFile[] {
+    const seen = new Set<string>();
+    return files.flatMap(f => {
+        const url = namedTableAddress(f.url);
+        if (!url) return [f];
+        if (seen.has(url)) return [];
+        seen.add(url);
+        return [{ ...f, format: 'CSV', url, datastore: url }];
+    });
+}
+
+/** The same for a caller: refused when the operator has turned the catalogue off, when it does not answer, and when it has no such dataset. */
+export async function openCatalogueItem(deps: ReuseDeps, id: ItemId & { kind: 'catalogue' }): Promise<ReuseResult<{ item: ReuseItem; files: CatalogueFile[] }>> {
+    const label = CATALOGUE_LABELS[id.catalogue];
+    if (!cataloguesOf(deps.config).includes(id.catalogue)) return refuse(403, 'CATALOGUE_OFF', `The operator of this server does not let it ask ${label}.`);
+    try {
+        const read = await readCatalogueItem(id.catalogue, id.id);
+        return read ? { ok: true, data: read } : refuse(404, 'NOT_FOUND', `${label} has no dataset "${id.id}".`);
+    } catch (err) {
+        logger.warn('reuse: a catalogue item could not be read', { catalogue: id.catalogue, error: String(err) });
+        return refuse(502, 'CATALOGUE_UNREACHABLE', `${label} did not answer. Try again in a moment.`);
+    }
 }

@@ -17,7 +17,7 @@
  *   datapackage  openPackage and readAllRows as the caller, so a package's audience decides; the
  *                version read goes into the new version's lineage, and its label source and its file's
  *                label into the new version's (labelSources), as a file source's file label does.
- * @structure readExtensionSource · readFileSource · readDatapackageSource · typedFromStrings
+ * @structure readExtensionSource · tableOfFile · tableRefusal · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
  *   2026-12-24 — A file source reads the whole table, up to the node's limits (table-file). A sheet ended
@@ -54,7 +54,8 @@ import { resolveFileRef } from '../file-refs.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { readTable } from '../table-file/read-bounded.js';
-import { TableFileError, tableFileLimits, type TableAsk } from '../table-file/contract.js';
+import { TableFileError, tableFileLimits, type TableAsk, type TableSurvey } from '../table-file/contract.js';
+import { tableInWords } from '../table-file/survey.js';
 import { columnType, decimalPoint } from '../table-file/columns.js';
 import { openPackage, readAllRows } from '../datapackage/store.js';
 import { trustedPackageOf } from '../datapackage/audience-record.js';
@@ -69,6 +70,7 @@ import {
     type ResolvedSource, type SourceCall, sourceError, needWord, shapeRows, tableOf, audienceOfStored, narrowest,
 } from './source-common.js';
 import { presenceOf, declaredColumns } from './shape.js';
+import type { DataProductError, SourceSpec } from './definition.js';
 
 const now = () => new Date().toISOString();
 
@@ -187,9 +189,17 @@ export async function tableOfFile(call: SourceCall, data: Buffer, ask: TableAsk)
             logger.warn('dataproduct: a table file did not read', { source: spec.id, error: String(err) });
             throw sourceError(spec, 'NOT_ROWS', 'the file could not be read as a table.');
         }
-        const none = err.code === 'NOT_A_TABLE' || err.code === 'NO_SUCH_SHEET';
-        throw sourceError(spec, none ? 'NOT_ROWS' : err.code, err.message, none ? 400 : 413, err.details);
+        throw tableRefusal(spec, err);
     }
+}
+
+/** What a table file was refused for, with what the table holds when a part of it could be taken. */
+export function tableRefusal(spec: SourceSpec, err: TableFileError): DataProductError {
+    if (err.code === 'NOT_A_TABLE' || err.code === 'NO_SUCH_SHEET') return sourceError(spec, 'NOT_ROWS', err.message, 400, err.details);
+    const table = err.details.table as TableSurvey | undefined;
+    const large = err.code === 'TOO_MANY_ROWS' || err.code === 'TABLE_TOO_LARGE';
+    const part = table ? ` ${large ? 'Or take a part of it: filter keeps the rows you need (year eq 2026 and city eq \'Turku\') and columns the columns. ' : ''}${tableInWords(table)}` : '';
+    return sourceError(spec, err.code, `${err.message}${part}`, ['BAD_FILTER', 'NO_SUCH_COLUMN', 'NOTHING_LEFT'].includes(err.code) ? 400 : 413, { ...err.details, what: err.what });
 }
 
 /** A stored CSV or XLSX file. */
@@ -217,7 +227,8 @@ export async function readFileSource(call: SourceCall, exporting: boolean): Prom
     const isXlsx = /spreadsheetml\.sheet/.test(file.mimeType) || /\.xlsx$/i.test(file.key);
     const isCsv = /csv/.test(file.mimeType) || /\.csv$/i.test(file.key);
     if (!isXlsx && !isCsv) throw sourceError(spec, 'INVALID_INPUT', `"${key}" is ${file.mimeType}; a file source reads a CSV or an XLSX file.`);
-    const raw = await tableOfFile(call, file.data, isXlsx ? { kind: 'xlsx', ...(spec.sheet ? { sheet: spec.sheet } : {}) } : { kind: 'csv' });
+    const part = { explain: true, ...(spec.filter ? { filter: spec.filter } : {}) };
+    const raw = await tableOfFile(call, file.data, isXlsx ? { kind: 'xlsx', ...(spec.sheet ? { sheet: spec.sheet } : {}), ...part } : { kind: 'csv', ...part });
     const shaped = shapeRows(raw, spec.columns);
     const table = tableOf(spec.id, shaped);
     const typed = typedFromStrings(table.rows, table.columns);

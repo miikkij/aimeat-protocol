@@ -21,7 +21,6 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t, getLocale } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
-import { num } from '/js/format.js';
 import { fmtMoney } from '/js/utils.js';
 import * as reuse from '/js/services/reuse.js';
 import { SettingsPage } from '/components/SettingsPage.js';
@@ -38,7 +37,7 @@ import { Note } from '/components/Note.js';
 import { Facts } from '/components/Facts.js';
 import { Hint } from '/components/Hint.js';
 import { deskScopes, crumb, rel } from './frame.js';
-import { ImportedPanel, ProjectPick, usePlaces } from './reuse-import.js';
+import { ImportedPanel, PartPick, ProjectPick, errWords, useBring, usePlaces } from './reuse-import.js';
 import { SecRule, SecUsers, SecUses, licenceWords, makerWords, placeWords } from './reuse-mine.js';
 
 export const m = (key, vars) => t('discover.material.' + key, vars);
@@ -46,14 +45,6 @@ const ROWS_SHOWN = 10;
 const cutWords = (s) => (s && s.length > 180 ? s.slice(0, 180).replace(/\s+\S*$/, '') + '…' : s || '');
 /** The uses a person asks for, in the order the page shows them. */
 export const USES = ['modify', 'publish', 'commercial', 'resell', 'ai_training'];
-
-/** A refusal in the page's language, else the node's own words. */
-export function errWords(err) {
-  const key = `discover.material.err.${err?.code}`;
-  const facts = err?.response?.error?.details || {};
-  const words = err?.code ? t(key, { rows: num(facts.rows), max: num(facts.max_rows ?? facts.max_mb) }) : key;
-  return words !== key ? words : err?.message || m('err.other');
-}
 
 /** What the terms allow and do not, as one line of words. */
 export function termsWords(terms) {
@@ -87,28 +78,25 @@ function TakenPanel({ taken }) {
 
 function TakePanel({ item, uses, onTaken, onImported, places, project, onProject }) {
   const [form, setForm] = useState({ purpose: '', work: '', name_visible: false });
-  const [busy, setBusy] = useState('');            // 'take' or 'import' while it runs
+  const [taking, setTaking] = useState(false);
   const [error, setError] = useState('');
+  const { bring, busy: bringing, error: notBrought, part } = useBring(onImported);
+  const busy = taking || bringing;
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const said = { id: item.id, purpose: form.purpose.trim(), uses, name_visible: form.name_visible, ...(form.work.trim() ? { work: form.work.trim() } : {}) };
   const take = async () => {
-    setBusy('take'); setError('');
+    setTaking(true); setError('');
     try {
       onTaken(await reuse.takeMaterial({
         ...said,
         ...(item.price ? { accept_price: item.price.amount, accept_currency: item.price.currency } : {}),
       }));
     } catch (err) { setError(errWords(err)); }
-    setBusy('');
+    setTaking(false);
   };
-  const bring = async () => {
-    setBusy('import'); setError('');
-    const ask = { ...said, ...project, language: getLocale() };
-    try { onImported({ ...await reuse.importMaterial(ask), organism_id: project.organism_id, ws: project.ws, ask }); }
-    catch (err) { setError(errWords(err)); }
-    setBusy('');
-  };
+  const bringIt = (more) => { setError(''); bring({ ...said, ...project, language: getLocale(), ...more }); };
   const named = !!form.purpose.trim();
+  const takeOnly = html`<${Action} small disabled=${busy || !named} onClick=${take}>${m('takeOnly')}<//>`;
   return html`
     <${Fields} cols=${2}>
       <${TextField} label=${m('purpose')} value=${form.purpose} maxLength=${500} placeholder=${m('purposeEx')} hint=${m(makerIsTold(item) ? 'purposeHint' : 'purposeHintOwn')} onInput=${(v) => set({ purpose: v })} />
@@ -118,28 +106,23 @@ function TakePanel({ item, uses, onTaken, onImported, places, project, onProject
     ${item.price
       ? html`<${Note} kind="hint">${m('buyNote', { price: fmtMoney(item.price.amount, item.price.currency) })}<//>`
       : makerIsTold(item) && html`<${Check} checked=${form.name_visible} onChange=${(v) => set({ name_visible: v })}>${m('nameVisible', { maker: item.maker })}<//>`}
-    ${busy === 'import' ? html`<${Note} kind="loading">${m('importing')}<//>` : null}
-    ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
-    <${FormActions}>
+    ${bringing ? html`<${Note} kind="loading">${m('importing')}<//>` : null}
+    ${error || notBrought ? html`<${Note} kind="message" error>${error || notBrought}<//>` : null}
+    ${part ? html`<${PartPick} key=${part.file} part=${part} disabled=${busy || !named || !project.ws} onBring=${bringIt}>${takeOnly}<//>` : html`<${FormActions}>
       ${item.importable ? html`
-        <${Loud} control disabled=${!!busy || !named || !project.ws} onClick=${bring}>${m('import')}<//>
-        <${Action} small disabled=${!!busy || !named} onClick=${take}>${m('takeOnly')}<//>`
-        : html`<${Loud} control disabled=${!!busy || !named} onClick=${take}>${item.price ? m('buy', { price: fmtMoney(item.price.amount, item.price.currency) }) : m('take')}<//>`}
-    <//>`;
+        <${Loud} control disabled=${busy || !named || !project.ws} onClick=${() => bringIt()}>${m('import')}<//>
+        ${takeOnly}`
+        : html`<${Loud} control disabled=${busy || !named} onClick=${take}>${item.price ? m('buy', { price: fmtMoney(item.price.amount, item.price.currency) }) : m('take')}<//>`}
+    <//>`}`;
 }
 
 /** What a take or an import answered; another table of the same dataset is brought with the same words. */
 function DonePanel({ taken, onTaken }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { bring, ...state } = useBring(onTaken);
   if (!taken.ask) return html`<${TakenPanel} taken=${taken} />`;
-  const again = async (file) => {
-    setBusy(true); setError('');
-    try { onTaken({ ...taken, ...await reuse.importMaterial({ ...taken.ask, file }) }); }
-    catch (err) { setError(errWords(err)); }
-    setBusy(false);
-  };
-  return html`<${ImportedPanel} done=${taken} busy=${busy} error=${error} onAgain=${again} />`;
+  // The part chosen for one table says nothing about the next.
+  const again = (more) => bring({ ...taken.ask, file: undefined, filter: undefined, ...more });
+  return html`<${ImportedPanel} done=${taken} state=${state} onAgain=${again} />`;
 }
 
 function ResultRow({ item, uses, open, onToggle, taken, onTaken, ...pick }) {
@@ -252,7 +235,7 @@ export function ReuseView({ ctx }) {
               ${toAllow.length ? html`<${Actions}>${toAllow.map((p) => html`<${Action} key=${p.where} small soft href=${p.allow_url} newTab>${m('allowPlace', { where: p.where })}<//>`)}<//>` : null}
               ${error ? null : html`<${Want} key=${query} q=${query} uses=${uses} />`}`}
       <//>
-      <${SecUses} data=${mine.uses} />
+      <${SecUses} data=${mine.uses} onChanged=${loadMine} />
       <${SecUsers} data=${mine.users} />
       <${SecRule} data=${mine.rule} onSaved=${(d) => setMine((prev) => ({ ...prev, rule: d }))} />
     <//>`;

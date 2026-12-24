@@ -20,7 +20,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { termsOfLicence } from '../../src/services/datapackage/reuse-terms.js';
 import { REUSE_LIMITS, type Receipt, type ReuseDeps, type ReuseItem } from '../../src/services/reuse/contract.js';
-import { addReceipt, forgetReuseOf, listReceipts, readMaterialUses, recordUse, usesOfMine } from '../../src/services/reuse/receipts.js';
+import { addReceipt, forgetReuseOf, listReceipts, readMaterialUses, recordUse, removeReceipt, uncountUse, usesOfMine } from '../../src/services/reuse/receipts.js';
 import { askRule, clearRule, readRule, reserveSpending, ruleView, setRule, settleSpending } from '../../src/services/reuse/rule.js';
 import { bestFirst } from '../../src/services/reuse/find.js';
 
@@ -179,6 +179,30 @@ describe('the maker\'s record and an account erasure', () => {
         expect(JSON.stringify(seen)).not.toContain(local(bob));
     }));
 
+    it('a use that was none leaves the maker\'s count, and a paid one stays', () => each(async (storage, deps) => {
+        const [alice, bob, carol] = [who('alice'), who('bob'), who('carol')];
+        const m = { owner: local(alice), material: `pkg:${local(alice)}/prices`, title: 'Prices', licence: 'CC-BY-4.0', version: 'v1' };
+        await recordUse(deps, m, entry('u1', bob, { at: '2026-12-01T10:00:00.000Z' }));
+        await recordUse(deps, m, entry('u2', bob));
+        await recordUse(deps, m, entry('u3', carol));
+        await recordUse(deps, m, entry('u4', carol, { paid: true }));
+        await uncountUse(deps, m, 'u2');
+        await uncountUse(deps, m, 'u2');
+        await uncountUse(deps, m, 'u4');
+        expect(await readMaterialUses({ storage }, N, m.owner, m.material)).toMatchObject({ total: 3, holders: { [bob]: '2026-12-01T10:00:00.000Z' } });
+        await uncountUse(deps, m, 'u1');
+        const left = await readMaterialUses({ storage }, N, m.owner, m.material);
+        expect(left!.total).toBe(2);
+        expect(Object.keys(left!.holders)).toEqual([carol]);
+        const kept = { ...receipt('use-free'), id: 'use-free' };
+        await addReceipt(storage, bob, kept);
+        await addReceipt(storage, bob, { ...receipt('use-paid', { purpose: 'bought' }), paid: { contract: 'c', price: { amount: 1, currency: 'EUR', per: 'call' } } });
+        expect(await removeReceipt(storage, carol, 'use-free')).toBeNull();
+        expect(await removeReceipt(storage, bob, 'use-paid')).toBeNull();
+        expect((await removeReceipt(storage, bob, 'use-free'))?.id).toBe('use-free');
+        expect((await listReceipts(storage, bob)).map(r => r.id)).toEqual(['use-paid']);
+    }));
+
     it('a deleted user is out of every maker\'s record and the count stays; a deleted maker\'s record goes', () => each(async (storage, deps) => {
         const [alice, bob, carol] = [who('alice'), who('bob'), who('carol')];
         // An account whose name begins with the maker's name is somebody else.
@@ -207,6 +231,15 @@ describe('the order of a search', () => {
         const filler = Array.from({ length: 8 }, (_, i) => item(`Weather station ${i}`, 'data.europa.eu'));
         const order = bestFirst([both, ...filler, one], 'weather forecast, sääennuste').map(i => i.title);
         expect(order[0]).toBe('Sääennuste');
+    });
+
+    it('a dataset that meets one word is left out when another meets more, and what a person shares stays', () => {
+        const order = bestFirst([
+            item('Turku–Houtskari shipping lane', 'data.europa.eu'), item('Cycling counters of Turku', 'data.europa.eu'), item('Turku poems', N),
+        ], 'Turku cycling counter').map(i => i.title);
+        expect(order).toEqual(['Cycling counters of Turku', 'Turku poems']);
+        // One word has no better answer to measure by.
+        expect(bestFirst([item('Turku trees', 'data.europa.eu'), item('Shrubs of Turku', 'data.europa.eu')], 'Turku')).toHaveLength(2);
     });
 
     it('what a person shares comes before the public catalogues on a tie, and a miss is left out', () => {

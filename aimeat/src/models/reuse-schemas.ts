@@ -11,6 +11,7 @@
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { z } from 'zod';
+import { INPUT_LIMITS } from './input-limits.js';
 
 export const ReuseUsesSchema = z.array(z.enum(['modify', 'publish', 'commercial', 'resell', 'ai_training'])).max(5);
 export const ReuseWorkSchema = z.object({
@@ -20,6 +21,8 @@ export const ReuseWorkSchema = z.object({
 /** Micro-units: 5 EUR is 5000000. */
 export const ReuseAmountSchema = z.number().int().min(0).max(1_000_000_000_000);
 export const ReuseCurrencySchema = z.string().max(3).regex(/^[A-Z]{3}$/);
+/** Two letters, as in fi. */
+export const ReuseCountrySchema = z.string().max(2).regex(/^[A-Za-z]{2}$/).transform(c => c.toLowerCase());
 
 export const ReuseTakeBodySchema = z.object({
     id: z.string().min(1).max(600), purpose: z.string().min(1).max(500), work: z.string().max(300).nullish(), uses: ReuseUsesSchema.optional(),
@@ -28,6 +31,7 @@ export const ReuseTakeBodySchema = z.object({
 export const ReuseImportBodySchema = z.object({
     id: z.string().min(1).max(600), organism_id: z.string().min(1).max(200), ws: z.string().min(1).max(200), purpose: z.string().min(1).max(500),
     work: z.string().max(300).optional(), uses: ReuseUsesSchema.optional(), file: z.string().max(2000).optional(), sheet: z.string().max(200).optional(),
+    filter: z.string().max(INPUT_LIMITS.line).optional(), columns: z.array(z.string().max(300)).max(200).optional(),
     space: z.string().max(100).optional(), language: z.enum(['en', 'fi', 'es']).optional(), name_visible: z.boolean().optional(),
 });
 export const ReuseWantBodySchema = z.object({
