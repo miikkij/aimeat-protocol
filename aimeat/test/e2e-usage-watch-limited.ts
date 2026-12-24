@@ -24,8 +24,7 @@ import { OWNER_PASSWORD, registerOwner, type RegisteredOwner } from './helpers/o
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
-const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
-const PORT = String(process.env.E2E_USAGE_WATCH_LIMITED_PORT ?? RUNNER_PORT + 7003);
+const PORT = process.env.E2E_USAGE_WATCH_LIMITED_PORT ?? '29204';
 const BASE = `http://localhost:${PORT}`;
 const stamp = Date.now().toString(36).slice(-5);
 const short = (v: unknown) => (JSON.stringify(v) ?? String(v)).slice(0, 500);
