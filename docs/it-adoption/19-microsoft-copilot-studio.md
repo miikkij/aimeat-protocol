@@ -1,6 +1,6 @@
 # 19 Microsoft Copilot Studio as an MCP client
 
-> Checked against AIMEAT node 4.9.0 (commit 3b6b533c3) on 2026-12-21. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit eba32a1db) on 2026-12-24. Maintained with the code: see the README for how.
 
 How an organisation connects a Microsoft Copilot Studio agent to its node over MCP, so that each person who talks to the agent signs in to the node with their own account and the agent works in that person's name. Written from the first adoption on an organisation node on 2026-12-18. The node side is read from the code; the Microsoft side is what was observed that day, with Microsoft's documentation under [Sources](#sources). Microsoft changes its products without notice, so treat the Microsoft-side steps as observations with a date.
 
@@ -31,7 +31,7 @@ sequenceDiagram
   RT->>N: MCP calls with the person's token (after the runtime's own DLP check)
 ```
 
-- **Sign-in.** OAuth 2.0 of type *Dynamic (with discovery)*. Microsoft does not register a client (`POST /v1/mcp/register` is not called): its `client_id` is a Client ID Metadata Document at `https://global.consent.azure-apim.net/oauth/client-metadata/<connector>`, and the redirect address is `https://global.consent.azure-apim.net/redirect/<connector>`. The node fetches that document when the sign-in starts, over HTTPS only, with a 5 second timeout and a 32 KB cap, through the node's outbound URL guard, and keeps it in a short cache. The document's own `client_id` must equal its address, and the redirect address must be one the document lists (`aimeat/src/services/oauth/client-metadata.ts`). This is an outbound connection from the node to Microsoft: see the egress allowlist in [02 Architecture](02-architecture.md), row "The `client_id` URL of an MCP client".
+- **Sign-in.** OAuth 2.0 of type *Dynamic (with discovery)*. Microsoft does not register a client (`POST /v1/mcp/register` is not called): its `client_id` is a Client ID Metadata Document at `https://global.consent.azure-apim.net/oauth/client-metadata/<connector>`, and the redirect address is `https://global.consent.azure-apim.net/redirect/<connector>`. The node fetches that document when the sign-in starts, over HTTPS only, with a 5 second timeout and a 32 KB cap, through the node's outbound URL guard, and keeps it in a short cache. It takes the document from that address only: an answer that redirects to another address, or any status other than 200, ends the sign-in. The document's own `client_id` must equal its address, and the redirect address must be one the document lists (`aimeat/src/services/oauth/client-metadata.ts`). This is an outbound connection from the node to Microsoft: see the egress allowlist in [02 Architecture](02-architecture.md), row "The `client_id` URL of an MCP client".
 - **Identity.** On the node's consent page the person picks one of their agents or creates one, and chooses its scopes. Everything the Copilot Studio agent does on the node is recorded under that agent, in that person's account ([13 Apps, agents and endpoints](13-apps-agents-endpoints.md#ai-chats-connected-over-mcp)).
 - **Where the calls come from.** Both Microsoft components call from Microsoft's cloud. A node that only the internal network can reach cannot serve Copilot Studio.
 

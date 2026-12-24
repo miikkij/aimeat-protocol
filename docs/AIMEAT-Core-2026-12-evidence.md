@@ -375,8 +375,8 @@ Read against the code on 2026-12-03. The tests that hold the rows: `aimeat/test/
 | PQ-06 | met | `aimeat/src/services/federation/pq-peer.ts` (`learnPeerPqKey` reads the peer's discovery only when its `public_key` is the known one; `pqPeerRefusal` pins) | |
 | PQ-07 | met | `aimeat/src/services/federation/pq-peer.ts`; `aimeat/src/services/signed-node-request.ts`; `aimeat/src/auth/credential-strategies-node.ts` (the federation peer strategy); the package and sale checks give the pin to the signed-request check (`aimeat/src/services/packages/peer/package-node-auth.ts`, `aimeat/src/services/packages/sale/package-sale-auth.ts`) | |
 | PQ-08 | met | `aimeat/src/routes/federation-peer/lifecycle.ts` (`signature_pq` on a key change; the pin dropped); `aimeat/src/routes/federation-peer/peers.ts` (an operator's key edit drops the pin) | |
-| PQ-09 | met | `aimeat/src/services/agent/pq-assertion.ts`; `aimeat/src/routes/agents-v2/token.ts` (checked before the assertion is spent) | |
-| PQ-10 | met | `aimeat/src/routes/agents-v2/enrolment.ts` (enrolment, migration and move); `aimeat/src/routes/agents/rekey.ts` (the owner's rekey, since 2026-12-03) | |
+| PQ-09 | met | `aimeat/src/services/agent/pq-assertion.ts`; `aimeat/src/routes/agents-v2/token.ts` (checked before the assertion is spent); `aimeat/src/services/agent/key-sign-in.ts` (the other sign-ins with the agent's key, since 2026-12-25) | |
+| PQ-10 | met | `aimeat/src/routes/agents-v2/enrolment.ts` (enrolment, migration and move); `aimeat/src/routes/agents/rekey.ts` (the owner's rekey, since 2026-12-03); `aimeat/src/routes/ghii/web-verify.ts` (the `app` agent's new key at a verified sign-in, since 2026-12-25) | |
 | PQ-11 | met | `aimeat/src/routes/agents-v2/card.ts` (the agent's `jwks.json` lists the AKP key) | |
 | PQ-12 | met | `aimeat/src/services/docsign/statement.ts` (`seal.pq`); `aimeat/src/services/docsign/verify-signatures.ts` (`sealPostQuantum`) | |
 | PQ-13 | met | `aimeat/src/services/vc-issuer.ts` (`credentialPq`); `aimeat/src/routes/verification.ts` (`credential_pq`) | |

@@ -128,10 +128,13 @@ Request body:
 ```
 
 **Reconnecting an app the owner already connected.** Send `proof` with the hello: an Ed25519
-signature by the pinned key over `aimeat-eco-hello:v1\n<owner>\n<app>\n<signed_at>`, with
-`signed_at` the current time (it is accepted for five minutes). The owner's row then reads as your
-app coming back. A same-key hello without the proof still connects, but the owner sees that it did
-not prove it holds the key, because anyone who knows the public key can send it.
+signature by the pinned key over `aimeat-eco-hello:v2\n<node id>\n<owner>\n<app>\n<signed_at>`,
+with `signed_at` the current time (it is accepted for five minutes) and the node id as
+`GET /.well-known/aimeat` answers it. The proof counts on that node only, and once: sign a new one
+for each hello. The older text without the node, `aimeat-eco-hello:v1\n<owner>\n<app>\n<signed_at>`,
+is still accepted, also once. The owner's row then reads as your app coming back. A same-key hello
+without the proof still connects, but the owner sees that it did not prove it holds the key, because
+anyone who knows the public key can send it.
 
 The answer has the RFC 8628 shape: `{ device_code, user_code, verification_uri,
 verification_uri_complete, expires_in, interval, validation, user_instructions }`. The owner approves

@@ -1747,7 +1747,13 @@ components:
             asked_at: { type: string, format: date-time }
             confirmed_at: { type: string, format: date-time }
             done_at: { type: string, format: date-time }
-            counts: { type: object, description: "What arrived, and how many records and files this node's own limits refused", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer }, refused: { type: integer } } }
+            counts: { type: object, description: "What arrived, and how many records and files this node's own rules and limits refused", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer }, refused: { type: integer } } }
+            not_moved:
+              type: array
+              maxItems: 200
+              description: "What did not move, at most 200 of them. `why`: `refused` this node's rules or limits did not take it; `held` a record of that key was here already; `secret` a credential, which the person stores again here; `place` a file of a shared place, which stays with it. A workflow or a data product is saved here as the person would save it: one that names something that is not here is `refused`."
+              items: { type: object, properties: { owner: { type: string, description: "The person or their agent, at the old home" }, key: { type: string }, kind: { type: string, enum: [record, file] }, why: { type: string, enum: [refused, held, secret, place] } } }
+            workflows_waiting: { type: array, maxItems: 200, items: { type: string }, description: "The ids of the workflows that arrived and start by a schedule or an event. None of them starts here until the person, or an agent of theirs, saves it here, so it does not run at both homes" }
             error: { type: string }
         move_out:
           type: [object, 'null']
@@ -1757,7 +1763,8 @@ components:
             to: { type: object, properties: { node_id: { type: string }, url: { type: string }, address: { type: string } } }
             asked_at: { type: string, format: date-time }
             confirmed_at: { type: [string, 'null'], format: date-time }
-            leaving: { type: object, description: "While the move waits: what it would carry from here", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer } } }
+            replaced: { type: object, description: "While the move waits: the request of another node whose place this one took. A confirmation without `request_id` is then refused, 409 MOVE_REPLACED.", properties: { node_id: { type: string }, asked_at: { type: string, format: date-time }, at: { type: string, format: date-time } } }
+            leaving: { type: object, description: "While the move waits: what it would carry from here, and the keys of the credentials that stay (`secrets`, at most 200)", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer }, secrets: { type: array, items: { type: string } } } }
     EventTarget:
       type: object
       description: One outside system the node sends its events to. Never holds the secret.
@@ -12239,7 +12246,7 @@ paths:
                 bound_ref: { type: string, description: Opaque ecosystem-side account reference (never interpreted by AIMEAT). }
                 proof:
                   type: object
-                  description: "Optional, for an app the owner already connected under this public_key: a base64 Ed25519 signature by that key over `aimeat-eco-hello:v1\\n<owner>\\n<app>\\n<signed_at>`, with signed_at within five minutes. The owner's pending row then reads `key_proven: true`; without it a same-key reconnect reads `key_proven: false`."
+                  description: "Optional, for an app the owner already connected under this public_key: a base64 Ed25519 signature by that key over `aimeat-eco-hello:v2\\n<node id>\\n<owner>\\n<app>\\n<signed_at>`, with signed_at within five minutes. The older text without the node, `aimeat-eco-hello:v1\\n<owner>\\n<app>\\n<signed_at>`, is still accepted. A proof is taken once: sent again, it proves nothing. The owner's pending row then reads `key_proven: true`; without it a same-key reconnect reads `key_proven: false`."
                   properties:
                     signed_at: { type: string, format: date-time }
                     signature: { type: string }
@@ -13345,7 +13352,10 @@ paths:
         step 6). On every mint the node checks that the agent still exists and that its owner's
         account is active, and it issues the scopes as the owner has them set at that moment.
         The signature works once: sending the same signed body again answers `401 AUTH_REQUIRED`,
-        so a renewal signs a new timestamp each time.
+        so a renewal signs a new timestamp each time. An agent whose ML-DSA-65 key is pinned (it has
+        sent `assertion_pq` at `POST /v1/agents/v2/token`) is refused here with
+        `401 PQ_SIGNATURE_REQUIRED`, because this body carries no ML-DSA-65 signature; it mints its
+        token at `POST /v1/agents/v2/token`.
 
         With `owner`, an owner logs in with an older Ed25519 key, signing
         `owner + node id + timestamp`. That form is the legacy owner-key login (RFC Core §9);
@@ -17160,8 +17170,11 @@ paths:
         `alg: ML-DSA-65` over the same payload segment as `assertion`, whose header names the agent's
         ML-DSA-65 public key as `pub` (base64url). The node pins that key from the first exchange in
         which it verifies, and from then on refuses an exchange without a valid one with 401
-        `PQ_SIGNATURE_REQUIRED` or `PQ_SIGNATURE_INVALID`. An agent that never sends one keeps working
-        on its Ed25519 assertion alone. Enrolment, which pins a new Ed25519 key, clears the pin.
+        `PQ_SIGNATURE_REQUIRED` or `PQ_SIGNATURE_INVALID`. The other two sign-ins with the agent's key,
+        `POST /v1/auth/token` and the signature on `GET /v1/mcp/authorize`, carry no ML-DSA-65
+        signature, so they refuse an agent that has the key pinned; the token minted here works on
+        REST and on MCP. An agent that never sends one keeps working on its Ed25519 signature alone.
+        Enrolment, which pins a new Ed25519 key, clears the pin.
 
         The minted token's roles are always `["agent"]` and its scopes are the agent's stored
         `defaultScopes` — what the owner granted. Neither is taken from the assertion.
@@ -17202,9 +17215,9 @@ paths:
         '400':
           description: The assertion is malformed, for another node, expired, or claims too long a life
         '401':
-          description: No key is pinned for that agent, the signature does not verify, or the assertion was already spent
+          description: No key is pinned for that agent, the signature does not verify, the ML-DSA-65 half is missing or wrong for an agent that has one pinned, or the assertion was already spent
         '403':
-          description: The account is deactivated
+          description: ACCOUNT_DISABLED — the account is deactivated; AGENT_MOVED — the agent moved with its person to another home, and the message names its new identifier there, where it signs in with the same key
 
   /v1/agents/v2/messages:
     post:
@@ -48746,9 +48759,11 @@ paths:
       description: |
         The home appends the move to the person's log, signed with the move key when the person made
         one (they give it here) and else with the node key, makes this account a member account of
-        the new home, signs out its sessions, and sends the new home the log, the agents with their
-        public keys, the morsels and the node consents. The new home then takes the memory records
-        page by page. Sign-in here answers SIGN_IN_AT_HOME with the new home from now on. The same
+        the new home, signs out its sessions, ends its access tokens and its approved backup
+        computers, and sends the new home the log, the agents with their public keys, the morsels and
+        the node consents. The new home then takes the memory records and the files page by page.
+        The records and files of shared places, credentials and records only the node's services write
+        stay here. Sign-in here answers SIGN_IN_AT_HOME with the new home from now on. The same
         as `aimeat_account_move` with action `confirm`.
       tags: [Federation]
       security:
@@ -48761,7 +48776,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                request_id: { type: string, maxLength: 80, description: "The move that waits; optional, there is at most one" }
+                request_id: { type: string, maxLength: 80, description: "The move the person saw, `move_out.request_id` of the status. Without it the move that waits is confirmed, unless it took another node's request's place" }
                 move_key: { type: string, maxLength: 200, description: "The person's move key, when they made one" }
       responses:
         '200':
@@ -48785,7 +48800,7 @@ paths:
         '404':
           description: NO_MOVE — no move waits
         '409':
-          description: NEW_HOME_UNREACHABLE — the new home is no longer an active peer of this node
+          description: NEW_HOME_UNREACHABLE — the new home is no longer an active peer of this node; MOVE_REPLACED — no `request_id` was given and the move that waits took the place of another node's request (the message names both)
         '410':
           description: MOVE_EXPIRED — the request is older than 7 days
         '503':
@@ -48817,7 +48832,8 @@ paths:
       description: |
         The new home tells the old one that the person checked their data here. The old home then
         removes the memory records and files that moved, once: the person's own and their agents', as
-        they were at the confirmation. Without it the old home removes them 30 days after the
+        they were at the confirmation. What did not move stays there: `move_in.not_moved`, and the
+        records and files of shared places. Without it the old home removes them 30 days after the
         confirmation. The same as `aimeat_account_move` with action `arrived`.
       tags: [Federation]
       security:
@@ -63477,11 +63493,13 @@ paths:
               properties:
                 extension: { type: string }
                 host: { type: string }
+                installer: { type: string, description: 'The account the question named. With it, the answer counts for that account''s extension only' }
       responses:
         '200': { description: 'The approval: { extension, installer, host, why, requestedAt, requestedBy, approvedAt, approvedBy }' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: IN_PERSON_ONLY }
         '404': { description: 'APPROVAL_NOT_FOUND: the question no longer waits (the secret was removed or stored again, the question was answered, or the extension changed owner); nothing is allowed' }
+        '409': { description: 'APPROVAL_AMBIGUOUS: no installer was named and two accounts'' questions wait for this extension name and host; nothing is allowed' }
     delete:
       operationId: secretApprovalWithdraw
       summary: Withdraw an approval, or drop a waiting question
@@ -63525,10 +63543,12 @@ paths:
               properties:
                 extension: { type: string }
                 host: { type: string }
+                installer: { type: string, description: 'The account the question named. With it, only that account''s question is removed' }
       responses:
         '200': { description: '{ declined: true } when a question was removed, false when none waited' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: IN_PERSON_ONLY }
+        '409': { description: 'APPROVAL_AMBIGUOUS: no installer was named and two accounts'' questions wait for this extension name and host; nothing is removed' }
 
   /v1/secret-shares:
     post:
@@ -64574,7 +64594,7 @@ paths:
         '200': { description: "Signed in, with the session token" }
         '400': { description: The ceremony expired }
         '401': { description: 'The device is unknown here, or its answer did not check out, or (PASSKEY_USER_NOT_VERIFIED) the account has two-step sign-in armed and the device did not check the person' }
-        '403': { description: The account has been deactivated }
+        '403': { description: 'ACCOUNT_DISABLED — the account has been deactivated; SIGN_IN_AT_HOME — its home is another node (`details.home_node`), where the person signs in' }
 
   /v1/ghii/totp/setup:
     post:
@@ -65255,7 +65275,8 @@ paths:
         '401':
           description: |
             `SECOND_FACTOR_EXPIRED` (no ticket, expired, already used, or ended
-            by wrong codes: sign in again), `TOTP_REQUIRED` (no code
+            by wrong codes or by a changed password or address: sign in
+            again), `TOTP_REQUIRED` (no code
             sent), `INVALID_TOTP` or `TOTP_REPLAY` (the ticket stays)
           content:
             application/json:
@@ -100411,6 +100432,10 @@ paths:
                               provider_label:
                                 type: string
                                 nullable: true
+                              instance:
+                                type: string
+                                nullable: true
+                                description: The host of the server the round names, for a service that runs on many servers.
                               server:
                                 type: object
                                 nullable: true
@@ -100421,6 +100446,14 @@ paths:
                                     type: string
                                   title:
                                     type: string
+                                  address:
+                                    type: string
+                                    nullable: true
+                                    description: The host the calls through this server go to.
+                              sign_in_address:
+                                type: string
+                                nullable: true
+                                description: The host of the page where the person signs in. The full address comes with the confirmation.
                               expires_at:
                                 type: string
                                 format: date-time
@@ -109305,9 +109338,9 @@ paths:
                           qr_data_url: { type: string, description: The QR code as a PNG data URL }
                           expires_at: { type: string, format: date-time, description: When the setup token ends }
         '401':
-          description: SETUP_TOKEN_EXPIRED, the token is unknown, spent or expired
+          description: SETUP_TOKEN_EXPIRED, the token is unknown, spent or expired, or the account's password or address changed since it was made
         '403':
-          description: ACCOUNT_DISABLED
+          description: ACCOUNT_DISABLED, or SIGN_IN_AT_HOME when the account's home is another node (`details.home_node`)
         '409':
           description: TOTP_ALREADY_ENABLED, the account set up an app meanwhile; sign in with its code
         '429':
@@ -109371,9 +109404,9 @@ paths:
         '400':
           description: INVALID_INPUT, no code
         '401':
-          description: SETUP_TOKEN_EXPIRED, or INVALID_TOTP for a wrong code
+          description: SETUP_TOKEN_EXPIRED (as at /start), or INVALID_TOTP for a wrong code
         '403':
-          description: ACCOUNT_DISABLED
+          description: ACCOUNT_DISABLED, or SIGN_IN_AT_HOME when the account's home is another node (`details.home_node`)
         '409':
           description: TWO_STEP_NOT_STARTED (call /start first) or TOTP_ALREADY_ENABLED
         '429':
@@ -109715,6 +109748,8 @@ paths:
         '403':
           description: >-
             ACCOUNT_DISABLED — the account is deactivated, so its password is not reset.
+            SIGN_IN_AT_HOME — the account's home is another node (`details.home_node`), where the
+            person signs in; the code is not used up. Both only after the right code.
             PASSWORD_SIGN_IN_OFF — this server sets no password for this account.
         '429':
           $ref: '#/components/responses/RateLimited'
