@@ -10,7 +10,8 @@
  *   the same name had what the owner gave the removed one:
  *     - the skills linked to it: `agents.<n>.skills`
  *     - the workspace its finished work is shared to: `agent-workplace.<n>`
- *     - how much money it may spend in a day: `commerce.agent-limits`
+ *     - how much money it may spend in a day: `commerce.agent-limits`. What the agent bought is
+ *       still held to it at a renewal (commerce/agent-purchase-limit.ts endPurchaseLimit)
  *     - which permissions it was seen using, which the offer to narrow `*` is made from: `scope-use.agents`
  *     - the content risk marks of the messages it was sent, which are deleted with it: `contentclass.risk`
  *     - the decision runs it started: `decide.runs.*`. They stay the owner's, marked as of a removed agent
@@ -19,6 +20,8 @@
  * @structure forgetAgentOwnerRecords(storage, ownerGhii, agent)
  * @usage await forgetAgentOwnerRecords(storage, ownerGhiiOf(agent.gaii), agent);
  * @version-history
+ *   v1.6.0 — 2026-12-24 — The purchase limit ends (endPurchaseLimit) and is no longer taken out: what the
+ *     agent bought stopped renewing (security review portion 34, F-8d8224d48c).
  *   v1.5.0 — 2026-12-23 — The decision runs it started (security review portion 42, F-b9de6a9a78).
  *   v1.4.0 — 2026-12-23 — The marks of its messages: they stayed in the owner's list of marked content with
  *     no message behind them (security review portion 41).
@@ -28,7 +31,7 @@
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, the search after F-a5a5de40fe).
  */
 import type { AgentRecord, Storage } from '../../storage/interface.js';
-import { LIMITS_KEY } from '../../commerce/agent-purchase-limit.js';
+import { endPurchaseLimit } from '../../commerce/agent-purchase-limit.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import { isObj } from '../ai/provider-common.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
@@ -59,7 +62,7 @@ export async function forgetAgentOwnerRecords(
       void _gone;
       return { ...cur, [field]: rest };
     }, { tag: 'agent-removed', visibility: stored => stored?.visibility ?? 'private', tags: stored => stored?.tags ?? [] });
-  await step('purchase limit', () => takeOut(LIMITS_KEY, 'limits', agent.gaii));
+  await step('purchase limit', () => endPurchaseLimit(storage, ownerGhii, agent.gaii));
   await step('scope use', async () => {
     // The words noted before the removal are written first, so no later flush writes them after this.
     await flushScopeUse(storage);

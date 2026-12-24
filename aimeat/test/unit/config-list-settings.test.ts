@@ -167,4 +167,13 @@ describe('applyConfigChanges with a list setting', () => {
         expect(config.maxAgentScopes).toEqual(['memory:read', 'organism:read']);
         expect(stored['scopes.max_agent_scopes']).toBe('memory:read,organism:read');
     });
+
+    it('empties the partner networks again, whose default is none', async () => {
+        const { config, storage, stored } = setup();
+        const path = 'federation.partner_tag_networks';
+        expect((await applyConfigChanges({ config, storage }, [{ path, value: 'acme@acme-hub' }])).errors).toEqual([]);
+        expect((await applyConfigChanges({ config, storage }, [{ path, value: '' }])).errors).toEqual([]);
+        expect(config.federationPartnerTagNetworks).toEqual([]);
+        expect(stored[path]).toBe('');
+    });
 });

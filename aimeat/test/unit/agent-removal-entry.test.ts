@@ -331,6 +331,6 @@ describe('a name whose removed agent has a step still open', () => {
       return /\bstorage\.createAgent\(/.test(code) && !/\b(removedNameRefusal|holdNameFree)\(/.test(code);
     }).map(f => f.replaceAll('\\', '/')).sort();
     // `__genesis__` belongs to no account, so no removal ever leaves an entry for it.
-    expect(without).toEqual(['routes/federation-genesis.ts', 'services/genesis/sync.ts']);
+    expect(without).toEqual(['services/genesis/catalogue-entries.ts']);
   });
 });

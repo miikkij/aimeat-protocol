@@ -28,7 +28,7 @@ import { readRouting, setRouting } from '../../src/services/ai/routing.js';
 import { LLM_DEFAULT_KEY, readLlmChoice, writeLlmChoice } from '../../src/services/crews/menu.js';
 import { gateSettingOf, writeAgentGate } from '../../src/services/decide/gate.js';
 import { listProviders, readProviderChoice, writeProviderChoice } from '../../src/services/decide/providers.js';
-import { LIMITS_KEY, readPurchaseLimits, setPurchaseLimit } from '../../src/commerce/agent-purchase-limit.js';
+import { LIMITS_KEY, reserveAgentPurchase, setPurchaseLimit, storedPurchaseLimits } from '../../src/commerce/agent-purchase-limit.js';
 import { WORKPLACE_SPEC, workplaceKey } from '../../src/services/agent/ties.js';
 import { readScopeUse, SCOPE_USE_KEY } from '../../src/services/scope/use.js';
 import { getAgentSkillLinks, updateAgentSkillLinks } from '../../src/services/skill/agent-link-records.js';
@@ -135,7 +135,7 @@ describe('what the owner set for an agent outside the AI settings (forget-owner-
   });
   const read = async (name: string) => ({
     skills: (await getAgentSkillLinks(storage, config, 'alice', name)).map(l => l.ref),
-    limit: (await readPurchaseLimits(storage, ALICE))[`${name}#${ALICE}`] ?? null,
+    limit: storedPurchaseLimits((await storage.getMemory(ALICE, LIMITS_KEY))?.value)[`${name}#${ALICE}`] ?? null,
     workplace: (await storage.getMemory(ALICE, workplaceKey(name)))?.value ?? null,
     used: Object.keys((await readScopeUse(storage, ALICE)).agents[name]?.words ?? {}),
   });
@@ -154,6 +154,22 @@ describe('what the owner set for an agent outside the AI settings (forget-owner-
     expect(await remove('scout')).toMatchObject({ ok: true });
     await agent('scout');
     expect(await read('scout')).toEqual({ skills: [], limit: null, workplace: null, used: [] });
+  });
+
+  it('use kept: what the removed agent bought renews under the limit it had, before and after a new agent has its name', async () => {
+    const boughtAt = new Date().toISOString();
+    const pays = async (total: number, more: { boughtAt?: string } = {}) =>
+      (await reserveAgentPurchase(storage, config, { buyerGhii: ALICE, currency: 'EUR', total, ...more }, { sub: `scout#${ALICE}`, roles: ['agent'] }))?.code ?? 'ok';
+    const tick = () => new Promise(done => { setTimeout(done, 5); });
+    await tick();
+    expect(await remove('scout')).toMatchObject({ ok: true });
+    expect(await pays(1_000_000, { boughtAt })).toBe('ok');
+    await tick();
+    await agent('scout');
+    await tick();
+    expect(await pays(1_000_000, { boughtAt })).toBe('ok');
+    expect(await pays(60_000_000, { boughtAt })).toBe('PURCHASE_LIMIT_REACHED');
+    expect(await pays(1_000_000), 'a purchase of the new agent').toBe('PURCHASE_LIMIT_NOT_SET');
   });
 
   it('use kept: another agent keeps its own, and the owner still reads the limits', async () => {

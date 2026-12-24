@@ -25,10 +25,12 @@
  *
  *   A REMOVED AGENT'S NAME. A limit is given to one agent. A new agent under a removed one's name starts
  *   with none; what the removed one bought keeps renewing under its limit (Jouni, 2026-12-22).
- * @structure LIMITS_KEY · SPEND_KEY · storedPurchaseLimits · readPurchaseLimit · setPurchaseLimit · spentToday ·
- *   agentPurchaseRefusal · reserveAgentPurchase · releaseAgentPurchase
+ * @structure LIMITS_KEY · SPEND_KEY · storedPurchaseLimits · readPurchaseLimit · setPurchaseLimit ·
+ *   endPurchaseLimit · spentToday · agentPurchaseRefusal · reserveAgentPurchase · releaseAgentPurchase
  * @usage const refusal = await reserveAgentPurchase(storage, config, session, caller); if (refusal) throw refusal;
  * @version-history
+ *   2026-12-24 — endPurchaseLimit: the removal of an agent took its limit away, and with it the renewals of
+ *     what it had bought (security review portion 34, F-8d8224d48c).
  *   2026-12-23 — Giving back a purchase of an account that was erased meanwhile makes no record for it again
  *     (security review portion 36).
  *   2026-12-23 — A limit is dated, and one set before the present agent was made is an earlier agent's; a
@@ -135,6 +137,21 @@ export async function setPurchaseLimit(storage: Storage, ownerGhii: string, agen
     return { value: { limits, since, ...(Object.keys(former).length ? { former } : {}) } satisfies LimitsRecord, tags: ['commerce'], visibility: 'owner', ttlHours: null };
   });
   return limits;
+}
+
+/**
+ * End the limit of an agent that is removed: the name has none from now on, and what that agent bought is
+ * held to the limit it had (`former`). Nothing is written when it had none.
+ */
+export async function endPurchaseLimit(storage: Storage, ownerGhii: string, agentGaii: string): Promise<void> {
+  await updateMemoryRecord(storage, ownerGhii, LIMITS_KEY, rec => {
+    const v = (rec?.value ?? {}) as Partial<LimitsRecord>;
+    const { [agentGaii]: own, ...limits } = limitsOf(v);
+    if (!own) return UNCHANGED;
+    const at = new Date().toISOString();
+    const former = [...(v.former?.[agentGaii] ?? []), { until: at, limits: own }].slice(-FORMER_KEPT);
+    return { value: { ...v, limits, since: { ...(v.since ?? {}), [agentGaii]: at }, former: { ...(v.former ?? {}), [agentGaii]: former } } satisfies LimitsRecord };
+  });
 }
 
 /** What each agent has spent today, per currency. Yesterday's record reads as nothing spent. */

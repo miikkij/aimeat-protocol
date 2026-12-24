@@ -512,7 +512,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     jsonBodyLimitLargeMb: parseInt(process.env.AIMEAT_JSON_BODY_LIMIT_LARGE_MB ?? '15', 10),
     genesisUrl: process.env.AIMEAT_GENESIS_URL ?? null,
     federationUnvouchedNetworkTier: (['member', 'visiting', 'contact'] as const).find(t => t === process.env.AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER) ?? 'member',
-    federationPartnerTagNetworks: (process.env.AIMEAT_FEDERATION_PARTNER_TAG_NETWORKS ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    federationPartnerTagNetworks: textList(process.env.AIMEAT_FEDERATION_PARTNER_TAG_NETWORKS),
     ...dataAccessDefaults(),
     ...contentClassDefaults(),
     ...updateCheckDefaults(),
