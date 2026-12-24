@@ -14,6 +14,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { OrganismMembershipRecord, OrganismRecord } from '../../src/storage/interface.js';
+import { inline, sheetXml, xlsxOf } from '../helpers/xlsx-parts.js';
 
 const files = new Map<string, () => Response>();
 const asked: string[] = [];
@@ -135,7 +136,6 @@ describe('importMaterial', () => {
 
     it.each([
         ['a page and no table', 'CC-BY-4.0', '<!doctype html><p>Moved</p>', 'NO_TABLE'],
-        ['more rows than the node reads', 'CC-BY-4.0', `city,rent\n${'Turku,1\n'.repeat(50_001)}`, 'TOO_MANY_ROWS'],
         ['a licence that does not give the use', 'CC-BY-NC-4.0', 'city,rent\nTurku,1\n', 'LICENCE_FORBIDS'],
     ])('%s is refused and nothing is written', async (_what, licence, body, code) => {
         files.set('catalogue', dataset(licence, [csvResource]));
@@ -145,9 +145,17 @@ describe('importMaterial', () => {
         expect(await myReceipts(w)).toHaveLength(0);
     });
 
+    it('a CSV longer than an Excel sheet may be comes whole', async () => {
+        files.set('catalogue', dataset('CC-BY-4.0', [csvResource]));
+        files.set(CSV, () => new Response(`city,rent\n${'Turku,1\n'.repeat(60_000)}`));
+        expect(await bring()).toMatchObject({ ok: true, data: { rows: 60_000 } });
+    }, 60_000);
+
     it('takes the part a filter keeps, as a table of its own beside another part', async () => {
         files.set('catalogue', dataset('CC-BY-4.0', [csvResource, { name: 'Other year', format: 'CSV', url: 'https://files.example.org/other.csv' }]));
-        files.set(CSV, () => new Response(`year,city,rent\n${Array.from({ length: 60_000 }, (_, i) => `${2000 + (i % 20)},${i % 2 ? 'Turku' : 'Yhteensä'},${i}`).join('\n')}\n`));
+        const book = await xlsxOf(sheetXml(`<row r="1">${inline('A1', 'year')}${inline('B1', 'city')}${inline('C1', 'rent')}</row>${Array.from({ length: 60_000 }, (_, i) =>
+            `<row r="${i + 2}"><c r="A${i + 2}"><v>${2000 + (i % 20)}</v></c>${inline(`B${i + 2}`, i % 2 ? 'Turku' : 'Yhteensä')}<c r="C${i + 2}"><v>${i}</v></c></row>`).join('')}`));
+        files.set(CSV, () => new Response(new Uint8Array(book)));
         const no = await bring({ file: 'Rents' });
         // Over MCP the message is all there is: the columns with their values, how to go on, and the other file.
         expect(no).toMatchObject({ ok: false, code: 'TOO_MANY_ROWS', details: { rows: 60_000, table: { rows: 60_000 } } });

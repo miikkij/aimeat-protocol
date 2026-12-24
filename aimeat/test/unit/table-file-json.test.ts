@@ -47,10 +47,10 @@ describe('a table inside a JSON file', () => {
         expect(t.rows).toEqual([['a', 'b']]);
     });
 
-    it('refuses what holds no list, broken JSON, and more rows than the limit', async () => {
+    it('refuses what holds no list and broken JSON, and has no row limit', async () => {
         await expect(read({ error: 'none' })).rejects.toMatchObject({ code: 'NOT_A_TABLE' });
         await expect(read('{"a":')).rejects.toMatchObject({ code: 'NOT_A_TABLE' });
-        await expect(read(Array.from({ length: 101 }, (_, i) => ({ i })))).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { rows: 101 } });
+        expect((await read(Array.from({ length: 101 }, (_, i) => ({ i })))).rows).toHaveLength(101);
     });
 });
 

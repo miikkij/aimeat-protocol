@@ -266,13 +266,13 @@ export function nodeSections(config: AimeatConfig): ConfigSection[] {
         },
         {
           envVar: 'AIMEAT_TABLE_FILE_MAX_MB',
-          description: 'Largest Excel or CSV file read as a table (MB)',
+          description: 'Largest Excel, CSV or JSON file read as a table (MB)',
           value: String(config.tableFileMaxMb),
           defaultVal: '50',
         },
         {
           envVar: 'AIMEAT_TABLE_FILE_MAX_ROWS',
-          description: 'Most rows read from one Excel or CSV file',
+          description: 'Most rows read from one Excel sheet',
           value: String(config.tableFileMaxRows),
           defaultVal: '50000',
         },

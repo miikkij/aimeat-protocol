@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A part of a table file (services/table-file): `filter` and `columns` are applied while the
- *   file is read, so the row limit counts the rows that stay. A table past the limit is refused with
+ *   file is read, so the row limit of a workbook counts the rows that stay. A sheet past it is refused with
  *   what it holds, which is what a caller needs to choose the part.
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -16,12 +16,15 @@ import { inline, sheetXml, workbookXml, xlsxOf } from '../helpers/xlsx-parts.js'
 
 const LIMITS = { maxBytes: 1e8, maxRows: 3, maxChars: 1e6 };
 const csv = (text: string, ask: Partial<TableAsk> = {}, limits = LIMITS) => readTableFile(Buffer.from(text), { kind: 'csv', ...ask }, limits);
+const book = (text: string) => xlsxOf(sheetXml(text.trim().split('\n').map((line, r) =>
+    `<row r="${r + 1}">${line.split(';').map((v, c) => inline(`${'ABC'[c]}${r + 1}`, v)).join('')}</row>`).join('')));
+const xlsx = async (text: string, ask: Partial<TableAsk> = {}) => readTableFile(await book(text), { kind: 'xlsx', ...ask }, LIMITS);
 const MONTHS = `year;city name;rent\n${[2024, 2025, 2026].flatMap(y => [`${y};Turku;1,5`, `${y};Oulu;12,5`, `${y};Yhteensä;14,0`]).join('\n')}\n`;
 
 describe('a part of a table', () => {
     it('is held to the row limit by the rows that stay', async () => {
-        await expect(csv(MONTHS)).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { rows: 9 } });
-        const t = await csv(MONTHS, { filter: 'year eq 2026 and rent gt 2', columns: ['rent', 'city name'] });
+        await expect(xlsx(MONTHS)).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { rows: 9 } });
+        const t = await xlsx(MONTHS, { filter: 'year eq 2026 and rent gt 2', columns: ['rent', 'city name'] });
         // 1,5 is not greater than 2, and 12,5 is: the comma is a decimal one, as the finished table has it.
         expect(t).toMatchObject({ columns: ['rent', 'city name'], rows: [['12.5', 'Oulu'], ['14.0', 'Yhteensä']], of: 9 });
     });
@@ -36,7 +39,7 @@ describe('a part of a table', () => {
     });
 
     it('a part that is still too large says how many rows it has', async () => {
-        await expect(csv(MONTHS, { filter: 'year ge 2025' })).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { rows: 6 } });
+        await expect(xlsx(MONTHS, { filter: 'year ge 2025' })).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { rows: 6 } });
     });
 
     it.each([
@@ -75,6 +78,6 @@ describe('what a table holds', () => {
     });
 
     it('comes with the refusal of a table past a limit when the caller asks', async () => {
-        await expect(readTable(Buffer.from(MONTHS), { kind: 'csv', explain: true }, LIMITS)).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { table: { rows: 9 } } });
+        await expect(readTable(await book(MONTHS), { kind: 'xlsx', explain: true }, LIMITS)).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { table: { rows: 9 } } });
     });
 });

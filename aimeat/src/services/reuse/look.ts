@@ -11,6 +11,7 @@
  * @structure LookInput · Looked · lookAtMaterial(deps, caller, input)
  * @usage const out = await lookAtMaterial(deps, caller, { id: 'avoindata:hinnat', file: 'data.csv' });
  * @version-history
+ *   2026-12-24 — Only an Excel sheet is told that it is past the row limit; CSV and JSON have none.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { logger } from '../../utils/logger.js';
@@ -99,7 +100,7 @@ async function tableOf(deps: ReuseDeps, file: CatalogueFile, sheet?: string): Pr
         const telling = columnsOf(file.url, got.bytes);
         if (telling) table.columns = table.columns.filter(c => telling.includes(c.name));
         if (telling) table.sample = table.sample.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => telling.includes(k))));
-        return { table: { ...table, file: name, ...(table.rows > limits.maxRows ? { note: `Import takes at most ${limits.maxRows} rows, so give it a filter.` } : {}) } };
+        return { table: { ...table, file: name, ...(got.kind === 'xlsx' && table.rows > limits.maxRows ? { note: `Import takes at most ${limits.maxRows} rows of an Excel sheet, so give it a filter.` } : {}) } };
     } catch (err) {
         if (err instanceof TableFileError && err.code === 'FILE_TOO_LARGE' && file.datastore) {
             try {

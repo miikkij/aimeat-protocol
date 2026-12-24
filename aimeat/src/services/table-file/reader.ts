@@ -9,6 +9,7 @@
  *   FromReader · run(job, post)
  * @usage const table = await readTableFile(bytes, { kind: 'xlsx', pick: 'largest', header: 'auto' }, limits);
  * @version-history
+ *   2026-12-24 — The row limit is asked of a workbook only.
  *   2026-12-24 — A part of a table (`filter`, `columns`) and a survey of one.
  *   2026-12-24 — A JSON file is read as a table too (json-rows.ts).
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -68,7 +69,7 @@ async function readPass(pass: Pass, ask: TableAsk, limits: TableFileLimits): Pro
             about = { ...sink.finish(), ...at };
             pick = rowPicker(sink, ask);
         }
-        const { sink, ...at } = await pass(() => new TableBuilder({ ...limits, header: headerOf(ask), ...(pick ? { pick } : {}) }));
+        const { sink, ...at } = await pass(() => new TableBuilder({ ...limits, ...(ask.kind === 'xlsx' ? {} : { maxRows: Infinity }), header: headerOf(ask), ...(pick ? { pick } : {}) }));
         where = at;
         return { ...sink.finish(), ...at };
     } catch (err) {

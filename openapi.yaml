@@ -8657,7 +8657,7 @@ components:
               input: { type: object, description: 'extension: the action''s input' }
               instance_id: { type: string, description: 'extension' }
               sheet: { type: string, description: 'file, url: the XLSX sheet (default the first of a stored file, the largest of a file on the web)' }
-              filter: { type: string, description: "file, url: the rows to keep, applied while the file is read, so the row limit counts what stays: year eq 2026 and city eq 'Turku'" }
+              filter: { type: string, description: "file, url: the rows to keep, applied while the file is read, so the row limit of an Excel sheet counts what stays: year eq 2026 and city eq 'Turku'" }
               name: { type: string, description: 'datapackage: the package name' }
               resource: { type: string, description: 'datapackage: the resource (default the first)' }
               resource_name: { type: string, description: 'tables: the resource this source becomes' }
@@ -39006,7 +39006,7 @@ paths:
       description: |
         Takes the item into use (as POST /v1/reuse/uses) and brings it into a workspace. For a dataset of an
         open data catalogue the node fetches one of its files, reads the whole table (CSV, XLSX or JSON,
-        within `quota.table_file_max_mb` and `quota.table_file_max_rows`) and keeps it as a data product of
+        within `quota.table_file_max_mb`, an Excel sheet also `quota.table_file_max_rows`) and keeps it as a data product of
         the caller whose source is the file's address, published as a data package the members of the
         organism read. A package of this node that they can read already is not copied. The workspace gets
         one document with the source, the licence, the credit line and the first rows. The same file
@@ -39025,7 +39025,7 @@ paths:
           uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
           file: { type: string, maxLength: 2000, description: 'Which file of a dataset, by its address or title. Left out, the first one that reads as a table.' },
           sheet: { type: string, maxLength: 200, description: 'The sheet of a workbook. Left out, the largest one.' },
-          filter: { type: string, description: "The rows to keep, as the `filter` of a package's rows: year eq 2026 and city eq 'Turku'. Applied while the file is read, so the row limit counts the rows it keeps. A file past the size limit is asked from its publisher's server by the eq conditions, when the catalogue has the file's rows (avoindata.suomi.fi)." },
+          filter: { type: string, description: "The rows to keep, as the `filter` of a package's rows: year eq 2026 and city eq 'Turku'. Applied while the file is read, so the row limit of an Excel sheet counts the rows it keeps. A file past the size limit is asked from its publisher's server by the eq conditions, when the catalogue has the file's rows (avoindata.suomi.fi)." },
           columns: { type: array, maxItems: 200, items: { type: string, maxLength: 300 }, description: 'The columns to keep. Left out, all.' },
           space: { type: string, maxLength: 100, description: 'The document space it is filed in, made when the workspace has none of that name.' },
           language: { type: string, enum: [en, fi, es], default: en, description: "The language of the document's own words." },
@@ -39259,7 +39259,7 @@ paths:
           extension's action, run by the node. Needs `ext:invoke`. The product's audience is at most
           that of the narrowest record, file, data package or workspace the action read.
         - `file { key, sheet? }`: a stored CSV or XLSX, read whole. A file past the node's limits
-          (`quota.table_file_max_mb`, `quota.table_file_max_rows`; 50 MB and 50 000 rows by default)
+          (`quota.table_file_max_mb`, 50 by default; `quota.table_file_max_rows` for an XLSX sheet, 50 000)
           answers 413 with its own size, and no part of it is read. Needs `storage:read`.
         - `datapackage { name, owner?, resource? }`: another data package the caller may read; its
           version goes into the new version's lineage.

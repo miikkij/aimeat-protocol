@@ -630,7 +630,7 @@ await test('R11 a use that was none is removed by its person alone, and the make
     assert(no.status === 409 && codeOf(no) === 'PAID_RECEIPT', `a purchase: ${show(no)}`);
 });
 
-await test('R11 a part of a table past the row limit becomes a data product, from a packed file too', async () => {
+await test('R11 a long CSV and a part of it become a data product, from a packed file too', async () => {
     const csv = `year,city,price\n${Array.from({ length: 60_000 }, (_, i) => `${2000 + (i % 20)},City ${i % 7},${i}`).join('\n')}\n`;
     const server = http.createServer((req, res) => res.end(req.url === '/packed' ? gzipSync(csv) : csv));
     await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready));
@@ -642,8 +642,7 @@ await test('R11 a part of a table past the row limit becomes a data product, fro
             return put.status < 300 ? call(`/v1/dataproducts/${name}/run`, { token: bob.token, body: {} }) : put;
         };
         const whole = await run({ url: `${at}/a.csv` });
-        assert(codeOf(whole) === 'TOO_MANY_ROWS' && whole.text.includes('60 000') && whole.text.includes('filter'), `the whole table: ${show(whole)}`);
-        assert((await call(`/v1/datapackages/${bob.name}/${name}`, { token: bob.token })).status === 404, 'a refusal published something');
+        assert(whole.status < 300 && whole.body.data.rows === 60_000, `the whole table: ${show(whole)}`);
         for (const path of ['/a.csv', '/packed']) {
             const part = await run({ url: at + path, filter: "year eq 2019 and city eq 'City 3'" });
             assert(part.status < 300 && part.body.data.rows === Array.from({ length: 60_000 }, (_, i) => i).filter(i => i % 20 === 19 && i % 7 === 3).length, `${path}: ${show(part)}`);

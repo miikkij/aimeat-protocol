@@ -9,6 +9,7 @@
  *   encoding keeps its letters, its decimals and its postal codes. An agent builds the same over MCP,
  *   and another owner gets neither the file nor the rows.
  * @version-history
+ *   2026-12-24 — A CSV longer than the row limit of a workbook is read whole.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=table-file
@@ -64,6 +65,17 @@ await test('a file over the row limit is refused with its own row count, and the
     assert(String(r.body.error?.message).includes('50 001 rows'), `message: ${r.body.error?.message}`);
     const last = await lastRow(A.token, A.name, P, 12_000);
     assert(last.body.data?.total === 12_000, `the old version stands: ${JSON.stringify(last.body).slice(0, 200)}`);
+});
+
+await test('a CSV of 60 000 rows is read whole: the row limit is for a workbook', async () => {
+    const name = `tblfl${stamp}`;
+    await upload(A.token, 'tables/long.csv', Buffer.from(`kunta,hinta\n${Array.from({ length: 60_000 }, (_, i) => `Kunta ${i},${i / 4}`).join('\n')}\n`), 'text/csv');
+    const d = await send(`/v1/dataproducts/${name}`, A.token, 'PUT', { sources: [{ kind: 'file', key: 'tables/long.csv' }] });
+    assert(d.status === 201, `define: ${d.status} ${JSON.stringify(d.body).slice(0, 300)}`);
+    const r = await send(`/v1/dataproducts/${name}/run`, A.token, 'POST', {});
+    assert(r.status === 201 && r.body.data.rows === 60_000, `run: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    const last = await lastRow(A.token, A.name, name, 60_000);
+    assert(last.body.data?.total === 60_000 && last.body.data.rows[0].kunta === 'Kunta 59999', `last row: ${JSON.stringify(last.body).slice(0, 300)}`);
 });
 
 await test('a semicolon CSV in a Windows encoding keeps its letters, decimals and postal codes, built by an agent over MCP', async () => {

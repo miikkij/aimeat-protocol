@@ -4,6 +4,28 @@
     {
       "date": "2026-12-24",
       "kind": "feature",
+      "id": "2026-12-24-bring-the-material-you-find-straight-into-a-project",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Bring the material you find straight into a project",
+        "fi": "Tuo löytämäsi aineisto suoraan projektiin"
+      },
+      "body": {
+        "en": "Search open data and the material people share, look at what a table holds, choose the part you need and bring it into a workspace. The source, the licence and the credit line come with it, and your AI can do the same for you. One Excel file may be 50 MB and 50 000 rows. A CSV file has no row limit.",
+        "fi": "Hae avointa dataa ja ihmisten jakamaa aineistoa, katso mitä taulukossa on, valitse tarvitsemasi osa ja tuo se työtilaan. Lähde, lisenssi ja tekijän maininta tulevat mukana, ja tekoälysi osaa tehdä saman puolestasi. Yksi Excel-tiedosto saa olla 50 Mt ja 50 000 riviä. CSV-tiedostolla ei ole rivirajaa."
+      },
+      "summary": {
+        "en": "Find open data, choose the part you need and bring it into a workspace with its source and licence.",
+        "fi": "Etsi avointa dataa, valitse tarvitsemasi osa ja tuo se työtilaan lähteen ja lisenssin kanssa."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
       "id": "2026-12-24-clearer-money-and-your-company-details-in-your-control",
       "highlight": false,
       "audience": [

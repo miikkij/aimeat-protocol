@@ -428,8 +428,8 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   storageQuotaMb: number;
   storageMaxFileSizeMb: number;
   /**
-   * `tableFileMaxMb`, `tableFileMaxRows` — the largest XLSX or CSV file the node reads as a table, and
-   * the most rows. A file past either is refused with its own size; a table is never read in part.
+   * `tableFileMaxMb`, `tableFileMaxRows` — the largest XLSX, CSV or JSON file the node reads as a table,
+   * and the most rows of an XLSX sheet. A file past either is refused with its own size, never read in part.
    */
   tableFileMaxMb: number;
   tableFileMaxRows: number;

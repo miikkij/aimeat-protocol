@@ -30,7 +30,7 @@ const sheet = async (files: Record<string, string>, ask: Partial<TableAsk> = {},
 };
 
 describe('the limits', () => {
-    it('are 50 MB and 50 000 rows unless the operator sets others', () => {
+    it('are 50 MB a file and 50 000 rows an Excel sheet unless the operator sets others', () => {
         expect(LIMITS).toMatchObject({ maxBytes: 50 * 1024 * 1024, maxRows: 50_000 });
         expect(tableFileLimits({ tableFileMaxMb: 2, tableFileMaxRows: 10 })).toMatchObject({ maxBytes: 2 * 1024 * 1024, maxRows: 10 });
     });
@@ -45,7 +45,13 @@ describe('the limits', () => {
     it('one row more is refused with the count, and nothing is read', async () => {
         const bytes = await xlsxOf(numbered(DEFAULT_TABLE_FILE_MAX_ROWS + 1));
         await expect(readTable(bytes, { kind: 'xlsx' }, LIMITS)).rejects.toMatchObject({ code: 'TOO_MANY_ROWS', details: { rows: 50_001, max_rows: 50_000 } });
-        await expect(csv(`a\n${'1\n'.repeat(50_001)}`)).rejects.toThrow('50 001 rows');
+    }, 60_000);
+
+    it('a CSV and a JSON file have no row limit', async () => {
+        const n = 120_000;
+        const text = await readTable(Buffer.from(`a,b\n${'1,x\n'.repeat(n)}`), { kind: 'csv' }, LIMITS);
+        const list = await readTable(Buffer.from(JSON.stringify(Array.from({ length: n }, (_, i) => ({ i })))), { kind: 'json' }, LIMITS);
+        expect([text.rows.length, list.rows.length, list.rows[n - 1]]).toEqual([n, n, [String(n - 1)]]);
     }, 60_000);
 
     it('a file over the size limit is refused before it is opened', async () => {

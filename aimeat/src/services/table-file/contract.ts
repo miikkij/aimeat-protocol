@@ -11,9 +11,13 @@
  *
  *   CELLS ARE TEXT. A cell is the text the file holds (a date as an ISO date), and `types` says what each
  *   column is. Text keeps a number's own digits, so the same file publishes the same bytes every time.
+ *
+ *   THE ROW LIMIT IS FOR A WORKBOOK. A few MB of XLSX can unpack to millions of rows, so its size says
+ *   little about its table. A CSV or a JSON file is as large as its table, and its size alone bounds it.
  * @structure TableFileLimits · tableFileLimits(config) · TableAsk · TableRead · ColumnSurvey · TableSurvey · PreviewRead · TableFileCode · TableFileError
  * @usage import { TableFileError, tableFileLimits } from './contract.js';
  * @version-history
+ *   2026-12-24 — The row limit is for an Excel sheet alone; a CSV or JSON file has none.
  *   2026-12-24 — `filter` and `columns` take a part of a table, and a survey says what one holds.
  *   2026-12-24 — The kind `json` and `rowsAt`: a table inside a JSON file (json-rows.ts).
  *   v1.0.0 — 2026-12-24 — Initial: one reader for every table file, 50 MB and 50 000 rows by default.
@@ -24,7 +28,7 @@ import type { FieldType } from '../datapackage/contract.js';
 export interface TableFileLimits {
     /** The largest file, in bytes. */
     maxBytes: number;
-    /** The most rows under the heading row. */
+    /** The most rows under the heading row of an Excel sheet. A CSV or JSON file has no row limit. */
     maxRows: number;
     /** The most characters all the cells may hold together. */
     maxChars: number;
@@ -126,8 +130,8 @@ export const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g
 
 export function tooManyRows(rows: number, maxRows: number): TableFileError {
     return new TableFileError('TOO_MANY_ROWS',
-        `The table has ${count(rows)} rows, and this node reads at most ${count(maxRows)} from one file. Nothing was read.`,
-        { rows, max_rows: maxRows }, 'Split the file, or ask the operator to raise quota.table_file_max_rows.');
+        `The sheet has ${count(rows)} rows, and this node reads at most ${count(maxRows)} from one Excel sheet. Nothing was read.`,
+        { rows, max_rows: maxRows }, 'Save the sheet as CSV, which has no row limit, or ask the operator to raise quota.table_file_max_rows.');
 }
 
 /** `bytes` is null when the reading stopped at the limit, so the whole size is not known. */
