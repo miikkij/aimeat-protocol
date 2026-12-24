@@ -28,6 +28,7 @@
  *   ProfileTopic · ProfileSection
  * @usage import type { ContentFacts, ContentSource } from './types.js';
  * @version-history
+ *   2026-12-23 — PdfFacts signers carry `test` (security review portion 51, C4).
  *   v1.0.0 — 2026-10-20 — Initial.
  *   v1.1.0 — 2026-10-21 — ClassProperty.label: the property's name for a person in fi, en and es.
  *   v1.2.0 — 2026-10-29 — PdfFacts.textNotRead: the text read reached the node's PDF read limit
@@ -180,6 +181,8 @@ export interface PdfFacts {
       level?: string;
       signedAt?: string;
       trusted?: boolean;
+      /** The certificate comes from a test authority of the EU reference wallet: no legal effect. */
+      test?: boolean;
       integrity?: string;
       reason?: string;
       location?: string;

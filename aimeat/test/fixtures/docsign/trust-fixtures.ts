@@ -20,8 +20,10 @@
  *   crl · trustedList · lotl · signXml · qcStatements
  * @usage const ca = makeCertX({ ... ca: true }); const pdf = signPdfAs('adbe.pkcs7.detached', signer, key, [ca], 'text');
  * @version-history
- *   2026-12-23 — buildCmsX carries a certificate whose extensions hold any bytes; a certificate without a
- *     keyUsage or a basicConstraints extension, and one of version 1 (security review portion 51).
+ *   2026-12-23 — Further optional forms: a certificate's constraints, version and further extensions, a
+ *     SHA-1 signature or timestamp imprint, an OCSP answer's times, hash, responder and reason, a CRL's
+ *     times, issuer, reasons and scope, a trusted list's Qualifications, and elliptic curve keys
+ *     wherever a key signs (security review portion 51).
  *   2026-10-31 — secaudit2026oct31w2 round 10: makeCertX takes an optional validity period.
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: buildCmsX can carry OCSP responses as an unsigned
  *     adbe-revocationInfoArchival attribute, leave out the signer or the messageDigest attribute;
@@ -34,7 +36,7 @@ import {
   Certificate, TBSCertificate, Validity, Name, SubjectPublicKeyInfo, AlgorithmIdentifier, Extension, Extensions,
   BasicConstraints, KeyUsage, KeyUsageFlags, Version, AuthorityInfoAccessSyntax, AccessDescription, GeneralName,
   CRLDistributionPoints, DistributionPoint, DistributionPointName, ExtendedKeyUsage, CertificateList, TBSCertList,
-  RevokedCertificate, Time,
+  RevokedCertificate, Time, CRLReason, type CRLReasons,
 } from '@peculiar/asn1-x509';
 import {
   ContentInfo, SignedData, SignerInfo, SignerInfos, SignerIdentifier, IssuerAndSerialNumber, EncapsulatedContentInfo,
@@ -52,6 +54,8 @@ import { unsignedPdf, pem } from './pdf-sign.js';
 const SHA256_RSA = '1.2.840.113549.1.1.11';
 const SHA256 = '2.16.840.1.101.3.4.2.1';
 const SHA1 = '1.3.14.3.2.26';
+/** What a SHA-256 signature by this key is called: ECDSA names no parameters, RSA a NULL. */
+const signAlg = (key: KeyObject): AlgorithmIdentifier => new AlgorithmIdentifier(key.asymmetricKeyType === 'ec' ? { algorithm: '1.2.840.10045.4.3.2' } : { algorithm: SHA256_RSA, parameters: null });
 const DATA = '1.2.840.113549.1.7.1';
 const TSTINFO = '1.2.840.113549.1.9.16.1.4';
 const SIGNATURE_TIMESTAMP = '1.2.840.113549.1.9.16.2.14';
@@ -78,21 +82,25 @@ export interface CertOpts {
   eku?: string[];
   /** The validity period; default from a day ago to five years ahead. */
   validity?: { notBefore: Date; notAfter: Date };
+  pathLen?: number;
   /** Leave the keyUsage or the basicConstraints extension out. */
   noKeyUsage?: boolean;
   noBasicConstraints?: boolean;
   /** An X.509 version 1 certificate: no extensions at all. */
   version1?: boolean;
+  /** Further extensions, each with the DER of its value. */
+  extensions?: { id: string; critical: boolean; value: Buffer }[];
 }
 
 export function makeCertX(o: CertOpts): Buffer {
   const spki = AsnConvert.parse(o.publicKey.export({ type: 'spki', format: 'der' }), SubjectPublicKeyInfo);
   const now = Date.now();
-  const sigAlg = new AlgorithmIdentifier({ algorithm: SHA256_RSA, parameters: null });
-  const ext = (id: string, value: ArrayBuffer, critical = false) => new Extension({ extnID: id, critical, extnValue: new OctetString(value) });
+  const sigAlg = signAlg(o.signer);
+  const ext =(id: string, value: ArrayBuffer, critical = false) => new Extension({ extnID: id, critical, extnValue: new OctetString(value) });
   const extensions = [
-    ...(o.noBasicConstraints ? [] : [ext('2.5.29.19', AsnConvert.serialize(new BasicConstraints({ cA: o.ca })), true)]),
+    ...(o.noBasicConstraints ? [] : [ext('2.5.29.19', AsnConvert.serialize(new BasicConstraints({ cA: o.ca, ...(o.pathLen === undefined ? {} : { pathLenConstraint: o.pathLen }) })), true)]),
     ...(o.noKeyUsage ? [] : [ext('2.5.29.15', AsnConvert.serialize(new KeyUsage(o.ca ? KeyUsageFlags.keyCertSign | KeyUsageFlags.cRLSign : KeyUsageFlags.digitalSignature | KeyUsageFlags.nonRepudiation)), true)]),
+    ...(o.extensions ?? []).map((e) => ext(e.id, new Uint8Array(e.value).buffer, e.critical)),
   ];
   if (o.ocspUrl) {
     extensions.push(ext('1.3.6.1.5.5.7.1.1', AsnConvert.serialize(new AuthorityInfoAccessSyntax([
@@ -145,6 +153,8 @@ export interface CmsOpts {
   noSigner?: boolean;
   /** Leave the messageDigest attribute out of the signed attributes. */
   noMessageDigest?: boolean;
+  /** Sign the attributes with SHA-1 (sha1WithRSAEncryption) while the content digest stays SHA-256. */
+  sha1Signature?: boolean;
 }
 
 const ADBE_REVOCATION = '1.2.840.113583.1.1.8';
@@ -174,13 +184,14 @@ export function buildCmsX(content: Buffer, signerCert: Buffer, signerKey: KeyObj
   ];
   const encoded = signedAttrs.map((a) => Buffer.from(AsnConvert.serialize(a))).sort(Buffer.compare);
   const setOf = Buffer.concat([Buffer.from([0x31]), derLen(encoded.reduce((n, b) => n + b.length, 0)), ...encoded]);
-  const signature = createSign('sha256').update(setOf).sign(signerKey);
+  const signature = createSign(o.sha1Signature ? 'sha1' : 'sha256').update(setOf).sign(signerKey);
   const si = new SignerInfo({
     version: CMSVersion.v1,
     sid: new SignerIdentifier({ issuerAndSerialNumber: new IssuerAndSerialNumber({ issuer: cert.tbsCertificate.issuer, serialNumber: cert.tbsCertificate.serialNumber }) }),
     digestAlgorithm: new AlgorithmIdentifier({ algorithm: SHA256 }),
     signedAttrs: encoded.map((b) => AsnConvert.parse(b, Attribute)),
-    signatureAlgorithm: new AlgorithmIdentifier({ algorithm: '1.2.840.113549.1.1.1', parameters: null }),
+    signatureAlgorithm: signerKey.asymmetricKeyType === 'ec' ? signAlg(signerKey)
+      : new AlgorithmIdentifier({ algorithm: o.sha1Signature ? '1.2.840.113549.1.1.5' : '1.2.840.113549.1.1.1', parameters: null }),
     signature: new OctetString(signature),
     ...(o.timestamp || o.unsignedOcsp ? { unsignedAttrs: [
       ...(o.timestamp ? [attr(SIGNATURE_TIMESTAMP, new Uint8Array(o.timestamp(signature)).buffer)] : []),
@@ -201,19 +212,19 @@ export function buildCmsX(content: Buffer, signerCert: Buffer, signerKey: KeyObj
 }
 
 /** An RFC 3161 TimeStampToken over `imprinted`, issued at `genTime` by the TSA certificate. */
-export function timestampToken(imprinted: Buffer, tsaCert: Buffer, tsaKey: KeyObject, chain: Buffer[], genTime: Date): Buffer {
+export function timestampToken(imprinted: Buffer, tsaCert: Buffer, tsaKey: KeyObject, chain: Buffer[], genTime: Date, o: { sha1Imprint?: boolean; sha1Signature?: boolean } = {}): Buffer {
   const tst = new TSTInfo({
     version: 1,
     policy: '1.3.6.1.4.1.99999.1.1',
     messageImprint: new MessageImprint({
-      hashAlgorithm: new AlgorithmIdentifier({ algorithm: SHA256 }),
-      hashedMessage: new OctetString(createHash('sha256').update(imprinted).digest()),
+      hashAlgorithm: new AlgorithmIdentifier({ algorithm: o.sha1Imprint ? SHA1 : SHA256 }),
+      hashedMessage: new OctetString(createHash(o.sha1Imprint ? 'sha1' : 'sha256').update(imprinted).digest()),
     }),
     serialNumber: new Uint8Array([0x01, ...createHash('sha256').update(imprinted).digest().subarray(0, 7)]).buffer,
     genTime,
   });
   const der = Buffer.from(AsnConvert.serialize(tst));
-  return buildCmsX(der, tsaCert, tsaKey, chain, { attached: true, eContentType: TSTINFO, noSigningTime: true });
+  return buildCmsX(der, tsaCert, tsaKey, chain, { attached: true, eContentType: TSTINFO, noSigningTime: true, sha1Signature: o.sha1Signature });
 }
 
 // ── PDF ──
@@ -259,17 +270,30 @@ export function docTimestampPdf(tsaCert: Buffer, tsaKey: KeyObject, chain: Buffe
 
 // ── revocation ──
 
-function issuerHashes(issuerCert: Buffer): { nameHash: Buffer; keyHash: Buffer } {
+function issuerHashes(issuerCert: Buffer, hash = 'sha1'): { nameHash: Buffer; keyHash: Buffer } {
   const c = AsnConvert.parse(issuerCert, Certificate);
   return {
-    nameHash: createHash('sha1').update(Buffer.from(AsnConvert.serialize(c.tbsCertificate.subject))).digest(),
-    keyHash: createHash('sha1').update(Buffer.from(c.tbsCertificate.subjectPublicKeyInfo.subjectPublicKey)).digest(),
+    nameHash: createHash(hash).update(Buffer.from(AsnConvert.serialize(c.tbsCertificate.subject))).digest(),
+    keyHash: createHash(hash).update(Buffer.from(c.tbsCertificate.subjectPublicKeyInfo.subjectPublicKey)).digest(),
   };
 }
 
-/** An OCSP response about `cert`, signed by its issuing CA. */
-export function ocspResponse(cert: Buffer, issuerCert: Buffer, issuerKey: KeyObject, status: { revokedAt?: Date; thisUpdate?: Date } = {}): Buffer {
-  const { nameHash, keyHash } = issuerHashes(issuerCert);
+export interface OcspStatus {
+  revokedAt?: Date; thisUpdate?: Date;
+  /** Default a day after thisUpdate; null leaves the field out. */
+  nextUpdate?: Date | null;
+  /** The CertID with SHA-256 in place of SHA-1. */
+  sha256CertId?: boolean;
+  /** The CertID names the serial under this CA in place of the issuing one. */
+  namesIssuer?: Buffer;
+  reason?: CRLReasons;
+  /** A responder certificate the CA signed; its key signs the response and the response carries it. */
+  responder?: { cert: Buffer; key: KeyObject };
+}
+
+/** An OCSP response about `cert`, signed by its issuing CA or by the responder it names. */
+export function ocspResponse(cert: Buffer, issuerCert: Buffer, issuerKey: KeyObject, status: OcspStatus = {}): Buffer {
+  const { nameHash, keyHash } = issuerHashes(status.namesIssuer ?? issuerCert, status.sha256CertId ? 'sha256' : 'sha1');
   const serial = AsnConvert.parse(cert, Certificate).tbsCertificate.serialNumber;
   const now = status.thisUpdate ?? new Date();
   const data = new ResponseData({
@@ -277,19 +301,20 @@ export function ocspResponse(cert: Buffer, issuerCert: Buffer, issuerKey: KeyObj
     producedAt: now,
     responses: [new SingleResponse({
       certID: new CertID({
-        hashAlgorithm: new AlgorithmIdentifier({ algorithm: SHA1, parameters: null }),
+        hashAlgorithm: new AlgorithmIdentifier({ algorithm: status.sha256CertId ? SHA256 : SHA1, parameters: null }),
         issuerNameHash: new OctetString(nameHash), issuerKeyHash: new OctetString(keyHash), serialNumber: serial,
       }),
-      certStatus: status.revokedAt ? new CertStatus({ revoked: new RevokedInfo({ revocationTime: status.revokedAt }) }) : new CertStatus({ good: null }),
+      certStatus: status.revokedAt ? new CertStatus({ revoked: new RevokedInfo({ revocationTime: status.revokedAt, ...(status.reason === undefined ? {} : { revocationReason: new CRLReason(status.reason) }) }) }) : new CertStatus({ good: null }),
       thisUpdate: now,
-      nextUpdate: new Date(now.getTime() + DAY),
+      ...(status.nextUpdate === null ? {} : { nextUpdate: status.nextUpdate ?? new Date(now.getTime() + DAY) }),
     })],
   });
   const tbs = Buffer.from(AsnConvert.serialize(data));
-  const sig = createSign('sha256').update(tbs).sign(issuerKey);
+  const sig = createSign('sha256').update(tbs).sign(status.responder?.key ?? issuerKey);
   const basic = new BasicOCSPResponse({
+    ...(status.responder ? { certs: [AsnConvert.parse(status.responder.cert, Certificate)] } : {}),
     tbsResponseData: data,
-    signatureAlgorithm: new AlgorithmIdentifier({ algorithm: SHA256_RSA, parameters: null }),
+    signatureAlgorithm: signAlg(status.responder?.key ?? issuerKey),
     signature: new Uint8Array(sig).buffer,
   });
   return Buffer.from(AsnConvert.serialize(new OCSPResponse({
@@ -298,21 +323,30 @@ export function ocspResponse(cert: Buffer, issuerCert: Buffer, issuerKey: KeyObj
   })));
 }
 
+export interface CrlForm {
+  thisUpdate?: Date; nextUpdate?: Date;
+  /** The CRL names this CA as its issuer; the signature stays by `issuerKey`. */
+  namesIssuer?: Buffer;
+  extensions?: { id: string; critical: boolean; value: Buffer }[];
+}
+
 /** A CRL of `issuerCert` listing each serial with its revocation time. */
-export function crl(issuerCert: Buffer, issuerKey: KeyObject, revoked: Array<{ cert: Buffer; at: Date }>): Buffer {
-  const issuer = AsnConvert.parse(issuerCert, Certificate).tbsCertificate.subject;
-  const sigAlg = new AlgorithmIdentifier({ algorithm: SHA256_RSA, parameters: null });
+export function crl(issuerCert: Buffer, issuerKey: KeyObject, revoked: Array<{ cert: Buffer; at: Date; reason?: CRLReasons }>, form: CrlForm = {}): Buffer {
+  const issuer = AsnConvert.parse(form.namesIssuer ?? issuerCert, Certificate).tbsCertificate.subject;
+  const sigAlg = signAlg(issuerKey);
   const now = Date.now();
   const tbs = new TBSCertList({
     version: Version.v2,
     signature: sigAlg,
     issuer,
-    thisUpdate: new Time(new Date(now - 3600_000)),
-    nextUpdate: new Time(new Date(now + DAY)),
+    thisUpdate: new Time(form.thisUpdate ?? new Date(now - 3600_000)),
+    nextUpdate: new Time(form.nextUpdate ?? new Date(now + DAY)),
     revokedCertificates: revoked.map((r) => new RevokedCertificate({
       userCertificate: AsnConvert.parse(r.cert, Certificate).tbsCertificate.serialNumber,
       revocationDate: new Time(r.at),
+      ...(r.reason === undefined ? {} : { crlEntryExtensions: [new Extension({ extnID: '2.5.29.21', critical: false, extnValue: new OctetString(Buffer.from([0x0a, 0x01, r.reason])) })] }),
     })),
+    ...(form.extensions ? { crlExtensions: new Extensions(form.extensions.map((e) => new Extension({ extnID: e.id, critical: e.critical, extnValue: new OctetString(e.value) }))) } : {}),
   });
   const tbsDer = Buffer.from(AsnConvert.serialize(tbs));
   const sig = createSign('sha256').update(tbsDer).sign(issuerKey);
@@ -331,7 +365,8 @@ export interface ListedService {
   name: string;
   cert: Buffer;
   /** Newest first: [current, ...history]. Status names: granted, withdrawn, … */
-  periods: Array<{ status: string; from: string }>;
+  /** `qualifications` is the XML inside the current period's Qualifications element. */
+  periods: Array<{ status: string; from: string; qualifications?: string }>;
 }
 
 /** Sign `xml` with an enveloped XML signature (RSA-SHA256, exclusive C14N) over the whole document. */
@@ -365,8 +400,9 @@ export function signXmlById(xml: string, key: KeyObject, cert: Buffer, id: strin
 
 /** A member state's trusted list with one provider and the given services. Unsigned; pass it to signXml. */
 export function trustedList(territory: string, tspName: string, services: ListedService[]): string {
-  const period = (p: { status: string; from: string }) =>
-    `<ServiceStatus>http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/${p.status}</ServiceStatus><StatusStartingTime>${p.from}</StatusStartingTime>`;
+  const period = (p: { status: string; from: string; qualifications?: string }) =>
+    `<ServiceStatus>http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/${p.status}</ServiceStatus><StatusStartingTime>${p.from}</StatusStartingTime>${p.qualifications
+      ? `<ServiceInformationExtensions><Extension Critical="true"><Qualifications>${p.qualifications}</Qualifications></Extension></ServiceInformationExtensions>` : ''}`;
   const svc = (s: ListedService) => {
     const [current, ...history] = s.periods;
     const identity = `<ServiceDigitalIdentity><DigitalId><X509Certificate>${b64(s.cert)}</X509Certificate></DigitalId></ServiceDigitalIdentity>`;

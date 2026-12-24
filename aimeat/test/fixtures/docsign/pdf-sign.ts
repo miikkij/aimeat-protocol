@@ -16,6 +16,8 @@
  *   makeRpCredential · pem · newRsa
  * @usage const pdf = appendSignature(original, signerCert, signerKey, [caCert]);
  * @version-history
+ *   2026-12-23 — appendSignature takes further dictionary entries, for a signature that states what may
+ *     change after it (security review portion 51).
  *   2026-10-15 — makeWalletTestCa: the wallet signer's TEST-ONLY CA (feature-list audit 38).
  *   v1.0.0 — 2026-10-10 — Moved out of make-fixtures.ts unchanged, plus appendSignature and
  *     makeRpCredential for the wallet tests (wish-allekirjoitus-eudi-lompakolla).
@@ -189,10 +191,10 @@ export function signPdf(signerCert: Buffer, signerKey: KeyObject, chain: Buffer[
  * `original` with a signature appended as an incremental update, the way a wallet's PDF library
  * signs: the original bytes stay first and unchanged, and the new signature covers the whole file.
  */
-export function appendSignature(original: Buffer, signerCert: Buffer, signerKey: KeyObject, chain: Buffer[]): Buffer {
+export function appendSignature(original: Buffer, signerCert: Buffer, signerKey: KeyObject, chain: Buffer[], entries = ''): Buffer {
   const slot = 8192;
   const placeholder = '0'.repeat(slot * 2);
-  const update = `\n90 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /Name (Wallet Test Signer) /M (D:20261010120000Z) /ByteRange [0 0000000000 0000000000 0000000000] /Contents <${placeholder}> >>\nendobj\n%%EOF\n`;
+  const update = `\n90 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /Name (Wallet Test Signer) /M (D:20261010120000Z)${entries && ` ${entries}`} /ByteRange [0 0000000000 0000000000 0000000000] /Contents <${placeholder}> >>\nendobj\n%%EOF\n`;
   const pdf = Buffer.concat([original, Buffer.from(update, 'latin1')]);
   const contentsAt = pdf.indexOf(`<${placeholder}>`, original.length);
   const byteRangeAt = pdf.indexOf('/ByteRange [', original.length);

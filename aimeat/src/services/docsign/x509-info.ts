@@ -9,21 +9,25 @@
  *
  *   node:crypto's X509Certificate does the cryptography (signature checks, the public key, the
  *   raw bytes). The extensions it does not decode are read with @peculiar/asn1-x509 (MIT).
- * @structure CertInfo · readCert · nameParts · OID
+ * @structure CertInfo · readCert · inForceAt · mayIssue · safeVerify · nameParts · OID
  * @usage const info = readCert(der);
  * @version-history
- *   2026-12-23 — mayIssue: whether a certificate may stand above another in a chain (security review portion 51).
- *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
- *     a real one first: one such file could use all memory of the process (security review portion 51).
+ *   2026-12-23 — Security review portion 51: mayIssue() and the fields it reads (version, pathLen,
+ *     hasKeyUsage; F-376050b7b4), and unreadCritical, the critical extensions this reader does not
+ *     know or could not read (F-b0da9f35dd). A certificate is read once per check, and each reading
+ *     and verification draws on the check's budget (check-budget.ts, F-da814b2482), at what each kind
+ *     of key was measured to cost; one certificate's signature is verified once (isSignedBy). The bytes
+ *     are decoded by ber.ts.
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  */
-import { X509Certificate, createHash } from 'node:crypto';
+import { createHash, type X509Certificate, type KeyObject } from 'node:crypto';
 import {
   Certificate, Name, AuthorityInfoAccessSyntax, CRLDistributionPoints, KeyUsage, KeyUsageFlags,
-  SubjectKeyIdentifier, AuthorityKeyIdentifier, BasicConstraints, CertificatePolicies, ExtendedKeyUsage, Version,
+  SubjectKeyIdentifier, AuthorityKeyIdentifier, BasicConstraints, CertificatePolicies, ExtendedKeyUsage,
 } from '@peculiar/asn1-x509';
 import type * as asn1js from 'asn1js';
-import { readAs, readBer } from './ber.js';
+import { openCertificate, readAs, readBer } from './ber.js';
+import { checkMemo, spendWork } from './check-budget.js';
 
 export const OID = {
   qcStatements: '1.3.6.1.5.5.7.1.3',
@@ -45,6 +49,9 @@ export const OID = {
   basicConstraints: '2.5.29.19',
   certPolicies: '2.5.29.32',
   ocspNoCheck: '1.3.6.1.5.5.7.48.1.5',
+  subjectAltName: '2.5.29.17',
+  issuerAltName: '2.5.29.18',
+  inhibitAnyPolicy: '2.5.29.54',
   ekuOcspSigning: '1.3.6.1.5.5.7.3.9',
   ekuTimeStamping: '1.3.6.1.5.5.7.3.8',
 } as const;
@@ -93,9 +100,19 @@ export interface CertInfo {
   sha256: string;
   selfSigned: boolean;
   isCa: boolean;
-  /** May it sign other certificates? See issuesCertificates. */
-  mayIssue: boolean;
+  /** X.509 version, 1 to 3. A version 1 certificate has no extensions, so it cannot say it is a CA. */
+  version: number;
+  /** basicConstraints pathLenConstraint: how many authorities may stand below this one; null when unlimited. */
+  pathLen: number | null;
   keyUsage: string[];
+  /** A keyUsage extension is present, read or not. */
+  hasKeyUsage: boolean;
+  /**
+   * Critical extensions this reader does not know or could not read, by OID. RFC 5280 section 4.2: a
+   * critical extension limits what the certificate may be used for, so one that is not understood
+   * leaves the use undecided.
+   */
+  unreadCritical: string[];
   extKeyUsage: string[];
   qc: QcInfo;
   ocspUrls: string[];
@@ -114,9 +131,9 @@ function decodeAttrValue(value: unknown): string {
     if (typeof v?.[k] === 'string') return v[k]!;
   }
   if (v?.anyValue) {
-    const read = readBer(v.anyValue, true);
-    const text: unknown = 'root' in read ? read.root.valueBlock.value : null;
-    if (typeof text === 'string') return text;
+    const read = readBer(v.anyValue);
+    const value: unknown = 'fault' in read ? undefined : read.root.valueBlock?.value;
+    if (typeof value === 'string') return value;
   }
   return typeof v?.toString === 'function' ? v.toString() : '';
 }
@@ -144,7 +161,7 @@ export function nameParts(name: Name): NameParts {
 
 function readQc(extValue: ArrayBuffer): QcInfo {
   const out: QcInfo = { compliance: false, sscd: false, type: null, present: true };
-  const read = readBer(extValue, true);
+  const read = readBer(extValue);
   if ('fault' in read) return out;
   const seq = read.root as unknown as asn1js.Sequence;
   for (const statement of seq.valueBlock.value as asn1js.Sequence[]) {
@@ -172,9 +189,16 @@ const KEY_USAGE_NAMES: [number, string][] = [
   [KeyUsageFlags.cRLSign, 'cRLSign'],
 ];
 
-/** Read one DER certificate. Throws on bytes that are not a certificate. */
+/** Read one DER certificate. Throws on bytes that are not a certificate. Read once per certificate within one signature check. */
 export function readCert(der: Buffer): CertInfo {
-  const x509 = new X509Certificate(der);
+  return checkMemo(`certificate:${createHash('sha256').update(der).digest('hex')}`, () => {
+    spendWork(500 + Math.min(der.length, 20_000) * 1.5);
+    return parseCert(der);
+  });
+}
+
+function parseCert(der: Buffer): CertInfo {
+  const x509 = openCertificate(der);
   const cert = readAs(der, Certificate);
   const tbs = cert.tbsCertificate;
   const info: CertInfo = {
@@ -188,8 +212,11 @@ export function readCert(der: Buffer): CertInfo {
     sha256: createHash('sha256').update(der).digest('hex'),
     selfSigned: false,
     isCa: false,
-    mayIssue: false,
+    version: Number(tbs.version) + 1,
+    pathLen: null,
     keyUsage: [],
+    hasKeyUsage: false,
+    unreadCritical: [],
     extKeyUsage: [],
     qc: { compliance: false, sscd: false, type: null, present: false },
     ocspUrls: [],
@@ -225,6 +252,7 @@ export function readCert(der: Buffer): CertInfo {
           break;
         }
         case OID.keyUsage: {
+          info.hasKeyUsage = true;
           const ku = readAs(value, KeyUsage);
           info.keyUsage = KEY_USAGE_NAMES.filter(([flag]) => ku.toNumber() & flag).map(([, n]) => n);
           break;
@@ -240,44 +268,96 @@ export function readCert(der: Buffer): CertInfo {
           if (aki.keyIdentifier) info.authorityKeyId = Buffer.from(aki.keyIdentifier.buffer).toString('hex');
           break;
         }
-        case OID.basicConstraints:
-          info.isCa = readAs(value, BasicConstraints).cA === true;
+        case OID.basicConstraints: {
+          const bc = readAs(value, BasicConstraints);
+          info.isCa = bc.cA === true;
+          info.pathLen = bc.pathLenConstraint ?? null;
           break;
+        }
         case OID.certPolicies:
           info.policies = [...readAs(value, CertificatePolicies)].map((p) => p.policyIdentifier);
           break;
         case OID.ocspNoCheck:
           info.ocspNoCheck = true;
           break;
+        // Further names of the holder or the issuer limit nothing, and anyPolicy matters only where a
+        // policy is required, which policyConstraints says (and that one is not read).
+        case OID.subjectAltName: case OID.issuerAltName: case OID.inhibitAnyPolicy:
+          break;
         default:
+          if (ext.critical) info.unreadCritical.push(ext.extnID);
           break;
       }
-    // eslint-disable-next-line aimeat/no-silent-catch -- a malformed optional extension in an uploaded certificate reads as absent; the signature checks still run
     } catch {
-      // A malformed optional extension is reported as absent; the signature checks still run.
+      // A malformed optional extension in an uploaded certificate reads as absent, and a critical one is
+      // named in unreadCritical; the signature checks still run. A keyUsage that will not read is a limit
+      // on the key whether or not it is marked critical.
+      if (ext.critical || ext.extnID === OID.keyUsage) info.unreadCritical.push(ext.extnID);
     }
   }
   info.selfSigned = x509.subject === x509.issuer && safeVerify(x509, x509);
-  info.mayIssue = issuesCertificates(info, tbs.version);
   return info;
 }
 
+/** The certificate's validity period holds the time `t`. */
+export const inForceAt = (c: CertInfo, t: number): boolean => Date.parse(c.notBefore) <= t && t <= Date.parse(c.notAfter);
+
 /**
- * RFC 5280 section 6.1.4 k and n: a certificate that signs others says it is a certification authority,
- * and a keyUsage extension, when there is one, says keyCertSign. OpenSSL's checkIssued compares names and
- * a present keyUsage only, so the holder of an ordinary certificate would pass it. A self-signed version 1
- * certificate has no place to say it is an authority; the chain is trusted only where the operator's
- * bundle or a trusted list names it.
+ * May this certificate sign others (RFC 5280 section 6.1.4 k and n): it says it is a certification
+ * authority, and a keyUsage extension, when there is one, says keyCertSign. OpenSSL's checkIssued
+ * compares names and a present keyUsage only, so the holder of an ordinary certificate would pass it.
+ * A self-signed version 1 certificate has no place to say it is an authority; it issues only where the
+ * operator's bundle or a trusted list names it, which the caller asks before it trusts the chain.
  */
-function issuesCertificates(c: CertInfo, version: Version): boolean {
-  if (version === Version.v1) return c.selfSigned;
-  return c.isCa && (!c.keyUsage.length || c.keyUsage.includes('keyCertSign'));
+export function mayIssue(c: CertInfo): boolean {
+  if (c.version === 1) return c.selfSigned;
+  return c.isCa && (!c.hasKeyUsage || c.keyUsage.includes('keyCertSign'));
+}
+
+/**
+ * What one verification costs per elliptic curve, in check-budget.ts steps (a microsecond each).
+ * Measured with node:crypto (2026-12-23): P-256 0.05 ms, the 384-bit curves 0.6 ms, the 512 and
+ * 521-bit ones 1.3 ms, sect571r1 2.8 ms. The charges are 1.6 times that and more, for a slower server.
+ */
+const CURVE_STEPS: Record<string, number> = {
+  prime256v1: 100, secp224r1: 600, secp256k1: 600, brainpoolP256r1: 600, brainpoolP256t1: 600,
+  secp384r1: 1_000, brainpoolP384r1: 1_200, brainpoolP384t1: 1_200,
+  secp521r1: 2_200, brainpoolP512r1: 2_200, brainpoolP512t1: 2_200,
+};
+/** A curve not in the list, or one the certificate describes by its parameters. */
+const OTHER_CURVE_STEPS = 6_000;
+
+/**
+ * What one signature verification with `key` costs in check-budget.ts steps. An RSA key's cost grows
+ * with the square of its size and with the length of its exponent; the certificate chooses both.
+ * Measured: RSA-2048 0.05 ms, RSA-4096 0.13 ms, and with the longest exponent OpenSSL takes 9.4 ms.
+ */
+export function verifyCost(key: KeyObject): number {
+  const d = key.asymmetricKeyDetails;
+  const size = d?.modulusLength ?? 2048;
+  switch (key.asymmetricKeyType) {
+    case 'rsa': case 'rsa-pss': {
+      const exponentBits = (d?.publicExponent ?? 65_537n).toString(2).length;
+      return 80 * Math.max(1, (size / 2048) ** 2) * Math.max(1, exponentBits / 17);
+    }
+    case 'ec': return CURVE_STEPS[d?.namedCurve ?? ''] ?? OTHER_CURVE_STEPS;
+    case 'dsa': return 2_000 * Math.max(1, (size / 3072) ** 2);
+    case 'ed25519': return 100;
+    default: return 400;
+  }
+}
+
+/** Did `issuer` sign `cert`? Verified once per pair in a check: one authority stands above many signatures of a file. */
+export function isSignedBy(cert: CertInfo, issuer: CertInfo): boolean {
+  return checkMemo(`signed:${cert.sha256}:${issuer.sha256}`, () => safeVerify(cert.x509, issuer.x509));
 }
 
 /** Did `issuer` sign `cert`? False on any error rather than a throw. */
 export function safeVerify(cert: X509Certificate, issuer: X509Certificate): boolean {
   try {
-    return cert.verify(issuer.publicKey);
+    const key = issuer.publicKey;
+    spendWork(verifyCost(key));
+    return cert.verify(key);
   } catch {
     // eslint-disable-next-line aimeat/no-silent-catch -- a key node cannot use cannot have signed the certificate; false is the answer
     return false;

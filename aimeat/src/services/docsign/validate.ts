@@ -27,8 +27,6 @@
  * @structure Verdict · SignatureReport · ValidationReport · validatePdf · validateCmsFile · REASONS
  * @usage const report = await validatePdf(config, pdfBuffer);
  * @version-history
- *   2026-12-23 — A signer's or a timestamp authority's certificate that cannot be read leaves the verdict
- *     indeterminate: the trust checks ask nothing of it, so the signature was called valid (security review portion 51).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  *   v1.1.0 — 2026-10-10 — A chain that ends at an EU reference wallet test CA: trust source
  *     eudi-test-anchor, reason TEST_TRUST_ANCHOR, level unknown (wish-allekirjoitus-eudi-lompakolla).
@@ -45,52 +43,49 @@
  *   2026-10-31 — secaudit2026oct31w2 round 10: a signature or document timestamp proves a time only
  *     when its signer certificate carries id-kp-timeStamping and was in force at genTime; otherwise
  *     the reason is TIMESTAMP_NOT_TSA and the time is a stated one.
+ *   2026-12-23 — Security review portion 51:
+ *     - each signer record of a CMS has an entry of its own (F-4cb41b29a6);
+ *     - a critical extension the node cannot read, on the signer or an authority below the trust
+ *       anchor, leaves the verdict open (F-b0da9f35dd);
+ *     - the authorities between the signer and the trust anchor are in force and not revoked, and a
+ *       timestamp proves a time only when the same holds for its authority (certificate-path.ts,
+ *       timestamp-authority.ts, F-6ff1293737);
+ *     - one check has a processing budget for what the file carries (check-budget.ts, F-da814b2482);
+ *     - a document timestamp proves the time of a signature only when it covers it (F-85ecdfaf2b), and
+ *       stands in for a timestamp of the signature's own that proves nothing;
+ *     - without a proven time the trusted service must be granted at the time of the check too
+ *       (signer-trust.ts, F-94875b2270);
+ *     - a rule of the trusted list this node cannot decide leaves the level unknown (F-206ca0e4f7), and
+ *       SHA-1 is named in a timestamp and in adbe.pkcs7.sha1 too (F-9bc6f69cd7, F-8b98b30b7a);
+ *     - an update after a signature is ordinary beside a later signature only when that one verifies,
+ *       so every signature is verified before any is judged;
+ *     - a certificate that cannot be read, or whose key cannot, leaves the verdict open
+ *       (SIGNER_CERT_UNREADABLE, TIMESTAMP_CERT_UNREADABLE), a document timestamp that could not be
+ *       checked is not called invalid, and a keyUsage that names no signing use is KEY_USAGE;
+ *     - a signature file is NOT_A_SIGNATURE only when it does not begin as one: one that does, and whose
+ *       signer record does not read, is an invalid signature;
+ *     - a timestamp by an authority whose certificate does not read is also TIMESTAMP_UNTRUSTED;
+ *     - `test` on every entry says that it hangs from a test authority (coherence item C4);
+ *     - the reasons moved to validate-reasons.ts, ValidationInputError to check-budget.ts.
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import { extractPdfSignatures, PdfExtractError, type PdfSignatureField } from './pdf-extract.js';
-import { verifyCms, verifyTimestampToken, type CmsCheck, type TimestampCheck } from './cms-verify.js';
-import { buildChain, isEudiTestRoot, type BuiltChain } from './chain.js';
-import { findIssuingService, qualifiersFor, type TrustMatch } from './trust-list.js';
+import { verifyCmsSigners, verifyTimestampToken, type CmsCheck, type TimestampCheck } from './cms-verify.js';
+import type { BuiltChain } from './chain.js';
+import type { TrustMatch } from './trust-list.js';
+import { judgeSigner, type Level, type Purpose } from './signer-trust.js';
 import { checkRevocation, type RevocationResult } from './revocation.js';
-import { readCert, holderLabel, OID, type CertInfo } from './x509-info.js';
+import { inForceAt, readCert, holderLabel, OID, type CertInfo } from './x509-info.js';
 import { withOnlineBudget } from './online-budget.js';
+import { breathe, grantWork, ValidationInputError, withCheckBudget } from './check-budget.js';
+import { REASONS, byWeight, type Reason } from './validate-reasons.js';
+import { belowAnchor, judgeIssuers, responderTrust } from './certificate-path.js';
+import { judgeTsa } from './timestamp-authority.js';
+
+export { REASONS, ValidationInputError, type Reason };
 
 export type Verdict = 'valid' | 'invalid' | 'indeterminate';
-
-/** Every reason a report can give, with the sentence an AI repeats. */
-export const REASONS = {
-  BYTE_RANGE_MALFORMED: 'The signature field names byte ranges that do not fit the file, so it cannot be checked.',
-  CMS_UNPARSABLE: 'The signature data could not be read.',
-  NO_SIGNER: 'The signature data names no signer, so there is no signature to check.',
-  NO_MESSAGE_DIGEST: 'The signature does not state the digest of the content it signs, so it is not bound to the document.',
-  DIGEST_MISMATCH: 'The signed content has changed since it was signed.',
-  SIGNATURE_INVALID: 'The signature does not verify with the key in the signer certificate.',
-  SIGNER_CERT_MISSING: 'The signature does not contain the signer certificate, or the certificate cannot be read.',
-  SIGNING_CERT_ATTR_MISMATCH: 'The signature names a different certificate than the one it contains.',
-  ALGORITHM_UNSUPPORTED: 'The signature uses an algorithm this node cannot check.',
-  WEAK_DIGEST: 'The signature uses SHA-1, which is no longer considered secure.',
-  KEY_USAGE: 'The signer certificate is not meant for signing.',
-  CERT_NOT_YET_VALID: 'The signer certificate was not yet in force at the signing time.',
-  CERT_EXPIRED_AT_SIGNING: 'The signer certificate had expired at the proven signing time.',
-  CERT_EXPIRED_NO_PROOF: 'The signer certificate has expired, and no timestamp proves the signature was made before that.',
-  REVOKED_BEFORE_SIGNING: 'The signer certificate was revoked before the signing time.',
-  REVOKED_NO_PROOF_OF_TIME: 'The signer certificate has been revoked, and no timestamp proves the signature was made before that.',
-  REVOKED_AFTER_SIGNING: 'The signer certificate was revoked after the proven signing time; the signature stays valid.',
-  REVOCATION_UNKNOWN: 'Whether the signer certificate was revoked could not be established.',
-  NO_TRUSTED_ANCHOR: 'The certificate chain does not reach a trusted certification authority.',
-  TRUST_LIST_UNAVAILABLE: 'The EU trusted list could not be read, so trust was not decided.',
-  SERVICE_NOT_GRANTED_AT_SIGNING: 'The certification service was not in a granted status on the EU trusted list at the signing time.',
-  TIMESTAMP_INVALID: 'The timestamp on the signature does not verify.',
-  TIMESTAMP_UNTRUSTED: 'The timestamp verifies, but its authority is not on a trusted list.',
-  TIMESTAMP_NOT_TSA: 'The timestamp verifies, but its signer is not a time-stamping authority in force at that time, so it does not prove the time.',
-  CONTENT_ADDED_AFTER_SIGNING: 'Content other than signatures was added to the file after this signature. The signed version is intact, but what you see is not exactly what was signed.',
-  NOT_WHOLE_FILE: 'Later signatures or validation data were added after this signature, which is normal.',
-  ONLINE_CHECKS_OFF: 'This node does not reach the network for validation, so trust and revocation were not checked.',
-  MULTIPLE_SIGNERS: 'The signature data holds more than one signer; only the first was checked.',
-  TEST_TRUST_ANCHOR: 'The certificate comes from a test authority of the EU reference wallet. The signature is a test and has no legal effect.',
-} as const;
-export type Reason = keyof typeof REASONS;
 
 export interface PartyName {
   name: string;
@@ -111,15 +106,20 @@ export interface SignatureReport {
   reasons: Reason[];
   /** One English sentence for an AI to repeat. */
   summary: string;
-  level: 'qualified' | 'advanced-qc' | 'advanced' | 'unknown';
+  level: Level;
   /** What the certificate says it is for (QcType), when it says. */
-  purpose: 'esign' | 'eseal' | 'web' | null;
+  purpose: Purpose;
   signer: PartyName | null;
   issuer: PartyName | null;
   certificate: { serialNumber: string; notBefore: string; notAfter: string; sha256: string; qcCompliance: boolean; qcSscd: boolean } | null;
   signedAt: { time: string | null; source: 'qualified-timestamp' | 'timestamp' | 'claimed' | null; timestampAuthority: string | null };
   integrity: { contentIntact: boolean; signatureValid: boolean; algorithm: string | null; digestAlgorithm: string | null; signingCertificateBound: boolean | null };
   coverage: { wholeFile: boolean; laterSignatures: number; validationDataAdded: boolean; otherContentAdded: boolean; addedObjectTypes: string[] } | null;
+  /**
+   * A test with no legal effect, whatever `verdict` and `trust` say: the certificate comes from a test
+   * authority of the EU reference wallet. A reader that calls a signature trusted asks this first.
+   */
+  test: boolean;
   trust: {
     trusted: boolean;
     source: 'eu-trusted-list' | 'operator-anchor' | 'eudi-test-anchor' | null;
@@ -144,7 +144,7 @@ export interface ValidationReport {
 
 const LIMITS = [
   'Long-term validation data embedded in the PDF (/DSS) is not used; revocation is checked online or from what the signature itself carries.',
-  'Changes after a signature are classified by object type, not compared object by object.',
+  'Changes after a signature are compared with the signed version object by object. Validation data, metadata, a later signature\'s own field and form fields the signed version allows to be filled are ordinary; any other change, or one that cannot be read, is reported as added content, without saying how it looks on the page.',
   'The EU qualification is read from the trusted list in a simplified form of ETSI TS 119 615.',
   'XAdES, JAdES and ASiC containers are not validated.',
 ];
@@ -177,8 +177,8 @@ function summarize(r: SignatureReport): string {
   const what = r.kind === 'document-timestamp' ? 'Document timestamp' : `Signature by ${who}${when}`;
   const level = r.level === 'qualified' ? (r.purpose === 'eseal' ? ' (qualified electronic seal)' : ' (qualified electronic signature)')
     : r.level === 'advanced-qc' ? ' (advanced, qualified certificate)' : '';
-  const first = r.reasons.find((x) => x !== 'NOT_WHOLE_FILE' && x !== 'REVOKED_AFTER_SIGNING' && x !== 'TEST_TRUST_ANCHOR');
-  if (r.verdict === 'valid' && r.trust.source === 'eudi-test-anchor') return `${what}: valid as a test. ${REASONS.TEST_TRUST_ANCHOR}`;
+  const first = r.reasons.find((x) => x !== 'NOT_WHOLE_FILE' && x !== 'REVOKED_AFTER_SIGNING' && x !== 'QUALIFICATION_UNDECIDED' && x !== 'TEST_TRUST_ANCHOR');
+  if (r.verdict === 'valid' && r.test) return `${what}: valid as a test. ${REASONS.TEST_TRUST_ANCHOR}`;
   if (r.verdict === 'valid') return `${what}${level}: valid.`;
   return `${what}: ${r.verdict}. ${first ? REASONS[first] : ''}`.trim();
 }
@@ -194,7 +194,7 @@ async function assess(
   const fail = (r: Reason) => { reasons.push(r); verdict = 'invalid'; };
   const doubt = (r: Reason) => { reasons.push(r); if (verdict === 'valid') verdict = 'indeterminate'; };
 
-  if (cms.problems.includes('CMS_UNPARSABLE') || cms.problems.includes('NOT_SIGNED_DATA')) fail('CMS_UNPARSABLE');
+  if ((['CMS_UNPARSABLE', 'NOT_SIGNED_DATA', 'SIGNER_UNREADABLE'] as const).some((p) => cms.problems.includes(p))) fail('CMS_UNPARSABLE');
   if (cms.problems.includes('NO_SIGNER')) fail('NO_SIGNER');
   if (cms.problems.includes('NO_MESSAGE_DIGEST')) fail('NO_MESSAGE_DIGEST');
   if (cms.problems.includes('DIGEST_MISMATCH')) fail('DIGEST_MISMATCH');
@@ -202,6 +202,8 @@ async function assess(
   if (cms.problems.includes('SIGNING_CERT_ATTR_MISMATCH')) fail('SIGNING_CERT_ATTR_MISMATCH');
   if (cms.problems.includes('SIGNATURE_ALGORITHM_UNSUPPORTED') || cms.problems.includes('DIGEST_ALGORITHM_UNSUPPORTED')) doubt('ALGORITHM_UNSUPPORTED');
   if (cms.problems.includes('SIGNER_CERT_MISSING')) doubt('SIGNER_CERT_MISSING');
+  const keyUnread = cms.problems.includes('KEY_UNREADABLE');
+  if (keyUnread) doubt('SIGNER_CERT_UNREADABLE');
   if (cms.problems.includes('MULTIPLE_SIGNERS')) reasons.push('MULTIPLE_SIGNERS');
   if (cms.problems.includes('WEAK_DIGEST')) doubt('WEAK_DIGEST');
   // `valid` means intact and made with the key in the certificate. A check that established neither
@@ -211,8 +213,8 @@ async function assess(
   // Everything below about trust, force and revocation is asked of a certificate that was read. One that
   // was not leaves the verdict open: its key can verify a signature and it vouches for nobody.
   const signer = cms.signerCert ? safeRead(cms.signerCert) : null;
-  if (cms.signerCert && !signer) doubt('SIGNER_CERT_MISSING');
-  if (signer && signer.keyUsage.length && !signer.keyUsage.includes('digitalSignature') && !signer.keyUsage.includes('nonRepudiation')) fail('KEY_USAGE');
+  if (cms.signerCert && !signer && !keyUnread) doubt('SIGNER_CERT_UNREADABLE');
+  if (signer && forbidsSigning(signer)) fail('KEY_USAGE');
 
   // ── signing time ──
   let timeSource: SignatureReport['signedAt']['source'] = null;
@@ -221,7 +223,8 @@ async function assess(
   let proven = false;
   const ts = cms.timestamp;
   if (ts) {
-    if (!ts.signatureValid || !ts.imprintMatches) doubt('TIMESTAMP_INVALID');
+    // A token that was not verified gives no time, whatever the cause.
+    if (!ts.signatureValid || !ts.imprintMatches) doubt(ts.unchecked === 'KEY_UNREADABLE' ? 'TIMESTAMP_CERT_UNREADABLE' : 'TIMESTAMP_INVALID');
     else if (ts.genTime) {
       signingTime = new Date(ts.genTime);
       timeSource = 'timestamp';
@@ -231,30 +234,30 @@ async function assess(
       // list, or one that chains to an operator anchor. A token from any other TSA is intact but is
       // a time its maker states, so the rules for a claimed time apply (an expired or revoked
       // certificate is then not excused by it). Offline, only an operator anchor can be checked.
-      // Before trust, the token's signer must be a time-stamping authority in force at genTime.
-      if (tsa && !actsAsTsaAt(tsa, signingTime)) {
-        reasons.push('TIMESTAMP_NOT_TSA');
-      } else if (!tsa) {
-        reasons.push('TIMESTAMP_UNTRUSTED');
+      if (tsa) {
+        const j = await judgeTsa(config, ts, tsa, online);
+        if (j.qualified) timeSource = 'qualified-timestamp';
+        proven = j.proves;
+        reasons.push(...j.reasons);
+        if (j.test) reasons.push('TIMESTAMP_UNTRUSTED');
       } else {
-        const tsaChain = await buildChain(config, tsa.der, ts.certificates, online);
-        const tsaTrust = online ? await findIssuingService(config, tsaChain.certs, signingTime, ['TSA/QTST', 'TSA', 'CA/QC', 'CA/PKC']) : null;
-        if (tsaTrust?.match?.positiveAt) {
-          timeSource = tsaTrust.match.service.type === 'TSA/QTST' ? 'qualified-timestamp' : 'timestamp';
-          proven = true;
-        } else if (tsaChain.operatorAnchor) {
-          proven = true;
-        } else if (online) {
-          reasons.push('TIMESTAMP_UNTRUSTED');
-        }
+        // The token verifies and nobody can be said to vouch for it.
+        reasons.push('TIMESTAMP_CERT_UNREADABLE', 'TIMESTAMP_UNTRUSTED');
       }
     }
   }
-  if (!signingTime && laterDocTimestamp?.genTime && laterDocTimestamp.signatureValid && laterDocTimestamp.imprintMatches) {
-    // A later document timestamp proves the signature existed by then: an upper bound.
-    signingTime = new Date(laterDocTimestamp.genTime);
-    timeSource = 'timestamp';
-    proven = true;
+  // A document timestamp over the signature proves it existed by then: an upper bound. It also stands
+  // in for a timestamp of the signature's own that proves nothing, where it helps: a certificate that
+  // ended between the two leaves the answer as open as it was.
+  const stated = signingTime?.getTime() ?? null;
+  if (!proven && laterDocTimestamp?.genTime) {
+    const by = new Date(laterDocTimestamp.genTime);
+    if (stated === null || (signer && inForceAt(signer, by.getTime()))) {
+      signingTime = by;
+      timeSource = 'timestamp';
+      tsaName = null;
+      proven = true;
+    }
   }
   if (!signingTime) {
     const claimed = cms.claimedSigningTime ?? field?.claimedSigningTime ?? null;
@@ -270,46 +273,24 @@ async function assess(
   }
 
   // ── chain and trust ──
-  let chain: BuiltChain | null = null;
-  let match: TrustMatch | null = null;
-  let territories: string[] = [];
-  let trustErrors: string[] = [];
-  if (signer) {
-    chain = await buildChain(config, signer.der, [...cms.certificates, ...(ts?.certificates ?? [])], online);
-    if (online) {
-      const found = await findIssuingService(config, chain.certs, at, ['CA/QC', 'CA/PKC']);
-      match = found.match;
-      territories = found.checked;
-      trustErrors = found.errors;
-    }
-  }
-  const trustedByList = !!match?.positiveAt;
-  const trustedByOperator = !!chain?.operatorAnchor;
-  const testAnchor = !trustedByList && !!chain?.operatorAnchor && isEudiTestRoot(chain.operatorAnchor.sha256);
-  if (testAnchor) reasons.push('TEST_TRUST_ANCHOR');
-  if (signer && !online) doubt('ONLINE_CHECKS_OFF');
-  else if (signer && !trustedByList && !trustedByOperator) {
-    if (match && !match.positiveAt) doubt('SERVICE_NOT_GRANTED_AT_SIGNING');
-    else if (!territories.length && trustErrors.length) doubt('TRUST_LIST_UNAVAILABLE');
-    else doubt('NO_TRUSTED_ANCHOR');
-  }
+  const trust = signer ? await judgeSigner(config, signer, [...cms.certificates, ...(ts?.certificates ?? [])], { at, proven, online }) : null;
+  if (trust?.source === 'eudi-test-anchor') reasons.push('TEST_TRUST_ANCHOR');
+  if (trust?.undecided) reasons.push('QUALIFICATION_UNDECIDED');
+  if (trust && !online) doubt('ONLINE_CHECKS_OFF');
+  else if (trust?.doubt) doubt(trust.doubt);
+  if (trust && belowAnchor(trust.chain, trust.granted).some((c) => c.unreadCritical.length)) doubt('CERT_LIMIT_NOT_READ');
 
-  // ── revocation ──
+  // ── revocation, and the authorities below the anchor ──
   let revocation: RevocationResult = { status: 'unchecked', source: null, revokedAt: null, producedAt: null, notes: [] };
-  if (signer) {
-    const issuer = chain?.certs[1] ?? null;
-    // A responder from another CA is accepted when the EU list names it, or its CA, under the same
-    // provider that issued the signer's certificate.
-    const trustResponder = async (responder: CertInfo, pool: Buffer[]) => {
-      if (!online || !match?.positiveAt) return false;
-      const rc = await buildChain(config, responder.der, pool, online);
-      const rm = (await findIssuingService(config, rc.certs, new Date(), ['OCSP/QC', 'OCSP', 'CA/QC', 'CA/PKC'])).match;
-      return !!rm?.positiveAt && rm.service.tspName === match.service.tspName;
-    };
+  if (signer && trust) {
+    const issuer = trust.chain.certs[1] ?? null;
+    const trustResponder = responderTrust(config, trust.granted, online);
+    (await judgeIssuers(trust.chain, trust.granted, { at, proven, online, embeddedOcsp: cms.embeddedOcsp, trustResponder })).forEach(doubt);
     revocation = await checkRevocation(signer, issuer, { embeddedOcsp: cms.embeddedOcsp, online, trustResponder, provenTime: proven ? at : null });
     if (revocation.status === 'revoked') {
       const revokedAt = revocation.revokedAt ? Date.parse(revocation.revokedAt) : 0;
       if (proven && revokedAt > at.getTime()) reasons.push('REVOKED_AFTER_SIGNING');
+      else if (proven && stated !== null && stated < revokedAt) doubt('REVOKED_NO_PROOF_OF_TIME');
       else if (proven || revokedAt <= at.getTime()) fail(proven ? 'REVOKED_BEFORE_SIGNING' : 'REVOKED_NO_PROOF_OF_TIME');
       else doubt('REVOKED_NO_PROOF_OF_TIME');
     } else if (revocation.status !== 'good' && online) {
@@ -323,33 +304,15 @@ async function assess(
     else reasons.push('NOT_WHOLE_FILE');
   }
 
-  // ── eIDAS level ──
-  let level: SignatureReport['level'] = 'unknown';
-  let qualifiers: string[] = [];
-  let purpose = signer?.qc.type ?? null;
-  if (signer && match?.positiveAt && match.service.type === 'CA/QC') {
-    qualifiers = qualifiersFor(match.periodAt, signer);
-    const qualified = (signer.qc.compliance || qualifiers.includes('QCStatement')) && !qualifiers.includes('NotQualified');
-    const device = qualifiers.some((q) => q === 'QCWithSSCD' || q === 'QCWithQSCD') ? true
-      : qualifiers.some((q) => q === 'QCNoSSCD' || q === 'QCNoQSCD') ? false : signer.qc.sscd;
-    level = qualified ? (device ? 'qualified' : 'advanced-qc') : 'advanced';
-    purpose ??= qualifiers.includes('QCForESeal') ? 'eseal' : qualifiers.includes('QCForESig') ? 'esign' : null;
-    if (!purpose && match.periodAt?.additionalInfo.some((a) => a.endsWith('ForeSeals'))) purpose = 'eseal';
-    if (!purpose && match.periodAt?.additionalInfo.some((a) => a.endsWith('ForeSignatures'))) purpose = 'esign';
-  } else if (signer && (trustedByList || trustedByOperator) && !testAnchor) {
-    level = 'advanced';
-  }
-  if (verdict === 'invalid') level = 'unknown';
-
-  reasons.sort((a, b) => order(a) - order(b));
+  reasons.sort(byWeight);
   const report: SignatureReport = {
     index: field?.index ?? 0,
     kind: 'signature',
     verdict,
     reasons,
     summary: '',
-    level,
-    purpose,
+    level: verdict === 'invalid' ? 'unknown' : trust?.level ?? 'unknown',
+    purpose: trust?.purpose ?? null,
     signer: party(signer),
     issuer: issuerParty(signer),
     certificate: signer ? {
@@ -368,16 +331,14 @@ async function assess(
       otherContentAdded: field.appended?.otherChanges ?? false,
       addedObjectTypes: field.appended?.types ?? [],
     } : null,
+    test: trust?.source === 'eudi-test-anchor',
     trust: {
-      trusted: trustedByList || trustedByOperator,
-      source: trustedByList ? 'eu-trusted-list' : testAnchor ? 'eudi-test-anchor' : trustedByOperator ? 'operator-anchor' : null,
-      service: match ? {
-        territory: match.service.territory, provider: match.service.tspName, name: match.service.serviceName,
-        type: match.service.type, statusAtSigning: match.periodAt?.statusName ?? null, qualifiers,
-      } : null,
-      chain: (chain?.certs ?? []).map((c) => ({ subject: c.subject.text, issuer: c.issuer.text, sha256: c.sha256 })),
-      territoriesChecked: territories,
-      errors: trustErrors,
+      trusted: !!trust?.source,
+      source: trust?.source ?? null,
+      service: serviceOf(trust?.match ?? null, trust?.qualifiers ?? []),
+      chain: chainOf(trust?.chain ?? null),
+      territoriesChecked: trust?.territories ?? [],
+      errors: trust?.errors ?? [],
     },
     revocation,
     pdf: field ? {
@@ -388,41 +349,43 @@ async function assess(
   return report;
 }
 
-const ORDER: Reason[] = Object.keys(REASONS) as Reason[];
-const order = (r: Reason) => ORDER.indexOf(r);
+const serviceOf = (match: TrustMatch | null, qualifiers: string[]): SignatureReport['trust']['service'] => (match ? {
+  territory: match.service.territory, provider: match.service.tspName, name: match.service.serviceName,
+  type: match.service.type, statusAtSigning: match.periodAt?.statusName ?? null, qualifiers,
+} : null);
 
-/**
- * RFC 3161 section 2.3: a timestamp's signer is a time-stamping authority only when its certificate
- * carries the id-kp-timeStamping extended key usage, and its word counts for a time only when that
- * certificate was in force then. Any other key under a trusted CA states a time; it does not prove one.
- */
-function actsAsTsaAt(tsa: CertInfo, genTime: Date | null): boolean {
-  if (!genTime || !tsa.extKeyUsage.includes(OID.ekuTimeStamping)) return false;
-  const t = genTime.getTime();
-  return Date.parse(tsa.notBefore) <= t && t <= Date.parse(tsa.notAfter);
-}
+const chainOf = (chain: BuiltChain | null): SignatureReport['trust']['chain'] =>
+  (chain?.certs ?? []).map((c) => ({ subject: c.subject.text, issuer: c.issuer.text, sha256: c.sha256 }));
+
+/** A keyUsage extension that was read and allows no signature over a document. */
+const forbidsSigning = (c: CertInfo): boolean => c.hasKeyUsage && !c.unreadCritical.includes(OID.keyUsage)
+  && !c.keyUsage.includes('digitalSignature') && !c.keyUsage.includes('nonRepudiation');
 
 function safeRead(der: Buffer): CertInfo | null {
-  // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable signer certificate is reported as SIGNER_CERT_MISSING by the caller
+  // eslint-disable-next-line aimeat/no-silent-catch -- the callers report an unreadable certificate as SIGNER_CERT_UNREADABLE or TIMESTAMP_CERT_UNREADABLE
   try { return readCert(der); } catch { return null; }
 }
 
-async function assessDocTimestamp(config: AimeatConfig, field: PdfSignatureField, online: boolean): Promise<{ report: SignatureReport; ts: TimestampCheck }> {
-  const ts = verifyTimestampToken(field.cms, field.signedBytes);
+async function assessDocTimestamp(config: AimeatConfig, field: PdfSignatureField, ts: TimestampCheck, online: boolean): Promise<{ report: SignatureReport; proves: boolean }> {
   const reasons: Reason[] = [];
   let verdict: Verdict = 'valid';
-  if (!ts.signatureValid || !ts.imprintMatches) { reasons.push(ts.imprintMatches ? 'TIMESTAMP_INVALID' : 'DIGEST_MISMATCH'); verdict = 'invalid'; }
+  if (ts.unchecked) {
+    // Nothing that was checked fails, and the rest could not be: the answer stays open.
+    reasons.push(ts.unchecked === 'KEY_UNREADABLE' ? 'TIMESTAMP_CERT_UNREADABLE' : ts.unchecked);
+    verdict = 'indeterminate';
+  } else if (!ts.signatureValid || !ts.imprintMatches) { reasons.push(ts.imprintMatches ? 'TIMESTAMP_INVALID' : 'DIGEST_MISMATCH'); verdict = 'invalid'; }
   const tsa = ts.tsaCert ? safeRead(ts.tsaCert) : null;
-  let match: TrustMatch | null = null;
-  let chain: BuiltChain | null = null;
-  const actsAsTsa = !!tsa && actsAsTsaAt(tsa, ts.genTime ? new Date(ts.genTime) : null);
-  if (!tsa && verdict === 'valid') { reasons.push('TIMESTAMP_UNTRUSTED'); verdict = 'indeterminate'; }
-  else if (tsa && verdict === 'valid' && !actsAsTsa) { reasons.push('TIMESTAMP_NOT_TSA'); verdict = 'indeterminate'; }
-  else if (tsa && verdict === 'valid') {
-    chain = await buildChain(config, tsa.der, ts.certificates, online);
-    if (online) match = (await findIssuingService(config, chain.certs, ts.genTime ? new Date(ts.genTime) : new Date(), ['TSA/QTST', 'TSA', 'CA/QC', 'CA/PKC'])).match;
-    if (!online) { reasons.push('ONLINE_CHECKS_OFF'); verdict = 'indeterminate'; }
-    else if (!match?.positiveAt && !chain.operatorAnchor) { reasons.push('TIMESTAMP_UNTRUSTED'); verdict = 'indeterminate'; }
+  const judged = tsa && verdict === 'valid' ? await judgeTsa(config, ts, tsa, online) : null;
+  const chain = judged?.chain ?? null;
+  const match = judged?.match ?? null;
+  if (judged) {
+    reasons.push(...judged.reasons);
+    if (!online && chain) reasons.push('ONLINE_CHECKS_OFF');
+    if (reasons.length) verdict = 'indeterminate';
+    if (judged.test) reasons.push('TEST_TRUST_ANCHOR');
+  } else if (verdict === 'valid') {
+    reasons.push('TIMESTAMP_CERT_UNREADABLE');
+    verdict = 'indeterminate';
   }
   if (field.appended?.otherChanges) { reasons.push('CONTENT_ADDED_AFTER_SIGNING'); if (verdict === 'valid') verdict = 'indeterminate'; }
   const report: SignatureReport = {
@@ -437,18 +400,19 @@ async function assessDocTimestamp(config: AimeatConfig, field: PdfSignatureField
       validationDataAdded: field.appended?.validationData ?? false, otherContentAdded: field.appended?.otherChanges ?? false,
       addedObjectTypes: field.appended?.types ?? [],
     },
+    test: judged?.test ?? false,
     trust: {
-      trusted: !!match?.positiveAt || !!chain?.operatorAnchor,
-      source: match?.positiveAt ? 'eu-trusted-list' : chain?.operatorAnchor ? 'operator-anchor' : null,
-      service: match ? { territory: match.service.territory, provider: match.service.tspName, name: match.service.serviceName, type: match.service.type, statusAtSigning: match.periodAt?.statusName ?? null, qualifiers: [] } : null,
-      chain: (chain?.certs ?? []).map((c) => ({ subject: c.subject.text, issuer: c.issuer.text, sha256: c.sha256 })),
+      trusted: judged?.trusted ?? false,
+      source: match?.positiveAt ? 'eu-trusted-list' : judged?.test ? 'eudi-test-anchor' : chain?.operatorAnchor ? 'operator-anchor' : null,
+      service: serviceOf(match, []),
+      chain: chainOf(chain),
       territoriesChecked: [], errors: [],
     },
-    revocation: { status: 'unchecked', source: null, revokedAt: null, producedAt: null, notes: [] },
+    revocation: judged?.revocation ?? { status: 'unchecked', source: null, revokedAt: null, producedAt: null, notes: [] },
     pdf: { subFilter: field.subFilter, name: null, reason: null, location: null, claimedTime: null },
   };
   report.summary = summarize(report);
-  return { report, ts };
+  return { report, proves: judged?.proves ?? false };
 }
 
 function overall(signatures: SignatureReport[]): ValidationReport['verdict'] {
@@ -460,17 +424,71 @@ function documentOf(buf: Buffer, mediaType: string): ValidationReport['document'
   return { sha256: createHash('sha256').update(buf).digest('hex'), size: buf.length, mediaType };
 }
 
-export class ValidationInputError extends Error {
-  constructor(public readonly code: string, message: string) { super(message); }
-}
-
 /**
  * Every signature in a PDF. One call makes at most docsign.max_fetches outbound requests to the
  * addresses its certificates name, and refuses a file with more than docsign.max_signatures fields
- * (TOO_MANY_SIGNATURES); 0 is no limit for either (secaudit2026oct26).
+ * (TOO_MANY_SIGNATURES); 0 is no limit for either (secaudit2026oct26). A file whose certificates,
+ * signers or revocation answers cost more than check-budget.ts allows is refused as TOO_COMPLEX.
  */
 export function validatePdf(config: AimeatConfig, pdf: Buffer, opts: { online?: boolean } = {}): Promise<ValidationReport> {
-  return withOnlineBudget(config.docsignMaxFetches ?? 0, () => validatePdfWithinBudget(config, pdf, opts));
+  return withOnlineBudget(config.docsignMaxFetches ?? 0, () => withCheckBudget(() => validatePdfWithinBudget(config, pdf, opts)));
+}
+
+/**
+ * What one signature's own checks may cost. The heaviest ordinary one measured, P-521 keys throughout,
+ * with an authority, a delegated OCSP responder and a timestamp service that no other signature
+ * shares, takes 53 000 steps; behind a shared authority P-256 takes 22 000 and P-384 29 000.
+ */
+const SIGNATURE_STEPS = 60_000;
+/** A signature adds no more than this for each byte of its CMS, so a file of tiny ones adds little where docsign.max_signatures is 0. */
+const STEPS_PER_CMS_BYTE = 20;
+
+/**
+ * What the signatures add to the budget: their own checks, and the document hashed twice for each (its
+ * digest and its timestamp's). The budget so follows docsign.max_signatures when an operator raises it.
+ */
+const grantSignatures = (cmsBytes: number[], documentBytes: number): void =>
+  grantWork(cmsBytes.reduce((sum, bytes) => sum + Math.min(SIGNATURE_STEPS, bytes * STEPS_PER_CMS_BYTE) + documentBytes / 500, 0));
+
+/**
+ * Do the bytes `ranges` names hold the whole value of a signature (the gap its own /ByteRange leaves)?
+ * A timestamp says when the bytes under it existed, wherever its dictionary stands in the file.
+ */
+function coversSignature([a, b, c, d]: PdfSignatureField['byteRange'], [sa, sb, sc]: PdfSignatureField['byteRange']): boolean {
+  const from = sa + sb;
+  return (a <= from && sc <= a + b) || (c <= from && sc <= c + d);
+}
+
+/** The field's own signature: what each signer record says, or the document timestamp's token. */
+type Checked = { checks: CmsCheck[] } | { ts: TimestampCheck };
+
+function checkField(f: PdfSignatureField): Checked {
+  if (f.isDocTimestamp) return { ts: verifyTimestampToken(f.cms, f.signedBytes) };
+  // adbe.pkcs7.sha1 signs a SHA-1 of the byte ranges carried as the encapsulated content, so SHA-1 is
+  // what binds the document whatever digest the CMS states.
+  const overSha1 = f.subFilter === 'adbe.pkcs7.sha1';
+  const checks = verifyCmsSigners(f.cms, overSha1 ? null : f.signedBytes);
+  if (!overSha1 || !checks[0]!.encapsulated) return { checks };
+  const same = createHash('sha1').update(f.signedBytes).digest().equals(checks[0]!.encapsulated);
+  return { checks: checks.map((c) => ({
+    ...c, integrity: same && c.integrity, problems: [...c.problems, 'WEAK_DIGEST' as const, ...(same ? [] : ['DIGEST_MISMATCH' as const])],
+  })) };
+}
+
+const verified = (c: Checked): boolean =>
+  ('ts' in c ? c.ts.signatureValid && c.ts.imprintMatches : c.checks.some((s) => s.integrity && s.signatureValid));
+
+const endOf = (r: PdfSignatureField['byteRange']): number => r[2] + r[3];
+
+/**
+ * The field, with an update after it that no verified signature explains counted as changed content. An
+ * update is ordinary beside a later signature because that signature was made on it, so one that does
+ * not verify, or covers nothing past this field's own bytes, explains nothing.
+ */
+function withUnexplained(f: PdfSignatureField, verifiedRanges: Set<string>): PdfSignatureField {
+  if (!f.appended?.laterByteRanges.length) return f;
+  const explained = f.appended.laterByteRanges.some((r) => endOf(r) > endOf(f.byteRange) && verifiedRanges.has(r.join()));
+  return explained ? f : { ...f, appended: { ...f.appended, otherChanges: true } };
 }
 
 async function validatePdfWithinBudget(config: AimeatConfig, pdf: Buffer, opts: { online?: boolean }): Promise<ValidationReport> {
@@ -482,42 +500,43 @@ async function validatePdfWithinBudget(config: AimeatConfig, pdf: Buffer, opts: 
     if (err instanceof PdfExtractError) throw new ValidationInputError(err.code, err.message);
     throw err;
   }
+  grantSignatures(fields.filter((f) => f.cms.length).map((f) => f.cms.length), pdf.length);
+  // Every signature is verified before any is judged: whether an update after one of them is ordinary
+  // depends on the later ones.
+  const checked: { field: PdfSignatureField; own: Checked }[] = [];
+  for (const field of fields.filter((f) => f.cms.length)) { await breathe(); checked.push({ field, own: checkField(field) }); }
+  const verifiedRanges = new Set(checked.filter((c) => verified(c.own)).map((c) => c.field.byteRange.join()));
   const signatures: SignatureReport[] = [];
   // Document timestamps first, so a signature can use a later one as proof of its time.
-  const docTs = new Map<number, TimestampCheck>();
-  for (const f of fields.filter((x) => x.isDocTimestamp && x.cms.length)) {
-    const { report, ts } = await assessDocTimestamp(config, f, online);
-    // Only a document timestamp whose own authority is trusted proves when an earlier signature
-    // existed; an untrusted one is a time its maker states. One whose signer is not a
-    // time-stamping authority (TIMESTAMP_NOT_TSA) builds no chain, so it is not trusted either.
-    if (report.trust.trusted && report.verdict !== 'invalid') docTs.set(f.index, ts);
+  const docTs: { ranges: PdfSignatureField['byteRange']; ts: TimestampCheck }[] = [];
+  for (const { field: f, own } of checked) {
+    if (!('ts' in own)) continue;
+    const { report, proves } = await assessDocTimestamp(config, withUnexplained(f, verifiedRanges), own.ts, online);
+    // Only a document timestamp whose own authority is trusted and not revoked proves when an
+    // earlier signature existed; any other is a time its maker states.
+    if (proves) docTs.push({ ranges: f.byteRange, ts: own.ts });
     signatures.push(report);
   }
-  for (const f of fields) {
-    if (f.isDocTimestamp && f.cms.length) continue;
-    if (!f.cms.length) {
-      const r: SignatureReport = {
-        index: f.index, kind: 'signature', verdict: 'invalid', reasons: ['BYTE_RANGE_MALFORMED'], summary: '', level: 'unknown', purpose: null,
-        signer: null, issuer: null, certificate: null, signedAt: { time: null, source: null, timestampAuthority: null },
-        integrity: { contentIntact: false, signatureValid: false, algorithm: null, digestAlgorithm: null, signingCertificateBound: null },
-        coverage: null,
-        trust: { trusted: false, source: null, service: null, chain: [], territoriesChecked: [], errors: [] },
-        revocation: { status: 'unchecked', source: null, revokedAt: null, producedAt: null, notes: [] },
-        pdf: { subFilter: f.subFilter, name: f.name, reason: f.reason, location: f.location, claimedTime: f.claimedSigningTime },
-      };
-      r.summary = summarize(r);
-      signatures.push(r);
-      continue;
-    }
-    // adbe.pkcs7.sha1 signs a SHA-1 of the byte ranges carried as the encapsulated content.
-    let cms = verifyCms(f.cms, f.subFilter === 'adbe.pkcs7.sha1' ? null : f.signedBytes);
-    if (f.subFilter === 'adbe.pkcs7.sha1' && cms.encapsulated) {
-      const sha1 = createHash('sha1').update(f.signedBytes).digest();
-      if (!sha1.equals(cms.encapsulated)) cms = { ...cms, integrity: false, problems: [...cms.problems, 'DIGEST_MISMATCH'] };
-    }
-    const later = [...docTs.entries()].filter(([i]) => i > f.index).map(([, t]) => t)
+  for (const f of fields.filter((x) => !x.cms.length)) {
+    const r: SignatureReport = {
+      index: f.index, kind: 'signature', verdict: 'invalid', reasons: ['BYTE_RANGE_MALFORMED'], summary: '', level: 'unknown', purpose: null,
+      signer: null, issuer: null, certificate: null, signedAt: { time: null, source: null, timestampAuthority: null },
+      integrity: { contentIntact: false, signatureValid: false, algorithm: null, digestAlgorithm: null, signingCertificateBound: null },
+      coverage: null, test: false,
+      trust: { trusted: false, source: null, service: null, chain: [], territoriesChecked: [], errors: [] },
+      revocation: { status: 'unchecked', source: null, revokedAt: null, producedAt: null, notes: [] },
+      pdf: { subFilter: f.subFilter, name: f.name, reason: f.reason, location: f.location, claimedTime: f.claimedSigningTime },
+    };
+    r.summary = summarize(r);
+    signatures.push(r);
+  }
+  for (const { field: f, own } of checked) {
+    if ('ts' in own) continue;
+    const later = docTs.filter((t) => coversSignature(t.ranges, f.byteRange)).map((t) => t.ts)
       .sort((a, b) => Date.parse(a.genTime ?? '') - Date.parse(b.genTime ?? ''))[0] ?? null;
-    signatures.push(await assess(config, cms, f, online, later));
+    // One entry per signer record, each with the field's own index.
+    const judged = withUnexplained(f, verifiedRanges);
+    for (const cms of own.checks) { await breathe(); signatures.push(await assess(config, cms, judged, online, later)); }
   }
   signatures.sort((a, b) => a.index - b.index);
   return { document: documentOf(pdf, 'application/pdf'), verdict: overall(signatures), checkedAt: new Date().toISOString(), online, signatures, limits: LIMITS };
@@ -530,20 +549,28 @@ async function validatePdfWithinBudget(config: AimeatConfig, pdf: Buffer, opts: 
 export function validateCmsFile(
   config: AimeatConfig, signature: Buffer, content: Buffer | null, opts: { online?: boolean } = {},
 ): Promise<ValidationReport> {
-  return withOnlineBudget(config.docsignMaxFetches ?? 0, () => validateCmsFileWithinBudget(config, signature, content, opts));
+  return withOnlineBudget(config.docsignMaxFetches ?? 0, () => withCheckBudget(() => validateCmsFileWithinBudget(config, signature, content, opts)));
 }
 
 async function validateCmsFileWithinBudget(
   config: AimeatConfig, signature: Buffer, content: Buffer | null, opts: { online?: boolean },
 ): Promise<ValidationReport> {
   const online = config.docsignOnlineChecks && opts.online !== false;
-  const cms = verifyCms(signature, content);
-  if (cms.problems.includes('CMS_UNPARSABLE')) throw new ValidationInputError('NOT_A_SIGNATURE', 'The signature file is not a CMS/PKCS#7 signature.');
-  const signed = content ?? cms.encapsulated;
+  grantSignatures([signature.length], content?.length ?? signature.length);
+  const checks = verifyCmsSigners(signature, content);
+  // Each further signer adds its checks as a signature of a PDF does, up to the number a PDF may have.
+  const signers = Math.min(checks.length, config.docsignMaxSignatures || checks.length);
+  grantSignatures(Array<number>(signers - 1).fill(signature.length / checks.length), 0);
+  if (checks.length === 1 && checks[0]!.problems.includes('CMS_UNPARSABLE')) throw new ValidationInputError('NOT_A_SIGNATURE', 'The signature file is not a CMS/PKCS#7 signature.');
+  // A SignedData that did not decode does not say whether it carries a document; the report is of the file itself.
+  const undecoded = !checks[0]!.encapsulated && checks[0]!.problems.includes('SIGNER_UNREADABLE') && !checks[0]!.certificates.length;
+  const signed = content ?? checks[0]!.encapsulated ?? (undecoded ? signature : null);
   if (!signed) throw new ValidationInputError('DOCUMENT_REQUIRED', 'This is a detached signature: send the document it signs as well.');
-  const report = await assess(config, cms, null, online, null);
+  // One entry per signer record: a .p7m several people signed is as good as each of their signatures.
+  const signatures: SignatureReport[] = [];
+  for (const cms of checks) { await breathe(); signatures.push({ ...await assess(config, cms, null, online, null), index: signatures.length }); }
   return {
-    document: documentOf(signed, 'application/octet-stream'), verdict: overall([report]), checkedAt: new Date().toISOString(),
-    online, signatures: [report], limits: LIMITS,
+    document: documentOf(signed, 'application/octet-stream'), verdict: overall(signatures), checkedAt: new Date().toISOString(),
+    online, signatures, limits: LIMITS,
   };
 }

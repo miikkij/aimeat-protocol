@@ -14,12 +14,14 @@
  * @structure ValidateInput · ValidateResult · validateDocument
  * @usage const { report, aimeat } = await validateDocument(ctx, caller, { content: bytes });
  * @version-history
+ *   2026-12-23 — aimeat_total: how many signed requests the document has (security review portion 51,
+ *     F-0da93daa62).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  */
 import { createHash } from 'node:crypto';
 import type { CallerContext } from '../caller-context.js';
 import { validatePdf, validateCmsFile, ValidationInputError, type ValidationReport } from './validate.js';
-import { lookupByHash, DocsignError, type DocsignCtx, type PublicRequestView } from './records.js';
+import { findByHash, DocsignError, type DocsignCtx, type PublicRequestView } from './records.js';
 import { readOwnFile } from './files.js';
 import { docsignMaxBytes } from '../../config/docsign.js';
 
@@ -40,6 +42,8 @@ export interface ValidateResult {
   report: ValidationReport;
   /** AIMEAT signing requests on this node for the same document, with their signatures checked. */
   aimeat: PublicRequestView[];
+  /** How many signed requests there are for the document; `aimeat` shows at most 50 of them. */
+  aimeat_total: number;
 }
 
 const isPdf = (b: Buffer) => b.subarray(0, 1024).indexOf('%PDF-') >= 0;
@@ -83,5 +87,6 @@ export async function validateDocument(ctx: DocsignCtx, caller: CallerContext | 
   } else {
     throw new DocsignError('INVALID_INPUT', 400, 'Send the file (a PDF, a .p7m, or any document), or a .p7s signature with the document it signs.');
   }
-  return { report, aimeat: await lookupByHash(ctx, report.document.sha256) };
+  const signed = await findByHash(ctx, report.document.sha256);
+  return { report, aimeat: signed.requests, aimeat_total: signed.total };
 }

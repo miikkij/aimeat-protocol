@@ -27,24 +27,29 @@
  *   from a list. This implements the parts a signature report needs: the service status at a time
  *   (current status plus history), the qualifiers in the Qualifications extension with policy-set
  *   and key-usage criteria, and the additional service information for e-signatures and e-seals.
- *   Criteria of other kinds are treated as not matching, which can only make a result less
- *   qualified, never more.
+ *   A rule with criteria of another kind may stay undecided. Its qualifiers then do not apply, and
+ *   undecidedQualifiers() names them, because one that would lower the level leaves the level unknown.
  * @structure TrustService · TrustMatch · loadLotl · loadTerritory · findIssuingService ·
- *   statusAt · qualifiersFor · _setTrustListFetcher (test seam)
+ *   statusAt · qualifiersFor · undecidedQualifiers · _setTrustListFetcher (test seam)
  * @usage const match = await findIssuingService(config, chain, signingTime);
  * @version-history
+ *   2026-12-23 — A listed certificate is parsed once per list and not once per comparison (holderKey;
+ *     security review portion 51, F-da814b2482). A rule with a criterion this reader does not evaluate
+ *     is true, false or undecided from the others; it was passed over (F-206ca0e4f7). A listed
+ *     certificate is opened by ber.ts.
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: a list's XML signature counts only when a reference
  *     covers the whole document (the empty URI or the document element's Id), because the readers
  *     walk the whole original document.
  */
-import { X509Certificate, createHash, createPublicKey, verify as cryptoVerify, type KeyLike } from 'node:crypto';
+import { createHash, createPublicKey, verify as cryptoVerify, type KeyLike, type X509Certificate } from 'node:crypto';
 import { DOMParser, type Element as XmlElement, type Document as XmlDocument } from '@xmldom/xmldom';
 import { SignedXml, type SignatureAlgorithm, type SignatureAlgorithmType } from 'xml-crypto';
 import type { AimeatConfig } from '../../config.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
+import { openCertificate } from './ber.js';
 import { readCert, type CertInfo } from './x509-info.js';
 
 const DSIG_NS = 'http://www.w3.org/2000/09/xmldsig#';
@@ -73,7 +78,7 @@ export interface QualificationRule {
   assert: 'all' | 'atLeastOne' | 'none';
   policies: string[][];
   keyUsage: { name: string; value: boolean }[][];
-  /** Criteria of a kind this reader does not evaluate. A rule with any is treated as not matching. */
+  /** Some criteria are of a kind this reader does not evaluate. The others may still decide the rule. */
   unsupported: boolean;
 }
 
@@ -190,6 +195,7 @@ function verifyXmlSignature(xml: string, certs: string[]): string | null {
   if (!sigNode) return null;
   for (const b64 of certs) {
     try {
+      openCertificate(Buffer.from(b64, 'base64')); // xml-crypto opens it without a look at its size
       const sx = new SignedXml({ publicCert: pem(b64) });
       sx.SignatureAlgorithms = { ...sx.SignatureAlgorithms, ...ECDSA_ALGORITHMS };
       sx.loadSignature(sigNode as unknown as Parameters<SignedXml['loadSignature']>[0]);
@@ -337,15 +343,25 @@ export async function loadTerritory(config: AimeatConfig, territory: string): Pr
   return list;
 }
 
-function sameKey(a: X509Certificate, b: X509Certificate): boolean {
+/**
+ * The holder a certificate names, its subject and its public key, as one string; null when it cannot
+ * be read, which equals no other. Kept beside the certificate: every lookup compares each certificate
+ * of a chain with each one of a national list, and the list's stay the same until it is fetched again.
+ */
+function holderKey(cert: Buffer | X509Certificate): string | null {
+  const known = holderKeys.get(cert);
+  if (known !== undefined) return known;
+  let key: string | null = null;
   try {
-    return a.subject === b.subject
-      && a.publicKey.export({ format: 'der', type: 'spki' }).equals(b.publicKey.export({ format: 'der', type: 'spki' }));
-  } catch {
-    // eslint-disable-next-line aimeat/no-silent-catch -- a key that will not export is not the same key; false is the answer
-    return false;
+    const x = Buffer.isBuffer(cert) ? openCertificate(cert) : cert;
+    key = `${x.subject}\n${x.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')}`;
+  } catch (err) {
+    logger.debug?.('docsign: a certificate on a trusted list or in a chain could not be read', { error: String(err) });
   }
+  holderKeys.set(cert, key);
+  return key;
 }
+const holderKeys = new WeakMap<Buffer | X509Certificate, string | null>();
 
 /** The period in force at `at`: the newest whose start is not after it. */
 export function statusAt(service: TrustService, at: Date): StatusPeriod | null {
@@ -380,13 +396,12 @@ export async function findIssuingService(
     if (list.error) { errors.push(`${territory}: ${list.error}`); continue; }
     if (list.services.length) checked.push(territory);
     for (const cert of chain) {
+      const holder = holderKey(cert.x509);
+      if (holder === null) continue;
       for (const service of list.services) {
         if (!types.includes(service.type)) continue;
         for (const sd of service.certificates) {
-          let sx: X509Certificate;
-          // eslint-disable-next-line aimeat/no-silent-catch -- one unreadable certificate on a national list must not hide the readable ones
-          try { sx = new X509Certificate(sd); } catch { continue; }
-          if (!sameKey(sx, cert.x509)) continue;
+          if (holderKey(sd) !== holder) continue;
           const periodAt = statusAt(service, at);
           const m: TrustMatch = { service, matchedCert: cert, periodAt, positiveAt: !!periodAt && POSITIVE.has(periodAt.statusName) };
           if (m.positiveAt) return { match: m, checked, errors };
@@ -398,23 +413,26 @@ export async function findIssuingService(
   return { match: fallback, checked, errors };
 }
 
-/** The qualifiers that apply to `cert` under `period`, after evaluating each rule's criteria. */
-export function qualifiersFor(period: StatusPeriod | null, cert: CertInfo): string[] {
-  if (!period) return [];
-  const out = new Set<string>();
-  for (const rule of period.qualifications) {
-    if (rule.unsupported) continue;
-    const results: boolean[] = [
-      ...rule.policies.map((set) => set.every((oid) => cert.policies.includes(oid))),
-      ...rule.keyUsage.map((bits) => bits.every((b) => cert.keyUsage.includes(b.name) === b.value)),
-    ];
-    const matches = rule.assert === 'none' ? results.every((r) => !r)
-      : rule.assert === 'atLeastOne' ? results.some(Boolean)
-        : results.every(Boolean);
-    if (matches) for (const q of rule.qualifiers) out.add(q);
-  }
-  return [...out];
+/** Does `rule` apply to `cert`? null when only a criterion this reader does not evaluate could say. */
+function applies(rule: QualificationRule, cert: CertInfo): boolean | null {
+  const results: boolean[] = [
+    ...rule.policies.map((set) => set.every((oid) => cert.policies.includes(oid))),
+    ...rule.keyUsage.map((bits) => bits.every((b) => cert.keyUsage.includes(b.name) === b.value)),
+  ];
+  // One criterion settles the rule whatever the others say: a false one under `all`, a true one under the other two.
+  if (rule.assert === 'atLeastOne') return results.some(Boolean) || (rule.unsupported ? null : false);
+  if (rule.assert === 'none' ? results.some(Boolean) : !results.every(Boolean)) return false;
+  return rule.unsupported ? null : true;
 }
+
+const qualifiersWhere = (period: StatusPeriod | null, cert: CertInfo, answer: boolean | null): string[] =>
+  [...new Set((period?.qualifications ?? []).filter((rule) => applies(rule, cert) === answer).flatMap((rule) => rule.qualifiers))];
+
+/** The qualifiers that apply to `cert` under `period`, after evaluating each rule's criteria. */
+export const qualifiersFor = (period: StatusPeriod | null, cert: CertInfo): string[] => qualifiersWhere(period, cert, true);
+
+/** The qualifiers of the rules this reader could not decide for `cert`. */
+export const undecidedQualifiers = (period: StatusPeriod | null, cert: CertInfo): string[] => qualifiersWhere(period, cert, null);
 
 /** For tests and the report: read one certificate from base64 or DER without throwing. */
 export function tryReadCert(der: Buffer): CertInfo | null {

@@ -16,12 +16,17 @@
  *   a classic one, an uncompressed cross-reference stream after a stream.
  * @structure markPdf · withoutKey
  * @version-history
+ *   2026-12-23 — The trailer's /ID is read once as a PDF array (docsign/pdf-objects.ts parseValue), so a
+ *     trailer of unclosed `/ID[` repeats costs its length, not the square of it (300 kB: over a minute
+ *     on the event loop), and a `]` inside an ID string no longer cuts it (security review portion 51,
+ *     F-2bb45ee210).
  *   2026-12-17 — withoutKey reads a string value with utils/quoted-runs.ts in one pass; its pattern cost
  *     the square of an /Info of unclosed strings in the caller's own file (128 kB: 1 s on the event
  *     loop; secaudit 2026-12, portion 24). Same output; exported for its unit test.
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-8).
  */
 import { quotedRunReader } from '../../utils/quoted-runs.js';
+import { parseValue } from '../docsign/pdf-objects.js';
 
 /** A PDF text string any reader decodes, whatever characters it holds: UTF-16BE with a BOM, as hex. */
 function pdfText(s: string): string {
@@ -95,6 +100,15 @@ export function withoutKey(dict: string, key: string): string {
   return out + dict.slice(at);
 }
 
+/** The trailer's `/ID` array as written, or null. The first one is read once: no later one is tried. */
+function idArray(trailer: string): string | null {
+  const m = /\/ID\s*\[/.exec(trailer);
+  if (!m) return null;
+  const at = m.index + m[0].length - 1;
+  const parsed = parseValue(trailer, at);
+  return parsed ? trailer.slice(at, parsed.end) : null;
+}
+
 /** The PDF with the facts appended; throws when its end-of-file structure cannot be read. */
 export function markPdf(pdf: Buffer, facts: { xmp: string; subject: string; keywords: string; digitalSourceType: string; recordUrls: string[] }): Buffer {
   const text = pdf.toString('latin1');
@@ -116,7 +130,7 @@ export function markPdf(pdf: Buffer, facts: { xmp: string; subject: string; keyw
   const size = Number(/\/Size\s+(\d+)/.exec(trailer)?.[1] ?? NaN);
   const root = refIn(trailer, 'Root');
   if (!Number.isInteger(size) || !root) throw new Error('the PDF trailer names no /Size or /Root');
-  const id = /\/ID\s*(\[[^\]]*\])/.exec(trailer)?.[1];
+  const id = idArray(trailer);
 
   const parts: string[] = [];
   const offsets: Array<{ num: number; gen: number; at: number }> = [];

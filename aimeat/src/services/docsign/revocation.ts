@@ -7,14 +7,23 @@
  *   (RFC 5280). Every answer is signature-checked: an OCSP response by the issuer or by a responder
  *   certificate the issuer signed for OCSP signing, a CRL by the issuer.
  *
+ *   An answer counts as "good" only when it is about this certificate of this issuer, whatever hash
+ *   its CertID uses, and is current (revocation-answer.ts).
+ *
  *   Network calls go through safeFetch with a timeout and a size cap, because the addresses come
  *   from a certificate inside a file somebody uploaded. CRLs are kept in this process until their
- *   nextUpdate (an hour at most), because one CA's CRL answers for every certificate it issued.
+ *   nextUpdate (an hour at most), because one CA's CRL answers for every certificate it issued; the
+ *   lists kept are bounded by their size together. Reading one is crl.ts's.
  * @structure RevocationResult · checkRevocation · _setRevocationFetcher (test seam)
  * @usage const r = await checkRevocation(cert, issuer, { embeddedOcsp, online: true });
  * @version-history
- *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
- *     a real one first: one such file could use all memory of the process (security review portion 51).
+ *   2026-12-23 — Security review portion 51. A revoked answer carries the reason the CA gave (`reason`),
+ *     which decides whether a revoked timestamp authority still proves an earlier time (F-6ff1293737).
+ *     A fetched "good" that is past its nextUpdate is no answer, a CertID is compared in its own hash,
+ *     and a delegated responder's certificate must be in force (F-59641540b8). CRL reading moved to
+ *     crl.ts and the CRL cache is bounded in bytes (F-be45cec609). One check keeps the bytes only of
+ *     lists that gave an answer, up to a bound of its own (askList). An OCSP response that cannot be read
+ *     is no answer and the check goes on (readOcsp); one that says revoked with a date that is none says revoked.
  *   2026-10-31 — secaudit2026oct31w2 round 10: an embedded good answer that does not cover a proven
  *     signing time gives status unknown when no fresh answer can be had (offline, responder down,
  *     budget spent), never good; the embedded answer stays as the source and in the notes.
@@ -31,27 +40,27 @@ import { AlgorithmIdentifier, Certificate } from '@peculiar/asn1-x509';
 import { OCSPRequest, TBSRequest, Request, CertID, OCSPResponse, BasicOCSPResponse, OCSPResponseStatus } from '@peculiar/asn1-ocsp';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
-import { berRoot, readAs, type Block } from './ber.js';
-import { verifySignature } from './cms-verify.js';
-import { readCert, safeVerify, OID, type CertInfo } from './x509-info.js';
+import { asType, berRoot, readAs } from './ber.js';
+import { digestName, verifySignature } from './cms-verify.js';
+import { inForceAt, isSignedBy, readCert, OID, type CertInfo } from './x509-info.js';
 import { BUDGET_SPENT_NOTE, takeOnlineFetch } from './online-budget.js';
+import { breathe, checkMemo, spendWork } from './check-budget.js';
+import { readCrl, type CrlAnswer } from './crl.js';
+import { certNames, isoOrNull, normSerial, reasonOf, staleness, type RevocationResult } from './revocation-answer.js';
+import { logger } from '../../utils/logger.js';
+
+export type { RevocationResult } from './revocation-answer.js';
 
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_OCSP_BYTES = 256 * 1024;
 const MAX_CRL_BYTES = 24 * 1024 * 1024;
-const CRL_CACHE_MAX = 16;
+/** The lists kept, together: a few of the largest, or many ordinary ones. */
+const CRL_CACHE_BYTES = 64 * 1024 * 1024;
+/** The lists one check holds beside those: one of the largest, or many ordinary ones. */
+const CRL_CHECK_BYTES = 32 * 1024 * 1024;
+const CRL_KEPT_MS = 3600_000;
 const ID_PKIX_OCSP_BASIC = '1.3.6.1.5.5.7.48.1.1';
 const SHA1 = '1.3.14.3.2.26';
-
-export interface RevocationResult {
-  status: 'good' | 'revoked' | 'unknown' | 'unchecked';
-  source: 'embedded-ocsp' | 'ocsp' | 'crl' | null;
-  revokedAt: string | null;
-  /** When the answer was produced (OCSP thisUpdate, CRL thisUpdate). */
-  producedAt: string | null;
-  /** What was tried and why it did not answer, for the report. */
-  notes: string[];
-}
 
 type Fetch = (url: string, init?: { body?: Buffer; contentType?: string; max: number }) => Promise<Buffer>;
 let fetchBytes: Fetch = async (url, init) => {
@@ -73,32 +82,69 @@ export function _setRevocationFetcher(f: Fetch | null): void {
   crlCache.clear();
 }
 
+// process-local: a CRL is the CA's public file; another process fetches its own copy.
 const crlCache = new Map<string, { until: number; crl: Buffer }>();
 
-const kids = (b: Block | undefined): Block[] => (b?.valueBlock?.value ?? []) as Block[];
-const rawOf = (b: Block): Buffer => Buffer.from(b.valueBeforeDecodeView);
-
-/** The issuer-name and issuer-key hashes and the serial an OCSP CertID is made of. */
-function certIdParts(cert: CertInfo, issuer: CertInfo): { nameHash: Buffer; keyHash: Buffer; serial: Buffer } {
-  const parsedIssuer = readAs(issuer.der, Certificate);
-  const tbs = kids(berRoot(issuer.der))[0];
-  const fields = kids(tbs);
-  const off = fields[0] && fields[0].idBlock.tagClass === 3 ? 1 : 0;
-  const subjectDer = rawOf(fields[off + 4]!);
-  const keyBits = Buffer.from(parsedIssuer.tbsCertificate.subjectPublicKeyInfo.subjectPublicKey);
-  const serial = Buffer.from(readAs(cert.der, Certificate).tbsCertificate.serialNumber);
-  // SHA-1 here names the certificate in the request; it protects nothing. RFC 5019 (the profile
-  // the large OCSP responders run) requires SHA-1 in the CertID, and some responders answer only
-  // that form. The response itself is verified with its own signature algorithm.
-  return {
-    nameHash: createHash('sha1').update(subjectDer).digest(),
-    keyHash: createHash('sha1').update(keyBits).digest(),
-    serial,
-  };
+/** Put `list` last in `kept`, and drop the oldest ones above `most` bytes together. */
+function keepList<T extends { crl: Buffer }>(kept: Map<string, T>, url: string, list: T, most: number): void {
+  kept.delete(url);
+  kept.set(url, list);
+  let bytes = [...kept.values()].reduce((sum, c) => sum + c.crl.length, 0);
+  for (const [oldest, c] of kept) {
+    if (bytes <= most) break;
+    kept.delete(oldest);
+    bytes -= c.crl.length;
+  }
 }
 
-function normSerial(b: ArrayBuffer | Buffer): string {
-  return Buffer.from(b as ArrayBuffer).toString('hex').replace(/^(00)+/, '');
+/**
+ * What one check remembers of the lists it fetched. The file names the addresses, so the bytes are kept
+ * only of a list that gave an answer, and only up to CRL_CHECK_BYTES; of the others the note is kept,
+ * and the same question is not asked again.
+ */
+interface CheckLists { answered: Map<string, { crl: Buffer }>; silent: Map<string, CrlAnswer> }
+const listsOfCheck = (): CheckLists => checkMemo('crl-lists', () => ({ answered: new Map(), silent: new Map() }));
+
+/** What the list at `url` says of `cert`; a string when the check's outbound requests are used up. */
+async function askList(url: string, cert: CertInfo, issuer: CertInfo): Promise<CrlAnswer | string> {
+  const lists = listsOfCheck();
+  const question = `${cert.sha256} ${issuer.sha256} ${url}`;
+  const before = lists.silent.get(question);
+  if (before) return before;
+  const cached = crlCache.get(url);
+  // A list that states no nextUpdate is not kept for later checks, and is fetched once in this one.
+  let crl = cached && cached.until > Date.now() ? cached.crl : lists.answered.get(url)?.crl;
+  const known = !!crl;
+  if (!crl) {
+    if (!takeOnlineFetch()) return BUDGET_SPENT_NOTE;
+    crl = await fetchBytes(url, { max: MAX_CRL_BYTES });
+  }
+  const answer = await readCrl(crl, cert, issuer);
+  if (!answer.result) lists.silent.set(question, answer);
+  else if (!known) {
+    const until = Math.min(answer.nextUpdate?.getTime() ?? 0, Date.now() + CRL_KEPT_MS);
+    if (until > Date.now()) keepList(crlCache, url, { until, crl }, CRL_CACHE_BYTES);
+    else keepList(lists.answered, url, { crl }, CRL_CHECK_BYTES);
+  }
+  return answer;
+}
+
+const hashed = (name: string, b: Buffer): Buffer => createHash(name).update(b).digest();
+
+/**
+ * Is a CertID this certificate's: its serial number, and its issuer by name and key. RFC 6960 lets the
+ * responder choose the hash, so the comparison uses the CertID's own; a serial number alone is
+ * shared by certificates of other issuers. The issuer's name has one encoding in the issuer's
+ * certificate and may have another in this one.
+ */
+function isAbout(id: CertID, cert: CertInfo, issuer: CertInfo): boolean {
+  if (!normSerial(id.serialNumber).equals(certNames(cert).serial)) return false;
+  const hash = digestName(id.hashAlgorithm.algorithm);
+  if (!hash) return false;
+  const { subject, keyBits } = certNames(issuer);
+  const name = Buffer.from(id.issuerNameHash.buffer);
+  return hashed(hash, keyBits).equals(Buffer.from(id.issuerKeyHash.buffer))
+    && [subject, certNames(cert).issuer].some((n) => hashed(hash, n).equals(name));
 }
 
 /**
@@ -108,8 +154,27 @@ function normSerial(b: ArrayBuffer | Buffer): string {
  */
 export type ResponderTrust = (responder: CertInfo, pool: Buffer[]) => Promise<boolean>;
 
-/** Read an OCSP response; verify its signature; find the answer for `cert`. */
-async function readOcsp(der: Buffer, cert: CertInfo, issuer: CertInfo, trustResponder?: ResponderTrust): Promise<{ result: RevocationResult | null; note?: string }> {
+interface OcspAnswer { result: RevocationResult | null; note?: string; thisUpdate?: Date; nextUpdate?: Date | null }
+
+/**
+ * What an OCSP response says of `cert`. One that cannot be read is no answer: the file being checked may
+ * carry it, and then the other answers and the responder are still asked. A spent budget stays spent.
+ */
+async function readOcsp(der: Buffer, cert: CertInfo, issuer: CertInfo, fetched: boolean, trustResponder?: ResponderTrust): Promise<OcspAnswer> {
+  try {
+    return await answerOf(der, cert, issuer, fetched, trustResponder);
+  } catch (err) {
+    logger.info('docsign: an OCSP response could not be read', { error: String(err) });
+    return { result: null, note: 'OCSP response unreadable' };
+  }
+}
+
+/**
+ * Read an OCSP response; verify its signature; find the answer for `cert`. `fetched`: it was asked for
+ * now, so its responder's certificate is in force now; an embedded one was in force when it answered.
+ */
+async function answerOf(der: Buffer, cert: CertInfo, issuer: CertInfo, fetched: boolean, trustResponder?: ResponderTrust): Promise<OcspAnswer> {
+  spendWork(1_000 + der.length);
   let basicDer: Buffer;
   try {
     const resp = readAs(der, OCSPResponse);
@@ -121,36 +186,36 @@ async function readOcsp(der: Buffer, cert: CertInfo, issuer: CertInfo, trustResp
     // adbe-revocationInfoArchival carries the whole OCSPResponse; some writers put the BasicOCSPResponse alone.
     basicDer = der;
   }
-  let basic: BasicOCSPResponse;
-  try { basic = readAs(basicDer, BasicOCSPResponse); } catch { return { result: null, note: 'OCSP response unreadable' }; }
-  const rawBasic = kids(berRoot(basicDer));
-  const tbsRaw = rawOf(rawBasic[0]!);
+  const root = berRoot(basicDer, true);
+  const basic = asType(root, BasicOCSPResponse);
+  const tbsRaw = Buffer.from(root.valueBlock.value![0]!.valueBeforeDecodeView);
   const sig = Buffer.from(basic.signature);
   // eslint-disable-next-line aimeat/no-silent-catch -- a responder certificate that will not read cannot have signed the response; the signature check then reports it
   const responderCerts = (basic.certs ?? []).map((c) => { try { return readCert(Buffer.from(AsnConvert.serialize(c))); } catch { return null; } })
     .filter((c): c is CertInfo => !!c);
+  const answeredAt = fetched ? Date.now() : basic.tbsResponseData.producedAt.getTime();
+  const delegates = responderCerts.filter((c) => c.extKeyUsage.includes(OID.ekuOcspSigning) && inForceAt(c, answeredAt));
   // The responder is the issuer itself, or a certificate the issuer signed for OCSP signing.
-  const responders = [issuer, ...responderCerts.filter((r) => r.x509.checkIssued(issuer.x509) && safeVerify(r.x509, issuer.x509)
-    && (r.extKeyUsage.includes(OID.ekuOcspSigning)))];
+  const responders = [issuer, ...delegates.filter((r) => r.x509.checkIssued(issuer.x509) && isSignedBy(r, issuer))];
   const verifiesWith = (r: CertInfo) => verifySignature(r.x509, basic.signatureAlgorithm.algorithm,
     basic.signatureAlgorithm.parameters, basic.signatureAlgorithm.algorithm, tbsRaw, sig).ok;
   let signedBy = responders.find(verifiesWith);
   if (!signedBy && trustResponder) {
-    for (const r of responderCerts.filter((c) => c.extKeyUsage.includes(OID.ekuOcspSigning) && verifiesWith(c))) {
+    for (const r of delegates.filter(verifiesWith)) {
       if (await trustResponder(r, responderCerts.map((c) => c.der))) { signedBy = r; break; }
     }
   }
   if (!signedBy) return { result: null, note: 'OCSP response signature does not verify with the issuer or a delegated responder' };
 
-  const want = certIdParts(cert, issuer);
   for (const single of basic.tbsResponseData.responses) {
-    if (normSerial(single.certID.serialNumber) !== normSerial(want.serial)) continue;
-    if (single.certID.hashAlgorithm.algorithm === SHA1
-      && !Buffer.from(single.certID.issuerKeyHash.buffer).equals(want.keyHash)) continue;
-    const producedAt = single.thisUpdate.toISOString();
-    if (single.certStatus.good !== undefined) return { result: { status: 'good', source: 'ocsp', revokedAt: null, producedAt, notes: [] } };
+    if (!isAbout(single.certID, cert, issuer)) continue;
+    const dates = { thisUpdate: single.thisUpdate, nextUpdate: single.nextUpdate ?? null };
+    const producedAt = isoOrNull(single.thisUpdate);
+    if (single.certStatus.good !== undefined) return { result: { status: 'good', source: 'ocsp', revokedAt: null, producedAt, notes: [] }, ...dates };
     if (single.certStatus.revoked) {
-      return { result: { status: 'revoked', source: 'ocsp', revokedAt: single.certStatus.revoked.revocationTime.toISOString(), producedAt, notes: [] } };
+      const { revocationTime, revocationReason } = single.certStatus.revoked;
+      // Revoked whatever the date says; without a date the strictest reading applies.
+      return { result: { status: 'revoked', source: 'ocsp', revokedAt: isoOrNull(revocationTime), ...reasonOf(revocationReason?.reason), producedAt, notes: [] }, ...dates };
     }
     return { result: { status: 'unknown', source: 'ocsp', revokedAt: null, producedAt, notes: ['the OCSP responder does not know this certificate'] } };
   }
@@ -158,104 +223,23 @@ async function readOcsp(der: Buffer, cert: CertInfo, issuer: CertInfo, trustResp
 }
 
 function buildOcspRequest(cert: CertInfo, issuer: CertInfo): Buffer {
-  const p = certIdParts(cert, issuer);
+  const { subject, keyBits } = certNames(issuer);
+  // SHA-1 here names the certificate in the request; it protects nothing. RFC 5019 (the profile
+  // the large OCSP responders run) requires SHA-1 in the CertID, and some responders answer only
+  // that form. The response itself is verified with its own signature algorithm.
   const req = new OCSPRequest({
     tbsRequest: new TBSRequest({
       requestList: [new Request({
         reqCert: new CertID({
           hashAlgorithm: new AlgorithmIdentifier({ algorithm: SHA1, parameters: null }),
-          issuerNameHash: new OctetString(p.nameHash),
-          issuerKeyHash: new OctetString(p.keyHash),
-          serialNumber: new Uint8Array(p.serial).buffer,
+          issuerNameHash: new OctetString(hashed('sha1', subject)),
+          issuerKeyHash: new OctetString(hashed('sha1', keyBits)),
+          serialNumber: readAs(cert.der, Certificate).tbsCertificate.serialNumber,
         }),
       })],
     }),
   });
   return Buffer.from(AsnConvert.serialize(req));
-}
-
-// ── CRL: a flat DER walk ──
-// A CA's CRL can list hundreds of thousands of serials. A full ASN.1 tree of that is too large to
-// build (asn1js stops at 10 000 nodes, and rightly), so the CRL is walked as TLVs: only the
-// tbsCertList bytes, the two times, and each entry's serial and date are read.
-
-interface Tlv { tag: number; start: number; header: number; length: number; end: number }
-
-function tlv(buf: Buffer, at: number): Tlv {
-  const tag = buf[at]!;
-  let len = buf[at + 1]!;
-  let header = 2;
-  if (len & 0x80) {
-    const n = len & 0x7f;
-    if (n === 0 || n > 4) throw new Error('unsupported length');
-    len = 0;
-    for (let i = 0; i < n; i++) len = len * 256 + buf[at + 2 + i]!;
-    header += n;
-  }
-  const end = at + header + len;
-  if (end > buf.length) throw new Error('truncated');
-  return { tag, start: at, header, length: len, end };
-}
-
-function derTime(buf: Buffer, t: Tlv): Date {
-  const s = buf.subarray(t.start + t.header, t.end).toString('latin1');
-  if (t.tag === 0x17) { // UTCTime YYMMDDHHMMSSZ
-    const y = Number(s.slice(0, 2));
-    return new Date(Date.UTC(y < 50 ? 2000 + y : 1900 + y, Number(s.slice(2, 4)) - 1, Number(s.slice(4, 6)), Number(s.slice(6, 8)), Number(s.slice(8, 10)), Number(s.slice(10, 12)) || 0));
-  }
-  return new Date(Date.UTC(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8)), Number(s.slice(8, 10)), Number(s.slice(10, 12)) || 0, Number(s.slice(12, 14)) || 0));
-}
-
-const isTime = (tag: number) => tag === 0x17 || tag === 0x18;
-
-function readCrl(der: Buffer, cert: CertInfo, issuer: CertInfo): { result: RevocationResult | null; note?: string; nextUpdate?: number } {
-  let tbs: Tlv; let sigBits: Tlv; let alg: AlgorithmIdentifier;
-  try {
-    const outer = tlv(der, 0);
-    tbs = tlv(der, outer.start + outer.header);
-    const sigAlg = tlv(der, tbs.end);
-    sigBits = tlv(der, sigAlg.end);
-    alg = readAs(der.subarray(sigAlg.start, sigAlg.end), AlgorithmIdentifier);
-  } catch { return { result: null, note: 'CRL unreadable' }; }
-  const signature = der.subarray(sigBits.start + sigBits.header + 1, sigBits.end); // skip the unused-bits byte
-  const ok = verifySignature(issuer.x509, alg.algorithm, alg.parameters, alg.algorithm, der.subarray(tbs.start, tbs.end), signature).ok;
-  if (!ok) return { result: null, note: 'CRL signature does not verify with the issuer' };
-
-  const serial = normSerial(readAs(cert.der, Certificate).tbsCertificate.serialNumber);
-  let thisUpdate: Date | undefined;
-  let nextUpdate: Date | undefined;
-  try {
-    let at = tbs.start + tbs.header;
-    let field = tlv(der, at);
-    if (field.tag === 0x02) { at = field.end; field = tlv(der, at); } // version
-    at = field.end; // signature algorithm
-    at = tlv(der, at).end; // issuer
-    const tu = tlv(der, at); thisUpdate = derTime(der, tu); at = tu.end;
-    if (at < tbs.end) {
-      const maybe = tlv(der, at);
-      if (isTime(maybe.tag)) { nextUpdate = derTime(der, maybe); at = maybe.end; }
-    }
-    if (at < tbs.end) {
-      const revoked = tlv(der, at);
-      if (revoked.tag === 0x30) {
-        for (let e = revoked.start + revoked.header; e < revoked.end;) {
-          const entry = tlv(der, e);
-          const sn = tlv(der, entry.start + entry.header);
-          if (normSerial(der.subarray(sn.start + sn.header, sn.end)) === serial) {
-            const when = derTime(der, tlv(der, sn.end));
-            return {
-              result: { status: 'revoked', source: 'crl', revokedAt: when.toISOString(), producedAt: thisUpdate.toISOString(), notes: [] },
-              nextUpdate: nextUpdate?.getTime(),
-            };
-          }
-          e = entry.end;
-        }
-      }
-    }
-  } catch {
-    return { result: null, note: 'CRL unreadable' };
-  }
-  return { result: { status: 'good', source: 'crl', revokedAt: null, producedAt: thisUpdate?.toISOString() ?? null, notes: [] }, nextUpdate: nextUpdate?.getTime() };
 }
 
 export async function checkRevocation(
@@ -272,7 +256,8 @@ export async function checkRevocation(
   // kept as the source and in the notes, never as a "good".
   let fallback: RevocationResult | null = null;
   for (const der of opts.embeddedOcsp ?? []) {
-    const r = await readOcsp(der, cert, issuer, opts.trustResponder);
+    await breathe();
+    const r = await readOcsp(der, cert, issuer, false, opts.trustResponder);
     if (!r.result) continue;
     const embedded: RevocationResult = { ...r.result, source: 'embedded-ocsp' };
     if (r.result.status !== 'good') return embedded;
@@ -290,33 +275,29 @@ export async function checkRevocation(
       : { status: 'unchecked', source: null, revokedAt: null, producedAt: null, notes: ['online checks are off on this server'] };
   }
 
+  /** An answer fetched now: what it says, or null with the reason in the notes when it does not say how things are now. */
+  const taken = (from: string, a: OcspAnswer): RevocationResult | null => {
+    const old = a.result?.status === 'good' ? staleness({ thisUpdate: a.thisUpdate!, nextUpdate: a.nextUpdate ?? null }, cert, opts.provenTime ?? null) : null;
+    if (a.result && a.result.status !== 'unknown' && !old) return { ...a.result, notes };
+    notes.push(`${from}: ${old ?? a.note ?? 'unknown'}`);
+    return null;
+  };
   for (const url of cert.ocspUrls.filter((u) => /^https?:\/\//i.test(u)).slice(0, 2)) {
     if (!takeOnlineFetch()) { notes.push(`OCSP ${safeHost(url)}: ${BUDGET_SPENT_NOTE}`); continue; }
     try {
       const der = await fetchBytes(url, { body: buildOcspRequest(cert, issuer), contentType: 'application/ocsp-request', max: MAX_OCSP_BYTES });
-      const r = await readOcsp(der, cert, issuer, opts.trustResponder);
-      if (r.result && r.result.status !== 'unknown') return { ...r.result, notes };
-      notes.push(`OCSP ${new URL(url).host}: ${r.note ?? 'unknown'}`);
+      const answer = taken(`OCSP ${safeHost(url)}`, await readOcsp(der, cert, issuer, true, opts.trustResponder));
+      if (answer) return answer;
     } catch (err) {
       notes.push(`OCSP ${safeHost(url)}: ${String((err as Error).message ?? err)}`);
     }
   }
   for (const url of cert.crlUrls.filter((u) => /^https?:\/\//i.test(u)).slice(0, 2)) {
     try {
-      const cached = crlCache.get(url);
-      let der: Buffer;
-      if (cached && cached.until > Date.now()) der = cached.crl;
-      else {
-        if (!takeOnlineFetch()) { notes.push(`CRL ${safeHost(url)}: ${BUDGET_SPENT_NOTE}`); continue; }
-        der = await fetchBytes(url, { max: MAX_CRL_BYTES });
-        if (crlCache.size >= CRL_CACHE_MAX) crlCache.delete(crlCache.keys().next().value!);
-      }
-      const r = readCrl(der, cert, issuer);
-      if (r.result) {
-        crlCache.set(url, { until: Math.min(r.nextUpdate ?? 0, Date.now() + 3600_000), crl: der });
-        return { ...r.result, notes };
-      }
-      notes.push(`CRL ${safeHost(url)}: ${r.note}`);
+      const r = await askList(url, cert, issuer);
+      if (typeof r === 'string') { notes.push(`CRL ${safeHost(url)}: ${r}`); continue; }
+      const answer = taken(`CRL ${safeHost(url)}`, r);
+      if (answer) return answer;
     } catch (err) {
       notes.push(`CRL ${safeHost(url)}: ${String((err as Error).message ?? err)}`);
     }

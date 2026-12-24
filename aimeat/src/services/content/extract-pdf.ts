@@ -26,6 +26,9 @@
  * @structure readPdfFacts · pdfDateToIso · mapSignatures · applyMeta · readBounded
  * @usage const { facts, text, errors } = await readPdfFacts(config, bytes, { online: false });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — A signature by a test authority carries `test` and its signer is not trusted
+ *     (security review portion 51, C4). A signature the node could not check is `not-checked`, not wrong,
+ *     also when the verdict is invalid for another reason; damaged signature data is `signature-invalid`.
  *   v1.2.1 — 2026-12-23 — The value-to-string reader is meta-text.ts, shared with the pictures; its
  *     limits are applied to all technical facts (technical.ts; security review portion 41, F-f520882a6c).
  *   v1.2.0 — 2026-10-29 — A PDF the budget cannot measure is read under the time and memory limits;
@@ -86,8 +89,16 @@ function mapSignatures(report: ValidationReport): PdfFacts['signatures'] {
       if (s.level) signer.level = s.level;
       const at = s.signedAt?.time ?? s.pdf?.claimedTime;
       if (at) signer.signedAt = at;
-      signer.trusted = !!s.trust?.trusted;
+      // A test authority's signature verifies and proves nothing about the person, so it is no trusted signer.
+      signer.trusted = !!s.trust?.trusted && !s.test;
+      if (s.test) signer.test = true;
+      // By reason and not by verdict: a certificate that has ended makes the verdict invalid also where
+      // the signature was never checked, for example with a key this node cannot read.
+      const says = (...some: (typeof s.reasons)[number][]) => some.some((r) => s.reasons.includes(r));
+      const failed = says('DIGEST_MISMATCH', 'SIGNATURE_INVALID', 'NO_MESSAGE_DIGEST');
       signer.integrity = s.integrity.contentIntact && s.integrity.signatureValid ? 'intact'
+        : says('CMS_UNPARSABLE') ? 'signature-invalid'
+        : !failed && says('SIGNER_CERT_UNREADABLE', 'TIMESTAMP_CERT_UNREADABLE', 'ALGORITHM_UNSUPPORTED', 'SIGNER_CERT_MISSING') ? 'not-checked'
         : !s.integrity.contentIntact ? 'content-changed' : 'signature-invalid';
       if (s.pdf?.reason) signer.reason = s.pdf.reason;
       if (s.pdf?.location) signer.location = s.pdf.location;

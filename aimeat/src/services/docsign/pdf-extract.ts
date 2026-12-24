@@ -16,17 +16,16 @@
  *   WHAT "COVERS THE WHOLE FILE" MEANS. A signature covers [a, a+b) and [c, c+d). When c+d is the
  *   file length, nothing was appended after signing. When it is not, the file carries later
  *   incremental updates. Those are normal when they hold later signatures, a document timestamp
- *   or validation data (/DSS), and a change of content otherwise. The scan classifies the appended
- *   bytes by the object types they declare, and compares every object the update rewrites with its
- *   value in the revision the signature covers: around a later signature, the Catalog keeps its page
- *   tree, a page keeps everything but its annotation list (which only grows), the page tree stays as
- *   signed, and no page is added.
- * @structure PdfSignatureField · extractPdfSignatures · classifyAppended · scanAppendedObjects ·
- *   pageKeepsSigned · growableLists
+ *   or validation data (/DSS), and a change of content otherwise. pdf-changes.ts compares what a
+ *   reader shows before and after, and one budget bounds the work of the whole file (pdf-budget.ts).
+ * @structure PdfSignatureField · extractPdfSignatures · pdfDateToIso (PdfExtractError and
+ *   AppendedContent are re-exported)
  * @usage const sigs = extractPdfSignatures(buffer);
  * @version-history
- *   2026-12-23 — A later signature explains an update only when it is one the report lists: a repeated
- *     /ByteRange of a signature already there is none (security review portion 51).
+ *   2026-12-23 — The comparison of what follows a signature moved to pdf-changes.ts, the string
+ *     decoding to pdf-text.ts and PdfExtractError to pdf-budget.ts. A file whose check would cost more
+ *     than its budget is refused as TOO_COMPLEX (security review portion 51, F-222ea45a4a,
+ *     F-37aa7625f5).
  *   2026-11-01 — Around a real later signature, a rewritten Catalog keeps every entry but its form,
  *     validation data, extensions, metadata, permissions and optional content; a rewritten page keeps
  *     every entry but its annotation list, which only grows, and its tab order; a page-tree node stays
@@ -46,7 +45,11 @@
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  */
 
-import { PdfObjects, canonical, topLevelRef, typeOf, type PdfValue } from './pdf-objects.js';
+import { DocumentBudget, PdfExtractError } from './pdf-budget.js';
+import { BYTE_RANGE_RE, PdfChanges, isPlaceholder, type AppendedContent } from './pdf-changes.js';
+import { pdfLiteral } from './pdf-text.js';
+
+export { PdfExtractError, type AppendedContent };
 
 export interface PdfSignatureField {
   /** Zero-based position of this signature among the ones found, in file order. */
@@ -70,24 +73,6 @@ export interface PdfSignatureField {
   /** What the bytes after this signature's range contain, when there are any. */
   appended: AppendedContent | null;
 }
-
-export interface AppendedContent {
-  bytes: number;
-  /** A later signature or document timestamp starts in the appended bytes. */
-  laterSignatures: number;
-  /** A /DSS (validation data) dictionary was added. */
-  validationData: boolean;
-  /** Objects other than signatures, signature fields, annotations of a signature and /DSS. */
-  otherChanges: boolean;
-  /** Object types seen in the appended bytes, for the report (e.g. Page, Annot, XObject). */
-  types: string[];
-}
-
-export class PdfExtractError extends Error {
-  constructor(public readonly code: string, message: string) { super(message); }
-}
-
-const BYTE_RANGE_RE = /\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g;
 
 /** The whole PDF as latin1 text, so string offsets equal byte offsets. */
 function asText(buf: Buffer): string {
@@ -134,46 +119,6 @@ function enclosingDictionary(text: string, at: number, gapStart: number, gapEnd:
   return text.slice(start, Math.min(text.length, start + 4096));
 }
 
-/** Decode a PDF literal string's escapes, enough for names and reasons (not a full PDF lexer). */
-function pdfLiteral(raw: string): string {
-  let out = '';
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i]!;
-    if (ch !== '\\') { out += ch; continue; }
-    const nx = raw[++i];
-    if (nx === undefined) break;
-    if (nx === 'n') out += '\n';
-    else if (nx === 'r') out += '\r';
-    else if (nx === 't') out += '\t';
-    else if (/[0-7]/.test(nx)) {
-      let oct = nx;
-      while (oct.length < 3 && /[0-7]/.test(raw[i + 1] ?? '')) oct += raw[++i];
-      out += String.fromCharCode(parseInt(oct, 8));
-    } else out += nx;
-  }
-  // UTF-16BE with a byte order mark is how PDF writes non-Latin text in a string.
-  if (out.charCodeAt(0) === 0xfe && out.charCodeAt(1) === 0xff) {
-    const bytes = Buffer.from(out.slice(2), 'latin1');
-    if (bytes.length % 2 === 1) return bytes.subarray(0, bytes.length - 1).swap16().toString('utf16le');
-    return Buffer.from(bytes).swap16().toString('utf16le');
-  }
-  // Some writers put raw UTF-8 in a string; the standard says PDFDocEncoding. Try the first, fall
-  // back to the second.
-  const utf8 = Buffer.from(out, 'latin1').toString('utf8');
-  if (!utf8.includes('�')) return utf8;
-  return [...out].map((ch) => PDF_DOC_ENCODING[ch.charCodeAt(0)] ?? ch).join('');
-}
-
-/** PDFDocEncoding where it differs from Latin-1 (ISO 32000-1, Annex D.2). */
-const PDF_DOC_ENCODING: Record<number, string> = {
-  0x80: '•', 0x81: '†', 0x82: '‡', 0x83: '…', 0x84: '—', 0x85: '–',
-  0x86: 'ƒ', 0x87: '⁄', 0x88: '‹', 0x89: '›', 0x8a: '−', 0x8b: '‰',
-  0x8c: '„', 0x8d: '“', 0x8e: '”', 0x8f: '‘', 0x90: '’', 0x91: '‚',
-  0x92: '™', 0x93: 'ﬁ', 0x94: 'ﬂ', 0x95: 'Ł', 0x96: 'Œ', 0x97: 'Š',
-  0x98: 'Ÿ', 0x99: 'Ž', 0x9a: 'ı', 0x9b: 'ł', 0x9c: 'œ', 0x9d: 'š',
-  0x9e: 'ž', 0xa0: '€',
-};
-
 /** One field of a dictionary: a literal string `( … )` or a hex string `< … >`. */
 function stringField(dict: string, key: string): string | null {
   const lit = new RegExp(`/${key}\\s*\\(`).exec(dict);
@@ -214,261 +159,6 @@ export function pdfDateToIso(value: string | null): string | null {
 }
 
 /**
- * The /ByteRanges of `text` that are signatures, each once, by its four numbers: what the report lists and
- * what explains an update. The same numbers name the same signature however they are written, and an
- * all-zero range is an unsigned field's placeholder.
- */
-function* signatureRanges(text: string): Generator<{ key: string; at: number; range: [number, number, number, number] }> {
-  const seen = new Set<string>();
-  for (const m of text.matchAll(BYTE_RANGE_RE)) {
-    const range = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])] as [number, number, number, number];
-    const key = range.join(',');
-    if (seen.has(key) || (!range[1] && !range[2] && !range[3])) continue;
-    seen.add(key);
-    yield { key, at: m.index, range };
-  }
-}
-
-/**
- * What an incremental update appended. Object types are read from `/Type /X` declarations; a
- * signature revision normally adds a Sig dictionary, a signature field (an Annot with /FT /Sig),
- * an updated AcroForm and catalog, and an xref. Anything else is a change of content.
- *
- * A later signature counts only when its /ByteRange is not the all-zero placeholder and not the one of a
- * signature that was there before, which extractPdfSignatures reports once. Validation
- * data only when an updated Catalog names a /DSS or the signed revision's /DSS is rewritten; an
- * object the signed revision already had, rewritten as anything but what scanAppendedObjects allows,
- * is a change whatever else the update holds (secaudit2026oct31w2 round 11).
- */
-export function classifyAppended(text: string, from: number, objects: PdfObjects = new PdfObjects(text)): AppendedContent {
-  const tail = text.slice(from);
-  const types = new Set<string>();
-  for (const m of tail.matchAll(/\/Type\s*\/([A-Za-z]+)/g)) types.add(m[1]!);
-  const earlier = new Set([...signatureRanges(text.slice(0, from))].map((s) => s.key));
-  const laterSignatures = [...signatureRanges(tail)].filter((s) => !earlier.has(s.key)).length;
-  const scan = scanAppendedObjects(text, from, objects, laterSignatures > 0);
-  const validationData = scan.validationData;
-  // A signature revision rewrites the catalog, the AcroForm, the page carrying the widget, and adds
-  // the widget annotation, an appearance XObject and the xref. Those are expected around a later
-  // signature; new pages, content streams or annotations of other kinds are not.
-  const expected = new Set(['Sig', 'DocTimeStamp', 'Catalog', 'XRef', 'DSS', 'VRI', 'Annot', 'XObject', 'Font', 'FontDescriptor', 'AcroForm', 'Page', 'Metadata', 'ObjStm', 'OCG', 'OCProperties']);
-  const unusual = [...types].filter((t) => !expected.has(t));
-  const annotsNotWidgets = /\/Subtype\s*\/(?!Widget\b)(Text|FreeText|Link|Ink|Square|Circle|Line|Polygon|PolyLine|Highlight|Underline|StrikeOut|Stamp|FileAttachment|Popup)\b/.test(tail);
-  // A page object without a later signature to explain it is a changed or added page.
-  const pageWithoutSignature = types.has('Page') && laterSignatures === 0;
-  return {
-    bytes: text.length - from,
-    laterSignatures,
-    validationData,
-    otherChanges: unusual.length > 0 || annotsNotWidgets || pageWithoutSignature
-      || scan.rewritten
-      // An update that only validation data explains holds only validation data.
-      || (laterSignatures === 0 && validationData && (scan.notValidationData || scan.unreadable))
-      || (laterSignatures === 0 && !validationData && /\bobj\b/.test(tail)),
-    types: [...types].sort(),
-  };
-}
-
-/** Object types a validation-data update (PAdES-B-LT, no later signature) writes. */
-const VALIDATION_TYPES = new Set(['Catalog', 'DSS', 'VRI', 'XRef', 'ObjStm', 'Metadata', 'Extensions', 'DeveloperExtensions']);
-/** Catalog entries a validation-data update may change; every other entry stays as signed. */
-const VALIDATION_CATALOG_KEYS = new Set(['DSS', 'Extensions', 'Metadata']);
-/**
- * What a later signature's revision may rewrite in place as it was: the form, annotations,
- * signatures, metadata and validation data. The Catalog, pages and page tree, and reference lists
- * are compared with the signed revision instead (keepsEntries, pageKeepsSigned, growableLists).
- */
-const SIGNATURE_REWRITES = new Set(['annot', 'acroform', 'sig', 'metadata', 'dss']);
-
-type Kind = 'catalog' | 'page' | 'annot' | 'acroform' | 'refs' | 'sig' | 'metadata' | 'dss' | 'other';
-
-function kindOf(v: PdfValue | null | undefined): Kind {
-  const t = typeOf(v);
-  if (t === 'Catalog') return 'catalog';
-  if (t === 'Page' || t === 'Pages') return 'page';
-  if (t === 'Annot') return 'annot';
-  if (t === 'AcroForm') return 'acroform';
-  if (t === 'Sig' || t === 'DocTimeStamp') return 'sig';
-  if (t === 'Metadata') return 'metadata';
-  if (t === 'DSS' || t === 'VRI') return 'dss';
-  if (!t && v?.k === 'dict') {
-    const sub = v.entries.get('Subtype');
-    if (v.entries.has('FT') || (sub?.k === 'name' && sub.v === 'Widget')) return 'annot';
-    if (v.entries.has('Fields')) return 'acroform';
-  }
-  if (v?.k === 'array' && v.items.every((i) => i.k === 'ref')) return 'refs';
-  return 'other';
-}
-
-/**
- * Catalog entries a later signature's revision may change: its form, validation data, extensions,
- * metadata, permissions and optional-content settings. The page tree, names, actions and the rest
- * stay as signed.
- */
-const SIGNATURE_CATALOG_KEYS = new Set(['AcroForm', 'DSS', 'Extensions', 'Metadata', 'Perms', 'OCProperties']);
-/** Page entries a later signature's revision may change: the annotation list (only added to) and the tab order. */
-const SIGNATURE_PAGE_KEYS = new Set(['Annots', 'Tabs']);
-
-/** Does dictionary `after` keep every entry of `before` except the `free` ones? */
-function keepsEntries(before: PdfValue | null | undefined, after: PdfValue | null, free: Set<string>): boolean {
-  if (before?.k !== 'dict' || after?.k !== 'dict') return false;
-  for (const key of new Set([...before.entries.keys(), ...after.entries.keys()])) {
-    if (free.has(key)) continue;
-    if (canonical(before.entries.get(key)) !== canonical(after.entries.get(key))) return false;
-  }
-  return true;
-}
-
-/** Does `after` keep every entry of the signed Catalog `before` except the validation-data ones? */
-function catalogKeepsSigned(before: PdfValue | null | undefined, after: PdfValue | null): boolean {
-  return keepsEntries(before, after, VALIDATION_CATALOG_KEYS);
-}
-
-/** Does array `after` still hold every item of `before`? A list a signature only adds to. */
-function keepsItems(before: PdfValue | null | undefined, after: PdfValue | null | undefined): boolean {
-  if (before?.k !== 'array' || after?.k !== 'array') return false;
-  const now = new Set(after.items.map(canonical));
-  return before.items.every((i) => now.has(canonical(i)));
-}
-
-/**
- * Is a page or page-tree node, rewritten in a later signature's revision, the signed one plus the
- * signature's widget? A page keeps every entry but its annotation list, which only grows, and its
- * tab order; a page-tree node stays exactly as signed, so no page is added, removed or reordered.
- */
-function pageKeepsSigned(before: PdfValue | null | undefined, after: PdfValue | null): boolean {
-  if (before?.k !== 'dict' || after?.k !== 'dict') return false;
-  if (typeOf(before) !== 'Page' || typeOf(after) !== 'Page') return canonical(before) === canonical(after);
-  if (!keepsEntries(before, after, SIGNATURE_PAGE_KEYS)) return false;
-  const was = before.entries.get('Annots');
-  const now = after.entries.get('Annots');
-  if (!was) return !now || now.k === 'array';
-  // An indirect list keeps its reference; the list object itself is compared where it is rewritten.
-  if (was.k === 'ref') return canonical(was) === canonical(now);
-  return keepsItems(was, now);
-}
-
-/**
- * The object numbers of the signed revision's indirect annotation and field lists, which a later
- * signature's revision may add to, minus any that the signed revision also uses as page content.
- * Read in the signed revision only, through the page tree and the form, bounded.
- */
-function growableLists(objects: PdfObjects, from: number, signedCatalog: PdfValue | null | undefined): Set<number> {
-  const lists = new Set<number>();
-  const contents = new Set<number>();
-  const form = signedCatalog?.k === 'dict' ? signedCatalog.entries.get('AcroForm') : undefined;
-  const formDict = form?.k === 'ref' ? objects.valueBefore(form.num, from) : form;
-  const fields = topLevelRef(formDict, 'Fields');
-  if (fields !== null) lists.add(fields);
-  const seen = new Set<number>();
-  const queue = [topLevelRef(signedCatalog, 'Pages')].filter((n): n is number => n !== null);
-  while (queue.length && seen.size < 65536) {
-    const n = queue.shift()!;
-    if (seen.has(n)) continue;
-    seen.add(n);
-    const node = objects.valueBefore(n, from);
-    if (node?.k !== 'dict') continue;
-    const kids = node.entries.get('Kids');
-    const kidList = kids?.k === 'ref' ? objects.valueBefore(kids.num, from) : kids;
-    if (kids?.k === 'ref') contents.add(kids.num);
-    if (kidList?.k === 'array') for (const k of kidList.items) if (k.k === 'ref') queue.push(k.num);
-    const annots = topLevelRef(node, 'Annots');
-    if (annots !== null) lists.add(annots);
-    const content = topLevelRef(node, 'Contents');
-    if (content !== null) contents.add(content);
-  }
-  for (const n of contents) lists.delete(n);
-  return lists;
-}
-
-/** A new object a validation-data update may write: its typed objects, and untyped data such as certificates. */
-function fitsValidationData(v: PdfValue | null): boolean {
-  const t = typeOf(v);
-  if (t) return VALIDATION_TYPES.has(t);
-  if (v?.k !== 'dict') return true;
-  const sub = v.entries.get('Subtype');
-  return !v.entries.has('FT') && (!sub || (sub.k === 'name' && sub.v === 'XML'));
-}
-
-/**
- * Every object number the signed revision reaches from `root` through dictionaries and arrays,
- * bounded. Read in the signed revision only, so an update cannot widen it by naming an object.
- */
-function signedReach(objects: PdfObjects, from: number, root: number | null): Set<number> {
-  const seen = new Set<number>();
-  const queue = root === null ? [] : [root];
-  const visit = (v: PdfValue | null | undefined, depth: number): void => {
-    if (!v || depth > 8) return;
-    if (v.k === 'ref') { if (!seen.has(v.num)) queue.push(v.num); return; }
-    if (v.k === 'dict') for (const x of v.entries.values()) visit(x, depth + 1);
-    if (v.k === 'array') for (const x of v.items) visit(x, depth + 1);
-  };
-  while (queue.length && seen.size < 4096) {
-    const n = queue.shift()!;
-    if (seen.has(n)) continue;
-    seen.add(n);
-    visit(objects.valueBefore(n, from), 0);
-  }
-  return seen;
-}
-
-/**
- * The object-level read of an update: whether it carries validation data, whether it rewrites an
- * object the signed revision had as something no signature or validation revision writes, and,
- * for an update that no later signature explains, whether it writes anything but validation data.
- */
-function scanAppendedObjects(text: string, from: number, objects: PdfObjects, signatureRevision: boolean) {
-  const { objects: added, unreadable } = objects.appendedAfter(from);
-  const signedText = text.slice(0, from);
-  const lastRef = (key: string): number | null => {
-    let n: number | null = null;
-    for (const m of signedText.matchAll(new RegExp(`/${key}\\s+(\\d+)\\s+\\d+\\s+R\\b`, 'g'))) n = Number(m[1]);
-    return n;
-  };
-  const rootNum = lastRef('Root');
-  const signedCatalog = rootNum === null ? undefined : objects.valueBefore(rootNum, from);
-  const signedDss = topLevelRef(signedCatalog, 'DSS');
-  const infoNum = lastRef('Info');
-  const named = new Set([topLevelRef(signedCatalog, 'AcroForm'), topLevelRef(signedCatalog, 'Metadata')].filter((n): n is number => n !== null));
-
-  const latest = new Map<number, PdfValue | null>();
-  for (const o of added) latest.set(o.num, o.value);
-  const catalogs = added.filter((o) => kindOf(o.value) === 'catalog');
-  const validationData = catalogs.some((c) => c.value?.k === 'dict' && c.value.entries.has('DSS'))
-    || (signedDss !== null && latest.has(signedDss));
-  // A later validation round rewrites the signed revision's DSS and what it holds, and nothing else.
-  const validationObjects = signedReach(objects, from, signedDss);
-
-  let rewritten = false;
-  let notValidationData = false;
-  let lists: Set<number> | null = null;
-  for (const o of added) {
-    const before = objects.valueBefore(o.num, from);
-    const kind = kindOf(o.value);
-    if (!signatureRevision && kind === 'catalog' && !catalogKeepsSigned(signedCatalog, o.value)) notValidationData = true;
-    if (before === undefined) {
-      if (!signatureRevision && !fitsValidationData(o.value)) notValidationData = true;
-      // A later signature adds a widget, never a page or a page-tree node.
-      if (signatureRevision && kind === 'page') rewritten = true;
-      continue;
-    }
-    // A rewrite of an object the signed revision had, compared with its value in that revision.
-    if (validationObjects.has(o.num)) continue;
-    if (o.num === infoNum && o.value?.k === 'dict' && !typeOf(o.value)) continue;
-    if (kind === 'metadata' && kindOf(before) === 'metadata') continue;
-    if (kind === 'catalog' && kindOf(before) === 'catalog'
-      && keepsEntries(before, o.value, signatureRevision ? SIGNATURE_CATALOG_KEYS : VALIDATION_CATALOG_KEYS)) continue;
-    if (signatureRevision && named.has(o.num) && o.value?.k === 'dict') continue;
-    if (signatureRevision && kind === 'page' && kindOf(before) === 'page' && pageKeepsSigned(before, o.value)) continue;
-    if (signatureRevision && kind === 'refs' && kindOf(before) === 'refs'
-      && (lists ??= growableLists(objects, from, signedCatalog)).has(o.num) && keepsItems(before, o.value)) continue;
-    if (signatureRevision && kind === kindOf(before) && SIGNATURE_REWRITES.has(kind)) continue;
-    rewritten = true;
-  }
-  return { validationData, rewritten, notValidationData, unreadable };
-}
-
-/**
  * Every signature in the file, in file order. Throws PdfExtractError for a file that is not a PDF;
  * a PDF with no signatures returns an empty list.
  */
@@ -480,30 +170,43 @@ export function extractPdfSignatures(pdf: Buffer, opts: { maxFields?: number } =
   // Each field is checked on its own, so the count is bounded before any of them is read
   // (docsign.max_signatures; 0 or absent is no limit; secaudit2026oct26).
   const max = opts.maxFields ?? 0;
-  let count = 0;
-  const ranges = signatureRanges(text);
-  while (max > 0 && !ranges.next().done) {
-    if (++count > max) {
-      throw new PdfExtractError('TOO_MANY_SIGNATURES',
-        `The file has more than ${max} signatures, and this server checks at most ${max} in one file. The operator sets the number with the setting docsign.max_signatures.`);
+  if (max > 0) {
+    const distinct = new Set<string>();
+    for (const m of text.matchAll(BYTE_RANGE_RE)) {
+      if (isPlaceholder(m)) continue;
+      distinct.add(`${m[1]},${m[2]},${m[3]},${m[4]}`);
+      if (distinct.size > max) {
+        throw new PdfExtractError('TOO_MANY_SIGNATURES',
+          `The file has more than ${max} signatures, and this server checks at most ${max} in one file. The operator sets the number with the setting docsign.max_signatures.`);
+      }
     }
   }
   const out: PdfSignatureField[] = [];
-  // One object read per file, shared by every signature's classification.
-  let objects: PdfObjects | null = null;
-  for (const { range: br, at } of signatureRanges(text)) {
+  const seen = new Set<string>();
+  // One budget and one reading of the objects per file, shared by every signature.
+  const budget = new DocumentBudget(pdf.length);
+  let changes: PdfChanges | null = null;
+  for (const m of text.matchAll(BYTE_RANGE_RE)) {
+    const br = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])] as [number, number, number, number];
+    const key = br.join(',');
+    if (seen.has(key)) continue; // the same field referenced twice
+    seen.add(key);
     const [a, b, c, d] = br;
+    // A placeholder (all zeros) is an unsigned signature field.
+    if (b === 0 && c === 0 && d === 0) continue;
     if (a !== 0 || b <= 0 || c <= a + b || d < 0 || c + d > pdf.length) {
       out.push(malformed(out.length, br, pdf));
       continue;
     }
+    // The /Contents text is read whole for each field that names it.
+    budget.spend(4096 + (c - a - b));
     const gap = text.slice(a + b, c);
     const hex = /^\s*<([0-9A-Fa-f\s]*)>\s*$/.exec(gap);
     if (!hex) { out.push(malformed(out.length, br, pdf)); continue; }
     let cms = Buffer.from(hex[1]!.replace(/\s+/g, ''), 'hex');
     const len = derLength(cms);
     if (len && len <= cms.length) cms = cms.subarray(0, len);
-    const dict = enclosingDictionary(text, at, a + b, c);
+    const dict = enclosingDictionary(text, m.index!, a + b, c);
     const coversWholeFile = c + d === pdf.length;
     out.push({
       index: out.length,
@@ -519,7 +222,7 @@ export function extractPdfSignatures(pdf: Buffer, opts: { maxFields?: number } =
       location: stringField(dict, 'Location'),
       contactInfo: stringField(dict, 'ContactInfo'),
       coversWholeFile,
-      appended: coversWholeFile ? null : classifyAppended(text, c + d, objects ??= new PdfObjects(text)),
+      appended: coversWholeFile ? null : (changes ??= new PdfChanges(text, budget)).after(c + d),
     });
   }
   return out;
