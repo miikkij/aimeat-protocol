@@ -51,6 +51,7 @@ export function cataloguesOf(config: Pick<AimeatConfig, 'reuseCatalogues'>): Cat
     return CATALOGUES.filter(c => (config.reuseCatalogues ?? []).includes(c));
 }
 
+// process-local: a second process asks the catalogue once more for the same words.
 const kept = new Map<string, { at: number; value: unknown }>();
 
 /** Drop what is kept, for a test. */

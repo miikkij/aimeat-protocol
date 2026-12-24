@@ -157,7 +157,7 @@ async function onNode(fd: ForwardDeps, who: ForwardCaller, node: string, input: 
 
 /** On a near tie, what a person shares comes before the public catalogues, which hold millions of datasets. */
 const SHARED_FIRST = 1.25;
-const CATALOGUE_PLACES = new Set<string>(Object.values(CATALOGUE_LABELS));
+const inCatalogue = (i: ReuseItem): boolean => Object.values<string>(CATALOGUE_LABELS).includes(i.where);
 
 /**
  * The items that match, best first. The parts of a query between commas are alternatives, because an
@@ -168,11 +168,11 @@ export function bestFirst(found: readonly ReuseItem[], q: string): ReuseItem[] {
     const parts = q.split(/[,;\n]/).filter(p => purposeQuery(p));
     const best = new Map<ReuseItem, number>();
     for (const part of parts) {
-        const hits = pickByPurpose(found, part, i => ({ name: `${i.title} ${i.id}`, lead: i.description, ...(CATALOGUE_PLACES.has(i.where) ? {} : { body: i.maker }) }), found.length);
+        const hits = pickByPurpose(found, part, i => ({ name: `${i.title} ${i.id}`, lead: i.description, ...(inCatalogue(i) ? {} : { body: i.maker }) }), found.length);
         for (const { item, score } of hits) best.set(item, Math.max(best.get(item) ?? 0, score));
     }
     return [...best].filter(([, score]) => score > 0)
-        .map(([item, score]) => ({ ...item, score: Math.round(score * (CATALOGUE_PLACES.has(item.where) ? 1 : SHARED_FIRST) * 1000) / 1000 }))
+        .map(([item, score]) => ({ ...item, score: Math.round(score * (inCatalogue(item) ? 1 : SHARED_FIRST) * 1000) / 1000 }))
         .sort((a, b) => b.score - a.score);
 }
 

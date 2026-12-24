@@ -4283,10 +4283,10 @@
      "slug": "g-14-contracted-interfaces-and-usage-terms",
      "cells": [
       "<strong>Contracted interfaces and usage terms</strong>",
-      "A consumer's contract pins the agreed interface version and price. Later edits to an app-tool listing do not rewrite existing contracts. The listing describes whether derivatives, resale and attribution are allowed or required.",
+      "A consumer's contract pins the agreed interface version and price. Later edits to an app-tool listing do not rewrite existing contracts. The listing describes whether derivatives and resale are allowed and attribution is required, and it can also say whether the buyer may publish the material, use it in business and train an AI with it.",
       "<code>/v1/exchange/*</code>, app-tool <code>usageTerms</code> and pricing plans"
      ],
-     "plain": "Contracted interfaces and usage terms A consumer's contract pins the agreed interface version and price. Later edits to an app-tool listing do not rewrite existing contracts. The listing describes whether derivatives, resale and attribution are allowed or required. /v1/exchange/*, app-tool usageTerms and pricing plans"
+     "plain": "Contracted interfaces and usage terms A consumer's contract pins the agreed interface version and price. Later edits to an app-tool listing do not rewrite existing contracts. The listing describes whether derivatives and resale are allowed and attribution is required, and it can also say whether the buyer may publish the material, use it in business and train an AI with it. /v1/exchange/*, app-tool usageTerms and pricing plans"
     },
     {
      "slug": "g-14-checkout",

@@ -38,7 +38,7 @@ describe('open data catalogues', () => {
         expect(url.hostname).toBe('avoindata.suomi.fi');
         expect([...url.searchParams.keys()].sort()).toEqual(['mm', 'q', 'rows']);
         expect(url.searchParams.get('q')).toBe('rent vuokra');
-        expect(JSON.stringify((asked[0]!.init as { headers: unknown }).headers)).toBe('{"Accept":"application/json"}');
+        expect((asked[0]!.init as { headers: unknown }).headers).toEqual({ Accept: 'application/json' });
     });
 
     it('reads the maker, the licence and the words out of one answer', async () => {

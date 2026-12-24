@@ -22,7 +22,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { dataPackagesRouter } from '../routes/datapackages.js';
 import { dataProductsRouter } from '../routes/dataproducts.js';
-import { reuseRouter } from '../routes/reuse.js';
+import { reuseRouter } from '../routes/reuse/reuse.js';
 import { odataRouter } from '../routes/odata.js';
 import { partiesRouter } from '../routes/parties.js';
 import { backupComputersRouter } from '../routes/owners/backup-computers.js';

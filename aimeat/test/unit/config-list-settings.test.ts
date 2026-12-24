@@ -33,8 +33,6 @@ const LIST_PATHS = [
     'scopes.default_eco_scopes', 'scopes.max_eco_scopes', 'ai.cop_sections', 'features.capability_webhook_domain_allowlist',
     // The private mail hosts companies may send through (config-schema-node-limits.ts, secaudit2026oct22).
     'email.company_smtp_private_hosts',
-    // The open data catalogues a search for material asks (config/node-limits.ts, 2026-12-24).
-    'reuse.catalogues',
     // The private addresses a person's own file storage may be at (config-schema-file-store.ts).
     'file_store.owner_private_origins',
     // Known harmless automation of the usage watch: user-agent words and networks (config/usage-watch.ts).
@@ -54,6 +52,8 @@ const NAME_LIST_PATHS: Record<string, string> = {
 const IMMUTABLE_LIST_PATHS = ['ai.provider_allowlist'];
 /** List rows whose entries come from a fixed set, with one valid value each; an empty list is valid. */
 const ENUM_LIST_PATHS: Record<string, string> = {
+    // The open data catalogues a search for material asks (config/node-limits.ts, 2026-12-24).
+    'reuse.catalogues': 'europa',
     // The kinds of file the node's store takes at any size (config-schema-file-store.ts).
     'file_store.kinds': 'video',
     // What an AI model outside the server gets of a regulated data domain, as domain=mode (schema-data-access.ts).

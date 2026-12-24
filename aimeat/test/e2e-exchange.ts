@@ -452,11 +452,9 @@ await test('Need carries a MIN-SPEC (required fields + format) so a provider can
 });
 
 await test('A need of a person names no app, and the public list shows the account that asks', async () => {
-  const r = await json('/v1/exchange/needs', { method: 'POST', headers: auth(buyer.token),
-    body: JSON.stringify({ description: 'orphan need with no app', budget_unit: 'money', budget_cap: 100000 }) });
-  assert(r.status === 201 && r.body?.data?.need?.appId === null, `expected a need with no app, got ${r.status}/${JSON.stringify(r.body?.error ?? r.body?.data?.need)}`);
-  const row = (await json('/v1/exchange/needs?open=1&limit=200')).body?.data?.needs?.find((n: any) => n.needId === r.body.data.need.needId);
-  assert(row && row.appContext === null && row.requesterOwner === buyer.name, `the public row: ${JSON.stringify(row)}`);
+  const r = await json('/v1/exchange/needs', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ description: 'orphan need with no app', budget_unit: 'money', budget_cap: 100000 }) });
+  const row = (await json('/v1/exchange/needs?open=1&limit=200')).body?.data?.needs?.find((n: any) => n.needId === r.body?.data?.need?.needId);
+  assert(r.status === 201 && r.body.data.need.appId === null && row?.appContext === null && row.requesterOwner === buyer.name, `a need with no app: ${r.status}/${JSON.stringify(r.body?.error ?? r.body?.data?.need)}, public row ${JSON.stringify(row)}`);
 });
 
 await test('Provider LINEAGE: the offering owner sees who holds contracts; a stranger gets 404', async () => {

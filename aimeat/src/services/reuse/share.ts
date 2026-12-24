@@ -25,12 +25,14 @@ import { createHash } from 'node:crypto';
 import type { ContentLabelTarget, StorageFileRecord } from '../../storage/interface.js';
 import { authorizeRead } from '../access-guard.js';
 import type { CallerContext } from '../caller-context.js';
+import { readerFor } from '../classification/reader.js';
 import { fileVisibilityOf } from '../datapackage/audience.js';
+import { trustedAudienceOf } from '../datapackage/audience-record.js';
 import { bare, packageKeyRoot, type PublishInput, type TableSchema } from '../datapackage/contract.js';
 import { askAfterPublish, datapackagePublishGate } from '../datapackage/publish-ask.js';
 import { termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
 import { readRows } from '../datapackage/search.js';
-import { fileCopyTargets, versionLabelSources, versionSourceTargets } from '../datapackage/source-labels.js';
+import { fileCopyTargets, readStoredFileShownTo, versionLabelSources, versionSourceTargets } from '../datapackage/source-labels.js';
 import { openPackage, publishPackage } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
 import { emitChange } from '../event-bus.js';
@@ -95,10 +97,11 @@ export async function worksOf(
         .map(r => ({ title: r.title, media_type: r.media_type, url: `${base}${r.file}`, credit: r.credit ?? null, description: r.description ?? null }));
 }
 
-/** A file this caller may open, among their own and their owner's, or null. */
+/** A file this caller may open, among their own and their owner's, or null. A label that keeps the caller out does so here too. */
 async function ownFile(deps: ReuseDeps, caller: CallerContext, key: string): Promise<{ holder: string; file: StorageFileRecord } | null> {
+    const reader = readerFor(deps, caller.auth);
     for (const holder of new Set([caller.principal, caller.ownerGhii])) {
-        const file = await deps.storage.getStorageFile(holder, key);
+        const file = await readStoredFileShownTo(deps, reader, holder, key);
         if (!file) continue;
         const { allowed } = await authorizeRead(deps.storage, deps.config, {
             ownerGaii: holder, accessorGaii: caller.principal, resourceKey: `storage:${key}`, visibility: file.visibility, action: 'read',
@@ -169,8 +172,9 @@ export async function shareWorks(deps: ReuseDeps, caller: CallerContext, input: 
     if (!rows.size) return refuse(400, 'NO_WORKS', 'The collection would have no works. Send works, or withdraw the collection with aimeat_datapackage_withdraw.');
     if (rows.size > WORKS_MAX) return refuse(400, 'TOO_MANY_WORKS', `The collection would have ${rows.size} works, and the most is ${WORKS_MAX}. Make another collection.`);
 
-    // Named, else the audience the collection has, else the node's own starting level.
-    const gate = await datapackagePublishGate(deps, caller, app, caller.ownerGhii, name, input.visibility ?? before?.latest?.visibility);
+    // Named, else the audience the service recorded for the collection, else the node's own starting level.
+    const audience = input.visibility ?? (before ? (await trustedAudienceOf(storage, config.nodeId, caller.ownerGhii, name, before.latest)).visibility : undefined);
+    const gate = await datapackagePublishGate(deps, caller, app, caller.ownerGhii, name, audience);
     if (gate.kind === 'refused') return refuse(gate.status, gate.code, gate.message);
     const list = [...rows.values()];
     const named = [...new Set(list.map(r => r.file))].sort();

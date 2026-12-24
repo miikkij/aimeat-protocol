@@ -1,5 +1,5 @@
 /**
- * @file src/routes/reuse.ts
+ * @file src/routes/reuse/reuse.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The HTTP endpoints of content reuse: search material in every place at once, take it into
@@ -23,25 +23,25 @@
  */
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { deny403 } from '../auth/deny.js';
-import { requireAuth, requireOwnerPrincipal, requireScope } from '../auth/middleware.js';
-import type { AimeatConfig } from '../config.js';
-import { callerOf } from '../middleware/caller.js';
-import { error, success } from '../middleware/envelope.js';
+import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+import { deny403 } from '../../auth/deny.js';
+import { requireAuth, requireOwnerPrincipal, requireScope } from '../../auth/middleware.js';
+import type { AimeatConfig } from '../../config.js';
+import { callerOf } from '../../middleware/caller.js';
+import { error, success } from '../../middleware/envelope.js';
 import {
     ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema,
-} from '../models/reuse-schemas.js';
-import { validateBody } from '../models/schemas.js';
-import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
-import type { ReuseResult } from '../services/reuse/contract.js';
+} from '../../models/reuse-schemas.js';
+import { validateBody } from '../../models/schemas.js';
+import { readUses, unknownUsesText } from '../../services/datapackage/reuse-terms.js';
+import type { ReuseResult } from '../../services/reuse/contract.js';
 import {
     reuseFind, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUsers, reuseUses, reuseWant,
     type RuleInput,
-} from '../services/reuse/service.js';
-import type { ShareInput } from '../services/reuse/share.js';
-import type { TakeInput } from '../services/reuse/take.js';
-import type { Storage } from '../storage/interface.js';
+} from '../../services/reuse/service.js';
+import type { ShareInput } from '../../services/reuse/share.js';
+import type { TakeInput } from '../../services/reuse/take.js';
+import type { Storage } from '../../storage/interface.js';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown): number | undefined => { const n = Number(str(v)); return Number.isFinite(n) && n > 0 ? n : undefined; };

@@ -2345,6 +2345,7 @@
     "src/services/usage-watch/watch.ts :: let :: offUsage": { "count": 1, "reason": "This process's listener on its own usage stream." },
     "src/services/usage-watch/watch.ts :: let :: offRefusal": { "count": 1, "reason": "This process's listener on its own refusal log." },
     "src/services/home-link/client.ts :: interval :: serve": { "count": 1, "reason": "Watches the one connection this process opened to the joined node, and stops with it (2026-12-24)." },
+    "src/services/reuse/catalogues.ts :: map :: kept": { "count": 1, "reason": "The last answers of the public open data catalogues, kept for a few minutes. A second process asks the catalogue once more for the same words; nothing is stored wrong (2026-12-24)." },
     "src/services/home-link/hub.ts :: interval :: start": { "count": 1, "reason": "Each process pings and checks the home computers' connections it holds itself; the setting, the account and the peer are read from storage each round (2026-12-24)." },
     "src/services/home-link/join.ts :: map :: runners": { "count": 1, "reason": "The connection this process holds to the node it joined; the stored link says whether there is one to open, and the joined node keeps the newest when two processes open one (2026-12-24)." },
     "src/services/home-link/registry.ts :: map :: links": { "count": 1, "reason": "The hub object of this process, so erasure and deactivation reach it; another process closes its own connections within 30 s, when its round reads the peer and the account (2026-12-24)." },

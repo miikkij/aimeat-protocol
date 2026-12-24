@@ -17,21 +17,15 @@
  *      buys within it once, and the month is counted; only the person sets the permission.
  *   R6 A search with no result becomes an open request, and its account is told when it is answered.
  *   R7 A withdrawal and a changed licence reach the people who used the material, and show in `now`.
+ *   R8 Every endpoint refuses an agent without its word, and only the person changes the permission.
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=reuse
 
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -299,5 +293,31 @@ await test('R7 a changed licence and a withdrawal are told to Bob, and his recei
     assert(!(await noticesOf(carol)).some(n => String(n.type).startsWith('reuse_')), 'Carol was told');
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+console.log('\nR8 who is refused');
+
+await test('R8 each endpoint refuses an agent without its word, and the permission is the person\'s alone; nothing changes', async () => {
+    const files = await makeAgent(BASE, carol, ['storage:read']);
+    const words = await makeAgent(BASE, carol, ['memory:read', 'memory:write']);
+    const as = (token: string, body?: Body) => ({ headers: { Authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const set = await json('/v1/reuse/rule', { method: 'PUT', ...as(carol.token, { uses: ['publish'], max_month: EUR }) });
+    assert(set.status === 200, `Carol's permission: ${set.status}`);
+    const taken = await json('/v1/reuse/uses', { method: 'POST', ...as(files.token, { id: `pkg:${alice.name}/${ALBUM}`, purpose: 'x' }) });
+    expectRefusal(taken, 403);
+    const wanted = await json('/v1/reuse/wants', { method: 'POST', ...as(words.token, { q: `refused${stamp}` }) });
+    expectRefusal(wanted, 403);
+    const shared = await json('/v1/reuse/share', { method: 'POST', ...as(words.token, { name: `refused-${stamp}`, license: 'CC0-1.0', works: [{ title: 'x', text: 'y' }] }) });
+    expectRefusal(shared, 403);
+    const read = await json('/v1/reuse/rule', { method: 'GET', ...as(files.token) });
+    expectRefusal(read, 403);
+    const asked = await json('/v1/reuse/rule/ask', { method: 'POST', ...as(files.token, { uses: ['publish'], max_month: EUR, why: 'x' }) });
+    expectRefusal(asked, 403);
+    const cleared = await json('/v1/reuse/rule', { method: 'DELETE', ...as(words.token) });
+    expectRefusal(cleared, 403);
+    const rule = await call('/v1/reuse/rule', { token: carol.token });
+    assert(rule.body.data.rule.max.amount === EUR && rule.body.data.asked === null, `the permission is as it was: ${show(rule)}`);
+    assert((await call('/v1/reuse/uses', { token: carol.token })).body.data.total === 0, 'a refusal left a receipt');
+    assert(!(await call('/v1/exchange/needs')).text.includes(`refused${stamp}`), 'a refusal left a request');
+    assert((await call(`/v1/datapackages/${carol.name}/refused-${stamp}`, { token: carol.token })).status === 404, 'a refusal left a collection');
+});
+
+finish();

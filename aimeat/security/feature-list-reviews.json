@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:b8c44a44b68010a95c800dde"
+      "digest": "sha256:73f66e867e5c7369070b487a"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-24",
@@ -1176,7 +1176,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "c7f41733988f6245",
+      "aimeat/src/data/library-packs/sdk.ts": "9947948a6df2af3f",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
@@ -1258,7 +1258,7 @@
     },
     "14. Economy, marketplace and payments": {
       "aimeat/src/tool-catalog/definitions/commerce.ts": "2093d65743365716",
-      "aimeat/src/tool-catalog/definitions/exchange.ts": "8d824dd5933a1449",
+      "aimeat/src/tool-catalog/definitions/exchange.ts": "e4eb07d247e59edb",
       "aimeat/src/routes/commerce-webhooks.ts": "e83d294beefcde36",
       "aimeat/src/services/morsel.ts": "e85eb0a38637740e",
       "aimeat/src/routes/commerce.ts": "9c84446681d63163",

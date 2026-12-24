@@ -48,7 +48,7 @@ await h.test('1. FREE MATERIAL: the agent finds it by the use it needs, takes it
     const found = await reuse({ action: 'find', q: WORD, where: ['here'], uses: ['publish', 'commercial'] });
     const id = found.data?.items?.[0]?.id as string;
     assert(!found.isError && id === `pkg:${maker.name}/free${STAMP}`, `find: ${found.text.slice(0, 300)}`);
-    const taken = await reuse({ action: 'take', id, purpose: 'The price table', work: WORK, uses: ['publish', 'commercial'] });
+    const taken = await callTool(session, 'aimeat_reuse', { action: 'take', id, purpose: 'The price table', work: WORK, uses: ['publish', 'commercial'] });
     assert(!taken.isError, `take, with nobody asked: ${taken.text.slice(0, 300)}`);
     const rows = await callTool(session, taken.data.read.tool, taken.data.read.input);
     assert(!rows.isError && rows.text.includes('Turku'), `the rows: ${rows.text.slice(0, 300)}`);
@@ -64,6 +64,8 @@ await h.test('2. A PRICE: inside the permission the person gave once, the agent 
         body: JSON.stringify({ model: 'per_read', prices_money: [{ amount: EUR, currency: 'EUR' }], usage_terms: { publish: true, commercial: true } }),
     });
     assert(sale.status === 200, `on sale: ${sale.status} ${JSON.stringify(sale.body?.error)}`);
+    const own = await json('/v1/reuse/rule', { method: 'PUT', headers: auth(agent.token), body: JSON.stringify({ uses: [], max_month: 100 * EUR }) });
+    assert(own.status === 403, `an agent never gives itself the permission: ${own.status}`);
     const rule = await json('/v1/reuse/rule', { method: 'PUT', headers: auth(person.token), body: JSON.stringify({ uses: ['publish'], max_month: 5 * EUR }) });
     assert(rule.status === 200, `the person's permission: ${rule.status} ${JSON.stringify(rule.body?.error)}`);
     const found = await reuse({ action: 'find', q: WORD, where: ['here'], uses: ['publish'] });

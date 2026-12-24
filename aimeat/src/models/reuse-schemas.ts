@@ -18,7 +18,7 @@ export const ReuseWorkSchema = z.object({
 });
 /** Micro-units: 5 EUR is 5000000. */
 export const ReuseAmountSchema = z.number().int().min(0).max(1_000_000_000_000);
-export const ReuseCurrencySchema = z.string().regex(/^[A-Z]{3}$/);
+export const ReuseCurrencySchema = z.string().max(3).regex(/^[A-Z]{3}$/);
 
 export const ReuseTakeBodySchema = z.object({
     id: z.string().min(1).max(600), purpose: z.string().min(1).max(500), work: z.string().max(300).nullish(), uses: ReuseUsesSchema.optional(),

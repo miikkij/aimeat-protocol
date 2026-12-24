@@ -4996,6 +4996,21 @@
       },
       "why": "Reviewed 2026-12-24, the node's own read: the record of the AIMEAT this node joined as a home computer (its address, node id, public key and state) and the record of the account connected there (its name, rights and state), kept under the node's system owner. No person's content."
     },
+    "src/services/reuse/receipts.ts": {
+      "reads": {
+        "listMemory": 1,
+        "getMemory": 1,
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the node's record of who uses one material (a count, the stated purpose, and the name only when the user allowed it), kept under the node's system owner. It is answered to the maker of that material only, and the whole list is read when an account is erased. No material's own content."
+    },
+    "src/services/reuse/share.ts": {
+      "reads": {
+        "getStorageFile": 1,
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-24: a file a caller adds to a collection is read through readStoredFileShownTo with the caller's classification reader. The two reads here are of the collection's own files: the bytes of a work that stays go into the new version, after readRows passed the caller's reader, and the new version keeps the labels of what it was made from; the metadata read asks only whether a file is stored already."
+    },
     "src/services/write-guards.ts": {
       "reads": {
         "listAllMemory": 3,

@@ -40,6 +40,7 @@
  *   cd aimeat && pnpm check:datapackage-pointer-reads          # the gate
  *   cd aimeat && pnpm check:datapackage-pointer-reads --list   # every finding, allowed or not
  * @version-history
+ *   v1.1.2 — 2026-12-24 — ALLOWED: the withdrawal mark a notice reads from the pointer its hook was handed (reuse/notices.ts).
  *   v1.0.4 — 2026-12-23 — ALLOWED: a data product's collected history (dataproduct/history.ts).
  *   v1.1.1 — 2026-12-22 — ALLOWED: the read that asks whether a package exists before a failed change run is noted.
  *   v1.1.0 — 2026-12-14 — A second shape, pointer-withdrawal: the pointer's `.status` and `.withdrawnAt`.
@@ -227,6 +228,9 @@ export const ALLOWED: Record<string, Record<string, string>> = {
     'readPointer(deps, facts.ownerGhii, facts.name)': 'Read after the audience filter for freshness (updatedAt, lastError) and the withdrawn mark; it opens nothing the filter refused.',
     'pointer?.status': 'Asked after visiblePackages, which already left out every package the service recorded withdrawn; the pointer\'s mark can only drop one more, never bring one back.',
     'h.pointer?.status': 'The same hit, read back for its freshness block; the withdrawn packages were left out before it by the record.',
+  },
+  'src/services/reuse/notices.ts': {
+    'pointer.status': 'The pointer publishPackage or the withdrawal has just written and handed to its hooks (latest-hooks.ts), never one read from storage; the audience told about is trustedAudienceOf\'s.',
   },
   'src/services/dataproduct/service.ts': {
     'readPointer(ctx.deps, ctx.caller.ownerGhii, name)': 'Tells whether a data product\'s package exists (delete answer, failure note) and shows its pointer to the product\'s own caller; it opens nothing.',

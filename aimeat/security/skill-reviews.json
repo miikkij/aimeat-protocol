@@ -434,7 +434,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:0755c848d985f0b25458726d"
+      "digest": "sha256:cfd154348990051655846ef4"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -585,7 +585,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:0337af8eba21283a3a912a10"
+      "digest": "sha256:090f03f6ce8082f5908842dd"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-24",
@@ -767,7 +767,7 @@
         "docs/known_gaps.md",
         ".claude/agents/note-writer.md"
       ],
-      "digest": "sha256:d060f3982285df4f4d38f436",
+      "digest": "sha256:3419cec38cf5dba7cac2842c",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
@@ -985,7 +985,7 @@
       "aimeat/src/mcp/core-admin.ts": "cb8da003ecbd0f9a"
     },
     "node:manage-my-agents": {
-      "aimeat/src/mcp/core.ts": "f21d46d2f34385d7",
+      "aimeat/src/mcp/core.ts": "7436d99df1d839fe",
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "bf909b065a3ddfee"
     },
     "node:manage-my-profile-data": {
@@ -1063,7 +1063,7 @@
       "aimeat/src/services/builder/extension-prompt.ts": "b347b17e3b22edd8"
     },
     "project:aimeat-organism-records": {
-      "aimeat/src/services/exchange/odps.ts": "86dc29905b187147",
+      "aimeat/src/services/exchange/odps.ts": "cd52658beb9bddf7",
       "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "43404ab929709a72",
       "docs/known_gaps.md": "21155484015b31c8",
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
@@ -1175,7 +1175,7 @@
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
     "node:aimeat-agent-capability": {
-      "aimeat/src/models/app-tool-schemas.ts": "59d81633ae8ac6b5",
+      "aimeat/src/models/app-tool-schemas.ts": "80fdd1a19b25d437",
       "aimeat/src/commerce/app-tool-catalog.ts": "d86a1c79101fa05d",
       "aimeat/src/services/extension/ctx-contract.ts": "d2782b3945230ea1",
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
