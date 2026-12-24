@@ -18,6 +18,8 @@
  * @structure STATUS_TONE · StatusMark · stepRows · Steps · Annexes · Obligations · Summary · newestOf · inForceOf · dateOf
  * @usage html`<${Steps} agreement=${a} operator />`
  * @version-history
+ *   2026-12-24 — The history names a notice that did or did not reach the counterparty, and the operator's
+ *     next step after an undelivered one is to send it again (security review portion 52, F-375cfdc746).
  *   2026-10-29 — A version signed only in test (`test-signed`, production settings) shows its state, its
  *     step and what comes next (secaudit2026oct26 round 8c).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p, D5).
@@ -50,11 +52,16 @@ export function StatusMark({ status }) {
 
 /** The events the history records, as the person reads them. Anything else keeps its own word. */
 const EVENTS = new Set(['created', 'edited', 'version', 'sent', 'reminder', 'signed', 'copy-received', 'copy-accepted', 'copy-rejected',
-  'in-force', 'notice', 'notice-reminder', 'notice-lapsed', 'objection', 'breach-notice', 'ended', 'deletion-done', 'test-signed']);
+  'in-force', 'notice', 'notice-reminder', 'notice-lapsed', 'objection', 'breach-notice',
+  'breach-notice-undelivered', 'breach-not-affecting', 'notice-delivered', 'notice-undelivered', 'ended', 'deletion-done', 'test-signed']);
 
 /** The events whose stored detail a person wrote (a reason, a note); every other detail is the
  *  English audit line, which stays in the record and in the MCP answer and is not drawn here. */
 const WRITTEN = new Set(['objection', 'copy-rejected', 'deletion-done']);
+
+/** The operator's own steps and delivery records, which the counterparty's list leaves out. */
+const OPERATOR_ONLY = new Set(['edited', 'version', 'reminder', 'notice-reminder', 'notice-delivered', 'notice-undelivered',
+  'breach-notice-undelivered', 'breach-not-affecting']);
 
 /**
  * The steps: each recorded event with its day, then the one step that waits. The operator also sees
@@ -62,7 +69,7 @@ const WRITTEN = new Set(['objection', 'copy-rejected', 'deletion-done']);
  */
 export function stepRows(a, operator) {
   const done = a.history
-    .filter((e) => operator || !['edited', 'version', 'reminder', 'notice-reminder'].includes(e.event))
+    .filter((e) => operator || !OPERATOR_ONLY.has(e.event))
     .map((e) => ({ key: `${e.at}|${e.event}`, state: 'done', title: EVENTS.has(e.event) ? A(`event.${e.event}`) : e.event, detail: operator && WRITTEN.has(e.event) ? e.detail : '', at: e.at }));
   const v = newestOf(a);
   let next = null;
@@ -70,6 +77,7 @@ export function stepRows(a, operator) {
   else if (v.status === 'draft') next = { title: operator ? A('next.sendDraft', { n: v.n }) : null };
   else if (v.status === 'review') next = { title: operator ? A('next.review') : A('next.reviewCp') };
   else if (v.status === 'test-signed') next = { title: operator ? A('next.testSigned') : A('next.testSignedCp') };
+  else if (operator && v.status === 'sent' && v.notice?.delivered === false && !v.notice.objectedAt) next = { title: A('next.noticeUndelivered') };
   else if (v.status === 'sent' && v.notice) next = { title: v.notice.objectedAt ? A('next.objected') : A('next.notice', { date: dateOf(v.notice.objectionUntil) }) };
   else if (v.status === 'sent') next = { title: operator ? A('next.waitingCp') : A('next.signCp') };
   return next?.title ? [...done, { key: 'next', state: 'next', ...next }] : done;

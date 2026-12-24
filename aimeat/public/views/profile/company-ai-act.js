@@ -18,6 +18,8 @@
  * @structure CompanyAiAct
  * @usage html`<${CompanyAiAct} company=${co} />`
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The answer to a reminder also names who was reminded less than a week ago and
+ *     who it did not reach (security review portion 52, F-393689b31f).
  *   v1.0.0 — 2026-12-05 — Initial (wish-ai-act-tila-yhdell-sivulla-velvoitteet-todisteet-ja-puutteet).
  */
 import { h } from 'preact';
@@ -70,8 +72,13 @@ export function CompanyAiAct({ company, num = '07' }) {
     setBusy(true);
     try {
       const r = await apiPost(`/v1/companies/${encodeURIComponent(id)}/ai-act/remind`, {});
-      const names = r?.data?.invited || [];
-      setMessage({ text: names.length ? A('reminded', { names: names.join(', ') }) : A('remindedNone') });
+      const { invited = [], recently_reminded: lately = [], not_sent: notSent = [] } = r?.data || {};
+      const said = [
+        invited.length ? A('reminded', { names: invited.join(', ') }) : '',
+        lately.length ? A('remindedLately', { names: lately.join(', ') }) : '',
+        notSent.length ? A('remindNotSent', { names: notSent.join(', ') }) : '',
+      ].filter(Boolean);
+      setMessage({ text: said.join(' ') || A('remindedNone'), error: notSent.length > 0 });
     } catch (e) {
       setMessage({ text: e?.message || A('remindFailed'), error: true });
       swallowed('company-ai-act: remind', e);

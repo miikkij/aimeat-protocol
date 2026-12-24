@@ -26,6 +26,8 @@
  *   IntermediationSection (default) · IntermediationPrint
  * @usage html`<${IntermediationSection} di=${report.data_intermediation} switchPage=${switchPage} onChanged=${reload} onMessage=${msg} />`
  * @version-history
+ *   v1.1.1 — 2026-12-24 — A write of the `intermediation` document names the version it was read at
+ *     (compliance-tab.write.js; security review portion 52, F-48c9ec2d49).
  *   v1.1.0 — 2026-11-02 — The four figures are buttons: each opens the list behind its number under the
  *     strip (compliance-tab.shared-data.js), and the printout carries the same lists (WP11, board
  *     Admin-aineistot).
@@ -39,6 +41,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { t, tOr } from '/js/i18n.js';
 import { apiGet, apiPut } from '/js/api.js';
+import { writeDocItem } from './compliance-tab.write.js';
 import { swallowed } from '/js/swallowed.js';
 import { date as fmtDate } from '/js/format.js';
 import { Section } from '/components/Section.js';
@@ -132,11 +135,7 @@ function stateMark(status) {
 }
 
 /** Replace (or add) one item of the `intermediation` document, by its id. */
-async function writeItem(item) {
-  const cur = await apiGet(DOC);
-  const items = (cur?.data?.items || []).filter((i) => i.id !== item.id);
-  await apiPut(DOC, { items: [...items, item] });
-}
+const writeItem = (item) => writeDocItem(DOC, item, { get: apiGet, put: apiPut });
 
 /** The form behind "Record the notification": the node's notification item. */
 function NotificationForm({ open, onClose, current, onSaved, onMessage }) {

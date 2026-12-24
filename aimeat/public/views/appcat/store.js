@@ -20,6 +20,8 @@
  *   findApp(owner, filename) · subscribe(fn) · setState(patch) · reloadCompliance() · complianceOf(app)
  * @usage const cat = useCatalog(); cat.own.map(…)
  * @version-history
+ *   v1.8.0 — 2026-12-24 — `compliance.unread`: the own apps the server could not check in full (security
+ *     review portion 52, F-7e88f1e0c8).
  *   v1.7.0 — 2026-12-20 — `mscRoles`: whether the caller may read an app's roles in Central services (sections/msc-roles.js).
  *   v1.6.0 — 2026-12-15 — `msc`: the detail's Microservices Central section keeps its reads here (sections/msc.js).
  *   v1.5.0 — 2026-12-02 — `compliance`: what the law still asks of each own app (GET
@@ -53,7 +55,7 @@ import { t } from '/js/i18n.js';
  *   community: any[], building: any[], favourites: Set<string>, favouritesLoaded: boolean,
  *   skillsBound: Set<string>, skillsLoaded: boolean, opened: Map<string, string>|null,
  *   detail: any|null, notice: { text: string, kind: string, at: number }|null,
- *   compliance: { byRef: Map<string, any>, withRequired: number, withRecommended: number, prompt: string }|null,
+ *   compliance: { byRef: Map<string, any>, withRequired: number, withRecommended: number, prompt: string, unread: string[] }|null,
  *   msc?: Record<string, any>, mscRoles?: Record<string, boolean> }} CatalogState
  *   `msc`: per app ref, what the detail's Microservices Central section read from the app's data map
  *   (sections/msc.js), kept here so the read happens once per opened app. `mscRoles`: per app stable
@@ -233,7 +235,7 @@ export async function reloadCompliance() {
       if (slash > 0) byRef.set(`${bare(a.app.slice(0, slash))}/${a.app.slice(slash + 1)}`, a);
     }
     if (mine === complianceRound) {
-      setState({ compliance: { byRef, withRequired: d.with_required || 0, withRecommended: d.with_recommended || 0, prompt: d.prompt || '' } });
+      setState({ compliance: { byRef, withRequired: d.with_required || 0, withRecommended: d.with_recommended || 0, prompt: d.prompt || '', unread: (d.unread || []).map((u) => u.name || u.app) } });
     }
   } catch (err) {
     console.warn('[appcat] what the law asks of your apps could not be read', err);

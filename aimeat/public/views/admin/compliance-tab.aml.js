@@ -27,6 +27,8 @@
  *   AmlSection (default) · AmlPrint
  * @usage html`<${AmlSection} aml=${report.aml} switchPage=${switchPage} onChanged=${reload} onMessage=${msg} />`
  * @version-history
+ *   2026-12-24 — A write of the `aml` document names the version it was read at (compliance-tab.write.js;
+ *     security review portion 52, F-48c9ec2d49).
  *   2026-12-23 — The sanctions row says which list is missing or too old, and that sellers are not screened
  *     even when the lists are here; the cash row says when not every voucher was read (security review
  *     portion 44, F-1737fe346c, F-4877a6b7a7).
@@ -40,6 +42,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { t, tOr } from '/js/i18n.js';
 import { apiGet, apiPut } from '/js/api.js';
+import { writeDocItem } from './compliance-tab.write.js';
 import { swallowed } from '/js/swallowed.js';
 import { date as fmtDate } from '/js/format.js';
 import { Section } from '/components/Section.js';
@@ -128,11 +131,7 @@ function stateMark(status) {
 }
 
 /** Replace (or add) one item of the node's `aml` document, by its id. */
-async function writeItem(item) {
-  const cur = await apiGet(DOC);
-  const items = (cur?.data?.items || []).filter((i) => i.id !== item.id);
-  await apiPut(DOC, { items: [...items, item] });
-}
+const writeItem = (item) => writeDocItem(DOC, item, { get: apiGet, put: apiPut });
 
 /** The form behind "Record the declaration": the operator's own declaration (mode node). */
 function DeclarationForm({ open, onClose, current, onSaved, onMessage }) {

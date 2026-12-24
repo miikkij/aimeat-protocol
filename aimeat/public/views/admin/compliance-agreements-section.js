@@ -18,6 +18,8 @@
  * @structure Strip · Waiting · ReviewBox · NewAgreement · Detail · AgreementsSection (default)
  * @usage html`<${AgreementsSection} num="11" onMessage=${(kind, text) => …} />`
  * @version-history
+ *   2026-12-24 — A change notice that reached nobody waits here with "Send the notice again", and an
+ *     announcement that did not get through is said (security review portion 52, F-375cfdc746).
  *   2026-11-28 — The prompt copy reads common.copyForAi ("Copy the prompt for your AI"), the one name
  *     of a prompt copy on every page; it read agreements.op.copyForAi ("Copy for your AI").
  *   2026-10-29 — A version signed only in test offers "Make a new version" (secaudit2026oct26 round 8c).
@@ -61,15 +63,19 @@ function Strip({ list, gaps }) {
   ]} />`;
 }
 
+/** What an announcement answered: an error when the notice reached nobody, since the change waits then. */
+const announcedOr = (d) => (d?.delivered === false ? { kind: 'error', text: A('op.notDelivered') } : A('op.announced'));
+
 /** What waits for the operator, from the gaps, each with the press that answers it. */
-function Waiting({ gaps, busy, onOpen, onAnnounce }) {
-  const mine = (gaps?.gaps ?? []).filter((g) => ['agreement-review-waiting', 'subprocessor-change-unannounced', 'agreement-objection-open', 'agreement-deletion-overdue', 'breach-notice-overdue'].includes(g.kind));
+function Waiting({ gaps, busy, onOpen, onAnnounce, onResend }) {
+  const mine = (gaps?.gaps ?? []).filter((g) => ['agreement-review-waiting', 'subprocessor-change-unannounced', 'agreement-notice-undelivered', 'agreement-objection-open', 'agreement-deletion-overdue', 'breach-notice-overdue'].includes(g.kind));
   if (!mine.length) return null;
   return html`${mine.map((g) => html`
-    <${Note} key=${`${g.kind}|${g.agreement}`} kind="aside">
+    <${Note} key=${`${g.kind}|${g.agreement ?? g.breach}`} kind="aside">
       <b>${A(`gap.${g.kind}`, { who: g.counterparty || '' })}</b> ${g.detail}
       <${Actions}>
         ${g.kind === 'subprocessor-change-unannounced' ? html`<${Loud} control disabled=${busy} onClick=${() => onAnnounce(g.agreement)}>${A('op.announceNow')}<//>` : null}
+        ${g.kind === 'agreement-notice-undelivered' ? html`<${Loud} control disabled=${busy} onClick=${() => onResend(g.agreement)}>${A('op.announceAgain')}<//>` : null}
         ${g.agreement ? html`<${Action} small onClick=${() => onOpen(g.agreement)}>${A('open')}<//>` : null}
       <//>
     <//>`)}`;
@@ -155,7 +161,7 @@ function Detail({ agreement, busy, onAct, confirm }) {
     ${v.status === 'draft' ? html`
       <${Note} kind="aside">${f ? A('op.draftNext', { n: v.n }) : A('op.draftFirst')}<//>
       <${Actions}>
-        ${canNotice ? html`<${Loud} control disabled=${busy} onClick=${() => onAct(() => announceChange(id), A('op.announced'))}>${A('op.announce')}<//>` : null}
+        ${canNotice ? html`<${Loud} control disabled=${busy} onClick=${() => onAct(() => announceChange(id), announcedOr)}>${A('op.announce')}<//>` : null}
         <${canNotice ? Action : Loud} control small disabled=${busy} onClick=${() => onAct(() => sendAgreement(id), A('op.sent'))}>${A('op.send')}<//>
         <${Action} small onClick=${() => pdf(v.n)}>${A('op.previewPdf')}<//>
       <//>` : null}
@@ -227,12 +233,18 @@ export default function AgreementsSection({ num, onMessage }) {
 
   const act = async (fn, done) => {
     setBusy(true);
-    try { await fn(); say.current?.('success', done); await load(); }
+    try {
+      const out = await fn();
+      const said = typeof done === 'function' ? done(out) : done;
+      say.current?.(said?.kind ?? 'success', said?.text ?? said);
+      await load();
+    }
     catch (err) { swallowed('agreements-section: action failed', err); say.current?.('error', err?.message || A('actionFailed')); }
     finally { setBusy(false); }
   };
   const openOne = (id) => { setOpenId(id); setCreating(false); history.replaceState(null, '', `${location.pathname}${location.search}#agreements/${id}`); };
-  const announce = (id) => act(async () => { const d = await newVersion(id); await announceChange(d.id); openOne(d.id); }, A('op.announced'));
+  const announce = (id) => act(async () => { const d = await newVersion(id); const out = await announceChange(d.id); openOne(d.id); return out; }, announcedOr);
+  const resend = (id) => act(() => announceChange(id), announcedOr);
   const create = (body) => act(async () => { const d = await createAgreement(body); openOne(d.id); }, A('new.created'));
   const forAi = A('op.aiPrompt');
 
@@ -244,7 +256,7 @@ export default function AgreementsSection({ num, onMessage }) {
       <${Stack} gap="section">
       <${Note} kind="lead">${A('op.lead')}<//>
       ${list ? html`<${Strip} list=${list} gaps=${gaps} />` : html`<${FigureStrip} lead stacked loading=${4} />`}
-      <${Waiting} gaps=${gaps} busy=${busy} onOpen=${openOne} onAnnounce=${announce} />
+      <${Waiting} gaps=${gaps} busy=${busy} onOpen=${openOne} onAnnounce=${announce} onResend=${resend} />
       ${creating ? html`<${NewAgreement} busy=${busy} onCreate=${create} onCancel=${() => setCreating(false)} />` : null}
       <${List} cols="name-desc-state-doors" head=${[A('colWith'), A('colNext'), A('colState'), '']} empty=${A('op.empty')} loading=${!list}
         rows=${items}

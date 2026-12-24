@@ -18,6 +18,9 @@
  * @structure meta · agentsOfMap(map) · DataMapSection({ d })
  * @usage const mod = await import('./sections/datamap.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   2026-12-24 — A balancing test is approved as the text this page read, says when its register changed
+ *     after the approval, and says when the approval took newer details of the app than the test had
+ *     (security review portion 52, F-21a5d03c9a, F-df6df630bc and F-56f93b1dca).
  *   2026-12-22 — The data map's own words come from the top-level `dataMap.*`, their one home; the second
  *     copy under `appcat.` had fallen behind it.
  *   v1.5.0 — 2026-12-22 — The data products made from the app and who reads each (the read's
@@ -186,9 +189,13 @@ function BalancingTests({ d }) {
   const run = async (work, done) => {
     setSaid(null);
     try {
-      await work();
-      if (done) { setSaid({ ok: true, text: done }); setRound((n) => n + 1); }
-    } catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
+      const out = await work();
+      if (done) { setSaid({ ok: true, text: out?.facts_changed?.length ? x('dataMap.liaFactsChanged') : done }); setRound((n) => n + 1); }
+    } catch (err) {
+      setSaid({ ok: false, text: err?.message || String(err) });
+      // The test was written again after this page read it: show the present one.
+      if (err?.status === 409) setRound((n) => n + 1);
+    }
   };
   // What is still open in a test: each unanswered question, and the outcome with its summary as one.
   const open = (it) => (it.unfinished?.unanswered?.length || 0) + (it.unfinished?.outcome || it.unfinished?.summary ? 1 : 0);
@@ -207,9 +214,11 @@ function BalancingTests({ d }) {
     const approved = x('dataMap.liaApproved', { by: who, date: day(it.approvedAt), review: day(it.reviewAt) });
     if (state === 'reopened') return `${approved} ${x('dataMap.liaReopened')}`;
     if (state === 'review-due') return `${approved} ${x('dataMap.liaReviewDue')}`;
+    if (it.standing?.registerChanged) return `${approved} ${x('dataMap.liaRegisterChanged')}`;
     return approved;
   };
-  const mayApprove = (it) => it.stored && !open(it) && (it.standing?.state === 'draft' || it.standing?.state === 'reopened');
+  const mayApprove = (it) => it.stored && !open(it)
+    && (it.standing?.state === 'draft' || it.standing?.state === 'reopened' || !!it.standing?.registerChanged);
   return html`
     <${Space} below="part">
       <${SubHeading} level=${3}>${x('dataMap.liaTitle')}<//>
@@ -217,10 +226,10 @@ function BalancingTests({ d }) {
       ${items.length ? html`<${Facts} wide rows=${items.map((it) => ({
         k: it.register_title || it.registerId,
         v: words(it),
-        state: !it.stored || it.standing?.state !== 'approved' ? 'attention' : undefined,
+        state: !it.stored || it.standing?.state !== 'approved' || it.standing?.registerChanged ? 'attention' : undefined,
         action: it.stored ? html`
           <${Actions}>
-            ${mayApprove(it) ? html`<${Action} small onClick=${() => run(() => approveBalancingTest(d.filename, it.id), x('dataMap.liaApprovedNow'))}>${x('dataMap.liaApprove')}<//>` : null}
+            ${mayApprove(it) ? html`<${Action} small onClick=${() => run(() => approveBalancingTest(d.filename, it.id, it.digest), x('dataMap.liaApprovedNow'))}>${x('dataMap.liaApprove')}<//>` : null}
             <${Action} small soft onClick=${() => run(() => setOwnerApproves(d.filename, it.id, !it.ownerApproves), it.ownerApproves ? x('dataMap.liaAgentsMayNow') : x('dataMap.liaOnlyMeNow'))}>${it.ownerApproves ? x('dataMap.liaAgentsMay') : x('dataMap.liaOnlyMe')}<//>
             <${Action} small soft onClick=${() => run(() => downloadBalancingTest(d.filename, it.id, 'pdf'))}>PDF<//>
             <${Action} small soft onClick=${() => run(() => downloadBalancingTest(d.filename, it.id, 'xlsx'))}>Excel<//>

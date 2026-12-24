@@ -19,6 +19,8 @@
  * @structure meta · questionWords(q, builtIn) · AiActSection({ d })
  * @usage const mod = await import('./sections/aiact.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.1.1 — 2026-12-24 — An answer its question does not know counts as open, as the server counts it
+ *     (security review portion 52, F-95aec2a29d).
  *   v1.1.0 — 2026-10-29 — Only the questions the answers so far make the node ask (`askedWhen`);
  *     outside an Annex III area that is the area and the two transparency questions.
  *   v1.0.0 — 2026-10-28 — Initial.
@@ -38,7 +40,7 @@ import { Action, Actions } from '/components/Action.js';
 import { CopyButton } from '/components/CopyButton.js';
 import { Space } from '/components/Layout.js';
 import { SubHeading } from '/components/SubHeading.js';
-import { askedQuestions } from '../../admin/compliance-tab.gaps.js';
+import { askedQuestions, isAnswered } from '../../admin/compliance-tab.gaps.js';
 
 const html = htm.bind(h);
 const A = (key, vars) => t('appcat.aiAct.' + key, vars);
@@ -100,7 +102,7 @@ export default function AiActSection({ d }) {
   // area and the two transparency questions, and naming an area brings the rest back as it is picked.
   const asked = askedQuestions(all, answers);
   const questions = all.filter((q) => asked.get(q.id) === 'asked' || answers[q.id] !== undefined);
-  const open = questions.filter((q) => asked.get(q.id) === 'asked' && answers[q.id] === undefined).length;
+  const open = questions.filter((q) => asked.get(q.id) === 'asked' && !isAnswered(q, answers[q.id])).length;
 
   const save = async () => {
     setBusy(true);

@@ -31,6 +31,10 @@
  *     door and the empty state's slab reach it), save, draft, keep, the CSV
  * @usage Registered in views/admin.js NAV_GROUPS; rendered with the shared admin tab props.
  * @version-history
+ *   v3.14.1 — 2026-12-24 — A save of the register names the version it was made from. When somebody else
+ *     saved meanwhile, the edits go on top of their register and the person saves again; the page used to
+ *     replace it. The CSV says who sent an answer whose source the server cannot confirm (security review
+ *     portion 52, F-83690b617c and F-fdc741c9cb).
  *   v3.14.0 — 2026-12-23 — Section 17, the report by email (compliance-tab.mail.js).
  *   v3.13.0 — 2026-12-23 — The total is the node's own count (report.open_items), and the apps of other
  *     accounts have a row of their own: they wait for their makers and are not in the total.
@@ -96,7 +100,7 @@
  *   v1.0.0 — 2026-08-23 — BR-02, ring 1 (node-wide).
  */
 import { h } from 'preact';
-import { useState, useEffect, useMemo } from 'preact/hooks';
+import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { t, tOr } from '/js/i18n.js';
@@ -104,6 +108,7 @@ import { downloadBlob, toCsvBlob } from '/js/utils.js';
 import { num, Spinner, useToast, Toast } from './shared.js';
 import { api, apiGet, apiPut, apiPost } from '/js/api.js';
 import { oneAtATime, SLOW_READ } from './compliance-tab.load.js';
+import { isConflict, rebaseEdits } from './compliance-tab.write.js';
 import { swallowed } from '/js/swallowed.js';
 import { groupGaps, ownGaps, answerStats, classCounts } from './compliance-tab.gaps.js';
 import { RegisterSection, QuestionnaireSection, classWord } from './compliance-tab.register.js';
@@ -364,6 +369,8 @@ export default function ComplianceTab(props) {
   const [keeping, setKeeping] = useState(false);
   const [kept, setKept] = useState(0);
   const [draft, setDraft] = useState(null);       // the register as edited, null while untouched
+  const latest = useRef({ version: undefined, list: [] }); // the stored register as last read, with its record_version
+  const started = useRef(null);                   // `latest` as it was at the first unsaved change
   const [proposals, setProposals] = useState({}); // usecase id → question id → the draft's proposal
   const [openId, setOpenId] = useState(null);
   const [browse, setBrowse] = useState(null);      // the records dialog's target, { kind, item?, domain? }
@@ -377,13 +384,19 @@ export default function ComplianceTab(props) {
     try {
       // The draft rides along for the printout: on paper the AI uses the node finds print whether or
       // not anybody saved them, each marked as the system's finding (compliance-tab.print.js).
+      // The register's version is read before the report, so a change between the two makes the save
+      // below refuse rather than replace what this page never showed (F-83690b617c).
+      const reg = await apiGet('/v1/admin/compliance/usecases').catch((e) => { swallowed('compliance-tab: register version', e); return null; });
       const [rep, qs, regs, dr] = await Promise.all([
         api(`/v1/admin/compliance/report?since_days=${d}`, SLOW_READ),
         apiGet('/v1/admin/compliance/questionnaire'),
         apiGet('/v1/compliance/docs/registers').catch((e) => { swallowed('compliance-tab: registers', e); return null; }),
         api(`/v1/admin/compliance/draft?since_days=${d}`, SLOW_READ).catch((e) => { swallowed('compliance-tab: draft for print', e); return null; }),
       ]);
-      if (rep?.data) setReport(rep.data);
+      if (rep?.data) {
+        setReport(rep.data);
+        latest.current = { version: reg?.data?.record_version, list: rep.data.register?.usecases || [] };
+      }
       // A question still as shipped carries `builtIn`, and only those are shown translated
       // (compliance-tab.print.js questionText); the stored set itself is never changed here.
       if (qs?.data) {
@@ -416,18 +429,35 @@ export default function ComplianceTab(props) {
     setPrintAiAct(false);
   }, [printAiAct]);
 
+  /** Change the unsaved register, null to drop the edits. The first change keeps what it started from. */
+  const editRegister = (next) => {
+    if (next === null) started.current = null;
+    else if (!started.current) started.current = latest.current;
+    setDraft(next);
+  };
+
   const saveRegister = async (list) => {
     setSaving(true);
+    const from = started.current ?? latest.current;
     try {
       // Strip the computed verdict before writing: `risk` is derived on read, and storing it would
       // create a second copy that goes stale the moment the question set changes.
-      const clean = list.map(({ risk: _risk, ...rest }) => rest);
-      await apiPut('/v1/admin/compliance/usecases', { usecases: clean });
+      const clean = list.map(({ risk: _risk, sameTitleAs: _same, ...rest }) => rest);
+      await apiPut('/v1/admin/compliance/usecases', { usecases: clean, ...(from.version === undefined ? {} : { record_version: from.version }) });
       showSuccess(C('saved'));
-      setDraft(null);
+      editRegister(null);
       await load(days);
     } catch (e) {
-      showError(e?.message || C('saveFailed'));
+      if (isConflict(e)) {
+        // Somebody else saved the register meanwhile: the edits go on top of what they stored, and
+        // the person saves again after reading the list.
+        await load(days);
+        const { list: merged, both } = rebaseEdits(from.list, list, latest.current.list);
+        started.current = latest.current;
+        setDraft(merged);
+        const titles = both.map(id => merged.find(u => u.id === id)?.title || id).join(', ');
+        showError(both.length ? `${C('saveChangedMeanwhile')} ${C('saveChangedBoth', { names: titles })}` : C('saveChangedMeanwhile'));
+      } else showError(e?.message || C('saveFailed'));
       swallowed('compliance-tab: save', e);
     }
     setSaving(false);
@@ -446,7 +476,7 @@ export default function ComplianceTab(props) {
       const r = await api(`/v1/admin/compliance/draft?since_days=${days}`, SLOW_READ);
       const d = r?.data;
       if (!d?.usecases) { showError(C('draftFailed')); return; }
-      setDraft((prev) => {
+      editRegister((prev) => {
         // A stored entry takes the maker's answers to the questions it has not answered, and the
         // maker's notes where it has none; what somebody already saved stays as it is.
         const updates = new Map((d.makerUpdates || []).map(m => [m.usecase_id, m]));
@@ -513,7 +543,7 @@ export default function ComplianceTab(props) {
       // auditor reads next.
       for (const q of questions) {
         rows.push(pad(['answer', u.id, q.text, '', '', '', '',
-          answerText(q, u.answers?.[q.id]) || '', u.answerSources?.[q.id] || '', u.answerNotes?.[q.id] || '']));
+          answerText(q, u.answers?.[q.id]) || '', [u.answerSources?.[q.id], u.answerSentBy?.[q.id] && `sent by ${u.answerSentBy[q.id]}`].filter(Boolean).join(', '), u.answerNotes?.[q.id] || '']));
       }
     }
     for (const g of report.gaps) rows.push(pad(['gap', g.kind, g.detail]));
@@ -582,7 +612,7 @@ export default function ComplianceTab(props) {
         <${Limits} items=${report.not_covered} />
         <${Happened} derived=${report.derived} switchPage=${switchPage} />
         <${RegisterSection} usecases=${usecases} questions=${questions}
-          draft=${draft} setDraft=${setDraft} openId=${openId} setOpenId=${setOpenId} proposals=${proposals}
+          draft=${draft} setDraft=${editRegister} openId=${openId} setOpenId=${setOpenId} proposals=${proposals}
           saving=${saving} drafting=${drafting} onSave=${saveRegister} onDraft=${loadDraft} />
         <${QuestionnaireSection} questionnaire=${questionnaire} />
         <${Columns}>

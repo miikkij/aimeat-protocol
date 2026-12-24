@@ -19,6 +19,8 @@
  * @structure recordsGaps() · gapNames() · buildOrganismRecordsPrompt() · OrganismRecords({ org, canEdit, num, first })
  * @usage imported by views/profile/organisms/home-settings.js and views/admin/compliance-tab.records.js
  * @version-history
+ *   v1.2.1 — 2026-12-24 — The gaps of a changed register and of a place nobody confirmed have their order
+ *     (security review portion 52, F-df6df630bc and F-212261fd73).
  *   v1.2.0 — 2026-12-10 — A transfer impact assessment's and an anonymisation assessment's gaps are read
  *     after the balancing tests'.
  *   v1.1.2 — 2026-12-03 — A security class pack's gap is named by the pack's word (TL, EU, NATO), not its id.
@@ -47,9 +49,9 @@ const O = (key, params) => t('organisms.records.' + key, params);
 const KIND_ORDER = [
   'breach-notification-overdue', 'breach-hipaa-overdue', 'breach-subjects-not-notified', 'request-overdue',
   'register-without-legal-basis', 'register-without-special-basis', 'legitimate-interests-special-category',
-  'dpia-missing', 'dpia-needs-prior-consultation', 'lia-missing', 'lia-reopened', 'lia-not-suitable', 'lia-incomplete',
+  'dpia-missing', 'dpia-needs-prior-consultation', 'lia-missing', 'lia-reopened', 'lia-not-suitable', 'lia-incomplete', 'lia-register-changed',
   'tia-not-adequate', 'tia-missing', 'anonymisation-not-anonymous', 'anonymisation-missing',
-  'domain-label-below-floor', 'app-personal-data-without-register', 'app-register-without-privacy-notice',
+  'domain-label-below-floor', 'register-container-unconfirmed', 'app-personal-data-without-register', 'app-register-without-privacy-notice',
   'transfer-without-basis', 'processor-without-dpa', 'processor-without-baa', 'processor-not-itar-eligible',
   'classification-pack-not-accredited',
 ];

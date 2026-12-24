@@ -9,6 +9,7 @@
  * @structure readBalancingTests(app, lang) · approveBalancingTest(app, id) · setOwnerApproves(app, id, on) · downloadBalancingTest(app, id, format)
  * @usage const data = await readBalancingTests('crm.html', 'fi');
  * @version-history
+ *   v1.1.1 — 2026-12-24 — An approval names the text the owner read (security review portion 52, F-21a5d03c9a).
  *   v1.1.0 — 2026-11-14 — setOwnerApproves: the owner keeps the approval of one test for themselves.
  *   v1.0.0 — 2026-11-13 — Initial.
  */
@@ -23,9 +24,12 @@ export async function readBalancingTests(app, lang) {
   return resp?.data ?? null;
 }
 
-/** The owner approves one test in person (PATCH /v1/compliance/docs/lias/:id). */
-export async function approveBalancingTest(app, id) {
-  const resp = await apiPatch(`/v1/compliance/docs/lias/${enc(id)}?scope=app&app=${enc(app)}`, { set: { status: 'approved' } });
+/**
+ * The owner approves one test in person (PATCH /v1/compliance/docs/lias/:id). `digest` is the test's
+ * own from the read, so a test written again since the page read it is refused, not approved unread.
+ */
+export async function approveBalancingTest(app, id, digest) {
+  const resp = await apiPatch(`/v1/compliance/docs/lias/${enc(id)}?scope=app&app=${enc(app)}`, { set: { status: 'approved', ...(digest ? { digest } : {}) } });
   return resp?.data ?? null;
 }
 

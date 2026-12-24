@@ -50,6 +50,8 @@
  *     compliance-tab.print-tasks.js
  * @usage rendered unconditionally by compliance-tab.js; the print sheet shows it only on paper
  * @version-history
+ *   v4.3.1 — 2026-12-24 — An answer says who sent it when the server cannot confirm its source (sourceText),
+ *     and an answer its question does not know prints as stored, not as a yes (security review portion 52).
  *   v4.3.0 — 2026-12-05 — The AI Act status (section 14) prints after section 13: AiActPrint of
  *     views/ai-act-table.js (services/compliance/ai-act-status.ts).
  *   v4.2.0 — 2026-11-19 — Anti-money-laundering (section 13) prints after section 12: AmlPrint of
@@ -106,6 +108,15 @@ const SOURCE_LABEL = {
 };
 
 /**
+ * Who produced one answer, with who said so when the server cannot confirm it (`answerSentBy`): an
+ * agent that marks an answer as a person's says it, it is not the reader's own answer.
+ */
+export function sourceText(source, sentBy) {
+  if (!sentBy) return t(SOURCE_LABEL[source] || SOURCE_LABEL.human);
+  return C('answerSentBy', { source: source === 'human' ? C('answerFromPerson') : t(SOURCE_LABEL[source] || SOURCE_LABEL.human), by: sentBy });
+}
+
+/**
  * A shipped question's words in the reader's language. The question set is editable data, so only a
  * question the node marks as still shipped (`builtIn`, from GET questionnaire's `built_in`) is
  * translated; an operator who reworded one gets their own words back.
@@ -127,7 +138,11 @@ export const optionLabel = (q, o) => shipped(q, `admin.compliance.option.${o.val
  */
 export function answerText(question, value) {
   if (value === undefined || value === null || value === '') return null;
-  if (question.type === 'boolean') return value ? t('admin.compliance.yes') : t('admin.compliance.no');
+  if (question.type === 'boolean') {
+    // Only the two answers the question knows; anything else prints as it is stored, never as a yes.
+    if (value === true || value === 'true') return t('admin.compliance.yes');
+    return value === false || value === 'false' ? t('admin.compliance.no') : String(value);
+  }
   const opt = (question.options || []).find(o => o.value === value);
   return opt ? optionLabel(question, opt) : String(value);
 }
@@ -251,7 +266,7 @@ function printableUseCase(u, questionnaire, { saved, why = {}, app = null }) {
       const src = sources[q.id];
       return {
         key: q.id, question: questionText(q), answer: answerText(q, answers[q.id]),
-        note: notes[q.id] || '—', source: src ? t(SOURCE_LABEL[src]) : null,
+        note: notes[q.id] || '—', source: src ? sourceText(src, u.answerSentBy?.[q.id]) : null,
       };
     }),
     reasons: (risk?.reasons || []).map((r) => {

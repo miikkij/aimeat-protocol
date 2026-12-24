@@ -18,6 +18,8 @@
  * @structure rowWords · stateMark · AiActTable · AiActNote · AiActPrint · tabOfFix
  * @usage html`<${AiActTable} status=${report.ai_act} onDoor=${(fix) => open(fix)} />`
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The apps' row names the apps whose data map could not be read (security review
+ *     portion 52, F-69c6e23fb5).
  *   v1.0.0 — 2026-12-05 — Initial (wish-ai-act-tila-yhdell-sivulla-velvoitteet-todisteet-ja-puutteet).
  */
 import { h } from 'preact';
@@ -70,7 +72,7 @@ function gapParts(row) {
   }
   if (row.code === 'app-statements') {
     const named = (key, count, list) => (count > 0 ? (Array.isArray(list) && list.length ? G(key + 'Named', { n: n(count), list: list.join(', ') }) : G(key, { n: n(count) })) : '');
-    return [named('noMap', e.without_map, e.apps_without_map), named('noAnswers', e.without_answers, e.apps_without_answers)];
+    return [named('noMap', e.without_map, e.apps_without_map), named('noAnswers', e.without_answers, e.apps_without_answers), named('unread', e.unread, e.apps_unread)];
   }
   return [row.gap];
 }

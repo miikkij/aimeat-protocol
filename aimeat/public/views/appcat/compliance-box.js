@@ -16,6 +16,8 @@
  * @structure ComplianceBox({ active, onPick }) · ComplianceMark({ sa }) · ComplianceLine({ sa })
  * @usage html`<${ComplianceBox} active=${stateFilter} onPick=${chooseState} />`
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The box names the apps that could not be checked in full (security review
+ *     portion 52, F-7e88f1e0c8).
  *   v1.1.0 — 2026-12-09 — The open row's line has no button of its own: "Open the details" opened the
  *     same page as the row's Details button beside it.
  *   v1.0.0 — 2026-12-02 — Initial.
@@ -33,16 +35,20 @@ import { useCatalog, complianceOf, notice } from '/views/appcat/store.js';
 const html = htm.bind(h);
 const X = (key, vars) => x('compliance.' + key, vars);
 
+/** How many apps that could not be checked the box names; the rest are a number. */
+const UNREAD_NAMED = 10;
+
 /**
  * The box over Your apps. Draws nothing until the matters are read, nor when no own app has one
- * open (each app's page says that it is clear).
+ * open (each app's page says that it is clear) and every app could be checked.
  * @param {{ active: string|null, onPick: (key: string) => void }} props
  */
 export function ComplianceBox({ active, onPick }) {
   const cat = useCatalog();
   const c = cat.compliance;
   if (!c) return null;
-  if (!c.withRequired && !c.withRecommended) return null;
+  const unread = c.unread || [];
+  if (!c.withRequired && !c.withRecommended && !unread.length) return null;
   const title = X('title');
   const name = html`${title} <${HelpTip} term="concept.appCompliance" label=${title} />`;
   const doors = html`
@@ -51,6 +57,7 @@ export function ComplianceBox({ active, onPick }) {
     ${c.prompt ? html`<${Action} small copy=${c.prompt} copiedLabel=${X('copied')} onCopied=${() => notice(X('copiedNotice'), 'success')}>${X('askAll')}<//>` : null}`;
   return html`<${Box} tone=${c.withRequired ? 'attention' : 'waiting'} name=${name} doors=${doors}>
     <${Note} kind="hint">${X('box.lead')}<//>
+    ${unread.length ? html`<${Note} kind="hint">${X('box.unread', { apps: unread.slice(0, UNREAD_NAMED).join(', ') + (unread.length > UNREAD_NAMED ? ` (+${unread.length - UNREAD_NAMED})` : '') })}<//>` : null}
   <//>`;
 }
 

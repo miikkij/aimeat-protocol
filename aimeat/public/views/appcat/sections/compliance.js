@@ -13,6 +13,8 @@
  * @structure meta · ComplianceSection({ d }) · MatterBox · factsLine
  * @usage const mod = await import('./sections/compliance.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A part the server could not read is said, and nothing is called clear then
+ *     (security review portion 52, F-7e88f1e0c8).
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { h } from 'preact';
@@ -72,11 +74,14 @@ export default function ComplianceSection({ d }) {
   if (!view) return html`<${Note} kind="hint" chapter>${X('loading')}<//>`;
   const title = X('title');
   const lead = html`<${Note} kind="lead" chapter>${X('lead')} <${HelpTip} term=${COMPLIANCE_CONCEPT} label=${title} /><//>`;
+  // A part the server could not read: the list is not the whole of it, and nothing here is "clear".
+  const unread = (view.unread || []).length ? html`<${Note} kind="state" tone="attention">${X('unread')}<//>` : null;
   if (!view.matters.length) {
-    return html`${lead}<${Note} kind="state" tone="fine">${X('clear')}<//>`;
+    return html`${lead}${unread || html`<${Note} kind="state" tone="fine">${X('clear')}<//>`}`;
   }
   return html`
     ${lead}
+    ${unread}
     <${Note} kind="state" tone=${view.must ? 'danger' : 'attention'}>${X('summary.' + (view.must ? (view.should ? 'both' : 'must') : 'should'), { must: view.must, should: view.should })}<//>
     <${Actions} chapter><${CopyAi} loud prompt=${view.prompt} d=${d}>${X('askAll')}<//><//>
     <${Note} kind="aside" size="small" chapter>${X('askHint')}<//>

@@ -34,6 +34,9 @@
  *   - QuestionnaireSection — section 05
  * @usage imported by compliance-tab.js
  * @version-history
+ *   v3.4.3 — 2026-12-24 — An answer an agent marked as a person's says who sent it, an answer its question
+ *     does not know waits for the operator, and a drafted entry with the name of a stored one says who
+ *     makes its calls (security review portion 52, F-fdc741c9cb, F-95aec2a29d, F-5726d50de2).
  *   v3.4.2 — 2026-12-23 — What decided an entry's class is in the reader's language.
  *   v3.4.1 — 2026-11-15 — An entry needs a title and a short name before Save sends the register: the
  *     fields say so, and Save opens the first entry that lacks one instead of sending a register the
@@ -61,12 +64,12 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { t, tOr } from '/js/i18n.js';
-import { questionText, questionHelp, optionLabel } from './compliance-tab.print.js';
+import { questionText, questionHelp, optionLabel, sourceText } from './compliance-tab.print.js';
 import { num } from './shared.js';
 import { useConfirm } from '/components/Modal.js';
 import {
   PAGE, CLASS_ORDER, answersOf, answerStats, classCounts, orderUsecases, filterUsecases, impliesSummary, modelsShort,
-  questionsFor,
+  questionsFor, isAnswered,
 } from './compliance-tab.gaps.js';
 import { Section } from '/components/Section.js';
 import { Action, Loud, Actions } from '/components/Action.js';
@@ -150,10 +153,11 @@ function AnswerPick({ q, value, onChange }) {
  * answer (the node's rule read it from an app's data map) waits for a person like a blank one, and
  * its reason stands where the help would, because the reason is what the person checks.
  */
-function questionRow(q, value, source, onChange, last, reason, note) {
-  const blank = isBlank(value);
+function questionRow(q, value, source, onChange, last, reason, note, sentBy) {
+  const blank = !isAnswered(q, value);
   const proposed = !blank && source === 'proposed';
   const src = blank ? C('waitsForYou')
+    : sentBy ? sourceText(source, sentBy)
     : source === 'evidence' ? C('answerFromEvidence')
     : source === 'ai' ? C('answerFromAi')
     : source === 'maker' ? C('answerFromMaker')
@@ -202,7 +206,7 @@ export function proposalText(p) {
  * lists, and re-rendering a list joined with ", " on every keystroke eats the comma the person
  * has just typed.
  */
-function EntrySheet({ u, questions, reasons: proposedWhy = {}, onPatch, onAnswer, onRemove, onClose }) {
+function EntrySheet({ u, questions, reasons: proposedWhy = {}, onPatch, onAnswer, onRemove, onClose, onJoin }) {
   const [modelsText, setModelsText] = useState((u.models || []).join(', '));
   const [appsText, setAppsText] = useState((u.apps || []).join(', '));
   const reasons = (u.risk && u.risk.reasons) || [];
@@ -217,6 +221,7 @@ function EntrySheet({ u, questions, reasons: proposedWhy = {}, onPatch, onAnswer
         <${Action} small tone="danger" onClick=${onRemove}>${C('ucRemove')}<//>
         <${Action} small soft onClick=${onClose}>${C('close')}<//>
       <//>`}>
+      ${onJoin ? html`<${Note} kind="hint">${C('sameTitle', { id: u.sameTitleAs, callers: (u.callers || []).join(', ') })} <${Action} small soft onClick=${onJoin}>${C('sameTitleJoin')}<//><//>` : null}
       <${Fields} cols=${2}>
         <${TextField} required label=${C('ucTitle')} value=${u.title || ''} onInput=${(v) => onPatch({ title: v })}
           message=${String(u.title ?? '').trim() ? undefined : C('ucTitleRequired')} error />
@@ -234,7 +239,7 @@ function EntrySheet({ u, questions, reasons: proposedWhy = {}, onPatch, onAnswer
       ${open > 0 ? html`<${Note} kind="hint"><${Tinted} tone="notice" strong>${open === 1 ? C('unansweredOne') : C('unansweredMany', { n: num(open) })}<//><//>` : null}
       <${Readings} rows=${asked.map((q, i) => questionRow(q, (u.answers || {})[q.id], (u.answerSources || {})[q.id],
         (v) => onAnswer(q.id, v), i === asked.length - 1, proposedWhy[q.id] ? proposalText(proposedWhy[q.id]) : undefined,
-        (u.answerNotes || {})[q.id]))} />
+        (u.answerNotes || {})[q.id], (u.answerSentBy || {})[q.id]))} />
       ${notAsked > 0 ? html`<${Note} kind="quiet">${C('notAskedNote', { n: num(notAsked) })}<//>` : null}
       ${answered.length > 0 ? html`
         <${Label} block>${C('notesTitle')}<//>
@@ -273,8 +278,17 @@ export function RegisterSection({ usecases, questions, draft, setDraft, openId, 
     const answerSources = { ...(u.answerSources || {}) };
     if (value === undefined) { delete answers[qid]; delete answerSources[qid]; }
     else { answers[qid] = value; answerSources[qid] = 'human'; }
-    return { ...u, answers, answerSources };
+    // The answer is the operator's own now, so nobody else sent it.
+    const answerSentBy = { ...(u.answerSentBy || {}) };
+    delete answerSentBy[qid];
+    return { ...u, answers, answerSources, ...(u.answerSentBy ? { answerSentBy } : {}) };
   }));
+  /** The drafted entry and the stored one with its name are the same use: the stored one takes the callers. */
+  const join = (u) => {
+    update(b => b.filter(x => x.id !== u.id).map(x => (x.id === u.sameTitleAs
+      ? { ...x, callers: [...new Set([...(x.callers || []), ...(u.callers || [])])] } : x)));
+    setOpenId(null);
+  };
   const remove = (id) => confirm(
     C('removeConfirm', { id }),
     () => { update(b => b.filter(u => u.id !== id)); setOpenId(null); },
@@ -345,7 +359,8 @@ export function RegisterSection({ usecases, questions, draft, setDraft, openId, 
     ${open ? html`
       <${EntrySheet} key=${openIndex} u=${open} questions=${questions} reasons=${proposals[open.id]}
         onPatch=${(p) => patch(open.id, p)} onAnswer=${(qid, v) => answer(open.id, qid, v)}
-        onRemove=${() => remove(open.id)} onClose=${() => setOpenId(null)} />` : null}`;
+        onRemove=${() => remove(open.id)} onClose=${() => setOpenId(null)}
+        onJoin=${open.sameTitleAs && list.some(u => u.id === open.sameTitleAs) ? () => join(open) : null} />` : null}`;
 
   return html`
     <${Section} id="adm-cmp-04" num="04" title=${C('registerTitle')}

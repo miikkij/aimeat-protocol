@@ -17,6 +17,8 @@
  * @structure placeWord() · placeHref() · placeQuery() · gapsOf() · itemRow() · ItemDetail() · itemPrompt()
  * @usage imported by compliance-tab.browse.js
  * @version-history
+ *   v1.1.2 — 2026-12-24 — A request's due date stays in the next month, as the server counts it, and a
+ *     day's exports say how many they were (security review portion 52, coherence C1 and F-12a3bae5e1).
  *   v1.1.1 — 2026-12-23 — A law question's chosen option is in the reader's language (the catalog's `translations`).
  *   v1.1.0 — 2026-12-10 — The transfer impact assessments (`tias`) and the anonymisation assessments
  *     (`anonymisations`), and a DPIA's fundamental rights section (`fria`, EU AI Act art. 27).
@@ -110,8 +112,11 @@ export function itemName(kind, item, ctx = {}) {
 function dueOf(r) {
   if (r.extendedTo || r.dueAt) return r.extendedTo || r.dueAt;
   if (!r.receivedAt) return '';
+  // The last day of the month when the next month is shorter, as docs.ts oneMonthAfter counts it.
   const d = new Date(r.receivedAt);
+  const date = d.getUTCDate();
   d.setUTCMonth(d.getUTCMonth() + 1);
+  if (d.getUTCDate() !== date) d.setUTCDate(0);
   return d.toISOString();
 }
 
@@ -166,7 +171,7 @@ function detailRows(kind, item, ctx) {
       { k: F('channel'), v: item.channel ? O('channel.' + item.channel) : '' },
       { k: F('status'), v: O('status.' + item.status) },
       { k: F('closed'), v: day(item.closedAt) },
-      { k: F('auto'), v: item.auto ? O('autoYes') : '' },
+      { k: F('auto'), v: item.auto ? [O('autoYes'), item.count > 1 ? O('autoTimes', { n: String(item.count) }) : ''].filter(Boolean).join(' ') : '' },
       { k: F('notes'), v: item.notes },
     ].filter(r => r.v);
   }

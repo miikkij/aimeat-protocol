@@ -20,6 +20,8 @@
  * @usage imported by compliance-tab.js and compliance-tab.register.js; tested by
  *   test/unit/compliance-gaps.test.ts
  * @version-history
+ *   v1.7.1 — 2026-12-24 — An answer its question does not know counts as open, as the server counts it
+ *     (isAnswered; security review portion 52, F-95aec2a29d).
  *   v1.7.0 — 2026-12-23 — The total is the node's (report.open_items, services/compliance/open-items.ts),
  *     so the page, the notification and the e-mailed report print one number; openItems is gone. ownGaps
  *     leaves out the apps of other accounts, which wait for their makers.
@@ -131,9 +133,22 @@ export function ownGaps(gaps, waiting) {
   });
 }
 
-/** How an answer is keyed into `implies` and `askedWhen`: booleans as the strings the set uses. */
-const answerKey = (v) => (typeof v === 'boolean' ? (v ? 'true' : 'false')
-  : (typeof v === 'string' && v.length) ? v : typeof v === 'number' ? String(v) : null);
+/**
+ * How an answer is keyed into `implies` and `askedWhen`: booleans as the strings the set uses. Null for
+ * no answer and for a value the question does not know, which is no answer either: the page's copy of
+ * answerFor in services/compliance/register.ts (F-95aec2a29d).
+ */
+function answerKey(q, v) {
+  if (q && q.type === 'boolean') return v === true || v === 'true' ? 'true' : v === false || v === 'false' ? 'false' : null;
+  const word = typeof v === 'number' ? String(v) : v;
+  if (typeof word !== 'string' || !word.length) return null;
+  // A set without its options (a caller that gives only ids) takes any word.
+  if (!q || (!q.options && !q.implies)) return word;
+  return (q.options || []).some(o => o.value === word) || Object.hasOwn(q.implies || {}, word) ? word : null;
+}
+
+/** Is this question answered, with a value it knows? */
+export const isAnswered = (q, v) => answerKey(q, v) !== null;
 
 /**
  * Which questions one entry is asked, from each question's `askedWhen` and the entry's answers:
@@ -154,7 +169,7 @@ export function askedQuestions(questions, answers) {
     let state = 'asked';
     if (cond && byId.has(cond.question) && depth < byId.size) {
       const parent = stateOf(cond.question, depth + 1);
-      const key = answerKey((answers || {})[cond.question]);
+      const key = answerKey(byId.get(cond.question), (answers || {})[cond.question]);
       if (parent === 'not-asked') state = 'not-asked';
       else if (key === null) state = 'waiting';
       else if (cond.in) state = cond.in.includes(key) ? 'asked' : 'not-asked';
@@ -171,7 +186,7 @@ export function askedQuestions(questions, answers) {
 export function questionsFor(u, questions) {
   const answers = (u && u.answers) || {};
   const state = askedQuestions(questions, answers);
-  return (questions || []).filter(q => state.get(q.id) === 'asked' || answerKey(answers[q.id]) !== null);
+  return (questions || []).filter(q => state.get(q.id) === 'asked' || isAnswered(q, answers[q.id]));
 }
 
 /**
@@ -186,9 +201,11 @@ export function answersOf(u, questions) {
   const r = { total: shown.length, answered: 0, unanswered: 0, ai: 0, human: 0, evidence: 0, proposed: 0, maker: 0 };
   const answers = (u && u.answers) || {};
   const sources = (u && u.answerSources) || {};
+  const left = new Set((u && u.risk && u.risk.unanswered) || []);
   for (const q of shown) {
+    // Blank, or a value the server's own verdict left open because the question does not know it.
     const v = answers[q.id];
-    if (v === undefined || v === null || v === '') { r.unanswered++; continue; }
+    if (v === undefined || v === null || v === '' || (!isAnswered(q, v) && left.has(q.id))) { r.unanswered++; continue; }
     r.answered++;
     const src = sources[q.id];
     if (src === 'ai') r.ai++;
