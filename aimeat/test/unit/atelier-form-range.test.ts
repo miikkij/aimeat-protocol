@@ -249,7 +249,7 @@ describe('describe() answers for the form', () => {
     expect(PARTS.form).toBeTruthy();
     expect(PARTS.form.parts).toContain('range');
     expect(PARTS.form.parts).toContain('readout');
-    expect(PARTS.form.tokens).toEqual(['--ak-range-track', '--ak-range-thumb']);
+    expect(PARTS.form.tokens).toEqual(['--ak-range-track', '--ak-range-thumb', '--ak-days-width', '--ak-days-size']);
     expect(PARTS.form.fork).toContain('range');
   });
 });

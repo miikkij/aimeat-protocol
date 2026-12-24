@@ -6,7 +6,10 @@
  *
  *   A SPAN WITH NO END IS OPEN, and so is one with no beginning. Two days that meet are both taken,
  *   because a day is a whole day; two moments that meet are not, so 10 to 11 and 11 to 12 fit.
- * @structure firstOverlap(rec, others, opts) · ruleContext(rec, before, others) · nameOnly(value)
+ *
+ *   A RULE THE SERVER HOLDS refuses with a code; inOwnWords() gives it the app's sentence and field, so it
+ *   stands where a rule of the page would.
+ * @structure firstOverlap(rec, others, opts) · ruleContext(rec, before, others) · inOwnWords(error, refusals) · nameOnly(value)
  * @usage
  *   model.loan.rule((l, by) => {
  *     const taken = by.overlap({ same: 'item', from: 'start', to: 'due', where: (x) => x.state !== 'back' });
@@ -15,6 +18,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
+import { words } from './model-fields.js';
 
 /**
  * Which other record would hold the same thing at the same time.
@@ -62,6 +66,22 @@ export function ruleContext(rec, before, others) {
     /** The first other record that holds the same thing at the same time, or null. @param {OverlapOptions} opts */
     overlap: function (opts) { return firstOverlap(rec, others, opts); },
   };
+}
+
+/**
+ * The app's own words for a refusal of its server code. The server says a code (`DAYS_TAKEN`), as the
+ * error's `code` or inside its message; `refusals` names the field and the sentence for it.
+ * @param {any} e @param {Record<string, any>} [refusals]  code → a sentence, `{ field, message }` or a function of the error that answers either; a sentence may be one per language
+ * @returns {any} the refusal in the shape a form and a row show, or `e` itself when the app has no words for it
+ */
+export function inOwnWords(e, refusals) {
+  if (!e || !refusals || e.code === 'INVALID_RECORD') return e;
+  const codes = [String(e.code || '')].concat(String(e.message || '').match(/\b[A-Z][A-Z0-9_]{3,}\b/g) || []);
+  const code = codes.find(function (c) { return Object.prototype.hasOwnProperty.call(refusals, c); });
+  if (!code) return e;
+  const said = typeof refusals[code] === 'function' ? refusals[code](e) : refusals[code];
+  const own = said && typeof said === 'object' && 'message' in said ? said : { message: said };
+  return Object.assign(new Error(words(own.message)), { code: 'INVALID_RECORD', field: own.field, refusal: code });
 }
 
 /** Two names a person would call the same. @param {any} v @returns {string} */

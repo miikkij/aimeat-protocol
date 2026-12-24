@@ -105,10 +105,49 @@ function earlier(/** @type {any} */ rec, /** @type {Record<string, any>} */ set)
   return out;
 }
 
+/** The app's own step on a record; for a kind the server keeps, its refusal comes back in the app's words. @param {any} col @param {() => any} step */
+function ownStep(col, step) { return typeof col.run === 'function' ? col.run(step) : step(); }
+
+/**
+ * An action that asks something first: its `fields` in a dialog named after it, then `set` with what the
+ * person answered, or `run(rec, values)`. It has happened when the dialog closes on an answer.
+ * @param {any} col @param {any} a @param {(rec: any) => boolean} mine @param {(rec: any) => any} change @param {(rec: any, opts: any) => void} ask
+ */
+function askingAction(col, a, mine, change, ask) {
+  const label = function (/** @type {any} */ rec) { return typeof a.label === 'function' ? String(a.label(rec)) : String(a.label || ''); };
+  const names = a.fields.flatMap(function (/** @type {any} */ f) { return typeof f === 'string' ? [f] : [f.name, f.to]; }).filter(function (/** @type {any} */ n) { return n && col.fields[n]; });
+  const out = Object.assign({}, a, {
+    feel: 'now', when: a.set ? mine : a.when,
+    run: function (/** @type {any} */ rec) {
+      return new Promise(function (resolve) {
+        ask(rec, {
+          title: (typeof a.title === 'function' ? a.title(rec) : a.title) || label(rec), submitLabel: a.submitLabel || label(rec),
+          fields: a.fields, prepare: a.prepare, onClosed: resolve,
+          onSubmit: function (/** @type {any} */ next) {
+            const values = Object.assign({}, next);
+            delete values.id;
+            if (a.run) return ownStep(col, function () { return a.run(rec, values); });
+            return col.save(Object.assign({}, change(rec), values, { id: rec.id }));
+          },
+        });
+      });
+    },
+  });
+  if (a.set && !a.undo) {
+    out.undo = function (/** @type {any} */ rec) {
+      const held = Object.assign({}, change(rec));
+      names.forEach(function (/** @type {string} */ n) { held[n] = null; });
+      return col.save(earlier(rec, held));
+    };
+  }
+  delete out.fields;
+  return out;
+}
+
 /**
  * The actions in the shape records() runs. `openers` opens what this file does not draw.
  * @param {any} col
- * @param {any} actions  names ('edit', 'remove'), `{ id, label, set }`, `{ use: 'edit', … }`, whole actions, or a function of the record
+ * @param {any} actions  names ('edit', 'remove'), `{ id, label, set }`, `{ id, label, fields, run }`, `{ use: 'edit', … }`, whole actions, or a function of the record
  * @param {{ edit: (rec: any, opts: any) => void, open: (rec: any, opts: any) => void }} openers
  */
 export function boundActions(col, actions, openers) {
@@ -140,9 +179,10 @@ export function boundActions(col, actions, openers) {
       });
     }
     if (a.use) { console.warn('aimeat-atelier: records has no action "' + a.use + '"; by name it has: edit, open, remove'); return a; }
-    if (!a.set) return a;
-    if (typeof a.set === 'object') Object.keys(a.set).forEach(function (n) { known(col, n, 'the action ' + a.id); });
+    if (!a.set && !a.fields) return a.run ? Object.assign({}, a, { run: function (/** @type {any} */ rec) { return ownStep(col, function () { return a.run(rec); }); } }) : a;
+    if (a.set && typeof a.set === 'object') Object.keys(a.set).forEach(function (n) { known(col, n, 'the action ' + a.id); });
     const change = function (/** @type {any} */ rec) { return typeof a.set === 'function' ? a.set(rec) : a.set; };
+    if (a.fields) return askingAction(col, a, mine, change, openers.edit);
     return Object.assign({
       run: function (/** @type {any} */ rec) { return col.save(Object.assign({}, change(rec), { id: rec.id })); },
       undo: function (/** @type {any} */ rec) { return col.save(earlier(rec, change(rec))); },

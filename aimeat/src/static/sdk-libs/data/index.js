@@ -618,7 +618,7 @@ const data = {
    * live collection per kind of record: `model.loan.items()`, `.get(id)`, `.save(rec)`,
    * `.remove(rec)`, `.on(fn)`. A kit component takes a collection as `from` and needs no loading or
    * saving code. The page has one model, so every call answers the same one. `opts` gives the calls
-   * of the kinds the app's own server code keeps (`"store": "app"`).
+   * of the kinds the app's own server code keeps (`"store": "app"`), and the words for its refusals.
    * @param {import('./model.js').ModelOptions} [opts]
    * @returns {any}
    */

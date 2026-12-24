@@ -1,8 +1,10 @@
 /**
  * @file print/content.js
  * @description Safe printable DOM from HTML, Markdown, elements and structured document/table/card/calendar blocks.
- * @version-history v1.0.0 - 2026-09-18 - Initial print content adapters.
+ * @version-history v1.1.0 - 2026-12-24 - The qr block.
+ *   v1.0.0 - 2026-09-18 - Initial print content adapters.
  */
+import { qr } from './qr.js';
 const ALLOWED=new Set('P DIV SECTION ARTICLE H1 H2 H3 H4 H5 H6 SPAN STRONG B EM I U S SMALL SUB SUP BR HR UL OL LI BLOCKQUOTE PRE CODE TABLE THEAD TBODY TFOOT TR TH TD CAPTION IMG A FIGURE FIGCAPTION DL DT DD'.split(' '));
 const DROP=new Set('SCRIPT STYLE IFRAME OBJECT EMBED LINK META NOSCRIPT TEMPLATE SVG MATH VIDEO AUDIO'.split(' '));
 export function element(doc,tag,text,className) {
@@ -69,6 +71,7 @@ function blockContent(block,doc) {
     return htmlContent(window.AIMEAT.md.renderToString(block.text),doc);
   }
   if(block.type==='image') {const image=element(doc,'img');const url=safeUrl(block.src);if(!url)throw new Error('Invalid print image URL');image.src=url;image.alt=block.alt || '';return image;}
+  if(block.type==='qr') {const image=element(doc,'img');image.src=qr(block.text);image.alt=block.alt || block.text;return image;}
   if(block.type==='table')return table(block,doc);
   if(block.type==='cards') {
     const list=element(doc,'section',null,'ap-cards');

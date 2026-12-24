@@ -699,6 +699,8 @@
   --ak-records-bar:        18px;                /* a record's bar on the timeline            */
   --ak-detail-label:       11rem;               /* the column of the labels                  */
   --ak-detail-picture:     18rem;               /* the tallest a record's picture is         */
+  --ak-days-width:         26rem;               /* the widest a choice of days is            */
+  --ak-days-size:          2.75rem;             /* the height of a day to press              */
   --ak-card-min:          11rem;                /* the grid's narrowest card                 */
   --ak-card-gap:          var(--ak-gap);
   --ak-card-aspect:       4 / 3;

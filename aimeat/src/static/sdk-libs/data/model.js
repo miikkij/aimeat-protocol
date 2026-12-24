@@ -19,7 +19,7 @@
  *
  *   IT FOLLOWS THE DATA. While something listens (`on`), a change made elsewhere arrives over
  *   AIMEAT.live, when aimeat-live is on the page, and the records are read again. Nothing polls.
- * @structure Collection (items, get, text, check, rule, on, load, save, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, today(), workspace(), reload() }
+ * @structure Collection (items, get, text, check, rule, form, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, loaded, today(), workspace(), reload() }
  * @usage
  *   const { loan } = AIMEAT.data.model();
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
@@ -30,7 +30,7 @@
 import { id as newId } from '../_core/id.js';
 import { onAccountChange } from '../_core/account-change.js';
 import { readModelBlock, words, fieldsOf, toView, patchBetween, applyPatch, plainText, problemOf, orderOf, dayNow, datedValues, say } from './model-fields.js';
-import { ruleContext, nameOnly } from './model-rules.js';
+import { ruleContext, nameOnly, inOwnWords } from './model-rules.js';
 import { StoreWaits, mineStore, publicStore, teamPlace, teamStore, appStore } from './model-stores.js';
 
 /** How soon a live event may cause the next read of the same collection. */
@@ -62,6 +62,8 @@ export class Collection {
     this.pointers = new Set();
     /** @type {((rec: any, by: any) => any)|null} */
     this.asks = null;
+    /** @type {any[]|null} what form() said every form of this kind asks */
+    this.formFields = null;
     /** @type {Promise<Collection>|null} */
     this.reading = null;
     this.again = false;
@@ -124,6 +126,14 @@ export class Collection {
    * @param {(rec: any, by: ReturnType<typeof ruleContext>) => ({ field?: string, message: string }|null|undefined|false)} fn
    */
   rule(fn) { this.asks = fn; return this; }
+
+  /**
+   * What a form of this kind asks, stated once: every component that adds or changes a record uses it, the
+   * button that makes one from another form too. Names, or `{ name, … }` with what the form adds to a field.
+   * Without it a form asks every field that is not `readonly`.
+   * @param {any[]} fields
+   */
+  form(fields) { this.formFields = fields; return this; }
 
   /** What is wrong with a record: `{ field, label, message }`, or null. @param {any} rec */
   check(rec) { return this.problem(rec, Array.from(this.stored.values())); }
@@ -218,7 +228,12 @@ export class Collection {
     if (!change.patch) return change.next;
     const old = this.stored.get(id);
     const whole = applyPatch(old || {}, change.patch);
-    const answer = await this.store.save(id, change.patch, whole, !old);
+    const answer = await this.byServer(this.store.save(id, change.patch, whole, !old));
+    // Server code that does not say what it stored may have changed more than was sent, so all is read again.
+    if (this.raw.store === 'app' && !(answer && typeof answer === 'object' && answer.id)) {
+      await this.model.reload();
+      return this.get(id) || Object.assign({}, change.next);
+    }
     if (answer && typeof answer === 'object' && answer.id) {
       if (String(answer.id) !== id) this.stored.delete(id);
       this.stored.set(String(answer.id), answer);
@@ -227,6 +242,25 @@ export class Collection {
     this.tell();
     return this.get(answer && answer.id ? String(answer.id) : id);
   }
+
+  /** @private What the app's server code refuses is said in the app's words (`refusals`). @template T @param {Promise<T>} work @returns {Promise<T>} */
+  async byServer(work) {
+    try { return await work; } catch (e) { throw this.raw.store === 'app' ? this.model.inOwnWords(e) : e; }
+  }
+
+  /**
+   * Run a step of the app's own on a record. For a kind its server code keeps, a refusal comes back in
+   * the app's words and every kind is read again after it, so the app calls no reload().
+   * @template T @param {() => T|Promise<T>} step @returns {Promise<T>}
+   */
+  async run(step) {
+    const answer = await this.byServer(Promise.resolve().then(step));
+    if (this.raw.store === 'app' && answer !== false) await this.model.reload();
+    return answer;
+  }
+
+  /** A field a form asks beside the kind's own, read as the model reads its fields. @param {string} name @param {any} raw */
+  ownField(name, raw) { return fieldsOf({ [name]: raw })[name]; }
 
   /** @private The record after the change and the patch that makes it, or a refusal. @param {string} id @param {any} rec @param {any[]} rows */
   change(id, rec, rows) {
@@ -358,7 +392,7 @@ export class Collection {
     const id = String(rec && typeof rec === 'object' ? rec.id : rec);
     const old = this.get(id);
     if (!old) return null;
-    await this.store.remove(id, old);
+    await this.byServer(this.store.remove(id, old));
     this.stored.delete(id);
     this.tell();
     return old;
@@ -371,6 +405,9 @@ export class Collection {
  * @property {() => Promise<Record<string, any[]>>} [load]  one call that answers every such kind: { loan: [...], item: [...] }
  * @property {(kind: string, rec: any, isNew: boolean) => any} [save]
  * @property {(kind: string, rec: any) => any} [remove]
+ * @property {Record<string, any>} [refusals]  the server's refusal code → the sentence the person reads,
+ *   or `{ field, message }`, which the form shows at that field; also a function of the error
+ * @property {Record<string, any>} [pictures]  the storage options a picture is saved with, such as `{ visibility: 'members' }`; the person's own unless said
  * @property {string|string[]} [live]  the live domains that say the records changed, such as "ext:lent-items"
  */
 
@@ -398,7 +435,7 @@ export function appModel(data, opts) {
       const fn = given.load;
       return fn && function () {
         if (!loading) {
-          loading = Promise.resolve(fn());
+          loading = Promise.resolve(fn()).then(function (answer) { model.loaded = answer || null; return answer; });
           const over = function () { loading = null; };
           loading.then(over, over);
         }
@@ -408,6 +445,7 @@ export function appModel(data, opts) {
     get save() { return given.save; },
     get remove() { return given.remove; },
     get live() { return given.live; },
+    get pictures() { return given.pictures; },
   };
 
   /** @type {any} */
@@ -447,7 +485,9 @@ export function appModel(data, opts) {
     });
   };
 
-  const inner = { app: block.app, follow: follow, followStore: followStore };
+  /** Read every collection that something has asked for again. */
+  const readAgain = function () { return Promise.all(collections.filter(function (c) { return c.state !== 'idle'; }).map(function (c) { return c.load(); })); };
+  const inner = { app: block.app, follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
   const lookup = new Proxy(inner, { get: function (t, k) { return k in t ? /** @type {any} */ (t)[k] : model[k]; } });
   names.forEach(function (name) {
     const raw = block.kinds[name];
@@ -493,8 +533,13 @@ export function appModel(data, opts) {
   model.today = dayNow;
   model.app = block.app;
   model.kinds = names;
-  /** Read every collection that something has asked for again. */
-  model.reload = function () { return Promise.all(collections.filter(function (c) { return c.state !== 'idle'; }).map(function (c) { return c.load(); })); };
+  model.reload = readAgain;
+  /**
+   * The whole last answer of the app's `load()`, or null: what the server says beside the records, such as
+   * who the person is or how many notices wait. It is there before any `on` listener is told.
+   * @type {any}
+   */
+  model.loaded = null;
   /**
    * What the kit's workspacePicker needs to find or make the workspace of the team kinds:
    * AIMEAT.atelier.workspacePicker({ target, ...model.workspace() }).

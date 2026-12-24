@@ -262,4 +262,41 @@ describe('records the app\'s own server code keeps', () => {
         await expect(m.loan.remove('l1')).rejects.toThrow(/gave no `remove`/);
         expect(calls).toEqual([]);
     });
+    describe('when the server refuses', () => {
+        const refused = () => { throw Object.assign(new Error('Action "act" refused: DAYS_TAKEN: 2026-12-27 is promised'), { code: 'EXTENSION_REFUSED' }); };
+        const kinds = { loan: { ...loan, store: 'app' } };
+        const load = async () => ({ loan: [{ id: 'l1', thing: 'Tent' }] });
+
+        it('says it in the app\'s words at the app\'s field, for a save, a deletion and a step of its own', async () => {
+            const m = await model(kinds, { load, save: async () => refused(), remove: async () => refused(), refusals: { DAYS_TAKEN: { field: 'due', message: { en: 'These days are taken.', fi: 'Varattu.' } } } });
+            await m.loan.load();
+            const said = { code: 'INVALID_RECORD', field: 'due', message: 'These days are taken.' };
+            await expect(m.loan.save({ id: 'l1', state: 'out' })).rejects.toMatchObject(said);
+            await expect(m.loan.remove('l1')).rejects.toMatchObject(said);
+            await expect(m.loan.run(refused)).rejects.toMatchObject(said);
+        });
+        it('keeps the server\'s own error when the app has no words for its code', async () => {
+            const m = await model(kinds, { load, save: async () => refused(), refusals: { OTHER_CODE: 'x' } });
+            await m.loan.load();
+            await expect(m.loan.save({ id: 'l1', state: 'out' })).rejects.toMatchObject({ code: 'EXTENSION_REFUSED' });
+        });
+        it('takes a function of the error and a bare sentence', async () => {
+            const m = await model(kinds, { load, save: async () => refused(), refusals: { DAYS_TAKEN: (e: Error) => 'Taken on ' + /\d{4}-\d\d-\d\d/.exec(e.message)![0] } });
+            await m.loan.load();
+            await expect(m.loan.save({ id: 'l1', state: 'out' })).rejects.toThrow('Taken on 2026-12-27');
+        });
+    });
+
+    it('are read again after a save that answers nothing and after a step, and the rest of the answer is at hand', async () => {
+        let rows = [{ id: 'l1', thing: 'Tent' }];
+        const m = await model({ loan: { ...loan, store: 'app' } }, { load: async () => ({ loan: rows, me: { helper: true } }), save: async (_k: string, rec: any) => { rows = [{ ...rec, holder: 'set by the server' }]; } });
+        expect(m.loaded).toBeNull();
+        let seen: unknown;
+        m.loan.on(() => { if (m.loan.state === 'ready') seen ??= m.loaded.me; });
+        await m.loan.load();
+        expect(seen).toEqual({ helper: true });
+        expect((await m.loan.save({ id: 'l1', state: 'out' })).holder).toBe('set by the server');
+        await m.loan.run(() => { rows = []; });
+        expect(m.loan.items()).toEqual([]);
+    });
 });

@@ -118,7 +118,7 @@ function monthStart(value) {
 }
 
 /** A chevron, drawn rather than typed: the interface carries no arrow glyphs. */
-function chevron(dir) {
+export function chevron(dir) {
   const node = svg('svg', { class: 'ak-calendar__chev', viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': 'true' });
   node.appendChild(svg('path', {
     d: dir < 0 ? 'M9 2 L4 7 L9 12' : 'M5 2 L10 7 L5 12',

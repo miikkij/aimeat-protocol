@@ -18,7 +18,7 @@ import { tb } from './model-i18n.js';
 /**
  * What the form needs of a control that is not one plain input.
  * @typedef {{ input: HTMLElement, body: HTMLElement, read?: () => any, write?: (v: any) => void,
- *   settled?: () => Promise<any> }} Control
+ *   settled?: () => Promise<any>, sync?: () => void }} Control  `sync` runs after any other field changed
  */
 
 /** @param {any} field @param {string} id @param {string} describedBy @returns {Control} */

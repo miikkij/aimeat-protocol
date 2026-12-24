@@ -118,6 +118,18 @@ describe('the views a list opens', () => {
         expect(shown.due!.map((u) => u.component)).toEqual(['editRecord', 'openRecord', 'editRecord']);
         expect(shown.state!.map((u) => u.component)).toEqual(['openRecord']);
     });
+    it('follows what the kind says its forms ask, both dates of a choice of days, and what an action asks', () => {
+        const kinds = { loan: { ...loan, fields: { ...loan.fields, start: { type: 'date', label: 'From' } } } };
+        const code = "var model = AIMEAT.data.model();\nmodel.loan.form(['thing', { name: 'start', to: 'due', taken: function (l, v) { return l.thing === v.thing; } }]);\n"
+            + "A.records({ from: model.loan, fields: { title: 'thing' }, add: true, actions: [{ id: 'give', fields: ['who', { name: 'note', label: 'Note' }], run: give }] });";
+        const got = modelUse(page(block(kinds), code), modelOf(block(kinds)));
+        expect(got.components.map((c) => [c.component, c.places, c.unknown])).toEqual([
+            ['form', { fields: ['thing', 'start', 'due'] }, []],
+            ['records', { title: ['thing'], actions: ['who'] }, []],
+            ['editRecord', { '*': ['thing', 'start', 'due'] }, []],
+        ].sort((a, b) => got.components.findIndex((c) => c.component === a[0]) - got.components.findIndex((c) => c.component === b[0])));
+        expect(modelReport(null, page(block(kinds), code.replace("to: 'due'", "to: 'until'")))!.problems).toEqual([expect.stringContaining('"until"')]);
+    });
 });
 
 describe('the answer of a draft write', () => {
@@ -131,6 +143,12 @@ describe('the answer of a draft write', () => {
         ]);
         expect(out.changes[0]!.reaches.code.map((c) => c.code)).toContainEqual(expect.stringContaining('l.due'));
         expect(out.problems[0]).toContain('"end" asks for "due"');
+    });
+    it('says it when a finished page reads its model nowhere, and not while the page is still being written', () => {
+        const unread = page(block(), 'AIMEAT.data.action("x/y", "state").then(function (s) { AIMEAT.atelier.records({ target: box, items: s.loans }); });');
+        expect(modelReport(null, unread + '</body></html>')!.problems[0]).toContain('nothing on it reads the model');
+        expect(modelReport(null, unread)!.problems).toEqual([]);
+        expect(modelReport(null, page(block(), 'var m = AIMEAT.data.model({ load: load }); draw(m);') + '</body></html>')!.problems).toEqual([]);
     });
     it('is nothing for an app with no model, and warns when a model goes away', () => {
         expect(modelReport('<p></p>', '<p></p>')).toBeNull();

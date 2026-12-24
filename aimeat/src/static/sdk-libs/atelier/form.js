@@ -46,7 +46,7 @@
  *           { name: 't', label: 'Lämpötila', type: 'range', min: -20, max: 45, step: 0.5,
  *             unit: '°C', value: 22, onInput(v) { doc.set('t', v); } } ] });
  * @parts form root · field · label · input · req · hint · error · action · range · readout · alert · gate · bar · submit · cancel
- * @tokens form --ak-range-track · --ak-range-thumb
+ * @tokens form --ak-range-track · --ak-range-thumb · --ak-days-width · --ak-days-size
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
@@ -85,17 +85,20 @@ import { tai } from './ai-task-i18n.js';
 import { compile } from '../validate/core.js';
 import { schemaFromFields } from './form-check.js';
 import { personControl, pictureControl } from './form-controls.js';
+import { daysControl } from './days-control.js';
 
 /**
  * @typedef {object} FormField
  * @property {string} name
  * @property {string} label
- * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'|'person'|'picture'} [type]  or
+ * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'|'person'|'picture'|'days'} [type]  or
  *   another type of the browser's own input: email, url, tel, datetime-local
  * @property {string} [capability]  a model field's capability: which models it lists ('text' by
  *   default, or 'vision', 'files', 'image', 'speech', 'transcription', 'embed')
  * @property {(file: File) => Promise<string>} [upload]  a picture field: stores the file and answers the value to keep
  * @property {(value: string) => string|Promise<string>} [load]  a picture field: the address that shows a stored value
+ * @property {any} [taken]  a days field: the days nobody can choose, `[{ from, to }]` or a function of the
+ *   form's values that answers them. The value of a days field is `2026-12-27/2026-12-29`
  * @property {string} [org]  a person field: the organism whose members it lists first
  * @property {boolean} [required]
  * @property {string} [hint]
@@ -215,7 +218,7 @@ function modelControl(field, id, describedBy) {
  *   setError: (name: string, message: string) => void, clearErrors: () => void,
  *   check: () => any, ready: (names?: string[]) => boolean, missing: (names?: string[]) => string[],
  *   gate: (button: string|Element, names?: string[]) => { refresh: () => void, destroy: () => void },
- *   set: (patch: { fields?: FormField[] }) => void, destroy: () => void,
+ *   refresh: () => void, set: (patch: { fields?: FormField[] }) => void, destroy: () => void,
  * }}
  */
 export function form(spec) {
@@ -323,8 +326,9 @@ export function form(spec) {
     note.hidden = !held;
   }
 
-  /** After any change: every gate re-reads the form, and the host hears the state. */
+  /** After any change: a control that depends on the others and every gate re-read the form, and the host hears the state. */
   function refreshGates() {
+    for (const [, c] of controls) if (c.own && c.own.sync) c.own.sync();
     if (!gates.length && !spec.onValidity) return;
     const r = checkNow();
     for (const g of gates) g(r);
@@ -423,8 +427,8 @@ export function form(spec) {
     let ensure = null;
     /** @type {import('./form-controls.js').Control|null} */
     let own = null;
-    if (type === 'person' || type === 'picture') {
-      own = (type === 'person' ? personControl : pictureControl)(field, id, describedBy);
+    if (type === 'person' || type === 'picture' || type === 'days') {
+      own = type === 'days' ? daysControl(field, id, describedBy, values) : (type === 'person' ? personControl : pictureControl)(field, id, describedBy);
       input = own.input;
     } else if (type === 'model') {
       const m = modelControl(field, id, describedBy);
@@ -502,7 +506,7 @@ export function form(spec) {
     input.addEventListener('change', function () {
       refreshReadout(field.name);
       if (field.onChange) field.onChange(valueOf(field.name), field);
-      if (inline || type === 'select' || type === 'model' || type === 'range') touched.add(field.name);
+      if (inline || type === 'select' || type === 'model' || type === 'range' || type === 'days') touched.add(field.name);
       if (touched.has(field.name)) recheck(field.name);
       refreshGates();
     });
@@ -620,6 +624,8 @@ export function form(spec) {
     },
     setError: setError,
     clearErrors: clearErrors,
+    /** Read again what a field shows of the host's data, such as the days that are taken; what is filled in stays. */
+    refresh: refreshGates,
     /** Everything the rules say about what the form holds now: { valid, errors, fields, form }. */
     check: checkNow,
     /** Whether the named fields (all, when omitted) are filled in correctly. @param {string[]} [names] */

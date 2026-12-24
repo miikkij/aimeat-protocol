@@ -33,7 +33,7 @@ export const GUIDE_OPENINGS: Record<string, GuideOpening> = {
   },
   'aimeat-print': {
     need: 'print a page or a report, or save it as a PDF',
-    useWhen: 'the app prints something or lets the person save it as a PDF: a report, a table, cards or a calendar, on measured pages with headers, footers, page numbers and a preview.',
+    useWhen: 'the app prints something or lets the person save it as a PDF: a report, a table, cards or a calendar, on measured pages with headers, footers, page numbers and a preview. It also makes QR codes, for a printed label and for the screen.',
     notWhen: 'the page only shows content on screen. It makes no PDF file by itself: the person saves the PDF in the browser\'s print dialog. For a document a person edits, use aimeat-editor.',
   },
   'aimeat-auth': {

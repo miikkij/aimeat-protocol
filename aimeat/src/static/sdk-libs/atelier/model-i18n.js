@@ -34,6 +34,11 @@ const STRINGS = {
     'pictureRemove': 'Remove the picture',
     'pictureBusy': 'Saving the picture…',
     'pictureFailed': 'The picture was not saved: {why}',
+    'daysFirst': 'Choose the first day.',
+    'daysOne': '{day}. Choose the last day if you need more days.',
+    'daysSpan': '{from} – {to}, {n} days',
+    'daysTaken': 'taken',
+    'daysClear': 'Clear',
   },
   fi: {
     'add': 'Lisää',
@@ -56,6 +61,11 @@ const STRINGS = {
     'pictureRemove': 'Poista kuva',
     'pictureBusy': 'Kuvaa tallennetaan…',
     'pictureFailed': 'Kuvaa ei tallennettu: {why}',
+    'daysFirst': 'Valitse ensimmäinen päivä.',
+    'daysOne': '{day}. Valitse viimeinen päivä, jos tarvitset useamman päivän.',
+    'daysSpan': '{from} – {to}, {n} päivää',
+    'daysTaken': 'varattu',
+    'daysClear': 'Tyhjennä',
   },
   es: {
     'add': 'Agregar',
@@ -78,6 +88,11 @@ const STRINGS = {
     'pictureRemove': 'Quitar la imagen',
     'pictureBusy': 'Guardando la imagen…',
     'pictureFailed': 'La imagen no se guardó: {why}',
+    'daysFirst': 'Elige el primer día.',
+    'daysOne': '{day}. Elige el último día si necesitas más días.',
+    'daysSpan': '{from} – {to}, {n} días',
+    'daysTaken': 'ocupado',
+    'daysClear': 'Borrar',
   },
 };
 

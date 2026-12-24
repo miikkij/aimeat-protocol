@@ -32,6 +32,8 @@ export interface ComponentUse {
     places: Record<string, string[]>;
     /** Names a place asks for that the kind does not have. */
     unknown: { place: string; field: string }[];
+    /** Set while the page is read: this is `model.<kind>.form([…])`, not a form drawn at this line. */
+    stated?: boolean;
 }
 
 export interface ModelUse {
@@ -214,6 +216,15 @@ export function modelUse(html: string, model: AppModel): ModelUse {
             components.push({ component: m[1]!, line, kind, ...placesOf(s.body, bare, closeOf, opts, model, kind) });
             components.push(...openedBy(s.body, opts, model, kind, line));
         }
+        // What every form of a kind asks: model.loan.form(['item', { name: 'start', to: 'due' }]).
+        for (const m of bare.matchAll(/(?<![\w$.])([\w$.]{1,120})\.form\(\s{0,40}\[/g)) {
+            const open = m.index + m[0].length - 1;
+            const close = closeOf.get(open);
+            const kind = calls < MAX_CALLS && close !== undefined && close - open <= MAX_CALL_CHARS ? kindIn(m[1]!) : null;
+            if (!kind) continue;
+            calls++;
+            components.push({ component: 'form', stated: true, line: lineOf(base + m.index), kind, ...listed(s.body, bare, closeOf, open, close!, model.kinds[kind]!.fields) });
+        }
         // The same two called by the app: editRecord(loans, rec), openRecord(loans, rec).
         for (const m of bare.matchAll(/\.(editRecord|openRecord)\(\s{0,40}([\w$.]{1,120})/g)) {
             const kind = calls < MAX_CALLS ? kindIn(m[2]!) : null;
@@ -231,6 +242,9 @@ export function modelUse(html: string, model: AppModel): ModelUse {
         }
         rest.push({ code: s.body, bare: parts.join('') + bare.slice(done), at: base });
     }
+    // A form a list opens asks what `model.<kind>.form([…])` says, where the page says it.
+    const asked = new Map(components.filter((c) => c.component === 'form' && c.stated).map((c) => [c.kind, c.places.fields ?? []]));
+    for (const c of components) { if (c.component === 'editRecord' && asked.has(c.kind)) c.places = { '*': asked.get(c.kind)! }; delete c.stated; }
     return { components, readsOf: (field) => readsOf(rest, field, lineOf) };
 }
 
@@ -253,6 +267,27 @@ function openedBy(code: string, opts: { name: string; from: number; to: number }
     ];
 }
 
+/**
+ * What a list of a form's fields names: a bare name is a field of the kind, an object names one with
+ * `name` and the second date of a choice of days with `to`. An object whose `name` the kind does not
+ * have may be a control of the app's own, so only its `to` can be wrong.
+ */
+function listed(code: string, bare: string, closeOf: Map<number, number>, open: number, close: number, known: Record<string, unknown>, place = 'fields'): Pick<ComponentUse, 'places' | 'unknown'> {
+    const names = new Set<string>();
+    const unknown: { place: string; field: string }[] = [];
+    for (const [a, b] of partsAt(bare, closeOf, open, close)) {
+        const part = code.slice(a, b);
+        const own = /^\s{0,400}\{/.test(bare.slice(a, Math.min(b, a + 410)));
+        const said = (word: string) => new RegExp(`(?<![\\w$])${word}\\s{0,8}:\\s{0,8}(['"])([\\w$]{1,60})\\1`).exec(part)?.[2];
+        const name = own ? said('name') : /^\s{0,400}(['"])([\w$]{1,60})\1\s{0,40}$/.exec(part)?.[2];
+        const to = own ? said('to') : undefined;
+        for (const n of [name, to]) if (n && Object.hasOwn(known, n)) names.add(n);
+        const wrong = own ? to : name;
+        if (wrong && wrong !== 'id' && !Object.hasOwn(known, wrong)) unknown.push({ place, field: wrong });
+    }
+    return { places: names.size ? { [place]: [...names] } : {}, unknown };
+}
+
 function placesOf(
     code: string, bare: string, closeOf: Map<number, number>, opts: { name: string; from: number; to: number }[], model: AppModel, kind: string,
 ): Pick<ComponentUse, 'places' | 'unknown'> {
@@ -264,23 +299,33 @@ function placesOf(
         if (got.known.length) places[place] = [...new Set([...(places[place] ?? []), ...got.known])];
         if (strict && got.plain && got.plain !== 'id' && !Object.hasOwn(known, got.plain)) unknown.push({ place, field: got.plain });
     };
+    const list = (place: string, open: number, end: number) => {
+        const got = listed(code, bare, closeOf, open, end, known, place);
+        if (got.places[place]) places[place] = [...new Set([...(places[place] ?? []), ...got.places[place]])];
+        unknown.push(...got.unknown);
+    };
     const fields = opts.find((o) => o.name === 'fields');
     for (const o of opts) {
         if (NOT_PLACES.has(o.name)) continue;
-        if (o !== fields) { read(o.name, o.from, o.to, false, false); continue; }
+        if (o !== fields) {
+            read(o.name, o.from, o.to, false, false);
+            // The form an action opens first, and the one `add` opens, name fields of the kind too.
+            if (o.name === 'actions' || o.name === 'add') {
+                for (const m of bare.slice(o.from, o.to).matchAll(/(?<![\w$])fields\s{0,8}:\s{0,40}\[/g)) {
+                    const open = o.from + m.index + m[0].length - 1;
+                    const end = closeOf.get(open);
+                    if (end !== undefined) list(o.name, open, end);
+                }
+            }
+            continue;
+        }
         let at = o.from;
         while (at < o.to && /\s/.test(bare[at]!)) at++;
         const end = closeOf.get(at);
         if (bare[at] === '{' && end !== undefined) {
             for (const p of optionsAt(bare, closeOf, at, end)) read(p.name, p.from, p.to, p.name !== 'more');
         } else if (bare[at] === '[' && end !== undefined) {
-            // A list: a bare name is a field of the kind; an object with a `name` may be a control of the app's own.
-            for (const [a, b] of partsAt(bare, closeOf, at, end)) {
-                const own = /^\s{0,400}\{/.test(bare.slice(a, Math.min(b, a + 410)));
-                const name = own ? /(?<![\w$])name\s{0,8}:\s{0,8}(['"])([\w$]{1,60})\1/.exec(code.slice(a, b))?.[2] : undefined;
-                if (!own) read('fields', a, b, true);
-                else if (name && Object.hasOwn(known, name)) places.fields = [...new Set([...(places.fields ?? []), name])];
-            }
+            list('fields', at, end);
         } else read('fields', o.from, o.to, false);
     }
     if (!fields) places['*'] = Object.keys(known);

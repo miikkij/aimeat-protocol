@@ -7,6 +7,7 @@
 import { attach } from '../_core/namespace.js';
 import { element, content } from './content.js';
 import { paginate } from './paginate.js';
+import { qr } from './qr.js';
 import pageCss from './print.css';
 import previewCss from './preview.css';
 
@@ -122,4 +123,4 @@ function registerTemplate(name,defaults) {
   if(typeof name!=='string'||!name.trim()||name.length>80)throw new RangeError('Template needs a name');
   templates.set(name,structuredClone(defaults));
 }
-attach('print',{version:'1.0.0',prepare,preview,registerTemplate,templates:()=>[...templates.keys()]});
+attach('print',{version:'1.1.0',prepare,preview,qr,registerTemplate,templates:()=>[...templates.keys()]});

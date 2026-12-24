@@ -142,8 +142,10 @@ describe('the customisation section is held to describe-data.js', () => {
       'seventy-eight': 78, 'seventy-nine': 79,
       // The records and detail components added nine on 2026-12-24.
       'eighty-seven': 87, 'eighty-eight': 88, 'eighty-nine': 89,
+      // The choice of days added two on 2026-12-24.
+      'ninety': 90, 'ninety-one': 91,
     };
-    const said = [...text.matchAll(/and ((?:thirty|forty|fifty|sixty|seventy|eighty)(?:-[a-z]+)?) more/g)].map((m) => WORDS[m[1]]);
+    const said = [...text.matchAll(/and ((?:thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:-[a-z]+)?) more/g)].map((m) => WORDS[m[1]]);
     expect(said.length).toBe(1);
     expect(named.size + said[0]).toBe(perComponent.length);
   });

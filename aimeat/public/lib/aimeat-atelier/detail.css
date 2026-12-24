@@ -3,10 +3,11 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One record of the app's data model with all it holds (atelier/detail.js), and the form's
- *   picture field (atelier/form-controls.js). The label stands beside its value and moves above it
+ *   picture field (atelier/form-controls.js) and choice of days (atelier/days-control.js), which is the
+ *   calendar's own grid with the taken days struck through. The label stands beside its value and moves above it
  *   where the box is narrow: a CONTAINER query, so it adapts to the dialog, the panel or the page it
  *   stands in and not to the window.
- * @structure the detail view · its narrow form · the picture field
+ * @structure the detail view · its narrow form · the picture field · the choice of days
  * @version-history
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -45,3 +46,14 @@
 .ak-form__picture-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ak-form__file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ak-form__file:focus-visible + .ak-btn { outline: 2px solid var(--ak-accent); outline-offset: 2px; }
+
+/* ── The form's choice of days: the calendar's grid, large enough for a thumb ──────────────── */
+.ak-days { display: grid; gap: 8px; max-width: var(--ak-days-width); padding: 12px; background: var(--ak-surface); border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm); }
+.ak-days:focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 2px; }
+.ak-days .ak-days__day { width: 100%; min-height: var(--ak-days-size); align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.ak-days .ak-days__day[aria-disabled='true'] { background: transparent; color: var(--ak-ink-dim); cursor: not-allowed; }
+.ak-days .ak-days__day--taken { text-decoration: line-through; border-style: dashed; }
+.ak-days .ak-days__day--mine { background: var(--ak-accent); color: var(--ak-accent-ink); border-color: var(--ak-accent); font-weight: 700; }
+.ak-days__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 2.75rem; }
+.ak-days__said { margin: 0; color: var(--ak-ink); font-size: var(--ak-text-fine); }
+.ak-days__clear[hidden] { display: none; }

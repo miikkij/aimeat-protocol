@@ -15,7 +15,7 @@ declare const document: any;
 declare const window: any;
 
 let restore: () => void;
-let kit: any, bind: any, detail: any;
+let kit: any, bind: any, detail: any, form: any;
 let rows: any[];
 let saved: any[];
 
@@ -46,8 +46,12 @@ const model = async () => {
   });
 };
 
+// Node's own Event locks currentTarget, which the stub's bubbling sets, so a control's event is a plain one here.
+const NativeEvent = (globalThis as any).Event;
+
 beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
+  (globalThis as any).Event = class { type: string; bubbles: boolean; constructor(t: string, init?: any) { this.type = t; this.bubbles = !!(init && init.bubbles); } };
   const find = document.getElementById?.bind(document);
   document.getElementById = (id: string) => (id === 'aimeat-model' ? { textContent: JSON.stringify(BLOCK) } : find?.(id) ?? null);
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
@@ -55,11 +59,13 @@ beforeAll(async () => {
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   bind = await import('../../src/static/sdk-libs/atelier/model-bind.js');
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+  form = await import('../../src/static/sdk-libs/atelier/model-form.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   detail = await import('../../src/static/sdk-libs/atelier/detail.js');
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   (await import('../../src/static/sdk-libs/atelier/i18n.js')).i18n.setLang('en');
 });
-afterAll(() => restore());
+afterAll(() => { (globalThis as any).Event = NativeEvent; restore(); });
 beforeEach(() => {
   saved = [];
   rows = [{ id: 'a', thing: 'Tent', who: 'carol', due: '2026-12-20', state: 'out' }, { id: 'b', thing: 'Axe', who: 'alice', due: '2027-01-10', state: 'out' }];
@@ -159,6 +165,80 @@ describe('records({ from })', () => {
     kit.records({ target: h, from: (await model()).loan, empty: { title: 'Nothing is lent out' } });
     await settle();
     expect(String(h.textContent)).toContain('Nothing is lent out');
+  });
+});
+
+describe('an action that asks something first', () => {
+  /** The dialog is another component's: this answers it at once, as a person would. */
+  const asked = (answer: any, seen: any[]) => ({
+    open() {}, edit: (_rec: any, o: any) => { seen.push(o); Promise.resolve(answer === null ? null : o.onSubmit(answer)).then(() => o.onClosed(answer !== null)); },
+  });
+
+  it('hands the answers to run, reads the server again, and says nothing happened when the dialog is closed', async () => {
+    const m = await model();
+    await m.loan.load();
+    const seen: any[] = [], ran: any[] = [];
+    const action = { id: 'agree', label: 'Agree', fields: [{ name: 'message', label: 'Message', type: 'longtext' }], run: async (rec: any, values: any) => { ran.push([rec.id, values]); rows = [rows[1]]; } };
+    const [a] = bind.boundActions(m.loan, [action], asked({ id: 'a', message: 'Welcome' }, seen));
+    expect(await a.run(m.loan.get('a'))).toBe(true);
+    expect(seen[0]).toMatchObject({ title: 'Agree', submitLabel: 'Agree', fields: action.fields });
+    expect(ran).toEqual([['a', { message: 'Welcome' }]]);
+    expect(m.loan.items().map((r: any) => r.id)).toEqual(['b']);
+    const [b] = bind.boundActions(m.loan, [action], asked(null, seen));
+    expect(await b.run(m.loan.get('b'))).toBe(false);
+  });
+
+  it('stores the answers with set, and Undo puts each of them back', async () => {
+    const m = await model();
+    await m.loan.load();
+    const [a] = bind.boundActions(m.loan, [{ id: 'back', label: 'Returned', fields: ['due'], set: { state: 'back' } }], asked({ id: 'a', due: '2026-12-24' }, []));
+    const before = m.loan.get('a');
+    await a.run(before);
+    expect(saved[0]).toMatchObject({ id: 'a', state: 'back', due: '2026-12-24' });
+    await a.undo(before);
+    expect(saved[1]).toMatchObject({ id: 'a', state: 'out', due: '2026-12-20' });
+  });
+});
+
+describe('two dates asked as one choice of days', () => {
+  it('is what every form of the kind asks, once the kind says so', async () => {
+    const m = await model();
+    m.loan.form(['thing', { name: 'lent', to: 'due' }]);
+    await m.loan.load();
+    const h = host();
+    const f = form.boundForm({ target: h, from: m.loan, id: 'a' });
+    expect(Object.keys(f.values())).toEqual(['thing', 'lent']);
+    f.destroy();
+    const own = form.boundForm({ target: h, from: m.loan, id: 'a', fields: ['who'] });
+    expect(Object.keys(own.values())).toEqual(['who']);
+    own.destroy();
+  });
+
+  it('strikes the days of the records that hold them, and stores the first and the last day', async () => {
+    const m = await model();
+    await m.loan.load();
+    const h = host();
+    const f = form.boundForm({ target: h, from: m.loan, values: { thing: 'Tent', lent: '2026-12-10', due: '2026-12-10' }, fields: ['thing', { name: 'lent', to: 'due', taken: (r: any) => r.id === 'a' }] });
+    rows[0].lent = '2026-12-18';
+    await m.loan.load();
+    const day = (d: string) => byAttr(h, 'data-ak-day', d)[0];
+    expect(day('2026-12-19').attrs['aria-disabled']).toBe('true');
+    expect(day('2026-12-19').attrs['aria-label']).toContain('taken');
+    expect(day('2026-12-21').attrs['aria-disabled']).toBeUndefined();
+    // One day is chosen, so the next press is the last day, and the press after that begins again.
+    day('2026-12-14').click();
+    expect(f.values().lent).toBe('2026-12-10/2026-12-14');
+    day('2026-12-16').click();
+    expect(f.values().lent).toBe('2026-12-16/2026-12-16');
+    // A stretch over taken days begins again at the pressed day.
+    day('2026-12-22').click();
+    expect(f.values().lent).toBe('2026-12-22/2026-12-22');
+    day('2026-12-19').click();
+    expect(f.values().lent).toBe('2026-12-22/2026-12-22');
+    f.el.dispatchEvent({ type: 'submit', preventDefault() {} });
+    await settle();
+    expect(saved[0]).toMatchObject({ thing: 'Tent', lent: '2026-12-22', due: '2026-12-22' });
+    f.destroy();
   });
 });
 

@@ -21,6 +21,7 @@
  */
 import { form } from './form.js';
 import { dialog } from './dialog.js';
+import { splitDays, joinDays } from './days-control.js';
 import { t } from './i18n.js';
 import { tb } from './model-i18n.js';
 
@@ -47,6 +48,7 @@ function toControl(def, v) {
 
 /** What the control holds as the model stores it; null for nothing. @param {any} def @param {any} v */
 function fromControl(def, v) {
+  if (!def) return v === '' || v === undefined ? null : v;
   if (def.type === 'yesno') return !!v;
   if (v == null || v === '') return null;
   if (def.type === 'list') {
@@ -64,10 +66,39 @@ function refOptions(col, def, held, where) {
   return to.items({ sort: to.title, where: may }).map(function (/** @type {any} */ r) { return { value: String(r.id), label: to.text(r, to.title) || String(r.id) }; });
 }
 
+/** What a field is: the model's own, or one the form alone asks, which says its label and type itself. @param {any} col @param {any} asked */
+function defOf(col, asked) {
+  const name = typeof asked === 'string' ? asked : asked.name;
+  return col.fields[name] || (asked && asked.label && col.ownField ? col.ownField(name, Object.assign({ type: 'text' }, asked)) : null);
+}
+
+/** Whether the app asks two of the kind's date fields as one choice of days. @param {any} col @param {any} asked */
+function isDays(col, asked) { return !!(asked && asked.to && col.fields[asked.name] && col.fields[asked.to] && col.fields[asked.name].type === 'date'); }
+
+/**
+ * Two date fields as one choice of days: `{ name: 'start', to: 'due', taken: (l, values) => … }`. `taken`
+ * says which records hold their days; the one that is changed holds none against itself.
+ * @param {any} col @param {any} extra @param {any} rec
+ */
+function daysField(col, extra, rec) {
+  const first = col.fields[extra.name];
+  const last = col.fields[extra.to];
+  const own = Object.assign({}, extra);
+  delete own.to;
+  return Object.assign({ label: first.label + ' – ' + last.label, required: first.required || last.required }, own, {
+    type: 'days', value: joinDays(rec[extra.name], rec[extra.to]),
+    taken: !extra.taken ? null : function (/** @type {any} */ values) {
+      return col.items({ where: function (/** @type {any} */ r) { return String(r.id) !== String(rec.id) && extra.taken(r, values); } })
+        .map(function (/** @type {any} */ r) { return { from: r[extra.name], to: r[extra.to] }; }).filter(function (/** @type {any} */ s) { return s.from; });
+    },
+  });
+}
+
 /** One field for form(), from the model and what the app added to it. @param {any} col @param {any} asked @param {any} rec */
 function fieldFor(col, asked, rec) {
   const extra = typeof asked === 'string' ? { name: asked } : asked;
-  const def = col.fields[extra.name];
+  const def = defOf(col, asked);
+  if (isDays(col, extra)) return daysField(col, extra, rec);
   if (!def) {
     console.warn('aimeat-atelier: the form asks for "' + extra.name + '", which ' + col.name + ' does not have. It has: ' + Object.keys(col.fields).join(', '));
     return null;
@@ -104,13 +135,16 @@ function fieldFor(col, asked, rec) {
   const own = Object.assign({}, extra);
   delete own.where;
   delete own.add;
-  if (own.type && !CONTROL[own.type]) own.type = extra.type;
+  if (own.type && CONTROL[own.type]) delete own.type;
+  // The choices of a field of the form's own come in the model's shape, and are listed above.
+  if (def.type === 'choice' && !(Array.isArray(own.options) && own.options[0] && typeof own.options[0] === 'object')) delete own.options;
+  if (!col.fields[def.name]) { delete own.label; delete own.hint; }
   return Object.assign(out, own);
 }
 
 /**
  * @param {any} spec  form()'s own spec, with `from` (the collection), `rec` or `id` (the record to change),
- *   `fields` (names, or `{ name, …form field }`), `values` (what a new record also gets), `prepare(values, rec)`
+ *   `fields` (names, or `{ name, …form field }`; without them what `model.<kind>.form([…])` said), `values` (what a new record also gets), `prepare(values, rec)`
  *   and `onSaved(rec)`. `onSubmit(values, rec)` replaces the storing.
  */
 export function boundForm(spec) {
@@ -119,7 +153,7 @@ export function boundForm(spec) {
   /** What the app gives a new record, with "today" written out so its control shows the day. */
   const given = function () { return col.dated ? col.dated(spec.values || {}) : spec.values || {}; };
   const held = function () { return (id && col.get(id)) || spec.rec || given(); };
-  const asked = spec.fields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
+  const asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
   const fieldsNow = function () { const rec = held(); return asked.map(function (/** @type {any} */ f) { return fieldFor(col, f, rec); }).filter(Boolean); };
 
   let fields = fieldsNow();
@@ -129,7 +163,14 @@ export function boundForm(spec) {
     onSubmit: async function (/** @type {any} */ raw) {
       /** @type {any} */
       let next = {};
-      Object.keys(raw).forEach(function (n) { next[n] = fromControl(col.fields[n], raw[n]); });
+      Object.keys(raw).forEach(function (n) {
+        const given = asked.find(function (/** @type {any} */ f) { return (f.name || f) === n; });
+        if (isDays(col, given)) {
+          const days = splitDays(raw[n]);
+          next[n] = days.from || null;
+          next[given.to] = days.to || null;
+        } else next[n] = fromControl(defOf(col, given), raw[n]);
+      });
       if (!id) next = Object.assign({}, given(), next);
       if (spec.prepare) next = (await spec.prepare(next, held())) || next;
       if (id) next.id = id;
@@ -142,9 +183,12 @@ export function boundForm(spec) {
 
   // A ref's choices are another collection's records: when they arrive or change, the list is drawn
   // again and what the person has filled in stays.
-  const refs = fields.map(function (/** @type {any} */ f) { return col.fields[f.name]; }).filter(function (/** @type {any} */ d) { return d.type === 'ref'; });
-  const offs = refs.map(function (/** @type {any} */ def) {
-    return col.model[def.to].on(function () {
+  const refs = asked.map(function (/** @type {any} */ f) { return defOf(col, f); }).filter(function (/** @type {any} */ d) { return d && d.type === 'ref'; });
+  // The days that are taken are records of this kind, so its own changes count for a choice of days.
+  const others = refs.map(function (/** @type {any} */ def) { return col.model[def.to]; }).concat(asked.some(function (/** @type {any} */ f) { return isDays(col, f); }) ? [col] : []);
+  const offs = others.map(function (/** @type {any} */ other) {
+    return other.on(function () {
+      handle.refresh();
       const next = fieldsNow();
       if (JSON.stringify(next.map(function (f) { return f.options; })) === JSON.stringify(fields.map(function (f) { return f.options; }))) return;
       const typed = handle.values();
@@ -159,12 +203,13 @@ export function boundForm(spec) {
 /**
  * The form in a dialog: a new record, or a change to one.
  * @param {any} col @param {any} rec  null for a new one
- * @param {{ title?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void, onSubmit?: any, submitLabel?: string }} [opts]
+ * @param {{ title?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void, onSubmit?: any, submitLabel?: string, onClosed?: (saved: boolean) => void }} [opts]
  */
 export function editRecord(col, rec, opts) {
   const o = opts || {};
   /** @type {any} */
   let drawn = null;
+  let stored = false;
   const box = dialog({
     title: o.title || tb(rec ? 'editTitle' : 'addTitle', { what: rec ? col.text(rec, col.title) || col.label : col.label }),
     size: 'roomy',
@@ -172,10 +217,10 @@ export function editRecord(col, rec, opts) {
       drawn = boundForm({
         target: host, from: col, rec: rec || undefined, fields: o.fields, values: o.values, prepare: o.prepare, onSubmit: o.onSubmit, submitLabel: o.submitLabel,
         cancel: { onClick: function () { box.close('cancel'); } },
-        onSaved: function (/** @type {any} */ saved) { box.close('saved'); if (o.onSaved) o.onSaved(saved); },
+        onSaved: function (/** @type {any} */ saved) { stored = true; box.close('saved'); if (o.onSaved) o.onSaved(saved); },
       });
     },
-    onClose: function () { if (drawn) drawn.destroy(); },
+    onClose: function () { if (drawn) drawn.destroy(); if (o.onClosed) o.onClosed(stored); },
   });
   return box;
 }

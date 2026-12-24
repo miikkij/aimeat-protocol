@@ -74,6 +74,16 @@ function reachOf(change: ModelChange, use: ModelUse): ModelReach {
     return { components, code: reads.slice(0, LINES_SHOWN), ...(reads.length > LINES_SHOWN ? { more_code_lines: reads.length - LINES_SHOWN } : {}) };
 }
 
+/** Said when a whole page declares a model and reads its records some other way. */
+const UNREAD = 'The page declares a data model and nothing on it reads the model: AIMEAT.data.model() is not called, so the lists, forms and saves on it are code of your own, and a changed field reaches none of them. '
+    + 'Read the records through it. When your own extension keeps them: var model = AIMEAT.data.model({ load: () => <the call that answers { <kind>: [records], … }>, save: (kind, rec) => <the call that stores one>, refusals: { <CODE>: { field, message } } }), '
+    + 'then records({ from: model.<kind>, … }) and form({ from: model.<kind>, … }). An action that asks something first takes `fields` and `run: (rec, values) => …`.';
+
+/** Whether a finished page leaves its model unread. A page written in parts is not finished before its end tag. */
+function isUnread(html: string, use: ModelUse): boolean {
+    return use.components.length === 0 && /<\/html\s*>/i.test(html) && !/\bdata\s*\.\s*model\s*\(/.test(html);
+}
+
 /**
  * The report for one write. `before` is the page the write replaced (the draft, else the live app),
  * or null for a first draft, whose model is all new and so lists no changes.
@@ -94,6 +104,7 @@ export function modelReport(before: string | null, after: string): ModelReport |
     const changes = oldModel ? diffModels(oldModel, now.model).map((c) => ({ ...c, reaches: reachOf(c, use) })) : [];
     const problems = use.components.flatMap((c) => c.unknown.map((u) =>
         `${c.component}, line ${c.line}: "${u.place}" asks for "${u.field}", which ${c.kind} does not have.`));
+    if (isUnread(after, use)) problems.push(UNREAD);
     for (const c of changes) {
         if (c.change === 'removed' && c.what.includes('.')) {
             problems.push(`${c.what} was removed. Stored records keep the old value and nothing shows it; if it has a new name, say so in the new field: "was": "${c.what.split('.')[1]}".`);

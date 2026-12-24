@@ -178,7 +178,7 @@ export const PARTS = {
     parts: ["root","field","label","input","req","hint","error","action","range","readout","alert","gate","bar","submit","cancel"],
     slots: [],
     variants: [],
-    tokens: ["--ak-range-track","--ak-range-thumb"],
+    tokens: ["--ak-range-track","--ak-range-thumb","--ak-days-width","--ak-days-size"],
     use: ["edit"],
     fork: "Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.",
     file: "form.js",

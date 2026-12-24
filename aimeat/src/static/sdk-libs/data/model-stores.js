@@ -197,7 +197,7 @@ export function teamStore(organism, place, kind) {
 
 /**
  * The app's own server code. `calls` is what the app gave for this kind, over what it gave for all.
- * @param {{ load?: () => Promise<Record<string, any[]>>, live?: string|string[],
+ * @param {{ load?: () => Promise<Record<string, any[]>>, live?: string|string[], pictures?: Record<string, any>,
  *   save?: (kind: string, rec: any, isNew: boolean) => any, remove?: (kind: string, rec: any) => any }} all
  * @param {{ list?: () => any, save?: (rec: any, isNew: boolean) => any, remove?: (rec: any) => any, live?: string|string[] }} own
  * @param {string} kind @returns {Store}
@@ -223,5 +223,6 @@ export function appStore(all, own, kind) {
       throw missing('remove');
     },
     domains: function () { return /** @type {string[]} */ ([]).concat(own.live || all.live || []); },
+    files: function () { return all.pictures || { visibility: 'owner' }; },
   };
 }
