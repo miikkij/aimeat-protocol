@@ -19,6 +19,7 @@
  *   - Apps (apps.ts): app storage, versioning, manifest, search
  *
  * @version-history
+ *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The purchase's access code is counted against the request's address
  *     (services/app/access-code.ts; security review portion 22, F-b23b94a075).
  *   v1.5.2 — 2026-12-08 — A licence is read under the app's former names too (services/app/transfer/former-names.ts).
@@ -64,6 +65,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AppManifest, AppPurchaseRecord } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { limitCallerOf } from '../middleware/rate-limit.js';
 import { ownerCoordinate, localAccountName } from '../utils/gaii.js';
 import { resolveAppFilename } from '../services/app/app-ref.js';
 import { emitChange } from '../services/event-bus.js';
@@ -141,7 +143,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         // secaudit2026oct26). The code is read where the apex read reads it, or from the body.
         const sentCode = [req.headers['x-access-code'], req.query.code, req.body?.code, req.body?.access_code]
             .find((c): c is string => typeof c === 'string' && c.length > 0);
-        const gate = await appPurchaseGate({ storage, config }, req.auth ?? null, app, sentCode, { address: req.ip });
+        const gate = await appPurchaseGate({ storage, config }, req.auth ?? null, app, sentCode, limitCallerOf(req));
         if (gate.kind === 'refused') {
             res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
             return;

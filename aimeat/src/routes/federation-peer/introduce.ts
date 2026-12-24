@@ -5,6 +5,7 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — An introduction the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-24 — A home computer admitted as a server of its own is first removed as a home computer.
  *   2026-12-23 — A network code the operator allowed for a held id makes that server a member when it shows the
  *     code again, a private peer that is leaving is not named to a stranger with a code, and a member the
@@ -89,6 +90,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { executeHooks } from '../../services/hooks.js';
 import { PeeringRequestSchema, validateBody } from '../../models/schemas.js';
 import { OPERATOR_PARKED, type PeerInfo } from '../../services/federation.js';
@@ -132,7 +134,8 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
     const introductionWait = introductionWindow();
     /** Answers 429 when this address has left as many as the setting allows, and says whether it did. */
     const tooMany = (req: Request, res: Response): boolean => {
-        const wait = introductionWait(req.ip ?? '', config.federationIntroductionsPerHour);
+        const from = limitCallerOf(req);
+        const wait = introductionWait(from.account ?? from.address ?? '', config.federationIntroductionsPerHour);
         if (wait === null) return false;
         res.setHeader('Retry-After', String(wait));
         res.status(429).json(error(config.nodeId, 'TOO_MANY_INTRODUCTIONS',

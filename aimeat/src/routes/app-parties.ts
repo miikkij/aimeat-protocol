@@ -22,6 +22,7 @@
  *   - POST   /v1/admin/app-party-registrations/:owner/:filename   approve or refuse (operator)
  * @usage router.use(appPartiesRouter(config, storage))
  * @version-history
+ *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   v1.3.0 — 2026-12-22 — The sign-in and the opening of a link are counted per network address as the
  *     signup is, each on its own count (F-4f3e6f1525), and the link is mailed after the answer
  *     (F-3db9a36fee; security review portion 30).
@@ -37,7 +38,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D4.1 to D4.3).
  */
 import { Router, type Request, type Response, type NextFunction } from 'express';
-import { ipRateKey } from '../middleware/rate-limit.js';
+import { limitCallerKey } from '../middleware/rate-limit.js';
 import { rateBuckets } from '../services/rate-buckets.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -81,7 +82,7 @@ export function appPartiesRouter(config: AimeatConfig, storage: Storage): Router
         return (req: Request, res: Response, next: NextFunction): void => {
             const max = config.appPartySignupsPerHour ?? 30;
             if (!(max > 0)) { next(); return; }
-            const t = take(ipRateKey(req.ip ?? req.socket.remoteAddress), max);
+            const t = take(limitCallerKey(req), max);
             if (t.ok) { next(); return; }
             res.setHeader('Retry-After', t.retryAfterSec);
             res.setHeader('Cache-Control', 'no-store');

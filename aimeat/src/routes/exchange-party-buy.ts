@@ -13,6 +13,7 @@
  *   - GET  /v1/exchange/purchases/:id            the purchase's state
  * @usage app.use(exchangePartyBuyRouter(config, storage))
  * @version-history
+ *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   v1.3.0 — 2026-12-22 — The tries to complete a purchase are counted per purchase and per address
  *     (security review portion 30, F-297ea51c62).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5.4).
@@ -40,7 +41,7 @@ import { openPartyPurchase, completePartyPurchase, readPartyPurchase, purchaseVi
 import { validateBody } from '../models/schemas.js';
 import { PartyBuySchema, PartyPurchaseCompleteSchema } from '../models/exchange-datapackage-schemas.js';
 import { rateBuckets } from '../services/rate-buckets.js';
-import { ipRateKey } from '../middleware/rate-limit.js';
+import { limitCallerKey } from '../middleware/rate-limit.js';
 
 const OPEN_WINDOW_MS = 60 * 60 * 1000;
 /** Completion tries in an hour: a buyer makes one or two, and an office behind one address many purchases. */
@@ -67,7 +68,7 @@ export function exchangePartyBuyRouter(config: AimeatConfig, storage: Storage): 
         }
         const perHour = config.partyPurchasesPerHour;
         if (!renewal && perHour > 0) {
-            const counted = takeOpening(ipRateKey(req.ip ?? req.socket.remoteAddress), perHour);
+            const counted = takeOpening(limitCallerKey(req), perHour);
             if (!counted.ok) {
                 // What the limit is, that this address reached it, what to do now, and who sets it where.
                 const minutes = Math.max(1, Math.ceil(counted.retryAfterSec / 60));
@@ -96,7 +97,7 @@ export function exchangePartyBuyRouter(config: AimeatConfig, storage: Storage): 
     const takeTry = rateBuckets(OPEN_WINDOW_MS);
     const takeAddressTry = rateBuckets(OPEN_WINDOW_MS);
     const triesLeft = (req: Request, res: Response): boolean => {
-        const address = takeAddressTry(ipRateKey(req.ip ?? req.socket.remoteAddress), COMPLETE_TRIES_PER_ADDRESS);
+        const address = takeAddressTry(limitCallerKey(req), COMPLETE_TRIES_PER_ADDRESS);
         // A refused address counts no purchase, so made-up purchase ids do not grow the second count.
         const counted = address.ok ? takeTry(String(req.params.id), COMPLETE_TRIES_PER_PURCHASE) : address;
         if (counted.ok) return true;

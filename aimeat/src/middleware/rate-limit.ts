@@ -10,6 +10,9 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-24 — limitCallerOf and limitCallerKey: a request the node sends to itself for a caller counts
+ *     to that caller's account in a limit kept per address, not to the node's own address, which every
+ *     such caller shares (security review portion 53, F-b5e77c3180).
  *   2026-12-22 — RouteLimit names the limits of an app's own domains: an add ('apps.domain-add'), a check and
  *     a removal ('apps.domain-change'), which their MCP twins count in (security review portion 30, F-0bbf46a4b5).
  *   2026-12-20 — RouteLimit names the limit of /v1/apps/:appId/msc-roles ('apps.msc-roles'), which
@@ -61,7 +64,7 @@ import { rateBuckets, type RateTake } from '../services/rate-buckets.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { isInjectedRequest } from '../auth/injected-request.js';
 import { error } from './envelope.js';
-import { currentNodeId } from '../utils/gaii.js';
+import { currentNodeId, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
 
 /**
  * Normalise an IP into a rate-limit key. IPv6 addresses are aggregated to their
@@ -86,6 +89,27 @@ export function ipRateKey(ip: string | undefined): string {
     const missing = Math.max(0, 8 - headGroups.length - tailGroups.length);
     const full = [...headGroups, ...Array(missing).fill('0'), ...tailGroups];
     return full.slice(0, 4).map(g => g || '0').join(':') + '::/64';
+}
+
+/** Whom a limit counts a request to: its address, or the account of a request that has no address of its own. */
+export interface LimitCaller { address?: string | undefined; account?: string | null | undefined }
+
+/**
+ * Whom `req` counts to in a limit kept per address: its network address. A request the node sends to
+ * itself for a caller (services/request/injector.ts: `aimeat_invoke`, a capability, a connector's
+ * forwarded frame) carries the node's own address, the same one for every caller, so it counts to the
+ * account of the credential it carries, whichever of its agents holds it. optionalAuth sets req.auth
+ * for every route, before any route's own limiter runs.
+ */
+export function limitCallerOf(req: Pick<Request, 'ip' | 'socket' | 'auth'>): LimitCaller {
+    if (req.auth && isInjectedRequest(req)) return { account: ownerGhiiOf(resolveIdentity(req.auth, currentNodeId() ?? '')) };
+    return { address: req.ip ?? req.socket?.remoteAddress };
+}
+
+/** limitCallerOf as one key: the address as ipRateKey gives it, or `acct:<owner>`. */
+export function limitCallerKey(req: Pick<Request, 'ip' | 'socket' | 'auth'>): string {
+    const caller = limitCallerOf(req);
+    return caller.account ? `acct:${caller.account}` : ipRateKey(caller.address);
 }
 
 /**
@@ -199,7 +223,7 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
         // no identity: by address, with the visitor multiplier. Keyed by its sub, one visitor used up
         // the limit of all of them, password sign-in included (secaudit2026oct22).
         const identified = req.auth?.sub && !isAnonymousPrincipal(req.auth) ? req.auth : undefined;
-        const resolvedKey = keyBy === 'ip' ? ipRateKey(rawIp) : (identified?.sub ?? ipRateKey(rawIp));
+        const resolvedKey = (keyBy === 'ip' ? undefined : identified?.sub) ?? limitCallerKey(req);
         const key = resolvedKey || 'unknown';
         if ((keyBy === 'ip' || !identified) && !rawIp) getStats()?.increment('rate_limit.unknown_key');
 

@@ -32,6 +32,8 @@
  *   });
  * @version-history
  *   2026-12-24 — 'shared-folders' (credential-strategies-node.ts): the two ends of a home computer's link about its shared folders.
+ *   2026-12-24 — A pickup code and a signing link sent through the node's own dispatch count to the
+ *     caller's account (middleware/rate-limit.ts limitCallerOf; security review portion 53, F-b5e77c3180).
  *   2026-12-24 — 'home-account' (credential-strategies-node.ts): a home computer's question about the permission of one of its accounts.
  *   2026-12-23 — 'dsp-participant' takes the storage, where the used token ids are kept (security review
  *     portion 48, F-74f9dbe1da).
@@ -98,6 +100,7 @@ import { taskTokenOk } from '../services/app-domains/cert-task.js';
 import { verifyReceiverRequest, type ReceiverContext } from '../services/receivers/verify.js';
 import { verifyCode, verifyComputer, type ApprovalRef, type ComputerContext } from '../services/backup-computers/ops.js';
 import { verifyShareCode } from '../services/secret-shares/pickup.js';
+import { limitCallerOf } from '../middleware/rate-limit.js';
 import { verifyDepositToken } from '../services/secret-shares/service.js';
 import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
 import { recipientOfStopToken } from '../services/compliance/report-mail.js';
@@ -430,7 +433,7 @@ const backupComputer: Strategy<'backup-computer'> = deps => async (req, res) => 
 const secretShareCode: Strategy<'secret-share-code'> = deps => async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const offered = typeof body.code === 'string' ? body.code : typeof body.code_verifier === 'string' ? body.code_verifier : '';
-    const v = await verifyShareCode(deps, String(req.params.id ?? ''), offered, req.ip ?? '', null);
+    const v = await verifyShareCode(deps, String(req.params.id ?? ''), offered, limitCallerOf(req), null);
     if (v.ok) return { shareId: v.share.id };
     res.status(v.status).json(error(deps.config.nodeId, v.code, v.message));
     return null;
@@ -463,7 +466,8 @@ const appDomainsTask: Strategy<'app-domains-task'> = deps => async (req, res) =>
 const docsignLink: Strategy<'docsign-link'> = deps => async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const token = (req.body as Record<string, unknown> | undefined)?.token;
-    const opened = await openSigningLink(deps, String(req.params.id ?? ''), typeof token === 'string' ? token : '', req.ip ?? '');
+    const from = limitCallerOf(req);
+    const opened = await openSigningLink(deps, String(req.params.id ?? ''), typeof token === 'string' ? token : '', from.account ?? from.address ?? '');
     if (opened.ok) return opened.link;
     res.status(opened.status).json(error(deps.config.nodeId, opened.code, opened.message));
     return null;

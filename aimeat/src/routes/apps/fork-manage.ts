@@ -6,6 +6,7 @@
  *   PATCH /v1/apps/:filename (rename/access-code/parked/forkable/protection/cortex), DELETE /v1/apps/:filename.
  *   Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The fork's access code is counted against the request's address; past ten wrong codes
  *     in fifteen minutes the answer is 429 TOO_MANY_TRIES (security review portion 22, F-b23b94a075).
  *   2026-11-20 — PATCH and DELETE /v1/apps/:filename take the app's name without `.html`
@@ -110,6 +111,7 @@ import { forkSourceFor } from '../../services/app/fork-gate.js';
 import { APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
 import { SIGN_IN_REFUSAL } from '../../services/app/read-gate.js';
 import { callerOf } from '../../middleware/caller.js';
+import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { fileAppPublishAsk, appAskedNote, publishAskedFields, askedStatus } from '../../services/app/publish-gate.js';
 import { appSettingsGate, appSettingsCapRefusal } from '../../services/app/settings-gate.js';
 import { publishAskOf } from '../../services/publish-requests/ask.js';
@@ -223,7 +225,7 @@ export function registerForkManageRoutes(
         // stored (audit AI-triage 2026-08-23, invariant 1). The source's owner passes all three, and the
         // operator passes them through operatorOverride, which writes the trail only for a fork that
         // needed it. aimeat_app_fork asks the same function (services/app/fork-gate.ts).
-        const gate = await forkSourceFor(storage, config, { owner: callerOwner, gaii: callerGaii, auth: req.auth, accessCode, address: req.ip },
+        const gate = await forkSourceFor(storage, config, { owner: callerOwner, gaii: callerGaii, auth: req.auth, accessCode, address: limitCallerOf(req).address },
             { owner: sourceOwner, filename: sourceFilename, version });
         if (!gate.ok) {
             const { refusal } = gate;

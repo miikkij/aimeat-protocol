@@ -26,6 +26,8 @@
  *   before the handler runs.
  * @usage app.use(secretSharesRouter(config, storage));
  * @version-history
+ *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (limitCallerOf;
+ *     security review portion 53, F-b5e77c3180).
  *   v1.1.0 — 2026-11-14 — Moved under routes/vault/ (check:services-flat); bodies checked with
  *     validateBody; the device-key doors take secrets:share as the others do.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
@@ -37,6 +39,7 @@ import { optionalAuth, requireAuth, requireScope, hasSession } from '../../auth/
 import { acceptCredential } from '../../auth/credential-strategies.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
+import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { validateBody } from '../../models/schemas.js';
 import {
   SecretShareCreateBody, SecretShareDepositBody, SecretShareDepositTokenBody, SecretSharePickupBody,
@@ -95,13 +98,13 @@ export function secretSharesRouter(config: AimeatConfig, storage: Storage): Rout
   });
 
   router.post('/v1/secret-shares/:id/pickup', ...gate, validateBody(SecretSharePickupBody, v), async (req, res) => {
-    send(res, await pickupShare(deps, callerOf(req, config.nodeId, storage), id(req), req.body ?? {}, req.ip ?? ''));
+    send(res, await pickupShare(deps, callerOf(req, config.nodeId, storage), id(req), req.body ?? {}, limitCallerOf(req)));
   });
 
   // The code is the credential; the service asks for a session too when the maker chose that.
   router.post('/v1/secret-shares/:id/pickup-with-code', validateBody(SecretSharePickupCodeBody, v), acceptCredential('secret-share-code', deps), optionalAuth(), async (req, res) => {
     const caller = hasSession(req) ? callerOf(req, config.nodeId, storage) : null;
-    send(res, await pickupShare(deps, caller, id(req), req.body ?? {}, req.ip ?? ''));
+    send(res, await pickupShare(deps, caller, id(req), req.body ?? {}, limitCallerOf(req)));
   });
 
   router.post('/v1/secret-shares/:id/revoke', ...gate, validateBody(SecretShareRevokeBody, v), async (req, res) => {

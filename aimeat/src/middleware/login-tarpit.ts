@@ -33,6 +33,8 @@
  * @structure loginTarpit(config) · noteCredentialOutcome (internal, via res 'finish')
  * @usage router.post('/v1/ghii/login', loginTarpit(config), rateLimit({...}), handler)
  * @version-history
+ *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (rate-limit.ts
+ *     limitCallerKey; security review portion 53, F-b5e77c3180).
  *   2026-12-14 — A credential that works takes back only the refusals against the account name it
  *     signed in to (a count per address and name beside the count per address); a sign-in to one's own
  *     account no longer resets the count for the other accounts guessed from the same address
@@ -49,7 +51,7 @@
  */
 import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config-types.js';
-import { ipRateKey } from './rate-limit.js';
+import { limitCallerKey } from './rate-limit.js';
 import { getStats } from '../services/stats.js';
 import { recordAuthFailure, markRefusalRecorded } from '../services/auth-audit.js';
 import { auditContext } from '../auth/deny.js';
@@ -147,7 +149,7 @@ export function loginTarpit(config: AimeatConfig) {
     // (middleware/refusal-recorder.ts) leaves them alone. It still counts a 401 in auth_failures_total.
     markRefusalRecorded(res);
 
-    const key = ipRateKey(req.ip ?? req.socket?.remoteAddress);
+    const key = limitCallerKey(req);
 
     // Count the outcome once the response is written. 401/403/429 are the refusals worth counting;
     // a 400 is a malformed request rather than a wrong guess, and counting it would let a client

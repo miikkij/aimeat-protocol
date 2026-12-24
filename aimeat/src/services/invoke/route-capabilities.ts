@@ -27,6 +27,8 @@
  * @usage
  *   const cap = findRouteCapability('route:GET /v1/ledger/usage/runs');
  * @version-history
+ *   2026-12-24 — The recovery routes, the mailed sign-in link and the registration's mailed code are left
+ *     out, as the comment on EXCLUDED_PREFIXES said they were (security review portion 53, u009).
  *   2026-12-21 — openapi.yaml is read with openApiDocument() (services/openapi-file.ts): one YAML
  *     parse per version of the file, its JSON kept on disk. A node start parsed it here and again in
  *     the body contract, and every contract read parsed the 5 MB file once more.
@@ -89,9 +91,11 @@ const SESSION_SCHEMES = new Set(['BearerAuth', 'bearerAuth']);
 
 /**
  * Path prefixes a caller with a session has no reason to run through `invoke`, each with the reason.
- * They take or make a credential (a password, a refresh cookie, a device code, a setup code), or they
- * are the MCP endpoint and `invoke` itself. Through `invoke` their address-based limits would see the
- * node's own address instead of the caller's, so they stay REST-only.
+ * They take or make a credential (a password, a refresh cookie, a device code, a setup code, a mailed
+ * sign-in link or recovery code), or they are the MCP endpoint and `invoke` itself. They serve someone
+ * who has no session, so they stay REST-only; security/field-reach-exemptions.json records the same
+ * for the recovery routes. A route that stays in the catalogue counts an address-based limit to the
+ * caller's account (middleware/rate-limit.ts limitCallerOf).
  */
 const EXCLUDED_PREFIXES: ReadonlyArray<[string, string]> = [
   ['/v1/invoke', 'invoke itself: a dispatcher that dispatches to itself is a loop'],
@@ -100,6 +104,10 @@ const EXCLUDED_PREFIXES: ReadonlyArray<[string, string]> = [
   ['/v1/oauth/', 'OAuth sign-in routes'],
   ['/v1/ghii/login', 'sign-in routes'],
   ['/v1/ghii/register', 'registration routes'],
+  ['/v1/ghii/verify-email', 'registration routes'],
+  ['/v1/ghii/magic-link', 'sign-in by a mailed link: the person has no session yet'],
+  ['/v1/ghii/password/reset', 'password recovery: the person has no session'],
+  ['/v1/ghii/account/recover', 'account recovery: the person has no session'],
   ['/v1/setup', 'first-run setup routes'],
   ['/v1/admin/setup', 'first-run setup routes'],
   ['/v1/agents/device-', 'device authorization: the agent has no session yet'],

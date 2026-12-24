@@ -37,6 +37,8 @@
  *   secrets:manage holder replace a secret and set its address as the vault route lets them.
  * @structure PickupResult · WRONG_CODE_EVENTS · verifyShareCode · pickupShare
  * @version-history
+ *   2026-12-24 — A code sent through invoke counts to the caller's account, not to the node's own
+ *     address (middleware/rate-limit.ts limitCallerOf; security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The code is checked by utils/guess-delay.ts checkGuessedSecret, the one check every
  *     guessed secret asks; the counts, keys, limits and answers are the same (security review portion 22, Q2).
  *   v1.2.1 — 2026-12-14 — That vault copy is written only if the name is still free, in one storage
@@ -56,7 +58,7 @@ import { decrypt, getEncryptionKey } from '../encryption.js';
 import { emitChange } from '../event-bus.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { checkGuessedSecret } from '../../utils/guess-delay.js';
-import { ipRateKey } from '../../middleware/rate-limit.js';
+import { ipRateKey, type LimitCaller } from '../../middleware/rate-limit.js';
 import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
 import { normalizeSecretHost, putOwnerSecret, SECRET_MAX_BYTES, SECRET_NAME_RE, type SecretSummary } from '../owner/secrets.js';
 import { hmacMatches, normalizeCode, refuse, SHARE_ID_RE, type ShareRefusal } from './rules.js';
@@ -95,17 +97,20 @@ const gone = (s: SecretShareRecord): ShareRefusal => refuse(410, 'NOT_AVAILABLE'
  * The one verifier of a pickup code: the route's credential strategy (auth/credential-strategies.ts
  * 'secret-share-code') and pickupShare both call it. Counts a wrong code per share and per caller:
  * the address as its rate-limit key (an IPv6 /64), or the owner's account when a signed-in call has
- * no address (an MCP tool), so neither new addresses of one network nor new agents of one account
- * buy new tries.
+ * no address (an MCP tool, or a request the node sent to itself for a caller), so neither new
+ * addresses of one network nor new agents of one account buy new tries. A route gives
+ * limitCallerOf(req) as `from`; a string is an address.
  */
 export async function verifyShareCode(
-  deps: ShareDeps, id: string, offered: string, address: string, caller: CallerContext | null,
+  deps: ShareDeps, id: string, offered: string, from: LimitCaller | string, caller: CallerContext | null,
 ): Promise<{ ok: true; share: SecretShareRecord } | ShareRefusal> {
+  const { address, account } = typeof from === 'string' ? { address: from, account: null } : from;
   if (!SHARE_ID_RE.test(id) || !offered) return notFound();
   const share = await deps.storage.getSecretShare(id);
   const key = getEncryptionKey(deps.config);
   if (!share || !key || !share.recipients.code || !share.codeHash) return notFound();
-  const callerKey = address ? `addr:${ipRateKey(address)}` : caller ? `acct:${caller.ownerGhii}` : null;
+  const holder = account ?? caller?.ownerGhii;
+  const callerKey = address ? `addr:${ipRateKey(address)}` : holder ? `acct:${holder}` : null;
   // The share's own count slows every check on it and refuses none: someone who knows only the link
   // could otherwise keep its rightful recipient out with ten wrong codes a quarter (X-407c1294ba).
   // The caller's count refuses that caller (utils/guess-delay.ts checkGuessedSecret).
@@ -136,7 +141,7 @@ function vaultNameOf(name: string): string {
 }
 
 export async function pickupShare(
-  deps: ShareDeps, caller: CallerContext | null, id: string, body: Record<string, unknown>, address = '',
+  deps: ShareDeps, caller: CallerContext | null, id: string, body: Record<string, unknown>, from: LimitCaller | string = '',
 ): Promise<ShareResult<PickupResult>> {
   if (!SHARE_ID_RE.test(id)) return notFound();
   const share = await deps.storage.getSecretShare(id);
@@ -154,7 +159,7 @@ export async function pickupShare(
   let via: 'named' | 'organism' | 'code' | null = roles?.via ?? null;
   const offered = typeof body.code === 'string' ? body.code : typeof body.code_verifier === 'string' ? body.code_verifier : '';
   if (!via && share.recipients.code && offered) {
-    const verified = await verifyShareCode(deps, id, offered, address, caller);
+    const verified = await verifyShareCode(deps, id, offered, from, caller);
     if (!verified.ok) return verified;
     if (share.codeLogin && !caller) return refuse(401, 'SIGN_IN_REQUIRED', 'The maker asked that this code is used signed in. Sign in and enter the code again.');
     if (caller) { const denied = scopeRefusal(caller); if (denied) return denied; }

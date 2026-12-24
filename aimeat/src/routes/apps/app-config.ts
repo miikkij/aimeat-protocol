@@ -14,6 +14,7 @@
  * @structure registerAppConfigRoutes(router, config, storage)
  *   GET /v1/apps/:owner/:filename/config · PUT /v1/apps/:owner/:filename/config
  * @version-history
+ *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The read asks the app read's sign-in gate (security review portion 23, F-f697b8fc2a).
  *   2026-12-16 — A wrong ?code= counts against the request's address (services/app/access-code.ts;
  *     security review portion 22, F-b23b94a075).
@@ -42,6 +43,7 @@ import { getAppConfig, setAppConfig } from '../../services/app/config.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { mayPassAppCode } from '../../services/app/read-gate.js';
 import { callerOf } from '../../middleware/caller.js';
+import { limitCallerOf } from '../../middleware/rate-limit.js';
 
 export function registerAppConfigRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
     router.get('/v1/apps/:owner/:filename/config', optionalAuth(), async (req, res) => {
@@ -69,8 +71,8 @@ export function registerAppConfigRoutes(router: Router, config: AimeatConfig, st
             },
             code: typeof req.query.code === 'string' ? req.query.code : header('x-access-code'),
             accessToken: typeof req.query.access === 'string' ? req.query.access : undefined,
-            // A wrong code counts against this address (services/app/access-code.ts).
-            guesser: { address: req.ip },
+            // A wrong code counts against this address, or this account on a call through invoke (services/app/access-code.ts).
+            guesser: limitCallerOf(req),
         }, config);
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));

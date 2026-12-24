@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
  *     review portion 37, C9).
  *   2026-12-22 — A draft link on the shared app host goes to the draft's own address, as on the node's
@@ -198,6 +199,7 @@ import { optedOut, visitSignals } from '../../utils/visit-signals.js';
 import { ownerTagsFor, withOwnerTags } from '../../services/visibility/analytics-tags.js';
 import { isOperatorCaller, operatorOverride } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
+import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { appIsPaced, appToll } from '../../services/app/pacing.js';
 import { appNeedsSignIn } from '../../services/app/access.js';
 import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appReaderOf } from './open.js';
@@ -555,7 +557,7 @@ export function registerReadRoutes(
             // was given, as the config read takes it (services/app/config.ts).
             const granted = ownerPass || await appAccessGranted(req.query.access, app.ownerName, app.filename, current);
             // Counted per caller and per app (services/app/access-code.ts), after the owner's pass.
-            const answer = granted ? 'match' : await appCodeMatches(current, code, { address: req.ip });
+            const answer = granted ? 'match' : await appCodeMatches(current, code, limitCallerOf(req));
             if (answer !== 'match' && !(req.auth && await operatorReads())) {
                 const tooMany = answer === 'too-many';
                 // A browser NAVIGATION gets a human page with a code field instead of raw JSON

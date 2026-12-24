@@ -9,8 +9,7 @@
       "two-step": "QUESTION — not yet read"
     },
     "POST /v1/agents/device-authorize": {
-      "two-step": "ANSWER — An agent starts its device authorization here, and the person approves it in a signed-in session; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts).",
-      "limiter": "QUESTION — not yet read"
+      "two-step": "ANSWER — An agent starts its device authorization here, and the person approves it in a signed-in session; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts)."
     },
     "POST /v1/agents/v2/token": {
       "two-step": "ANSWER — An agent signs its own key assertion here; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts)."
@@ -39,9 +38,6 @@
     "POST /v1/auth/refresh": {
       "limiter": "QUESTION — not yet read"
     },
-    "POST /v1/auth/token": {
-      "limiter": "QUESTION — not yet read"
-    },
     "POST /v1/auth/token/exchange": {
       "two-step": "QUESTION — not yet read"
     },
@@ -49,8 +45,7 @@
       "two-step": "ANSWER — Stripe's signed notice ends a purchase here. The five-minute token it mints delivers the paid app tool inside this node for the person or app that opened the card page in its own signed-in session, and the answer never holds it (commerce/card-page-opener.ts); nobody signs in here, and the two-step policy covers a person's sign-in."
     },
     "POST /v1/federation/peer/introduce": {
-      "two-step": "ANSWER — Mints no credential or session. The only mail it can cause is the operators' alert that the blocking hook pre_federation_peer has no action to call (services/hooks/when-missing.ts), so there is no sign-in here for the two-step policy to cover.",
-      "limiter": "ANSWER — The mail is the operators' alert of a missing hook action. It is raised at most once per hook and action a day, whatever the number of calls (services/hooks/when-missing.ts), is mailed only when an operator set that alert to email, and at most 10 times an hour per alert (services/notifications/operator-alerts.ts). Its text names the hook and the action, and nothing the caller sent."
+      "two-step": "ANSWER — Mints no credential or session. The only mail it can cause is the operators' alert that the blocking hook pre_federation_peer has no action to call (services/hooks/when-missing.ts), so there is no sign-in here for the two-step policy to cover."
     },
     "POST /v1/ghii": {
       "two-step": "QUESTION — not yet read"

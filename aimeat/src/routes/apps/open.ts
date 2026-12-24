@@ -18,6 +18,7 @@
  * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — Security review portion 22, F-b23b94a075: POST .../open counts a wrong access code per
  *     caller and per app (services/app/access-code.ts); past ten in fifteen minutes the caller gets 429
  *     TOO_MANY_TRIES.
@@ -48,6 +49,7 @@ import type { Router, Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
+import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget } from '../access-request.js';
 import { appNeedsSignIn, mayOpenApp } from '../../services/app/access.js';
@@ -196,7 +198,7 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
     if (app.accessCode && !isOwner && !(await operatorReads())) {
       // Counted per caller and per app, as every route that compares the code counts it
       // (services/app/access-code.ts; security review portion 22, F-b23b94a075).
-      const answer = await appCodeMatches(app, (req.body as { code?: unknown } | undefined)?.code, { address: req.ip });
+      const answer = await appCodeMatches(app, (req.body as { code?: unknown } | undefined)?.code, limitCallerOf(req));
       if (answer === 'too-many') {
         res.status(429).json(error(config.nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY));
         return;

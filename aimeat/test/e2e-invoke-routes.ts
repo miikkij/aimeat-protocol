@@ -18,6 +18,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=invoke-routes
  * @version-history
+ *   2026-12-24 — A route that recovers an account is not a capability (F-b5e77c3180).
  *   2026-12-17 — A tool invoked by id gets the caller's account name: the owner's private organism is listed, to no other owner.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-14 — Initial, with route capabilities.
@@ -245,6 +246,15 @@ async function run() {
         const r = await invoke(withWallet.token, 'route:POST /v1/ghii/login', { body: { username: a.owner, password: PASSWORD } });
         assert(r.status === 404, `expected 404, got ${r.status}`);
         assert(r.body?.error?.code === 'NO_SUCH_CAPABILITY', `expected NO_SUCH_CAPABILITY, got ${r.body?.error?.code}`);
+    });
+
+    await test('the catalogue holds no route that recovers an account, beside one it does hold', async () => {
+        for (const path of ['/v1/ghii/password/reset', '/v1/ghii/account/recover', '/v1/ghii/verify-email']) {
+            const r = await json(`/v1/capabilities/node/${encodeURIComponent(`route:POST ${path}`)}`);
+            assert(r.status === 404, `${path} in the catalogue: ${r.status}`);
+        }
+        const held = await json(`/v1/capabilities/node/${encodeURIComponent(BULK)}`);
+        assert(held.status === 200 && held.body.data.capability.path === '/v1/memory/bulk', `a POST route it holds: ${held.status}`);
     });
 
     await test('a query parameter the route does not declare is refused, not sent', async () => {

@@ -17,14 +17,16 @@
  *   guess and is not counted. The comparison is of SHA-256 digests in constant time.
  * @structure APP_CODE_TRIES · AppCodeGuesser · AppCodeAnswer · appCodeMatches(app, offered, guesser)
  * @usage
- *   const answer = await appCodeMatches(app, code, { address: req.ip });
+ *   const answer = await appCodeMatches(app, code, limitCallerOf(req));
  *   if (answer === 'too-many') return res.status(429).json(error(nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY));
  * @version-history
+ *   2026-12-24 — A guess made through invoke counts to the caller's account (middleware/rate-limit.ts
+ *     limitCallerOf; security review portion 53, F-b5e77c3180).
  *   2026-12-16 — Initial (security review portion 22, F-b23b94a075).
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { AppRecord } from '../../storage/interface.js';
-import { ipRateKey } from '../../middleware/rate-limit.js';
+import { ipRateKey, type LimitCaller } from '../../middleware/rate-limit.js';
 import { checkGuessedSecret } from '../../utils/guess-delay.js';
 
 /** Wrong codes per caller, and per app, in APP_CODE_WINDOW_MS before the limit applies. */
@@ -35,8 +37,8 @@ const APP_CODE_KIND = 'app-access-code';
 /** The refusal text for a caller past its limit. */
 export const APP_CODE_TOO_MANY = 'Too many wrong access codes. Wait 15 minutes and try again.';
 
-/** Who guesses: the request's address, or the account of a call that has none. */
-export interface AppCodeGuesser { address?: string | undefined; account?: string | null | undefined }
+/** Who guesses: the request's address, or the account of a call that has none. A route gives limitCallerOf(req). */
+export type AppCodeGuesser = LimitCaller;
 
 /** `none`: no code was sent; `match`: the right one; `wrong`: counted; `too-many`: the caller is past its limit. */
 export type AppCodeAnswer = 'none' | 'match' | 'wrong' | 'too-many';

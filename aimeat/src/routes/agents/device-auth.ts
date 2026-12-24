@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — POST /v1/agents/verify asks whose request it is right after finding it: another account
  *     gets 403 ACCESS_DENIED and learns no status, and an expired request of someone else stays as it was
  *     (security review portion 18, remark 12; the order of the ecosystem app approval).
@@ -170,7 +171,7 @@ import { verifyJWT } from '../../auth/jwt.js';
 import { credentialRevoked, optionalAuth } from '../../auth/middleware.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { withCurrentScopes } from '../../auth/effective-scopes.js';
-import { rateLimit, ipRateKey } from '../../middleware/rate-limit.js';
+import { rateLimit, limitCallerKey } from '../../middleware/rate-limit.js';
 import { rateBuckets } from '../../services/rate-buckets.js';
 import { emitChange } from '../../services/event-bus.js';
 import { resolveOwnerByVerifiedEmail } from '../../services/contacts.js';
@@ -267,7 +268,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       // so the email form is counted per network address (auth.device_authorize_email_max in 10
       // minutes, off with auth.device_authorize_email_limit). The account-name form is not counted.
       if (config.deviceAuthEmailLimit) {
-        const counted = takeEmailForm(ipRateKey(req.ip ?? req.socket.remoteAddress), config.deviceAuthEmailMax);
+        const counted = takeEmailForm(limitCallerKey(req), config.deviceAuthEmailMax);
         if (!counted.ok) {
           res.setHeader('Retry-After', counted.retryAfterSec);
           res.status(429).json(error(config.nodeId, 'RATE_LIMITED',
