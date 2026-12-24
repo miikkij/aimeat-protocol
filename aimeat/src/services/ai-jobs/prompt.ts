@@ -24,6 +24,8 @@
  * @structure assembleJobPrompt(deps, reader, ownerGhii, spec, viewer?) → string (throws RESERVED_KEY, SCOPE_DENIED, AI_JOB_PROMPT_TOO_LARGE)
  * @usage const prompt = await assembleJobPrompt({ storage, config }, reader, ownerGhii, job, jobReadViewer(job));
  * @version-history
+ *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out, and a held
+ *     prompt_key is refused 409 CONTENT_HELD (ai/inputs.ts).
  *   v1.4.0 -- 2026-12-22 -- The size cap is asked while the records are read, and a key named twice is read
  *     and given once (security review portion 33, F-588f132b4b).
  *   v1.3.0 -- 2026-10-22 -- `viewer`: a prompt_key or input key naming a record the owner or a
@@ -42,7 +44,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
-import { readAiRecords } from '../ai/inputs.js';
+import { readAiRecords, AiInputHeldError, HELD_LEFT_OUT, type AiInputRecord } from '../ai/inputs.js';
 import { AiInputHiddenError, type AiReadViewer } from '../ai/read-viewer.js';
 import type { ContentReader } from '../classification/reader.js';
 import { AiJobError } from './types.js';
@@ -79,9 +81,9 @@ export async function assembleJobPrompt(
     // and the classification check, before the model is called. With a viewer (starter.ts
     // jobReadViewer), a same-owner record it may not read refuses the job here, with the permission
     // that would admit it, instead of reaching the model.
-    const readOwnerRecord = async (key: string): Promise<unknown | undefined> => {
+    const readOwnerRecord = async (key: string): Promise<Partial<AiInputRecord>> => {
         try {
-            return (await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer))[0]?.value;
+            return (await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer))[0] ?? {};
         } catch (err) {
             if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message, undefined, err.details);
             throw err;
@@ -91,7 +93,11 @@ export async function assembleJobPrompt(
     let prompt = typeof spec.prompt === 'string' ? spec.prompt : '';
 
     if (spec.prompt_key) {
-        const value = await readOwnerRecord(spec.prompt_key);
+        const { value, held } = await readOwnerRecord(spec.prompt_key);
+        if (held) {
+            const refused = new AiInputHeldError(spec.prompt_key);
+            throw new AiJobError(refused.code, refused.status, refused.message);
+        }
         const fromRecord = typeof value === 'string'
             ? value
             : (value && typeof value === 'object' && typeof (value as { prompt?: unknown }).prompt === 'string'
@@ -122,11 +128,13 @@ export async function assembleJobPrompt(
         // A key named twice is one record: read once and given to the model once.
         for (const key of new Set(spec.input_keys)) {
             refuseOverCap(read, false);
-            const value = await readOwnerRecord(key);
+            const { value, held } = await readOwnerRecord(key);
             // The missing case, stated. Copied deliberately, wording and all, from the workflow ai
             // step: a model asked to use a record it cannot see will make one up, and every field of
             // the invention will look right.
-            parts.push(value === undefined
+            parts.push(held
+                ? `### ${key}\n${HELD_LEFT_OUT}`
+                : value === undefined
                 ? `### ${key}\n(no such record — do not invent its contents)`
                 : `### ${key}\n${asText(value)}`);
             read += Buffer.byteLength(parts[parts.length - 1], 'utf8');

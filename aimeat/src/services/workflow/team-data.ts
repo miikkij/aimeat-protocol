@@ -13,6 +13,8 @@
  * @structure resolveTeamKey · buildTeamEvalCtx · writeTeamStepValue · TeamWriter
  * @usage import { buildTeamEvalCtx, writeTeamStepValue } from './team-data.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-24 -- readInput: the list of a fan-out goes into AI work, so a held one is refused
+ *     CONTENT_HELD for the member whose AI does the step. A check reads a held record as before.
  *   v1.2.0 -- 2026-12-24 -- A record from before versions no longer hides the published copy, and
  *     resolveTeamKey reads by exact keys, so many records with the same beginning do not hide it either.
  *   v1.1.0 -- 2026-12-05 -- An agent that did a step writes with the caller agentSessionCaller builds, the one an MCP session of that agent gets.
@@ -32,6 +34,8 @@ import { wsKeyRoot } from './team-rules.js';
 import { StepWriteRefused } from './step-write.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
+import { heldRecords } from '../content/risk-titles.js';
+import { AiInputHeldError } from '../ai/inputs.js';
 
 const COPIES = ['.latest', '.draft'] as const;
 
@@ -74,12 +78,18 @@ export function buildTeamEvalCtx(storage: Storage, config: AimeatConfig, holderG
     if (!r) { r = systemReader({ storage, config }, owner); readers.set(owner, r); }
     return r;
   };
+  const shownAs = async (key: string, stored: MemoryRecord | null) => {
+    const rec = stored ? await presentMemory(readerOf(stored.ownerGaii), stored) : null;
+    return rec ? { key, value: rec.value } : null;
+  };
   return {
-    read: async (key) => {
+    read: async (key) => (key.startsWith(root) ? shownAs(key, await resolveTeamKey(storage, key)) : null),
+    readInput: async (key, member) => {
       if (!key.startsWith(root)) return null;
       const stored = await resolveTeamKey(storage, key);
-      const rec = stored ? await presentMemory(readerOf(stored.ownerGaii), stored) : null;
-      return rec ? { key, value: rec.value } : null;
+      const who = member ? `${member}@${config.nodeId}` : holderGhii;
+      if (stored && (await heldRecords({ storage, config }, { principal: who, ownerGhii: who, inPerson: false }, [stored])).size) throw new AiInputHeldError(key);
+      return shownAs(key, stored);
     },
     listGlob: async (glob) => {
       if (!glob.startsWith(root)) return [];

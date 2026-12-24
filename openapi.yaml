@@ -9807,6 +9807,7 @@ components:
                   since: { type: string, format: date-time }
               attempt: { type: integer }
               previousWrites: { type: array, items: { type: string }, description: 'The keys the step wrote in the round before, when a loop ran its block again.' }
+              heldInputs: { type: array, items: { type: string }, description: 'The input keys whose records the model did not get, because they are held for their content risk marks.' }
               callModel: { type: string, description: 'The model the node''s own call of this step resolved to, kept across a loop''s rounds; in a paid loop or fan-out a later run reads this run''s cost as an estimate only on the same model.' }
               reportedCostUsd: { type: number, description: 'What the step''s agents reported their work cost, in US dollars, as reported; never counted toward maxCostUsd.' }
               costUsd: { type: number, description: 'What this step''s own model calls cost, in US dollars, as the node recorded them (an ai step; a retry adds to it, and so does a call that answered after the step was moved on).' }
@@ -68370,7 +68371,7 @@ paths:
                   type: [boolean, 'null']
                   description: true makes a new feed key for the calendar format (shown once in the answer, ends the one before); null clears it; absent keeps it
       responses:
-        '200': { description: 'The merged share state (redacted: has_password and has_ics_key, never a hash), `viewer_url`, and for one shared page `ends_at` and, when it is an HTML page, `window_url`. With ics_key true also `ics_key` and `ics_url`, once.' }
+        '200': { description: 'The merged share state (redacted: has_password and has_ics_key, never a hash), `viewer_url`, for the pages a call opens that are held from AIs for their content risk marks `held_items` ([{ space, id }], at most 50), `held_count` and `held_note` (the share is stored all the same), and for one shared page `ends_at` and, when it is an HTML page, `window_url`. With ics_key true also `ics_key` and `ics_url`, once.' }
         '202': { $ref: '#/components/responses/PublishRequested' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }

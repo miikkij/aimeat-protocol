@@ -17,6 +17,7 @@
  *   Its cost goes onto the step for the run's cost cap, as an ai step's does (run-cost.ts spendsAi).
  * @structure dispatchFunctionStep
  * @version-history
+ *   v1.1.5 — 2026-12-24 — An input_key held for its content risk marks ends the step with CONTENT_HELD (ai/inputs.ts).
  *   v1.1.4 — 2026-12-23 — A function that fails after paid model calls reports what they cost (security review portion 39, F-f169b188ee).
  *   v1.1.3 — 2026-12-22 — A run in the owner's name with only some words calls the function with those words (security review portion 33, C2).
  *   v1.1.2 — 2026-12-22 — A call that waited is sent only while the run still waits for it (step-work.ts; security review portion 31, round 5).
@@ -39,7 +40,7 @@ import { principalCaller } from '../caller-facts.js';
 import { reachableFunction } from '../ai-functions/job.js';
 import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
 import { chainFromRef, topChain } from '../ai-functions/chain.js';
-import { readAiRecords } from '../ai/inputs.js';
+import { readAiRecords, AiInputHeldError } from '../ai/inputs.js';
 import { runReader } from './run-reader.js';
 import { doerOwnerOf } from './team-doer.js';
 import { writeTeamStepValue } from './team-data.js';
@@ -100,6 +101,10 @@ export function dispatchFunctionStep(
     if (!action.input_key) return templated(action.input ?? {}, run.vars);
     const key = (run.keyPrefix ?? '') + template(action.input_key, run.vars);
     const [rec] = await readAiRecords(deps, runReader(deps, run, ownerGhii), ownerGhii, [{ key }], { capability: 'text' });
+    if (rec?.held) {
+      const refused = new AiInputHeldError(key);
+      throw new FunctionRunError(refused.code, refused.status, refused.message);
+    }
     if (!rec || rec.value === undefined) throw new FunctionRunError('INPUT_SHAPE', 400, `input_key ${key} holds no record`);
     if (typeof rec.value !== 'string') return rec.value;
     try {

@@ -15,6 +15,7 @@
  * @structure answerWriteRefusal() · writeScheduleAnswer(deps, by, answer) · runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out (ai/inputs.ts).
  *   v1.4.9 -- 2026-12-23 -- A row an earlier edit stored with the names of the create call reads as its
  *     editor wrote it (stored-names.ts; security review portion 40, C1).
  *   v1.4.8 -- 2026-12-23 -- The call's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
@@ -67,7 +68,7 @@ import { isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { readerForCaller } from '../classification/reader.js';
 import { withAiContentRank } from '../classification/ai-use-rank.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
-import { readAiRecords } from '../ai/inputs.js';
+import { readAiRecords, HELD_LEFT_OUT } from '../ai/inputs.js';
 import { unattendedReader } from '../ai-jobs/starter.js';
 import { scheduleActor, type ScheduleActor } from './actor.js';
 import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteInput } from '../memory/write.js';
@@ -249,8 +250,8 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
     }
     throw err;
   }
-  for (const { key, value } of inputs) {
-    const valueText = value === undefined
+  for (const { key, value, held } of inputs) {
+    const valueText = held ? HELD_LEFT_OUT : value === undefined
       ? '(empty)'
       : (typeof value === 'string' ? value : JSON.stringify(value, null, 2));
     parts.push(`\n--- INPUT: ${key} ---\n${valueText}`);

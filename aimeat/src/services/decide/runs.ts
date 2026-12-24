@@ -46,6 +46,7 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   v1.9.0 — 2026-12-24 — A record held for its content risk marks is not sent: its item says CONTENT_HELD (ai/inputs.ts).
  *   v1.8.1 — 2026-12-23 — A run is recorded under the app its starter's credential names
  *     (asking-app.ts), and stops when a new agent has the name of the removed one that started it (coherence
  *     review of portion 42, C1 and C3).
@@ -96,7 +97,7 @@ import { getProvider } from './providers.js';
 import { DecideError } from './errors.js';
 import { Semaphore } from './pacer.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
-import { readAiRecords } from '../ai/inputs.js';
+import { readAiRecords, AiInputHeldError, type AiInputRecord } from '../ai/inputs.js';
 import { systemReader, readerForCaller, warningsNote, type ContentReader } from '../classification/reader.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { ClassificationError } from '../classification/labels.js';
@@ -235,13 +236,18 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
       }
       // The one loader of what a model reads (services/ai/inputs.ts): the credential mask and the
       // classification check, with the run's reader.
-      let rec: { value: unknown } | undefined;
+      let rec: AiInputRecord | undefined;
       try {
         [rec] = await readAiRecords({ storage, config }, reader, caller.gaii,
           [{ key: item.subject, namespace: caller.gaii }], { capability: 'decide' });
       } catch (err) {
         if (!(err instanceof ClassificationError)) throw err;
         run.results[item.subject] = { error: { code: err.code, message: err.message } };
+        return;
+      }
+      if (rec?.held) {
+        const { code, message } = new AiInputHeldError(item.subject);
+        run.results[item.subject] = { error: { code, message } };
         return;
       }
       if (!rec || rec.value === undefined) {

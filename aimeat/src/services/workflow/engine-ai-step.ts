@@ -7,6 +7,8 @@
  * @structure dispatchAiStep(deps, ownerGhii, run, step, action, onPushTerminal)
  * @usage  imported by engine-steps.ts dispatchStep() for `action.kind === 'ai'`
  * @version-history
+ *   2026-12-24 — An input held for its content risk marks is left out: the prompt and the step name it
+ *     (AnswerInfo.heldInputs), and a held prompt_key ends the step with CONTENT_HELD (ai/inputs.ts).
  *   2026-12-09 — In a run whose cost cap is never passed the call is sent with the output limit its upper bound
  *     counted (WorkflowRunStep.boundTokens, call-bound.ts); JSON_RETRIES is exported for that bound (review of L5).
  *   v1.0.0 — 2026-08-28 — A step that only turns text into text needed an agent, because there was
@@ -90,7 +92,7 @@ import { template } from './engine-util.js';
 import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { failureOf, type AnswerInfo } from './step-outcome.js';
 import { logger } from '../../utils/logger.js';
-import { readAiRecords, readAiFile } from '../ai/inputs.js';
+import { readAiRecords, readAiFile, AiInputHeldError, HELD_LEFT_OUT } from '../ai/inputs.js';
 import { assertStoredAudioSize } from '../ai/call-files.js';
 import { runReader } from './run-reader.js';
 import { withAiContentRank } from '../classification/ai-use-rank.js';
@@ -269,6 +271,7 @@ function dispatchAiStepNow(
     if (action.prompt_key) {
       const key = template(action.prompt_key, run.vars);
       const [rec] = await readAiRecords(deps, reader, payerGhii, await located([{ key }]), { capability: 'text' });
+      if (rec?.held) throw new AiInputHeldError(key);
       const val = rec?.value as unknown;
       const fromRecord = typeof val === 'string' ? val : (val && typeof val === 'object' && typeof (val as { prompt?: unknown }).prompt === 'string'
         ? (val as { prompt: string }).prompt : '');
@@ -288,8 +291,11 @@ function dispatchAiStepNow(
       // has always been prefix-aware, eval-context.ts), and the assembling step answered
       // confidently from the previous run's data. Green and wrong is the worst shape available.
       const keys = action.input_keys.map(raw => ({ key: (run.keyPrefix ?? '') + template(raw, run.vars) }));
-      const parts = (await readAiRecords(deps, reader, payerGhii, await located(keys), { capability: 'text' })).map(({ key, value }) =>
-        value !== undefined
+      const read = await readAiRecords(deps, reader, payerGhii, await located(keys), { capability: 'text' });
+      const heldInputs = keys.filter((_, i) => read[i]!.held).map(k => k.key);
+      if (heldInputs.length) info.heldInputs = heldInputs;
+      const parts = read.map(({ key, value, held }, i) =>
+        held ? `### ${keys[i]!.key}\n${HELD_LEFT_OUT}` : value !== undefined
           ? `### ${key}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}`
           : `### ${key}\n(no such record — do not invent its contents)`);
       prompt += `\n\n---\nINPUT DATA. This is the whole of what you have been given; anything not\nstated here is unknown, and unknown is reported, never filled in.\n\n${parts.join('\n\n')}\n`;

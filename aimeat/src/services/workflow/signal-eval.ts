@@ -66,9 +66,11 @@ export interface SignalEvalCtx {
   read: (key: string) => Promise<MemoryValue | null>;
   /**
    * Read one record whose content goes into the run's work (the list of a fan-out): `read`, asked for the
-   * principal the run acts for. It throws when the record is hidden from that principal. Absent: `read`.
+   * principal the run acts for. It throws when the record is hidden from that principal, or held from
+   * their AIs for its content risk marks. `member`: the account whose AI does the step, in a workspace
+   * workflow. Absent: `read`.
    */
-  readInput?: (key: string) => Promise<MemoryValue | null>;
+  readInput?: (key: string, member?: string) => Promise<MemoryValue | null>;
   /** List owner-memory records whose key matches a glob (caller maps glob → listMemory). */
   listGlob: (glob: string) => Promise<MemoryValue[]>;
   /** Run params for {var} templating. */

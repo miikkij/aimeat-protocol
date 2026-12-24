@@ -30,6 +30,8 @@
  *   decideBranches · branchAnswered · branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine-pass.ts runPass, then dispatchBranches
  * @version-history
+ *   v1.5.0 -- 2026-12-24 -- A list held for its content risk marks fails the step CONTENT_HELD, asked for the
+ *     member the step's work is done by.
  *   v1.4.1 -- 2026-12-23 -- The list's label is asked for the principal the run acts for; a hidden list fails the step
  *     CLASSIFIED, as a hidden input_keys record does (security review portion 39, coherence C3).
  *   v1.4.0 -- 2026-12-23 -- Security review portion 39: a branch's model call is handed to the pass, which starts it after the
@@ -67,6 +69,7 @@ import { judgeHeld } from './cost-guards.js';
 import { writeResultFailure, type ResultWrite } from './engine-answer.js';
 import { agentStepReport, agentTaskFailure, modelReportMissing } from './agent-step-report.js';
 import { failDownstream } from './engine-readiness.js';
+import { doerOwnerOf } from './team-doer.js';
 
 /** What the fan-out half needs of the engine: its services, the run's holder, the run, its pinned signals and its check context. */
 export interface FanDeps extends StepDeps {
@@ -125,11 +128,11 @@ async function readList(run: WorkflowRun, step: WorkflowStep, ctx: SignalEvalCtx
     if (key.includes('::')) return { code: 'LIST_NOT_FOUND', message: `${where}: a list key does not hold "::"` };
     reads.add(key);
     let rec: MemoryValue | null;
-    try { rec = await (ctx.readInput ?? ctx.read)(key); }
+    try { rec = await (ctx.readInput ? ctx.readInput(key, doerOwnerOf(run, step)) : ctx.read(key)); }
     catch (err) {
       const f = failureOf('LIST_NOT_READ', err);
-      // Hidden from the agent the run acts for: the step ends with it. Any other error goes on to the caller, as before.
-      if (f.code !== 'CLASSIFIED') throw err;
+      // Hidden from the agent the run acts for, or held from the AI that does the step: the step ends with it. Any other error goes on to the caller, as before.
+      if (f.code !== 'CLASSIFIED' && f.code !== 'CONTENT_HELD') throw err;
       return f;
     }
     if (!rec) return { code: 'LIST_NOT_FOUND', message: `there is no record at ${where}, so the step has no list to fan out over` };
@@ -377,7 +380,7 @@ export async function branchAnswered(
   let ok = a.ok;
   const unwritten = ok ? await writeResultFailure(a.write, `${label} branch ${index}`) : null;
   if (unwritten) ok = false;
-  if (!late) noteAnswer(rs, a.info);
+  if (!late) noteAnswer(rs, a.info, true);
   await judgeBranch(fd, step, rs, b, ok, observed => unwritten
     ?? (ok ? checkFailure('OUTPUT_MISSING', 'The branch\'s work ended and the step\'s output check did not hold for it', observed)
       : a.info?.failure ?? { code: 'STEP_FAILED', message: 'The branch\'s work did not succeed.' }));

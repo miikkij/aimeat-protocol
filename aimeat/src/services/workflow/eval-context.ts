@@ -12,6 +12,8 @@
  * @structure buildEvalCtx(storage, config, ownerGhii, run) → SignalEvalCtx
  * @usage import { buildEvalCtx } from './eval-context.js';
  * @version-history
+ *   2026-12-24 — A record held for its content risk marks from the principal the run acts for is not sent to
+ *     the judge, and is no list of a fan-out (ai/inputs.ts AiInputHeldError).
  *   2026-12-23 — readInput: the list of a fan-out is read for the principal the run acts for (security review
  *     portion 39, coherence C3).
  *   2026-12-23 — The judge passes a leaf only with a clear yes: an answer with no readable yes or no is asked for once
@@ -58,7 +60,7 @@ import { listOwnerScopeMemory, getOwnerScopeMemory } from '../owner/memory.js';
 import { presentMemories, presentMemory } from '../classification/present-memory.js';
 import { systemReader, type ContentReader } from '../classification/reader.js';
 import { memoryTarget, ClassificationError } from '../classification/labels.js';
-import type { ContentLabelTarget, MemoryRecord } from '../../storage/interface.js';
+import type { MemoryRecord } from '../../storage/interface.js';
 import { globToRegExp, type LlmVerdict, type SignalEvalCtx } from './signal-eval.js';
 import { costCapReached, recordSignalCost } from './run-cost.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
@@ -68,6 +70,8 @@ import { treeJudgeAnswered, rootOf } from './tree-ledger.js';
 import { buildTeamEvalCtx } from './team-data.js';
 import { runReader, hiddenStepInputError } from './run-reader.js';
 import { jsonObjectIn } from '../llm-strip.js';
+import { heldRecords } from '../content/risk-titles.js';
+import { AiInputHeldError } from '../ai/inputs.js';
 
 /** The most characters of a record the judge is sent; past them its verdict says that the text was cut. */
 const JUDGED_CHARS = 20_000;
@@ -103,7 +107,7 @@ function verdictIn(answer: string): { ok: boolean; reason: string } | null {
  */
 function makeLlmJudge(
   storage: Storage, config: AimeatConfig, ownerGhii: string, run: WorkflowRun,
-  reader: ContentReader, targetOf: (key: string) => ContentLabelTarget | undefined,
+  reader: ContentReader, recordOf: (key: string) => MemoryRecord | undefined, held: (rec: MemoryRecord) => Promise<boolean>,
 ) {
   // From when the checks of this evaluation start: a run's leaves can each ask the model.
   const account = watchAccount(storage, ownerGhii);
@@ -143,9 +147,10 @@ function makeLlmJudge(
     if (costCapReached(run)) return { ok: true, unjudged: true, reason: 'llm not asked: this run has spent its maxCostUsd — degraded to pass' };
     // The content goes to a model: the classification component decides first (TARGET-082). A
     // refusal is a red leaf with its reason, never a silent pass.
-    const target = targetOf(key);
-    if (target) {
-      try { await reader.useForAi([target], { capability: 'text' }); }
+    const rec = recordOf(key);
+    if (rec) {
+      if (await held(rec)) return { ok: false, unjudged: true, reason: `llm not asked: ${new AiInputHeldError(key).message}` };
+      try { await reader.useForAi([memoryTarget(rec.ownerGaii, rec.key)], { capability: 'text' }); }
       catch (err) {
         if (err instanceof ClassificationError) return { ok: false, unjudged: true, reason: `llm not asked: ${err.message}` };
         throw err;
@@ -182,8 +187,10 @@ export function buildEvalCtx(storage: Storage, config: AimeatConfig, ownerGhii: 
   const ownerName = localAccountName(ownerGhii);
   const llmEnabled = !!run.defSnapshot.llm?.approved;
   const reader = systemReader({ storage, config }, ownerGhii);
-  // Which record a key the signal read came from, so the llm judge can name it to useForAi.
-  const read = new Map<string, ContentLabelTarget>();
+  // Which record a key the signal read came from, as stored, so the llm judge can ask whether it may go to a model.
+  const read = new Map<string, MemoryRecord>();
+  const forWho = { principal: run.principal?.kind === 'agent' ? run.principal.id : ownerGhii, ownerGhii, inPerson: false };
+  const held = async (rec: MemoryRecord): Promise<boolean> => (await heldRecords({ storage, config }, forWho, [rec])).size > 0;
   return {
     // OWNER-SCOPE reads: pipeline agents write their deliverables into their OWN (GAII) keyspaces, so
     // a signal over agent-produced keys must read across the owner's GHII + every agent (the same
@@ -197,7 +204,7 @@ export function buildEvalCtx(storage: Storage, config: AimeatConfig, ownerGhii: 
     read: async (key) => {
       const stored = await getOwnerScopeMemory(storage, config.nodeId, ownerName, prefix + key);
       const rec = stored ? await presentMemory(reader, stored) : null;
-      if (rec) read.set(key, memoryTarget(rec.ownerGaii, rec.key));
+      if (rec) read.set(key, stored!);
       return rec ? { key, value: rec.value, stamp: stampOf(rec) } : null;
     },
     // A list that becomes the step's branches goes into the run's work, so its label is asked for the
@@ -205,6 +212,7 @@ export function buildEvalCtx(storage: Storage, config: AimeatConfig, ownerGhii: 
     readInput: async (key) => {
       const stored = await getOwnerScopeMemory(storage, config.nodeId, ownerName, prefix + key);
       if (!stored) return null;
+      if (await held(stored)) throw new AiInputHeldError(prefix + key);
       const rec = await presentMemory(runReader({ storage, config }, run, ownerGhii), stored);
       if (!rec) throw hiddenStepInputError(prefix + key, run, config.baseUrl);
       return { key, value: rec.value, stamp: stampOf(rec) };
@@ -214,13 +222,13 @@ export function buildEvalCtx(storage: Storage, config: AimeatConfig, ownerGhii: 
       const star = full.indexOf('*');
       const listPrefix = star >= 0 ? full.slice(0, star) : full;
       const re = globToRegExp(full);
-      const recs = await presentMemories(reader,
-        (await listOwnerScopeMemory(storage, config.nodeId, ownerName, { prefix: listPrefix })).filter(r => re.test(r.key)));
-      for (const r of recs) read.set(r.key.slice(prefix.length), memoryTarget(r.ownerGaii, r.key));
+      const stored = (await listOwnerScopeMemory(storage, config.nodeId, ownerName, { prefix: listPrefix })).filter(r => re.test(r.key));
+      const recs = await presentMemories(reader, stored);
+      for (const r of stored) read.set(r.key.slice(prefix.length), r);
       return recs.map(r => ({ key: r.key.slice(prefix.length), value: r.value, stamp: stampOf(r) }));
     },
     vars: run.vars,
-    llm: llmEnabled ? makeLlmJudge(storage, config, ownerGhii, run, reader, key => read.get(key)) : null,
+    llm: llmEnabled ? makeLlmJudge(storage, config, ownerGhii, run, reader, key => read.get(key), held) : null,
     // A paid loop or fan-out judges its llm leaves one at a time, each held against the cap (L4b, F2).
     // One leaf at a time where each judge call is held against a cap first: a paid repetition, or a tree of sub-workflows.
     ...(llmEnabled && (hasPaidRepetition(run) || !!rootOf(ownerGhii, run)) ? { sequential: true } : {}),

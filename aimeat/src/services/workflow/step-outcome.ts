@@ -17,6 +17,7 @@
  *   setFailure · checkFailure · noteAnswer · feedbackScope · loopRoundScope · settleFailures
  * @usage setFailure(rs, checkFailure('OUTPUT_MISSING', 'The output check did not hold', output.observed), now);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — noteAnswer keeps the inputs that were left out because they are held (heldInputs).
  *   v1.2.1 — 2026-12-23 — A model's check that said yes is not named among the problems (security review portion 39).
  *   v1.2.0 — 2026-12-08 — noteAnswer keeps the model the call resolved to as `callModel` (security review of L4b, F1).
  *   v1.1.0 — 2026-12-08 — feedbackScope adds a loop's round, the step's previous output and the loop's feedback
@@ -37,7 +38,7 @@ export const FAILURE_MESSAGE_MAX = 500;
 export interface StepFailureInput { code: string; message: string }
 
 /** What an answer of a step whose work runs on the node says beside ok: why it failed, and which model answered. */
-export interface AnswerInfo { failure?: StepFailureInput; model?: string; provider?: string; provenanceId?: string }
+export interface AnswerInfo { failure?: StepFailureInput; model?: string; provider?: string; provenanceId?: string; heldInputs?: string[] }
 
 /** A message as a run record keeps it: credential-shaped text redacted, whitespace collapsed, capped. */
 export function cleanFailureMessage(text: string): string {
@@ -94,8 +95,13 @@ export function checkFailure(code: string, lead: string, observed: unknown): Ste
   return { code, message: found.length ? `${lead}: ${found.join('; ')}` : lead };
 }
 
-/** Keep on the step what the answer said of the model and the provenance record, from the node's own call. */
-export function noteAnswer(rs: WorkflowRunStep, info: AnswerInfo | undefined): void {
+/**
+ * Keep on the step what the answer said of the model, the provenance record and the held inputs, from the
+ * node's own call. `branch`: the answer is one branch's, so its held inputs are added to the others'.
+ */
+export function noteAnswer(rs: WorkflowRunStep, info: AnswerInfo | undefined, branch = false): void {
+  if (info?.heldInputs) rs.heldInputs = [...new Set([...(branch ? rs.heldInputs ?? [] : []), ...info.heldInputs])];
+  else if (info && !branch) delete rs.heldInputs;
   if (info?.model || info?.provider) rs.model = { ...(info.model ? { model: info.model } : {}), ...(info.provider ? { provider: info.provider } : {}), source: 'call' };
   // The model the node's call resolved to, kept with the step's cost across a loop's rounds, so a later run reads
   // this run's cost as an estimate only on the same model (run-cost.ts pastCallUsd; security review of L4b, F1).

@@ -16,6 +16,7 @@
  *     (Zod validation for the descriptor is added in Phase 3 with the CRUD routes)
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-24 -- WorkflowRunStep.heldInputs: the inputs left out because they are held for their content risk marks.
  *   2026-12-23 -- WorkflowRunStep.waitingDoer takes the reasons not-reader and holder-left, and human.notAsked names the
  *     members a question could not be put to (security review portion 40, F-c0afb3d73c and F-37fd79ebfb).
  *   2026-12-23 -- WorkflowRunStep.human.reviews: which content a review question is about (security review
@@ -628,6 +629,8 @@ export interface WorkflowRunStep {
   callModel?: string;
   /** The keys the step wrote in the round before, when a loop ran its block again (engine-loops.ts). */
   previousWrites?: string[];
+  /** The input keys whose records the model did not get, because they are held for their content risk marks (ai/inputs.ts). */
+  heldInputs?: string[];
   /**
    * Added to the attempt to name a call (run-cost.ts callIdOf), set when the step was reset (a loop's next
    * round, a rerun) while a call of before was still open, so the ids never repeat.

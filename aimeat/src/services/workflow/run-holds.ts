@@ -20,6 +20,7 @@
  * @structure Holds · RUN_STEP_HOLDS · RUN_HOLDS · RUN_LOOP_HOLDS · OBSERVED_FIELDS · KEY_FIELDS
  * @usage for (const f of OBSERVED_FIELDS) if (step[f] !== undefined) ...
  * @version-history
+ *   v1.0.1 — 2026-12-24 — heldInputs.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import type { WorkflowRun, WorkflowRunStep, WorkflowRunLoop } from '../../models/workflow-schemas.js';
@@ -29,7 +30,7 @@ export type Holds = 'open' | 'observation' | 'keys' | 'content';
 export const RUN_STEP_HOLDS = {
   state: 'open', attempt: 'open', taskIds: 'open',
   inputObserved: 'observation', outputObserved: 'observation', whenObserved: 'observation',
-  reads: 'keys', writes: 'keys', previousWrites: 'keys',
+  reads: 'keys', writes: 'keys', previousWrites: 'keys', heldInputs: 'keys',
   startedAt: 'open', endedAt: 'open', notBefore: 'open', progress: 'open',
   // The question's text (a list's item can be in it), the person's answer, and why an earlier one was refused.
   human: 'content',

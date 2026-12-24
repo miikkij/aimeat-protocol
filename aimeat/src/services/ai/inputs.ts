@@ -19,11 +19,16 @@
  *   not invent it and the agent knows what to ask its owner for. A caller that passes no viewer reads
  *   as before (the node's own unattended work, the workflow ai step with its own save-time check, a
  *   decide run).
- * @structure AiInputRecord · AiFileDeps · AiFileSource · aiFileDeps() · readAiRecords() · readAiFile()
+ *   WHAT IS HELD STAYS BACK. A workspace record held for its content risk marks is not given to a model, as
+ *   an AI of the same person does not get it over an endpoint (services/content/risk-titles.ts heldRecords).
+ *   It comes back with `held` and no value: a caller that lists inputs says it was left out
+ *   (HELD_LEFT_OUT), and one that cannot go on without it ends with AiInputHeldError.
+ * @structure AiInputRecord · HELD_LEFT_OUT · AiInputHeldError · AiFileDeps · AiFileSource · aiFileDeps() · readAiRecords() · readAiFile()
  * @usage
  *   const recs = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer);
  *   const file = await readAiFile({ storage, config }, reader, ownerGhii, key, { capability: 'text' });
  * @version-history
+ *   v1.7.0 -- 2026-12-24 -- A record held for its content risk marks is left out and says so.
  *   v1.6.0 -- 2026-12-23 -- readAiFile takes `firstBytes`: a caller that quotes only the start of a text file
  *     loads only that (security review portion 42, F-959638f7da).
  *   v1.5.0 -- 2026-12-22 -- A viewer that lacks storage:read (an app grant) is refused the file it names, unless
@@ -54,11 +59,27 @@ import type { ContentReader } from '../classification/reader.js';
 import { visibleToSameOwnerReader } from '../owner/scope-read.js';
 import { aiFileRefusal, fileWordError, hiddenRecordError, AiInputHiddenError, type AiReadViewer } from './read-viewer.js';
 import { storedFileShownTo } from '../datapackage/source-labels.js';
+import { heldRecords } from '../content/risk-titles.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 
 /** One named input: its key, and the value a model may read, or undefined when there is none. */
 export interface AiInputRecord {
   key: string;
   value: unknown | undefined;
+  /** The record is there and is held for its content risk marks, so `value` is undefined. */
+  held?: true;
+}
+
+/** What a prompt says in the place of a held record's words. */
+export const HELD_LEFT_OUT = '(left out: this record is held for its content risk marks — do not invent its contents)';
+
+/** A held record that a run cannot go on without: its prompt, its input, the list it works through. */
+export class AiInputHeldError extends Error {
+  readonly code = 'CONTENT_HELD';
+  readonly status = 409;
+  constructor(key: string) {
+    super(`"${key}" is held for its content risk marks, so its words do not go to an AI. Whoever runs its workspace releases it (aimeat_content_risk { action: "release" }); then run this again.`);
+  }
 }
 
 /**
@@ -67,7 +88,8 @@ export interface AiInputRecord {
  * with one is read there, and the caller has already made sure it is the owner's own. With a
  * `viewer` that does not read as the owner, a record it may not see is refused (AiInputHiddenError)
  * before anything is returned; when such a record only shadowed the viewer's own record of the same
- * key, the viewer's own is read.
+ * key, the viewer's own is read. A record held from the AIs of the person the model runs for comes back
+ * as `held`, whoever asked: the reader here is a model, also when the person pressed the button.
  */
 export async function readAiRecords(
   deps: { storage: Storage; config: AimeatConfig },
@@ -95,12 +117,15 @@ export async function readAiRecords(
   // Refused before anything is returned, so no model is called with content it may not read. The
   // values go through protect(), so a regulated domain in protect mode is sent with its details
   // replaced rather than refused (classification/regulated-gate.ts).
-  const aiUse = await reader.useForAi(present.map(r => memoryTarget(r.ownerGaii, r.key)), { ...use, redacts: true });
-  const shown = await presentMemories(reader, present);
+  const held = await heldRecords(deps, { principal: reader.principal || ownerGhii, ownerGhii: ownerGhiiOf(ownerGhii), inPerson: false }, present);
+  const given = present.filter(r => !held.has(r));
+  const aiUse = await reader.useForAi(given.map(r => memoryTarget(r.ownerGaii, r.key)), { ...use, redacts: true });
+  const shown = await presentMemories(reader, given);
   const byId = new Map(shown.map(r => [`${r.ownerGaii}\u0000${r.key}`,
     aiUse ? aiUse.protect(memoryTarget(r.ownerGaii, r.key), r.value) : r.value]));
   return keys.map((k, i) => {
     const rec = found[i];
+    if (rec && held.has(rec)) return { key: k.key, value: undefined, held: true };
     return { key: k.key, value: rec ? byId.get(`${rec.ownerGaii}\u0000${rec.key}`) : undefined };
   });
 }
