@@ -8,6 +8,7 @@
  * @structure adminAccountCliTools[] -- each a proxy over the route that does the work
  * @usage import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
  * @version-history
+ *   v1.0.1 -- 2026-12-25 -- The profile's two paths are written where they are called, for check:field-reach.
  *   v1.0.0 -- 2026-12-24 -- Extracted from tool-call-defs-core.ts (max-file-lines).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -21,9 +22,9 @@ export const adminAccountCliTools: ConnectCliToolDefinition[] = [
             const action = optionalString(input, 'action');
             const parts = optionalArray(input, 'parts');
             const reason = optionalString(input, 'reason');
-            const profile = `/v1/admin/ghii/${encodeURIComponent(requiredString(input, 'name'))}/profile`;
-            if (action === 'profile') return client.get(profile);
-            if (action === 'clear_profile') return client.post(`${profile}/clear`, { parts, reason });
+            // Each path is written out where it is called: check:field-reach reads which route takes a field from it.
+            if (action === 'profile') return client.get(`/v1/admin/ghii/${encodeURIComponent(requiredString(input, 'name'))}/profile`);
+            if (action === 'clear_profile') return client.post(`/v1/admin/ghii/${encodeURIComponent(requiredString(input, 'name'))}/profile/clear`, { parts, reason });
             // An action this tool does not have, or profile parts without the action, never closes the account.
             if ((action !== undefined && action !== 'deactivate') || parts !== undefined || reason !== undefined) {
                 throw new Error('INVALID_INPUT: action is deactivate, profile or clear_profile, and parts and reason belong to clear_profile. Nothing was changed.');
