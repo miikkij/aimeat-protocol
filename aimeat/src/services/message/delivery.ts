@@ -12,6 +12,9 @@
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   2026-12-25 -- The retry rounds are numbered, so every account's waiting messages have their turn
+ *     (F-de32764715), and no read receipt is made for the reader's own sent message (F-a8093bfd30; security
+ *     review portion 59).
  *   2026-12-24 -- A message written before a home computer joined under the recipient's node id is not sent to it; the sender is told.
  *   v1.13.0 -- 2026-12-22 -- An answer in a support ticket of another node travels with the id that node
  *     knows the ticket by (security review portion 32, F-d621a6466d). The read receipts of one thread are
@@ -295,6 +298,8 @@ export async function sendReadReceipts(ctx: DeliveryCtx, messages: readonly Dire
   const here: DirectMessageRecord[] = [];
   const byNode = new Map<string, DirectMessageRecord[]>();
   for (const m of messages) {
+    // The reader's own sent copy: nobody read it, and a receipt would end its delivery.
+    if (m.direction === 'outbound') continue;
     const node = parseGaiiLoose(m.senderGhii).node;
     if (node === ctx.config.nodeId) here.push(m);
     else byNode.set(node, [...(byNode.get(node) ?? []), m]);
@@ -356,9 +361,15 @@ async function receiptToNode(ctx: DeliveryCtx, message: DirectMessageRecord, sen
 export function startMessageRetryJob(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): ReturnType<typeof setInterval> {
   const ttlMs = config.messageRetryTtlHours * 3600_000;
   const ctx: DeliveryCtx = { config, storage, peers };
+  // The number of the round, by which each account's messages take turns (storage/retry-turns.ts). From
+  // the clock, so that node processes that share the rounds count the same way, and never the same
+  // number twice.
+  let round = 0;
 
   async function sweep(): Promise<void> {
-    const pending = await storage.listOutboundForRetry(200);
+    round = Math.max(round + 1, Math.floor(Date.now() / config.messageRetryIntervalMs));
+    const turn = round;
+    const pending = await storage.listOutboundForRetry(200, turn);
     const now = Date.now();
     for (const msg of pending) {
       // Only cross-node messages are deliverable here; local ones are delivered inline at send time.
@@ -370,7 +381,7 @@ export function startMessageRetryJob(config: AimeatConfig, storage: Storage, pee
       await deliverDirectMessage(ctx, msg, deliveryTargetFor(msg.recipientGhii));
     }
     // Also re-attempt / expire held (reference) attachments on the recipient side (DECISION #10).
-    await sweepReferenceAttachments(ctx).catch(err => logger.error('attachment sweep failed', { error: (err as Error).message }));
+    await sweepReferenceAttachments(ctx, turn).catch(err => logger.error('attachment sweep failed', { error: (err as Error).message }));
     // Cap the delivery-telemetry log so it can't grow unbounded.
     await storage.pruneMessageDeliveryLogs(10000).catch(err => { logger.warn('sweep: continuing after a suppressed failure', { error: String(err) }); });
   }

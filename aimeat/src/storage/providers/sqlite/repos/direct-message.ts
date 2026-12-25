@@ -8,6 +8,9 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-25 -- The two retry lists moved to repos/direct-message-retry.ts. markMessageRead leaves the
+ *     delivery state of the sender's own copy; listConversationsInvitingMailbox matches the exact name in
+ *     the query and pages by id (security review portion 59, F-a8093bfd30 and F-735a81df22).
  *   2026-12-24 -- countOutboundWaiting (Jouni, 2026-12-24).
  *   2026-12-23 -- listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
  *     portion 31, D6).
@@ -61,7 +64,7 @@ const LAST_FOREIGN_AT_SQL = `MAX(CASE WHEN substr(senderGhii, -(length(${ACCOUNT
  *  message waiting for the person. */
 const UNREAD_TO_OWNER_SQL = 'SUM(CASE WHEN senderGhii <> ownerGhii AND ownerReadAt IS NULL AND recipientGhii = ownerGhii THEN 1 ELSE 0 END)';
 
-function deserializeMessage(row: Record<string, unknown>): DirectMessageRecord {
+export function deserializeMessage(row: Record<string, unknown>): DirectMessageRecord {
   const record: DirectMessageRecord = {
     id: row.id as string,
     ownerGhii: row.ownerGhii as string,
@@ -441,7 +444,14 @@ export function markMessageRead(db: Database.Database, id: string, ownerGhii: st
   const existing = getDirectMessage(db, id, ownerGhii);
   if (!existing) return null;
   const now = new Date().toISOString();
-  db.prepare("UPDATE direct_messages SET status = 'read', readAt = ?, ownerReadAt = ? WHERE id = ? AND ownerGhii = ?").run(now, now, id, ownerGhii);
+  // status and readAt say that the RECIPIENT read the message, so they are written on a received copy
+  // only (markConversationRead below). On the sender's own copy they took a waiting message out of
+  // the delivery retry.
+  if (existing.direction === 'inbound') {
+    db.prepare("UPDATE direct_messages SET status = 'read', readAt = ?, ownerReadAt = ? WHERE id = ? AND ownerGhii = ?").run(now, now, id, ownerGhii);
+  } else {
+    db.prepare('UPDATE direct_messages SET ownerReadAt = ? WHERE id = ? AND ownerGhii = ?').run(now, id, ownerGhii);
+  }
   return getDirectMessage(db, id, ownerGhii);
 }
 
@@ -475,13 +485,6 @@ export function updateMessageDeliveryStatus(
   return getDirectMessage(db, id, row.ownerGhii);
 }
 
-export function listOutboundForRetry(db: Database.Database, limit = 200): DirectMessageRecord[] {
-  const rows = db.prepare(
-    "SELECT * FROM direct_messages WHERE direction = 'outbound' AND status IN ('queued', 'failed') ORDER BY createdAt ASC LIMIT ?",
-  ).all(limit) as Record<string, unknown>[];
-  return rows.map(deserializeMessage);
-}
-
 /** The waiting outbound copies to an address that starts with `prefix`, counted per address (repository contract). */
 export function countOutboundWaiting(db: Database.Database, prefix: string): { recipient: string; count: number; oldestAt: string }[] {
   return db.prepare(
@@ -489,27 +492,6 @@ export function countOutboundWaiting(db: Database.Database, prefix: string): { r
       WHERE direction = 'outbound' AND status IN ('queued', 'failed') AND substr(recipientGhii, 1, ?) = ?
       GROUP BY recipientGhii ORDER BY recipientGhii`,
   ).all(prefix.length, prefix) as { recipient: string; count: number; oldestAt: string }[];
-}
-
-/**
- * The messages the attachment sweep has work to do on: an inbound copy still holding an attachment
- * that has neither been duplicated nor expired. The predicate belongs in the query — selecting the
- * 200 oldest rows that had any attachment at all meant the window sat on finished mail from months
- * ago and never reached a recent message, so a held attachment was retried never rather than every
- * minute. Oldest first is right once the filter is: those are the ones closest to expiry.
- */
-export function listInboundWithAttachments(db: Database.Database, limit = 200): DirectMessageRecord[] {
-  const rows = db.prepare(`
-    SELECT * FROM direct_messages
-    WHERE direction = 'inbound' AND attachments IS NOT NULL
-      AND EXISTS (
-        SELECT 1 FROM json_each(direct_messages.attachments) AS a
-        WHERE json_extract(a.value, '$.mode') = 'reference'
-          AND COALESCE(json_extract(a.value, '$.expired'), 0) = 0
-      )
-    ORDER BY createdAt ASC LIMIT ?`,
-  ).all(limit) as Record<string, unknown>[];
-  return rows.map(deserializeMessage);
 }
 
 export function setMessageReadReceipt(db: Database.Database, id: string, readAt: string): DirectMessageRecord | null {
@@ -725,19 +707,19 @@ export function listConversationsForParticipantsAll(db: Database.Database, ident
 
 /**
  * Every group thread with an open invitation for `mailboxGhii` itself or for one of its agents
- * (`bot#alice@node`), newest first. The LIKE narrows the rows; the exact test on the parsed list is
- * what decides, so `alice@node` never matches `malice@node` or `alice@node-2`.
+ * (`bot#alice@node`), newest first, or by id from `after` on. The exact test is in the query, before
+ * its LIMIT, as on PostgreSQL: `alice@node` never matches `malice@node` or `alice@node-2`, and the
+ * invitations of a namesake take no place of the page.
  */
-export function listConversationsInvitingMailbox(db: Database.Database, mailboxGhii: string, opts: { limit?: number } = {}): ConversationRecord[] {
+export function listConversationsInvitingMailbox(db: Database.Database, mailboxGhii: string, opts: { limit?: number; after?: string } = {}): ConversationRecord[] {
   const limit = Math.min(Math.max(1, opts.limit ?? 100), 500);
-  // The LIKE can admit a near namesake, which the exact test below drops, so the SQL reads a margin
-  // over the limit rather than exactly it.
-  const rows = db.prepare(
-    'SELECT * FROM conversations WHERE invited LIKE ? ORDER BY updatedAt DESC LIMIT ?',
-  ).all(`%${mailboxGhii}"%`, limit * 2) as Record<string, unknown>[];
-  return rows.map(deserializeConversation)
-    .filter(c => (c.invited ?? []).some(i => i === mailboxGhii || i.endsWith(`#${mailboxGhii}`)))
-    .slice(0, limit);
+  const suffix = `#${mailboxGhii}`;
+  const rows = db.prepare(`
+    SELECT * FROM conversations WHERE invited IS NOT NULL
+      AND EXISTS (SELECT 1 FROM json_each(conversations.invited) AS i WHERE i.value = ? OR substr(i.value, -length(?)) = ?)
+      ${opts.after !== undefined ? 'AND id > ? ORDER BY id ASC' : 'ORDER BY updatedAt DESC'} LIMIT ?`,
+  ).all(mailboxGhii, suffix, suffix, ...(opts.after !== undefined ? [opts.after] : []), limit) as Record<string, unknown>[];
+  return rows.map(deserializeConversation);
 }
 
 /** @see DirectMessageRepository.listIdentitiesNamedInConversations */

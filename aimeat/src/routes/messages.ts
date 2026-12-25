@@ -21,6 +21,7 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A transcript is stored on the message as it is then (coherence review portion 59, C5).
  *   2026-12-25 — The accept of a contact is services/contact/accept.ts: a name whose account is gone is
  *     not accepted (security review, item E2).
  *   2026-12-23 — An agent answers only a question newer than itself (services/agent/dm-since.ts; security
@@ -177,7 +178,7 @@ import { mintMessageProvenance, withMessageProvenance } from '../services/messag
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { broadcastFromPrincipal, broadcastProvenanceStamp, broadcastSummary } from '../services/message/broadcast.js';
 import { isOperatorCaller } from '../services/operator/override.js';
-import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
+import { duplicateMessageAttachments, storeAttachmentOutcome } from '../services/attachment-duplication.js';
 import { mailboxReaderOf, readOwnerInbox, readOwnerConversations, readOwnerThread, readOwnerOverview, riskWarningField } from '../services/owner/mailbox-reads.js';
 import { createMessagesInboxService } from '../services/db/messages-inbox-db-service.js';
 import { requireOwnerMailboxRead } from '../auth/owner-mailbox-gate.js';
@@ -796,8 +797,9 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
         ...(r.seconds !== null ? { seconds: r.seconds } : {}),
         at: new Date().toISOString(),
       };
-      const next = attachments.map(a => (a.id === attId ? { ...a, transcript } : a));
-      await storage.updateMessageAttachments(id, ghii, next);
+      // On the message as it is stored now: the transcription took time, and the sweep may have copied
+      // another file of it meanwhile (coherence review portion 59, C5).
+      await storage.changeMessageAttachments(id, ghii, current => current.map(a => (a.id === attId ? { ...a, transcript } : a)));
       emitChange('messages', ghii);
       res.json(success(config.nodeId, {
         attachment_id: attId,
@@ -865,7 +867,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     for (const m of conv.messages) {
       if (m.direction === 'inbound' && m.attachments?.some(a => a.mode !== 'duplicate')) {
         const dup = await duplicateMessageAttachments(deliveryCtx, ghii, m);
-        if (dup.changed) await storage.updateMessageAttachments(m.id, ghii, dup.attachments);
+        if (dup.changed) await storeAttachmentOutcome(storage, m.id, ghii, dup.attachments);
       }
     }
 

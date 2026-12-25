@@ -35,6 +35,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.4.3 — 2026-12-25 — A removed agent's invitations are read page by page to the end (security review
+ *     portion 59, F-735a81df22).
  *   v1.4.2 — 2026-12-23 — readGroupFor writes the owner's feed line for an agent that reaches the group
  *     only on messages:read-as-owner (security review portion 38, F-910faa33af).
  *   v1.4.1 — 2026-12-22 — A group the removed agent had left but still managed is its owner's too, also when
@@ -495,11 +497,14 @@ export async function takeRemovedAgentOutOfGroups(ctx: Pick<DeliveryCtx, 'storag
     loadOwnerAgents(ctx.storage, localAccountName(ownerGhii)), ctx.storage.getEcosystemAppsByOwner(localAccountName(ownerGhii)),
   ]);
   const ofAccount = [gaii, ownerGhii, ...agents.map(a => a.gaii), ...outsideApps.map(a => a.geai)];
-  const groups = [
-    ...Object.values(await ctx.storage.listConversationsForParticipants([...new Set(ofAccount)])).flat(),
-    ...await ctx.storage.listConversationsInvitingMailbox(ownerGhii, { limit: 5000 }),
-  ];
-  for (const id of new Set(groups.map(g => g.id))) {
+  const groups = new Set(Object.values(await ctx.storage.listConversationsForParticipants([...new Set(ofAccount)])).flat().map(g => g.id));
+  // Page by page to the end: the storage answers at most 500 of the mailbox's invitations at a time.
+  for (let after: string | undefined = ''; after !== undefined;) {
+    const page: ConversationRecord[] = await ctx.storage.listConversationsInvitingMailbox(ownerGhii, { limit: 500, after });
+    for (const g of page) groups.add(g.id);
+    after = page.length === 500 ? page[page.length - 1].id : undefined;
+  }
+  for (const id of groups) {
     let changed = false;
     const updated = await ctx.storage.changeConversation(id, current => {
       const member = current.participants.includes(gaii);

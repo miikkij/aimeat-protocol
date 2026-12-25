@@ -7,6 +7,8 @@
  * @structure normalizeInboundAttachments
  * @usage const attachments = normalizeInboundAttachments(body.attachments, senderGhii, sourceNode);
  * @version-history
+ *   v1.0.3 — 2026-12-25 — `expired` is not taken from the sending node either (security review portion 59,
+ *     F-a0c4099268).
  *   v1.0.2 — 2026-12-22 — An inbound attachment is always a reference: `mode` and `localKey` are set by the
  *     copy made here (security review portion 32, F-8ba736d6ee).
  *   v1.0.1 — 2026-12-15 — Moved from routes/federation-sync/ unchanged, beside the intake that uses it (services/message/federated-intake.ts).
@@ -32,5 +34,6 @@ export function normalizeInboundAttachments(
     if (!attachments?.length) return undefined;
     // `mode` and `localKey` say that THIS node copied the bytes, and under which key in the recipient's
     // own storage. Only the copy made here may say so (attachment-duplication.ts), never the peer.
-    return attachments.map(({ localKey: _claimed, ...a }) => ({ ...a, mode: 'reference', ownerGhii: senderGhii, originNodeId: sourceNode }));
+    // `expired` says that this node stopped trying to copy it, so it is this node's to say as well.
+    return attachments.map(({ localKey: _claimed, expired: _ended, ...a }) => ({ ...a, mode: 'reference', ownerGhii: senderGhii, originNodeId: sourceNode }));
 }

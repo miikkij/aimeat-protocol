@@ -9,6 +9,10 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-25 — The retry lists give every account its share (retry-turns.ts, F-de32764715) and read any
+ *     value of `expired` (F-a0c4099268); changeMessageAttachments; markMessageRead leaves the delivery
+ *     state of the sender's own copy (F-a8093bfd30); listConversationsInvitingMailbox pages by id
+ *     (F-735a81df22) (security review portion 59).
  *   2026-12-24 — createDirectMessage and settleContactState take an account hold (account-hold.ts;
  *     security review, item 51.4a).
  *   2026-12-24 — countOutboundWaiting (Jouni, 2026-12-24).
@@ -44,10 +48,11 @@
  *   v1.0.0 — 2026-07-15 — Phase 5: direct messages on Postgres+Kysely.
  */
 import { sql } from 'kysely';
-import type { Selectable } from 'kysely';
+import type { Kysely, RawBuilder, Selectable } from 'kysely';
 import type { DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../../../interface.js';
-import type { ConversationSummary, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
-import type { DirectMessage, ContactConsent, Conversation as ConversationRow, JsonValue, MessageDeliveryLog as MessageDeliveryLogRow } from '../db-types.js';
+import type { AttachmentsChange, ConversationSummary, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
+import { retryTurn } from '../../../retry-turns.js';
+import type { DB, DirectMessage, ContactConsent, Conversation as ConversationRow, JsonValue, MessageDeliveryLog as MessageDeliveryLogRow } from '../db-types.js';
 import type { AccountHold } from '../../../account-hold.js';
 import { writeHeld } from './account-hold.js';
 import type { PostgresKyselyStorage } from '../index.js';
@@ -144,6 +149,31 @@ function toMessageDeliveryLog(r: Selectable<MessageDeliveryLogRow>): MessageDeli
   if (r.httpStatus != null) rec.httpStatus = r.httpStatus;
   if (r.errorMessage) rec.errorMessage = r.errorMessage;
   return rec;
+}
+
+/**
+ * The rows that `where` names, one round of them, oldest first: every account, a person with their
+ * agents, gets its share of the window (retry-turns.ts). Mirrors oneRound in the SQLite repo.
+ */
+async function oneRound(db: Kysely<DB>, where: RawBuilder<boolean>, limit: number, round: number): Promise<DirectMessageRecord[]> {
+  const counted = await db.selectFrom('DirectMessage')
+    .select(sql<string>`count(DISTINCT ${ACCOUNT_OF_MAILBOX_SQL})`.as('n')).where(where).executeTakeFirst();
+  const accounts = Number(counted?.n ?? 0);
+  if (accounts === 0) return [];
+  const { first, skip } = retryTurn(accounts, round, limit);
+  const taken = sql<string>`(
+    SELECT "id" FROM (
+      SELECT "id",
+        DENSE_RANK() OVER (ORDER BY ${ACCOUNT_OF_MAILBOX_SQL}) - 1 AS a,
+        ROW_NUMBER() OVER (PARTITION BY ${ACCOUNT_OF_MAILBOX_SQL} ORDER BY "createdAt", "id") - 1 AS r,
+        COUNT(*) OVER (PARTITION BY ${ACCOUNT_OF_MAILBOX_SQL}) AS n
+      FROM "DirectMessage" WHERE ${where}
+    ) AS numbered
+    WHERE a >= ${first}::bigint ORDER BY MOD(MOD(r - ${skip}::bigint, n) + n, n), a LIMIT ${limit}::bigint
+  )`;
+  const rows = await db.selectFrom('DirectMessage').selectAll().where('id', 'in', taken)
+    .orderBy('createdAt', 'asc').orderBy('id', 'asc').execute();
+  return rows.map(toDirectMessageRecord);
 }
 
 export const directMessageMethods = {
@@ -401,8 +431,15 @@ export const directMessageMethods = {
   },
 
   async markMessageRead(this: PostgresKyselyStorage, id: string, ownerGhii: string): Promise<DirectMessageRecord | null> {
-    const rows = await this.db.updateTable('DirectMessage').set({ status: 'read', readAt: new Date(), ownerReadAt: new Date() })
-      .where('id', '=', dmDocId(id, ownerGhii)).returningAll().execute();
+    const now = new Date();
+    // status and readAt say that the RECIPIENT read the message, so they are written on a received copy
+    // only (markConversationRead below). On the sender's own copy they took a waiting message out of
+    // the delivery retry.
+    const rows = await this.db.updateTable('DirectMessage').set({
+      status: sql`CASE WHEN "direction" = 'inbound' THEN 'read' ELSE "status" END`,
+      readAt: sql`CASE WHEN "direction" = 'inbound' THEN ${now} ELSE "readAt" END`,
+      ownerReadAt: now,
+    }).where('id', '=', dmDocId(id, ownerGhii)).returningAll().execute();
     return rows[0] ? toDirectMessageRecord(rows[0]) : null;
   },
 
@@ -438,10 +475,8 @@ export const directMessageMethods = {
     return rows[0] ? toDirectMessageRecord(rows[0]) : null;
   },
 
-  async listOutboundForRetry(this: PostgresKyselyStorage, limit = 200): Promise<DirectMessageRecord[]> {
-    const rows = await this.db.selectFrom('DirectMessage').selectAll()
-      .where('direction', '=', 'outbound').where('status', 'in', ['queued', 'failed']).orderBy('createdAt', 'asc').limit(limit).execute();
-    return rows.map(toDirectMessageRecord);
+  async listOutboundForRetry(this: PostgresKyselyStorage, limit = 200, round = 0): Promise<DirectMessageRecord[]> {
+    return oneRound(this.db, sql<boolean>`"direction" = 'outbound' AND "status" IN ('queued', 'failed')`, limit, round);
   },
 
   async countOutboundWaiting(this: PostgresKyselyStorage, prefix: string): Promise<{ recipient: string; count: number; oldestAt: string }[]> {
@@ -462,17 +497,27 @@ export const directMessageMethods = {
    * real traffic the window sat permanently on ancient finished mail and the sweep never once looked
    * at a message from this week. A held attachment on aimeat.io was therefore retried never, not
    * every minute, and the retry that this whole job exists for was dead on the only node that
-   * matters. Oldest first is right once the filter is: those are the ones closest to expiry.
+   * matters.
+   *
+   * A file has ended when `expired` is true and nothing else. The value is compared as JSON and never
+   * cast: the field of a message that came from another node can hold any value, and one that is no
+   * boolean made the cast fail, which stopped the sweep for every message of the node.
    */
-  async listInboundWithAttachments(this: PostgresKyselyStorage, limit = 200): Promise<DirectMessageRecord[]> {
-    const rows = await this.db.selectFrom('DirectMessage').selectAll()
-      .where('direction', '=', 'inbound')
-      .where(sql<boolean>`jsonb_typeof("attachments") = 'array' AND EXISTS (
-        SELECT 1 FROM jsonb_array_elements("attachments") AS a
-        WHERE a->>'mode' = 'reference' AND COALESCE((a->>'expired')::boolean, false) = false
-      )`)
-      .orderBy('createdAt', 'asc').limit(limit).execute();
-    return rows.map(toDirectMessageRecord);
+  async listInboundWithAttachments(this: PostgresKyselyStorage, limit = 200, round = 0): Promise<DirectMessageRecord[]> {
+    return oneRound(this.db, sql<boolean>`"direction" = 'inbound' AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof("attachments") = 'array' THEN "attachments" ELSE '[]'::jsonb END) AS a
+        WHERE a->>'mode' = 'reference' AND a->'expired' IS DISTINCT FROM 'true'::jsonb
+      )`, limit, round);
+  },
+
+  async changeMessageAttachments(this: PostgresKyselyStorage, id: string, ownerGhii: string, change: AttachmentsChange): Promise<DirectMessageRecord | null> {
+    return this.transaction(async () => {
+      const row = await this.db.selectFrom('DirectMessage').selectAll().where('id', '=', dmDocId(id, ownerGhii)).forUpdate().executeTakeFirst();
+      if (!row) return null;
+      const current = toDirectMessageRecord(row);
+      const next = change(current.attachments ?? []);
+      return next ? this.updateMessageAttachments(id, ownerGhii, next) : current;
+    });
   },
 
   async updateMessageAttachments(this: PostgresKyselyStorage, id: string, ownerGhii: string, attachments: DirectMessageRecord['attachments']): Promise<DirectMessageRecord | null> {
@@ -621,17 +666,17 @@ export const directMessageMethods = {
     return out;
   },
 
-  async listConversationsInvitingMailbox(this: PostgresKyselyStorage, mailboxGhii: string, opts: { limit?: number } = {}): Promise<ConversationRecord[]> {
+  async listConversationsInvitingMailbox(this: PostgresKyselyStorage, mailboxGhii: string, opts: { limit?: number; after?: string } = {}): Promise<ConversationRecord[]> {
     const limit = Math.min(Math.max(1, opts.limit ?? 100), 500);
     // The mailbox itself, or one of its agents (`bot#alice@node`). The suffix is compared with
     // right(), not LIKE, so an underscore or a percent sign in an identity is not a wildcard.
     const suffix = `#${mailboxGhii}`;
-    const rows = await this.db.selectFrom('Conversation').selectAll()
+    let q = this.db.selectFrom('Conversation').selectAll()
       .where('invited', 'is not', null)
       .where(sql<boolean>`EXISTS (SELECT 1 FROM jsonb_array_elements_text("invited") AS e(v)
-        WHERE e.v = ${mailboxGhii} OR right(e.v, ${suffix.length}) = ${suffix})`)
-      .orderBy('updatedAt', 'desc').limit(limit).execute();
-    return rows.map(toConversationRecord);
+        WHERE e.v = ${mailboxGhii} OR right(e.v, ${suffix.length}) = ${suffix})`);
+    q = opts.after !== undefined ? q.where('id', '>', opts.after).orderBy('id', 'asc') : q.orderBy('updatedAt', 'desc');
+    return (await q.limit(limit).execute()).map(toConversationRecord);
   },
 
   async listIdentitiesNamedInConversations(this: PostgresKyselyStorage, nodeId: string): Promise<{ conversationId: string; identity: string }[]> {

@@ -11,6 +11,7 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-25 -- A copied file is noted on the message as it is then (storeAttachmentOutcome).
  *   2026-12-25 -- The sender's acceptance of the recipient is stored only while both accounts stand, so the
  *     next holder of an erased name is not accepted (security review, item 51.4a).
  *   2026-12-24 -- The copies and the contacts are stored only for the accounts the send started between: a
@@ -109,7 +110,7 @@ import { emitMailboxChange } from './mailbox-change.js';
 import { emitDmInbound } from './dm-inbound.js';
 import { deliverDirectMessage, logDelivery, type DeliveryCtx } from './delivery.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
-import { duplicateMessageAttachments } from '../attachment-duplication.js';
+import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
 import { checkSendLimit, type SendLimitMark } from './send-limit.js';
 import { boundConversationId } from './thread-binding.js';
@@ -506,7 +507,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       const recCopy = await storage.getDirectMessage(id, inboundOwner);
       if (recCopy) {
         const dup = await duplicateMessageAttachments(ctx, inboundOwner, recCopy);
-        if (dup.changed) await storage.updateMessageAttachments(id, inboundOwner, dup.attachments);
+        if (dup.changed) await storeAttachmentOutcome(storage, id, inboundOwner, dup.attachments);
       }
     }
 

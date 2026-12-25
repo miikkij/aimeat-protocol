@@ -7,6 +7,8 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-25 -- The retry lists take `round`, changeMessageAttachments, and listConversationsInvitingMailbox
+ *     takes `after` (security review portion 59).
  *   2026-12-24 -- createDirectMessage and settleContactState take an account hold: nothing is stored for an
  *     account erased meanwhile (../account-hold.ts; security review, item 51.4a).
  *   2026-12-24 -- countOutboundWaiting: how many messages wait for a support server (Jouni, 2026-12-24).
@@ -106,6 +108,10 @@ export type ConversationSummary = {
 /** The fields of a group thread that change after it is opened. */
 export type ConversationUpdate = Partial<Pick<ConversationRecord, 'participants' | 'invited' | 'createdBy' | 'subject' | 'alias'>>;
 
+/** What changeMessageAttachments runs on the stored list (empty when the message has none). Synchronous:
+ *  the row is held while it runs. */
+export type AttachmentsChange = (current: NonNullable<DirectMessageRecord['attachments']>) => DirectMessageRecord['attachments'] | null;
+
 export interface DirectMessageRepository {
   // ── Messages ──
   createDirectMessage(record: DirectMessageRecord): Promise<DirectMessageRecord>;
@@ -186,7 +192,8 @@ export interface DirectMessageRepository {
    * independent of the owner count.
    */
   listConversationsForOwners(ownerGhiis: string[]): Promise<Record<string, ConversationSummary[]>>;
-  /** Mark a single message read (sets readAt + status='read'). Returns the updated row. */
+  /** Mark a single message read: a received copy gets readAt and status='read'. On the caller's own sent
+   *  copy only their own look is stored, because its status is the delivery's. Returns the updated row. */
   markMessageRead(id: string, ownerGhii: string): Promise<DirectMessageRecord | null>;
   /** Mark every inbound message in a conversation read. Returns count updated. */
   markConversationRead(ownerGhii: string, conversationId: string): Promise<number>;
@@ -197,15 +204,22 @@ export interface DirectMessageRepository {
   }): Promise<DirectMessageRecord | null>;
   /** Apply a federated read receipt to the sender's row (status='read' + readAt). */
   setMessageReadReceipt(id: string, readAt: string): Promise<DirectMessageRecord | null>;
-  /** Outbound copies still awaiting cross-node delivery (status queued/failed), oldest first. */
-  listOutboundForRetry(limit?: number): Promise<DirectMessageRecord[]>;
+  /** Outbound copies still awaiting cross-node delivery (status queued/failed), at most `limit`, oldest
+   *  first. Every account gets its share of the list, and the caller's `round` (0, 1, 2 …) says where each
+   *  one's share starts, so that every copy has its turn (../retry-turns.ts). */
+  listOutboundForRetry(limit?: number, round?: number): Promise<DirectMessageRecord[]>;
   /** The same waiting outbound copies whose recipient starts with `prefix` (`support@`), counted per
    *  recipient address, with the time the oldest was written. */
   countOutboundWaiting(prefix: string): Promise<{ recipient: string; count: number; oldestAt: string }[]>;
-  /** Inbound copies that carry attachments (for the attachment duplication/expiry sweep). */
-  listInboundWithAttachments(limit?: number): Promise<DirectMessageRecord[]>;
-  /** Persist (re)resolved attachment descriptors after duplication/quota handling. */
+  /** Inbound copies that hold an attachment neither copied nor ended (for the attachment
+   *  duplication/expiry sweep), divided between the accounts by `round` as listOutboundForRetry. */
+  listInboundWithAttachments(limit?: number, round?: number): Promise<DirectMessageRecord[]>;
+  /** Replace the attachment descriptors of one stored message. A writer that read them first uses
+   *  changeMessageAttachments. */
   updateMessageAttachments(id: string, ownerGhii: string, attachments: DirectMessageRecord['attachments']): Promise<DirectMessageRecord | null>;
+  /** Change the attachment descriptors of one stored message: `change` gets them as they are stored, with
+   *  every other write held back, and answers the new list, or null for no change. Returns the row after. */
+  changeMessageAttachments(id: string, ownerGhii: string, change: AttachmentsChange): Promise<DirectMessageRecord | null>;
   deleteDirectMessage(id: string, ownerGhii: string): Promise<boolean>;
 
   // ── Group conversations (a thread with more than two participants) ──
@@ -243,8 +257,9 @@ export interface DirectMessageRepository {
    *  single lookup does. */
   listConversationsForParticipants(identities: readonly string[], opts?: { limit?: number }): Promise<Record<string, ConversationRecord[]>>;
   /** The group threads with an open invitation for `mailboxGhii` or one of its agents, newest first,
-   *  at most `limit` (default 100). */
-  listConversationsInvitingMailbox(mailboxGhii: string, opts?: { limit?: number }): Promise<ConversationRecord[]>;
+   *  at most `limit` (default 100, at most 500). A caller that needs all of them pages by id: with `after`
+   *  (the last id of the previous page, '' for the first) the list is in id order. */
+  listConversationsInvitingMailbox(mailboxGhii: string, opts?: { limit?: number; after?: string }): Promise<ConversationRecord[]>;
   /** Every identity of the node `nodeId` (a person, an agent, an outside app) that a group thread names as a
    *  participant, as invited or as the one who opened it, with the thread's id: each pair once, sorted by
    *  the identity, whether or not the identity still exists. */

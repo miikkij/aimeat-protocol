@@ -35,6 +35,7 @@
  *   const convo = await createGroupConversation(ctx, { createdBy, participants, subject });
  *   await sendGroupMessage(ctx, { conversationId: convo.id, senderGhii, body });
  * @version-history
+ *   2026-12-25 — A copied file is noted on the message as it is then (storeAttachmentOutcome).
  *   2026-12-24 — A copy is stored only for the account that was in the thread when the message was sent: a
  *     member erased meanwhile gets none, and nobody is told for them (security review, item 51.4a).
  *   2026-12-22 — A member who blocked the writer keeps the copy and gets no notice, push or agent wake of it
@@ -78,7 +79,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ConversationRecord, DirectMessageAttachment, InteractivePayload } from '../../storage/interface.js';
 import { deliverDirectMessage, type DeliveryCtx } from '../message/delivery.js';
-import { duplicateMessageAttachments } from '../attachment-duplication.js';
+import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
 import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor, messagePreviewWithAttachments } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
@@ -447,7 +448,7 @@ export async function fanOutToParticipants(
       const copy = await storage.getDirectMessage(msg.id, mailbox);
       if (copy) {
         const dup = await duplicateMessageAttachments(ctx, mailbox, copy);
-        if (dup.changed) await storage.updateMessageAttachments(msg.id, mailbox, dup.attachments);
+        if (dup.changed) await storeAttachmentOutcome(storage, msg.id, mailbox, dup.attachments);
       }
     }
 

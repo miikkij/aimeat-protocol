@@ -8,6 +8,7 @@
  * @structure directMessageMethods
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — The retry lists take `round`; changeMessageAttachments (security review portion 59).
  *   2026-12-24 — createDirectMessage and settleContactState take an account hold (account-hold.ts;
  *     security review, item 51.4a).
  *   2026-12-24 — countOutboundWaiting (Jouni, 2026-12-24).
@@ -32,11 +33,12 @@ import type {
   DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats,
   MessageReactionRecord,
 } from '../../../interface.js';
-import type { ConversationUpdate } from '../../../repositories/direct-message.repository.js';
+import type { AttachmentsChange, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
 import type { AccountHold } from '../../../account-hold.js';
 import { writeHeld } from './account-hold.js';
 import type { SqliteStorage } from '../index.js';
 import * as directMessageRepo from '../repos/direct-message.js';
+import * as retryRepo from '../repos/direct-message-retry.js';
 import { eraseNamedPlaces } from '../repos/account-records-erasure.js';
 
 export const directMessageMethods = {
@@ -121,16 +123,20 @@ export const directMessageMethods = {
     return directMessageRepo.setMessageReadReceipt(this.db, id, readAt);
   },
 
-  async listOutboundForRetry(this: SqliteStorage, limit?: number): Promise<DirectMessageRecord[]> {
-    return directMessageRepo.listOutboundForRetry(this.db, limit);
+  async listOutboundForRetry(this: SqliteStorage, limit?: number, round?: number): Promise<DirectMessageRecord[]> {
+    return retryRepo.listOutboundForRetry(this.db, limit, round);
   },
 
   async countOutboundWaiting(this: SqliteStorage, prefix: string): Promise<{ recipient: string; count: number; oldestAt: string }[]> {
     return directMessageRepo.countOutboundWaiting(this.db, prefix);
   },
 
-  async listInboundWithAttachments(this: SqliteStorage, limit?: number): Promise<DirectMessageRecord[]> {
-    return directMessageRepo.listInboundWithAttachments(this.db, limit);
+  async listInboundWithAttachments(this: SqliteStorage, limit?: number, round?: number): Promise<DirectMessageRecord[]> {
+    return retryRepo.listInboundWithAttachments(this.db, limit, round);
+  },
+
+  async changeMessageAttachments(this: SqliteStorage, id: string, ownerGhii: string, change: AttachmentsChange): Promise<DirectMessageRecord | null> {
+    return retryRepo.changeMessageAttachments(this.db, id, ownerGhii, change);
   },
 
   async updateMessageAttachments(this: SqliteStorage, id: string, ownerGhii: string, attachments: DirectMessageRecord['attachments']): Promise<DirectMessageRecord | null> {
@@ -210,7 +216,7 @@ export const directMessageMethods = {
     return out;
   },
 
-  async listConversationsInvitingMailbox(this: SqliteStorage, mailboxGhii: string, opts?: { limit?: number }): Promise<ConversationRecord[]> {
+  async listConversationsInvitingMailbox(this: SqliteStorage, mailboxGhii: string, opts?: { limit?: number; after?: string }): Promise<ConversationRecord[]> {
     return directMessageRepo.listConversationsInvitingMailbox(this.db, mailboxGhii, opts);
   },
 

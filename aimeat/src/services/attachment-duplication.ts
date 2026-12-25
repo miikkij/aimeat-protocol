@@ -12,6 +12,9 @@
  *   - requestStorageGrant(ctx, message, attachment) — recipient→origin signed grant + download
  * @usage import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
  * @version-history
+ *   2026-12-25 — storeAttachmentOutcome: a copy attempt writes its own fields on the message as it is stored
+ *     then, so a transcript written meanwhile stays (security review portion 59, coherence C5). Only
+ *     `expired: true` ends a file (F-a0c4099268).
  *   2026-12-24 — The grant and the download reach a home computer (safeFetch `toPeer`).
  *   2026-12-22 — A received file takes its room as it is stored (services/quota/room.ts).
  *   v1.9.0 -- 2026-12-15 -- An attachment of a message that came through a network's hub is granted by the sender's node to a member of that network (federation/network/relay-attachments.ts; phase 5.1, V6); the download is one function for both ways.
@@ -330,7 +333,7 @@ export async function duplicateMessageAttachments(
 
   for (const att of atts) {
     if (att.mode === 'duplicate' && att.localKey) { result.push(att); continue; }
-    if (att.expired) { result.push(att); continue; }   // terminal — never retried
+    if (att.expired === true) { result.push(att); continue; }   // terminal — never retried
 
     const quota = await checkStorageQuota(ctx.config, ctx.storage, recipientGhii, att.size);
     if (!quota.allowed) {
@@ -396,26 +399,53 @@ export async function duplicateMessageAttachments(
 }
 
 /**
+ * Store what a copy attempt came to on the message as it is stored NOW. Fetching the files takes time,
+ * and the message can change meanwhile: a transcript is written on it, or another attempt copies the
+ * same file. So only this attempt's own fields are written, and a copy that exists is never turned
+ * back into a reference.
+ */
+export async function storeAttachmentOutcome(storage: Storage, messageId: string, ownerGhii: string, outcome: DirectMessageAttachment[]): Promise<void> {
+  await storage.changeMessageAttachments(messageId, ownerGhii, current => {
+    let changed = false;
+    const next = current.map((att, i): DirectMessageAttachment => {
+      const o = outcome[i]?.id === att.id ? outcome[i] : undefined;
+      if (!o || (att.mode === 'duplicate' && att.localKey)) return att;
+      if (o.mode === 'duplicate' && o.localKey) {
+        changed = true;
+        const copied: DirectMessageAttachment = { ...att, mode: 'duplicate', localKey: o.localKey };
+        delete copied.expired;
+        return copied;
+      }
+      if (o.expired !== true || att.expired === true) return att;
+      changed = true;
+      return { ...att, mode: 'reference', expired: true };
+    });
+    return changed ? next : null;
+  });
+}
+
+/**
  * Periodic sweep (DECISION #10): re-attempt attachments that are still `reference` (held because the
  * recipient was over quota or the bytes were briefly unavailable), and — once a held attachment is
  * older than the retry TTL — mark it `expired` so it stops retrying. The message text is unaffected;
  * the recipient just sees an "attachment expired" marker. Runs alongside the message retry job.
- * Returns counts for logging. Never throws.
+ * Returns counts for logging. Never throws. `round` is the retry job's round number: every account's
+ * messages take turns by it (storage/retry-turns.ts).
  */
-export async function sweepReferenceAttachments(ctx: AttachmentCtx): Promise<{ retried: number; expired: number }> {
+export async function sweepReferenceAttachments(ctx: AttachmentCtx, round = 0): Promise<{ retried: number; expired: number }> {
   const ttlMs = ctx.config.messageRetryTtlHours * 3600_000;
   const now = Date.now();
   let retried = 0, expired = 0;
 
-  const msgs = await ctx.storage.listInboundWithAttachments(200).catch(err => { logger.warn('sweepReferenceAttachments: continuing after a suppressed failure', { error: String(err) }); return []; });
+  const msgs = await ctx.storage.listInboundWithAttachments(200, round).catch(err => { logger.warn('sweepReferenceAttachments: continuing after a suppressed failure', { error: String(err) }); return []; });
   for (const m of msgs) {
     const atts = m.attachments || [];
-    const held = atts.some(a => a.mode === 'reference' && !a.expired);
+    const held = atts.some(a => a.mode === 'reference' && a.expired !== true);
     if (!held) continue;
 
     if (now - new Date(m.createdAt).getTime() > ttlMs) {
-      const updated = atts.map(a => (a.mode === 'reference' && !a.expired) ? { ...a, expired: true } : a);
-      await ctx.storage.updateMessageAttachments(m.id, m.ownerGhii, updated).catch(err => { logger.warn('sweepReferenceAttachments: continuing after a suppressed failure', { error: String(err) }); });
+      const updated = atts.map(a => (a.mode === 'reference' && a.expired !== true) ? { ...a, expired: true } : a);
+      await storeAttachmentOutcome(ctx.storage, m.id, m.ownerGhii, updated).catch(err => { logger.warn('sweepReferenceAttachments: continuing after a suppressed failure', { error: String(err) }); });
       expired++;
       await notify(ctx.storage, m.ownerGhii, {
         type: 'direct_message_attachment_expired',
@@ -428,7 +458,7 @@ export async function sweepReferenceAttachments(ctx: AttachmentCtx): Promise<{ r
     }
 
     const dup = await duplicateMessageAttachments(ctx, m.ownerGhii, m);
-    if (dup.changed) { await ctx.storage.updateMessageAttachments(m.id, m.ownerGhii, dup.attachments).catch(err => { logger.warn('sweepReferenceAttachments: continuing after a suppressed failure', { error: String(err) }); }); retried++; }
+    if (dup.changed) { await storeAttachmentOutcome(ctx.storage, m.id, m.ownerGhii, dup.attachments).catch(err => { logger.warn('sweepReferenceAttachments: continuing after a suppressed failure', { error: String(err) }); }); retried++; }
   }
   return { retried, expired };
 }

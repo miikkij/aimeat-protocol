@@ -14,6 +14,7 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-25 — A copied file is noted on the message as it is then (storeAttachmentOutcome).
  *   2026-12-24 — Nothing is stored for a recipient erased meanwhile, and the sending node is told there is no
  *     such recipient (security review, item 51.4a).
  *   2026-12-23 — A reply of the support server lands in the ticket also while this node still lists that
@@ -53,7 +54,7 @@ import { accountMark } from '../account/mark.js';
 import { messagePreviewWithAttachments, conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
 import { isAliasAddress, receiveRemoteSupportMessage } from './alias.js';
 import { listOperatorGhiis } from '../operators.js';
-import { duplicateMessageAttachments } from '../attachment-duplication.js';
+import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
 import { boundInboundConversationId } from './thread-binding.js';
 import { normalizeInboundAttachments } from './inbound-attachments.js';
 import { readInboundFields } from './inbound-fields.js';
@@ -303,7 +304,7 @@ export async function receiveFederatedMessage(
             const recCopy = await storage.getDirectMessage(message.id, deliveryGhii);
             if (recCopy) {
                 const dup = await duplicateMessageAttachments({ config, storage, peers }, deliveryGhii, recCopy);
-                if (dup.changed) await storage.updateMessageAttachments(message.id, deliveryGhii, dup.attachments);
+                if (dup.changed) await storeAttachmentOutcome(storage, message.id, deliveryGhii, dup.attachments);
             }
         }
 
