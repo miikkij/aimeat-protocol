@@ -41,6 +41,7 @@
  *   cd aimeat && pnpm exec node --import tsx test/e2e-email-delivery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-delivery
  * @version-history
+ *   2026-12-25 — The run's stamp starts with a letter: an all-digit one in a subject was taken for the code.
  *   2026-12-21 — The key mail says "invitation code", and a short code's mail gives the username.
  *   2026-12-15 — Rule 2b: the confirmed invitee address reads back verified on GET /v1/ghii/me.
  *   2026-12-11 — An access key's mail takes a turn of rate_limits.invite_email: past it the key is
@@ -97,7 +98,7 @@ import { assert, finish, onTestFailure, test } from './helpers/harness.js';
 const PORT = Number(process.env.E2E_EMAIL_PORT ?? 28294);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
-const STAMP = Date.now().toString(36).slice(-6);
+const STAMP = `s${Date.now().toString(36).slice(-5)}`;
 
 onTestFailure(() => { if (process.env.E2E_EMAIL_DEBUG) console.error(nodeLog.slice(-4000)); });
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
