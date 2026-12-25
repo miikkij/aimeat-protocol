@@ -38,7 +38,9 @@ stays there.
    since the last `v` tag (`git log --format=%s vPREV..origin/main | grep -cE '^feat(\(|:|!)'`).
 3. **Bump.** In your worktree, `pnpm release:bump X.Y.Z`. It writes every carrier, regenerates the
    notices and the capability map, and runs the tests that read the version. Commit only the files
-   it lists, as `chore(release): X.Y.Z`, then `pnpm ready`.
+   it lists, as `chore(release): X.Y.Z`. The repository's gate, which Jouni's global rule for
+   a release asks for, is `pnpm check:fast` here and the full sweep of step 4; there is no other
+   gate command. Then `pnpm ready`.
 4. **Start the nightly for the release commit.** When `origin/main` is the release commit:
    `pnpm nightly:preflight --dispatch`. Wait for `e2e-full.yml` to end, and read its jobs
    (`gh run view <id> --json conclusion,jobs`).

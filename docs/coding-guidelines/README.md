@@ -39,7 +39,8 @@ Use a private `pnpm sandbox` for interactive checks. Initialize the checkout's o
 test environment with `pnpm test:env:init` (a maintainer session applies the port
 from its claim with `AIMEAT_E2E_PORT=<port> pnpm test:env:init --force`).
 
-While developing, run only the suites of the area the change reaches. When the work
+While developing, run only the suites of the area the change reaches
+(`pnpm test:e2e:reach` names them, and `--run` runs them). When the work
 looks done, run `pnpm check:fast` once, after the last commit, with
 `pnpm test:changed` beside it. Then run `pnpm ready` from
 `aimeat/`: it rebases onto `main`, runs only what you have not seen green, and takes the
@@ -51,7 +52,7 @@ of this rule.
 The actual checks are defined in
 [check-registry.mjs](../../aimeat/scripts/lib/check-registry.mjs),
 [ready.ts](../../aimeat/scripts/ready.ts),
-[gate.ts](../../aimeat/scripts/gate.ts) and
+[e2e-reach.ts](../../aimeat/scripts/e2e-reach.ts) and
 [the Git hooks](../../.githooks).
 
 ## Documentation

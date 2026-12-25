@@ -66,7 +66,7 @@ What this means for you: there is no long-term support line. Plan to follow rele
 | Who runs the node | Your organisation. You are the operator: you install, configure, update, back up and monitor it | [03 Shared responsibility](03-shared-responsibility.md) |
 | How security problems are reported | Privately, through GitHub private vulnerability reporting or the e-mail address in the security policy. The stated aim is acknowledgement within 48 hours, assessment within a week and a fix within two weeks | `.github/SECURITY.md` |
 | Is there a support contract | Not from the open-source project. A service level exists only if your organisation agrees one separately with a party that offers it | `.github/SECURITY.md` |
-| Can you maintain it yourselves | Yes, with a team of any size. The MIT licence allows a fork, the build runs from source (`pnpm build`), the repository's checks run locally with `pnpm gate`, and the rules, guidelines, tests and CI a new team continues from are in the repository | [17 Exit plan, continue it yourselves](17-exit-plan.md#continue-it-yourselves), `aimeat/scripts/gate.ts` |
+| Can you maintain it yourselves | Yes, with a team of any size. The MIT licence allows a fork, the build runs from source (`pnpm build`), the repository's checks run locally with `pnpm check:fast`, and the rules, guidelines, tests and CI a new team continues from are in the repository | [17 Exit plan, continue it yourselves](17-exit-plan.md#continue-it-yourselves), `aimeat/scripts/check-fast.ts` |
 
 ## Node types
 

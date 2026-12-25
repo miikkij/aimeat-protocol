@@ -109,11 +109,11 @@ one of them is wrong even when it closes the hole.
    change under `src/storage/`); `pnpm check:fast` once when it looks done, every red line fixed in
    one go; then `pnpm ready`, which runs no E2E suite and takes the round to `main` at once. So a
    designed use is proven by the area's suites before that. The full sweep (the purpose suites of wish
-   `wish-tarkoitustestit-e2e-sarjat-jotka-varmistavat-aimeatin-suunni` included) runs with
-   `pnpm ready --full` and every night. A round that changes a behaviour waits for
-   the developer's approval of the list above before `pnpm ready`.
+   `wish-tarkoitustestit-e2e-sarjat-jotka-varmistavat-aimeatin-suunni` included) runs every night.
+   A round that changes a behaviour waits for the developer's approval of the list above before
+   `pnpm ready`.
 
 **The purpose tier** is the automated form of the list above: `PURPOSE_SUITES` in
-`aimeat/test/run-e2e-ci.ts` (`pnpm test:e2e:purpose:sqlite`, `:postgres-kysely`), which `pnpm gate`
-runs wherever it runs the guard tier. A red purpose test is a designed use gone; what belongs in the
-tier is `docs/coding-guidelines/testing-requirements.md` Rule 1c.
+`aimeat/test/run-e2e-ci.ts` (`pnpm test:e2e:purpose:sqlite`, `:postgres-kysely`), which CI
+runs on `main` after the push. For a fix round, run it yourself before `pnpm ready`. A red purpose
+test is a designed use gone; what belongs in the tier is `docs/coding-guidelines/testing-requirements.md` Rule 1c.

@@ -26,8 +26,8 @@
 # refused; Lifecycle Central 3.x now takes both, and the line shows them.
 #
 # 2026-12-11: The CodeQL lines say what is true since 2026-11-19: the one check that needs CodeQL
-# (check:field-reach) runs on GitHub only, so neither `pnpm gate` nor `pnpm ready` needs it, and a
-# missing CodeQL is no reason to stop the session's work.
+# (check:field-reach) runs on GitHub only, so `pnpm ready` does not need it, and a missing CodeQL is
+# no reason to stop the session's work.
 set -u
 
 # Claude Code hands the hook a JSON object on stdin, and its session_id is the one thing a session

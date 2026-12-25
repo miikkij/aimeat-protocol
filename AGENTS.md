@@ -60,14 +60,14 @@ approver, and uses industry terms (endpoint, route, MCP tool).
 then one push: no step of a plan is pushed alone or waits for a run or for CI. Three steps:
 
 1. While developing: after a fix, its own test and the changed files' tests; after a portion, its
-   area's suites once (`CLAUDE.md`, Git, the table). **When a test is red, fix what it found and run
+   area's suites once (`pnpm test:e2e:reach --run`; `CLAUDE.md`, Git). **When a test is red, fix what it found and run
    only that test again. What was green never runs again (Jouni, 2026-12-25).**
 2. When it looks done: `git add` new files, commit, then `pnpm check:fast` once with
    `pnpm test:changed` beside it, and search the tests for each string
    you rewrote. Red: fix every red line and run it again: it runs only what was red.
 3. `pnpm ready` from `aimeat/`. It rebases, runs only what you have not seen green, and pushes to
    `main` at once: no queue, no E2E run. Do not edit the worktree in those minutes. Red: fix it and
-   run it again. Never `--fresh` or `--full`. CI tests `main` after the push: read it once, at the
+   run it again. Never `--fresh`. CI tests `main` after the push: read it once, at the
    end, and fix what is red from your commits.
 
 ## When to stop

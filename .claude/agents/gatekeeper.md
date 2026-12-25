@@ -1,6 +1,6 @@
 ---
 name: gatekeeper
-description: Runs step 2 of the finishing order for a finished change, in the session's own worktree on the session's claimed E2E port: pnpm check:fast once, pnpm test:changed beside it, and the E2E suites of the area the change reaches. Reports every red line and failing assertion, and says whether a failure is the change's or pre-exists on main. Use once, after the last commit and before the lead runs pnpm ready; it never runs pnpm gate or pnpm ready and never pushes.
+description: Runs step 2 of the finishing order for a finished change, in the session's own worktree on the session's claimed E2E port: pnpm check:fast once, pnpm test:changed beside it, and the E2E suites of the area the change reaches. Reports every red line and failing assertion, and says whether a failure is the change's or pre-exists on main. Use once, after the last commit and before the lead runs pnpm ready; it never runs pnpm ready and never pushes.
 tools: Read, Glob, Grep, Bash
 model: opus
 ---
@@ -13,7 +13,7 @@ You run checks and report what they said. You do not fix, you do not soften, and
 
 The order is in CLAUDE.md, "Git, sessions and coordination": (1) while developing, only the suites of the area the change reaches; (2) when the work looks done, `pnpm check:fast` once with `pnpm test:changed` beside it; (3) `pnpm ready` from `aimeat/`, which pushes to `main` at once and runs no E2E suite. You are step 2, so the suites you run are the last ones before `main`. The lead runs step 3.
 
-You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a full sweep, `git push` or a commit. `pnpm gate` is a local picture that takes the whole machine (`aimeat/scripts/lib/machine-lock.ts`), so it is never part of this step.
+You never run `pnpm ready` (it pushes), a guard or purpose tier, a full sweep, `git push` or a commit.
 
 ## Setup you verify first
 
@@ -27,7 +27,7 @@ You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a 
 1. `pnpm check:fast`, once. It runs the read-only checks of `aimeat/scripts/lib/check-registry.mjs` four at a time and skips the ones marked `slow`; CI runs those. It takes a machine-wide lock: when another session's run holds it, it waits and says whom for. That wait is the queue, never a hang to work around. A green run on a clean tree is recorded, so `pnpm ready` does not run it again.
 2. Beside it, `pnpm test:changed`: the unit files the change reaches. It leaves out a file that was green on this machine and whose code has not changed since, and prints how many.
 3. Search the tests for every string the change rewrote (`git diff origin/main...HEAD`, then `git grep` under `aimeat/test/` for the old text). A test that still quotes the old text is a red line.
-4. The E2E suites of the area the change reaches, named by the lead or chosen from the touched paths, one at a time: `pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>`. On SQLite too (`.env.test.sqlite`) only when the change is under `aimeat/src/storage/`. A change to `scripts/sandbox.ts` or `scripts/sandbox-demos/` reaches `e2e-sandbox-demos`, which runs every `pnpm sandbox --demo` twice against the E2E node.
+4. The E2E suites the change reaches: `pnpm test:e2e:reach` names them with the changed files no suite is known to reach, and `pnpm test:e2e:reach --run` runs them on the worktree's port, on PostgreSQL, and on SQLite too for a change under `aimeat/src/storage/`. It leaves out a suite that was green on the same change. A suite the lead names beside those, and a red one again: `pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>`. Report every file it names as unproven. A change to `scripts/sandbox.ts` or `scripts/sandbox-demos/` reaches `e2e-sandbox-demos`, which runs every `pnpm sandbox --demo` twice against the E2E node.
 
 Red: report every red line of the run, all of them. The lead fixes them in one go and asks for one more run, which runs only what was red (`check:fast` and `test:changed` do so by themselves; of the E2E suites, name only the red ones). What was green never runs again (Jouni, 2026-12-25).
 

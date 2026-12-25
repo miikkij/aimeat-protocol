@@ -170,7 +170,7 @@ The subsystems and the full folder map: [architecture guide](https://github.com/
 
 ## Contributing
 
-[CONTRIBUTING.md](https://github.com/miikkij/aimeat-protocol/blob/main/CONTRIBUTING.md) takes you from a fresh clone to a passing `pnpm gate`: install, test settings, a node of your own with `pnpm sandbox`, one test suite, and the pull request. The [development guides](https://github.com/miikkij/aimeat-protocol/blob/main/docs/coding-guidelines/README.md) hold the rules for each part of the code. Coding agents start at [AGENTS.md](https://github.com/miikkij/aimeat-protocol/blob/main/AGENTS.md). Everyone follows the [code of conduct](https://github.com/miikkij/aimeat-protocol/blob/main/CODE_OF_CONDUCT.md).
+[CONTRIBUTING.md](https://github.com/miikkij/aimeat-protocol/blob/main/CONTRIBUTING.md) takes you from a fresh clone to green checks: install, test settings, a node of your own with `pnpm sandbox`, one test suite, and the pull request. The [development guides](https://github.com/miikkij/aimeat-protocol/blob/main/docs/coding-guidelines/README.md) hold the rules for each part of the code. Coding agents start at [AGENTS.md](https://github.com/miikkij/aimeat-protocol/blob/main/AGENTS.md). Everyone follows the [code of conduct](https://github.com/miikkij/aimeat-protocol/blob/main/CODE_OF_CONDUCT.md).
 
 ## Security
 

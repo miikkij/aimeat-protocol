@@ -20,6 +20,8 @@
  * @structure liveCountProblems(text, file) · agentsSizeProblems(bytes) · missingAgentsRules(text) ·
  *   supersededProblems(text, file) · instructionPathProblems(text, file, exists)
  * @version-history
+ *   v1.3.0 -- 2026-12-25 -- A line that names `pnpm gate`, `pnpm ready --full` or `--no-merge`, or says that
+ *     `pnpm ready` runs E2E suites, states a replaced rule: they were removed that day.
  *   v1.0.0 -- 2026-11-15 -- Initial (instruction review 2026-11-14, TP8.1 and TP8.5).
  *   v1.1.0 -- 2026-11-26 -- AGENTS.md must carry the merge rule, and supersededProblems() refuses a
  *     line that states a rule CLAUDE.md has replaced (wish-same-repo-tooling-for-codex-and-claude-code-agents-md-held-t).
@@ -63,16 +65,17 @@ const AGENTS_RULES = [
 /**
  * Statements CLAUDE.md has replaced. Each one stood in AGENTS.md or a guide for days after the rule
  * moved, and an agent that read it there did the old thing: asked before a sweep nobody runs by hand,
- * or ran `pnpm gate` as the last step. Matched per line, so a sentence that names the old command in
- * another sense (`pnpm gate` as a local picture) passes.
+ * or ran `pnpm gate` as the last step. Matched per line.
  */
 const SUPERSEDED = [
     { re: /ready\/<session>/i, now: '`pnpm ready` runs on this machine, and the public origin takes no branch but main (CLAUDE.md, Git, 2026-11-22)' },
     { re: /`pnpm ready`[^.\n]*\bon GitHub\b/i, now: '`pnpm ready` runs on this machine, and the public origin takes no branch but main (CLAUDE.md, Git, 2026-11-22)' },
     { re: /\bgreen (?:`pnpm )?gate`? is what\b/i, now: 'a green `pnpm ready` is what "done" needs (CLAUDE.md, Git, 2026-11-15)' },
-    { re: /`pnpm gate` (?:once|is what says)/i, now: 'finished work runs `pnpm check:fast` once, then `pnpm ready` (CLAUDE.md, Git, 2026-11-15)' },
-    { re: /\bfull (?:E2E )?sweep\b[^.\n]*(?:approv|asks for it)/i, now: 'nobody starts the full sweep by hand: `pnpm ready` runs it when the change needs it and the nightly every night (CLAUDE.md, Git and Gates)' },
-    { re: /\bask first\b[^.\n]*\bfull (?:E2E )?sweep\b/i, now: 'nobody starts the full sweep by hand: `pnpm ready` runs it when the change needs it and the nightly every night (CLAUDE.md, Git and Gates)' },
+    { re: /`pnpm gate(?::full)?\b/i, now: 'that command is gone: `pnpm check:fast`, `pnpm test:changed` and, for the E2E suites the change reaches, `pnpm test:e2e:reach` (2026-12-25)' },
+    { re: /`(?:pnpm ready )?--(?:full|no-merge)`[^.\n]*(?:on this machine|without the push)|`pnpm ready --(?:full|no-merge)/i, now: '`pnpm ready` has one way to main and no such flag (CLAUDE.md, Git, 2026-12-25)' },
+    { re: /`pnpm ready` runs (?:it|the (?:full )?(?:E2E )?(?:sweep|suites))\b/i, now: '`pnpm ready` runs no E2E suite: `pnpm test:e2e:reach` names the suites a change reaches, and the nightly runs the full sweep (CLAUDE.md, Gates, 2026-12-25)' },
+    { re: /\bfull (?:E2E )?sweep\b[^.\n]*(?:approv|asks for it)/i, now: 'nobody starts the full sweep by hand: the nightly runs it every night (CLAUDE.md, Git and Gates)' },
+    { re: /\bask first\b[^.\n]*\bfull (?:E2E )?sweep\b/i, now: 'nobody starts the full sweep by hand: the nightly runs it every night (CLAUDE.md, Git and Gates)' },
 ];
 
 /**

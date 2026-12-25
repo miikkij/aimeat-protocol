@@ -58,8 +58,8 @@ If the worktree or the wish is missing, ask for it in the report and stop.
 
 - Review code outside the change, or search existing code for open defects.
 - Report a finding from reading alone.
-- Edit a source file, commit, push, or run `pnpm ready`, `pnpm check:fast`, `pnpm gate` or a full sweep.
-- Run while another `pnpm check:fast`, `pnpm gate` or `pnpm ready` runs on the machine: wait for it.
+- Edit a source file, commit, push, or run `pnpm ready`, `pnpm check:fast` or a full sweep.
+- Run while another `pnpm check:fast` or `pnpm ready` runs on the machine: wait for it.
 - Use the shared dev server on 40050, production, or another session's sandbox, port or database.
 - Write to Lifecycle Central, the wish bucket or a document. The lead records the result.
 - Take the place of skill `security-audit`.

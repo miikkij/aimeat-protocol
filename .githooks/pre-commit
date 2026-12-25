@@ -14,17 +14,11 @@
 # thirty-minute change into a day. So the hook keeps what is warm and fast — about twenty seconds —
 # and the rest moves to the end of a piece of work: `pnpm check:fast` once, then `pnpm ready`, which
 # puts the commits on main at once, with no E2E run (CLAUDE.md, Git, since 2026-12-25).
-# `pnpm gate` is a local look, never run beside `pnpm ready`:
-#
-#     pnpm gate          the read-only gates and the five program-reading gates, then only what the
-#                        change reaches: the unit tests whose imports touch a changed file, an E2E
-#                        suite that itself changed, and the guard tier only when src/routes, auth,
-#                        services, storage, mcp or middleware changed (scripts/gate.ts prints why)
-#     pnpm gate:full     everything, both backends — a release, a storage change, rarely
+# The E2E suites a change reaches are run while the work goes on: `pnpm test:e2e:reach --run`.
 #
 # CI runs all of it after every push, so nothing is skipped; it is moved to where waiting for it
 # costs nobody an afternoon. CI blocks no push (work goes straight to main): its red run is printed
-# by the session-start hook, `pnpm gate` and the pre-push hook (QA audit 2026-10-16, P8-01). A
+# by the session-start hook and the pre-push hook (QA audit 2026-10-16, P8-01). A
 # session says "done" only after `pnpm ready` is green (CLAUDE.md, "Git, sessions and coordination"); a person can push a text
 # change and go on with their day.
 #

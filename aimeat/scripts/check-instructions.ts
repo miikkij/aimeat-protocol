@@ -44,6 +44,8 @@
  *   v1.3.0 -- 2026-11-26 -- AGENTS.md must carry the merge rule (`pnpm ready`, nobody is asked), and
  *     AGENTS.md, the coding guides, the agent files and the skills are refused a line that states a
  *     rule CLAUDE.md has replaced (supersededProblems).
+ *   v1.5.0 -- 2026-12-25 -- CLAUDE.md and the rule files are read for replaced rules too: they described
+ *     `pnpm gate`, which is gone.
  *   v1.4.0 -- 2026-12-11 -- The em-dash ban also reads the rule files in .claude/rules/, rewritten
  *     free of them in the documentation audit of 2026-12-11 (fourteen had drifted in unchecked).
  *   v1.5.0 -- 2026-12-14 -- AGENTS.md has a size ceiling of its own (agentsSizeProblems), after it
@@ -248,11 +250,10 @@ function main(): void {
     }
     // 6. No live count that grows by design in the files every session or agent reads first.
     for (const file of [CLAUDE_MD, ...agentsMd]) problems.push(...liveCountProblems(readFileSync(file, 'utf-8'), rel(file)));
-    // 7. No rule CLAUDE.md has replaced, in the files an agent reads instead of it or beside it:
-    //    AGENTS.md, the coding guides, the agent files and the skills with their references. The rule
-    //    files are left out: they describe `pnpm gate` as the local picture it still is.
+    // 7. No replaced rule in CLAUDE.md, its rule files and the files an agent reads beside them:
+    //    AGENTS.md, the coding guides, the agent files and the skills with their references.
     const guides = markdownFiles(GUIDES_DIR, (n) => n.endsWith('.md'));
-    const readFirst = [...agentsMd, ...guides, ...agents, ...skills, ...skillReferences];
+    const readFirst = [CLAUDE_MD, ...ruleFiles, ...agentsMd, ...guides, ...agents, ...skills, ...skillReferences];
     for (const file of readFirst) problems.push(...supersededProblems(readFileSync(file, 'utf-8'), rel(file)));
     console.log(`  ${readFirst.length} file(s) an agent reads first checked for rules CLAUDE.md has replaced`);
     console.log('');

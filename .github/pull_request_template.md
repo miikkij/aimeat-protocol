@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `pnpm gate` is green (with `--postgres` when the change touches storage or the identity layer).
+- [ ] `pnpm check:fast`, `pnpm test:changed` and `pnpm test:e2e:reach --run` are green.
 - [ ] A new feature has an E2E suite: the happy path and one failure.
 - [ ] A route change updates `openapi.yaml` in the same commit.
 - [ ] A new tool parameter is on all three surfaces: the node's MCP server, the connector's MCP server and the CLI dispatch.

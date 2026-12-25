@@ -56,7 +56,7 @@ Node, pnpm, this checkout's test settings or the pinned CodeQL. What a machine n
   `AIMEAT_E2E_PORT=<port> pnpm test:env:init --force`.
 - **CodeQL.** `pnpm machine:check` still counts it as required, but only `check:field-reach` needs it, and since 2026-11-19 that check runs in
   CI on `main` and locally only with `pnpm check:fast --all` (it is `githubOnly` in
-  `aimeat/scripts/lib/check-registry.mjs`); `pnpm check:fast`, `pnpm gate` and `pnpm ready` skip it.
+  `aimeat/scripts/lib/check-registry.mjs`); `pnpm check:fast` and `pnpm ready` skip it.
   `pnpm codeql:install` downloads the pinned bundle from the public GitHub release over HTTPS
   (about 660 MB) and checks its sha256. It needs no GitHub CLI. `--from <codeql executable>`
   registers a CLI that is already on the machine.

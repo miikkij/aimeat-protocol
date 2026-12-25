@@ -28,7 +28,7 @@ The Prisma-era backends (MongoDB and the Prisma `postgres` provider) were remove
 
 To find which file holds a record type, grep: `grep -rn "export interface AgentRecord" aimeat/src/storage/types`.
 
-Three checks hold the two providers together. All three run in `pnpm check:fast`, so in `pnpm gate` and CI:
+Three checks hold the two providers together. All three run in `pnpm check:fast`, so in CI:
 
 - `pnpm check:storage-file-parity`: a method is in the methods file **of the same name** in both providers, and each provider defines the same methods. A method one provider needs alone is declared in its internals interface (`SqliteInternals` in `providers/sqlite/methods/internal.ts`).
 - `pnpm check:storage-parity`: every table with an owner column on its list (`OWNER_COLUMNS` in `scripts/check-storage-parity.ts`) is cleared by both deletion cascades, or has a written reason in `aimeat/security/storage-parity-exemptions.json`.
@@ -112,7 +112,7 @@ pnpm test:changed
 pnpm ready
 ```
 
-This is the finishing order of CLAUDE.md, "Git, sessions and coordination". `pnpm check:fast` runs the static checks above. `pnpm ready` runs no E2E suite: it takes the commits to `main` at once, and CI's guard tier runs there on both backends. So the suites above, on both backends, are what proves a storage change before `main`. `pnpm gate` (a storage change adds its PostgreSQL legs by itself) is a local picture, never the last step. The full E2E sweep runs nightly and with `pnpm ready --full`; see [testing-requirements.md](testing-requirements.md).
+This is the finishing order of CLAUDE.md, "Git, sessions and coordination". `pnpm check:fast` runs the static checks above. `pnpm ready` runs no E2E suite: it takes the commits to `main` at once, and CI's guard tier runs there on both backends. So the suites above, on both backends, are what proves a storage change before `main`. `pnpm test:e2e:reach --run` runs the ones the change reaches, on both. The full E2E sweep runs nightly; see [testing-requirements.md](testing-requirements.md).
 
 ---
 
@@ -260,7 +260,7 @@ What proves a storage change, from fastest to slowest:
 | `test/unit/storage-conformance.test.ts`, `test/unit/storage-conformance-lists.test.ts` | the two providers returning different results, or the same rows in a different order, for the same scenario |
 | `--test=<suite>` on both `.env.test.*` files | the feature's own behaviour on each backend |
 | `pnpm ready` | rebases, runs what the session has not seen green of `check:fast` and `test:changed`, and takes the commits to `main`; no E2E suite (Step 6 above) |
-| `pnpm gate` | a local picture: the checks and unit files the change reaches, plus the guard tier on both backends for a storage change (`--postgres` forces the PostgreSQL legs for any change); never the last step |
+| `pnpm test:e2e:reach --run` | the E2E suites the change reaches, on both backends for a storage change |
 
 **Both backends must pass.** If either fails after a schema change, the change is incomplete.
 

@@ -23,7 +23,6 @@ pnpm install            # once, at the root: it turns on the git hooks in .githo
 cd aimeat
 pnpm install            # the node's dependencies
 pnpm test:env:init      # writes .env.test.sqlite and .env.test.postgres-kysely for this checkout
-pnpm codeql:install     # once per machine: pnpm gate needs CodeQL for one of its checks
 ```
 
 Do not copy the example test settings by hand: they all name the same port and database, and the
@@ -68,20 +67,23 @@ an E2E suite: the happy path and one failure. See
 Do not start the full E2E sweep (`pnpm test:e2e:sqlite`, `pnpm test:e2e:postgres-kysely`). It runs
 every suite and takes about two hours. The maintainers run it before a release.
 
-## Pass the gate
+## Run the checks
 
-When the change is finished, run the gate once:
+When the change is finished and committed, run these three once:
 
 ```bash
 cd aimeat
-pnpm gate               # add --postgres when the change touches storage or the identity layer
+pnpm check:fast               # the read-only checks: lint and the project's own rules
+pnpm test:changed             # the unit tests nearest to what you changed
+pnpm test:e2e:reach --run     # the E2E suites your change reaches
 ```
 
-The gate reads what changed since `origin/main` and runs what that change can reach: the read-only
-checks, the unit tests whose imports reach a changed file, any E2E suite you changed, and the
-security guard tier when you changed backend code. It prints its plan and the reason for each step
-before it runs. If your fork's `origin/main` is behind the upstream repository, pass
-`--base=upstream/main`. A green gate is what the maintainers accept as done.
+The last two read what changed since `origin/main`. `pnpm test:e2e:reach` without `--run` names the
+suites and starts nothing. If your fork's `origin/main` is behind the upstream repository, name the
+other commit: `pnpm test:e2e:reach upstream/main --run`. Without the maintainers' coverage map it finds
+suites by the routes and tools you changed, and it names every changed file it found no suite for. When
+you changed sign-in, permissions or whose data somebody sees, run `pnpm test:e2e:guards:sqlite` too.
+Three green commands are what the maintainers accept as done.
 
 ## What the git hooks check
 
@@ -142,7 +144,7 @@ The interface is in English, Finnish and Spanish.
 
 1. Fork the repository and create a branch from `main`.
 2. Make the change, with its tests and its `openapi.yaml` update.
-3. Run `pnpm gate` until it is green.
+3. Run the three commands of "Run the checks" until they are green.
 4. Open a pull request that says what the change does for a person and how you tested it.
 
 ## Reporting issues

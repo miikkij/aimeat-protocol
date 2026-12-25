@@ -11,7 +11,7 @@
    CC-BY-4.0). Those two lists are the source; read them rather than this line. Anything else (GPL, AGPL,
    LGPL, MPL, SSPL, BUSL, a source-available licence) needs the developer's approval and an entry
    in `EXCEPTIONS` in `aimeat/scripts/check-licenses.ts` saying what the obligation costs an
-   operator. `pnpm check:licenses` fails `pnpm gate` and CI otherwise.
+   operator. `pnpm check:licenses` fails `pnpm check:fast` and CI otherwise.
 3. **Evaluate the package:**
    - Active maintenance (commits in last 6 months)
    - Reasonable download count / community adoption
@@ -55,7 +55,7 @@ a list anybody maintains by hand.
 
 | Command | What it does |
 |---|---|
-| `pnpm check:licenses` | Refuses a licence outside the allowlist, a served file with no licence entry, a copyleft component with no source offer, and a GPL asset that is tracked or unmarked. Runs in `check:fast` (`FAST_CHECKS` in `aimeat/scripts/lib/check-registry.mjs`), so in `pnpm gate` and CI, and in `prepublishOnly` in `aimeat/package.json`. The pre-commit hook does not run it. |
+| `pnpm check:licenses` | Refuses a licence outside the allowlist, a served file with no licence entry, a copyleft component with no source offer, and a GPL asset that is tracked or unmarked. Runs in `check:fast` (`FAST_CHECKS` in `aimeat/scripts/lib/check-registry.mjs`), so in CI, and in `prepublishOnly` in `aimeat/package.json`. The pre-commit hook does not run it. |
 | `pnpm gen:notices` | Regenerates `THIRD-PARTY-NOTICES.md`: every component, its copyright holder and its licence text in full. `pnpm check:notices` proves it is current; the pre-commit hook runs it when that file is in the commit. |
 | `pnpm sbom` | Writes `sbom.cdx.json`, a CycloneDX 1.6 bill of materials. This is what a company's security review asks for. Generated on demand, not committed. |
 
@@ -148,8 +148,8 @@ what a vulnerability feed matches on, so the licence work is what made the scan 
 - **After any of them:** `pnpm check:licenses && pnpm gen:notices`, then `pnpm check:fast` once and
   `pnpm ready` (CLAUDE.md, "Git, sessions and coordination"). `pnpm ready`
   runs no E2E suite, and CI's guard tier on both backends follows on `main`; for a dependency the
-  server runs on, `pnpm gate --postgres` gives a local picture of the guard tier on the production
-  backend before that. A dependency bump is a
+  server runs on, `pnpm test:e2e:guards:postgres-kysely` runs the guard tier on the production
+  backend here before that. A dependency bump is a
   change to what users run.
 - **And record it.** A security update, a runtime update or an accepted advisory goes into the
   Security register on aimeat.io (organism AIMEAT SECURITY, workspace `ws-mvkjtfqtfgn`) with the app

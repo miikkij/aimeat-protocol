@@ -2,7 +2,7 @@
 
 Developer tools that run with `tsx`. None of them is loaded by the server at run time. Some are
 clients of a running node; others are build and check scripts that `aimeat/package.json` runs and
-that `pnpm gate` or the build depends on.
+that the checks or the build depend on.
 
 | Tool | What it is | Run with |
 |------|------------|----------|

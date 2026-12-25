@@ -53,7 +53,7 @@ own, `https://aimeat.io`, or someone else's.
   `docker compose -f docker-compose.sqlite.yml up --build` (SQLite). Then Step 5.
 
 > If the person wants to *develop* the node, point them at **`CONTRIBUTING.md`** (setup, a node of
-> their own with `pnpm sandbox`, one test suite, `pnpm gate`) and **`CLAUDE.md`** with the rules in
+> their own with `pnpm sandbox`, one test suite, the checks) and **`CLAUDE.md`** with the rules in
 > `.claude/rules/` (**`AGENTS.md`** first if you are not Claude Code). Do not repeat those rules
 > here; read them.
 
@@ -311,8 +311,8 @@ When the node is up and at least one tool is connected, summarize what is runnin
 - **Use the repository's own tooling:** the `pnpm` scripts (`pnpm dev`, `pnpm build`, `pnpm start`)
   and the `aimeat` CLI. Do not hand-roll process management or go around device authorization.
 - **If you change code**, follow `CONTRIBUTING.md` and `CLAUDE.md`, and check before you call it
-  done: run `pnpm test:env:init` once in `aimeat/`, then the E2E suite the change can reach, then
-  `pnpm gate`.
+  done: run `pnpm test:env:init` once in `aimeat/`, then `pnpm check:fast`, `pnpm test:changed` and
+  `pnpm test:e2e:reach --run`.
 
 ## Do it now
 

@@ -99,7 +99,7 @@ The person's apps are handed on before anything is deleted, by the person's choi
 | Licence | MIT: use, change, fork and redistribute, also internally, with the notice kept | `LICENSE` |
 | Licence keys or activation | None for the node itself. The node calls no service the project runs. By default it asks npm and unpkg for a newer version (`AIMEAT_UPDATE_CHECK`) and refreshes its model catalogue (`AIMEAT_AI_CATALOG_REFRESH`); you can turn both off | `aimeat/src/config/update-check.ts`, `aimeat/src/services/ai/catalog/sources.ts` |
 | Hosted services the node needs | None. The project's demo node is not needed to run your node; AI providers, identity providers and SMTP are ones you choose | [02 Architecture](02-architecture.md) |
-| Building it yourself | `pnpm install` and `pnpm build` in the aimeat folder, or `aimeat/Dockerfile`; the repository's own checks run locally with `pnpm gate` | [Upgrading](../operations/upgrading.md#the-update), `aimeat/scripts/gate.ts` |
+| Building it yourself | `pnpm install` and `pnpm build` in the aimeat folder, or `aimeat/Dockerfile`; the repository's own checks run locally with `pnpm check:fast` | [Upgrading](../operations/upgrading.md#the-update), `aimeat/scripts/check-fast.ts` |
 | Third-party components | Listed in `THIRD-PARTY-NOTICES.md` and in the SBOM (`pnpm sbom`) | `aimeat/scripts/gen-sbom.ts` |
 | Data formats | JSON, ZIP, CSV with Frictionless Table Schema, and a standard PostgreSQL or SQLite database | sections above |
 | AI vendor lock-in | The node talks to five provider types, any OpenAI-compatible address and local model servers; people bring their own AI clients over MCP | `aimeat/src/services/ai/types.ts`, [06 AI and models](06-ai-and-models.md) |
@@ -114,7 +114,7 @@ The MIT licence is there so that anyone can continue the software: an organisati
 | The design rules and the working rules | The project instructions, and the rules that load per area of code (backend, security, MCP tool surfaces, frontend, tests, gates) | `CLAUDE.md`, `.claude/rules/` |
 | Coding guidelines | Coding guidelines: architecture, security invariants, storage, testing, identity model, file headers | `docs/coding-guidelines/` |
 | Known pitfalls | One catalogue, by symptom | `docs/pitfalls.md` |
-| The checks a change must pass | `pnpm gate` runs, on the developer's own machine, the read-only checks, the unit tests the change reaches, and the guard tier when security-relevant code changed; the list of read-only checks is in one registry | `aimeat/scripts/gate.ts`, `aimeat/scripts/lib/check-registry.mjs` |
+| The checks a change must pass | On the developer's own machine: the read-only checks (`pnpm check:fast`), the unit tests nearest to the change (`pnpm test:changed`) and the E2E suites it reaches (`pnpm test:e2e:reach --run`). CI runs every unit test and the guard tier on both databases on every push. The list of read-only checks is in one registry | `aimeat/scripts/check-fast.ts`, `aimeat/scripts/test-changed.ts`, `aimeat/scripts/e2e-reach.ts`, `aimeat/scripts/lib/check-registry.mjs`, `.github/workflows/ci.yml` |
 | The hooks | Lint and type checks before a commit, a boot check before a push, a commit message check | `.githooks/pre-commit`, `.githooks/pre-push`, `.githooks/commit-msg` |
 | The tests | E2E suites run on both databases, PostgreSQL and SQLite, the security guard tier (`pnpm test:e2e:guards:postgres-kysely`), and the unit tests | `aimeat/test/`, [testing requirements](../coding-guidelines/testing-requirements.md), [verification matrix](../security/verification-matrix.md) |
 | CI | The same checks and CodeQL on every push, dependency review on pull requests, and a scheduled vulnerability scan | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/dependency-review.yml`, `.github/workflows/vulnerability-scan.yml` |
@@ -124,7 +124,7 @@ The MIT licence is there so that anyone can continue the software: an organisati
 The steps:
 
 1. Fork the repository at a release tag, or at the commit `GET /v1/build` reports for the node you run.
-2. Install and run the checks once on your own machine (`pnpm install` and `pnpm gate` in the `aimeat` folder), so the team knows the starting point is green.
+2. Install and run the checks once on your own machine (`pnpm install` and `pnpm check:fast` in the `aimeat` folder), so the team knows the starting point is green.
 3. Choose the names a fork publishes under (npm package, MCP registry entry) and where security reports go; change `.github/SECURITY.md` to name your own contact.
 4. Follow the upstream repository while it is maintained, and take its security fixes into the fork ([12 Updates and releases](12-updates-releases.md)).
 

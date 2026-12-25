@@ -15,7 +15,7 @@ live paid deployment.
 ## Standing verification (runs on every merge)
 
 The node's own refusals are not documented here as prose: they are asserted by the guard E2E tier,
-which CI runs after every push; a red run is printed by the session-start hook and `pnpm gate`,
+which CI runs after every push; a red run is printed by the session-start hook and the pre-push hook,
 and a release waits for a green one. This is the authoritative internal penetration test, re-run on
 every change.
 

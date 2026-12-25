@@ -316,11 +316,9 @@ the extension.
   (`aimeat-first-conversation`, `aimeat-welcome-pages`, `aimeat-paying-for-the-ai`, …). An
   unedited copy follows the repo; a copy edited on the node is kept. List them with
   `aimeat_skill_list`. `pnpm check:skills-standard` writes each one out as a skill folder and runs
-  the specification's reference validator, `skills-ref` (pinned, through uv), on all of them. `pnpm
-  gate` runs it when a built-in skill, the SKILL.md parser or the check changed
-  (`aimeat/scripts/gate.ts`). The same rules in TypeScript hold every built-in skill in
-  `test/unit/skill-standard.test.ts`, which `pnpm ready` and CI run without uv, so a built-in skill
-  that breaks the standard does not reach main.
+  the specification's reference validator, `skills-ref` (pinned, through uv), on all of them. Run
+  it after a change to a built-in skill, the SKILL.md parser or the check. The same rules in TypeScript hold every built-in skill in
+  `test/unit/skill-standard.test.ts`, which `pnpm test:changed` and CI run without uv.
 
 ## Discovery from outside, and other nodes
 

@@ -5,6 +5,7 @@
  * @description The text rules of `pnpm check:instructions` (scripts/lib/instruction-rules.mjs), on the
  *   sentences the instruction review of 2026-11-14 found and on the ones that must pass.
  * @version-history
+ *   v1.2.0 -- 2026-12-25 -- The commands and the runs removed that day are refused.
  *   v1.0.0 -- 2026-11-15 -- Initial.
  *   v1.1.0 -- 2026-12-14 -- The size ceiling of AGENTS.md (agentsSizeProblems).
  */
@@ -71,13 +72,26 @@ describe('a rule CLAUDE.md has replaced', () => {
         expect(problems[0]).toContain('Now: `pnpm ready` runs on this machine');
     });
 
-    it('passes the rule as CLAUDE.md states it, and `pnpm gate` as the local picture', () => {
+    it('refuses the commands and the runs that are gone since 2026-12-25', () => {
+        const old = [
+            '`pnpm gate` is the same picture without the push, for a look of your own.',
+            '`pnpm gate:full` runs the whole unit suite.',
+            '`--full` and `--no-merge` test on this machine in the old way.',
+            'For a look without the push: `pnpm ready --no-merge`.',
+            '| The full E2E sweep | Never by hand: `pnpm ready` runs it when the change needs it |',
+            '**`pnpm ready` runs the suites the change can reach before `main`**.',
+        ];
+        for (const line of old) expect(supersededProblems(line, 'AGENTS.md'), line).toHaveLength(1);
+        expect(supersededProblems(old[0]!, 'AGENTS.md')[0]).toContain('`pnpm test:e2e:reach`');
+    });
+
+    it('passes the rule as CLAUDE.md states it', () => {
         const now = [
             'Finished work reaches `main` through `pnpm ready`, and nobody is asked.',
-            'A green `pnpm ready` is what "done" needs; never run `pnpm gate` or a sweep beside it.',
-            '| The full E2E sweep | Never by hand: `pnpm ready` runs it when the change needs it |',
-            '`pnpm gate` is the same picture without the push, for a look of your own.',
-            'Never the full sweep: `pnpm ready` runs it when the change needs it, and the nightly runs it every night.',
+            'A green `pnpm ready` is what "done" needs; never run a sweep beside it.',
+            '| The full E2E sweep | Never by hand: the nightly runs it |',
+            '`pnpm ready` runs no E2E suite; `pnpm test:e2e:reach --run` runs the ones the change reaches.',
+            'Never add `--fresh` to be sure.',
         ].join('\n');
         expect(supersededProblems(now, 'docs/coding-guidelines/x.md')).toEqual([]);
     });
