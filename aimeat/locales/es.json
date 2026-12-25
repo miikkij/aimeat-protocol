@@ -47309,6 +47309,7 @@
   "profile.access.cal.allDay": "todo el día",
   "profile.access.cal.open": "Abrir en el calendario",
   "profile.access.cal.failed": "No se escribió",
+  "profile.access.cal.unconfirmed": "El calendario no lo confirmó, así que el evento puede estar ahí. Mira el calendario antes de volver a agregarlo.",
   "profile.access.cal.otherCalendar": "otro calendario tuyo",
   "profile.access.cal.gone": "permiso retirado",
   "profile.access.cal.showRest": "Mostrar {n} más",

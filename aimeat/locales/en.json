@@ -46367,6 +46367,7 @@
   "profile.access.cal.allDay": "all day",
   "profile.access.cal.open": "Open in the calendar",
   "profile.access.cal.failed": "Not written",
+  "profile.access.cal.unconfirmed": "The calendar did not confirm this, so the event may be there. Look in the calendar before you add it again.",
   "profile.access.cal.otherCalendar": "another calendar of yours",
   "profile.access.cal.gone": "permission withdrawn",
   "profile.access.cal.showRest": "Show {n} more",

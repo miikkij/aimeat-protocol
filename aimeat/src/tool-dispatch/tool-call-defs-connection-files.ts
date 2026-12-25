@@ -7,6 +7,7 @@
  *   /write/:resource, so the permission words, the ownership check and the classification gate are
  *   the node's answer here too. Nothing in this file decides anything.
  * @version-history
+ *   v1.2.0 — 2026-12-25 — aimeat_calendar_event_add hands retry_unconfirmed on (security review portion 54).
  *   v1.1.0 — 2026-12-06 — aimeat_calendar_event_add over POST /v1/connections/:id/write/event.
  *   v1.0.0 — 2026-11-02 — Initial (wish-sharepoint-liitin-tiedostot-luettaviksi-ja-kirjoitettaviksi-).
  */
@@ -22,7 +23,7 @@ function pick(input: Record<string, unknown>, names: readonly string[]): Record<
 
 const BROWSE_PARAMS = ['query', 'site_id', 'hostname', 'path', 'drive_id', 'item_id', 'list_id', 'token', 'page_token'] as const;
 const WRITE_PARAMS = ['drive_id', 'parent_id', 'item_id', 'filename', 'name', 'from_key', 'text', 'mime_type', 'conflict', 'etag', 'site_id', 'list_id', 'fields'] as const;
-const EVENT_PARAMS = ['title', 'start', 'end', 'time_zone', 'place', 'note', 'calendar'] as const;
+const EVENT_PARAMS = ['title', 'start', 'end', 'time_zone', 'place', 'note', 'calendar', 'retry_unconfirmed'] as const;
 
 export const connectionFileCliTools: ConnectCliToolDefinition[] = [
     {

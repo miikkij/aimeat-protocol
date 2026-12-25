@@ -7650,7 +7650,10 @@ components:
             connection that made it.
         status:
           type: string
-          enum: [in_flight, held, queued, done, failed, rejected]
+          enum: [in_flight, held, queued, done, failed, rejected, unconfirmed]
+          description: >
+            `unconfirmed`: it was sent and the provider did not confirm it, or a thread stopped half
+            way, so it may be public. `externalRef` is then the part that is public, when one is known.
         externalRef:
           type: string
           nullable: true
@@ -99360,6 +99363,12 @@ paths:
         that is good news depends entirely on what the first attempt became.
 
 
+        AN UNKNOWN OUTCOME IS NOT A FAILURE. When the provider may have published and this node did
+        not hear the answer, or a thread stopped half way, the attempt is `unconfirmed`: a repeat
+        answers it as a replay and sends nothing. Look at the account, and send the same post with
+        `retry_unconfirmed: true` when it is not there.
+
+
         Two 200 responses are waiting states rather than successes: `held` is moderation and
         `queued` is a spent provider allowance. Neither is an error, because reporting them as one
         teaches a caller to retry, and retrying makes both worse.
@@ -99404,7 +99413,15 @@ paths:
                   description: >
                     Provider options (title, description, visibility, privacyStatus, alt). A
                     delegation's fixed values are merged OVER these, so a delegated app cannot
-                    retarget what the channel owner decided.
+                    retarget what the channel owner decided. At X, `format: thread` and
+                    `format: article` through a delegation need the actions `publish-thread` and
+                    `publish-article`, which the channel owner gives beside `publish-post`.
+                retry_unconfirmed:
+                  type: boolean
+                  default: false
+                  description: >
+                    Send a post again whose first outcome is not known (`unconfirmed`). It may then be
+                    there twice, so it is the person's decision after a look at the account.
       responses:
         '200':
           description: >
@@ -99432,7 +99449,7 @@ paths:
                                 type: string
                               status:
                                 type: string
-                                enum: [in_flight, held, queued, done, failed, rejected]
+                                enum: [in_flight, held, queued, done, failed, rejected, unconfirmed]
                               externalRef:
                                 type: string
                                 nullable: true
@@ -99483,7 +99500,10 @@ paths:
         '400':
           description: >
             The gate refused: no delegation, the delegation is disabled, a per-publisher cap is
-            spent, or the account needs reconnecting.
+            spent (USER_LIMIT_REACHED, counted per person over all their agents), the delegation's
+            action is not one that publishes (NOT_A_PUBLISH_ACTION) or does not cover the format
+            asked (FORMAT_NOT_DELEGATED, which names the action to ask for), or the account needs
+            reconnecting.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -99502,7 +99522,13 @@ paths:
         '502':
           description: >
             The provider refused. `REJECTED` is permanent and must not be retried; `PUBLISH_FAILED`
-            is transport-shaped and may be.
+            is transport-shaped and may be. `PUBLISH_UNCONFIRMED`: the post may be public, and the
+            answer was lost; `retry_unconfirmed: true` sends it again. `details.attempt_id` names the
+            attempt and `details.url` the part that is public, when one is known.
+        '503':
+          description: >
+            CONNECTIONS_DISABLED (outbound connections are off on this node), NO_ENCRYPTION_KEY, or
+            PUBLISH_BUSY (other posts to the same channel are being counted; try again).
   /v1/connections/clients:
     get:
       operationId: listOwnProviderClients
@@ -99709,7 +99735,8 @@ paths:
         Owner in person only. Tells the provider first where it offers a way to be told, then removes
         the credential locally regardless; told_provider reports which happened. A connection that
         is not one of this owner's agents' (another owner's, the owner's own, or none) answers one
-        404. The agent itself is refused with 403.
+        404. The agent itself is refused with 403. This works also while the operator has outbound
+        connections switched off.
       tags: [Connections]
       security:
         - BearerAuth: []
@@ -99743,7 +99770,7 @@ paths:
         '404':
           description: No such connection of this owner's agents.
         '503':
-          description: Connections are off, or the node has no encryption key.
+          description: The node has no encryption key.
   /v1/connections/attempts:
     get:
       operationId: listPublishHistory
@@ -99751,8 +99778,8 @@ paths:
       description: >
         The same ledger that prevents double posts, finally readable. Every attempt was recorded
         before anything left, so this is a record of what was TRIED: `status` distinguishes a
-        publication from one that was held for moderation, queued behind a spent allowance, or
-        refused.
+        publication from one that was held for moderation, queued behind a spent allowance,
+        refused, or sent without a confirmation (`unconfirmed`).
 
 
         `latest` is the most recent reading of how the item is doing, or null when nobody has asked
@@ -100098,7 +100125,10 @@ paths:
         The event has no attendees, so no invitation is sent. The write is recorded in the connection's
         history (GET /v1/connections/attempts) with who wrote it and the event's address, and the same
         event asked twice is written once: the second answer is 200 with `repeated: true` and the
-        first one's `link`. A read connection (`google-calendar`, `microsoft-calendar`) writes nothing
+        first one's `link`. An event the provider did not confirm is recorded as `unconfirmed` and is
+        not written again by itself: 409 WRITE_UNCONFIRMED says to look at the calendar, and the same
+        body with `retry_unconfirmed: true` writes it.
+        A read connection (`google-calendar`, `microsoft-calendar`) writes nothing
         and answers 400 NO_SUCH_RESOURCE naming the writing connection to make.
       tags: [Connections]
       security:
@@ -100149,6 +100179,10 @@ paths:
                 time_zone:
                   type: string
                   description: "With resource event: an IANA zone name such as Europe/Helsinki, for times written without an offset."
+                retry_unconfirmed:
+                  type: boolean
+                  default: false
+                  description: "With resource event: write an event again whose first outcome is not known. It may then be there twice."
       responses:
         '200':
           description: "A recorded write that was already done: { provider, resource, data: { already_written, written_at, link }, history_id, repeated: true, link }. Nothing was written again."
@@ -100161,11 +100195,13 @@ paths:
         '404':
           description: No such connection of yours, NO_SUCH_FILE, or NOT_FOUND_AT_PROVIDER.
         '409':
-          description: CHANGED_SINCE_READ (the etag no longer matches), NAME_TAKEN (conflict fail) or WRITE_IN_PROGRESS (the same recorded write is still being made).
+          description: CHANGED_SINCE_READ (the etag no longer matches), NAME_TAKEN (conflict fail), WRITE_IN_PROGRESS (the same recorded write is still being made) or WRITE_UNCONFIRMED (the same recorded write was sent before and its outcome is not known).
         '413':
           description: TOO_LARGE.
         '502':
-          description: The provider could not be reached or could not take the write; nothing was written.
+          description: "The provider could not be reached or could not take the write, and nothing was written; or WRITE_UNCONFIRMED: the write was sent, the answer was lost, and it may have been made."
+        '503':
+          description: CONNECTIONS_DISABLED (outbound connections are off on this node) or NO_ENCRYPTION_KEY.
   /v1/connections/attempts/{id}/metrics:
     get:
       operationId: listPublishMetrics
@@ -100173,6 +100209,10 @@ paths:
       description: >
         Oldest first, so a curve can be drawn. Forty likes means something different in an hour than
         in a month, and that difference is the part worth acting on.
+
+
+        An agent reads the series of its own items, and of its owner's items when it also holds
+        `connections:read-as-owner`, as in GET /v1/connections/attempts.
       tags: [Connections]
       security:
         - BearerAuth: []
@@ -100337,6 +100377,13 @@ paths:
                           note:
                             type: string
                             description: What the caller should know about this read, such as X's seven-day search window.
+                          content_risk:
+                            type: object
+                            additionalProperties: true
+                            description: Present when the replies carry risk marks for the reader, as on GET /v1/connections/{id}/read/{resource}.
+                          content_risk_warning:
+                            type: string
+                            description: Present with content_risk. The sentence to read before the replies.
                           fetchedAt:
                             type: string
                             format: date-time
@@ -100423,6 +100470,55 @@ paths:
           name: code
           schema:
             type: string
+        - in: query
+          name: iss
+          schema:
+            type: string
+          description: >
+            The server that answers (RFC 9207), when the provider sends it. An answer of another server
+            than the one the round was started with is refused before the code is exchanged.
+        - in: query
+          name: error
+          schema:
+            type: string
+          description: Present when the user cancelled or the provider refused.
+      responses:
+        '302':
+          description: Connected; redirected back to where the flow started.
+        '400':
+          description: The authorization could not be completed, with the reason.
+        '403':
+          description: The round was not started or confirmed in this browser; nothing was connected.
+  /v1/connections/callback/{issuer}:
+    get:
+      operationId: connectionCallbackOfIssuer
+      summary: Redirect target of one server of a provider that runs on many
+      description: >
+        The same callback, at an address of its own for each server of a provider such as Mastodon.
+        The node registers this address with the server, so an answer that arrives here belongs to a
+        round started with that server; any other round is refused and nothing is connected.
+      tags: [Connections]
+      parameters:
+        - in: path
+          name: issuer
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{32}$'
+          description: The first 32 hex characters of the SHA-256 of the server's origin.
+        - in: query
+          name: state
+          schema:
+            type: string
+        - in: query
+          name: code
+          schema:
+            type: string
+        - in: query
+          name: iss
+          schema:
+            type: string
+          description: The server that answers (RFC 9207), when it sends it.
         - in: query
           name: error
           schema:
@@ -100561,7 +100657,8 @@ paths:
       description: >
         Tells the provider first where it offers a way to be told, then removes the credential
         locally regardless. An owner who asked to disconnect must end up disconnected even when the
-        provider is unreachable; told_provider reports which happened.
+        provider is unreachable; told_provider reports which happened. The channel's delegations are
+        removed with it. This works also while the operator has outbound connections switched off.
       tags: [Connections]
       security:
         - BearerAuth: []
@@ -100626,6 +100723,10 @@ paths:
                 action:
                   type: string
                   example: publish-video
+                  description: >
+                    One action, such as `publish-post` or `publish-video`. One publish through it is one
+                    post: a thread and an article at X are the actions `publish-thread` and
+                    `publish-article`, given beside `publish-post` when the app may write them.
                 fixed:
                   type: object
                   additionalProperties: true
@@ -100643,7 +100744,8 @@ paths:
                       default: 24
                   description: >
                     Ceiling per PUBLISHER, which is only possible because a shared publish is never
-                    anonymous. Without it one publisher drains an allowance everyone shares.
+                    anonymous. Without it one publisher drains an allowance everyone shares. A person
+                    and all their agents are one publisher here.
                 moderation:
                   type: string
                   enum: [hold, auto]
@@ -100730,7 +100832,9 @@ paths:
         Readable BEFORE anything is refused. A ceiling a person only meets by hitting it is
         indistinguishable from a broken feature. limit is null when the provider's shared ceiling
         has not been measured - the counter still runs, so the number can later be filled in with
-        evidence rather than a guess.
+        evidence rather than a guess. A provider's allowance belongs to the node's app at the
+        provider, so a limit counts every post of the node to that provider, on every channel and
+        path; an app of the channel owner's own has an allowance of its own.
       tags: [Connections]
       security:
         - BearerAuth: []
@@ -114973,8 +115077,9 @@ paths:
             MAILBOX_UNREACHABLE, MAILBOX_HTTP_<status>), or the recipient's AIMEAT inbox (BLOCKED,
             RECIPIENT_NOT_FOUND). An inbox reason is given to the owner in person only, because only an
             address with an account here has an inbox; any other caller reads SMTP_SEND_FAILED, here
-            and in the send log. Nothing reached the recipient. The attempt is in the send log and
-            error.details names it.
+            and in the send log. Nothing reached the recipient, except with MAILBOX_UNCONFIRMED: the
+            connected mailbox's provider did not say whether it took the message, so look in that
+            mailbox's Sent folder first. The attempt is in the send log and error.details names it.
           content:
             application/json:
               schema:

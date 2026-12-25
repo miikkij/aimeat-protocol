@@ -47309,6 +47309,7 @@
   "profile.access.cal.allDay": "koko päivä",
   "profile.access.cal.open": "Avaa kalenterissa",
   "profile.access.cal.failed": "Ei kirjoitettu",
+  "profile.access.cal.unconfirmed": "Kalenteri ei vahvistanut lisäystä, joten tapahtuma voi olla jo kalenterissa. Katso kalenterista, ennen kuin lisäät sen uudelleen.",
   "profile.access.cal.otherCalendar": "toinen kalenterisi",
   "profile.access.cal.gone": "lupa peruttu",
   "profile.access.cal.showRest": "Näytä loput {n}",

@@ -25,6 +25,8 @@
  *   await AIMEAT.connect.measure(sent[0].id);   // costs a provider request, and money on X
  *   const said = await AIMEAT.connect.replies(sent[0].id, { limit: 50 });   // read now, nothing stored; money on X
  * @version-history
+ *   v1.4.2 — 2026-12-25 — publish() takes retryUnconfirmed, for a post whose first outcome is not known
+ *     (security review portion 54).
  *   v1.4.1 — 2026-12-14 — setClient() and removeClient() raise the node's refusal with its code
  *     (INVALID_CLIENT, CLIENT_IN_USE, NOT_FOUND, SCOPE_DENIED, ...), as every other writer here does,
  *     and announce a change only when there was one. They resolved as if the call had succeeded.
@@ -205,13 +207,19 @@ async function capabilities(provider) {
  * original `status`: an app that did exactly that told a user their post had gone out when it never
  * left the node.
  *
+ * NOBODY KNOWS IS A THIRD OUTCOME. When the provider may have published and the node did not hear
+ * the answer, or a thread stopped half way, the call throws with code PUBLISH_UNCONFIRMED, and the
+ * same arguments again answer `replay: true` with `status: 'unconfirmed'` and send nothing. Show the
+ * person where to look (`url`, or their account), and pass `retryUnconfirmed: true` when they ask to
+ * send it again: it may then be there twice.
+ *
  * TWO SUCCESSFUL ANSWERS ARE NOT PUBLICATIONS. `status: 'held'` is awaiting moderation and
  * `status: 'queued'` is a spent provider allowance. Neither is an error, because reporting them as
  * one teaches a caller to retry, and retrying makes both worse. Read `status`, not the absence of
  * a throw.
  *
  * @param {{connectionId: string, storageKey?: string, caption?: string,
- *          params?: Record<string, unknown>}} input
+ *          params?: Record<string, unknown>, retryUnconfirmed?: boolean}} input
  * @returns {Promise<{url?: string, replay: boolean, status: string, attemptId: string, error?: string}>}
  */
 async function publish(input) {
@@ -223,6 +231,7 @@ async function publish(input) {
       storage_key: input.storageKey,
       caption: input.caption ?? '',
       params: input.params ?? {},
+      ...(input.retryUnconfirmed ? { retry_unconfirmed: true } : {}),
     }),
   });
   const d = must(res, 'the publish was refused');

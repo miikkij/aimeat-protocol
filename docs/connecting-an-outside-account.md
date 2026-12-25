@@ -7,6 +7,8 @@
   calendar events), bring-your-own application, the Google alias path, and Microsoft's three
   differences.
 @version-history
+  2026-12-25 — An outcome nobody confirmed, the callback address of one server, what the switch stops,
+    and what one permission given to an app covers (security review portion 54).
   2026-12-11 — Calendar writing (google-calendar-write, microsoft-calendar-write), the Microsoft
     calendar read, AIMEAT_CONNECT_MICROSOFT_CALENDAR, aimeat_calendar_event_add, the publish history
     retention setting; the chat tool list is the 13 the catalog holds.
@@ -109,8 +111,16 @@ AES-256-GCM and asks the provider who the account belongs to, so the connection 
 key to deduplicate on. Refresh is single-flight: ten calls arriving at once against an expired token
 produce one refresh, not ten.
 
+A service that runs on many servers, such as Mastodon, gets a callback address for each server:
+`GET /v1/connections/callback/{32 hex characters}`, made from the server's origin
+(`src/services/connections/issuer.ts`). The node registers its application at the server with that
+address, so an answer of one server cannot finish a sign-in that was started with another. When the
+provider names itself in the answer (`iss`, RFC 9207), the node compares that too, before it exchanges
+the code. A server where the node registered its application earlier keeps the plain address.
+
 `DELETE /v1/connections/:id` revokes at the provider where the provider supports it, and deletes the
-credential either way.
+credential either way, together with what the account's owner allowed apps to publish through it. It
+works also while the operator has outbound connections switched off.
 
 **A connection belongs to the exact principal that made it.** An account the owner connected in
 their own browser does not appear to their agent, and one member of a team cannot send through
@@ -211,7 +221,10 @@ attendee, so nobody is sent an invitation in the person's name, and no recurrenc
 
 Every event written is kept in the connection's history (`aimeat_connection_history`) with its link
 at the provider. The same event asked twice is written once: the second call answers
-`repeated: true` with the first one's link (`src/services/connections/write-history.ts`).
+`repeated: true` with the first one's link (`src/services/connections/write-history.ts`). An event the
+provider did not confirm may be in the calendar, so it is recorded as `unconfirmed` and is not written
+again by itself: the same request answers 409 `WRITE_UNCONFIRMED`, and `retry_unconfirmed: true` in it
+writes the event again after the person has looked.
 
 From chat the same write is `aimeat_calendar_event_add`, with `connection_id` and the fields above.
 
@@ -238,7 +251,7 @@ The HTTP status says which of two things happened:
 
 | Status | What happened | Reasons you will see |
 |---|---|---|
-| **502** | The channel refused or failed the message: the node's SMTP server, the company's own server, the connected mailbox's provider, or the recipient's AIMEAT inbox | `SMTP_SEND_FAILED`; `MAILBOX_NOT_PERMITTED`, `MAILBOX_RATE_LIMITED`, `MAILBOX_NEEDS_REAUTH`, `MAILBOX_UNREACHABLE`, `MAILBOX_HTTP_<status>`; `BLOCKED`, `RECIPIENT_NOT_FOUND`; or the company server's own words |
+| **502** | The channel refused or failed the message: the node's SMTP server, the company's own server, the connected mailbox's provider, or the recipient's AIMEAT inbox | `SMTP_SEND_FAILED`; `MAILBOX_NOT_PERMITTED`, `MAILBOX_RATE_LIMITED`, `MAILBOX_NEEDS_REAUTH`, `MAILBOX_UNREACHABLE`, `MAILBOX_UNCONFIRMED` (the answer was lost, so the message may have gone out: look in the Sent folder first), `MAILBOX_HTTP_<status>`; `BLOCKED`, `RECIPIENT_NOT_FOUND`; or the company server's own words |
 | **503** | The node had nothing to send through: no shared transport, and no mailbox or company server was named | `EMAIL_DISABLED` |
 
 Until 2026-09-13 the REST answer was a 200 with `data.status` "failed", which a caller reading the
@@ -373,7 +386,16 @@ The three `aimeat_files_*` tools are described under SharePoint and OneDrive, an
 calendar writing connection.
 
 `aimeat_connection_history` lists what the owner published through their connections, calendar
-events included.
+events included. The status `unconfirmed` means the post was sent and the provider did not confirm it,
+or a thread stopped half way: it may be public, it counts against the limits, and
+`POST /v1/connections/publish` sends it again only with `retry_unconfirmed: true`.
+
+**What one permission given to an app covers.** `POST /v1/connections/{id}/delegations` lets an app
+publish on a shared account with one action, and one publish is one post. A thread or an article at X
+takes an action of its own, `publish-thread` or `publish-article`, given beside `publish-post`. The
+limit per publisher counts a person together with all their agents, and a provider's daily allowance
+(YouTube's) is one number for the node's application on every path.
+
 `aimeat_connection_replies` reads, from the provider at that moment, the replies to one published
 post (`POST /v1/connections/attempts/{id}/replies`); the node stores none of them. It needs
 `connections:use` or `connections:read-through`. It answers 409 `NOT_READABLE` when the provider
@@ -414,7 +436,9 @@ and they keep that word until the owner takes it away.
 ## Configuration
 
 Off by default. `AIMEAT_CONNECTIONS_ENABLED=true` turns the subsystem on; a provider with no client
-credentials is simply not offered, and says so in `disabledReason`.
+credentials is simply not offered, and says so in `disabledReason`. Switched off again, the node uses no
+stored credential on any path (`CONNECTIONS_DISABLED`): scheduled posts, background reads and mail
+through a connected mailbox stop too. The connections stay as they are and work again when it is on.
 
 ```
 AIMEAT_CONNECTIONS_ENABLED=false

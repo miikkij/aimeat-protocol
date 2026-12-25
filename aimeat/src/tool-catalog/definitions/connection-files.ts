@@ -14,6 +14,7 @@
  *   aimeat_calendar_event_add writes through the same connection write route a calendar writing
  *   connection serves (POST /v1/connections/:id/write/event), so chat reaches what the page and REST do.
  * @version-history
+ *   v1.2.0 — 2026-12-25 — aimeat_calendar_event_add takes retry_unconfirmed (security review portion 54).
  *   v1.1.0 — 2026-12-06 — aimeat_calendar_event_add (NextGen 2026-12 #12): an event into the person's calendar.
  *   v1.0.0 — 2026-11-02 — Initial (wish-sharepoint-liitin-tiedostot-luettaviksi-ja-kirjoitettaviksi-).
  */
@@ -91,7 +92,7 @@ export const connectionFileTools = [
     },
     {
         name: 'aimeat_calendar_event_add',
-        description: "Add one event to the person's own Google or Microsoft (Outlook) calendar. Needs a calendar writing connection (provider google-calendar-write or microsoft-calendar-write, from aimeat_connection_list; none yet: aimeat_connection_start with that provider gives the sign-in address for the person) and the connections:use permission. A reading calendar connection cannot write. title is required. start and end: a time with its offset (2026-12-10T10:00:00+02:00) is exact; a time without one needs time_zone (such as Europe/Helsinki); a bare date (2026-12-24) is an all-day event and end is its last day. place and note are optional, and calendar names another calendar than the main one. The event has no attendees, so nobody is sent an invitation. The same event asked twice is written once: the second call answers repeated: true and the first one's link. Every event written is in aimeat_connection_history. Say what you will add and when before you do it.",
+        description: "Add one event to the person's own Google or Microsoft (Outlook) calendar. Needs a calendar writing connection (provider google-calendar-write or microsoft-calendar-write, from aimeat_connection_list; none yet: aimeat_connection_start with that provider gives the sign-in address for the person) and the connections:use permission. A reading calendar connection cannot write. title is required. start and end: a time with its offset (2026-12-10T10:00:00+02:00) is exact; a time without one needs time_zone (such as Europe/Helsinki); a bare date (2026-12-24) is an all-day event and end is its last day. place and note are optional, and calendar names another calendar than the main one. The event has no attendees, so nobody is sent an invitation. The same event asked twice is written once: the second call answers repeated: true and the first one's link. WRITE_UNCONFIRMED means the event may be there although the provider did not confirm it: say so, let the person look, and send the same call with retry_unconfirmed: true only when they ask for it. Every event written is in aimeat_connection_history. Say what you will add and when before you do it.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Add a Calendar Event', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -106,6 +107,7 @@ export const connectionFileTools = [
             place: { type: 'string', description: 'Where it happens.' },
             note: { type: 'string', description: 'A note on the event.' },
             calendar: { type: 'string', description: "Another calendar than the account's main one, by its id at the provider." },
+            retry_unconfirmed: { type: 'boolean', description: 'Write an event again whose first outcome is not known. It may then be there twice, so the person decides.' },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

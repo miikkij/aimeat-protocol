@@ -25,6 +25,7 @@
  * @usage html`<${CalendarsBlock} providers=${providers} connections=${connections} busy=${busy}
  *   isOperator=${isOperator} onConnect=${connect} onChanged=${load} ownApp=${ownApp} showToast=${showToast} />`
  * @version-history
+ *   v1.0.1 — 2026-12-25 — An event the calendar did not confirm says so (security review portion 54).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, connections to the entrepreneur's own programs).
  */
 import { h } from 'preact';
@@ -193,10 +194,12 @@ export function CalendarsBlock({ providers, connections, busy, isOperator, onCon
         // The calendar's short name here (the reading provider's own name), so the column stays narrow.
         const where = [cal ? t(`profile.access.cxProvider.${cal.read.replace(/-/g, '_')}`) : c('gone'), a.event.calendar !== 'primary' ? c('otherCalendar') : null].filter(Boolean).join(', ');
         const failed = a.status !== 'done';
+        // The calendar never answered, so the event may be there: "not written" would be a guess.
+        const problem = a.status === 'unconfirmed' ? c('unconfirmed') : `${c('failed')}${a.error ? ': ' + a.error : ''}`;
         return html`
           <${Row} key=${a.id}>
             <${When} at=${fmtTime(a.createdAt, { hour: '2-digit', minute: '2-digit' })}>${fmtDate(a.createdAt, { day: 'numeric', month: 'numeric' })}<//>
-            <${Name} meta=${eventWhen(a.event)} warn=${false} note=${failed ? `${c('failed')}${a.error ? ': ' + a.error : ''}` : null}>${a.event.title}<//>
+            <${Name} meta=${eventWhen(a.event)} warn=${false} note=${failed ? problem : null}>${a.event.title}<//>
             <${Cell} meta>${where}<br />${writerWord(a.writer)}<//>
             <${Doors}>${a.externalRef && !failed ? html`<${Action} small row soft href=${a.externalRef} newTab noReferrer>${c('open')}<//>` : null}<//>
           <//>`;
