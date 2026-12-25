@@ -36,6 +36,7 @@
  *   - Phase 8: aimeat_app_delete, both refusal arms and the real delete
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-extensions-apps
  * @version-history
+ *   2026-12-26 — 10: an update of a name another account holds makes the caller's own `<account>/<name>`.
  *   2026-12-15 — Rule 2b: 5 reads the extension name after the refused anonymous install (404).
  *   2026-10-31 — 22 and 25: the publish and draft-publish answers carry `url`, the list's address,
  *     not the raw download (v28 #12).
@@ -375,14 +376,14 @@ await test('9. Installing the same name again without update:true is refused by 
         `the refusal must name the remedy: ${r.text}`);
 });
 
-await test('10. An update by somebody who did not install it is refused', async () => {
+await test('10. An update by somebody who did not install it makes their own, and this one stays as it is', async () => {
     const r = await callTool(strangerSession, 'aimeat_extension_install', {
         manifest: manifestYaml(EXT), scripts: SCRIPTS, update: true,
     });
-    assert(r.isError, `another owner overwrote this extension in place: ${r.text}`);
-    assert(r.text.includes('only the installing owner may update it'), `wrong refusal: ${r.text}`);
+    assert(!r.isError && r.data.name === `${stranger.owner}/${EXT}` && r.data.action === 'installed', `the other owner's install: ${r.text}`);
+    assert(!r.text.includes(author.owner), `the answer names the other installer: ${r.text}`);
 
-    // Refuse before you write: the record still belongs to its installer.
+    // The record under the plain name still belongs to its installer.
     const rest = await json(`/v1/extensions/${EXT}`, { headers: authed(author.token) });
     assert(rest.body.data.extension.installedBy === author.owner,
         `the installer changed: ${JSON.stringify(rest.body.data.extension.installedBy)}`);

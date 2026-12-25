@@ -5,6 +5,7 @@
  *   mid-upsert), init re-runs so new behaviour goes live, no quota slot consumed on update,
  *   identical bytes are a 200 no-op, and create-via-PUT works.
  * @version-history
+ *   2026-12-26 — A stranger's PUT to an extension name another owner holds makes the stranger's own.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: after a stranger's refused extension PUT the owner's action still runs v2.
  *   v1.3.1 — 2026-11-15 — Audit M206, L123: an agent holding only memory:read is refused PUT with 403
@@ -495,8 +496,9 @@ await test('another owner cannot PUT over this cortex, or this extension', async
     method: 'PUT', headers: strangerHdr,
     body: JSON.stringify({ manifest: extManifest, scripts: { 'actions/echo.js': EXT_SCRIPT_V1 } }),
   });
-  assert(putExt.status === 403 || putExt.status === 404,
-    `a stranger replaced another owner's extension: ${putExt.status} ${JSON.stringify(putExt.body?.error)}`);
+  // The stranger gets an extension of their own under their account's name, and the owner's stays.
+  assert(putExt.status === 201 && putExt.body.data.extension.full_name === `${strangerName}/${EXT}`,
+    `the stranger's PUT to a name another owner holds: ${putExt.status} ${JSON.stringify(putExt.body).slice(0, 200)}`);
   const still = await json(`/v1/ext/${EXT}/echo`, { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: '{}' });
   assert(still.status === 200 && still.body.data.marker === 'v2', `the refused replacement changed the owner's code: ${JSON.stringify(still.body).slice(0, 200)}`);
 

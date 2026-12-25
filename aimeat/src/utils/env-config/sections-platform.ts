@@ -7,6 +7,7 @@
  *   v1.1.9 — 2026-12-26 — AIMEAT_CORTEX_PRIVATE_PARTS (off).
  *   v1.1.8 — 2026-12-25 — AIMEAT_MAX_CORTEX_PER_OWNER; it, AIMEAT_CORTEX_MAX_INSTALLED and
  *     AIMEAT_EXT_MAX_INSTALLED default to -1, automatic.
+ *   2026-12-25 — AIMEAT_EXT_COMPONENT_NAMES (default shared) in the extensions section.
  *   v1.1.7 — 2026-12-23 — A secret entry gives its unset words and its partial form only; formatConfig
  *     masks by the setting's row (security review portion 50, C7).
  *   v1.1.6 — 2026-12-23 — AIMEAT_MSC_CENTRAL_URL's description says when the node contacts a Central.
@@ -187,6 +188,12 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
           description: 'Role required to install extensions (operator | owner). A public node should run operator.',
           value: config.extInstallRole,
           defaultVal: 'owner',
+        },
+        {
+          envVar: 'AIMEAT_EXT_COMPONENT_NAMES',
+          description: 'Name of a new extension or cortex: shared (the plain name when free, else <owner>/<name>) or own (plain names belong to the operator)',
+          value: config.extensionComponentNames,
+          defaultVal: 'shared',
         },
         {
           envVar: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER',

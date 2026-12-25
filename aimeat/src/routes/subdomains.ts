@@ -16,6 +16,8 @@
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
  *   2026-12-25 — ?format=md names the reader's address, whose share of the extension run slots its run takes.
+ *   2026-12-25 — A served app page and draft load the owner's own cortex library where a plain name means
+ *     it (services/component/page-libraries.ts).
  *   2026-12-25 — A visit to an app passes `utm_campaign` on, for the sources per app.
  *   2026-12-23 — A served welcome page and company page hand portfolioMarks who may open them, so the page
  *     anyone reads carries its AI label again (security review portion 38, coherence C1).
@@ -255,6 +257,7 @@ import { originGrant, APP_ACCESS_COOKIE } from './origin-grant-cookie.js';
 import { markOriginOwner, ownerMark } from './origin-owner-cookie.js';
 import { nodeLabelAppOrigin } from '../services/subdomain/node-labels.js';
 import { relaxAppCspMeta } from './subdomain-app-html.js';
+import { withOwnLibraries } from '../services/component/page-libraries.js';
 import { apexServesSite } from '../services/subdomain/site-origin.js';
 import { siteOfOrigin } from '../services/subdomain/origin-site.js';
 import { withFrameShim } from '../utils/app-frame-assets.js';
@@ -339,9 +342,9 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
     // Relax the author's CSP meta so the H-2 SSO bridge works (only when apex framing is on),
     // then append the permanent aimeat.io "publish your own app" attribution badge so an
     // external visitor who opens a shared app reaches the project + sees the publish hint.
-    const relaxed = apexOrigin
-      ? relaxAppCspMeta(app.data as Buffer | Uint8Array | string, apexOrigin)
-      : (app.data as Buffer | Uint8Array | string);
+    // The owner's own cortex libraries at their exact addresses, where a plain name means them.
+    const page = await withOwnLibraries({ storage, config: protect.config }, app, app.data as Buffer | Uint8Array | string);
+    const relaxed = apexOrigin ? relaxAppCspMeta(page, apexOrigin) : page;
     // SERVE TIME ONLY. Every mark is added to the bytes on their way out; `app.data` stays the
     // author's upload, so the hash in the provenance record keeps meaning what it says. ONE pass:
     // the attribution badge, the AI-disclosure marks, the agent-discovery block (the body of a
@@ -504,9 +507,8 @@ async function serveDraftPreview(
   res.setHeader('Cache-Control', 'no-store');       // a draft is never cached
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (/text\/html/i.test(draft.mimeType)) {
-    const relaxed = apexOrigin
-      ? relaxAppCspMeta(draft.data as Buffer | Uint8Array | string, apexOrigin)
-      : (draft.data as Buffer | Uint8Array | string);
+    const page = await withOwnLibraries({ storage, config }, { ownerName: bareOwner, filename }, draft.data as Buffer | Uint8Array | string);
+    const relaxed = apexOrigin ? relaxAppCspMeta(page, apexOrigin) : page;
     const marked = applyServeMarks(relaxed, {
       badge: servedBadgeOn(config),
       // This AIMEAT's name and address on the badge, in the page's language.

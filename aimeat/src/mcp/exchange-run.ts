@@ -21,6 +21,7 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-25 — A free tool's pacing reads the extension its capability means (commerce/app-tool-catalog.ts).
  *   2026-12-22 — A proposal says what a new price ends (`gives_up`), the decision answers `replaced_plan`, a
  *     refusal carries its approval, and the notices go through services/exchange/notice.ts, as on REST
  *     (security review portion 36, coherence C4 and C12; F-0a86fbf23e).
@@ -244,7 +245,7 @@ export function registerExchangeRunTools(
             // A tool with no money price and no contract runs free in money but is paced: its pacing
             // amount is charged before the call, as on the REST twin (commerce/app-tool-catalog.ts).
             // The shared anonymous principal is refused a paced use, as on the REST twin (routes/webmcp.ts).
-            const paced = await paceFreeToolUse({ config, storage, caller: callerGaii, anonymous: isAnonymousPrincipal({ sub: callerGaii, owner }), ownerName, appId: app, tool: toolDef, capRef: cap.source?.ref });
+            const paced = await paceFreeToolUse({ config, storage, caller: callerGaii, anonymous: isAnonymousPrincipal({ sub: callerGaii, owner }), ownerName, appId: app, tool: toolDef, cap });
             if (paced.kind === 'insufficient') return fail(`INSUFFICIENT_MORSELS: ${insufficientMorselsMessage(config, paced.toll)}`);
             if (paced.kind === 'anonymous') return fail('AUTH_REQUIRED: sign in to use this tool');
 

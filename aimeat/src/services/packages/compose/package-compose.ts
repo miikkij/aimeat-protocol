@@ -40,6 +40,7 @@
  *   import { composePackageFromApps } from './package-compose.js';
  *   const out = await composePackageFromApps({ storage, config }, caller, { name, apps });
  * @version-history
+ *   2026-12-25 — A cortex name several accounts hold is its first holder's (component/address.ts).
  *   v1.8.3 — 2026-12-07 — The note names the apps' descriptions for AIs, not the project's own name.
  *   v1.8.2 — 2026-11-21 — A shipped cortex is known by the `system@` prefix (utils/node-seed-lock.ts):
  *     one stored under an earlier node id travelled in the package and was named as another account's.
@@ -74,7 +75,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord, AppRecord, CortexExtensionRecord } from '../../../storage/interface.js';
 import { requirementsOf, appRef, extractDependencies } from '../../dependency-map.js';
-import { findCortex, AmbiguousComponentName } from '../../component/address.js';
+import { findCortex } from '../../component/address.js';
 import {
     createPackageGroup, addPackageVersion, hashContent,
     type PackageWriteResult, type RawComponentInput,
@@ -140,16 +141,10 @@ function shortCortexName(name: string): string {
 
 /**
  * The cortex record a dependency name reaches for this owner (findCortex, the rule the lib route
- * serves by), or null when the node has none. A bare name two accounts keep under their own names
- * reaches no single record, so compose names it in `expects` as it named an unknown one before.
+ * serves by), or null when the node has none, and compose then names it in `expects`.
  */
-async function cortexNamed(storage: Storage, name: string, owner: string): Promise<CortexExtensionRecord | null> {
-    try {
-        return await findCortex(storage, name, owner);
-    } catch (err) {
-        if (err instanceof AmbiguousComponentName) return null;
-        throw err;
-    }
+function cortexNamed(storage: Storage, name: string, owner: string): Promise<CortexExtensionRecord | null> {
+    return findCortex(storage, name, owner);
 }
 
 /**

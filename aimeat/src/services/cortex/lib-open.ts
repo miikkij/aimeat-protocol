@@ -19,6 +19,7 @@
  * @structure cortexLibAddress(path) · strangerMayLoadCortexLib(storage, method, path)
  * @usage if (await strangerMayLoadCortexLib(storage, req.method, req.path)) return next();
  * @version-history
+ *   2026-12-25 — A comment: a name several accounts hold answers its first holder (component/address.ts).
  *   v1.1.0 — 2026-12-19 — A library the operator put on the node's shelf (services/cortex/library.ts)
  *     loads as the shipped ones do.
  *   v1.0.0 — 2026-12-14 — Initial: the node's own cortex libraries load without a sign-in on a
@@ -71,7 +72,7 @@ export async function strangerMayLoadCortexLib(
     // The node's own: what it ships, and a library its operator put on the node's shelf.
     return isNodeSeedLock(record.installedBy) || await isNodeShelfLibrary(storage, record);
   } catch (err) {
-    // Two accounts holding the name (AmbiguousComponentName): neither is the node's own library.
+    // A failed read answers as a closed path does.
     logger.debug('Cortex lib address not resolved for a stranger', { path, error: String(err) });
     return false;
   }

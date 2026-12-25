@@ -21,15 +21,18 @@
  * @structure PackageExpects · expectsOf(manifest) · hasExpects(expects) · manifestWithExpects(expects)
  *   · missingExpects() · expectsMissingMessage()
  * @usage
- *   const missing = await missingExpects(storage, expectsOf(pkg.manifest));
+ *   const missing = await missingExpects(storage, expectsOf(pkg.manifest), owner);
  *   if (missing) return { ok: false, status: 409, code: 'EXPECTS_MISSING', message: expectsMissingMessage(missing) };
  * @version-history
+ *   2026-12-25 — An expected extension or cortex the installer has under `<owner>/<name>` is not missing:
+ *     only the plain record counted, and the install was refused.
  *   v1.1.0 — 2026-12-05 — `packages`: the packages whose extension and cortex copy this package's apps
  *     use, so several packages of one product share one copy (wish-a-package-install-reuses-an-
  *     extension-the-same-author-s-earl). hasExpects counts all four.
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 2).
  */
 import type { Storage } from '../../../storage/interface.js';
+import { findCortex, findExtension } from '../../component/address.js';
 import { getLibraryPack } from '../../../data/library-packs.js';
 
 export interface PackageExpects {
@@ -79,14 +82,18 @@ export function manifestWithExpects(expects: PackageExpects): string {
     return hasExpects(expects) ? JSON.stringify({ expects }) : '';
 }
 
-/** What this node lacks of the expectations, or null when it has all of them. */
-export async function missingExpects(storage: Storage, expects: PackageExpects): Promise<PackageExpects | null> {
+/**
+ * What this node lacks of the expectations, or null when it has all of them. A name is there when it
+ * reaches a record for `installer`, the account the package's apps are installed for: their own
+ * `<owner>/<name>` counts as the plain name does (services/component/address.ts).
+ */
+export async function missingExpects(storage: Storage, expects: PackageExpects, installer: string): Promise<PackageExpects | null> {
     const missing: PackageExpects = { cortex: [], extensions: [], packs: [] };
     for (const name of expects.cortex) {
-        if (!await storage.getCortexExtension(name)) missing.cortex.push(name);
+        if (!await findCortex(storage, name, installer)) missing.cortex.push(name);
     }
     for (const name of expects.extensions) {
-        if (!await storage.getExtension(name)) missing.extensions.push(name);
+        if (!await findExtension(storage, name, installer)) missing.extensions.push(name);
     }
     for (const id of expects.packs) {
         if (!getLibraryPack(id)) missing.packs.push(id);

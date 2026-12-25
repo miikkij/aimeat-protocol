@@ -18,6 +18,7 @@
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
  *   2026-12-25 — PricedAppTool has no `price` field: no 4.x node sends that mirror of `toll_morsels`.
+ *   2026-12-25 — paceFreeToolUse takes the capability, whose plain extension name is read for its registrant.
  *   2026-12-17 — paceFreeToolUse records an unpaced call of a free tool in the usage stream, as a paced or a paid
  *     call is recorded, so the provider's Overview counts it: a free tool's calls showed 0 there, from this node
  *     and from other servers alike.
@@ -69,7 +70,9 @@
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, MemoryRecord } from '../storage/interface.js';
+import type { Storage, MemoryRecord, CapabilityRecord } from '../storage/interface.js';
+import { findExtension } from '../services/component/address.js';
+import { writtenInCapability } from '../services/component/name-context.js';
 import type { ContentAccess } from '../config/visibility.js';
 import { publicLevelsServed, servedAsPublic } from '../services/closed-node-level.js';
 import { cached, TTL } from '../services/cache.js';
@@ -403,12 +406,15 @@ export function toolPacing(config: AimeatConfig, tool: AppTool): number {
  * True when the extension action behind a capability (`ext:{name}:{action}`) has its own money price.
  * Once a free tool's pacing is charged, the raw paywall stands down on a `settled` pass so the action
  * is not paced a second time for the same use; an action that sells for money keeps the `unpriced`
- * pass, which still leaves its own price owed (services/extension-access/paywall.ts).
+ * pass, which still leaves its own price owed (services/extension-access/paywall.ts). A plain name that
+ * means the registrant's own `<owner>/<name>` is read as the call reads it when that record carries
+ * `nameSince`; one from before is not found here, so what its tools cost stays as it was.
  */
-async function actionSellsForMoney(storage: Storage, capRef: string | undefined): Promise<boolean> {
-  const m = /^ext:([^:]+):(.+)$/.exec(capRef ?? '');
-  if (!m) return false;
-  const ext = await storage.getExtension(m[1]!);
+async function actionSellsForMoney(storage: Storage, cap: CapabilityRecord | undefined): Promise<boolean> {
+  const m = /^ext:([^:]+):(.+)$/.exec(cap?.source?.ref ?? '');
+  if (!cap || !m) return false;
+  const meant = await findExtension(storage, m[1]!, writtenInCapability(cap));
+  const ext = meant?.nameSince ? meant : await storage.getExtension(m[1]!);
   return !!ext?.actions.find(a => a.id === m[2])?.commercial?.payMoney;
 }
 
@@ -430,7 +436,7 @@ export type FreeToolPacing =
  */
 export async function paceFreeToolUse(args: {
   config: AimeatConfig; storage: Storage; caller: string; anonymous?: boolean;
-  ownerName: string; appId: string; tool: AppTool; capRef?: string;
+  ownerName: string; appId: string; tool: AppTool; cap?: CapabilityRecord;
 }): Promise<FreeToolPacing> {
   const { config, storage, caller, ownerName, appId, tool } = args;
   const toll = localAccountName(caller) === ownerName ? 0 : toolPacing(config, tool);
@@ -453,7 +459,7 @@ export async function paceFreeToolUse(args: {
     return { kind: 'run', pass: 'unpriced', charge: null };
   }
   if (args.anonymous) return { kind: 'anonymous', toll };
-  const pass = (await actionSellsForMoney(storage, args.capRef)) ? 'unpriced' : 'settled';
+  const pass = (await actionSellsForMoney(storage, args.cap)) ? 'unpriced' : 'settled';
   const charge = await chargePacing({
     config, storage, caller, providerGhii: `${ownerName}@${config.nodeId}`, amount: toll,
     label: `apptool:${ownerName}/${appId}:${tool.name}`, feePercent: commerceFeePercent(config),

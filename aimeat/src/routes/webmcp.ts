@@ -19,6 +19,7 @@
  * @version-history
  *   2026-12-25 — The listing's code for the 3.x `payment.price` mirror is gone; the answer is unchanged.
  *   2026-12-25 — The listing's 404 says the same for an app closed to the caller and a missing one (row 7).
+ *   2026-12-25 — A free tool's binding is read for its app, as the metered call reads it.
  *   2026-12-16 — The audience gate builds its reader with read-gate.ts readerOfCaller, so an operator's look at a
  *     gated app's listing writes the operator trail as the app read does (security review portion 23, remark 10).
  *   2026-12-16 — GET .../webmcp describes an app opened to signed-in people or to one organism only to
@@ -119,6 +120,7 @@ import { refuseAppToolInvokeWithoutWord } from './webmcp-invoke-gate.js';
 import { mintInternalPass } from '../services/extension-access/internal-pass.js';
 import { logger } from '../utils/logger.js';
 import { findBackingCapability } from '../services/component/address.js';
+import { appNameContext } from '../services/component/app-name-context.js';
 import { invokeMeteredAppTool } from '../services/app-tools/metered-invoke.js';
 import { buildAppAgentSurface } from '../services/app/agent-surface.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
@@ -367,8 +369,9 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(422).json(error(config.nodeId, 'TOOL_NOT_INVOKABLE', 'This tool declares no price and no capability binding; nothing to invoke'));
         return;
       }
-      // The app owner's own extension by a bare name is still theirs (services/component/address.ts).
-      const cap = await findBackingCapability(storage, tool.action_id, ownerName);
+      // A bare extension name means what it means in the app: the platform's, or the app owner's own
+      // (services/component/app-name-context.ts).
+      const cap = await findBackingCapability(storage, tool.action_id, ownerName, appNameContext({ storage, config }, `${ownerName}/${filename}`, null));
       if (!cap) {
         res.status(404).json(error(config.nodeId, 'CAPABILITY_NOT_FOUND', `Backing capability not found: ${tool.action_id}`));
         return;
@@ -388,7 +391,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
       // given back when the call fails. The app owner's own principals use it free.
       const paced = await paceFreeToolUse({
         config, storage, caller: callerPrincipal(req.auth!, config.nodeId), anonymous: isAnonymousPrincipal(req.auth),
-        ownerName, appId: filename, tool, capRef: cap.source?.ref,
+        ownerName, appId: filename, tool, cap,
       });
       if (paced.kind === 'anonymous') {
         res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', `Sign in to use "${toolName}": each use carries ${paced.toll} morsels of pacing.`));

@@ -6,6 +6,7 @@
  * @version-history
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility and CortexActivationArtifacts.partsOwner
  *     (migration 0190; services/cortex/parts.ts).
+ *   2026-12-25 — ExtensionRecord.nameSince and CortexExtensionRecord.nameSince (migration 0189).
  *   2026-12-25 — PendingApprovalRecord moved to types/approvals.ts (pure extraction at the 800-line
  *     limit); storage/interface.ts re-exports both modules.
  *   2026-12-24 — PushSubscriptionRecord.sessionId (migration 0185; security review, item 32.1).
@@ -578,6 +579,13 @@ export interface ExtensionRecord {
   unattendedReadAuthority?: 'owner' | 'installer';
   installedAt: string;
   activatedAt?: string;
+  /**
+   * When this record took its name, written once by the install that created it and never by an update.
+   * Absent on a record stored before 2026-12-25, on one the node ships and on a bare name its holder took
+   * back. services/component/address.ts compares it with the moment an app was created, so a plain name
+   * in code older than the owner's own `<owner>/<name>` goes on meaning what it meant.
+   */
+  nameSince?: string;
 }
 
 // ── Scheduled Jobs ────────────────────────────────────────────────
@@ -812,6 +820,8 @@ export interface CortexExtensionRecord {
   manifest: string;  // raw YAML string
   components: CortexComponent[];
   activationArtifacts: CortexActivationArtifacts;
+  /** When this record took its name, by the rule of ExtensionRecord.nameSince. */
+  nameSince?: string;
 }
 
 // The Knowledge System types moved to types/knowledge.ts on 2026-10-20 (pure extraction at the

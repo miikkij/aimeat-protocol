@@ -45,6 +45,8 @@
  * @version-history
  *   2026-12-25 — A renewal charged while the seller's account was erased gives no period and books nothing
  *     under the erased name: its charge goes back, or the operator is told.
+ *   2026-12-25 — A plan is bought by every address of its extension (services/component/address.ts) and kept
+ *     under the stored name.
  *   2026-12-23 — A renewal whose subscription ended while the card was being charged (the account was erased, or
  *     an earlier payment was refunded) gives no period and its charge goes back. A charge is noted before it is
  *     asked for (renewal-notes.ts): one a stopped process left behind is asked about after the period's end
@@ -110,6 +112,7 @@ import { CommerceError } from './errors.js';
 import { getPaymentHandler, listPaymentHandlers } from './payment-handlers.js';
 import { integerMicros, percentFee, formatMoneyMajor } from './money.js';
 import { resolveGatedAppRef } from '../services/members-only.js';
+import { findExtension } from '../services/component/address.js';
 import { appSaleRefused } from '../services/app/purchase-gate.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -302,13 +305,15 @@ function designationsOf(plan: { beneficiaries?: SubscriptionPlan['beneficiaries'
 export function subscriptionSellableResolver(): SellableResolver {
   return {
     kind: 'subscription',
-    async resolve(storage, config, ref): Promise<Sellable> {
-      const extName = ref.app ?? '';
+    async resolve(storage, config, ref, buyerOwner): Promise<Sellable> {
+      const asked = ref.app ?? '';
       const planId = ref.tool ?? ref.offer_id ?? '';
-      if (!extName || !planId) throw new CommerceError('INVALID_ITEM', 400, 'subscription items need app: "<extension>" and tool: "<plan id>"');
+      if (!asked || !planId) throw new CommerceError('INVALID_ITEM', 400, 'subscription items need app: "<extension>" and tool: "<plan id>"');
       requireOneUnit(ref, 'A subscription is bought one period at a time.');
-      const ext = await storage.getExtension(extName);
-      if (!ext || ext.status !== 'active') throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${extName}" is not installed/active`);
+      const ext = await findExtension(storage, asked, buyerOwner);
+      if (!ext || ext.status !== 'active') throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
+      // The plan is read, and the subscription kept, under the stored name: what the extension's runs read.
+      const extName = ext.name;
       // An app the operator hid opens no new sale, and the plan of the extension that serves it is one
       // (Jouni, 2026-12-22). A subscription that runs goes on and renews: its source does not ask this.
       const appRef = await resolveGatedAppRef(storage, ext);

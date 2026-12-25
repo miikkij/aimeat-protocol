@@ -9,6 +9,7 @@
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility (migration 0190).
+ *   2026-12-25 — nameSince of an extension and a cortex is written at creation and read (migration 0189).
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
  *     matched with an escaped LIKE (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
@@ -56,6 +57,7 @@ function toExtension(r: Selectable<Extension>): ExtensionRecord {
     // widen or narrow a run by accident.
     ...(r.unattendedReadAuthority === 'installer' ? { unattendedReadAuthority: 'installer' as const } : {}),
     ...(r.instances ? { instances: r.instances as unknown as ExtensionRecord['instances'] } : {}),
+    ...(r.nameSince ? { nameSince: r.nameSince } : {}),
   };
 }
 function toCortex(r: Selectable<CortexExtension>): CortexExtensionRecord {
@@ -68,6 +70,7 @@ function toCortex(r: Selectable<CortexExtension>): CortexExtensionRecord {
     components: r.components as unknown as CortexExtensionRecord['components'],
     activationArtifacts: r.activationArtifacts as unknown as CortexExtensionRecord['activationArtifacts'],
     ...(r.partsFollowVisibility ? { partsFollowVisibility: true } : {}),
+    ...(r.nameSince ? { nameSince: r.nameSince } : {}),
   };
 }
 function toInstance(r: Selectable<ExtensionInstance>): ExtensionInstanceRecord {
@@ -89,7 +92,7 @@ export const nodeExtEscrowMethods = {
       limits: jsonb(record.limits), federation: jsonb(record.federation), instances: jsonb(record.instances ?? null),
       installedBy: record.installedBy, installedByPrincipal: record.installedByPrincipal ?? null,
       unattendedReadAuthority: record.unattendedReadAuthority ?? null,
-      installedAt: new Date(record.installedAt),
+      installedAt: new Date(record.installedAt), nameSince: record.nameSince ?? null,
       activatedAt: record.activatedAt ? new Date(record.activatedAt) : null, updatedAt: new Date(),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).execute();
@@ -104,7 +107,7 @@ export const nodeExtEscrowMethods = {
       // scriptContent is stripped IN SQL, per action, so the source bytes never leave the database
       // (see node.repository.ts — the capability aggregator reads schemas, never code).
       let q = this.db.selectFrom('Extension')
-        .select(['id', 'name', 'version', 'description', 'author', 'status', 'requiredApis', 'config', 'limits', 'federation', 'instances', 'installedBy', 'installedByPrincipal', 'unattendedReadAuthority', 'installedAt', 'activatedAt', 'createdAt', 'updatedAt'])
+        .select(['id', 'name', 'version', 'description', 'author', 'status', 'requiredApis', 'config', 'limits', 'federation', 'instances', 'installedBy', 'installedByPrincipal', 'unattendedReadAuthority', 'installedAt', 'activatedAt', 'nameSince', 'createdAt', 'updatedAt'])
         .select(sql`(SELECT coalesce(jsonb_agg(t.elem - 'scriptContent' ORDER BY t.ord), '[]'::jsonb) FROM jsonb_array_elements(("Extension"."actions")::jsonb) WITH ORDINALITY AS t(elem, ord))`.as('actions'));
       if (opts.status) q = q.where('status', '=', opts.status);
       if (opts.installedBy) q = q.where('installedBy', '=', opts.installedBy);
@@ -182,6 +185,7 @@ export const nodeExtEscrowMethods = {
         activatedAt: record.activatedAt ? new Date(record.activatedAt) : null, installedBy: record.installedBy,
         manifest: record.manifest, components: jsonb(record.components), activationArtifacts: jsonb(record.activationArtifacts),
         partsFollowVisibility: record.partsFollowVisibility ? true : null,
+        nameSince: record.nameSince ?? null,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any).execute();
       return record;
@@ -198,7 +202,7 @@ export const nodeExtEscrowMethods = {
       // Raw manifest YAML + seed-data entries stripped IN SQL — the two payloads a metadata reader
       // never touches (lib exports/api_surface/prompt content are kept; see node.repository.ts).
       q = this.db.selectFrom('CortexExtension')
-        .select(['id', 'name', 'namespace', 'shortName', 'apiVersion', 'version', 'description', 'author', 'license', 'tags', 'labels', 'aimeatCompat', 'status', 'visibility', 'installedAt', 'activatedAt', 'installedBy', 'activationArtifacts', 'partsFollowVisibility'])
+        .select(['id', 'name', 'namespace', 'shortName', 'apiVersion', 'version', 'description', 'author', 'license', 'tags', 'labels', 'aimeatCompat', 'status', 'visibility', 'installedAt', 'activatedAt', 'installedBy', 'nameSince', 'activationArtifacts', 'partsFollowVisibility'])
         .select(sql`''`.as('manifest'))
         .select(sql`(SELECT coalesce(jsonb_agg(CASE WHEN t.elem->>'type' = 'seed-data' THEN jsonb_set(t.elem, '{entries}', '[]'::jsonb) ELSE t.elem END ORDER BY t.ord), '[]'::jsonb) FROM jsonb_array_elements(("CortexExtension"."components")::jsonb) WITH ORDINALITY AS t(elem, ord))`.as('components'));
     } else {

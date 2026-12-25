@@ -313,7 +313,8 @@ Via REST the body is **JSON** (`{manifest, scripts}`: manifest is the YAML *stri
 scripts maps each path referenced in the manifest to its source), not a multipart file:
 
 ```bash
-# First install (POST rejects an existing name with 409):
+# First install (409 when you already have one of that name; a name another account
+# holds is installed as <your account>/mytool, and the answer's `warnings` says so):
 curl -X POST https://node/v1/extensions \
   -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
   -d '{"manifest": "<manifest.yaml contents>", "scripts": {"scripts/actions/add-item.js": "<source>"}}'
@@ -472,7 +473,8 @@ Via REST the body is **JSON**: `{manifest, libs}` where `libs` maps filename →
 (the `libs` DICT format, not a `lib` object; see Common Mistakes §3 in the memory architecture guide):
 
 ```bash
-# First install (409 CONFLICT if the name exists):
+# First install (409 CONFLICT when you already have one of that name; a name another
+# account holds is installed as <your account>/mytool, and the answer says so):
 curl -X POST https://node/v1/cortex \
   -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
   -d '{"manifest": "<manifest.yaml contents>", "libs": {"mytool.js": "<source>"}}'

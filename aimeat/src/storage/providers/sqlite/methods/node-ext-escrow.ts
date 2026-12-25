@@ -11,6 +11,7 @@
  *   2026-12-25 — updateExtension, updateCortexExtension and updateExtensionInstance read the row they write
  *     with no await between them (security review portion 58, coherence C6).
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility (Postgres migration 0190).
+ *   2026-12-25 — nameSince of an extension and a cortex is written at creation and read; no update changes it.
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
  *     matched with GLOB, with regard to case (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
@@ -45,8 +46,8 @@ export const nodeExtEscrowMethods = {
       this.db.prepare(
         `INSERT INTO extensions (name, version, description, author, status, requiredApis,
          actions, config, limits, federation, instances, installedBy, installedByPrincipal,
-         unattendedReadAuthority, installedAt, activatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         unattendedReadAuthority, installedAt, activatedAt, nameSince)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         record.name, record.version, record.description, record.author,
         record.status, JSON.stringify(record.requiredApis),
@@ -54,7 +55,7 @@ export const nodeExtEscrowMethods = {
         JSON.stringify(record.limits), JSON.stringify(record.federation),
         record.instances ? JSON.stringify(record.instances) : null,
         record.installedBy, record.installedByPrincipal ?? null,
-        record.unattendedReadAuthority ?? null, record.installedAt, record.activatedAt ?? null,
+        record.unattendedReadAuthority ?? null, record.installedAt, record.activatedAt ?? null, record.nameSince ?? null,
       );
       return record;
     } catch (err: unknown) {
@@ -170,6 +171,7 @@ export const nodeExtEscrowMethods = {
     if (row.unattendedReadAuthority === 'installer') record.unattendedReadAuthority = 'installer';
     if (row.activatedAt) record.activatedAt = row.activatedAt as string;
     if (row.instances) record.instances = JSON.parse(row.instances as string);
+    if (row.nameSince) record.nameSince = row.nameSince as string;
     return record;
   },
 
@@ -178,14 +180,14 @@ export const nodeExtEscrowMethods = {
   async createCortexExtension(this: SqliteStorage, record: CortexExtensionRecord): Promise<CortexExtensionRecord> {
     const existing = this.db.prepare('SELECT name FROM cortex_extensions WHERE name = ?').get(record.name);
     if (existing) throw new Error(`Cortex extension "${record.name}" already exists`);
-    this.db.prepare(`INSERT INTO cortex_extensions (name, namespace, shortName, apiVersion, version, description, author, license, tags, labels, aimeatCompat, status, visibility, installedAt, activatedAt, installedBy, manifest, components, activationArtifacts, partsFollowVisibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    this.db.prepare(`INSERT INTO cortex_extensions (name, namespace, shortName, apiVersion, version, description, author, license, tags, labels, aimeatCompat, status, visibility, installedAt, activatedAt, installedBy, manifest, components, activationArtifacts, partsFollowVisibility, nameSince) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       record.name, record.namespace, record.shortName, record.apiVersion, record.version,
       record.description, record.author, record.license ?? null,
       JSON.stringify(record.tags), JSON.stringify(record.labels),
       record.aimeatCompat ?? null, record.status, record.visibility ?? 'private', record.installedAt, record.activatedAt ?? null,
       record.installedBy, record.manifest,
       JSON.stringify(record.components), JSON.stringify(record.activationArtifacts),
-      record.partsFollowVisibility ? 1 : null,
+      record.partsFollowVisibility ? 1 : null, record.nameSince ?? null,
     );
     return record;
   },
@@ -278,6 +280,7 @@ export const nodeExtEscrowMethods = {
       manifest: row.manifest as string,
       components: JSON.parse(row.components as string || '[]'),
       activationArtifacts: JSON.parse(row.activationArtifacts as string || '{}'),
+      ...(row.nameSince ? { nameSince: row.nameSince as string } : {}),
     };
   },
 

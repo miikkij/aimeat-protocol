@@ -10,6 +10,8 @@
  * @structure buildCortexPrompt(config, opts) → { full, body }
  * @usage const { full } = buildCortexPrompt(config, { owner, lang, idea });
  * @version-history
+ *   v1.1.1 — 2026-12-25 — A name another account holds is installed as `<account>/<name>`, which page the bare
+ *     address serves it in, and the full extension name in a library.
  *   v1.1.0 — 2026-12-19 — ADDITIVE: how an operator adds a third-party library to the node's own
  *     shelf (spec.shelf, the licence fields, asset files, a .wasm; services/cortex/library.ts).
  *   v1.0.1 — 2026-10-25 — ADDITIVE: the owner is part of a cortex's address too (`owner`, `full_name`,
@@ -145,8 +147,13 @@ function installSection(url: string): string {
     '**Its owner is part of its address too.** The install answer gives `name`, your `owner` account and',
     '`full_name` (`<account>/<name>`), and the exact address of every lib (`lib_urls`). The bare address',
     `\`${url}/v1/cortex/<name>/libs/<file>\` keeps working; \`${url}/v1/cortex/<account>/<name>/libs/<file>\``,
-    'is the exact one. When another account has removed a cortex of the same name, yours is installed as',
-    '`<account>/<name>` and only that exact address serves it.',
+    'is the exact one. When another account holds or has removed a cortex of the same name, yours is',
+    'installed as `<account>/<name>` and only that exact address serves it; the answer says so. In a page its',
+    'owner publishes after that, the bare address is served as the exact one. A page published before goes on',
+    'loading what it loaded until its author writes the exact address.',
+    '',
+    'A library that calls an extension writes the extension\'s full name (`<account>/<name>`). A call does not',
+    'say which library it came from, so a plain name there can reach another account\'s extension.',
     '',
   ].join('\n');
 }

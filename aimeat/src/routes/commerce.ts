@@ -20,6 +20,8 @@
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
  *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
+ *   2026-12-25 — A line that names an extension takes every address the extension's calls take, and a plain
+ *     name is read for the app that opens the checkout (commerce/cart-extension-names.ts).
  *   2026-12-25 — A line item takes `expected_price` and `expected_currency`, the price the buyer read, and a
  *     refusal carries its details (commerce/expected-price.ts; security review portion 56).
  *   2026-12-24 — The card page route keeps who opened the page, so what it pays is delivered as them when the
@@ -132,7 +134,8 @@ import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../commerce/stri
 import { rememberCardPage } from '../commerce/session-claim.js';
 import { cardPageOpenerOf } from '../commerce/card-page-opener.js';
 import { settleBeforeCardPage } from '../commerce/session-card-page.js';
-import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
+import { listSubscriptions, cancelSubscription, readSubscription } from '../commerce/subscriptions.js';
+import { cartAsMeant, extensionAsMeant } from '../commerce/cart-extension-names.js';
 import { appCheckoutReach, checkoutSpendRefusal, notOwnMessage, CHECKOUT_SCOPES, HOLD_BUYING_WORD_REQUIRED_IN, NOT_OWN_CODE, type CartLine } from '../commerce/app-checkout-reach.js';
 
 
@@ -254,10 +257,22 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
 
   // The carts checkoutGate reads: the lines a create sends, a stored session's lines (with the lines a
   // change sends), and the one plan a cancel names. A cart that cannot be read meets the scope gate.
-  const sentCart = async (req: Request) => CreateSchema.safeParse(req.body).data?.items ?? null;
+  // An extension's plain name is read as the app's own calls read it (commerce/cart-extension-names.ts).
+  const deps = { storage, config };
+  const sentCart = async (req: Request) => {
+    const items = CreateSchema.safeParse(req.body).data?.items;
+    return items ? cartAsMeant(deps, req, items) : null;
+  };
   const storedCart = async (req: Request) => (await loadOwnSession(req)).items;
-  const changedCart = async (req: Request) => [...(await loadOwnSession(req)).items, ...(PatchSchema.safeParse(req.body).data?.items ?? [])];
-  const planCart = async (req: Request) => [{ kind: 'subscription', app: req.params.ext as string }];
+  const changedCart = async (req: Request) => [...(await loadOwnSession(req)).items, ...await cartAsMeant(deps, req, PatchSchema.safeParse(req.body).data?.items ?? [])];
+  // A cancel names the extension as the buyer's list does (the stored name), or as the page writes it. The
+  // gate and the cancel read it alike, so an app cancels only the plan the gate let it name.
+  const planExtension = async (req: Request) => {
+    const [ext, plan] = [req.params.ext as string, req.params.plan as string];
+    const held = req.auth?.owner ? await readSubscription(storage, `${req.auth.owner}@${config.nodeId}`, ext, plan) : null;
+    return held ? ext : extensionAsMeant(deps, req, ext);
+  };
+  const planCart = async (req: Request) => [{ kind: 'subscription', app: await planExtension(req) }];
 
   // POST /v1/commerce/checkout-sessions — open a session against one seller's offers.
   /* ── Seller payout settings ────────────────────────────────────────────────────────────────────
@@ -505,7 +520,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
       const session = await createSession(storage, config, {
         buyerOwner: req.auth!.owner as string,
         buyerIdentity: resolveIdentity(req.auth!, config.nodeId),
-        items: parsed.data.items,
+        items: await cartAsMeant(deps, req, parsed.data.items),
         note: parsed.data.note,
         currency: parsed.data.currency,
         attribution,
@@ -550,7 +565,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
       let session = await loadOwnSession(req);
       session = parsed.data.cancel === true
         ? await cancelSession(storage, session, config)
-        : await updateSessionItems(storage, config, session, parsed.data.items!, callerOf(req, config.nodeId, storage).auth);
+        : await updateSessionItems(storage, config, session, await cartAsMeant(deps, req, parsed.data.items!), callerOf(req, config.nodeId, storage).auth);
       res.json(success(config.nodeId, { session }));
     } catch (err) { sendCommerceError(res, config, err); }
   });
@@ -687,7 +702,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   // POST /v1/commerce/subscriptions/:ext/:plan/cancel — stop the renewal; the paid period runs to its end.
   // An app with neither word cancels the renewal of a plan of its own extension (checkoutGate).
   router.post('/v1/commerce/subscriptions/:ext/:plan/cancel', requireAuth(), checkoutGate(config, storage, requireRestScope('commerce:buy', { orScope: 'contract:spend' }),planCart), async (req, res) => {
-    const out = await cancelSubscription(storage, `${req.auth!.owner}@${config.nodeId}`, req.params.ext as string, req.params.plan as string);
+    const out = await cancelSubscription(storage, `${req.auth!.owner}@${config.nodeId}`, await planExtension(req), req.params.plan as string);
     if (!out) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'You have no such subscription.')); return; }
     res.json(success(config.nodeId, { subscription: out }));
   });

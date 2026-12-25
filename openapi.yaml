@@ -6147,7 +6147,8 @@ components:
             type: object
             properties:
               name: { type: string }
-              exists: { type: boolean }
+              exists: { type: boolean, description: "The account has an extension of this name, so a restore skips it or makes a copy." }
+              stored_as: { type: string, description: "The name a restore stores it under, `<owner>/<name>`, when the plain name belongs to another account. Absent when the name stays." }
         totals:
           type: object
           properties:
@@ -75750,7 +75751,10 @@ paths:
         The extension keeps its `metadata.name` (the answer's `extension.name`), and the answer adds
         `extension.owner` and `extension.full_name` (`<owner>/<name>`, the exact address). When another
         account removed an extension of that name, the install is kept under `<owner>/<name>`, so the
-        old addresses never reach it; only the account that removed it takes the bare name back.
+        old addresses never reach it; only the account that removed it takes the bare name back. When
+        another account holds the name, the install is kept under `<owner>/<name>` too, and `warnings`
+        in the answer says how it is reached. With the setting `extensions.component_names` at `own`
+        only an operator's install takes a bare name.
         With AIMEAT_EXT_INSTALL_ROLE=operator only the operator's account installs, its agents
         included; another account is refused 403 INSUFFICIENT_ROLE naming the setting and the operator.
         Manifest `config:` fields declared `type: secret` are encrypted at rest (AES-256-GCM,
@@ -75828,7 +75832,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: >-
-            ALREADY_EXISTS, an extension of that name is already installed; or NAME_RESERVED, the name
+            ALREADY_EXISTS, you already have an extension of that name; or NAME_RESERVED, the name
             starts with aimeat-, which is kept for what this node ships, and only an operator may
             install a new extension under it; or LIMIT_EXCEEDED, the node holds as many extensions as
             it may (extensions.max_installed; -1 lets the limit grow with the number of accounts, and
@@ -75897,7 +75901,9 @@ paths:
         mid-redeploy. For an active extension, schedules are re-registered from the new manifest
         and `@activate` jobs re-run. Identical bytes are a safe 200 no-op, and updating never
         consumes a quota slot. Create requires ext:write (like POST); update requires owning the
-        extension.
+        extension. A bare name another account holds updates your own extension of that name, or
+        creates it as `<caller>/<name>` when you have none, and `warnings` says so; another account's
+        exact `<owner>/<name>` is refused (403).
         A deployed version is kept and never replaced: `name@version` is an address apps pin. The
         same version with other code (actions, limits or required APIs) is refused with 409
         VERSION_EXISTS before anything is written; give the change a new version. A change to
@@ -76258,8 +76264,14 @@ paths:
 
         The owner is part of the address too: `<owner>/<name>`, written here as one encoded segment
         (`alice%2Fweather`), is the exact address. A bare name is the bare record when there is one,
-        else the signed-in caller's own `<caller>/<name>`, else the one account that holds that name
-        under its own account; two such accounts answer 409 AMBIGUOUS_NAME, naming both.
+        else the signed-in caller's own `<caller>/<name>`, else the first account that kept that name
+        under its own account; with the setting `extensions.component_names` at `own`, an extension
+        installed since is answered 404 there instead.
+
+        Called from a published app (an app session, or a page whose Origin or Referer is the app's), a
+        bare name is read for the app's owner, for every visitor and without a sign-in: the owner's own
+        `<owner>/<name>` when the app was first published after it was installed, else the bare record.
+        The page address only chooses the extension; it gives no right to call it.
 
         A person registered to an app without an account (the app party token from
         `/v1/apps/{owner}/{filename}/parties/verify`) calls here the IAM extension of THAT app: the
@@ -78030,6 +78042,8 @@ paths:
         `lib_urls`: each lib component's absolute address keyed by filename
         (`<baseUrl>/v1/cortex/<encoded name>/libs/<encoded filename>`), the exact script src an app
         loads once the cortex is active. The address follows the record's name, not its namespace.
+        A name another account holds or removed is stored as `<owner>/<name>`, and the answer says so.
+        With the setting `extensions.component_names` at `own` only an operator's install takes a bare name.
         With `mode: "presigned"` and no manifest the answer is an upload offer instead (200):
         `upload_url`, `upload_method` PUT, `content_type` application/zip, `max_size_bytes`,
         `expires_in_seconds`, `zip_structure`. PUT a ZIP with manifest.yaml at its root and the libs
@@ -78058,7 +78072,7 @@ paths:
           description: INVALID_MANIFEST. The manifest does not validate (errors in error.details.errors), or a lib component's filename has no content in libs.
         '409':
           description: >-
-            CONFLICT, a cortex of that name is already installed; or NAME_RESERVED, the name is a
+            CONFLICT, you already have a cortex of that name; or NAME_RESERVED, the name is a
             library this node ships, or starts with aimeat-, and only an operator may install it.
         '413':
           description: >-
@@ -78107,7 +78121,8 @@ paths:
         200 no-op. A ZIP uploaded through a presigned cortex token under the name of a cortex the
         uploader installed replaces it the same way.
         Same scope as POST /v1/cortex (cortex:write); owner/operator bypass scope, and only the
-        installing owner may update.
+        installing owner may update. A bare name another account holds updates your own cortex of that
+        name, or creates it as `<caller>/<name>` when you have none.
         Every answer (created, updated, unchanged) includes `lib_urls`, as POST /v1/cortex does. A
         lib component whose filename has no content in libs, and no bytes already stored under it,
         is refused with INVALID_MANIFEST before anything is written.
@@ -78451,7 +78466,10 @@ paths:
         Serve a cortex library file (no auth required). `name` is a stored cortex name, optionally
         pinned (`name@1.2.0`). `<owner>/<name>` is the exact address: write it as one encoded
         segment (`alice%2Fui`) here, or use GET /v1/cortex/{owner}/{name}/libs/{libFile}. A bare name
-        serves the bare record, else the one account's `<owner>/<name>`; a name its holder removed
+        serves the bare record, else the first account's `<owner>/<name>` (with the setting
+        `extensions.component_names` at `own`, a cortex installed since is answered 404 there instead).
+        One address gives everybody the same bytes: a page whose app owner's own cortex is meant is
+        served with the exact address in place of the bare one. A name its holder removed
         serves nobody else's bytes. `system/<name>` serves a shipped one too. A name an account
         erasure or the held-name settlement freed stays free for a new holder; a request from the page
         of an app that loaded the earlier holder's library (its Origin or Referer) answers 404 until

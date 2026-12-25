@@ -29,6 +29,8 @@
  * @version-history
  *   2026-12-25 — A call that finds the node's run slots all taken waits its turn, at most ten seconds,
  *     and is refused 503 only then (run-slots.ts requestExtensionRunSlot; Jouni, 2026-12-25).
+ *   2026-12-25 — A plain extension name called from a published app is read for the app's owner, with the
+ *     caller as its visitor; it was read for the caller alone (component/app-name-context.ts).
  *   2026-12-25 — ctx.files.read of a file that is not public asks storage:read, and ctx.datapackage.publish
  *     and fail ask storage:write and memory:write, of the calling app, agent or ecosystem app, as the
  *     direct routes do (./caller-scope-ask.ts).
@@ -168,7 +170,7 @@ import { extensionFnBuilder } from './ai-fn-hook.js';
 import { appFilesWriteAsk } from './files-write-keep.js';
 import { callerScopeAsks, callsOwnCode } from './caller-scope-ask.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
-import { allowanceAppId } from '../app/scope-allowance-store.js';
+import { appNameContext, appOfGrant } from '../component/app-name-context.js';
 
 /**
  * What kind of principal runs the action: the caller object's kind (services/caller-context.ts), or
@@ -236,6 +238,12 @@ export interface ExtensionInvokeArgs {
   /** Run against this instance of the extension: its own config and namespace `ext:{name}.{id}`. */
   instanceId?: string;
   actionId: string;
+  /**
+   * The published app the request's page is, `owner/file.html`, from its Origin or Referer
+   * (services/component/app-name-context.ts). It only says whose name a plain `extRef` is, and only when
+   * the session names no app of its own; nothing is allowed because of it.
+   */
+  fromApp?: string | null;
   /** The HTTP method the request came with; an action declaring another method is refused. Omitted
    *  on a surface without methods (MCP), where every action is callable. */
   method?: string;
@@ -297,12 +305,7 @@ async function callingAppOf(
   storage: Storage, caller: ExtensionInvokeCaller, admission: ExtensionInvokeArgs['admission'],
 ): Promise<string | null> {
   if (admission === 'inherited' || caller.kind !== 'app' || !caller.appGrantId) return null;
-  const grant = await storage.getAppGrant(caller.appGrantId).catch((err: unknown) => {
-    logger.warn('extension invoke: the app grant could not be read, so ctx.caller.app is null', { grant: caller.appGrantId, error: String(err) });
-    return null;
-  });
-  if (!grant || grant.revoked || grant.owner.toLowerCase() !== caller.owner.toLowerCase()) return null;
-  return allowanceAppId(grant.app);
+  return appOfGrant(storage, caller.appGrantId, caller.owner);
 }
 
 /** The one answer a party gets for an extension that is not its app's member check, or does not exist. */
@@ -337,9 +340,13 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   // A person registered to an app: the surface verified it and names its app (services/app-parties/iam-gate.ts).
   const party = caller.kind === 'party' ? args.party ?? null : null;
   if (caller.kind === 'party' && (!party || instanceId)) return PARTY_NOT_FOR_EXTENSION;
-  // A bare name is the bare record, else the caller's own extension of that name (services/component/address.ts).
-  // A party has no extensions of its own: a bare name reads as the app owner's, whose app it signed in to.
-  const resolved = await resolveExtensionForCall(storage, args.extRef, party ? party.appOwner : caller.kind === 'anonymous' ? null : caller.owner);
+  // A plain name is read for the caller, or for the app whose code wrote it, with the caller as its
+  // visitor (services/component/address.ts). A party has no extensions of its own and signed in to one app.
+  const callingApp = await callingAppOf(storage, caller, args.admission);
+  const writtenIn = party ? party.appId : callingApp ?? args.fromApp ?? null;
+  const account = party || caller.kind === 'anonymous' ? null : caller.owner;
+  const resolved = await resolveExtensionForCall(storage, args.extRef,
+    (writtenIn ? appNameContext({ storage, config }, writtenIn, account) : null) ?? (party ? party.appOwner : account));
   const extName = resolved.name;
   // The caller's organism workspace, when the manifest declares it. Declared before the run so a
   // failure can tell a workspace refusal from a script error.
@@ -498,7 +505,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
       // A person registered to the app: who it is, never the owner and never anonymous.
       ...(party ? { party: { ref: party.ref, name: party.name, displayName: party.displayName, app: party.appId } } : {}),
       // The hosted app behind an app grant, from the grant record; null for every other caller.
-      app: await callingAppOf(storage, caller, args.admission),
+      app: callingApp,
     };
     // A visitor's run reads the extension's memory and may fetch. Everything that acts for a person
     // (their wallet, files, data packages, workspace, notifications, mail, purchases, AI jobs billed

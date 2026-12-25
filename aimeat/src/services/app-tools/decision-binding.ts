@@ -22,11 +22,14 @@
  *   const decided = await decisionToolRefusal(storage, targetGaii, key, value);
  *   if (decided) return decided;
  * @version-history
+ *   2026-12-25 — A plain extension name is read for the app the manifest belongs to, as its call reads it.
  *   v1.0.0 — 2026-11-21 — Initial (incident mwqdmtk8).
  */
 import type { Storage } from '../../storage/interface.js';
 import { appIdFromToolsKey } from '../../models/app-tool-schemas.js';
 import { findBackingCapability } from '../component/address.js';
+import { appNameContext } from '../component/app-name-context.js';
+import { writtenInCapability, type NameContext } from '../component/name-context.js';
 import { resolveExtensionForCall } from '../component/versions.js';
 import { isPersonDecision, PERSON_DECIDES } from '../extension/decision-mark.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
@@ -49,16 +52,15 @@ function splitExtensionRef(ref: string): { pinned: string; action: string } | nu
   return parts.length === 3 && parts[0] === 'ext' && parts[1] && parts[2] ? { pinned: parts[1], action: parts[2] } : null;
 }
 
-/** Is the extension action this binding names marked as the person's decision? */
-async function bindsPersonDecision(storage: Storage, actionId: string, ownerName: string): Promise<boolean> {
+/** Is the extension action this binding names in the app `app` marked as the person's decision? */
+async function bindsPersonDecision(storage: Storage, actionId: string, ownerName: string, app: NameContext | null): Promise<boolean> {
   // The binding names a capability (or an `ext:<name>:<action>` ref that is one), read as the
   // invoke paths read it: the capability's own ref, in its registrant's namespace.
-  const cap = await findBackingCapability(storage, actionId, ownerName);
+  const cap = await findBackingCapability(storage, actionId, ownerName, app);
   const ref = cap ? (cap.source.type === 'extension' ? cap.source.ref : null) : actionId;
   const segments = ref ? splitExtensionRef(ref) : null;
   if (!segments) return false;
-  const registrant = cap ? localAccountName(ownerGhiiOf(cap.ownerGhii)) : ownerName;
-  const resolved = await resolveExtensionForCall(storage, segments.pinned, registrant);
+  const resolved = await resolveExtensionForCall(storage, segments.pinned, cap ? writtenInCapability(cap) : app ?? ownerName);
   return resolved.ok && isPersonDecision(resolved.ext.actions.find(a => a.id === segments.action));
 }
 
@@ -70,15 +72,18 @@ async function bindsPersonDecision(storage: Storage, actionId: string, ownerName
 export async function decisionToolRefusal(
   storage: Storage, namespace: string, key: string, value: unknown,
 ): Promise<DecisionToolRefusal | null> {
-  if (!appIdFromToolsKey(key)) return null;
+  const appId = appIdFromToolsKey(key);
+  if (!appId) return null;
   const tools = value && typeof value === 'object' && Array.isArray((value as { tools?: unknown }).tools)
     ? (value as { tools: unknown[] }).tools : [];
   const ownerName = localAccountName(ownerGhiiOf(namespace));
+  const nodeId = ownerGhiiOf(namespace).split('@')[1];
+  const app = appNameContext({ storage, ...(nodeId ? { config: { nodeId } } : {}) }, `${ownerName}/${appId}`, null);
   const hits: Array<{ tool: string; action_id: string }> = [];
   for (const t of tools) {
     const tool = t as { name?: unknown; action_id?: unknown } | null;
     if (!tool || typeof tool.action_id !== 'string' || !tool.action_id) continue;
-    if (await bindsPersonDecision(storage, tool.action_id, ownerName)) hits.push({ tool: String(tool.name ?? '?'), action_id: tool.action_id });
+    if (await bindsPersonDecision(storage, tool.action_id, ownerName, app)) hits.push({ tool: String(tool.name ?? '?'), action_id: tool.action_id });
   }
   if (!hits.length) return null;
   return {

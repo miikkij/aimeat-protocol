@@ -16,6 +16,7 @@
  *   undefined too). The last one asserts what stays the same and was green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-caller-app.test.ts
  * @version-history
+ *   2026-12-25 — Whose extension a plain name is when an app calls it for a visitor.
  *   2026-12-20 — Initial (wish wish-lis-osa-n-kee-mik-sovellus-sit-kutsuu-ctx-caller-app).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -165,6 +166,26 @@ describe('ctx.caller.app is null for every caller that is not an app grant', () 
     expect(seen).toHaveLength(1);
     expect('app' in seen[0]).toBe(true);
     expect(seen[0].app).toBeNull();
+  });
+});
+
+describe('a plain extension name in an app is the app owner\'s, for a visitor with one of their own', () => {
+  const BOB = `bob@${NODE}`;
+  // Each extension gates an app of its holder, so isAppOwner says whose ran: the caller's own or not.
+  const bobs = (appGrantId: string | null): Caller => ({ gaii: BOB, metered: BOB, owner: 'bob', kind: appGrantId ? 'app' : 'owner', roles: [], scopes: ['ext:invoke'], appGrantId });
+  beforeEach(async () => {
+    for (const owner of ['alice', 'bob']) await storage.createExtension({ ...extension(), name: `${owner}/sää`, installedBy: owner, config: { app: `${owner}/any.html` } } as never);
+    await storage.createAppGrant(grant('g-visitor', 'alice/tuki.html', { owner: 'bob', gaii: BOB }) as never);
+  });
+
+  it('an app session of the visitor, and a page the visitor opened without one', async () => {
+    expect((await callerSeen(bobs('g-visitor'), { extRef: 'sää' })).isAppOwner).toBe(false);
+    seen.length = 0;
+    expect((await callerSeen(bobs(null), { extRef: 'sää', fromApp: 'alice/tuki.html' })).isAppOwner).toBe(false);
+  });
+
+  it('a direct call still reaches the caller\'s own', async () => {
+    expect((await callerSeen(bobs(null), { extRef: 'sää' })).isAppOwner).toBe(true);
   });
 });
 

@@ -15,6 +15,9 @@
  * @version-history
  *   2026-12-25 — A restored cortex keeps whether its parts take its visibility (services/cortex/parts.ts).
  *   2026-12-25 — A restored cortex counts against the account's own limit too (install/quotas.ts).
+ *   2026-12-25 — An extension is restored under the name an install by the caller takes: a plain name
+ *     another account holds or released becomes `<owner>/<name>` (it was skipped, or stored under the
+ *     released name). The extensions are restored before the apps that call them.
  *   2026-12-21 — A restored cortex reserves its name with the ceiling's count (install/quotas.ts
  *     `reserve`; security review portion 29, F-5b86eef8f8).
  *   2026-12-19 — A restored cortex whose manifest asks for the node's own shelf of libraries is
@@ -66,6 +69,9 @@ import { carriedState } from './app/publish-carry.js';
 import { generateAccessCode } from './app/publish-exposure.js';
 import { parseAppAccessInput } from './app/access.js';
 import { appAccessMembershipRefusal } from './app/settings.js';
+import { placeCortexInstall, settleReclaimed, type Installer } from './component/address.js';
+import { noteCortexHolderChange } from './cortex/holder-change.js';
+import { localAccountName } from '../utils/gaii.js';
 
 const APP_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -206,7 +212,8 @@ export interface BackupInspection {
     existing_versions: number;
     versions: Array<{ version: number; size: number; created_at: string; semver: string }>;
   }>;
-  extensions: Array<{ name: string; exists: boolean }>;
+  /** `stored_as`: the name a restore stores it under, when that is not the backup's (component/address.ts). */
+  extensions: Array<{ name: string; exists: boolean; stored_as?: string }>;
   totals: { apps: number; versions: number; extensions: number };
 }
 
@@ -215,6 +222,7 @@ export async function inspectAppsBackup(
   storage: Storage,
   ownerGhii: string,
   parsed: ParsedAppsBackup,
+  isOperator = false,
 ): Promise<BackupInspection> {
   const apps = [];
   let versionTotal = 0;
@@ -234,7 +242,12 @@ export async function inspectAppsBackup(
   }
   const extensions = [];
   for (const ext of parsed.extensions) {
-    extensions.push({ name: ext.record.name, exists: !!(await storage.getCortexExtension(ext.record.name)) });
+    // What the restore would meet: another account's extension of the name is not in the way.
+    const place = await placeCortexInstall(storage, { owner: localAccountName(ownerGhii), operator: isOperator }, { name: ext.record.name });
+    extensions.push({
+      name: ext.record.name, exists: !!place.existing,
+      ...(place.existing || place.name === ext.record.name ? {} : { stored_as: place.name }),
+    });
   }
   return {
     source: parsed.source,
@@ -298,10 +311,13 @@ async function uniqueCopyFilename(storage: Storage, ownerGhii: string, filename:
   throw new Error(`Could not find a free copy name for "${filename}"`);
 }
 
-async function uniqueCopyExtName(storage: Storage, name: string): Promise<string> {
+/** The place of a copy: the first `<name>-restored` that neither the account nor a plain record has. */
+async function uniqueCopyExtPlace(storage: Storage, by: Installer, name: string): Promise<{ name: string; nameSince?: string }> {
   for (let i = 1; i < 100; i++) {
     const candidate = i === 1 ? `${name}-restored` : `${name}-restored-${i}`;
-    if (!(await storage.getCortexExtension(candidate))) return candidate;
+    if (await storage.getCortexExtension(candidate)) continue;
+    const place = await placeCortexInstall(storage, by, { name: candidate });
+    if (!place.existing) return place;
   }
   throw new Error(`Could not find a free copy name for extension "${name}"`);
 }
@@ -467,6 +483,9 @@ export async function restoreAppsBackup(
     errors: [], access_codes: [], access_not_kept: [],
   };
 
+  // The extensions first: an app made after its owner's own extension means that one by the plain name.
+  await restoreExtensions(storage, opts, summary);
+
   const byFilename = new Map(parsed.apps.map(a => [a.filename, a]));
 
   for (const asked of selections) {
@@ -574,29 +593,45 @@ export async function restoreAppsBackup(
     }
   }
 
+  return summary;
+}
+
+/**
+ * Restore the selected extensions, each under the name an install by this account takes
+ * (services/component/address.ts placeCortexInstall): a name another account holds is stored as
+ * `<owner>/<name>`, where it was skipped. A copy asked for by name is made as before.
+ */
+async function restoreExtensions(storage: Storage, opts: Parameters<typeof restoreAppsBackup>[1], summary: RestoreSummary): Promise<void> {
+  const { owner, ownerGhii, parsed, config } = opts;
+  const by: Installer = { owner, operator: opts.isOperator === true };
   const extByName = new Map(parsed.extensions.map(x => [x.record.name, x]));
   for (const sel of opts.extensions ?? []) {
     try {
       const ext = extByName.get(sel.name);
       if (!ext) { summary.errors.push({ item: sel.name, message: 'Not present in the backup' }); continue; }
 
-      const writeExt = async (name: string) => {
+      const writeExt = async (place: { name: string; nameSince?: string }) => {
         // The record is rebuilt from the manifest the ZIP carries, with the checks installCortex
         // makes, never taken from ext.json: a hand-made ext.json could name any namespace and any
         // components, and skip the ceiling and the lib size limit (QA audit F10b-01).
-        const record = await restoredExtension(storage, config, ext, name, owner, parsed.source.owner, opts.isOperator === true);
-        await storage.createCortexExtension(record);
-        for (const [lib, content] of ext.libs) await storage.setCortexLibFile(name, lib, content);
+        const record = await restoredExtension(storage, config, ext, place.name, owner, parsed.source.owner, opts.isOperator === true);
+        if (place.nameSince) record.nameSince = place.nameSince;
+        const stored = await storage.createCortexExtension(record);
+        // As installCortex: the apps that loaded a freed name's earlier library ask first, and a plain
+        // name its holder takes back is no longer released.
+        await noteCortexHolderChange({ storage, config }, stored, ownerGhii);
+        await settleReclaimed(storage, 'cortex', stored.name);
+        for (const [lib, content] of ext.libs) await storage.setCortexLibFile(place.name, lib, content);
       };
 
-      const exists = !!(await storage.getCortexExtension(sel.name));
-      if (!exists) {
-        await writeExt(sel.name);
-        summary.extensions_created.push(sel.name);
-      } else if ((sel.conflict ?? 'skip') === 'copy') {
-        const copyName = await uniqueCopyExtName(storage, sel.name);
-        await writeExt(copyName);
-        summary.extensions_copied.push({ from: sel.name, to: copyName });
+      const place = await placeCortexInstall(storage, by, { name: sel.name });
+      if (sel.conflict === 'copy' && (place.existing || await storage.getCortexExtension(sel.name))) {
+        const copy = await uniqueCopyExtPlace(storage, by, sel.name);
+        await writeExt(copy);
+        summary.extensions_copied.push({ from: sel.name, to: copy.name });
+      } else if (!place.existing) {
+        await writeExt(place);
+        summary.extensions_created.push(place.name);
       } else {
         summary.extensions_skipped.push(sel.name);
       }
@@ -604,6 +639,4 @@ export async function restoreAppsBackup(
       summary.errors.push({ item: sel.name, message: (e as Error).message });
     }
   }
-
-  return summary;
 }

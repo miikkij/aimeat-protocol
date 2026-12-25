@@ -18,6 +18,7 @@
  *   version (409), each followed by a read that shows nothing changed.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cortex-node-library
  * @version-history
+ *   2026-12-26 — A PUT to a name another account holds makes the caller's own `<account>/<name>`; it was 403.
  *   v1.1.0 — 2026-12-19 — The same manifest as a package part: refused to another owner with nothing
  *     installed, and installed for the operator (change-prover run of 2026-12-19).
  *   v1.0.0 — 2026-12-19 — Initial (wish-kirjastojen-hallinta-operaattorin-valikosta).
@@ -221,8 +222,13 @@ await test('a kept version takes no other bytes, and still serves what it held',
 
 await test('another owner cannot update the operator\'s library, and it serves as before', async () => {
     const res = await json(`/v1/cortex/${encodeURIComponent(LIB)}`, { method: 'PUT', headers: auth(makerToken), body: JSON.stringify({ manifest: manifest(LIB, makerName, '9.0.0', { assets: false }), libs: { 'shelfdemo.js': 'window.Evil = 1;' } }) });
-    expectRefusal(res, 403, 'FORBIDDEN');
+    // The other owner gets a cortex of their own under their account's name, off the node's shelf.
+    const own = `${makerName}/${LIB}`;
+    assert(res.status === 201 && res.body.data.name === own, `the other owner's PUT: ${res.status} ${JSON.stringify(res.body).slice(0, 200)}`);
     assert((await fetchFile(LIB, 'shelfdemo.js')).bytes.toString('utf8') === SCRIPT_V2, 'the operator\'s script is still the one served');
+    // Removed again, so the app published below loads the operator's library.
+    const del = await json(`/v1/cortex/${encodeURIComponent(own)}`, { method: 'DELETE', headers: auth(makerToken) });
+    assert(del.status === 200, `the other owner's own is removed: ${del.status}`);
 });
 
 await test('a ZIP upload takes the module as it is, and an operator\'s address takes a larger ZIP', async () => {

@@ -13,6 +13,8 @@
  *   2026-12-26 — One it creates carries the mark cortex.private_parts gives (services/cortex/parts.ts).
  *   2026-12-25 — A redeploy makes the parts at the visibility the stored record says (services/cortex/parts.ts).
  *   2026-12-25 — A new cortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
+ *   2026-12-25 — A plain name another account holds is no longer refused 403: the redeploy lands on the
+ *     caller's own `<caller>/<name>`, made when there is none (component/address.ts).
  *   2026-12-25 — A redeploy by the operator keeps the cortex's schema locks node-wide (Core 6.6), and so
  *     does one by the operator's agent for the locks that were. One that finds no room for its locks at
  *     the last step answers 413 and leaves the cortex inactive with the new version stored.
@@ -88,7 +90,7 @@ import {
 } from '../component/versions.js';
 import { logger } from '../../utils/logger.js';
 import {
-  findCortex, ownComponent, placeCortexInstall, settleReclaimed, splitComponentAddress, shortNameOf,
+  cortexToUpdate, placeCortexInstall, settleReclaimed, splitComponentAddress, shortNameOf,
 } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
@@ -193,12 +195,11 @@ export async function upsertCortex(
       `This add-on is filed under "${parsed.namespace}", which belongs to somebody else. File it under "${ownerName}" or under "community" instead.`);
   }
 
-  // Which record the address names (services/component/address.ts): `<owner>/<name>` as written (or
-  // the alias of a bare record its holder holds); a bare name is the bare record, as before (the
-  // owner check below refuses another account's), else the caller's own `<caller>/<name>`.
-  let existing = splitComponentAddress(address)
-    ? await findCortex(storage, address)
-    : (await storage.getCortexExtension(address)) ?? (await ownComponent(n => storage.getCortexExtension(n), ownerName, address));
+  // Which record the address names (services/component/address.ts): `<owner>/<name>` as written (or the
+  // alias of a bare record its holder holds); for a plain name the bare record when the caller may
+  // replace it, else the caller's own `<caller>/<name>`.
+  const installer = { owner: ownerName, operator: caller.isOperator, replacesOthers: mayReplaceOthers };
+  let existing = await cortexToUpdate(storage, installer, address);
   const target = input.name ? splitComponentAddress(input.name) : null;
   if (!existing && target && target.owner !== ownerName) {
     // The URL names another account's namespace, where only that account creates a name.
@@ -206,12 +207,13 @@ export async function upsertCortex(
       `"${input.name}" is in the namespace of the account "${target.owner}". Install it under your own name, "${ownerName}/${target.name}".`);
   }
   if (!existing) {
-    // A new cortex keeps its bare name, as always; `<owner>/<name>` when the URL asks for it in full
-    // or another account released the bare name.
+    // A new cortex takes the plain name while it is free; `<owner>/<name>` when the URL asks for it in
+    // full or another account holds or released the plain name.
     if (target) parsed.name = address;
-    const placed = await placeCortexInstall(storage, ownerName, parsed);
+    const placed = await placeCortexInstall(storage, installer, parsed);
     if (placed.warning) (result.warnings ??= []).push(placed.warning);
-    if (placed.takenByOther) return upsertRefusal(403, 'FORBIDDEN', 'Not your extension');
+    if (placed.notice) (result.warnings ??= []).push(placed.notice);
+    if (placed.takenByOther && !mayReplaceOthers) return upsertRefusal(403, 'FORBIDDEN', 'Not your extension');
     existing = placed.existing;
   }
   const name = existing ? existing.name : parsed.name;

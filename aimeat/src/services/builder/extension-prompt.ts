@@ -18,6 +18,8 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-25 — A name another account holds is installed as `<account>/<name>`, and whose a plain name is in
+ *     an app and in a library. The 409 AMBIGUOUS_NAME the text named is gone.
  *   2026-12-25 — ADDITIVE: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
  *   2026-12-25 — The example errors start with a code, and ADDITIVE: which code gives which status.
  *   2026-12-23 — ADDITIVE: ctx.datapackage.rows searches by a period and by conditions.
@@ -687,8 +689,13 @@ function installSection(url: string): string {
     '`owner` account and `full_name` (`<account>/<name>`). Every address keeps working with the name:',
     '`POST /v1/ext/{name}/{actionId}`, `ext:<name>` memory, consents. The full name is the exact address:',
     '`POST /v1/ext/{name}/{actionId}` with `{name}` written `<account>%2F<name>`, or',
-    '`AIMEAT.data.action(\'<account>/<name>\', id)`. When two accounts hold the same name, the bare name',
-    'answers 409 AMBIGUOUS_NAME and the full name is the one that works.',
+    '`AIMEAT.data.action(\'<account>/<name>\', id)`.',
+    '',
+    'When another account already holds the name, yours is installed as `<account>/<name>`, and `warnings` in',
+    'the answer says so. An app its owner publishes after that means the owner\'s own extension by the plain',
+    'name, for every visitor; an app published before goes on reaching what it reached until its author writes',
+    'the full name. Always write the full name in a cortex library, because a call does not say which library',
+    'it came from.',
     '',
     '**Who may install.** The owner role, or a principal holding `ext:write`. With',
     '`AIMEAT_EXT_INSTALL_ROLE=operator` only the operator\'s account installs, its agents included. An app running on its',

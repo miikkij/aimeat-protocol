@@ -7,6 +7,7 @@
  *   lists look a row up by the stored name, so the Libraries page counted the use nowhere.
  * @usage pnpm exec vitest run test/unit/dependency-map-full-address.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A short name two accounts keep counts for the first of them, which it now reaches.
  *   v1.0.0 — 2026-12-24 — Initial (incident-a-cortex-an-app-addresses-as-owner-name-is-counted-under-ano-mxttsikq).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -77,11 +78,11 @@ describe('a use counts under the record its address reaches', () => {
     expect(files(idx.byCortex.get('bob/tools'))).toEqual(['only-holder.html', 'own.html']);
   });
 
-  it('a short name two accounts keep reaches neither, so neither counts it', async () => {
+  it('a short name two accounts keep reaches the first of them, so that one counts it', async () => {
     const idx = await dependencyIndex(storage);
-    expect(idx.byCortex.has('alice/twice')).toBe(false);
+    expect(files(idx.byCortex.get('alice/twice'))).toEqual(['ambiguous.html']);
     expect(idx.byCortex.has('bob/twice')).toBe(false);
-    expect(files(idx.byCortex.get('twice'))).toEqual(['ambiguous.html']);
+    expect(idx.byCortex.has('twice')).toBe(false);
   });
 
   it('a bare name its holder gave up is not the same-named cortex the app\'s owner installs later, as the lib route answers', async () => {

@@ -6,6 +6,9 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — POST and PUT under a plain name another account holds store the extension as
+ *     `<owner>/<name>` in place of 409 and 403, and `warnings` says so (component/address.ts). A plain
+ *     name in the detail read that means nothing to the caller is tried as the calling app's.
  *   2026-12-21 — The action PATCH refuses a version past EXT_VERSION_MAX_LENGTH (256) characters as it
  *     refuses one that cannot be pinned, and the answer quotes at most 64 of them (security review
  *     portion 29, F-9bccd9df15).
@@ -121,8 +124,9 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { workspaceDeclarationOf } from '../../services/extension/workspace-declaration.js';
 import { manifestOfRecord } from '../../services/extension/manifest-export.js';
 import {
-  findExtension, ownComponent, placeExtensionInstall, installNameFor, splitComponentAddress, shortNameOf, addressSegment, withOwnerFields,
+  findExtension, extensionToUpdate, placeExtensionInstall, splitComponentAddress, shortNameOf, addressSegment, withOwnerFields,
 } from '../../services/component/address.js';
+import { nameReaderOfRequest } from '../../services/component/app-name-context.js';
 
 /**
  * The record as a write door answers with it: secret config fields masked and the __secretKeys
@@ -133,6 +137,12 @@ function shownExtension<T extends { name: string; installedBy?: string; config?:
   if (!ext) return ext;
   // `name` as the manifest gives it, plus `owner` and `full_name` (services/component/address.ts).
   return { ...withOwnerFields(ext), config: maskSecretFields(ext.config, getExtSecretKeys(ext as unknown as Parameters<typeof getExtSecretKeys>[0])) };
+}
+
+/** `warnings` of an install's answer: where it was stored when that is not the plain name, then the manifest's own. */
+function warningsOf(notice: string | null | undefined, warnings: string[] | undefined): { warnings?: string[] } {
+  const all = [...(notice ? [notice] : []), ...(warnings ?? [])];
+  return all.length ? { warnings: all } : {};
 }
 
 export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig, storage: Storage, scheduler?: Scheduler): void {
@@ -261,12 +271,11 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       }
       const record = built.record;
 
-      // The stored name lives in the installer's namespace (services/component/address.ts): the
-      // owner's own extension of this name if they have one, else `<owner>/<name>`, or a bare name
-      // they released and take back.
+      // Where it lands (services/component/address.ts): the plain name while it is free, else
+      // `<owner>/<name>`, and `notice` then says so.
       // POST never replaces an installed extension; PUT is the door for a redeploy. The check stays
       // here because the answer is this route's: a conflict, not an offer to upsert.
-      const { existing: existingExt } = await placeExtensionInstall(storage, req.auth!.owner, record);
+      const { existing: existingExt, notice } = await placeExtensionInstall(storage, { owner: req.auth!.owner as string, operator: isOperator }, record);
       const name = record.name;
       if (existingExt) {
         res.status(409).json(error(config.nodeId, 'ALREADY_EXISTS',
@@ -292,7 +301,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       logger.info(`Extension installed: ${created.name}`, { version: created.version, by: req.auth!.owner });
 
       res.status(201).json(success(config.nodeId, {
-        extension: shownExtension(created), ...(built.warnings?.length ? { warnings: built.warnings } : {}),
+        extension: shownExtension(created), ...warningsOf(notice, built.warnings),
         ...await manifestGrantAsk(req, manifestYaml, isOperator, created, null),
       }, [
         { description: 'Activate extension', method: 'POST', url: `/v1/extensions/${addressSegment(created.name)}/activate` },
@@ -317,14 +326,14 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
     try {
       const address = req.params.name as string;
       const { manifest: manifestYaml, scripts } = req.body as { manifest?: string; scripts?: Record<string, string> };
-      // The record under that name, as before: a bare name is the bare record (whoever holds it; the
-      // owner check below refuses another account's), else the caller's own `<caller>/<name>`; a full
-      // `<owner>/<name>` is that record or the alias of a bare one (services/component/address.ts).
+      // The record this lands on (services/component/address.ts): a full `<owner>/<name>` is that record
+      // or the alias of a bare one; a plain name is the bare record when it is the caller's or the caller
+      // is the operator, else the caller's own `<caller>/<name>`, made below when there is none.
       const callerOwner = req.auth!.owner as string;
+      const isOperator = await isOperatorCaller(storage, req.auth);
+      const installer = { owner: callerOwner, operator: isOperator, replacesOthers: isOperator };
       const target = splitComponentAddress(address);
-      const existing = target
-        ? await findExtension(storage, address)
-        : (await storage.getExtension(address)) ?? (await ownComponent(n => storage.getExtension(n), callerOwner, address));
+      const existing = await extensionToUpdate(storage, installer, address);
       if (!existing && target && target.owner !== callerOwner) {
         res.status(403).json(error(config.nodeId, 'NAMESPACE_DENIED',
           `"${address}" is in the namespace of the account "${target.owner}". Install it under your own name, "${callerOwner}/${target.name}".`));
@@ -342,7 +351,6 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         res.status(403).json(error(config.nodeId, 'INSUFFICIENT_ROLE', await codeWriteRefusalText(req, config, storage, existing.installedBy)));
         return;
       }
-      const isOperator = await isOperatorCaller(storage, req.auth);
 
       // Validate + build the record. Preserve the original installer/timestamp on update.
       const built = buildExtensionRecordFromManifest(
@@ -363,9 +371,11 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           `Manifest metadata.name "${record.name}" does not match URL name "${address}"`));
         return;
       }
-      // The stored name: the existing record's, or for a new one the bare name as always (the
-      // installer's `<owner>/<name>` when asked for in full or when another account released the name).
-      name = existing ? existing.name : (await installNameFor(storage, 'extension', callerOwner, target ? address : record.name)).name;
+      // The stored name: the existing record's, or for a new one the plain name while it is free (the
+      // installer's `<owner>/<name>` when asked for in full or when the plain one is another account's).
+      if (target) record.name = address;
+      const placed = existing ? null : await placeExtensionInstall(storage, installer, record);
+      name = existing ? existing.name : record.name;
       record.name = name;
 
       // The whole write — the install ceilings on a create, the secret carry-forward, the no-op
@@ -383,7 +393,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         return;
       }
       const warned = {
-        ...(built.warnings?.length ? { warnings: built.warnings } : {}),
+        ...warningsOf(placed?.notice, built.warnings),
         ...await manifestGrantAsk(req, manifestYaml, isOperator, written.record, existing ?? null),
       };
 
@@ -418,8 +428,11 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
   // ── GET /v1/extensions/:name — Get extension detail ────────────
   router.get('/v1/extensions/:name', optionalAuth(), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner);
-      const name = ext?.name ?? (req.params.name as string);
+      const asked = req.params.name as string;
+      // The caller's reading first; a published app's plain name that means nothing to them may be its owner's.
+      const ext = await findExtension(storage, asked, req.auth?.owner)
+        ?? await findExtension(storage, asked, await nameReaderOfRequest({ storage, config }, req, asked));
+      const name = ext?.name ?? asked;
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
         return;

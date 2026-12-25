@@ -5,17 +5,18 @@
  * @description A bare extension or cortex name reaches the one account that keeps it under its own
  *   (`<owner>/<name>`), found by the stored name's suffix in the storage rather than by listing every
  *   record of the kind on the node (security review portion 29, F-d5728f246f). A name no record holds
- *   reads no rows; the one holder is found, two holders answer AMBIGUOUS_NAME, and the suffix is
+ *   reads no rows; the one holder is found, of two holders the first one answers, and the suffix is
  *   literal and case-sensitive (`_` and `%` match only themselves).
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-address-holders.test.ts
  * @version-history
+ *   2026-12-25 — Of two holders the first one answers, where the lookup refused with 409.
  *   2026-12-21 — Initial (security review portion 29, F-d5728f246f).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, ExtensionRecord, CortexExtensionRecord } from '../../src/storage/interface.js';
-import { findExtension, findCortex, AmbiguousComponentName } from '../../src/services/component/address.js';
+import { findExtension, findCortex } from '../../src/services/component/address.js';
 
 const SQLITE_PATH = `./test/.address-holders-${process.pid}.db`;
 let storage: Storage;
@@ -69,12 +70,13 @@ describe('a bare name reaches its one holder without listing the node', () => {
         expect(rows()).toBe(0);
     });
 
-    it('the one holder is found, two holders answer AMBIGUOUS_NAME', async () => {
+    it('the one holder is found, and of two holders the first one', async () => {
         const { s, rows } = counted();
         expect((await findExtension(s, `weather-${stamp}`, 'erin'))?.name).toBe(`bob/weather-${stamp}`);
         expect((await findCortex(s, `maps-${stamp}`))?.name).toBe(`bob/maps-${stamp}`);
         expect(rows()).toBe(2);
-        await expect(findExtension(s, `dup-${stamp}`, 'erin')).rejects.toBeInstanceOf(AmbiguousComponentName);
+        expect((await findExtension(s, `dup-${stamp}`, 'erin'))?.name).toBe(`alice/dup-${stamp}`);
+        expect(rows()).toBe(4);
     });
 
     it('the suffix is literal and case-sensitive', async () => {

@@ -24,12 +24,14 @@
  * @structure MscRefusal · mscRolesStatus · linkMscService · unlinkMscService · grantMscRole · revokeMscRole
  * @usage const out = await grantMscRole({ storage, config }, { caller, appId, service, role, subject });
  * @version-history
+ *   2026-12-25 — A link takes an extension stored as `<owner>/<name>`, by that name or by its plain one.
  *   2026-12-20 — A grant asks for the link again on the record it writes, and drops a lapsed grant by
  *     its key and time, so a grant overlapping an unlink or a re-grant changes neither (change-prover run).
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import type { AimeatConfig } from '../../../config.js';
-import type { Storage } from '../../../storage/interface.js';
+import type { Storage, ExtensionRecord } from '../../../storage/interface.js';
+import { findExtension } from '../../component/address.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
@@ -53,7 +55,8 @@ type Ask = { caller: CallerContext; appId: string };
 
 const refuse = (status: number, code: string, message: string): MscRefusal => ({ ok: false, status, code, message });
 const ACCOUNT_RE = /^[a-z0-9][a-z0-9_.-]{0,99}$/i;
-const EXTENSION_RE = /^[a-z0-9][a-z0-9_.-]{0,99}$/i;
+/** An extension's address: a plain name, or `<owner>/<name>`. */
+const EXTENSION_RE = /^(?=.{1,100}$)[a-z0-9][a-z0-9_.-]*(?:\/[a-z0-9][a-z0-9_.-]*)?$/i;
 
 /** The app, its people and the caller's right to manage its roles, or the refusal. */
 async function managed(deps: Deps, ask: Ask): Promise<{ app: AppIdentityRow; people: AppPeople } | MscRefusal> {
@@ -121,18 +124,22 @@ export async function linkMscService(deps: Deps, ask: Ask & { service: unknown; 
   if (isRefusal(m)) return m;
   const service = typeof ask.service === 'string' ? ask.service : '';
   if (!MSC_SERVICE_RE.test(service)) return refuse(400, 'INVALID_SERVICE', 'A service is named as on Central: a lowercase letter, then 1 to 39 lowercase letters, digits or hyphens.');
-  const extension = typeof ask.extension === 'string' ? ask.extension : '';
-  if (!EXTENSION_RE.test(extension)) return refuse(400, 'INVALID_INPUT', 'extension is the name of the extension that calls the service (aimeat_extension_list).');
+  const asked = typeof ask.extension === 'string' ? ask.extension : '';
+  if (!EXTENSION_RE.test(asked)) return refuse(400, 'INVALID_INPUT', 'extension is the name of the extension that calls the service (aimeat_extension_list).');
   let address: string | undefined;
   if (ask.address !== undefined && ask.address !== null && ask.address !== '') {
     const origin = typeof ask.address === 'string' ? originOfAddress(ask.address) : null;
     if (!origin) return refuse(400, 'INVALID_ADDRESS', 'address is the origin the service is also served at, such as https://prices.example: https, or http to localhost, with no path.');
     address = origin;
   }
-  const ext = await deps.storage.getExtension(extension);
-  if (!ext || ext.installedBy.toLowerCase() !== m.people.ownerAccount) {
-    return refuse(404, 'EXTENSION_NOT_FOUND', `The app's owner has installed no extension named ${extension}.`);
+  // The record of exactly that name first, then the owner's own `<owner>/<name>` (component/address.ts).
+  // The link keeps the stored name, which every read of the link asks for.
+  const theirs = (e: ExtensionRecord | null) => (e?.installedBy.toLowerCase() === m.people.ownerAccount ? e : null);
+  const ext = theirs(await deps.storage.getExtension(asked)) ?? theirs(await findExtension(deps.storage, asked, m.people.ownerAccount, 'manage'));
+  if (!ext) {
+    return refuse(404, 'EXTENSION_NOT_FOUND', `The app's owner has installed no extension named ${asked}.`);
   }
+  const extension = ext.name;
   const gated = typeof ext.config?.app === 'string' ? ext.config.app : '';
   const names = [m.app.filename, `${m.people.ownerAccount}/${m.app.filename}`].map(s => s.toLowerCase());
   if (!names.includes(gated.toLowerCase())) {

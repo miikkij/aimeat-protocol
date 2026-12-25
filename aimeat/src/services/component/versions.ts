@@ -23,6 +23,8 @@
  *   const r = await resolveExtensionForCall(storage, 'btc-price-data@1.2.0');
  *   const refusal = await keptVersionRefusal(storage, 'extension', name, record.version, extensionCodeOf(record));
  * @version-history
+ *   2026-12-25 — resolveExtensionForCall takes who the name is read for: a caller, or the code it is
+ *     written in (./name-context.ts).
  *   2026-12-21 — A pinned call runs the kept code under the live action's terms: `commercial`,
  *     `tollMorsels`, `public` and `decision` come from the live action with the same id, and a kept
  *     action the live record no longer has is not offered (F-64b6aa5639). bumpVersion scans from the
@@ -50,6 +52,7 @@ import type { Storage, ExtensionRecord, CortexExtensionRecord } from '../../stor
 import type { ComponentKind, ComponentVersionSummary } from '../../storage/types/component-versions.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { findExtension, findCortex } from './address.js';
+import type { NameReader } from './name-context.js';
 import { snapshotCortexVersion, servedCortexLibs } from './cortex-snapshot.js';
 import { EXT_VERSION_MAX_LENGTH } from '../extension/manifest-bounds.js';
 
@@ -200,12 +203,13 @@ export type ExtensionCallResolution =
  * snapshot at all, which a record older than kept versions can have, falls back to the live record,
  * and only at the live version.
  */
-export async function resolveExtensionForCall(storage: Storage, raw: string, callerOwner?: string | null): Promise<ExtensionCallResolution> {
+export async function resolveExtensionForCall(storage: Storage, raw: string, who?: NameReader): Promise<ExtensionCallResolution> {
   const { name: address, version } = splitPinnedName(raw);
   // The address names the record (services/component/address.ts): `<owner>/<name>`, the alias of a
-  // bare record its holder holds, or a bare name (the bare record, else the caller's own). Everything after uses the
-  // stored name, which is the extension's memory namespace and the key of its kept versions.
-  const live = await findExtension(storage, address, callerOwner);
+  // bare record its holder holds, or a bare name read for `who`, the caller or the code it is written
+  // in. Everything after uses the stored name, which is the extension's memory namespace and the key of
+  // its kept versions.
+  const live = await findExtension(storage, address, who);
   if (!live) return { ok: false, name: address, reason: 'extension', pinned: version };
   const name = live.name;
   if (!version) return { ok: true, ext: live, name, pinned: version };

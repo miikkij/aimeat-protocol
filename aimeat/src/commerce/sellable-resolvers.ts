@@ -16,6 +16,8 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-25 — A paid extension call names its extension by every address its call takes, and a tool's
+ *     binding is read for its app (services/component/address.ts).
  *   2026-12-25 — SellableRef states the price the buyer read (security review portion 56).
  *   2026-12-23 — The token of a paid extension call says which payment and checkout its share is from, and
  *     whether it was a test payment (security review portion 43, F-52cac75f0b).
@@ -88,7 +90,8 @@ import { readSplit } from './beneficiary-split.js';
 import { movedNoMoney } from './seller-money-mode.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
-import { findBackingCapability, addressSegment } from '../services/component/address.js';
+import { findBackingCapability, findExtension, addressSegment } from '../services/component/address.js';
+import { appNameContext } from '../services/component/app-name-context.js';
 import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
 import { appSaleRefused } from '../services/app/purchase-gate.js';
 
@@ -278,7 +281,9 @@ export function appToolSellableResolver(): SellableResolver {
       // Who the app serves is decided before a session opens, so nothing is collected from somebody
       // the app would refuse. Without this a non-member paid here and the paywall let the call through
       // on the checkout's pass (services/members-only.ts).
-      if (await membersOnlyRefusalForCapability(storage, tool.action_id, buyerIdentityOf(buyerOwner, config), sellerOwner)) {
+      // A bare extension name in a binding means what it means in the app (services/component/app-name-context.ts).
+      const app = appNameContext({ storage, config }, `${sellerOwner}/${appId}`, null);
+      if (await membersOnlyRefusalForCapability(storage, tool.action_id, buyerIdentityOf(buyerOwner, config), sellerOwner, app)) {
         throw new CommerceError('MEMBERS_ONLY', 403, MEMBERS_ONLY_MESSAGE);
       }
 
@@ -324,7 +329,7 @@ export function appToolSellableResolver(): SellableResolver {
       // refused before anything is collected. A capability that does not exist is left to fulfil, as
       // before: the session opens and completion refunds (secaudit 2026-10-31 inv-03).
       if (actionId) {
-        const bound = await findBackingCapability(storage, actionId, sellerOwner);
+        const bound = await findBackingCapability(storage, actionId, sellerOwner, app);
         if (bound) {
           const { appToolBindingRefusal } = await import('../services/capabilities/invoke.js');
           const misbound = appToolBindingRefusal(bound, sellerOwner, appRef, toolName);
@@ -350,8 +355,7 @@ export function appToolSellableResolver(): SellableResolver {
             const { createFulfillmentTask } = await import('./fulfillment.js');
             return { taskId: await createFulfillmentTask(ctx.storage, session, item, taskAssignee) };
           }
-          // The seller's own extension by a bare name is still theirs (services/component/address.ts).
-          const cap = await findBackingCapability(ctx.storage, actionId, sellerOwner);
+          const cap = await findBackingCapability(ctx.storage, actionId, sellerOwner, app);
           if (!cap) {
             throw new CommerceError('CAPABILITY_NOT_FOUND', 404, `Backing capability not found: ${actionId}`);
           }
@@ -400,17 +404,20 @@ export function extCallSellableResolver(): SellableResolver {
   return {
     kind: 'ext-call',
     async resolve(storage, config, ref, buyerOwner): Promise<Sellable> {
-      const extName = ref.app ?? '';
+      const asked = ref.app ?? '';
       const actionId = ref.tool ?? ref.offer_id ?? '';
-      if (!extName || !actionId) {
+      if (!asked || !actionId) {
         throw new CommerceError('INVALID_ITEM', 400, 'ext-call items need app: "<extName>" and tool: "<actionId>"');
       }
       // One line pays for one token, and one token is one call (F-f13c246be9).
       requireOneUnit(ref, 'A paid extension call is one call per line item; add multiple line items for multiple calls');
-      const ext = await storage.getExtension(extName);
+      // The name is read as the buyer's own call reads it; the price, the split and the token are kept
+      // under the stored name, which is what the paywall asks of the token.
+      const ext = await findExtension(storage, asked, buyerOwner);
       if (!ext || ext.status !== 'active') {
-        throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${extName}" is not installed/active`);
+        throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
       }
+      const extName = ext.name;
       const action = ext.actions.find((a) => a.id === actionId);
       if (!action) throw new CommerceError('ACTION_NOT_FOUND', 404, `Action not found: ${extName}:${actionId}`);
       // The same question the app-tool resolver asks, about the extension itself: refused before any

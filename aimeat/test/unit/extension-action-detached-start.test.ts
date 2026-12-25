@@ -3,11 +3,10 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description POST /v1/ext/:extName/:actionId runs a party's and a visitor's call inside the visitor
- *   limiter's callback, which Express does not await. A throw in that run (here: a bare name that
- *   bob and carol both hold as `<owner>/weather`, which the app owner alice does not hold, so the
- *   name resolution throws AmbiguousComponentName) was an unhandled rejection, and the request was
- *   never answered (security review portion 27, F-a3db809c0f). Now the error reaches the node's error
- *   handler and the request is answered.
+ *   limiter's callback, which Express does not await. A throw in that run (here: the storage throws a
+ *   409 when the name is read; at first it was the name resolution's own refusal, which no longer
+ *   exists) was an unhandled rejection, and the request was never answered (security review portion 27,
+ *   F-a3db809c0f). Now the error reaches the node's error handler and the request is answered.
  *
  *   The route runs on a real storage behind express with the node's error handler; the party
  *   credential check is stubbed to admit a person registered to alice's app. The use kept: a party
@@ -17,6 +16,7 @@
  *   open after 3 s and was aborted). The use-kept tests were green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-action-detached-start.test.ts
  * @version-history
+ *   2026-12-25 — The throw comes from the storage: a plain name two accounts hold is no longer refused.
  *   2026-12-17 — Initial (security review portion 27, F-a3db809c0f).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -68,8 +68,11 @@ beforeAll(async () => {
   const storage = new SqliteStorage(':memory:') as unknown as Storage;
   const config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test' };
   const ok = 'export default async function() { return { hello: "dave" }; }';
-  await storage.createExtension(ext('bob/weather', 'bob', ok));
-  await storage.createExtension(ext('carol/weather', 'carol', ok));
+  const getExtension = storage.getExtension.bind(storage);
+  vi.spyOn(storage, 'getExtension').mockImplementation(async (name) => {
+    if (name === 'alice/weather') throw Object.assign(new Error('weather cannot be read'), { status: 409 });
+    return getExtension(name);
+  });
   await storage.createExtension(ext('alice/members', 'alice', ok));
   await storage.createExtension(ext('alice/refuser', 'alice', 'export default async function() { throw new Error("CLAIM_CONFLICT: taken"); }'));
 
@@ -98,10 +101,10 @@ const asParty = (path: string) => fetch(`${base}${path}`, {
 describe('a party call whose run throws', () => {
   it('the request is answered by the error handler, not left open', async () => {
     const r = await asParty('/v1/ext/weather/run');
-    // AmbiguousComponentName carries status 409 and a sentence that names both full names.
+    // The thrown error carries status 409 and its own sentence.
     expect(r.status).toBe(409);
     expect(r.body.error?.code).toBe('REQUEST_ERROR');
-    expect(JSON.stringify(r.body)).toContain('bob/weather');
+    expect(JSON.stringify(r.body)).toContain('weather cannot be read');
   });
 });
 

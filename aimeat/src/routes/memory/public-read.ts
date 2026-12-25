@@ -18,6 +18,8 @@
  * @version-history
  *   2026-12-25 — A signed-in account that names itself by its bare name reads its own record under its full
  *     identity when the bare name has none: a cortex's part, or with cortex.private_parts on any record.
+ *   2026-12-25 — `ext:<name>` read from a published app is the memory of the app owner's extension of that
+ *     name where the app means it (services/component/address.ts readExtensionMemory).
  *   2026-12-23 — The answer carries content_risk to an AI reader, and the value of a record held from
  *     that reader is null, as GET /v1/memory/:key answers (security review portion 41, C2). A caller
  *     without a session is not asked.
@@ -69,7 +71,8 @@ import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../
 import { type MemoryRouteCtx, visibilityToZone } from './shared.js';
 import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
-import { ownExtensionMemoryOwner } from '../../services/component/address.js';
+import { readExtensionMemory } from '../../services/component/address.js';
+import { nameReaderOfRequest } from '../../services/component/app-name-context.js';
 import { toolsManifestHiddenFrom } from '../../services/app/tools-manifest-reach.js';
 
 export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): void {
@@ -100,9 +103,12 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     }
 
     // A signed-in account that names its own extension's memory by the short name, `ext:weather`
-    // for `alice/weather`, reads `ext:alice/weather` (services/component/address.ts), as its calls do.
+    // for `alice/weather`, reads `ext:alice/weather` (services/component/address.ts), as its calls do;
+    // so does a published app for its owner's, whoever opens it (app-name-context.ts).
     const signedIn = !!req.auth?.owner && !isAnonymousPrincipal(req.auth);
-    const ownForm = signedIn ? await ownExtensionMemoryOwner(storage, gaii, req.auth!.owner as string) : null;
+    const who = gaii.startsWith('ext:')
+      ? await nameReaderOfRequest({ storage, config }, { auth: signedIn ? req.auth : undefined, headers: req.headers }, gaii)
+      : null;
     // And one that names itself by its bare account name, `alice`, reads its own record under
     // `alice@<node>`: a public cortex keeps its seed data at the first address and one whose parts are
     // private at the second (services/cortex/parts.ts), and its app calls one of them. With
@@ -110,11 +116,10 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     const ownGhii = signedIn && !gaii.includes('@') && ownerGhiiOf(resolve(req)) === `${gaii}@${config.nodeId}`
       ? `${gaii}@${config.nodeId}` : null;
     const own = async (): Promise<MemoryRecord | null> => {
-      if (ownForm) return storage.getMemory(ownForm, key);
       const record = ownGhii ? await storage.getMemory(ownGhii, key) : null;
       return record && (config.cortexPrivateParts || record.tags?.includes('cortex')) ? record : null;
     };
-    const stored = await storage.getMemory(gaii, key) ?? await own();
+    const stored = await readExtensionMemory(storage, gaii, who, from => storage.getMemory(from, key)) ?? await own();
     if (!stored) { miss(); return; }
     // The tool manifest of an app the operator hid, and the workspace links of an app behind an access
     // code, answer as absent to anyone but the app's account and the operator, as the catalogue, the

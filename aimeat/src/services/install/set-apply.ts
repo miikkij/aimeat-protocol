@@ -35,6 +35,7 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-25 — The plan's expects check asks for the set's owner, as the install does (package-expects.ts).
  *   2026-12-23 — The places are made with the bundle's texts in the language of the set's owner, when
  *     the bundle has them (set-texts.ts); an account the apply creates has no language, so English.
  *   2026-12-21 — An installed package is the set's package only when its group is the group the set
@@ -530,7 +531,7 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
         if (!plan.ok) problems.push(`${pkg.groupId}: ${plan.code}: ${plan.message}`);
         else if (plan.missingCount > 0) problems.push(`${pkg.groupId}: CONFIG_REQUIRED: ${missingConfigMessage(plan)}`);
         // The install's own expects check, so a real apply's plan finds it before anything is pulled.
-        const missing = got.expects ? await missingExpects(storage, got.expects) : null;
+        const missing = got.expects ? await missingExpects(storage, got.expects, ownerName) : null;
         if (missing) problems.push(`${pkg.groupId}: EXPECTS_MISSING: ${expectsMissingMessage(missing)}`);
         // The skills the install would leave out, by the check the install itself makes.
         warnings.push(...(await skillsLeftOut(deps, ownerName, localGroup, got.components)).map(w => `${pkg.groupId}: ${w}`));

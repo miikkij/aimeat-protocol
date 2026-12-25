@@ -44,11 +44,12 @@
  *   Referer (its own `no-referrer` policy) is served as any other request. An app published after the
  *   holder changed is the new holder's caller from its start and is not asked.
  * @structure HOLDER_CHANGE_KEY · CortexHolderChange · noteCortexHolderChange · heldForRequest ·
- *   askAgainIfDue · allowHolderChange · appRefOfRequest
+ *   askAgainIfDue · allowHolderChange
  * @usage
  *   await noteCortexHolderChange({ storage, config }, record, caller.gaii);   // before settleReclaimed
  *   if (await heldForRequest({ storage, config }, found.name, req)) return 404;
  * @version-history
+ *   2026-12-25 — appRefOfRequest moved to services/app/request-app.ts, which the component names read too.
  *   v1.1.0 — 2026-10-30 — No dead end: a held app with no waiting question files it again on its next
  *     library request (once a day per owner and holder; a full queue is tried again once a minute), and
  *     a Don't allow is released by approving the same request later (coordinator, round 8c).
@@ -58,7 +59,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, MemoryRecord } from '../../storage/interface.js';
 import { isFreedRelease } from '../../storage/types/component-versions.js';
 import { dependentsOf } from '../dependency-map.js';
-import { resolveAppOriginTarget } from '../app/origin-target.js';
+import { appRefOfRequest } from '../app/request-app.js';
 import { fileAsk, accountGhii } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState } from '../publish-requests/store.js';
 import { askerKind } from '../approval-standard.js';
@@ -256,28 +257,6 @@ export async function allowHolderChange(deps: Deps, name: string, holder: string
         emitChange('cortex');
         return true;
     });
-}
-
-/** The app (`owner/filename`) whose page asks, from its Origin or Referer, or null. */
-export async function appRefOfRequest(
-    config: AimeatConfig, storage: Storage, headers: { origin?: string; referer?: string },
-): Promise<string | null> {
-    const from = headers.origin && headers.origin !== 'null' ? headers.origin : headers.referer;
-    if (!from) return null;
-    const url = URL.canParse(from) ? new URL(from) : null;
-    if (!url) return null;
-    const host = url.hostname.toLowerCase();
-    // No parsable apex: only the app origins match.
-    const apex = URL.canParse(config.baseUrl) ? new URL(config.baseUrl).hostname.toLowerCase() : '';
-    const pathRef = (re: RegExp): string | null => {
-        const m = re.exec(url.pathname);
-        return m ? `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}` : null;
-    };
-    // The app on the node's own address (no app subdomains), and the path form on the bare app host.
-    if (apex && host === apex) return pathRef(/^\/v1\/apps\/([^/]+)\/([^/?#]+)/);
-    if (config.appHost && host === config.appHost.toLowerCase()) return pathRef(/^\/([^/]+)\/([^/?#]+)/);
-    const target = await resolveAppOriginTarget(config, storage, url.origin);
-    return target.ok && target.family === 'app' ? target.target : null;
 }
 
 /**

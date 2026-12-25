@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — AppManifest.forkedFrom.namesSince. In the manifest JSON, so no column on either backend.
  *   2026-12-25 — SchemaRecord.account: a lock an ordinary account set governs that account's records.
  *   2026-12-24 — AppPublish: one publish of one app, for the statistics of all of an owner's apps.
  *   2026-12-23 — AppMarks gains `analytics`: the owner takes their Clarity or Google Analytics off one
@@ -347,6 +348,9 @@ export interface AppManifest {
     filename: string;           // source filename
     version: number;            // source version that was forked
     node?: string;              // source node id (reserved for cross-node forks)
+    /** An owner's copy of their own app: the date the source's plain extension and cortex names are
+     *  judged by (services/component/app-name-context.ts), so the copy calls what the source calls. */
+    namesSince?: string | null;
   };
   /**
    * What the app says about the AI inside it (TARGET-058): which modalities it generates, whether it

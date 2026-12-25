@@ -7,6 +7,7 @@
  *   transaction, so a reader never sees the set half-written.
  * @structure dependencyMethods — replaceDependencyEdges · listDependencyEdges · deleteDependencyEdges
  * @version-history
+ *   2026-12-26 — replaceDependencyEdges joins a transaction that is open; it was refused inside an app transfer.
  *   v1.0.0 — 2026-09-03 — Initial (dependency map, slice 1).
  */
 import type { PostgresKyselyStorage } from '../index.js';
@@ -32,10 +33,11 @@ function toEdge(r: Row): DependencyEdge {
 
 export const dependencyMethods = {
   async replaceDependencyEdges(this: PostgresKyselyStorage, fromKind: DependencyFromKind, fromRef: string, edges: DependencyEdge[]): Promise<void> {
-    await this.db.transaction().execute(async (trx) => {
-      await trx.deleteFrom('DependencyEdge').where('fromKind', '=', fromKind).where('fromRef', '=', fromRef).execute();
+    // this.transaction joins one that is open: an app transfer replaces the rows inside its own.
+    await this.transaction(async () => {
+      await this.db.deleteFrom('DependencyEdge').where('fromKind', '=', fromKind).where('fromRef', '=', fromRef).execute();
       if (!edges.length) return;
-      await trx.insertInto('DependencyEdge').values(edges.map(e => ({
+      await this.db.insertInto('DependencyEdge').values(edges.map(e => ({
         fromKind, fromRef, fromVersion: e.fromVersion, toKind: e.toKind, toName: e.toName,
         toVersion: e.toVersion ?? null, via: e.via, updatedAt: new Date(e.updatedAt),
       }))).execute();

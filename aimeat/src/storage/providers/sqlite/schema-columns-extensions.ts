@@ -9,6 +9,7 @@
  * @version-history
  *   v1.4.0 — 2026-12-25 — cortex_extensions.partsFollowVisibility and actions.visibility: what a private
  *     cortex makes is its account's alone (services/cortex/parts.ts). Mirrors Postgres migration 0190.
+ *   2026-12-25 — extensions.nameSince and cortex_extensions.nameSince. Mirrors Postgres migration 0189.
  *   v1.3.0 — 2026-10-21 — secrets.approvals: the first uses the owner allowed or has yet to answer.
  *     Mirrors Postgres migration 0110.
  *   v1.2.0 — 2026-10-20 —extensions.unattendedReadAuthority: the owner's choice of that reach, NULL
@@ -47,6 +48,11 @@ export function applyExtensionColumns(safeAddColumn: SafeAddColumn): void {
   // made ('private'). NULL on every row from before, which is how each behaved. Mirrors Postgres 0190.
   safeAddColumn('cortex_extensions', 'partsFollowVisibility', 'INTEGER');
   safeAddColumn('actions', 'visibility', 'TEXT');
+  // When a record took its name: NULL on every record stored before the column, which is what keeps a
+  // plain name in older code reaching the record it reached (services/component/address.ts). Mirrors
+  // Postgres 0189.
+  safeAddColumn('extensions', 'nameSince', 'TEXT');
+  safeAddColumn('cortex_extensions', 'nameSince', 'TEXT');
 
   // The hosts a vault secret may be sent to, bound at its first use. Mirrors Postgres 0078.
   safeAddColumn('secrets', 'hosts', "TEXT NOT NULL DEFAULT '[]'");

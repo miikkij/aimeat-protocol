@@ -21,6 +21,8 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   2026-12-25 — A name several accounts hold counts for its first holder (component/address.ts), and a
+ *     plain name in an app counts for what it means in that app (component/app-name-context.ts).
  *   v1.9.0 — 2026-12-24 — A use counts under the record the address reaches. An app that loads a cortex
  *     or calls an extension as `<owner>/<name>` was filed under that text, while every list looks its
  *     rows up by the stored name, so the use was in no list. The edges keep the address as written
@@ -73,7 +75,9 @@ import type { DependencyEdge, DependencyFromKind, DependencyToKind } from '../st
 import { logger } from '../utils/logger.js';
 import { getLibraryPacks } from '../data/library-packs.js';
 import { handRolledLibraries } from './app/hand-rolled.js';
-import { AmbiguousComponentName, findCortex, findExtension, heldBy, namespacedName, splitComponentAddress } from './component/address.js';
+import { cortexMeantInPage, findCortex, findExtension, heldBy, namespacedName, splitComponentAddress } from './component/address.js';
+import { appNameContext } from './component/app-name-context.js';
+import type { NameReader } from './component/name-context.js';
 import { blocksIn } from './cultivar/marks.js';
 
 export interface Dep { name: string; version: string | null; via: 'source' | 'manifest' }
@@ -216,14 +220,14 @@ function edgesOf(fromKind: DependencyFromKind, fromRef: string, fromVersion: str
 export const appRef = (ownerName: string, filename: string): string => `${ownerName}/${filename}`;
 
 /**
- * A bare extension name in an owner's own code means the bare record when there is one, else the
- * owner's own `<owner>/<name>` (services/component/address.ts), so the edge names what the call reaches.
+ * A bare extension name in an owner's own code is read for that code, as its call is
+ * (services/component/address.ts), so the edge names what the call reaches.
  */
-async function withOwnNames(storage: Storage, found: ExtractedDependencies, ownerName: string | null): Promise<ExtractedDependencies> {
-  if (!ownerName) return found;
+async function withOwnNames(storage: Storage, found: ExtractedDependencies, who: NameReader): Promise<ExtractedDependencies> {
+  if (!who) return found;
   const extensions: Dep[] = [];
   for (const d of found.extensions) {
-    const ext = d.name.includes('/') ? null : await findExtension(storage, d.name, ownerName);
+    const ext = d.name.includes('/') ? null : await findExtension(storage, d.name, who);
     extensions.push(ext && ext.name !== d.name ? { ...d, name: ext.name } : d);
   }
   return { ...found, extensions };
@@ -235,8 +239,9 @@ export async function refreshAppDependencies(storage: Storage, app: {
 }): Promise<ExtractedDependencies> {
   const isText = /html|javascript|json|text/i.test(app.mimeType);
   const text = isText ? Buffer.from(app.data).toString('utf8') : '';
-  const found = await withOwnNames(storage, extractDependencies(text, app.manifest?.usesCortex ?? []), app.ownerName);
-  await storage.replaceDependencyEdges('app', appRef(app.ownerName, app.filename), edgesOf('app', appRef(app.ownerName, app.filename), String(app.versionNumber), found));
+  const ref = appRef(app.ownerName, app.filename);
+  const found = await withOwnNames(storage, extractDependencies(text, app.manifest?.usesCortex ?? []), appNameContext({ storage }, ref, null));
+  await storage.replaceDependencyEdges('app', ref, edgesOf('app', ref, String(app.versionNumber), found));
   return found;
 }
 
@@ -343,16 +348,20 @@ function edgeOwner(e: Pick<DependencyEdge, 'fromKind' | 'fromRef'>): string | nu
   return e.fromKind === 'app' ? splitAppRef(e.fromRef).owner : splitComponentAddress(e.fromRef)?.owner ?? null;
 }
 
-type RecordOf = (address: string, callerOwner: string | null) => string;
+type RecordOf = (address: string, from?: DependencyEdge) => string;
+
+/** The account whose own record a bare name in an edge may reach. The lib route reads one with no caller. */
+const edgeCaller = (kind: 'cortex' | 'extension', e: DependencyEdge | undefined): string | null => (e && kind === 'extension' ? edgeOwner(e) : null);
 
 /**
  * The stored name of the record an address reaches, by the rule of services/component/address.ts, for
- * many addresses from one lean listing. A bare name only one account keeps under its own is the one
- * case the listing cannot decide (the name may be retired or a shipped one), so that file is asked. An
- * address that reaches nothing stays as written.
+ * many addresses from one lean listing. Two cases the listing cannot decide, so that file is asked: a
+ * bare name only accounts keep under their own (the name may be retired or a shipped one), and a bare
+ * name in an app whose owner has one of their own from after names had two levels (the app may be older).
+ * An address that reaches nothing stays as written.
  */
-async function recordResolver(storage: Storage, kind: 'cortex' | 'extension', addresses: Iterable<string>): Promise<RecordOf> {
-  const list: Array<{ name: string; installedBy: string }> = kind === 'cortex'
+async function recordResolver(storage: Storage, kind: 'cortex' | 'extension', addresses: Iterable<string>, edges: DependencyEdge[] = []): Promise<RecordOf> {
+  const list: Array<{ name: string; installedBy: string; nameSince?: string }> = kind === 'cortex'
     ? (typeof storage.listCortexExtensions === 'function' ? await storage.listCortexExtensions({ lean: true }) : [])
     : (typeof storage.listExtensions === 'function' ? await storage.listExtensions({ lean: true }) : []);
   const holder = new Map(list.map(r => [r.name, r.installedBy]));
@@ -360,18 +369,26 @@ async function recordResolver(storage: Storage, kind: 'cortex' | 'extension', ad
   const elsewhere = new Map<string, string>();
   for (const address of new Set(addresses)) {
     if (holder.has(address) || !kept.has(address)) continue;
-    try {
-      const found = await (kind === 'cortex' ? findCortex : findExtension)(storage, address);
-      if (found) elsewhere.set(address, found.name);
-    } catch (err) {
-      // Two accounts keep the name and the address reaches neither of them.
-      if (!(err instanceof AmbiguousComponentName)) throw err;
-    }
+    const found = await (kind === 'cortex' ? findCortex : findExtension)(storage, address);
+    if (found) elsewhere.set(address, found.name);
   }
-  return (address, callerOwner) => {
+  const dated = new Set(list.filter(r => r.nameSince).map(r => r.name));
+  const inApp = new Map<string, string>();
+  const inAppKey = (e: DependencyEdge) => `${e.fromRef}\n${e.toName}`;
+  for (const e of edges) {
+    if (e.fromKind !== 'app' || e.toName.includes('/') || !dated.has(namespacedName(edgeOwner(e) ?? '', e.toName))) continue;
+    const code = appNameContext({ storage }, e.fromRef, null);
+    if (!code) continue;
+    const meant = await (kind === 'cortex' ? cortexMeantInPage : findExtension)(storage, e.toName, code);
+    if (meant) inApp.set(inAppKey(e), meant.name);
+  }
+  return (address, from) => {
+    const meant = from && inApp.get(inAppKey(from));
+    if (meant) return meant;
     if (holder.has(address)) return address;
     const parts = splitComponentAddress(address);
     if (parts) return heldBy(holder.get(parts.name), parts.owner) ? parts.name : address;
+    const callerOwner = edgeCaller(kind, from);
     const own = callerOwner ? namespacedName(callerOwner, address) : null;
     return own && holder.has(own) ? own : elsewhere.get(address) ?? address;
   };
@@ -393,7 +410,7 @@ export async function usersOf(storage: Storage, toKind: 'cortex' | 'extension' |
   const none: Dependants = { apps: [], cortexes: [] };
   if (toKind === 'pack') return dependentsOf(storage, 'pack', address);
   const [idx, recordOf] = await Promise.all([dependencyIndex(storage), recordResolver(storage, toKind, [address])]);
-  return (toKind === 'cortex' ? idx.byCortex : idx.byExtension).get(recordOf(address, null)) ?? none;
+  return (toKind === 'cortex' ? idx.byCortex : idx.byExtension).get(recordOf(address)) ?? none;
 }
 
 /**
@@ -411,15 +428,15 @@ export async function dependencyIndex(storage: Storage): Promise<{
   const byPack = new Map<string, DependencyEdge[]>();
   const byHand = new Map<string, DependencyEdge[]>();
   const byApp = new Map<string, Requirements>();
-  const named = (kind: DependencyToKind) => edges.filter(e => e.toKind === kind).map(e => e.toName);
-  const [cortexOf, extensionOf] = await Promise.all([
-    recordResolver(storage, 'cortex', named('cortex')), recordResolver(storage, 'extension', named('extension')),
-  ]);
+  const resolverOf = (kind: 'cortex' | 'extension') => {
+    const to = edges.filter(e => e.toKind === kind);
+    return recordResolver(storage, kind, to.map(e => e.toName), to);
+  };
+  const [cortexOf, extensionOf] = await Promise.all([resolverOf('cortex'), resolverOf('extension')]);
   const file = (m: Map<string, DependencyEdge[]>, name: string, e: DependencyEdge) => { (m.get(name) ?? m.set(name, []).get(name)!).push(e); };
   for (const e of edges) {
-    // The lib route reads a bare cortex name with no caller; an extension call has one, whose own comes first.
-    if (e.toKind === 'cortex') file(byCortex, cortexOf(e.toName, null), e);
-    else if (e.toKind === 'extension') file(byExtension, extensionOf(e.toName, edgeOwner(e)), e);
+    if (e.toKind === 'cortex') file(byCortex, cortexOf(e.toName, e), e);
+    else if (e.toKind === 'extension') file(byExtension, extensionOf(e.toName, e), e);
     else if (e.toKind === 'pack') (byPack.get(e.toName) ?? byPack.set(e.toName, []).get(e.toName)!).push(e);
     else if (e.toKind === 'hand') (byHand.get(e.toName) ?? byHand.set(e.toName, []).get(e.toName)!).push(e);
     if (e.fromKind === 'app') {

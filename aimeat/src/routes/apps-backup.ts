@@ -15,6 +15,8 @@
  *   account regardless of the backup's source owner.
  * @structure appsBackupRouter(config, storage) — mount BEFORE appsRouter.
  * @version-history
+ *   2026-12-25 — The inspection says under which name an extension is restored when its plain name belongs
+ *     to another account (`stored_as`).
  *   2026-12-06 — The backup download is named through attachmentDisposition.
  *   2026-10-16 — POST /v1/apps/backup/restore passes the node config and the operator answer, so the
  *     restore applies the app quota, the cortex checks and the carried moderation state (QA audit F10b-01).
@@ -159,7 +161,7 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
     const { ownerGhii } = await canonicalOwner(req);
     try {
       const parsed = await parseAppsBackup(buf);
-      const inspection = await inspectAppsBackup(storage, ownerGhii, parsed);
+      const inspection = await inspectAppsBackup(storage, ownerGhii, parsed, await callerOf(req, config.nodeId, storage).operator());
       pruneCache();
       const token = randomBytes(16).toString('hex');
       backupCache.set(token, { parsed, ownerGhii, expires: Date.now() + TOKEN_TTL_MS });

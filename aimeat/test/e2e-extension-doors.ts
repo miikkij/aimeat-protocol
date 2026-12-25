@@ -24,6 +24,7 @@
  *     test/run-e2e-ci.ts --test=extension-doors
  *
  * @version-history
+ *   2026-12-26 — A PUT to a name another account holds makes the caller's own `<account>/<name>`; it was 403.
  *   2026-12-15 — Rule 2b: refused instance ids are absent from the list; the paused and active
  *     status read back; a refused PATCH leaves acme active with its config.
  *   v1.1.0 — 2026-09-24 — The action-script PATCH is a new version (secaudit 2026-09, A6-7): the
@@ -573,15 +574,21 @@ await test('PUT — the CREATE arm refuses a principal without ext:write (403)',
   assert(chk.status === 404, `an agent without ext:write installed one: ${chk.status}`);
 });
 
-await test('PUT — the UPDATE arm refuses a second owner (403), and the extension is untouched', async () => {
-  // The other arm: the name exists, so the bar is canManageInstalledExt — being the installer.
-  const { status } = await json('/v1/extensions/doors-echo', {
+await test('PUT — a second owner gets an extension of their own (201), and the first one is untouched', async () => {
+  // The name exists and the caller is not its installer, so the caller's own `<account>/doors-echo` is made.
+  const { status, body } = await json('/v1/extensions/doors-echo', {
     method: 'PUT', headers: strangerAuth(),
     body: JSON.stringify({ manifest: echoManifest.replace('1.0.0', '9.9.9'), scripts: echoScripts }),
   });
-  assert(status === 403, `expected 403, got ${status}`);
+  assert(status === 201, `expected 201, got ${status}`);
+  const own = `${strangerName}/doors-echo`;
+  assert(body.data?.extension?.full_name === own, `stored as ${body.data?.extension?.full_name}`);
+  assert(!JSON.stringify(body).includes(ownerName), 'the answer names the other installer');
   const chk = await json('/v1/extensions/doors-echo');
-  assert(chk.body.data?.extension?.version === '1.0.0', `the refused PUT changed the version to ${chk.body.data?.extension?.version}`);
+  assert(chk.body.data?.extension?.version === '1.0.0', `the second owner's PUT changed the version to ${chk.body.data?.extension?.version}`);
+  // Removed again, so the tests below meet a second owner who holds no extension of the name.
+  const del = await json(`/v1/extensions/${encodeURIComponent(own)}`, { method: 'DELETE', headers: strangerAuth() });
+  assert(del.status === 200, `the second owner's own is removed: ${del.status}`);
 });
 
 await test('GET ?full=true — unauthenticated is refused, and it is 403 rather than 401', async () => {

@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A ZIP under a plain name another account holds is installed as `<owner>/<name>` in place
+ *     of 409 and 403, and the answer says so (component/address.ts).
  *   2026-12-19 — A cortex ZIP is read with the uploader's operator answer, so an operator's library
  *     for the node's shelf takes its own size ceiling (services/cortex/library.ts).
  *   2026-12-16 — The app publish answer carries `listing` (listed, community, unlisted).
@@ -209,7 +211,7 @@ import { publishAskOf, type PublishAsk } from '../services/publish-requests/ask.
 import { uploadPrincipalRefusal } from '../services/upload/principal.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
 import { installRoleRefusal } from './extensions/permissions.js';
-import { placeExtensionInstall, isNamespacedName, findCortex, ownComponent } from '../services/component/address.js';
+import { placeExtensionInstall, cortexToUpdate } from '../services/component/address.js';
 import { carriedGateOf, type DoorAsk } from '../services/publish-requests/door.js';
 
 export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
@@ -520,9 +522,10 @@ async function handleExtensionUpload(
     const wantUpdate = meta.update === true;
     const wantActivate = meta.activate === true;
 
-    // The record under that name, as before (services/component/address.ts): the bare record, else
-    // the owner's own `<owner>/<name>`; a new install keeps its bare name unless another account released it.
-    const { existing } = await placeExtensionInstall(storage, ownerName, record);
+    // Where it lands (services/component/address.ts): the record the owner holds under the name, or a new
+    // one, under the plain name while it is free and `<owner>/<name>` otherwise.
+    const isOperator = await uploaderIsOperator(storage, sub);
+    const { existing, notice } = await placeExtensionInstall(storage, { owner: ownerName, operator: isOperator }, record);
     if (existing && !wantUpdate) {
         res.status(409).json({
             success: false, error: 'ALREADY_EXISTS',
@@ -555,7 +558,7 @@ async function handleExtensionUpload(
     // the manifest's schedules at all.
     const deps = { storage, config, scheduler: nodeContext().scheduler };
     const written = await writeExtensionRecord(deps, record, {
-        existing: existing ?? null, ownerName, actor, isOperator: await uploaderIsOperator(storage, sub),
+        existing: existing ?? null, ownerName, actor, isOperator,
     });
     if (!written.ok) {
         if (written.status >= 500) logger.error(`Extension upload wrote nothing: ${record.name}`, { by: sub, code: written.code });
@@ -596,7 +599,7 @@ async function handleExtensionUpload(
         actions: saved.actions.map(a => ({ id: a.id, method: a.method, path: a.path })),
         // Non-blocking sandbox-capability notes (no crypto.subtle in QuickJS, non-deterministic
         // Date.now/Math.random). Surfaced here so a ZIP upload is not a way to miss them.
-        ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+        ...(result.warnings?.length || notice ? { warnings: [...(notice ? [notice] : []), ...(result.warnings ?? [])] } : {}),
     });
 }
 
@@ -627,11 +630,10 @@ async function handleCortexUpload(
     // the MCP tool both grant it, and this door must answer as they do, or the same bundle installs as
     // an inline manifest and is refused as a ZIP. (isOperator is asked above, before the ZIP is read.)
 
-    // The cortex under that name (services/component/address.ts): `<owner>/<name>` as written, or for
-    // a bare manifest name the bare record as before, else the uploader's own of that name.
-    const existing = isNamespacedName(incoming.name)
-        ? await findCortex(storage, incoming.name)
-        : (await storage.getCortexExtension(incoming.name)) ?? await ownComponent(n => storage.getCortexExtension(n), ownerName, incoming.name);
+    // The cortex under that name (services/component/address.ts): `<owner>/<name>` as written, or for a
+    // plain manifest name the record the uploader holds. A plain name another account holds is a new
+    // install under the uploader's own.
+    const existing = await cortexToUpdate(storage, { owner: ownerName }, incoming.name);
 
     // ── NEW NAME — services/cortex/lifecycle.ts, the same install POST /v1/cortex and the inline
     //    branch of aimeat_cortex_install run. It re-reads the manifest and applies the manifest and
@@ -655,7 +657,7 @@ async function handleCortexUpload(
             });
             return;
         }
-        respondCortexInstalled(res, out.value.record, false, sub, out.value.asked);
+        respondCortexInstalled(res, out.value.record, false, sub, out.value.asked, out.value.warnings);
         return;
     }
 
@@ -692,7 +694,7 @@ async function handleCortexUpload(
 /** The upload's answer, shared by the install branch and the replace branch above. */
 function respondCortexInstalled(
     res: Response, record: Pick<CortexExtensionRecord, 'name' | 'namespace' | 'version' | 'status' | 'components'>,
-    replaced: boolean, sub: string, asked?: DoorAsk,
+    replaced: boolean, sub: string, asked?: DoorAsk, warnings?: string[],
 ): void {
     logger.info(`Cortex installed via upload: ${record.name}`, { version: record.version, by: sub, replaced });
     emitResourceListChanged(sub);
@@ -706,6 +708,6 @@ function respondCortexInstalled(
         version: record.version,
         status: record.status,
         component_count: record.components.length,
-        ...cortexAskedFields(asked, undefined),
+        ...cortexAskedFields(asked, warnings?.length ? warnings : undefined),
     });
 }

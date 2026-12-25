@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-25 -- `ext/<name>/...` read from a published app is the file of the extension the app means
+ *     (services/component/address.ts readExtensionFile).
  *   2026-12-22 -- An outside party's download address lives as long as any other reader's who does not own
  *     the file, not the owner's hour (security review portion 30).
  *   2026-12-16 -- GET /v1/pub takes ?filename=, the name the bytes are saved as, cleaned as the handle
@@ -204,7 +206,7 @@
  *     public in place.
  */
 import { Router } from 'express';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { setStoredFileHeaders } from '../utils/file-download-headers.js';
 import { INLINE_MAX_BYTES, isInlineableMime, extractKey, requestedFilename } from './storage-files-request.js';
@@ -246,7 +248,8 @@ import { readerFor as contentReaderFor } from '../services/classification/reader
 import { createOrganismHelpers, type OrganismHelpers } from './organisms/shared.js';
 import { sharedPageAdmitsFile } from './organisms/share-file-pass.js';
 import { uploadVisibilityOf, isAppGrantRoles } from '../services/content-defaults.js';
-import { ownExtensionFileKey } from '../services/component/address.js';
+import { ownExtensionFileKey, readExtensionFile } from '../services/component/address.js';
+import { appNameContext, appOfNamingRequest } from '../services/component/app-name-context.js';
 import { storageFilesListRouter, storePlaceOf } from './storage-files-list.js';
 import { storageDeleteRouter } from './storage-files-delete.js';
 import { partyPubReader } from './pub-party-read.js';
@@ -256,9 +259,18 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
     const router = Router();
     const resolve = (req: Express.Request) => resolveIdentity(req.auth!, config.nodeId);
     /** The key as written, or, when it names no file and the account's own extension wrote it under
-     *  its stored name, `ext/<account>/<name>/...` for the short `ext/<name>/...` (component-address.ts). */
-    const fileKeyFor = async (account: string | undefined, gaii: string, key: string): Promise<string> =>
-        !account || await storage.getStorageFileMeta(gaii, key) ? key : (await ownExtensionFileKey(storage, key, account)) ?? key;
+     *  its stored name, `ext/<account>/<name>/...` for the short `ext/<name>/...` (component/address.ts).
+     *  Read from a published app, `ext/<name>/...` is what the extension the app means wrote. */
+    const fileKeyFor = async (req: Request, account: string | undefined, gaii: string, key: string): Promise<string> => {
+        const heldAt = async (at: string): Promise<string | null> => (await storage.getStorageFileMeta(gaii, at) ? at : null);
+        if (key.startsWith('ext/')) {
+            const auth = req.auth && !isAnonymousPrincipal(req.auth) ? req.auth : undefined;
+            const app = await appOfNamingRequest({ storage, config }, { auth, headers: req.headers });
+            const code = app ? appNameContext({ storage, config }, app, auth?.owner ?? null) : null;
+            if (code) return (await readExtensionFile(storage, key, code, heldAt)) ?? key;
+        }
+        return !account || await heldAt(key) ? key : (await ownExtensionFileKey(storage, key, account)) ?? key;
+    };
 
     /** How every download door reads its bytes: a range as a range, the whole file only when the
      *  whole file was asked for. Passed to serveStoredFile AFTER the authorization decision, which
@@ -529,7 +541,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // The account's own (and its agents') short-name address of its own extension's file; for
         // anybody else the key is read as written.
         const sameAccount = !!req.auth?.owner && !isAnonymousPrincipal(req.auth) && localAccountName(gaii) === req.auth.owner;
-        const key = await fileKeyFor(sameAccount ? req.auth!.owner : undefined, gaii, extractKey(req.params));
+        const key = await fileKeyFor(req, sameAccount ? req.auth!.owner : undefined, gaii, extractKey(req.params));
         // A data package's ODPS sheet is projected when it is read, from the version's audience
         // (services/datapackage/odps-read.ts); a sheet stored at publish said public for every package.
         const sheet = odpsRedirectFor(config.nodeId, gaii, key);
@@ -797,7 +809,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
     // Must be registered before GET to prevent Express auto-HEAD via GET handler
     router.head('/v1/storage/{*key}', requireAuth(), requireExternalPrincipal(), requireScope('storage:read'), async (req, res) => {
         const gaii = resolve(req);
-        const key = await fileKeyFor(req.auth?.owner, gaii, extractKey(req.params));
+        const key = await fileKeyFor(req, req.auth?.owner, gaii, extractKey(req.params));
         // This route is namespaced to the caller: the lookup above already scopes to `gaii`, so a
         // file belonging to anyone else is simply absent here. Cross-namespace reads (an agent
         // reading its owner's file, a group/workspace share) go through GET /v1/pub/:gaii/{key},
@@ -841,7 +853,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
     // GET /v1/storage/{*key} — download file (agent auth)
     router.get('/v1/storage/{*key}', requireAuth(), requireExternalPrincipal(), requireScope('storage:read'), async (req, res) => {
         const gaii = resolve(req);
-        const key = await fileKeyFor(req.auth?.owner, gaii, extractKey(req.params));
+        const key = await fileKeyFor(req, req.auth?.owner, gaii, extractKey(req.params));
         // Namespaced to the caller (see the HEAD handler above): a file owned by anyone else is not
         // reachable here at all. The named alternative in the 404 is the whole point — an agent asked
         // for its OWNER's file by bare key and got a blank "not found" that read as data loss.

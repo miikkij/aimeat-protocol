@@ -6,6 +6,8 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   2026-12-25 — extensions.nameSince and cortex_extensions.nameSince for a fresh database
+ *     (schema-columns-extensions.ts adds them to an existing one).
  *   2026-12-23 — idx_disputes_status_created, for the operator's list of disputes by status, oldest first
  *     (security review portion 43, F-25f461d782).
  *   2026-12-13 — knowledge_reviews.subjectGaii for a fresh database; schema-knowledge-reviews.ts adds it to
@@ -52,7 +54,8 @@ export function applySchemaTables2(db: Database.Database): void {
       installedByPrincipal TEXT,
       unattendedReadAuthority TEXT,
       installedAt    TEXT NOT NULL,
-      activatedAt    TEXT
+      activatedAt    TEXT,
+      nameSince      TEXT
     );
 
     -- ── Escrow Holds ──
@@ -88,7 +91,8 @@ export function applySchemaTables2(db: Database.Database): void {
       installedBy        TEXT NOT NULL,
       manifest           TEXT NOT NULL,
       components         TEXT NOT NULL DEFAULT '[]',
-      activationArtifacts TEXT NOT NULL DEFAULT '{}'
+      activationArtifacts TEXT NOT NULL DEFAULT '{}',
+      nameSince          TEXT
     );
 
     CREATE TABLE IF NOT EXISTS cortex_lib_files (

@@ -20,6 +20,7 @@
  * @version-history
  *   2026-12-25 — configureUsageWatch gets setAgentStopped, which its stop step calls (import cycle), and
  *     content/risk-read.ts is imported here, because no write path reaches it by itself any more.
+ *   2026-12-25 — useComponentNaming: the setting extensions.component_names reaches the name resolver.
  *   2026-12-24 — initServiceReadLog and its shutdown flush: the person's feed line when an operator
  *     service's agent reads their entries (security review, item 49.5).
  *   2026-12-19 — startEventTargetsSync, and one last send of the event targets' queues at shutdown
@@ -98,6 +99,7 @@ import { initStandingUse } from '../services/ai-standing/use.js';
 import { initServiceReadLog } from '../services/operator-services/read-log.js';
 import { startBuildWithYou } from '../services/builder/with-you.js';
 import { startNodeTotalsLive } from '../services/live/node-totals.js';
+import { useComponentNaming } from '../services/component/name-context.js';
 import { logger } from '../utils/logger.js';
 
 export interface ProcessBuffers {
@@ -115,6 +117,9 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // The refusal log. Wired before any route exists, because the first thing a node does on a public
   // address is refuse somebody, and the point of this file is that those refusals are not lost.
   configureAuthAudit(config);
+  // How a new extension or cortex is named, read from the live config by the name resolver
+  // (services/component/name-context.ts).
+  useComponentNaming(() => config.extensionComponentNames);
   // The same refusals, and the other security events, to the organisation's monitoring when the
   // operator named a syslog or OTLP target (services/node-admin/siem-export.ts).
   configureSiem(config);

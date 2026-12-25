@@ -15,6 +15,8 @@
  *     not say that a private cortex exists (consumer accounts phase 1, row 7).
  *   2026-12-25 — POST /v1/cortex/:name/visibility answers 403 BOARD_QUOTA when the cortex's boards would
  *     pass the account's number of public boards (services/cortex/parts.ts).
+ *   2026-12-25 — A plain cortex name in a published app's prompts, ontology and detail request is read
+ *     for the app's owner (services/component/app-name-context.ts).
  *   2026-12-25 — Activate, deactivate, uninstall, visibility and export answer another account's private
  *     cortex as a missing name, 404 NOT_FOUND; one the caller may read stays 403
  *     (services/cortex/lifecycle.ts notYoursRefusal).
@@ -102,6 +104,7 @@ import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/depe
 import { heldForRequest } from '../services/cortex/holder-change.js';
 import { resolveCortexLib, listVersions } from '../services/component/versions.js';
 import { findCortex } from '../services/component/address.js';
+import { nameReaderOfRequest } from '../services/component/app-name-context.js';
 import { libFileType, libFileBody, nodeShelfNames, libraryFactsOf, licenceStatusOf } from '../services/cortex/library.js';
 import { cortexOntologyToSkos } from '../services/cortex/ontology-skos.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
@@ -287,7 +290,12 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     const name = decodeURIComponent(req.params.name as string);
     // One 404 for "no such cortex" and "not yours to see" (services/cortex/read.ts), which
     // aimeat_cortex_list answers with too.
-    const out = await cortexDetail(storage, config, await callerOf(req), name);
+    let out = await cortexDetail(storage, config, await callerOf(req), name);
+    if (!out.ok) {
+      // A published app's plain name that means nothing to the caller may be its owner's.
+      const meant = await findCortex(storage, name, await nameReaderOfRequest({ storage, config }, req, name));
+      if (meant && meant.name !== name) out = await cortexDetail(storage, config, await callerOf(req), meant.name);
+    }
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;
@@ -433,10 +441,15 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, { name, visibility: updated?.visibility }));
   });
 
+  /** The cortex whose prompts or ontology a request uses: a plain name in a published app's page is the
+   *  app owner's (services/component/app-name-context.ts), anybody else's is read for the caller. */
+  const usedCortex = async (req: Request, address: string) =>
+    findCortex(storage, address, await nameReaderOfRequest({ storage, config }, req, address));
+
   // ── GET /v1/cortex/:name/prompts — list prompts from extension ──
   router.get('/v1/cortex/:name/prompts', requireAuth(), requireRestScope('catalogue:read'), async (req, res) => {
     const address = decodeURIComponent(req.params.name as string);
-    const ext = await findCortex(storage, address, req.auth?.owner);
+    const ext = await usedCortex(req, address);
     const name = ext?.name ?? address;
 
     if (!ext || !canSeeCortex(await callerOf(req), ext, config.nodeId)) {
@@ -461,7 +474,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/cortex/:name/prompts/:promptName', requireAuth(), requireRestScope('catalogue:read'), async (req, res) => {
     const address = decodeURIComponent(req.params.name as string);
     const promptName = decodeURIComponent(req.params.promptName as string);
-    const ext = await findCortex(storage, address, req.auth?.owner);
+    const ext = await usedCortex(req, address);
     const name = ext?.name ?? address;
 
     if (!ext || !canSeeCortex(await callerOf(req), ext, config.nodeId)) {
@@ -492,7 +505,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   // ── GET /v1/cortex/:name/ontology — get ontology data ──
   router.get('/v1/cortex/:name/ontology', requireAuth(), requireRestScope('catalogue:read'), async (req, res) => {
     const address = decodeURIComponent(req.params.name as string);
-    const ext = await findCortex(storage, address, req.auth?.owner);
+    const ext = await usedCortex(req, address);
     const name = ext?.name ?? address;
 
     if (!ext || !canSeeCortex(await callerOf(req), ext, config.nodeId)) {

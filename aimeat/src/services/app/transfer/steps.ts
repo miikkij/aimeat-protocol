@@ -13,7 +13,7 @@
  *   itself), the owner's records of the app (settings, tools, workspaces, agent face, layout,
  *   behaviour, build notes, data map, audit log and its archives, visitor counts, App Catalog
  *   checkpoints), its icon and screenshots, the platform's records of it (design spec, roadmap, plan,
- *   scope allowance, products, roster and build levels), the people registered to it, its compliance
+ *   scope allowance, products, roster and build levels), its dependency rows, the people registered to it, its compliance
  *   documents (marked for the new owner to review), its label and origin, and the AI settings that name
  *   it (of the former owner's, the model list and the exceptions from the generation rules only).
  *
@@ -37,6 +37,8 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-25 — Step 'dependency map': what the app loads and calls is recorded under its new reference.
+ *     The rows stayed under the former owner's, and the moved app had none until the next start.
  *   2026-12-24 — The compliance documents that move are the app's own, not every one under its slug
  *     (compliance/docs.ts moveAppDocs; security review portion 52, F-2a071410e1).
  *   2026-12-23 — Step 'AI settings' reads the one list the delete reads too (services/app/ai-settings-names.ts):
@@ -87,6 +89,7 @@ import { reconcileOwnerOfferings } from '../../exchange/projection.js';
 import { cancelAppInviteLinks } from '../invite-link.js';
 import { putDevGrant, APP_DEV_LEVELS } from '../dev-grant.js';
 import { sendTransferNotice } from './notices.js';
+import { forgetDependencies, refreshAppDependencies } from '../../dependency-map.js';
 import { moveAppLabels } from '../../held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
@@ -172,6 +175,15 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
     name: 'former name', run: c => c.storage.addAppFormerName({
       appId: c.stableId, ownerGhii: c.from.ownerGhii, ownerName: c.from.ownerName, filename: c.filename, movedAt: new Date().toISOString(),
     }),
+  },
+  {
+    // What the page loads and calls, under its new reference. After the former name, which says whose a
+    // plain extension or cortex name in it is (services/component/app-name-context.ts).
+    name: 'dependency map', run: async c => {
+      const app = await c.storage.getAppByOwnerName(c.to.ownerName, c.filename);
+      if (app) await refreshAppDependencies(c.storage, app);
+      await forgetDependencies(c.storage, 'app', c.fromRef);
+    },
   },
   {
     // The owner's records that exist only for this app, keyed by its file name: the holder changes and

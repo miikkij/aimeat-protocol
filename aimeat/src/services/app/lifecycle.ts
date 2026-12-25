@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-25 — A fork of the owner's own app keeps the date its plain extension and cortex names are
+ *     judged by (forkedFrom.namesSince).
  *   2026-12-24 — A saved draft answers what it changed in the app's data model and what the change
  *     reaches (data-model-report.ts).
  *   2026-12-23 — A private app's fork takes its statement from services/ai/provenance-copy.ts, which also
@@ -171,6 +173,7 @@ import { APP_FILENAME_RE, appDisplayName, publishFilename } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { removeAppSpace } from '../app-space/remove.js';
 import { organismAppRefusal } from './organism-binding/gate.js';
+import { appNamesSince } from '../component/app-name-context.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
 
 /**
@@ -564,7 +567,11 @@ export async function forkApp(
     authorDisplay: callerOwner,
     // A fork starts as its own independent app with no pacing amount and no licence terms; the forker
     // sets their own copy's toll_morsels later. Record its origin.
-    forkedFrom: { owner: source.ownerName, filename: sourceFilename, version: source.versionNumber, node: config.nodeId },
+    forkedFrom: {
+      owner: source.ownerName, filename: sourceFilename, version: source.versionNumber, node: config.nodeId,
+      // A copy of the owner's own app goes on calling the extensions and cortexes the original calls.
+      ...(source.ownerGaii === callerGhii ? { namesSince: await appNamesSince({ storage, config }, source.ownerName, sourceFilename) } : {}),
+    },
   };
   delete forkedManifest.tollMorsels;
   delete forkedManifest.licenseType;

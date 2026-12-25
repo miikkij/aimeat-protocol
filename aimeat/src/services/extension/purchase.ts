@@ -25,6 +25,8 @@
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
+ *   2026-12-25 — The extension a capability's plain name means is read as the capability invoke reads it
+ *     (component/name-context.ts writtenInCapability).
  *   2026-12-22 — A purchase runs the interface version its contract is pinned to, as every other call of an app
  *     tool does (app-tools/metered-invoke.ts appToolBindingFor): it ran the tool's binding of today, so a seller's
  *     new version changed what a contract gave. The manifest is read by loadPublicToolManifest, and every refusal
@@ -87,6 +89,7 @@ import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../member
 import { appToolBindingFor } from '../app-tools/metered-invoke.js';
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
 import { resolveExtensionForCall } from '../component/versions.js';
+import { writtenInCapability } from '../component/name-context.js';
 import { splitExtensionRef } from '../capabilities/extension-ref.js';
 import { loadPublicToolManifest, resolveToolManifestId } from '../app-tools/manifest-read.js';
 
@@ -201,11 +204,11 @@ async function runSellerExtensionForBuyer(args: {
  * who installed it. Null when the ref names no installed action.
  */
 async function sellerExtensionTarget(
-  storage: Storage, ref: string, sellerOwner: string,
+  storage: Storage, cap: CapabilityRecord,
 ): Promise<{ extRef: string; actionId: string; installedBy: string } | null> {
-  const segments = splitExtensionRef(ref);
+  const segments = splitExtensionRef(cap.source.ref);
   if (!segments) return null;
-  const resolved = await resolveExtensionForCall(storage, segments.pinned, sellerOwner);
+  const resolved = await resolveExtensionForCall(storage, segments.pinned, writtenInCapability(cap));
   if (!resolved.ok || !resolved.ext.actions.some(a => a.id === segments.action)) return null;
   return {
     extRef: resolved.pinned ? `${resolved.name}@${resolved.pinned}` : resolved.name,
@@ -311,7 +314,7 @@ export async function buyForExtension(args: {
     // the seller choose which of the buyer's actions runs, with the seller's locked input; the invoke
     // route refuses it (EXTENSION_CAPABILITY_NOT_YOURS), and so does this, before anything is charged
     // (secaudit2026oct26).
-    const sellerTarget = cap.source.type === 'extension' ? await sellerExtensionTarget(storage, cap.source.ref, sellerOwner) : null;
+    const sellerTarget = cap.source.type === 'extension' ? await sellerExtensionTarget(storage, cap) : null;
     // A ref that names no installed action in the seller's namespace has nothing of the seller's to run,
     // and the run would read its bare name in the buyer's namespace. Refused before the settle, as the
     // capability invoke route refuses it (secaudit 2026-10-31 inv-20).

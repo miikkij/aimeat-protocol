@@ -2,6 +2,8 @@
  * @file test/unit/mcp-free-app-tools.test.ts
  * @description MCP app-tool price decisions preserve free calls, refusals and pinned contracts.
  * @version-history
+ *   2026-12-25 — The storage stub answers getExtension and listExtensions, which the invoke asks to resolve an
+ *     extension's plain name for the app's owner (services/component/address.ts findBackingCapability).
  *   2026-11-20 — The storage stub answers appFilenamesAmong, which the invoke asks to resolve the app's name
  *     (services/app/app-ref.ts); the stub no longer matched the Storage the tool runs on.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -42,6 +44,10 @@ function harness(fields: Record<string, unknown> = {}) {
   } } as unknown as McpServer;
   const storage = { getMemory: vi.fn().mockResolvedValue({ visibility: 'public', value: { tools: [{ ...tool, ...fields }] } }),
     getCapability: vi.fn().mockImplementation(async id => ({ id })), listMemory: vi.fn().mockResolvedValue([]),
+    // The seller has no extension of their own named `sample`, so the action id is read as written.
+    getExtension: vi.fn().mockResolvedValue(null), listExtensions: vi.fn().mockResolvedValue([]),
+    getAppIdentityByName: vi.fn().mockResolvedValue(null), getAppDraft: vi.fn().mockResolvedValue(null),
+    listDependencyEdges: vi.fn().mockResolvedValue([]),
     // No app is in operator custody here (services/app/transfer/custody-gate.ts).
     getAppIdentityByApp: vi.fn().mockResolvedValue(null),
     // The app reference lookup every Storage has (2026-11-20): the seller's app is sample.html.

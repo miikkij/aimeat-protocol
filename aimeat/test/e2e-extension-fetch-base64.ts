@@ -16,6 +16,7 @@
  *   FIRST FAIL: against the tree before this change `responseType` is ignored, so `base64` is
  *   absent and `arraybuffer` is accepted without a word.
  * @version-history
+ *   2026-12-26 — A PUT to a name another account holds makes the caller's own `<account>/<name>`; it was 403.
  *   2026-11-19 — The far side listens on a port the OS picks (FAR_PORT was the node's port + 241, which met another suite's far side on the next CI lane).
  *   v1.0.0 — 2026-10-24 — Initial (jussil riistakartta, support thread 1ac0a199).
  */
@@ -125,13 +126,14 @@ await test('An answer past the 4 MB ceiling is refused with RESPONSE_TOO_LARGE',
 // An installed extension is a node capability any signed-in principal may call, so the fences here
 // are the credential and the record: nobody calls it signed out, and another owner cannot replace
 // its script with PUT /v1/extensions/{name}.
-await test('Signed out, the action is refused; another owner cannot replace its script (403)', async () => {
+await test('Signed out, the action is refused; another owner cannot replace its script', async () => {
     const anon = await json(`/v1/ext/${EXT}/pull`, { method: 'POST', body: JSON.stringify({ port: FAR_PORT, file: 'parkano.img', responseType: 'base64' }) });
     assert(anon.status === 401, `signed out: expected 401, got ${anon.status}: ${JSON.stringify(anon.body?.error)}`);
     const X = await setupOwner('x');
     const other = { pull: 'export default async function(ctx, input){ return { status: 0, text: "taken", base64: null }; }' };
     const take = await json(`/v1/extensions/${EXT}`, { method: 'PUT', headers: auth(X.token), body: JSON.stringify({ manifest, scripts: other }) });
-    assert(take.status === 403, `other owner update: expected 403, got ${take.status}: ${JSON.stringify(take.body?.error)}`);
+    // The other owner gets an extension of their own under their account's name; this one keeps its script.
+    assert(take.status === 201 && String(take.body.data.extension.full_name).endsWith(`/${EXT}`), `other owner update: ${take.status}: ${JSON.stringify(take.body?.error)}`);
     const r = await invoke({ file: 'parkano.img', responseType: 'base64' });
     assert(r.status === 200 && Buffer.from(r.body.data.base64 ?? '', 'base64').equals(IMG), `after the other owner's attempt: ${JSON.stringify(r.body).slice(0, 200)}`);
 });

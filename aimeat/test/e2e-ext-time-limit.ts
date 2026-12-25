@@ -7,16 +7,18 @@
  *       with EXTENSION_TIMEOUT, and the node answers other requests while it runs;
  *     - the same extension's other action runs right after it;
  *     - an action that waits for the node longer than its limit is not ended by it;
- *     - another owner cannot raise the limit (403), and the limit stays what the installer set.
+ *     - another owner cannot raise the limit (their PUT makes their own extension), and the limit
+ *       stays what the installer set.
  *   FIRST FAIL: with the sandbox in the node's own thread the long action holds the event loop, so
  *   no other request is answered and the suite does not end.
  * @version-history
+ *   2026-12-26 — A PUT to a name another account holds makes the caller's own `<account>/<name>`; it was 403.
  *   2026-12-22 — Initial.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-time-limit
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
+import { BASE, test, assert, json, finish } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -96,7 +98,8 @@ async function run() {
 
     await test('another owner cannot raise the limit, and it stays what the installer set', async () => {
         const take = await json(`/v1/extensions/${name}`, { method: 'PUT', headers: other, body: extension(5000) });
-        expectRefusal(take, 403);
+        // The other owner gets an extension of their own under their account's name.
+        assert(take.status === 201 && String(take.body.data.extension.full_name).endsWith(`/${name}`), `the other owner's PUT: ${take.status}`);
         const kept = await json(`/v1/extensions/${name}`, { headers });
         assert(kept.body.data.extension.limits.timeoutMs === 1000, `the limit reads ${JSON.stringify(kept.body.data.extension.limits)}`);
     });

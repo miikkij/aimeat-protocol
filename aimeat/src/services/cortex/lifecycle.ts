@@ -47,6 +47,8 @@
  *   2026-12-26 — An installed cortex carries the mark cortex.private_parts gives (services/cortex/parts.ts).
  *   2026-12-25 — Uninstall leaves a private seed record the person changed, of a cortex with that mark.
  *   2026-12-25 — installCortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
+ *   2026-12-25 — installCortex stores a cortex whose plain name another account holds as
+ *     `<owner>/<name>`, and says so in `warnings`, where it answered 403.
  *   2026-12-25 — activateCortex answers 413 QUOTA_EXCEEDED when another request took the account's last
  *     places for structure locks after the first question (services/schema-lock/limit.ts).
  *   2026-12-25 — Activate, deactivate and uninstall answer another account's private cortex as a missing
@@ -140,7 +142,7 @@ import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
 import { bundledCortexNames } from './seeder.js';
-import { placeCortexInstall, releaseBareName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE, AmbiguousComponentName } from '../component/address.js';
+import { placeCortexInstall, releaseBareName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
@@ -396,12 +398,13 @@ export async function installCortex(
             + `Use your own namespace "${caller.ownerName}" or "community".`);
     }
 
-    // The name stays the manifest's, as always; `<owner>/<name>` only when asked for in full or when
-    // another account released the bare name (services/component/address.ts). A manifest name
-    // carrying another account's prefix is installed under the installer's own, with a warning.
-    const placed = await placeCortexInstall(storage, caller.ownerName, ext);
+    // Where it lands (services/component/address.ts): the manifest's plain name while it is free, else
+    // `<owner>/<name>`, and `notice` says so. A manifest name carrying another account's prefix is
+    // installed under the installer's own, with a warning.
+    const placed = await placeCortexInstall(storage, { owner: caller.ownerName, operator: caller.isOperator }, ext);
     if (placed.warning) (result.warnings ??= []).push(placed.warning);
-    // A name already held by another owner is refused BEFORE the lib write below. Install never
+    if (placed.notice) (result.warnings ??= []).push(placed.notice);
+    // A name the node ships is refused BEFORE the lib write below. Install never
     // replaces a record (createCortexExtension throws on a collision), but it does replace lib
     // bytes, so without this the refusal arrives after the damage. No operator bypass: an operator
     // gains nothing here except the ability to overwrite those bytes.
@@ -588,15 +591,7 @@ async function appsLoadingCortex(storage: Storage, ext: CortexExtensionRecord): 
     const names = [ext.name];
     for (const alias of aliases) {
         // Only an address that the lib route would serve from this record counts as this record's.
-        // A bare name two accounts keep under their own reaches neither (AmbiguousComponentName);
-        // any other failure is storage failing and propagates.
-        let reached: CortexExtensionRecord | null = null;
-        try {
-            reached = await findCortex(storage, alias);
-        } catch (err) {
-            if (!(err instanceof AmbiguousComponentName)) throw err;
-        }
-        if (reached?.name === ext.name) names.push(alias);
+        if ((await findCortex(storage, alias))?.name === ext.name) names.push(alias);
     }
     const refs = new Set<string>();
     for (const n of names) {

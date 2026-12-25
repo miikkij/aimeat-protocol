@@ -276,6 +276,7 @@ Extensions run in a QuickJS sandbox compiled to WASM (`quickjs-emscripten`, `src
 | `AIMEAT_MAX_CORTEX_PER_OWNER` | Cortexes one owner may install; -1 (default) is 100, or no limit beside a node-wide number the operator set; does not bind an operator's account | `maxCortexPerOwner` |
 | `AIMEAT_CORTEX_PRIVATE_PARTS` | The parts of a private cortex are its own account's alone (default off; `src/services/cortex/parts.ts`) | `cortexPrivateParts` |
 | `AIMEAT_EXT_INSTALL_ROLE` | Who may install: `owner` or the stricter `operator` (only the operator's account, its agents included) | `extInstallRole` |
+| `AIMEAT_EXT_COMPONENT_NAMES` | What a new extension or cortex is stored as: `shared` (the default) takes the plain name while it is free, `own` keeps plain names for the operator and stores every other account's as `<owner>/<name>` | `extensionComponentNames` |
 
 Network access goes through `ctx.fetch` only (`src/services/extension/ctx.ts`). It refuses unless the manifest declares the `network` capability, reaches only the hosts the manifest lists when it lists any, and sends every request through `safeFetch`, so the SSRF rules above apply.
 

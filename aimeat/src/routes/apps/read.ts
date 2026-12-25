@@ -13,6 +13,8 @@
  *     with no relation to it, and so is the refusal of its screenshot's writes; a browser at the address
  *     still gets the code page (row 7).
  *   2026-12-25 — ?format=md names the reader's address, whose share of the extension run slots its run takes.
+ *   2026-12-25 — An app and a draft run inline load the owner's own cortex library where a plain name
+ *     means it (services/component/page-libraries.ts). The raw download stays as uploaded.
  *   2026-12-25 — A visit passes `utm_campaign` on, for the sources per app.
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
@@ -174,6 +176,7 @@ import { setStoredImageHeaders, attachmentDisposition } from '../../utils/file-d
 import { ownerCoordinate, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { applyServeMarks } from '../../services/app/serve-marks.js';
+import { withOwnLibraries } from '../../services/component/page-libraries.js';
 import { servedBadgeOn, appReviewedBy } from '../../services/app/marks.js';
 import { appToolNames } from '../../services/app/tool-names.js';
 import { appAiUse, appHiddenFromPublicSurfaces } from '../../services/app/ai-use.js';
@@ -496,7 +499,7 @@ export function registerReadRoutes(
             res.setHeader('Content-Type', appContentType(draft.mimeType));
             const draftIsHtml = /html/i.test(draft.mimeType);
             // The badge names and links this AIMEAT, in the page's language (services/app/serve-marks.ts).
-            let draftBody = draftIsHtml ? applyServeMarks(draft.data, {
+            let draftBody = draftIsHtml ? applyServeMarks(await withOwnLibraries({ storage, config }, draft, draft.data), {
                 badge: servedBadgeOn(config),
                 badgeSite: { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) },
             }) : draft.data;
@@ -763,7 +766,7 @@ export function registerReadRoutes(
         let body = (runnable && isHtml)
             // The visible label rides ONLY on the inline (runnable) form. A raw download stays
             // byte-for-byte, which is what keeps the content hash in the record verifiable.
-            ? applyServeMarks(app.data, {
+            ? applyServeMarks(await withOwnLibraries({ storage, config }, app, app.data), {
                 // `isHtml` is already true on this branch, so the marks pass does not have to
                 // infer it from a closing tag a single-file app is under no obligation to write.
                 isDocument: true,

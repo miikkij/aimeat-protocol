@@ -19,6 +19,9 @@
  *   const refused = await membersOnlyRefusalForCapability(storage, tool.action_id, buyer);
  *   if (refused) throw new CommerceError('MEMBERS_ONLY', 403, MEMBERS_ONLY_MESSAGE);
  * @version-history
+ *   2026-12-25 — membersOnlyRefusalForCapability reads the binding for the app the tool belongs to, and the
+ *     extension a capability's plain name means as the call does: a stance on the registrant's own
+ *     `<owner>/<name>` was found only after the payment.
  *   v1.2.0 — 2026-11-20 — resolveGatedAppRef: `config.app: alice/club` gates `alice/club.html`
  *     (services/app/app-ref.ts); every runtime reader asks it.
  *   v1.1.0 — 2026-10-25 — membersOnlyRefusalForCapability takes the app's owner and reads a bare binding
@@ -32,7 +35,8 @@ import type { Storage, ExtensionRecord } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { isSameAccount } from '../utils/same-account.js';
 import { getCarryPlan, getMember } from './app/members.js';
-import { findBackingCapability } from './component/address.js';
+import { findBackingCapability, findExtension } from './component/address.js';
+import { writtenInCapability, type NameContext } from './component/name-context.js';
 import { resolveOwnerAppRef } from './app/app-ref.js';
 
 /** What the caller is told, on every route. Nothing has been charged when it is said. */
@@ -107,12 +111,14 @@ export async function membersOnlyRefusalForCapability(
   storage: Storage, capabilityId: string | null | undefined, callerGaii: string,
   /** The tool's app owner: a bare `ext:<name>:<action>` binding names their own extension of that name. */
   appOwner?: string,
+  /** The app the tool belongs to (component/app-name-context.ts), which decides whose a plain name is. */
+  app?: NameContext | null,
 ): Promise<{ appId: string } | null> {
   if (!capabilityId) return null;
-  const cap = appOwner ? await findBackingCapability(storage, capabilityId, appOwner) : await storage.getCapability(capabilityId);
+  const cap = appOwner ? await findBackingCapability(storage, capabilityId, appOwner, app) : await storage.getCapability(capabilityId);
   if (!cap || cap.source?.type !== 'extension') return null;
   const extName = String(cap.source.ref ?? '').split(':')[1];
   if (!extName) return null;
-  const ext = await storage.getExtension(extName);
+  const ext = await findExtension(storage, extName, writtenInCapability(cap));
   return ext ? membersOnlyRefusal(storage, ext, callerGaii) : null;
 }

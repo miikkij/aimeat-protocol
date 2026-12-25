@@ -1632,6 +1632,7 @@ export interface CortexExtension {
   license: string | null;
   manifest: string;
   name: string;
+  nameSince: string | null;
   namespace: string;
   /** What an activation makes takes the cortex's visibility; NULL on one from before migration 0190. */
   partsFollowVisibility: boolean | null;
@@ -1896,6 +1897,7 @@ export interface Extension {
   instances: Json | null;
   limits: Json;
   name: string;
+  nameSince: string | null;
   requiredApis: string[] | null;
   status: Generated<string>;
   unattendedReadAuthority: string | null;

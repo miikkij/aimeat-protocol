@@ -28,6 +28,8 @@
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
  *   2026-12-25 — A call waits its turn on a full run pool; the install limit is the one per account (100).
+ *   2026-12-25 — Section 2: a name another account holds is installed as `<account>/<name>`, and whose a
+ *     plain name is in an app and in a library; the 409 AMBIGUOUS_NAME it named is gone.
  *   2026-12-25 — Section 9: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
  *   2026-12-25 — commercial.payMorsels is named as refused.
  *   2026-12-25 — A named refusal's status: QUOTA_EXCEEDED answers 413.
@@ -196,9 +198,9 @@ may already do it.
 **The owner is part of the address too.** The install answer gives \`name\` (the \`metadata.name\`),
 \`owner\` (the installing account) and \`full_name\` (\`<account>/<name>\`). Every address keeps working
 with the name. The full name is the exact address: \`/v1/ext/<account>%2F<name>/{action}\` or
-\`AIMEAT.data.action('<account>/<name>', id)\`. When another account has removed an extension of the
-same name, a new install is named \`<account>/<name>\`; when two accounts hold the same name, the bare
-name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
+\`AIMEAT.data.action('<account>/<name>', id)\`. A name another account holds or has removed is installed as
+\`<account>/<name>\`, and \`warnings\` says so. In an app published after that, the plain name is its owner's
+own; in an older app, write the full name to reach yours. In a browser library, always write the full name.
 
 ## 3. Manifest essentials
 

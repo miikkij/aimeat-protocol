@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-25 — What the package expects is asked for the installing account, whose own
+ *     `<owner>/<name>` counts (package-expects.ts).
  *   2026-12-25 — The structure locks of all cortex parts together are held to the account's limit before
  *     anything is written (package-schema-lock.ts packageLockLimitRefusal).
  *   2026-12-22 — A buyer whose purchase was a test payment reads in the 402 why it opens nothing now
@@ -514,7 +516,7 @@ export async function installPackage(
     // run lists the empty ones instead, so a chat can ask for them and then install.
     // What the package needs this node to have already (package-expects.ts). A real install is refused
     // naming each missing one; a dry run lists them.
-    const expectsMissing = await missingExpects(storage, expectsOf(pkg.manifest));
+    const expectsMissing = await missingExpects(storage, expectsOf(pkg.manifest), owner);
     if (expectsMissing && !isDryRun) {
         return { ok: false, status: 409, code: 'EXPECTS_MISSING', message: expectsMissingMessage(expectsMissing) };
     }

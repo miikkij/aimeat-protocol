@@ -15,6 +15,9 @@
  *   one-time token, and retries with `x-aimeat-pay-token`; the paywall verifies + consumes it (D1/D3).
  * @structure enforcePaywall · PaywallOutcome
  * @version-history
+ *   2026-12-25 — The binding an internal pass names is read for its app (component/app-name-context.ts), and a
+ *     capability that names its registrant's own `<owner>/<name>` plainly covers the call: the caller had paid
+ *     for the tool and was charged for the action too.
  *   2026-12-17 — 3.04: a money-priced action that declares `commercial.trial` runs free for a caller with no pay
  *     token while its trial lasts, counted per calling identity (services/extension-access/trial.ts, federation
  *     phase A.6). A trial call is not paced and moves no money. The 402 after it says the trial is used.
@@ -111,7 +114,9 @@ import { appFilenameCandidates } from '../app/app-ref.js';
 import { membersOnlyRefusal, MEMBERS_ONLY_MESSAGE } from '../members-only.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { findBackingCapability } from '../component/address.js';
+import { findBackingCapability, findExtension } from '../component/address.js';
+import { appNameContext } from '../component/app-name-context.js';
+import { writtenInCapability } from '../component/name-context.js';
 import { takeTrialCall } from './trial.js';
 
 type ExtAction = ExtensionRecord['actions'][number];
@@ -258,12 +263,17 @@ async function coveringPass(
   const appId = parts[2];
   if (coordOwner !== ext.installedBy) return refuse('the product belongs to another owner');
 
+  const app = appNameContext({ storage, config: { nodeId } }, `${coordOwner}/${appId}`, null);
   /** Does a binding string name this action, either as the ref itself or through a capability id? */
   const namesThisAction = async (binding: string | null | undefined): Promise<boolean> => {
     if (!binding) return false;
     if (binding === target) return true;
-    // A bare binding in the owner's manifest names their own extension (services/component/address.ts).
-    return (await findBackingCapability(storage, binding, coordOwner))?.source.ref === target;
+    // A bare binding means what it means in the app, and a bare name in a capability's ref what it means
+    // to its registrant, as the call that minted the pass read both.
+    const cap = await findBackingCapability(storage, binding, coordOwner, app);
+    if (!cap || cap.source.ref === target) return !!cap;
+    const plain = /^ext:([^:/@]+):([^:]+)$/.exec(cap.source.ref ?? '');
+    return plain?.[2] === action.id && (await findExtension(storage, plain[1], writtenInCapability(cap)))?.name === ext.name;
   };
 
   const providerGhii = `${coordOwner}@${nodeId}`;

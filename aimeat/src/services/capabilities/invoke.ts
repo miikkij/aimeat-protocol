@@ -6,6 +6,8 @@
  *   extension through the node's own route in process, a manual webhook, an ecosystem app over the connect-tunnel,
  *   or a tool on an MCP server this node has attached.
  * @version-history
+ *   2026-12-25 — A plain extension name in a capability registered after its owner installed their own of
+ *     that name means theirs (component/name-context.ts writtenInCapability).
  *   2026-12-22 — The second version of a comparison runs with the model and the payer the caller picked, as
  *     the first does; the answer of a webhook is read to a byte limit (security review portion 33, C6, F-d1458f1a58).
  *   2026-12-22 — compare_version runs no second version for an account erased after the first
@@ -108,6 +110,7 @@ import { personalSignInCapabilityRefusal } from '../mcp-client/capability-consen
 import { takesPersonalSignIn } from '../../models/mcp-server-schemas.js';
 import { splitExtensionRef } from './extension-ref.js';
 import { resolveExtensionForCall } from '../component/versions.js';
+import { writtenInCapability } from '../component/name-context.js';
 import { logger } from '../../utils/logger.js';
 import { PERSON_DECIDES } from '../extension/decision-mark.js';
 import { runAiFunction, checkFunctionOutput, FunctionRunError, type FunctionCaller } from '../ai-functions/run.js';
@@ -289,10 +292,11 @@ export async function invokeCapability(
       // installed and are encoded into the path.
       const segments = splitExtensionRef(capability.source.ref);
       // The ref is the registrant's: a bare name in it is the bare record, else the registrant's own
-      // extension of that name (services/component/address.ts). The request below carries the stored
-      // name, so the route reads the same record and never the caller's own of that name.
+      // extension of that name, and their own first in a capability registered after they took the name
+      // (services/component/name-context.ts). The request below carries the stored name, so the route
+      // reads the same record and never the caller's own of that name.
       const resolved = segments
-        ? await resolveExtensionForCall(storage, segments.pinned, localAccountName(registrantOwnerGhii(capability.ownerGhii, config.nodeId)))
+        ? await resolveExtensionForCall(storage, segments.pinned, writtenInCapability(capability))
         : null;
       if (!segments || !resolved?.ok || !resolved.ext.actions.some(a => a.id === segments.action)) {
         throw Object.assign(

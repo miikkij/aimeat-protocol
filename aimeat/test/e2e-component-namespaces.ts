@@ -15,12 +15,15 @@
  *   stays retired until its holder installs it again.
  *
  *   USES THAT STAY: an install keeps its bare name and every answer keeps `name` as the manifest gives
- *   it, with `owner` and `full_name` added; a bare call, a bare lib address and another owner's refusal
- *   answer as before; `<owner>/<name>` (encoded, or the literal owner/name path the SDK sends) is the
- *   exact address everywhere; a name only one account holds in its namespace is reached by the bare
- *   name, and two such accounts make the bare name answer 409 AMBIGUOUS_NAME naming both.
+ *   it, with `owner` and `full_name` added; a bare call and a bare lib address answer as before;
+ *   `<owner>/<name>` (encoded, or the literal owner/name path the SDK sends) is the exact address
+ *   everywhere; a name only one account holds in its namespace is reached by the bare name, and that
+ *   account keeps it when a second one installs the same name. Another account's install of a held name
+ *   is stored as its own.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-component-namespaces
  * @version-history
+ *   v1.4.0 — 2026-12-25 — The refusals of a name another account holds are the caller's own
+ *     `<owner>/<name>` now, and the first of two holders keeps the bare address.
  *   v1.3.1 — 2026-10-30 — The app owner's Don't allow holds the app back, and approving the same request
  *     later releases it (secaudit2026oct26 round 8c, no dead end).
  *   v1.3.0 — 2026-10-29 — A cortex name an account erasure freed stays free for a new holder, and an app
@@ -80,16 +83,19 @@ const bob = await registerOwner(BASE, `nsbob${stamp}`);
 const carol = await registerOwner(BASE, `nscarol${stamp}`);
 const aliceExt = encodeURIComponent(`${alice.name}/${SHORT}`);
 
-await test('an install keeps its bare name, the answer adds the owner, and another owner meets the old refusals', async () => {
+await test('an install keeps its bare name, the answer adds the owner, and another owner gets their own under the same name', async () => {
     const a = await install(alice.token, 'alice');
     const ext = a.body.data?.extension;
     assert(a.status === 201 && ext.name === SHORT && ext.owner === alice.name && ext.full_name === `${alice.name}/${SHORT}`, `alice: ${a.status} ${short(a.body)}`);
     const on = await json(`/v1/extensions/${SHORT}/activate`, as(alice.token, { method: 'POST' }));
     assert(on.status === 200, `alice activates by the bare name: ${on.status} ${short(on.body)}`);
     const b = await install(bob.token, 'bob');
-    assert(b.status === 409, `bob's POST of the same name, as before: ${b.status} ${short(b.body)}`);
+    assert(b.status === 201 && b.body.data.extension.full_name === `${bob.name}/${SHORT}` && said(b).includes(`Stored as \\"${bob.name}/${SHORT}\\"`),
+        `bob's POST of the same name is his own, and says so: ${b.status} ${short(b.body)}`);
     const put = await json(`/v1/extensions/${SHORT}`, as(bob.token, { method: 'PUT', body: JSON.stringify({ manifest: extManifest(SHORT), scripts: extScripts('bob') }) }));
-    assert(put.status === 403, `bob's PUT of alice's, as before: ${put.status}`);
+    assert(put.status === 200 && put.body.data.extension.full_name === `${bob.name}/${SHORT}`, `bob's PUT updates his own: ${put.status} ${short(put.body)}`);
+    const gone = await json(`/v1/extensions/${encodeURIComponent(`${bob.name}/${SHORT}`)}`, as(bob.token, { method: 'DELETE' }));
+    assert(gone.status === 200, `bob removes his own: ${gone.status} ${short(gone.body)}`);
     const putFull = await json(`/v1/extensions/${aliceExt}`, as(bob.token, { method: 'PUT', body: JSON.stringify({ manifest: extManifest(SHORT), scripts: extScripts('bob') }) }));
     assert(putFull.status === 403, `bob's PUT of alice's full name: ${putFull.status}`);
 });
@@ -123,7 +129,7 @@ await test('a name the owner freed never goes to another account: the next insta
     assert(back.status === 200 && said(back).includes('"alice"'), `the bare address is alice's again: ${back.status} ${short(back.body)}`);
 });
 
-await test('a name one account holds in its namespace answers to the bare name; two such accounts are named in a 409', async () => {
+await test('a name one account holds in its namespace answers to the bare name, and goes on doing so when a second account installs it', async () => {
     const one = await json(`/v1/extensions/${encodeURIComponent(`${bob.name}/${AMB}`)}`, as(bob.token, { method: 'PUT', body: JSON.stringify({ manifest: extManifest(AMB), scripts: extScripts('bob') }) }));
     assert(one.status === 201 && one.body.data.extension.name === AMB && one.body.data.extension.full_name === `${bob.name}/${AMB}`, `bob asks for his full name: ${one.status} ${short(one.body)}`);
     await json(`/v1/extensions/${AMB}/activate`, as(bob.token, { method: 'POST' }));
@@ -132,7 +138,7 @@ await test('a name one account holds in its namespace answers to the bare name; 
     const two = await json(`/v1/extensions/${encodeURIComponent(`${carol.name}/${AMB}`)}`, as(carol.token, { method: 'PUT', body: JSON.stringify({ manifest: extManifest(AMB), scripts: extScripts('carol') }) }));
     assert(two.status === 201, `carol asks for hers: ${two.status} ${short(two.body)}`);
     const amb = await call(alice.token, AMB);
-    assert(amb.status === 409 && said(amb).includes(`${bob.name}/${AMB}`) && said(amb).includes(`${carol.name}/${AMB}`), `two holders: ${amb.status} ${short(amb.body)}`);
+    assert(amb.status === 200 && said(amb).includes('"bob"') && !said(amb).includes(carol.name), `two holders, the first one answers: ${amb.status} ${short(amb.body)}`);
     const exact = await call(alice.token, encodeURIComponent(`${bob.name}/${AMB}`));
     assert(exact.status === 200 && said(exact).includes('"bob"'), `the full name is exact: ${exact.status} ${short(exact.body)}`);
 });
@@ -147,7 +153,11 @@ await test('a cortex keeps its bare lib address, gains its owner\'s, and a freed
         assert(lib.status === 200 && lib.text.includes("'alice'"), `${path}: ${lib.status} ${lib.text.slice(0, 80)}`);
     }
     const bobSame = await json('/v1/cortex', as(bob.token, { method: 'POST', body: JSON.stringify({ manifest: cxManifest('1.0.0'), libs: cxLib('bob') }) }));
-    assert(bobSame.status === 403, `bob's install of alice's name, as before: ${bobSame.status} ${short(bobSame.body)}`);
+    assert(bobSame.status === 201 && said(bobSame).includes(`Stored as \\"${bob.name}/${CX}\\"`), `bob's install of alice's name is his own, and says so: ${bobSame.status} ${short(bobSame.body)}`);
+    const alices = await raw(`/v1/cortex/${CX}/libs/v.js`);
+    assert(alices.status === 200 && alices.text.includes("'alice'"), `the bare address stays alice's: ${alices.status} ${alices.text.slice(0, 80)}`);
+    const bobGone = await json(`/v1/cortex/${encodeURIComponent(`${bob.name}/${CX}`)}`, as(bob.token, { method: 'DELETE' }));
+    assert(bobGone.status === 200, `bob removes his own: ${bobGone.status} ${short(bobGone.body)}`);
 
     const del = await json(`/v1/cortex/${CX}`, as(alice.token, { method: 'DELETE' }));
     assert(del.status === 200, `alice uninstalls: ${del.status} ${short(del.body)}`);

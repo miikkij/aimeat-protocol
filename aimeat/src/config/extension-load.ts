@@ -8,7 +8,8 @@
  *   account's extensions may send in an hour, and how many request-driven runs may be in progress
  *   at once, on the node and per account. Each is a row on the admin Config
  *   tab (services/config/schema-extension-load.ts), read on every use, so a saved value applies to
- *   the next run. 0 is "no limit" on every one of them.
+ *   the next run. 0 is "no limit" on every one of them. Beside them, under which name a new extension
+ *   or cortex is stored (extensionComponentNames).
  *
  *   Its own file because config.ts and config-types.ts are at the line ceiling; it imports nothing
  *   (config/decide.ts gives the reason).
@@ -18,6 +19,7 @@
  *   const config = { ...extensionLoadDefaults(), ... };
  * @version-history
  *   2026-12-25 — extensionRunSlots: a run past it waits its turn first (comment only).
+ *   2026-12-25 — extensionComponentNames (AIMEAT_EXT_COMPONENT_NAMES), 'shared' by default.
  *   v1.3.0 — 2026-10-25 — extensionRunSlots (AIMEAT_EXT_RUN_SLOTS, 64) and extensionRunSlotsPerAccount
  *     (AIMEAT_EXT_RUN_SLOTS_PER_ACCOUNT, 16): the node-wide pool of request-driven runs and one account's
  *     share (secaudit2026oct22, lead 817, decision A2-817 recommendation a).
@@ -58,7 +60,17 @@ export interface ExtensionLoadConfig {
   extensionRunSlots: number;
   /** The share of those slots one account (or one visitor address) may hold at once. 0: no limit. */
   extensionRunSlotsPerAccount: number;
+  /**
+   * Under which name a new extension or cortex is stored. 'shared' (the default): the plain name when it
+   * is free, else `<owner>/<name>`. 'own': the plain names belong to the operator and the node, and
+   * everyone else's install is always `<owner>/<name>` (services/component/address.ts; Jouni, 2026-12-25).
+   */
+  extensionComponentNames: ComponentNaming;
 }
+
+/** The two ways a new extension or cortex is named. */
+export const COMPONENT_NAMING_VALUES = ['shared', 'own'] as const;
+export type ComponentNaming = (typeof COMPONENT_NAMING_VALUES)[number];
 
 /** Request-driven extension runs in progress on the node at once, and one account's share, by default. */
 export const EXT_RUN_SLOTS_DEFAULT = 64;
@@ -81,5 +93,7 @@ export function extensionLoadDefaults(): ExtensionLoadConfig {
     extensionEmailPerHour: wholeFromEnv(process.env.AIMEAT_EXT_EMAIL_PER_HOUR, EXT_EMAIL_PER_HOUR_DEFAULT),
     extensionRunSlots: wholeFromEnv(process.env.AIMEAT_EXT_RUN_SLOTS, EXT_RUN_SLOTS_DEFAULT),
     extensionRunSlotsPerAccount: wholeFromEnv(process.env.AIMEAT_EXT_RUN_SLOTS_PER_ACCOUNT, EXT_RUN_SLOTS_PER_ACCOUNT_DEFAULT),
+    // Anything but 'own' reads as today's naming, so a mistyped value changes nothing.
+    extensionComponentNames: process.env.AIMEAT_EXT_COMPONENT_NAMES === 'own' ? 'own' : 'shared',
   };
 }

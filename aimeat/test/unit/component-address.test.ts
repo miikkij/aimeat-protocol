@@ -12,6 +12,8 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-address.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A plain name another account holds is installed as `<owner>/<name>` in place of
+ *     a refusal, and of two accounts that keep a name the first one answers the plain address.
  *   v1.2.0 — 2026-10-27 — A bare install of a name another account keeps under its own lands in the
  *     installer's namespace; a shipped cortex name's bare address reaches no account's copy
  *     (secaudit2026oct26).
@@ -95,11 +97,12 @@ describe('names live in the owner\'s namespace, on every provider', () => {
             expect((await findExtension(storage, legacy, other))?.name, `${name}: a bare call keeps the bare record`).toBe(legacy);
             expect((await findExtension(storage, `system/${shipped}`))?.name, `${name}: the shipped alias`).toBe(shipped);
 
-            // Another account installing the same short name meets the record that holds it, as always
-            // (the door refuses), and keeps the bare name.
+            // Another account installing the same short name gets a record of its own, and is told its name.
             const placed = extRecord(legacy, other);
-            expect((await placeExtensionInstall(storage, other, placed)).existing?.installedBy, `${name}: the holder's record is in the way`).toBe(holder);
-            expect(placed.name).toBe(legacy);
+            const place = await placeExtensionInstall(storage, other, placed);
+            expect(place.existing, `${name}: the holder's record is not the installer's to update`).toBeNull();
+            expect(placed.name).toBe(`${other}/${legacy}`);
+            expect(place.notice, `${name}: the answer names it`).toContain(`"${other}/${legacy}"`);
 
             // A free name keeps its bare form; one asked for in full lands in the installer's namespace.
             const fresh = extRecord(`fresh${s}`, other);
@@ -115,16 +118,16 @@ describe('names live in the owner\'s namespace, on every provider', () => {
         }
     });
 
-    it('a bare name only one account holds in its namespace reaches it; two such accounts are named in the refusal', async () => {
+    it('a bare name only one account holds in its namespace reaches it; with two such accounts the first one keeps it', async () => {
         for (const { name, storage } of provs) {
             const s = stamp();
             const alice = `alice${s}`, bob = `bob${s}`, carol = `carol${s}`, short = `solo${s}`;
             await storage.createExtension(extRecord(`${alice}/${short}`, alice));
             expect((await findExtension(storage, short))?.name, `${name}: a visitor reaches the one holder`).toBe(`${alice}/${short}`);
             expect((await findExtension(storage, short, carol))?.name, `${name}: so does another account`).toBe(`${alice}/${short}`);
-            await storage.createExtension(extRecord(`${bob}/${short}`, bob));
+            await storage.createExtension({ ...extRecord(`${bob}/${short}`, bob), installedAt: new Date(Date.now() + 1000).toISOString() });
             expect((await findExtension(storage, short, bob))?.name, `${name}: the caller's own first`).toBe(`${bob}/${short}`);
-            await expect(findExtension(storage, short, carol), `${name}: two holders`).rejects.toMatchObject({ code: 'AMBIGUOUS_NAME', fullNames: [`${alice}/${short}`, `${bob}/${short}`] });
+            expect((await findExtension(storage, short, carol))?.name, `${name}: two holders`).toBe(`${alice}/${short}`);
         }
     });
 

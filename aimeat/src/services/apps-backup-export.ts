@@ -22,12 +22,16 @@
  *     absent for anyone), so a restore keeps it (security review portion 24, the owner's decision).
  *   2026-12-22 — A backup refused for a full storage names the download, which stores nothing (security
  *     review portion 34).
+ *   2026-12-25 — An extension stored as `<owner>/<name>` is in the backup, under its short name; it was
+ *     left out.
  */
 import { ZipArchive } from 'archiver';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import { writeStorageFile, type StorageWriteRefusal } from './stored-files/write.js';
 import { appAccessOf } from './app/access.js';
+import { shortNameOf } from './component/address.js';
+import { logger } from '../utils/logger.js';
 
 export const APPS_BACKUP_VERSION = '1.0';
 
@@ -143,10 +147,17 @@ export async function exportAppsBackup(
   // ── Cortex extensions installed by this owner ──
   let extCount = 0;
   const exts = await storage.listCortexExtensions({ installedBy: owner });
+  const plain = new Set(exts.map(e => e.name));
   for (const ext of exts) {
-    if (!SAFE_SEGMENT.test(ext.name)) continue;
-    const folder = `extensions/${ext.name}`;
-    archive.append(JSON.stringify(ext, null, 2), { name: `${folder}/ext.json` });
+    // `<owner>/<name>` goes in under its short name, which a restore places again for its account. One
+    // that stands beside the account's own plain record of the name has no place of its own in the ZIP.
+    const name = shortNameOf(ext.name);
+    if (!SAFE_SEGMENT.test(name) || (name !== ext.name && plain.has(name))) {
+      logger.warn('apps backup: an extension is not in the backup, its name has no place there', { extension: ext.name });
+      continue;
+    }
+    const folder = `extensions/${name}`;
+    archive.append(JSON.stringify({ ...ext, name }, null, 2), { name: `${folder}/ext.json` });
     archive.append(ext.manifest ?? '', { name: `${folder}/manifest.yaml` });
     const libNames = ext.activationArtifacts?.libFiles ?? [];
     for (const lib of libNames) {
@@ -154,7 +165,7 @@ export async function exportAppsBackup(
       const content = await storage.getCortexLibFile(ext.name, lib);
       if (content !== null) archive.append(content, { name: `${folder}/libs/${lib}` });
     }
-    (manifest.extensions as Array<Record<string, unknown>>).push({ name: ext.name, folder });
+    (manifest.extensions as Array<Record<string, unknown>>).push({ name, folder });
     extCount++;
   }
 

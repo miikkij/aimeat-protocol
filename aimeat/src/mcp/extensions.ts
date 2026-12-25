@@ -11,6 +11,8 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-25 — aimeat_extension_install under a plain name another account holds stores the extension
+ *     as `<owner>/<name>` in place of a refusal, and `warnings` says so (component/address.ts).
  *   2026-12-24 — The users of an extension count also when they name it by its full address (usersOf).
  *   2026-12-17 — aimeat_extension_list and the extension resource list read the active extensions lean,
  *     without their action scripts, which neither answers (security review portion 27, C5).
@@ -434,11 +436,11 @@ export function registerExtensionsTools(
             const record = built.record;
             const scheduler = nodeContext().scheduler;
 
-            // The record under that name, as before (services/component/address.ts): the bare record,
-            // whoever holds it (the owner check below refuses another account's), else the caller's
-            // own `<owner>/<name>`; a new install keeps its bare name unless another account
-            // released it.
-            const { existing: existingExt } = await placeExtensionInstall(storage, callerOwner, record);
+            // Where it lands (services/component/address.ts): the record the caller holds under the name (an
+            // operator's update also takes another account's), else a new one, under the plain name while
+            // it is free and `<owner>/<name>` otherwise.
+            const { existing: existingExt, notice } = await placeExtensionInstall(storage,
+                { owner: callerOwner, operator: isOperator, replacesOthers: isOperator && update === true }, record);
             const name = record.name;
             if (existingExt && !update) {
                 return { content: [{ type: 'text' as const, text: `Extension "${name}" is already installed — pass update: true to upsert it in place (activation status and its ext: memory are preserved), or delete + reinstall.` }], isError: true };
@@ -492,7 +494,7 @@ export function registerExtensionsTools(
                 }
                 // A manifest schedule left out at schedules.max_per_owner is said beside the manifest's warnings.
                 const limited = scheduleLimitWarning(result.name, refusedSchedules, config.scheduleMaxPerOwner);
-                const warnings = [...(built.warnings ?? []), ...(limited ? [limited] : [])];
+                const warnings = [...(notice ? [notice] : []), ...(built.warnings ?? []), ...(limited ? [limited] : [])];
                 // Actions may have changed (or just went live) — refresh aggregated capabilities.
                 if (status === 'active') {
                     import('../services/capabilities/aggregator.js')
