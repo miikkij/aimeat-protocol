@@ -14,7 +14,9 @@ can do. Two things, in this order:
    over OAuth 2.1 with dynamic client registration.
 2. **The server page ([src/server.html](src/server.html)).** Run an AIMEAT of their own on this computer
    without a terminal: start and stop it, choose the AI that runs on this computer (LM Studio, Ollama or an
-   address of their own), change its settings and read its log. Starting, ready, stopping and failed are
+   address of their own), change its settings and read its log. An AI on this computer is optional: Desktop never
+   starts LM Studio or Ollama, the page says what a local model costs the computer, and **No AI on this computer**
+   switches the signed-in account's local providers off and keeps their settings. Starting, ready, stopping and failed are
    separate states. A saved port stays pending until restart. Data is stored in **persistent SQLite**;
    the backup and restore controls include its configuration, private keys and stored files.
 

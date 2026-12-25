@@ -6,6 +6,7 @@
  *   2026-12-23: the identifier can change until the first account; the federation page has a button.
  *   2026-12-24: a button that opens the search for data and content others offer.
  *   2026-12-24: a button that joins an AIMEAT on the internet as a home computer.
+ *   2026-12-25: "No AI on this computer" stops AIMEAT from using a local AI.
  */
 // Tauri v2 exposes the invoke API at window.__TAURI__.core.invoke. Opened in a plain browser
 // there is no backend, and the page says so rather than failing silently.
@@ -22,6 +23,8 @@ let idState = 'unknown';
 let jwt = null;
 let owner = null;
 let currentAi = null;
+// The node gets the AI on this computer as its own provider at its next start (local_ai.rs).
+let localCarried = false;
 let services = [];
 let logTimer = null;
 let lastState = { state: 'stopped', running: false, ready: false, port: 41050, configured_port: 41050 };
@@ -91,6 +94,7 @@ function applyLanguage() {
   $('scan').textContent = t('scan');
   $('getOllama').textContent = t('getOllama');
   $('saveCustom').textContent = t('saveCustom');
+  $('stopLocal').textContent = t('stopLocal');
   $('saveSettings').textContent = t('saveSettings');
   $('resetSettings').textContent = t('resetSettings');
   $('logReload').textContent = t('logReload');
@@ -305,6 +309,7 @@ function signOut() {
 async function refreshCurrentAi() {
   if (!jwt) { currentAi = null; $('currentAi').hidden = true; return; }
   try {
+    localCarried = !!(await invoke('local_ai_carried'));
     currentAi = await invoke('get_ai_settings', { port, token: jwt });
     showCurrentAi();
   } catch (e) {
@@ -321,7 +326,39 @@ function showCurrentAi() {
   $('curAddress').textContent = currentAi.base_url || t('providerDefault');
   $('curHealth').textContent = t({ ok: 'healthOk', degraded: 'healthDegraded', failing: 'healthFailing' }[currentAi.health] || 'healthUntested');
   $('curRouting').textContent = t(currentAi.text_default ? 'defaultYes' : 'defaultNo');
-  $('currentAi').hidden = false;
+  // With no connection there is nothing to show; the choice below says that no AI is in use here.
+  $('currentAi').hidden = !currentAi.provider;
+}
+
+// The choice "No AI on this computer". Signed out, or with settings that could not be read, the page
+// does not know the state, so it shows the button and no state.
+function showNoLocal() {
+  const known = !!(jwt && currentAi);
+  const inUse = known && (currentAi.local_ai || localCarried);
+  const operators = known && !!currentAi.local_ai_operator;
+  const done = known && !inUse && !currentAi.local_ai_node;
+  $('noLocalHint').textContent = t(operators ? 'noLocalOperator' : done ? 'noLocalOnHint' : 'noLocalHint');
+  $('noLocalState').hidden = !known || inUse || operators;
+  $('noLocalState').textContent = t(known && currentAi.local_ai_node ? 'noLocalRestart' : 'noLocalOn');
+  $('noLocalState').className = 'poster-chip' + (known && currentAi.local_ai_node ? ' poster-chip--dim' : ' poster-chip--on');
+  $('stopLocal').hidden = known && !inUse;
+}
+
+async function stopLocalAi() {
+  if (busy.ai) return;
+  if (!jwt) { toastKey('needSignIn', {}, 'error'); $('aiUser').focus(); return; }
+  busy.ai = true; syncControls(); renderServices(true);
+  try {
+    const done = await invoke('stop_local_ai', { port, token: jwt });
+    // An address that is not on this computer clears the choice the node would start with.
+    await invoke('remember_local_ai', { baseUrl: '', model: '' });
+    toastKey(done.restart ? 'localStoppedRestart' : 'localStopped');
+  } catch (e) {
+    toastKey('failed', { why: String(e) }, 'error');
+  } finally {
+    await refreshCurrentAi();
+    busy.ai = false; syncControls(); renderServices(true);
+  }
 }
 
 function serviceBase(s) { return s.url.replace(/\/+$/, '') + '/v1'; }
@@ -339,6 +376,7 @@ function providerName(id) {
 }
 
 function renderServices(preserve = false) {
+  showNoLocal();
   const box = $('services');
   const selected = services.map((_, i) => $('model-' + i)?.value);
   box.innerHTML = '';
@@ -415,7 +453,7 @@ async function saveAi(baseUrl, model) {
     if (String(e).includes('[LOCAL_AI_RESTART_REQUIRED]')) {
       try {
         const carried = await invoke('remember_local_ai', { baseUrl, model });
-        if (carried) { toastKey('aiSavedForNode', { model }); await checkStatus(); return; }
+        if (carried) { localCarried = true; toastKey('aiSavedForNode', { model }); await checkStatus(); return; }
       } catch (rememberError) { toastKey('failed', { why: String(rememberError) }, 'error'); return; }
     }
     toastKey('failed', { why: String(e) }, 'error');
@@ -480,6 +518,7 @@ function syncControls() {
   $('saveSettings').disabled = backupBusy || busy.settings;
   $('scan').disabled = busy.scan || busy.ai;
   $('saveCustom').disabled = busy.ai || !lastState.ready;
+  $('stopLocal').disabled = busy.ai || !lastState.ready;
   for (const id of ['setId', 'setPort', 'setBind']) $(id).disabled = backupBusy || busy.settings;
   for (const id of ['aiUser', 'aiPass', 'aiCode']) $(id).disabled = busy.signIn;
   for (const id of ['customUrl', 'customModel']) $(id).disabled = busy.ai;
@@ -694,6 +733,7 @@ $('signOut').addEventListener('click', signOut);
 $('scan').addEventListener('click', detectAI);
 $('getOllama').addEventListener('click', () => openExternal('https://ollama.com/download'));
 $('saveCustom').addEventListener('click', saveCustom);
+$('stopLocal').addEventListener('click', stopLocalAi);
 $('saveSettings').addEventListener('click', saveSettings);
 $('resetSettings').addEventListener('click', showConfig);
 $('logReload').addEventListener('click', refreshLog);

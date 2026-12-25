@@ -4,6 +4,7 @@
  * @version-history 2026-11-09: pending settings, readiness, failed AI saves and hidden logs.
  *   2026-12-21: Spanish renders the same results and keeps every key and substitution.
  *   2026-12-23: when the identifier can be changed, and the way to the federation page.
+ *   2026-12-25: "No AI on this computer" and what each state of it shows.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -198,6 +199,58 @@ test('repeated AI clicks start one test, and only a validated restart refusal re
   await pending.run("saveAi('http://localhost:1234/v1','m')");
   assert.deepEqual(pending.calls.slice(0, 2).map(c => c.name), ['save_ai_endpoint', 'remember_local_ai']);
   assert.match(pending.elements.get('toast').textContent, /has not passed a test/);
+});
+
+test('no AI on this computer: the row follows who uses a local AI, and one press stops it', async () => {
+  let settings = { provider: 'custom', base_url: 'http://localhost:11434/v1', model: 'm', health: 'ok', text_default: true, local_ai: true };
+  const s = screen({
+    get_ai_settings: () => settings,
+    stop_local_ai: () => { settings = { provider: '', base_url: '', model: '', health: 'untested', local_ai: false }; return { stopped: 1, restart: false }; },
+  });
+  await settle();
+  const [button, state] = [s.elements.get('stopLocal'), s.elements.get('noLocalState')];
+  // Signed out, the page does not know: the button asks for a sign-in and nothing is sent.
+  assert.equal(button.hidden, false); assert.equal(state.hidden, true);
+  s.calls.length = 0; await s.run('stopLocalAi()');
+  assert.equal(s.calls.length, 0);
+  assert.match(s.elements.get('toast').textContent, /[Ss]ign in/);
+
+  s.run("jwt='stub'; owner='alice';"); await s.run('refreshCurrentAi()'); s.run('renderServices()');
+  assert.equal(button.hidden, false); assert.equal(state.hidden, true);
+  s.calls.length = 0; await s.run('stopLocalAi()');
+  assert.deepEqual(s.calls.slice(0, 2).map(c => c.name), ['stop_local_ai', 'remember_local_ai']);
+  assert.deepEqual({ ...s.calls[1].args }, { baseUrl: '', model: '' });
+  assert.equal(button.hidden, true); assert.equal(state.hidden, false);
+  assert.equal(state.textContent, 'selected');
+  assert.match(s.elements.get('noLocalHint').textContent, /does not use the AI on this computer/);
+  assert.equal(s.elements.get('currentAi').hidden, true);
+  assert.match(s.elements.get('toast').textContent, /no longer uses/);
+});
+
+test('no AI on this computer: a refusal keeps the button, and a carried choice waits for a restart', async () => {
+  const local = { provider: 'custom', base_url: 'http://localhost:1234/v1', model: 'm', health: 'ok', local_ai: true };
+  const refused = screen({ get_ai_settings: () => local, stop_local_ai: () => { throw new Error('[FORBIDDEN] no'); } });
+  await settle(); refused.run("jwt='stub';"); refused.calls.length = 0;
+  await refused.run('stopLocalAi()');
+  assert.equal(refused.calls.some(c => c.name === 'remember_local_ai'), false);
+  assert.equal(refused.elements.get('stopLocal').hidden, false);
+  assert.match(refused.elements.get('toast').textContent, /FORBIDDEN/);
+
+  let carried = true;
+  const node = { provider: 'desktop-local-ai', base_url: 'http://localhost:1234/v1', model: 'm', health: 'ok', local_ai: false, local_ai_node: true };
+  const s = screen({ get_ai_settings: () => node, local_ai_carried: () => carried,
+    stop_local_ai: () => ({ stopped: 0, restart: true }), remember_local_ai: () => { carried = false; return false; } });
+  await settle(); s.run("jwt='stub';"); await s.run('refreshCurrentAi()'); s.run('renderServices()');
+  assert.equal(s.elements.get('stopLocal').hidden, false);
+  await s.run('stopLocalAi()');
+  assert.equal(s.elements.get('stopLocal').hidden, true);
+  assert.match(s.elements.get('noLocalState').textContent, /after a restart/);
+  assert.match(s.elements.get('toast').textContent, /restart your AIMEAT/);
+
+  const operators = screen({ get_ai_settings: () => ({ provider: '', local_ai: false, local_ai_operator: true }) });
+  await settle(); operators.run("jwt='stub';"); await operators.run('refreshCurrentAi()'); operators.run('renderServices()');
+  assert.equal(operators.elements.get('noLocalState').hidden, true, 'it does not claim that no AI is used here');
+  assert.match(operators.elements.get('noLocalHint').textContent, /\.env/);
 });
 
 test('inspecting a backup never restores it until the separate confirmation', async () => {

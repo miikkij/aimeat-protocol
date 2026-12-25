@@ -128,7 +128,16 @@
         </div>
 
         <h3 class="poster-label below" id="t-foundTitle"></h3>
-        <div id="services"></div>
+        <div class="poster-aside" id="t-localCost"></div>
+        <div id="services" class="below"></div>
+        <div class="poster-row no-local" id="noLocal">
+          <div class="no-local-text">
+            <strong id="t-noLocalName"></strong>
+            <p id="noLocalHint"></p>
+          </div>
+          <span class="poster-chip" id="noLocalState" hidden></span>
+          <button class="poster-action" id="stopLocal"></button>
+        </div>
         <p class="below"><button class="poster-action" id="scan"></button></p>
 
         <div class="poster-aside" id="t-ollama"></div>

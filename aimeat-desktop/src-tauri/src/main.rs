@@ -75,6 +75,8 @@ fn main() {
             ai_connector::node_login_with_code,
             ai_connector::save_ai_endpoint,
             ai_connector::get_ai_settings,
+            ai_connector::off::stop_local_ai,
+            ai_connector::off::local_ai_carried,
             local_ai::remember_local_ai,
             updater::check_update,
             updater::get_update_status,

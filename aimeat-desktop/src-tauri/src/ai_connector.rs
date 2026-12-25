@@ -4,7 +4,14 @@
 // 2026-10-27: the owner's password and token go only to the node this app started, while it runs
 // (node_manager::ensure_own_node; secaudit2026oct26, loopback-credentials-to-unverified-listener).
 
+// 2026-12-25: a provider with every capability off is not shown as the connection, and the settings
+// say whether an AI on this computer is in use (ai_connector_off.rs).
+
 use serde::{Deserialize, Serialize};
+
+/// "No AI on this computer": the owner's local providers switched off.
+#[path = "ai_connector_off.rs"]
+pub mod off;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct AIService {
@@ -126,6 +133,12 @@ pub struct AiSettings {
     pub has_api_key: bool,
     pub health: String,
     pub text_default: bool,
+    /// A provider of the owner's on this computer is in use (ai_connector_off.rs).
+    pub local_ai: bool,
+    /// The running node carries the desktop's own provider for the AI on this computer (local_ai.rs).
+    pub local_ai_node: bool,
+    /// The operator's own settings name an AI on this computer.
+    pub local_ai_operator: bool,
 }
 
 // ── The owner's AI connection, through the provider routes ──────────────────────────────────
@@ -189,7 +202,8 @@ fn in_use(p: &serde_json::Value) -> bool {
 fn connection_of(view: &serde_json::Value) -> Option<&serde_json::Value> {
     let providers = view.pointer("/data/providers").and_then(|v| v.as_array());
     let default = view.pointer("/data/routing/defaults/text/0").and_then(|v| v.as_str());
-    if let Some(selected) = providers.and_then(|list| list.iter().find(|p| Some(str_at(p, "/id")) == default)) {
+    // A provider with everything switched off answers nothing, so it is not the connection.
+    if let Some(selected) = providers.and_then(|list| list.iter().find(|p| Some(str_at(p, "/id")) == default && !off::switched_off(p))) {
         return Some(selected);
     }
     let own: Vec<&serde_json::Value> = view
@@ -197,7 +211,7 @@ fn connection_of(view: &serde_json::Value) -> Option<&serde_json::Value> {
         .and_then(|p| p.as_array())
         .map(|list| {
             list.iter()
-                .filter(|p| str_at(p, "/source") == "owner")
+                .filter(|p| str_at(p, "/source") == "owner" && !off::switched_off(p))
                 .collect()
         })
         .unwrap_or_default();
@@ -216,7 +230,7 @@ fn connection_of(view: &serde_json::Value) -> Option<&serde_json::Value> {
 /// own default answers.
 fn settings_of(p: Option<&serde_json::Value>) -> AiSettings {
     let Some(p) = p else {
-        return AiSettings { provider: String::new(), base_url: String::new(), model: String::new(), has_api_key: false, health: "untested".into(), text_default: false };
+        return AiSettings { provider: String::new(), base_url: String::new(), model: String::new(), has_api_key: false, health: "untested".into(), text_default: false, local_ai: false, local_ai_node: false, local_ai_operator: false };
     };
     AiSettings {
         provider: str_at(p, "/id").to_string(),
@@ -225,6 +239,9 @@ fn settings_of(p: Option<&serde_json::Value>) -> AiSettings {
         has_api_key: p.pointer("/auth/has_key").and_then(|b| b.as_bool()) == Some(true),
         health: p.pointer("/health/text/status").and_then(|s| s.as_str()).unwrap_or("untested").to_string(),
         text_default: false,
+        local_ai: false,
+        local_ai_node: false,
+        local_ai_operator: false,
     }
 }
 
@@ -302,6 +319,7 @@ pub async fn get_ai_settings(port: u16, token: String) -> Result<AiSettings, Str
     let base = format!("http://127.0.0.1:{}", port);
     let view = providers_view(&node_client()?, &base, &token).await?;
     let mut settings = settings_of(connection_of(&view));
+    off::describe(&view, &mut settings);
     settings.text_default = view.pointer("/data/routing/defaults/text/0").and_then(|v| v.as_str()) == Some(settings.provider.as_str());
     Ok(settings)
 }

@@ -5,6 +5,7 @@
  *   2026-12-20: a focused service choice also shows a ring, not only the coral line.
  *   2026-12-20: the danger word is in --accent-text, which reads at 5.1:1.
  *   2026-12-23: the Selkeä theme (house.css v2.0.0).
+ *   2026-12-25: the choice "No AI on this computer".
  */
 /* This page's own layout. The faces, the tokens and the shapes are in house.css. */
 .state-line { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; font-size: 1.05rem; }
@@ -12,6 +13,11 @@
 .service .name { font-weight: 700; flex: 0 0 8rem; }
 .service .where { font-family: var(--font-mono); font-size: .8rem; color: var(--text-dim); flex: 1; min-width: 10rem; }
 .service select { max-width: 16rem; font-size: .9rem; }
+.no-local { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.no-local-text { flex: 1; min-width: 14rem; }
+.no-local-text p { color: var(--text-dim); font-size: .875rem; max-width: 62ch; }
+/* The last service ends the list above, so this row draws the line between them. */
+#services:not(:empty) + .no-local { margin-top: 1rem; }
 .poster-aside.danger { border-left-color: var(--accent); }
 .poster-action.danger { border-color: var(--accent); color: var(--accent); }
 .poster-action.danger:hover { background: var(--accent); color: var(--card-bg); }

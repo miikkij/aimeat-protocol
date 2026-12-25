@@ -6,6 +6,7 @@
  *   2026-12-23: when the identifier can change, and a Federation section in place of the role.
  *   2026-12-24: joining an AIMEAT on the internet as a home computer.
  *   2026-12-24: the button that opens the search for data and content.
+ *   2026-12-25: what an AI on this computer costs, and the choice to use none.
  */
 const STRINGS = {
   en: {
@@ -96,6 +97,14 @@ const STRINGS = {
     noModels: 'no models',
     ollama: 'No AI on this computer yet? Install Ollama, which is free, open it and download a model there. Then come back and look again.',
     getOllama: 'Get Ollama',
+    localCost: 'You do not have to choose an AI. An AI on this computer uses a lot of memory and processing power, and the computer can slow down while the AI answers. AIMEAT uses it only after you choose it. Desktop does not start or close Ollama or LM Studio.',
+    noLocalName: 'No AI on this computer',
+    noLocalHint: 'AIMEAT stops using the AI on this computer for the account you signed in with. Other AI services you saved stay in use.',
+    noLocalOperator: 'The server settings of this AIMEAT (.env) name an AI on this computer. This choice does not change it.',
+    noLocalOnHint: 'AIMEAT does not use the AI on this computer for the account you signed in with. To use it again, choose a model above.',
+    noLocalOn: 'selected', noLocalRestart: 'selected, takes effect after a restart', stopLocal: 'Choose this',
+    localStopped: 'AIMEAT no longer uses the AI on this computer. Ollama or LM Studio can still be running. Close it if you do not need it.',
+    localStoppedRestart: 'Saved. AIMEAT stops using the AI on this computer after you restart your AIMEAT.',
     customTitle: 'Another AI',
     customUrl: 'Address',
     customUrlHint: 'An OpenAI-compatible address, ending in /v1. Saving tests one short text request. A remote service may charge for this request.',
@@ -235,6 +244,14 @@ const STRINGS = {
     noModels: 'ei malleja',
     ollama: 'Ei vielä tekoälyä tällä koneella? Asenna ilmainen Ollama, avaa se ja lataa siinä malli. Palaa sitten tähän ja etsi uudelleen.',
     getOllama: 'Hae Ollama',
+    localCost: 'Tekoälyä ei ole pakko valita. Tällä koneella toimiva tekoäly käyttää paljon muistia ja tehoa, ja kone voi hidastua vastauksen ajaksi. AIMEAT käyttää sitä vasta, kun valitset sen. Desktop ei käynnistä eikä sulje Ollamaa tai LM Studiota.',
+    noLocalName: 'Ei tekoälyä tällä koneella',
+    noLocalHint: 'AIMEAT lakkaa käyttämästä tämän koneen tekoälyä sillä tilillä, jolla olet kirjautunut. Muut tallentamasi tekoälypalvelut jäävät käyttöön.',
+    noLocalOperator: 'Tämän AIMEATin palvelinasetuksissa (.env) on tekoäly, joka toimii tällä koneella. Tämä valinta ei muuta sitä.',
+    noLocalOnHint: 'AIMEAT ei käytä tämän koneen tekoälyä sillä tilillä, jolla olet kirjautunut. Jos haluat ottaa sen taas käyttöön, valitse malli yllä olevasta luettelosta.',
+    noLocalOn: 'valittu', noLocalRestart: 'valittu, tulee voimaan uudelleenkäynnistyksessä', stopLocal: 'Valitse tämä',
+    localStopped: 'AIMEAT ei enää käytä tämän koneen tekoälyä. Ollama tai LM Studio voi olla yhä käynnissä. Sulje se, jos et tarvitse sitä.',
+    localStoppedRestart: 'Tallennettu. AIMEAT lakkaa käyttämästä tämän koneen tekoälyä, kun käynnistät AIMEATin uudelleen.',
     customTitle: 'Muu tekoäly',
     customUrl: 'Osoite',
     customUrlHint: 'OpenAI-yhteensopiva osoite, joka päättyy /v1. Tallennus testaa yhteyden yhdellä lyhyellä tekstipyynnöllä. Etäpalvelu voi veloittaa tästä pyynnöstä.',
@@ -374,6 +391,14 @@ const STRINGS = {
     noModels: 'sin modelos',
     ollama: '¿Todavía no tienes una IA en esta computadora? Instala Ollama, que es gratis, ábrelo y descarga un modelo ahí. Después vuelve aquí y busca otra vez.',
     getOllama: 'Descargar Ollama',
+    localCost: 'No tienes que elegir una IA. Una IA en esta computadora usa mucha memoria y mucho procesador, y la computadora puede ponerse lenta mientras la IA responde. AIMEAT la usa solo después de que la eliges. Desktop no abre ni cierra Ollama ni LM Studio.',
+    noLocalName: 'Sin IA en esta computadora',
+    noLocalHint: 'AIMEAT deja de usar la IA de esta computadora en la cuenta con la que iniciaste sesión. Los otros servicios de IA que guardaste siguen en uso.',
+    noLocalOperator: 'Los ajustes del servidor de este AIMEAT (.env) incluyen una IA en esta computadora. Esta opción no la cambia.',
+    noLocalOnHint: 'AIMEAT no usa la IA de esta computadora en la cuenta con la que iniciaste sesión. Para volver a usarla, elige un modelo de la lista de arriba.',
+    noLocalOn: 'elegido', noLocalRestart: 'elegido, se aplica al reiniciar', stopLocal: 'Elegir esto',
+    localStopped: 'AIMEAT ya no usa la IA de esta computadora. Puede que Ollama o LM Studio siga abierto. Ciérralo si no lo necesitas.',
+    localStoppedRestart: 'Guardado. AIMEAT deja de usar la IA de esta computadora cuando reinicies tu AIMEAT.',
     customTitle: 'Otra IA',
     customUrl: 'Dirección',
     customUrlHint: 'Una dirección compatible con OpenAI que termina en /v1. Al guardar se prueba la conexión con una solicitud de texto corta. Un servicio remoto puede cobrar por esa solicitud.',

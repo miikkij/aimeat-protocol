@@ -3,6 +3,31 @@
   "entries": [
     {
       "date": "2026-12-25",
+      "kind": "feature",
+      "id": "2026-12-25-desktop-an-ai-on-your-computer-is-your-choice",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Desktop: an AI on your computer is your choice",
+        "fi": "Desktop: paikallinen tekoäly on sinun valintasi"
+      },
+      "body": {
+        "en": "Desktop now tells you that an AI on your computer uses a lot of memory and processing power. You can stop using it with one press, and your settings stay.",
+        "fi": "Desktop kertoo nyt, että tällä koneella toimiva tekoäly käyttää paljon muistia ja tehoa. Voit lopettaa sen käytön yhdellä painalluksella, ja asetuksesi säilyvät."
+      },
+      "summary": {
+        "en": "Stop using the AI on your computer with one press.",
+        "fi": "Lopeta tämän koneen tekoälyn käyttö yhdellä painalluksella."
+      },
+      "impact": {
+        "en": "It comes with the next version of AIMEAT Desktop. You do not need to do anything.",
+        "fi": "Tämä tulee AIMEAT Desktopin seuraavassa versiossa. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-25",
       "kind": "security",
       "id": "2026-12-25-an-extension-reads-your-private-files-only-with-your-permission",
       "highlight": true,

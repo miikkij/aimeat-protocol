@@ -16,6 +16,7 @@
 // providers and addresses stay as they are. The node reads the .env when it starts, so a change takes
 // effect the next time it starts, as every other setting here does.
 //
+// 2026-12-25: carried() says whether the .env holds the desktop's provider now.
 // 2026-10-27: initial (secaudit2026oct26, local-profile-from-default-baseurl-on-network-reachable-listener).
 
 use crate::node_manager::{parse_env, with_config_file};
@@ -216,6 +217,17 @@ pub fn remember_env(existing: &str, base_url: &str, model: &str) -> Result<Strin
     sync_env(&text)
 }
 
+fn holds_ours(env: &str) -> bool {
+    parse_env(env).get(KEY_PROVIDERS).map(|p| p.contains(PROVIDER_ID)).unwrap_or(false)
+}
+
+/// Whether the node gets the AI on this computer as its own provider the next time it starts.
+pub fn carried(app: &AppHandle) -> Result<bool, String> {
+    with_config_file(app, |env_file| {
+        std::fs::read_to_string(env_file).map(|text| holds_ours(&text)).map_err(|e| format!("Failed to read config: {}", e))
+    })
+}
+
 /// The AI section chose an AI: record it for the node-level provider. Answers whether the node now
 /// carries it as its own provider (local-network mode with a server on this computer), which takes
 /// effect the next time the node starts.
@@ -224,10 +236,7 @@ pub fn remember_local_ai(app: AppHandle, base_url: String, model: String) -> Res
     with_config_file(&app, |env_file| {
     let existing = std::fs::read_to_string(&env_file).map_err(|e| format!("Failed to read config: {}", e))?;
     let updated = remember_env(&existing, &base_url, &model)?;
-    let carried = parse_env(&updated)
-        .get(KEY_PROVIDERS)
-        .map(|p| p.contains(PROVIDER_ID))
-        .unwrap_or(false);
+    let carried = holds_ours(&updated);
     crate::node_manager::env_file::replace(env_file, &updated)?;
     Ok(carried)
     })
