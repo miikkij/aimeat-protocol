@@ -10,9 +10,17 @@
  *   the `embed` block of the locales (strings.js), in the reader's language (_core/lang.js); every
  *   colour, face and corner is a variable of the app theme (/lib/aimeat-theme.css) with a fallback,
  *   so the dialog wears the host page's look. Text is set with textContent, never as markup.
- * @structure askConsent({ origin, title, maker, caps }) · askSignIn(signIn) · EMBED_CSS
- * @usage import { askConsent } from './consent.js';  if (await askConsent({ origin, caps: ['data'] })) …
+ *
+ *   THE PRIMARY BUTTON WAITS A MOMENT. The application chooses when a dialog opens, so a press that
+ *   was meant for it can land on Allow. For PRESS_PAUSE_MS after the dialog opens the primary button
+ *   is shown as not ready (aria-disabled, so it keeps its place in the tab order) and takes no pointer
+ *   press; a press in that time starts the pause again. The keyboard and "Not now" work at once.
+ * @structure askConsent({ origin, title, maker, caps }, turn) · askSignIn(origin, signIn, turn) ·
+ *   EMBED_CSS · Turn (typedef: the ask's abort signal, and an answer that needs no dialog)
+ * @usage import { askConsent } from './consent.js';  if (await askConsent({ origin, caps: ['data'] }, { signal })) …
  * @version-history
+ *   v1.1.0 - 2026-12-25 - An ask can be withdrawn, and one that waited its turn asks first whether it is
+ *     still needed; the primary button's short pause (security review portion 57).
  *   v1.0.0 - 2026-12-15 - Initial: the host side of msc-host/1.
  */
 import { readLang } from '../_core/lang.js';
@@ -39,6 +47,7 @@ export const EMBED_CSS = [
   '.aimeat-embed-btn{font:inherit;cursor:pointer;padding:10px 18px;border-radius:var(--radius-field,8px);',
   'border:var(--border-w,2px) solid var(--color-base-300,#E5E7EB);background:transparent;color:inherit}',
   '.aimeat-embed-btn.is-primary{background:var(--color-primary,#E8564A);color:var(--color-primary-content,#FFFFFF);border-color:var(--color-primary,#E8564A)}',
+  '.aimeat-embed-btn[aria-disabled="true"]{opacity:.5;cursor:default}',
   '.aimeat-embed-btn:focus-visible{outline:3px solid var(--color-primary,#E8564A);outline-offset:2px}',
 ].join('');
 
@@ -65,17 +74,33 @@ function el(tag, cls, text) {
   return e;
 }
 
+/** How long the primary button takes no pointer press after a dialog opens, in ms. */
+const PRESS_PAUSE_MS = 500;
+
+/**
+ * What an ask is held to while it waits its turn and while its dialog is open.
+ * @typedef {Object} Turn
+ * @property {AbortSignal} signal                 Aborted: no dialog opens, an open one closes, the answer is false.
+ * @property {() => boolean|undefined} [known]    Read when the turn comes: the answer that needs no
+ *   dialog any more, or undefined to ask the person.
+ */
+
 /** The open dialog's turn: the next ask waits for this promise. */
 /** @type {Promise<unknown>} */
 let turn = Promise.resolve();
 
 /**
- * Run `show` when no other dialog is open.
- * @template T
- * @param {() => Promise<T>} show
- * @returns {Promise<T>}
+ * Run `ask` when no other dialog is open, unless it was withdrawn or answered while it waited.
+ * @param {Turn} held
+ * @param {() => Promise<boolean>} ask
+ * @returns {Promise<boolean>}
  */
-function inTurn(show) {
+function inTurn(held, ask) {
+  const show = async () => {
+    if (held.signal.aborted) return false;
+    const known = held.known ? held.known() : undefined;
+    return known === undefined ? ask() : known;
+  };
   const mine = turn.then(show, show);
   // The queue only waits for the dialog to close: it settles with the outcome either way, and the
   // failure itself reaches the caller through `mine`.
@@ -84,10 +109,10 @@ function inTurn(show) {
 }
 
 /**
- * Open one dialog and resolve true for the primary button, false for Not now or Escape.
- * `onPrimary` runs inside the click, so a sign-in popup opens; its answer decides the result.
+ * Open one dialog and resolve true for the primary button, false for Not now, Escape or an aborted
+ * signal. `onPrimary` runs inside the click, so a sign-in popup opens; its answer decides the result.
  * @param {{ titleKey: string, body: HTMLElement[], primaryKey: string, primaryId: string,
- *   secondaryKey: string, onPrimary?: () => Promise<boolean> }} spec
+ *   secondaryKey: string, signal: AbortSignal, onPrimary?: () => Promise<boolean> }} spec
  * @returns {Promise<boolean>}
  */
 function openDialog(spec) {
@@ -116,15 +141,30 @@ function openDialog(spec) {
     box.appendChild(actions);
     scrim.appendChild(box);
     let done = false;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
+    let pause;
+    const withdraw = () => finish(false);
     /** @param {boolean} answer */
     const finish = (answer) => {
       if (done) return;
       done = true;
+      clearTimeout(pause);
+      spec.signal.removeEventListener('abort', withdraw);
       scrim.remove();
       resolve(answer);
     };
+    /** Show the primary button as not ready, and as ready after the pause. */
+    const startPause = () => {
+      clearTimeout(pause);
+      yes.setAttribute('aria-disabled', 'true');
+      pause = setTimeout(() => yes.setAttribute('aria-disabled', 'false'), PRESS_PAUSE_MS);
+    };
+    startPause();
+    spec.signal.addEventListener('abort', withdraw);
     no.addEventListener('click', () => finish(false));
-    yes.addEventListener('click', () => {
+    yes.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      // `detail` counts the clicks of a pointer; the keyboard and a screen reader give 0.
+      if (e.detail > 0 && yes.getAttribute('aria-disabled') === 'true') { startPause(); return; }
       if (!spec.onPrimary) { finish(true); return; }
       const asked = spec.onPrimary();
       asked.then((ok) => finish(!!ok), () => finish(false));
@@ -139,10 +179,11 @@ function openDialog(spec) {
  * Ask the person to allow an application the capabilities `caps`. The address is shown first; the
  * title and the maker, when given, only as what the application says.
  * @param {{ origin: string, title?: string, maker?: string, caps: string[] }} ask
+ * @param {Turn} held
  * @returns {Promise<boolean>}
  */
-export function askConsent(ask) {
-  return inTurn(() => {
+export function askConsent(ask, held) {
+  return inTurn(held, () => {
     const lang = /** @type {string} */ (readLang(LANGS));
     /** @type {HTMLElement[]} */
     const body = [el('p', 'aimeat-embed-label', pick('consent.address', lang)), el('p', 'aimeat-embed-origin', ask.origin)];
@@ -152,7 +193,7 @@ export function askConsent(ask) {
     const list = el('ul', 'aimeat-embed-list');
     for (const cap of ask.caps) list.appendChild(el('li', 'aimeat-embed-item', pick('consent.' + cap, lang)));
     body.push(list);
-    return openDialog({ titleKey: 'consent.title', body, primaryKey: 'consent.allow', primaryId: 'allow', secondaryKey: 'consent.notNow' });
+    return openDialog({ titleKey: 'consent.title', body, primaryKey: 'consent.allow', primaryId: 'allow', secondaryKey: 'consent.notNow', signal: held.signal });
   });
 }
 
@@ -161,12 +202,13 @@ export function askConsent(ask) {
  * inside the click; true when a session came back.
  * @param {string} origin
  * @param {() => Promise<boolean>} signIn
+ * @param {Turn} held
  * @returns {Promise<boolean>}
  */
-export function askSignIn(origin, signIn) {
-  return inTurn(() => {
+export function askSignIn(origin, signIn, held) {
+  return inTurn(held, () => {
     const lang = /** @type {string} */ (readLang(LANGS));
     const body = [el('p', 'aimeat-embed-origin', origin), el('p', 'aimeat-embed-lead', pick('signIn.lead', lang))];
-    return openDialog({ titleKey: 'signIn.title', body, primaryKey: 'signIn.button', primaryId: 'sign-in', secondaryKey: 'signIn.notNow', onPrimary: signIn });
+    return openDialog({ titleKey: 'signIn.title', body, primaryKey: 'signIn.button', primaryId: 'sign-in', secondaryKey: 'signIn.notNow', signal: held.signal, onPrimary: signIn });
   });
 }

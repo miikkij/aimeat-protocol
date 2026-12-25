@@ -10,6 +10,8 @@
  *   signed-out, and the dialog strings in en, fi and es.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-embed.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-25 - One sign-in question per application, "Not now" and an open question that
+ *     belong to the person who got them, and the primary button's short pause (security review portion 57).
  *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 - 2026-12-15 - Initial.
  */
@@ -489,6 +491,227 @@ describe('grants, revoke and signed-out', () => {
     for (const fn of authEvents.logout ?? []) fn();
     await until(() => app.events.length, 'event');
     expect(app.events).toEqual([{ event: 'signed-out' }]);
+  });
+});
+
+/** Sign in as `session` (null signs out), and send the event aimeat-auth sends. */
+function person(session: any) {
+  auth.session = session;
+  for (const fn of [...(authEvents[session ? 'login' : 'logout'] ?? [])]) fn();
+}
+const BOB = { ...SESSION, owner: 'bob', ghii: 'bob@n1', displayName: 'Bob Roe' };
+const dialogs = () => walk(g.document.body).filter((e) => e.attrs?.role === 'dialog');
+/** Let everything that can happen without the person happen. */
+const quiet = async () => { for (let i = 0; i < 20; i++) await tick(); };
+
+describe('one sign-in question per application', () => {
+  afterEach(() => { g.document.body.children = []; person(SESSION); });
+
+  it('many requests share one dialog, and Not now is kept until somebody signs in', async () => {
+    person(null);
+    const app = open();
+    app.ready();
+    const ids = ['identity', 'data.list', 'identity', 'data.list'].map((op) => app.send(op, {}));
+    await until(() => find('sign-in'), 'dialog');
+    await quiet();
+    expect(dialogs()).toHaveLength(1);
+    await press('not-now');
+    for (const id of ids) expect((await app.answer(id)).error.code).toBe('not_signed_in');
+    expect((await app.call('identity', {})).error.code).toBe('not_signed_in');
+    await quiet();
+    expect(dialogs()).toHaveLength(0);
+    person(SESSION);
+    const id = app.send('identity', {});
+    await press('allow');
+    expect((await app.answer(id)).result.name).toBe('Alice Doe');
+  });
+
+  it('one sign-in answers every waiting request, with one permission question after it', async () => {
+    person(null);
+    auth.signInGives = SESSION;
+    const app = open();
+    app.ready();
+    const a = app.send('identity', {});
+    const b = app.send('data.list', {});
+    await press('sign-in');
+    await press('allow');
+    expect((await app.answer(a)).result.name).toBe('Alice Doe');
+    expect((await app.answer(b)).result).toEqual([]);
+    expect(auth.signInCalls).toBe(1);
+    await quiet();
+    expect(dialogs()).toHaveLength(0);
+  });
+
+  it('a sign-in window that was closed asks again at the next request', async () => {
+    person(null);
+    const app = open();
+    app.ready();
+    const id = app.send('identity', {});
+    await press('sign-in');
+    expect((await app.answer(id)).error.code).toBe('not_signed_in');
+    const again = app.send('identity', {});
+    await press('not-now');
+    expect((await app.answer(again)).error.code).toBe('not_signed_in');
+  });
+
+  it('a question that waits behind another one does not open when the person signed in meanwhile', async () => {
+    person(null);
+    auth.signInGives = SESSION;
+    const one = open();
+    const two = open('https://other.example/');
+    one.ready(); two.ready();
+    const a = one.send('identity', {});
+    const b = two.send('identity', {});
+    await press('sign-in');
+    await press('allow');
+    await one.answer(a);
+    await press('allow');
+    expect((await two.answer(b)).ok).toBe(true);
+    expect(auth.signInCalls).toBe(1);
+  });
+
+  it('signing in elsewhere on the page answers the open question', async () => {
+    person(null);
+    const app = open();
+    app.ready();
+    const id = app.send('identity', {});
+    await until(() => find('sign-in'), 'dialog');
+    person(SESSION);
+    await press('allow');
+    expect((await app.answer(id)).result.name).toBe('Alice Doe');
+    expect(auth.signInCalls).toBe(0);
+  });
+
+  it('the questions of a destroyed frame go with it, the open one and the waiting one', async () => {
+    person(null);
+    const one = open();
+    const two = open('https://other.example/');
+    one.ready(); two.ready();
+    one.send('identity', {});
+    await until(() => find('sign-in'), 'dialog');
+    two.send('identity', {});
+    await quiet();
+    two.frame.destroy();
+    one.frame.destroy();
+    await quiet();
+    expect(dialogs()).toHaveLength(0);
+    const fresh = open();
+    fresh.ready();
+    const id = fresh.send('identity', {});
+    await press('not-now');
+    expect((await fresh.answer(id)).error.code).toBe('not_signed_in');
+  });
+
+  it('a question two frames of one application wait for stays while one of them is there', async () => {
+    const one = open(); const two = open();
+    one.ready(); two.ready();
+    one.send('identity', {});
+    await until(() => find('allow'), 'dialog');
+    const id = two.send('identity', {});
+    await quiet();
+    one.frame.destroy();
+    await press('allow');
+    expect((await two.answer(id)).result.name).toBe('Alice Doe');
+  });
+});
+
+describe('an answer belongs to the person who gave it', () => {
+  afterEach(() => { g.document.body.children = []; person(SESSION); });
+
+  it('Not now of one person does not answer for the next one', async () => {
+    const app = open();
+    app.ready();
+    const id = app.send('identity', {});
+    await press('not-now');
+    expect((await app.answer(id)).error.code).toBe('denied');
+    person(null); person(BOB);
+    const next = app.send('identity', {});
+    await press('allow');
+    expect((await app.answer(next)).result.name).toBe('Bob Roe');
+  });
+
+  it('a renewed session of the same person keeps Not now, and an open question stays open', async () => {
+    const app = open();
+    app.ready();
+    const id = app.send('identity', {});
+    await until(() => find('allow'), 'dialog');
+    person({ ...SESSION });
+    await quiet();
+    expect(dialogs()).toHaveLength(1);
+    await press('not-now');
+    await app.answer(id);
+    person({ ...SESSION });
+    expect((await app.call('identity', {})).error.code).toBe('denied');
+  });
+
+  for (const [what, next, code] of [
+    ['another person', BOB, 'failed'],
+    ['the namesake on another server', { ...SESSION, ghii: 'alice@n2' }, 'failed'],
+    ['nobody', null, 'not_signed_in'],
+  ] as const) {
+    it('an open permission question closes when ' + what + ' is signed in, and nothing is allowed', async () => {
+      const app = open();
+      app.ready();
+      const id = app.send('identity', {});
+      await until(() => find('allow'), 'dialog');
+      person(next);
+      expect((await app.answer(id)).error.code).toBe(code);
+      expect(dialogs()).toHaveLength(0);
+      expect(mem.has(KEY)).toBe(false);
+    });
+  }
+
+  it('an Allow is not written for a person who came without an event', async () => {
+    const app = open();
+    app.ready();
+    const id = app.send('identity', {});
+    await until(() => find('allow'), 'dialog');
+    auth.session = BOB;   // another tab's cookie, adopted at a token renewal
+    await press('allow');
+    expect((await app.answer(id)).error.code).toBe('failed');
+    expect(mem.has(KEY)).toBe(false);
+  });
+});
+
+describe('the primary button right after the dialog opens', () => {
+  /** A press of the pointer, as a browser reports it (`detail` counts the clicks). */
+  const pointer = (attr: string) => { for (const f of find(attr).listeners.click) f({ detail: 1, pointerType: 'mouse' }); };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('does not take a pointer press meant for the application, and shows that it is not ready', async () => {
+    const app = open();
+    app.ready();
+    const id = app.send('identity', {});
+    await until(() => find('allow'), 'dialog');
+    expect(find('allow').attrs['aria-disabled']).toBe('true');
+    expect(find('allow').attrs.disabled).toBeUndefined();   // it keeps its place in the tab order
+    pointer('allow');
+    await quiet();
+    expect(dialogs()).toHaveLength(1);
+    expect(mem.has(KEY)).toBe(false);
+    while (find('allow').attrs['aria-disabled'] !== 'false') await wait(50);
+    pointer('allow');
+    expect((await app.answer(id)).result.name).toBe('Alice Doe');
+  });
+
+  it('Not now, Escape and a key press work at once', async () => {
+    const app = open();
+    app.ready();
+    const first = app.send('identity', {});
+    await until(() => find('not-now'), 'dialog');
+    pointer('not-now');
+    expect((await app.answer(first)).error.code).toBe('denied');
+    ops.forgetDeclines();
+    const second = app.send('identity', {});
+    await until(() => find('allow'), 'dialog');
+    const scrim = walk(g.document.body).find((e) => e.className === 'aimeat-embed-scrim');
+    for (const f of scrim.listeners.keydown) f({ key: 'Escape' });
+    expect((await app.answer(second)).error.code).toBe('denied');
+    ops.forgetDeclines();
+    const third = app.send('identity', {});
+    await until(() => find('allow'), 'dialog');
+    for (const f of find('allow').listeners.click) f({ detail: 0, pointerType: '' });   // Enter, Space, a screen reader
+    expect((await app.answer(third)).ok).toBe(true);
   });
 });
 

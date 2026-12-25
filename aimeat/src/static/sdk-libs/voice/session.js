@@ -4,6 +4,10 @@
  * @structure createSession with injected stage adapters and browser capture/playback factories
  * @usage const s = createSession(options, adapters); await s.start(); await s.sendText('Hello');
  * @version-history
+ *   v1.2.1 - 2026-12-25 - The microphone and the talk belong to who had them (security review portion
+ *     57): interrupt() during start() ends no start, a stop() closes its own devices even when a new
+ *     start() follows at once, and the session stops and forgets its history when the signed-in person
+ *     changes.
  *   v1.2.0 - 2026-11-15 - Node speech takes no voice either: an empty tts.voice (the default) is left
  *     out of POST /v1/ai/speak, and the node applies the voice set on the owner's speech provider, then
  *     the node's default. With neither, the turn fails with the route's NO_TTS_VOICE error.
@@ -15,6 +19,7 @@
 import { configure } from './config.js';
 import { segments, abortable } from './segments.js';
 import { prefetchAudio } from './prefetch.js';
+import { onPersonChange } from '../_core/account-change.js';
 
 /**
  * A stage whose provider is 'node' needs no model: an empty stt.model, llm.model or tts.model is left
@@ -84,7 +89,9 @@ export function createSession(options, adapters, factories) {
     begin() { if (!started || config.input.mode !== 'manual') throw new Error('Manual recording requires a started manual session'); api.interrupt(); capture.begin(); setState('listening'); },
     commit() { capture?.commit(); },
     interrupt() {
-      epoch++; if (controller) controller.abort(new DOMException('Voice turn interrupted', 'AbortError'));
+      // A start in progress has no turn to end; raising the epoch would leave its microphone open unowned.
+      if (started || !starting) epoch++;
+      if (controller) controller.abort(new DOMException('Voice turn interrupted', 'AbortError'));
       controller = null; player?.stop();
       if (started) setState(config.input.mode === 'text' ? 'ready' : 'listening');
       emit('interrupted');
@@ -93,13 +100,23 @@ export function createSession(options, adapters, factories) {
     async sendText(text) { if (typeof text !== 'string' || !text.trim()) throw new TypeError('text is required'); return run(text, false); },
     clearHistory() { if (controller) throw new Error('Interrupt the turn before clearing history'); history.length = 0; },
     async stop() {
-      api.interrupt(); started = false;
-      if (capture) await capture.close(); if (player) await player.close();
-      if (starting) await starting;
-      capture = null; player = null; setState(closed ? 'closed' : 'idle');
+      epoch++; api.interrupt(); started = false;
+      // This stop closes the devices it found: a start() called before it is done opens its own.
+      const microphone = capture, speaker = player, begun = starting;
+      capture = null; player = null;
+      if (microphone) await microphone.close(); if (speaker) await speaker.close();
+      if (begun) await begun;
+      if (!started && !starting) setState(closed ? 'closed' : 'idle');
     },
-    async close() { if (closed) return; closed = true; await api.stop(); listeners.clear(); history.length = 0; },
+    async close() { if (closed) return; closed = true; unfollow(); await api.stop(); listeners.clear(); history.length = 0; },
   };
+  // What a person said is theirs: it is not context for the next person's question, and the microphone
+  // does not go on for somebody who has left. A guest who signs in goes on with their own talk.
+  const unfollow = onPersonChange((next, left) => {
+    if (!left) return;
+    if (started || starting) void api.stop().catch(error => emit('error', { error }));
+    history.length = 0;
+  });
 
   async function run(input, audio) {
     if (!started || closed) throw new Error('Start the voice session from a user gesture first');

@@ -11,6 +11,10 @@
  * @usage <script src="/v1/libs/aimeat-speech.js"></script>
  *   AIMEAT.speech.say('Hello'); await AIMEAT.speech.listen();
  * @version-history
+ *   v1.1.2 - 2026-12-25 - The microphone is on only between listen() and stopListening() (security
+ *     review portion 57): a stop while the permission question is open, a second listen() and a
+ *     recorder the browser cannot make each close it, and continuous listening does not ask a refused
+ *     microphone again and waits longer before each restart after an error.
  *   v1.1.1 - 2026-12-11 - The voice list listener uses onvoiceschanged where speechSynthesis has no
  *     addEventListener (Safari 15), instead of throwing when the library loads.
  *   v1.1.0 - 2026-09-19 - Wait for cloud audio playback and cancel both playback and provider work.
@@ -61,10 +65,21 @@ let _ttsQueue = [];
 // ══════════════════════════════════════════════════════
 
 let _listening = false;
-/** @type {any} */
+/** @type {any} The browser recognition of the listen() that is current; null when none is. */
 let _recognition = null;
-/** @type {MediaRecorder | null} */
-let _mediaRecorder = null;
+/**
+ * The listen() through a provider that is current, from the permission question to the end of the
+ * recording; null when none is. `ended` is set by stopListening() and by the next listen().
+ * @type {{ ended: boolean, recorder: MediaRecorder | null } | null}
+ */
+let _recording = null;
+
+/** Recognition errors that asking again cannot change: the person or the browser refused, or there is no microphone. */
+const FINAL_ERRORS = ['not-allowed', 'service-not-allowed', 'audio-capture'];
+/** The wait before the first restart after an error, in ms; each further one doubles it. */
+const RESTART_MS = 500;
+/** The longest wait before a restart, in ms. */
+const RESTART_MAX_MS = 10000;
 
 // ══════════════════════════════════════════════════════
 // Voices
@@ -166,15 +181,25 @@ function nativeListen(opts) {
     const SpeechRecog = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecog) { reject(new Error('SpeechRecognition not supported')); return; }
 
-    _recognition = new SpeechRecog();
-    _recognition.lang = (opts && opts.lang) || 'en-US';
-    _recognition.continuous = (opts && opts.continuous) || false;
-    _recognition.interimResults = (opts && opts.interimResults) || false;
+    const rec = new SpeechRecog();
+    _recognition = rec;
+    rec.lang = (opts && opts.lang) || 'en-US';
+    rec.continuous = (opts && opts.continuous) || false;
+    rec.interimResults = (opts && opts.interimResults) || false;
 
     const commands = (opts && opts.commands) || null;
+    /** Errors since the last result. */
+    let failures = 0;
+    /** Whether the run that is ending ended with an error a wait may help. */
+    let failed = false;
+    const restart = function () {
+      if (_recognition !== rec) return;
+      try { rec.start(); } catch { /* it already runs */ }
+    };
 
-    _recognition.onstart = function () { _listening = true; emit('listening', {}); };
-    _recognition.onresult = function (e) {
+    rec.onstart = function () { _listening = true; emit('listening', {}); };
+    rec.onresult = function (e) {
+      failures = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const result = e.results[i];
         const text = result[0].transcript.trim();
@@ -182,25 +207,35 @@ function nativeListen(opts) {
         const confidence = result[0].confidence;
         emit('result', { text: text, final: final, confidence: confidence });
         if (final && commands) matchCommand(text, commands);
-        if (final && !_recognition.continuous) {
-          resolve({ text: text, confidence: confidence, lang: _recognition.lang });
+        if (final && !rec.continuous) {
+          resolve({ text: text, confidence: confidence, lang: rec.lang });
         }
       }
     };
-    _recognition.onerror = function (e) {
+    rec.onerror = function (e) {
       _listening = false;
+      if (FINAL_ERRORS.indexOf(e.error) >= 0) {
+        if (_recognition === rec) _recognition = null;
+      } else if (e.error !== 'no-speech') {
+        // Silence is no fault: the browser ends after some seconds of it, and listening goes on at once.
+        failed = true;
+        failures += 1;
+      }
       emit('error', { error: e.error });
-      if (!_recognition.continuous) reject(new Error(e.error));
+      if (!rec.continuous) reject(new Error(e.error));
     };
-    _recognition.onend = function () {
+    rec.onend = function () {
+      // An earlier recognition that ends after a new one began says nothing about the new one.
+      if (_recognition && _recognition !== rec) return;
       _listening = false;
       emit('stopped', {});
-      if (opts && opts.continuous && _recognition) {
-        try { _recognition.start(); } catch { /* recognition already stopped */ }
-      }
+      if (!(opts && opts.continuous) || _recognition !== rec) return;
+      if (!failed) { restart(); return; }
+      failed = false;
+      setTimeout(restart, Math.min(RESTART_MS * Math.pow(2, failures - 1), RESTART_MAX_MS));
     };
 
-    _recognition.start();
+    rec.start();
   });
 }
 
@@ -211,37 +246,64 @@ function nativeListen(opts) {
 function cloudListen(opts) {
   if (!_sttProvider || !_sttProvider.listen) return Promise.reject(new Error('No STT provider configured'));
 
+  const lang = (opts && opts.lang) || 'en-US';
+  /** @type {{ ended: boolean, recorder: MediaRecorder | null }} */
+  const mine = { ended: false, recorder: null };
+  _recording = mine;
+
   return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    const closeMicrophone = function () { stream.getTracks().forEach(function (t) { t.stop(); }); };
+    if (mine.ended) {
+      // Stopped while the browser asked for the permission: nothing is recorded and nothing is sent.
+      closeMicrophone();
+      if (!_recording) emit('stopped', {});
+      return { text: '', confidence: 0, lang: lang };
+    }
     return new Promise(function (resolve, reject) {
       /** @type {Blob[]} */
       const chunks = [];
-      _mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      /** @type {MediaRecorder} */
+      let recorder;
+      try {
+        recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+        recorder.start();
+      } catch (e) {
+        closeMicrophone();
+        _recording = null;
+        emit('error', { error: e.message });
+        reject(e);
+        return;
+      }
+      mine.recorder = recorder;
       _listening = true;
       emit('listening', {});
 
-      _mediaRecorder.ondataavailable = function (e) { if (e.data.size > 0) chunks.push(e.data); };
-      _mediaRecorder.onstop = function () {
-        _listening = false;
-        stream.getTracks().forEach(function (t) { t.stop(); });
-        emit('stopped', {});
+      recorder.ondataavailable = function (e) { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = function () {
+        closeMicrophone();
+        if (_recording === mine) _recording = null;
+        // A newer listen() that records already has its own state; this end is not its end.
+        if (!_recording || !_recording.recorder) { _listening = false; emit('stopped', {}); }
         const blob = new Blob(chunks, { type: 'audio/webm' });
         _sttProvider.listen(blob, opts || {}).then(function (result) {
           const text = typeof result === 'string' ? result : (result.text || result.transcript || '');
           const confidence = typeof result === 'object' ? (result.confidence || 1) : 1;
           emit('result', { text: text, final: true, confidence: confidence });
-          resolve({ text: text, confidence: confidence, lang: (opts && opts.lang) || 'en-US' });
+          resolve({ text: text, confidence: confidence, lang: lang });
         }).catch(function (e) {
           emit('error', { error: e.message }); reject(e);
         });
       };
 
-      _mediaRecorder.start();
       if (!(opts && opts.continuous)) {
         setTimeout(function () {
-          if (_mediaRecorder && _mediaRecorder.state === 'recording') _mediaRecorder.stop();
+          if (recorder.state === 'recording') recorder.stop();
         }, (opts && opts.timeout) || 5000);
       }
     });
+  }, function (e) {
+    if (_recording === mine) _recording = null;
+    throw e;
   });
 }
 
@@ -298,13 +360,19 @@ const speech = {
   },
 
   listen: function (opts) {
+    // One listen() at a time: an earlier one ends here, so its microphone cannot stay open unseen.
+    speech.stopListening();
     if (_sttProvider) return cloudListen(opts);
     return nativeListen(opts);
   },
 
   stopListening: function () {
     if (_recognition) { _recognition.continuous = false; try { _recognition.stop(); } catch { /* already stopped */ } _recognition = null; }
-    if (_mediaRecorder && _mediaRecorder.state === 'recording') { _mediaRecorder.stop(); _mediaRecorder = null; }
+    if (_recording) {
+      _recording.ended = true;
+      if (_recording.recorder && _recording.recorder.state === 'recording') _recording.recorder.stop();
+      _recording = null;
+    }
     _listening = false;
   },
 

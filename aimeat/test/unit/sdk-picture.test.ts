@@ -9,9 +9,11 @@
  *   the size drawn, the steps tried, the type chosen and the exact bytes sent to storage.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-picture.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — store() given a picture shrink() did not make: encoded again, or stored as it
+ *     is where that would lose it or where the app asks for it (security review portion 57).
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-kuvan-ottoon-pienennykseen-ja-tallennukseen).
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
 
 /** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
@@ -252,6 +254,162 @@ describe('store', () => {
     expect((await ST.store(new Blob(['x'], { type: 'image/png' }), { name: 'My receipt.HEIC' })).key).toMatch(/\/My-receipt\.png$/);
     expect((await ST.store(new Blob(['x'], { type: 'image/png' }), { key: 'own/k.png', visibility: 'public' })).key).toBe('own/k.png');
     expect(window.AIMEAT.storage.uploads[2].opts.visibility).toBe('public');
+  });
+});
+
+describe('store with a picture that shrink() did not make', () => {
+  /** A file that starts with the given bytes and names a place after them. */
+  const starting = (bytes: number[], type: string) => new File([new Uint8Array(bytes), 'Exif GPS 60.17 24.94'], 'p', { type });
+  const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+  /** The first bytes of a still picture of each type. */
+  const SIGNATURE: Record<string, number[]> = {
+    'image/jpeg': [0xff, 0xd8, 0xff, 0xe1], 'image/png': [0x89, ...ascii('PNG'), 13, 10, 26, 10],
+    'image/webp': [...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBPVP8 ')], 'image/heic': [0, 0, 0, 24, ...ascii('ftypheic')],
+  };
+  /** A photo of 5000 bytes, labelled as its bytes say or with another label. */
+  const photoOf = (type: string, label = type) => new File([new Uint8Array(SIGNATURE[type]), new Uint8Array(5000 - SIGNATURE[type].length)], 'p', { type: label });
+  /** A browser that reads the picture neither as a bitmap nor in an img element, which answers error. */
+  const undecodable = () => {
+    (globalThis as any).createImageBitmap = vi.fn(async () => { throw new Error('cannot decode'); });
+    (globalThis as any).Image = class { onerror: any; set src(_v: string) { setTimeout(() => this.onerror(), 0); } };
+  };
+  let image: any;
+  beforeEach(() => { image = (globalThis as any).Image; });
+  afterEach(() => { (globalThis as any).Image = image; });
+
+  it('encodes a picked photo again before it is stored, at its own pixel size', async () => {
+    freshRig({ sizeOf: () => 4321 });
+    const { calls } = decodes(4000, 3000);
+    const uploads = storageStub();
+    const photo = photoOf('image/jpeg');
+    const s = await ST.store(photo, { visibility: 'public' });
+    expect(calls).toHaveLength(1);
+    expect(uploads[0].data).toBe(rig.attempts[0].blob);
+    expect(uploads[0].data).not.toBe(photo);
+    expect(uploads[0].opts).toMatchObject({ visibility: 'public', mime_type: 'image/jpeg' });
+    expect(rig.attempts.map((a) => [a.width, a.height])).toEqual([[4000, 3000]]);
+    expect(s).toMatchObject({ bytes: 4321, encoded: true });
+  });
+
+  it('keeps the type, so a key with its extension still names the file right', async () => {
+    freshRig({ alpha: 255 });
+    decodes(800, 600);
+    const uploads = storageStub();
+    for (const type of ['image/png', 'image/webp', 'image/jpeg']) await ST.store(photoOf(type), { key: 'k' });
+    expect(uploads.map((u) => u.opts.mime_type)).toEqual(['image/png', 'image/webp', 'image/jpeg']);
+    expect(rig.attempts).toHaveLength(3);
+  });
+
+  it('encodes a photo with a wrong or missing label too', async () => {
+    freshRig();
+    decodes(800, 600);
+    const uploads = storageStub();
+    for (const label of ['application/octet-stream', '']) {
+      const s = await ST.store(photoOf('image/jpeg', label));
+      expect(s.encoded).toBe(true);
+      expect(s.key).toMatch(/\.jpg$/);
+    }
+    expect(uploads.map((u) => u.opts.mime_type)).toEqual(['image/jpeg', 'image/jpeg']);
+  });
+
+  it('holds a very large picture to 4096 pixels, which every browser can draw', async () => {
+    freshRig();
+    decodes(8192, 6144);
+    storageStub();
+    await ST.store(photoOf('image/jpeg'));
+    expect(rig.attempts.map((a) => [a.width, a.height])).toEqual([[4096, 3072]]);
+  });
+
+  it('sends the blob of shrink() as it is, given alone or as the whole result', async () => {
+    freshRig();
+    decodes(800, 600);
+    const uploads = storageStub();
+    const r = await S.shrink(fileOf('image/jpeg'));
+    const whole = await ST.store(r);
+    const alone = await ST.store(r.blob);
+    expect(uploads.map((u) => u.data)).toEqual([r.blob, r.blob]);
+    expect(rig.attempts).toHaveLength(1);
+    expect(whole).toMatchObject({ width: 800, height: 600, encoded: true });
+    expect(alone.encoded).toBe(true);
+  });
+
+  it('answers the size it stored when a result carries another blob', async () => {
+    freshRig();
+    decodes(8192, 6144);
+    storageStub();
+    expect(await ST.store({ blob: photoOf('image/jpeg'), width: 8192, height: 6144 })).toMatchObject({ width: 4096, height: 3072 });
+  });
+
+  it('keepOriginal stores the original bytes, and the answer says so', async () => {
+    freshRig();
+    const { calls } = decodes(800, 600);
+    const uploads = storageStub();
+    const photo = photoOf('image/jpeg');
+    expect((await ST.store(photo, { keepOriginal: true })).encoded).toBe(false);
+    expect(uploads[0].data).toBe(photo);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('stores a drawing and a moving picture as they are, so nothing of them is lost', async () => {
+    freshRig();
+    const { calls } = decodes(800, 600);
+    const uploads = storageStub();
+    const files = [
+      new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'logo.svg', { type: 'image/svg+xml' }),
+      fileOf('image/gif'),
+      starting([...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBPVP8X'), 10, 0, 0, 0, 0x02], 'image/webp'),
+      starting([0x89, ...ascii('PNG'), 13, 10, 26, 10, 0, 0, 0, 1, ...ascii('IHDR'), 1, 0, 0, 0, 0, 0, 0, 0, 8, ...ascii('acTL'), 0, 0, 0, 0], 'image/png'),
+      starting([0, 0, 0, 24, ...ascii('ftypavis')], 'image/avif'),
+    ];
+    for (const f of files) expect((await ST.store(f)).encoded).toBe(false);
+    expect(uploads.map((u) => u.data)).toEqual(files);
+    for (const [i, f] of files.entries()) expect(uploads[i].data).toBe(f);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('a still webp and a still png are encoded again', async () => {
+    freshRig();
+    decodes(800, 600);
+    storageStub();
+    const webp = starting([...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBPVP8X'), 10, 0, 0, 0, 0x08], 'image/webp');
+    const png = starting([0x89, ...ascii('PNG'), 13, 10, 26, 10, 0, 0, 0, 0, ...ascii('IDAT'), 0, 0, 0, 0, 0, 0, 0, 8, ...ascii('acTL')], 'image/png');
+    expect((await ST.store(webp)).encoded).toBe(true);
+    expect((await ST.store(png)).encoded).toBe(true);
+  });
+
+  it('stores what the browser cannot read as it is, and says so in the answer and the console', async () => {
+    freshRig();
+    undecodable();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const uploads = storageStub();
+    const heic = photoOf('image/heic');
+    expect(await ST.store(heic)).toMatchObject({ bytes: 5000, encoded: false });
+    expect(uploads[0].data).toBe(heic);
+    expect(warn.mock.calls[0][0]).toContain('location');
+  });
+
+  it('stores a file that is no picture as it is', async () => {
+    freshRig();
+    const { calls } = decodes(800, 600);
+    const uploads = storageStub();
+    const pdf = fileOf('application/pdf');
+    expect((await ST.store(pdf)).encoded).toBe(false);
+    expect(uploads[0].data).toBe(pdf);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('stores nothing when a readable photo cannot be encoded', async () => {
+    freshRig();
+    decodes(800, 600);
+    const uploads = storageStub();
+    const create = doc.createElement;
+    vi.spyOn(doc, 'createElement').mockImplementation((tag: any) => {
+      const node = create(tag);
+      if (tag === 'canvas') node.toBlob = (cb: (b: null) => void) => cb(null);
+      return node;
+    });
+    await expect(ST.store(photoOf('image/jpeg'))).rejects.toMatchObject({ code: 'ENCODE_FAILED' });
+    expect(uploads).toHaveLength(0);
   });
 });
 

@@ -13,10 +13,12 @@
  * @structure mount(element, opts) → { iframe, origin, destroy } · broadcast(origin|null, event) · openFrames()
  * @usage import { mount, broadcast } from './frame.js';
  * @version-history
+ *   v1.1.0 - 2026-12-25 - destroy() takes the frame's open question with it, and the first mount follows
+ *     the sign-in (security review portion 57).
  *   v1.0.0 - 2026-12-15 - Initial: the host side of msc-host/1.
  */
 import { PROTOCOL, LIMITS, checkSrc, cleanAsk, rateLimiter } from './rules.js';
-import { handleRequest } from './ops.js';
+import { handleRequest, dropFrame, followPerson } from './ops.js';
 import { ensureStyle } from './consent.js';
 
 /**
@@ -62,6 +64,7 @@ export function mount(element, opts) {
   if (!(window.AIMEAT && window.AIMEAT.auth)) throw new Error('AIMEAT.auth is required. Include aimeat-auth.js before aimeat-embed.js');
   const { url, origin, key } = checkSrc(o.src);
   ensureStyle();
+  followPerson();
 
   const iframe = /** @type {HTMLIFrameElement} */ (document.createElement('iframe'));
   iframe.className = 'aimeat-embed-frame';
@@ -120,6 +123,7 @@ export function mount(element, opts) {
       window.removeEventListener('message', onMessage);
       closePort();
       frames.delete(frame);
+      dropFrame(frame);
       iframe.remove();
     },
   };

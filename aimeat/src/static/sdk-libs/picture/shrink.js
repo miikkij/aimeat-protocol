@@ -15,9 +15,11 @@
  *   THE SIZE IS REACHED IN STEPS. The quality goes down first (0.85, 0.75, 0.65, 0.55), then the
  *   long side by 0.8 with the quality steps again, until the blob fits or the next side would be
  *   under 320 px; then the smallest attempt is the answer, and its bytes may be over maxBytes.
- * @structure shrink(file, opts) · decodeImage · fit · draw · hasAlpha · encode
+ * @structure shrink(file, opts) · madeByShrink(blob) · decodeImage · fit · draw · hasAlpha · encode
  * @usage const r = await AIMEAT.picture.shrink(file, { maxSide: 1200 }); // r.blob, r.width, r.height
  * @version-history
+ *   v1.1.0 — 2026-12-25 — madeByShrink(): store() tells a blob made here from an original file
+ *     (security review portion 57).
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-kuvan-ottoon-pienennykseen-ja-tallennukseen).
  */
 import { pictureError, isBlob } from './errors.js';
@@ -38,6 +40,19 @@ const MIN_SIDE = 320;
 const FLATTEN_COLOUR = '#ffffff';
 /** The output types a caller may ask for. */
 const TYPES = ['image/jpeg', 'image/webp', 'image/png'];
+
+/** The blobs shrink() answered on this page: pixels only, no metadata. */
+/** @type {WeakSet<Blob>} */
+const made = new WeakSet();
+
+/**
+ * Whether shrink() made this blob. A copy of one is not known here, and is encoded again.
+ * @param {Blob} blob
+ * @returns {boolean}
+ */
+export function madeByShrink(blob) {
+  return made.has(blob);
+}
 
 /**
  * @typedef {'image/jpeg'|'image/webp'|'image/png'} PictureType
@@ -257,6 +272,7 @@ export async function shrink(file, opts) {
  */
 function answer(chosen, type, file, sw, sh) {
   const { blob, dims } = chosen;
+  made.add(blob);
   return {
     blob,
     width: dims.width,

@@ -7,11 +7,21 @@
  *   of msc-host/1 (hello, identity, data.get, data.set, data.list, data.remove). Every operation
  *   reads or writes the ONE record of the frame's own origin (`frame.key`, set from the src the host
  *   gave); nothing in a request names a key, so an application cannot reach any other record.
- *   "Not now" is kept for this page load per application and capability; two requests waiting for
- *   the same permission share one dialog and its answer.
- * @structure handleRequest(frame, data, now?) · forgetDeclines(origin) · FrameState (typedef)
+ *
+ *   ONE QUESTION PER APPLICATION. Every request that waits for the person shares the application's one
+ *   open question (sign in first, or the permission) and its answer. "Not now" to a permission is kept
+ *   for this page load per capability, and "Not now" to the sign-in until somebody signs in. A question
+ *   nobody waits for any more (its frames were destroyed) goes away.
+ *
+ *   AN ANSWER BELONGS TO THE PERSON WHO GAVE IT. When another person, or nobody, is signed in, the
+ *   kept answers and the open question are dropped, and a request that began with the earlier person
+ *   stops: it answers not_signed_in when nobody is signed in, and failed otherwise.
+ * @structure handleRequest(frame, data, now?) · dropFrame(frame) · followPerson() ·
+ *   forgetDeclines(origin) · FrameState (typedef)
  * @usage import { handleRequest } from './ops.js';  port.postMessage(await handleRequest(frame, e.data));
  * @version-history
+ *   v1.1.0 - 2026-12-25 - One shared sign-in question, kept answers and open questions that end with the
+ *     person or the frame they belong to (security review portion 57).
  *   v1.0.0 - 2026-12-15 - Initial: the host side of msc-host/1.
  */
 import {
@@ -20,6 +30,7 @@ import {
 } from './rules.js';
 import { readRecord, changeRecord } from './record.js';
 import { askConsent, askSignIn } from './consent.js';
+import { accountNow, onPersonChange } from '../_core/account-change.js';
 
 /**
  * What the host knows of one mounted frame.
@@ -30,6 +41,12 @@ import { askConsent, askSignIn } from './consent.js';
  * @property {string} [maker]  The maker the host page gave.
  * @property {string[]} ask    The capabilities the application said it will use.
  * @property {{ take: (now: number) => boolean }} limiter
+ * @property {boolean} [gone]  The host page destroyed it: nothing is asked for it any more.
+ */
+
+/**
+ * The one question open for an application, and the frames whose requests wait for its answer.
+ * @typedef {{ kind: 'sign-in'|'allow', frames: Set<FrameState>, control: AbortController, answer: Promise<unknown> }} Ask
  */
 
 /** @typedef {import('./record.js').AppRecord} AppRecord */
@@ -38,8 +55,12 @@ import { askConsent, askSignIn } from './consent.js';
 /** @type {Map<string, Set<string>>} */
 const declined = new Map();
 
-/** The permission dialog open per origin: the capabilities it shows and its answer. */
-/** @type {Map<string, { caps: string[], answer: Promise<boolean> }>} */
+/** The origins whose sign-in question got "Not now", until somebody signs in. */
+/** @type {Set<string>} */
+const signInDeclined = new Set();
+
+/** The question open or waiting its turn, per origin. */
+/** @type {Map<string, Ask>} */
 const asking = new Map();
 
 /**
@@ -47,7 +68,73 @@ const asking = new Map();
  * @param {string} [origin]  every origin when left out
  */
 export function forgetDeclines(origin) {
-  if (origin) declined.delete(origin); else declined.clear();
+  if (origin) { declined.delete(origin); signInDeclined.delete(origin); } else { declined.clear(); signInDeclined.clear(); }
+}
+
+/**
+ * Put the application's one question to the person; requests that come while it is open join it.
+ * @param {FrameState} frame
+ * @param {Ask['kind']} kind
+ * @param {(signal: AbortSignal) => Promise<unknown>} put
+ * @returns {Promise<unknown>}
+ */
+function ask(frame, kind, put) {
+  const control = new AbortController();
+  /** @type {Ask} */
+  const mine = { kind, frames: new Set([frame]), control, answer: Promise.resolve() };
+  asking.set(frame.origin, mine);
+  mine.answer = put(control.signal).finally(() => {
+    if (asking.get(frame.origin) === mine) asking.delete(frame.origin);
+  });
+  return mine.answer;
+}
+
+/**
+ * Take a question back: its dialog closes, or never opens, and nobody's answer is kept from it.
+ * @param {string} origin
+ * @param {Ask} open
+ */
+function withdraw(origin, open) {
+  asking.delete(origin);
+  open.control.abort();
+}
+
+/**
+ * The host page destroyed a frame: a question that only its requests waited for goes with it.
+ * @param {FrameState} frame
+ */
+export function dropFrame(frame) {
+  frame.gone = true;
+  const open = asking.get(frame.origin);
+  if (!open || !open.frames.delete(frame)) return;
+  if (!open.frames.size) withdraw(frame.origin, open);
+}
+
+/** Whether the sign-in is followed. */
+let following = false;
+
+/** Drop every kept answer and open question when another person, or nobody, is signed in. */
+export function followPerson() {
+  if (following) return;
+  following = true;
+  onPersonChange(() => {
+    forgetDeclines();
+    for (const [origin, open] of [...asking]) withdraw(origin, open);
+  });
+}
+
+/**
+ * Stop a request that began with `who` when that person is not the one signed in now, or when its
+ * frame is gone.
+ * @param {FrameState} frame
+ * @param {string} who
+ */
+function sameHere(frame, who) {
+  if (frame.gone) throw new EmbedError('failed', 'The page removed this application.');
+  const now = accountNow();
+  if (now === who) return;
+  if (!now) throw new EmbedError('not_signed_in', 'The person signed out.');
+  throw new EmbedError('failed', 'Another person signed in. Ask again.');
 }
 
 /** @returns {any} AIMEAT.auth, which the host page loads before this library. */
@@ -65,20 +152,41 @@ function auth() {
  */
 async function signedIn(frame) {
   const a = auth();
-  let s = a.getSession();
-  if (s) return s;
-  try {
-    s = await a.login();
-  } catch (e) {
-    // No silent sign-in: the person is asked next, so this is said, not thrown.
-    console.info('aimeat-embed: no silent sign-in, asking the person', e);
-    s = null;
+  const refused = () => new EmbedError('not_signed_in', 'The person is not signed in.');
+  let silent = false;
+  for (;;) {
+    const s = a.getSession();
+    if (s) return s;
+    if (frame.gone || signInDeclined.has(frame.origin)) throw refused();
+    const open = asking.get(frame.origin);
+    if (open) {
+      open.frames.add(frame);
+      await open.answer;
+      if (open.kind === 'sign-in' && !a.getSession()) throw refused();
+      continue;
+    }
+    if (!silent) {
+      silent = true;
+      try {
+        const restored = await a.login();
+        if (restored) return restored;
+      } catch (e) {
+        // No silent sign-in: the person is asked next, so this is said, not thrown.
+        console.info('aimeat-embed: no silent sign-in, asking the person', e);
+      }
+      continue;
+    }
+    await ask(frame, 'sign-in', async (signal) => {
+      let pressed = false;
+      const ok = await askSignIn(frame.origin, async () => {
+        pressed = true;
+        return !!(await a.signIn());
+      }, { signal, known: () => (a.getSession() ? true : undefined) });
+      // A sign-in the person began and did not finish is no "Not now": the next request asks again.
+      if (!ok && !pressed && !signal.aborted) signInDeclined.add(frame.origin);
+    });
+    if (!a.getSession()) throw refused();
   }
-  if (s) return s;
-  const ok = await askSignIn(frame.origin, async () => !!(await a.signIn()));
-  s = ok ? a.getSession() : null;
-  if (!s) throw new EmbedError('not_signed_in', 'The person is not signed in.');
-  return s;
 }
 
 /**
@@ -96,61 +204,81 @@ function ownRecord(frame, record) {
 }
 
 /**
- * Make sure the person allowed `cap` for this application: ask to sign in, then ask once.
+ * Refuse a capability the person answered "Not now" to on this page load.
  * @param {FrameState} frame
  * @param {string} cap
- * @returns {Promise<{ session: any, record: AppRecord }>}
+ */
+function notDeclined(frame, cap) {
+  const no = declined.get(frame.origin);
+  if (no && no.has(cap)) throw new EmbedError('denied', 'The person did not allow this.');
+}
+
+/**
+ * Make sure the person allowed `cap` for this application: ask to sign in, then ask once. `who` is
+ * the full name of the person who allowed it, for the reads and writes that follow.
+ * @param {FrameState} frame
+ * @param {string} cap
+ * @returns {Promise<{ session: any, record: AppRecord, who: string }>}
  */
 async function gate(frame, cap) {
   const session = await signedIn(frame);
+  const who = accountNow();
   for (;;) {
-    const no = declined.get(frame.origin);
-    if (no && no.has(cap)) throw new EmbedError('denied', 'The person did not allow this.');
+    sameHere(frame, who);
+    notDeclined(frame, cap);
     const record = ownRecord(frame, (await readRecord(frame.key)).record);
-    if (record && record.granted.indexOf(cap) >= 0) return { session, record };
+    sameHere(frame, who);
+    if (record && record.granted.indexOf(cap) >= 0) return { session, record, who };
     const open = asking.get(frame.origin);
     if (open) {
       // A dialog for this application is open: its answer is this request's answer when it asks for
       // the same capability, and the next turn otherwise.
+      open.frames.add(frame);
       await open.answer;
       continue;
     }
+    // The question may have been put and answered while the record was read.
+    notDeclined(frame, cap);
+    const no = declined.get(frame.origin);
     const have = record ? record.granted : [];
     const caps = CAPS.filter((c) => (c === cap || frame.ask.indexOf(c) >= 0) && have.indexOf(c) < 0
       && !(no && no.has(c)));
-    const answer = askConsent({ origin: frame.origin, title: frame.title, maker: frame.maker, caps })
-      .then(async (yes) => {
-        if (!yes) {
-          const set = declined.get(frame.origin) || new Set();
-          for (const c of caps) set.add(c);
-          declined.set(frame.origin, set);
-          return false;
-        }
-        await changeRecord(frame.key, (current) => {
-          const rec = ownRecord(frame, current) || {
-            app: frame.origin, id: crypto.randomUUID(), granted: [], grantedAt: '', items: {},
-          };
-          rec.granted = CAPS.filter((c) => rec.granted.indexOf(c) >= 0 || caps.indexOf(c) >= 0);
-          rec.grantedAt = new Date().toISOString();
-          return { record: rec, result: true };
-        });
-        return true;
-      })
-      .finally(() => { asking.delete(frame.origin); });
-    asking.set(frame.origin, { caps, answer });
-    await answer;
+    await ask(frame, 'allow', async (signal) => {
+      const yes = await askConsent({ origin: frame.origin, title: frame.title, maker: frame.maker, caps },
+        { signal, known: () => (accountNow() === who ? undefined : false) });
+      // Withdrawn, or answered in front of another person: that is nobody's answer.
+      if (signal.aborted || accountNow() !== who) return;
+      if (!yes) {
+        const set = declined.get(frame.origin) || new Set();
+        for (const c of caps) set.add(c);
+        declined.set(frame.origin, set);
+        return;
+      }
+      await changeRecord(frame.key, (current) => {
+        // Read after the last wait before the write, so the permission lands with the person who gave it.
+        if (accountNow() !== who) throw new EmbedError('failed', 'Another person signed in. Ask again.');
+        const rec = ownRecord(frame, current) || {
+          app: frame.origin, id: crypto.randomUUID(), granted: [], grantedAt: '', items: {},
+        };
+        rec.granted = CAPS.filter((c) => rec.granted.indexOf(c) >= 0 || caps.indexOf(c) >= 0);
+        rec.grantedAt = new Date().toISOString();
+        return { record: rec, result: true };
+      });
+    });
   }
 }
 
 /**
- * The record after the gate, read again inside a change, still allowing `cap`; otherwise denied
- * (the person revoked it in between).
+ * The record after the gate, read again inside a change, still the record of `who` and still allowing
+ * `cap`; otherwise denied (the person revoked it in between).
  * @param {FrameState} frame
  * @param {AppRecord|null} current
  * @param {string} cap
+ * @param {string} who
  * @returns {AppRecord}
  */
-function stillAllowed(frame, current, cap) {
+function stillAllowed(frame, current, cap, who) {
+  sameHere(frame, who);
   const rec = ownRecord(frame, current);
   if (!rec || rec.granted.indexOf(cap) < 0) throw new EmbedError('denied', 'The person did not allow this.');
   return rec;
@@ -194,8 +322,8 @@ const HANDLERS = {
 
   async 'data.get'(frame, args) {
     const name = nameOf(args);
-    await gate(frame, 'data');
-    const rec = stillAllowed(frame, (await readRecord(frame.key)).record, 'data');
+    const { who } = await gate(frame, 'data');
+    const rec = stillAllowed(frame, (await readRecord(frame.key)).record, 'data', who);
     const item = Object.prototype.hasOwnProperty.call(rec.items, name) ? rec.items[name] : null;
     return item ? item.value : null;
   },
@@ -206,9 +334,9 @@ const HANDLERS = {
     const value = cleanValue(args.value);
     const bytes = jsonBytes(value);
     if (bytes > LIMITS.valueBytes) throw new EmbedError('too_large', 'One value may be at most 256 kB as JSON.');
-    await gate(frame, 'data');
+    const { who } = await gate(frame, 'data');
     return changeRecord(frame.key, (current) => {
-      const rec = stillAllowed(frame, current, 'data');
+      const rec = stillAllowed(frame, current, 'data', who);
       const names = Object.keys(rec.items);
       if (names.indexOf(name) < 0 && names.length >= LIMITS.items) {
         throw new EmbedError('too_large', 'An application may keep at most ' + LIMITS.items + ' items.');
@@ -223,16 +351,16 @@ const HANDLERS = {
   },
 
   async 'data.list'(frame) {
-    await gate(frame, 'data');
-    const rec = stillAllowed(frame, (await readRecord(frame.key)).record, 'data');
+    const { who } = await gate(frame, 'data');
+    const rec = stillAllowed(frame, (await readRecord(frame.key)).record, 'data', who);
     return Object.keys(rec.items).map((n) => ({ name: n, bytes: jsonBytes(rec.items[n].value), updatedAt: rec.items[n].updatedAt }));
   },
 
   async 'data.remove'(frame, args) {
     const name = nameOf(args);
-    await gate(frame, 'data');
+    const { who } = await gate(frame, 'data');
     return changeRecord(frame.key, (current) => {
-      const rec = stillAllowed(frame, current, 'data');
+      const rec = stillAllowed(frame, current, 'data', who);
       if (!Object.prototype.hasOwnProperty.call(rec.items, name)) return { record: null, result: { removed: false } };
       delete rec.items[name];
       return { record: rec, result: { removed: true } };

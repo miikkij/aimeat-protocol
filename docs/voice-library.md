@@ -55,6 +55,8 @@ PCM starts playing incrementally. A provider that does not support PCM must use 
 - `sendText(text)` skips STT; `sendAudio(blob)` runs STT without requiring manual capture.
 - `interrupt()` cancels STT/model/TTS requests, stops scheduled sound and discards the pending queue.
 - `stop()` releases devices and allows reconfiguration; `close()` also clears history and listeners.
+- When the signed-in person signs out, or another person signs in, the session stops, closes the
+  microphone and forgets its history. A guest who signs in goes on with the same history.
 - `configure(patch)` changes a stopped session. Switching presets resets turn, chunking and playback
   settings to that preset; explicit values in the same patch override it. Models stay unchanged.
   Unknown keys and invalid bounds throw before a call.
