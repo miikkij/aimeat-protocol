@@ -154,7 +154,7 @@ await test('6. FAILURE: the extension\'s own route still refuses an anonymous ca
 // only the full right may add one or change what it names.
 const DAPP = 'deleg-md.html';
 const EXT2 = `fmd2-${stamp}`;
-const manifest2 = manifest.replaceAll(EXT, EXT2).replace(/  - id: broken[\s\S]*?script: "actions\/broken.js"\n/, '');
+const manifest2 = manifest.replaceAll(EXT, EXT2).replace(/ {2}- id: broken[\s\S]*?script: "actions\/broken.js"\n/, '');
 async function publishFor(token: string, ownerName: string, filename: string, html: string) {
     return json('/v1/apps', auth(token, { method: 'POST', body: JSON.stringify({ owner: ownerName, filename, content: Buffer.from(html).toString('base64'), mimeType: 'text/html', name: filename, description: 'Format md test app', roadmap: 'Format md delegate test version.' }) }));
 }

@@ -97,7 +97,7 @@ function startWebhook(): Promise<{ url: string; received: Received[]; stop: () =
             const chunks: Buffer[] = [];
             req.on('data', c => chunks.push(c as Buffer));
             req.on('end', () => {
-                let body: any = null;
+                let body: any;
                 try { body = JSON.parse(Buffer.concat(chunks).toString('utf-8')); } catch { body = null; }
                 received.push({ headers: req.headers as Record<string, string | undefined>, body });
                 res.writeHead(204).end();

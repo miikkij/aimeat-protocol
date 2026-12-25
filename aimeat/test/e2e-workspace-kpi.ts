@@ -44,7 +44,7 @@ import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { sameJson } from './helpers/same-json.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 async function mkOwner(name: string) {
-    const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: 'WsKpi1234' }) });
+    await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: 'WsKpi1234' }) });
     const tk = await ownerSignIn(BASE, name, 'WsKpi1234');
     return tk.body.data.token as string;
 }

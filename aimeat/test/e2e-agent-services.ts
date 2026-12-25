@@ -81,7 +81,6 @@ async function getToken(gaii: string, privKey: string): Promise<string> {
 // ─── State ───
 // Provider owner (owns the agent that will accept work)
 const providerOwnerName = `svcprov${Date.now()}`;
-let providerOwnerPrivKey = '';
 let providerOwnerToken = '';
 let providerGaii = '';
 let providerToken = '';
@@ -90,7 +89,6 @@ const providerAgentName = 'provbot';
 
 // Requester owner (owns the agent that will send work requests)
 const requesterOwnerName = `svcreq${Date.now()}`;
-let requesterOwnerPrivKey = '';
 let requesterOwnerToken = '';
 let requesterGaii = '';
 let requesterToken = '';
@@ -99,7 +97,6 @@ const requesterAgentName = 'reqbot';
 
 // Third agent (no directives, same owner as provider for simplicity in separate owner)
 const noDirectivesOwnerName = `svcbare${Date.now()}`;
-let noDirectivesOwnerPrivKey = '';
 let noDirectivesOwnerToken = '';
 let noDirectivesGaii = '';
 let noDirectivesToken = '';
@@ -115,7 +112,6 @@ console.log('Setup -- Provider Owner & Agent');
 
 await test('Register provider owner', async () => {
     const owner = await registerOwner(BASE, providerOwnerName);
-    providerOwnerPrivKey = owner.privateKey;
     providerOwnerToken = owner.token;
 });
 
@@ -143,7 +139,6 @@ console.log('Setup -- Requester Owner & Agent');
 
 await test('Register requester owner', async () => {
     const owner = await registerOwner(BASE, requesterOwnerName);
-    requesterOwnerPrivKey = owner.privateKey;
     requesterOwnerToken = owner.token;
 });
 
@@ -171,7 +166,6 @@ console.log('Setup -- No-directives Owner & Agent');
 
 await test('Register no-directives owner', async () => {
     const owner = await registerOwner(BASE, noDirectivesOwnerName);
-    noDirectivesOwnerPrivKey = owner.privateKey;
     noDirectivesOwnerToken = owner.token;
 });
 

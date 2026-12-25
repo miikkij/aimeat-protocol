@@ -178,7 +178,7 @@ await test('PATCH /v1/personal/anchor/:nodeId — toggle visibility back to priv
 });
 
 await test('PATCH /v1/personal/anchor/:nodeId — invalid visibility rejected', async () => {
-    const { status, body } = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}`, {
+    const { status } = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ visibility: 'invalid' }),
@@ -187,7 +187,7 @@ await test('PATCH /v1/personal/anchor/:nodeId — invalid visibility rejected', 
 });
 
 await test('PATCH /v1/personal/anchor/:nodeId — empty body rejected', async () => {
-    const { status, body } = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}`, {
+    const { status } = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({}),

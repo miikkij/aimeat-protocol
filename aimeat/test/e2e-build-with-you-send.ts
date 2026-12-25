@@ -53,7 +53,7 @@ function assert(cond: boolean, msg: string) {
 async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any; text: string }> {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const text = await res.text();
-    let body: any = null;
+    let body: any;
     try { body = JSON.parse(text); } catch { body = { _raw: text }; }
     return { status: res.status, body, text };
 }

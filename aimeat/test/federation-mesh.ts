@@ -128,7 +128,6 @@ let agentGaii = '';
 const ownerName = `meshtest${Date.now()}`;
 const agentName = 'meshagent';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? '';
-let isOperator = false;
 
 const fakePeerNodeId = `aimeat-mesh-peer-${Date.now()}`;
 const fakePeerUrl = 'http://localhost:9999';
@@ -155,11 +154,9 @@ await test('Register owner', async () => {
         assert(status === 200, `admin register status ${status}: ${JSON.stringify(body)}`);
         assert(body.ok === true, 'ok');
         ownerPrivKey = body.private_key;
-        isOperator = true;
     } else {
         const owner = await registerOwner(BASE, ownerName);
         ownerPrivKey = owner.privateKey;
-        if (owner.roles.includes('operator')) isOperator = true;
     }
     assert(typeof ownerPrivKey === 'string' && ownerPrivKey.length > 0, 'got owner private key');
 });

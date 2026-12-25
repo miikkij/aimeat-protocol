@@ -2551,14 +2551,11 @@ await test('Owner delete (cascade)', async () => {
 let configOwnerName = '';
 await test('Re-register an owner for the config tests (the previous one was just erased)', async () => {
     configOwnerName = `cfgowner${Date.now()}`;
-    let privKey = '';
     if (ADMIN_PW && isOperator) {
         const op = await setupOperator(BASE, ADMIN_PW, configOwnerName);
-        privKey = op.privateKey;
         ownerToken = op.token;
     } else {
-        const owner = await registerOwner(BASE, configOwnerName);
-        privKey = owner.privateKey;
+        await registerOwner(BASE, configOwnerName);
         const tk = await ownerSignIn(BASE, configOwnerName);
         assert(tk.body.ok === true, `re-token: ${JSON.stringify(tk.body.error)}`);
         ownerToken = tk.body.data?.token;

@@ -21,7 +21,6 @@ import { generateKeyPair } from '../src/auth/keypair.js';
 import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
 let passed = 0;

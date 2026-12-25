@@ -328,7 +328,6 @@ await test('GET /v1/work/sent — list sent', async () => {
 
 // Work lifecycle: need 2 owners (requester + provider) to avoid SAME_OWNER_WORK
 const owner2Name = `workprovider${Date.now()}`;
-let owner2PrivKey = '';
 let owner2Token = '';
 let agent2Gaii = '';
 let agent2PrivKey = '';
@@ -342,7 +341,6 @@ await test('Register 2nd owner for work lifecycle', async () => {
         body: JSON.stringify({ username: owner2Name, display_name: 'Work Provider', password: 'Provider123!' }),
     });
     assert(status === 201, `owner2: ${JSON.stringify(body)}`);
-    owner2PrivKey = body.data.private_key;
 });
 
 await test('Owner2 auth token', async () => {

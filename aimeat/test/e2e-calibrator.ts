@@ -564,8 +564,7 @@ const STUB_PORT = parseInt(process.env.E2E_AI_STUB_PORT_CAL ?? '28319', 10);
 const STUB_MODEL = 'stub/calibrator-test-model';
 const { createServer } = await import('node:http');
 const stub = createServer((req, res) => {
-  let body = '';
-  req.on('data', (c) => { body += c; });
+  req.resume();
   req.on('end', () => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({

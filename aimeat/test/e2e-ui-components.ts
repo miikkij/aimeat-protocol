@@ -60,11 +60,9 @@ console.log('\n=== AIMEAT UI component catalogue E2E ===\n');
 
 const ownerName = `uilib${Date.now()}`;
 let ownerToken = '';
-let ownerKey = '';
 
 await test('Setup: one owner', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerKey = owner.privateKey;
     ownerToken = owner.token;
 });
 

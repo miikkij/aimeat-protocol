@@ -79,7 +79,6 @@ async function getToken(gaii: string, privKey: string): Promise<string> {
 
 // ─── State ───
 const ownerName = `actowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 let agentGaii = '';
 let agentToken = '';
@@ -96,7 +95,6 @@ console.log('Setup -- Owner & Agent');
 
 await test('Register owner', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 

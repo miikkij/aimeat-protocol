@@ -106,11 +106,9 @@ function readZipEntry(buf: Buffer, name: string): Promise<Buffer> {
 
 // ─── State ───
 let token = '';
-let privKey = '';
 const owner = `bkowner${Date.now()}`;
 
 let token2 = '';
-let privKey2 = '';
 const owner2 = `bkowner2${Date.now()}`;
 
 function authed(opts: RequestInit = {}, t = token): RequestInit {
@@ -148,13 +146,11 @@ console.log('Setup');
 
 await test('Register owner + token', async () => {
     const reg = await registerOwner(BASE, owner);
-    privKey = reg.privateKey;
     token = reg.token;
 });
 
 await test('Register second owner + token', async () => {
     const reg = await registerOwner(BASE, owner2);
-    privKey2 = reg.privateKey;
     token2 = reg.token;
 });
 

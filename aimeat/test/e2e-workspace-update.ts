@@ -32,7 +32,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import { ownerSignIn } from './helpers/owner-login.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 async function mkOwner(name: string) {
-    const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: 'WsUpd1234' }) });
+    await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: 'WsUpd1234' }) });
     const tk = await ownerSignIn(BASE, name, 'WsUpd1234');
     return tk.body.data.token as string;
 }

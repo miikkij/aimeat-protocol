@@ -108,7 +108,6 @@ async function signMsg(privateKeyB64: string, message: string): Promise<string> 
 
 // ─── State ───
 let ownerToken = '';
-let ownerPrivKey = '';
 const ownerName = `memowner${Date.now()}`;
 let agentToken = '';
 let agentPrivKey = '';
@@ -134,9 +133,8 @@ await test('Register owner', async () => {
             body: JSON.stringify({ name: ownerName, password: OWNER_PASSWORD }),
         });
         assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-        ownerPrivKey = body.private_key;
     } else {
-        ownerPrivKey = (await registerOwner(BASE, ownerName)).privateKey;
+        await registerOwner(BASE, ownerName);
     }
 });
 
@@ -372,7 +370,7 @@ await test('PUT can update visibility', async () => {
     const { body: readBody } = await json('/v1/memory/test.create', { headers: auth1() });
     const ver = readBody.data?.version;
 
-    const { status, body } = await json('/v1/memory/test.create', {
+    const { status } = await json('/v1/memory/test.create', {
         method: 'PUT',
         headers: auth1(),
         body: JSON.stringify({ visibility: 'public', version: ver }),

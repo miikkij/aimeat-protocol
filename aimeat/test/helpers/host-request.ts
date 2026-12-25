@@ -87,7 +87,7 @@ export function hostRequest(
                     header: (name: string) => flat[name.toLowerCase()] ?? null,
                     json: <T,>(): T => {
                         try { return JSON.parse(data) as T; }
-                        catch (err) { throw new Error(`${status} is not JSON: ${data.slice(0, 200)} (${String(err)})`); }
+                        catch (err) { throw new Error(`${status} is not JSON: ${data.slice(0, 200)} (${String(err)})`, { cause: err }); }
                     },
                 });
             });

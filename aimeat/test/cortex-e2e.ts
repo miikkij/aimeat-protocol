@@ -105,7 +105,6 @@ const IOT_EXT = 'iot-dashboard';
 const RECIPE_ENC = encodeURIComponent(RECIPE_EXT);
 const PROJECT_ENC = encodeURIComponent(PROJECT_EXT);
 const RESEARCH_ENC = encodeURIComponent(RESEARCH_EXT);
-const IOT_ENC = encodeURIComponent(IOT_EXT);
 
 /** The stored record's status as the installing owner reads it (Rule 2b read-back). */
 const storedStatus = async (enc: string) =>

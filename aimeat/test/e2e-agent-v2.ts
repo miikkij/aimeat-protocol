@@ -459,9 +459,9 @@ async function run() {
 
     await test('and each definition is the shape the runtime validates, with the agent named from the record', async () => {
         for (const n of BASIC_NAMES) {
-            const gaii = `${n}#${a.owner}@${NODE_ID}`;
-            const r = await json(`/v1/memory/${encodeURIComponent(gaii)}/crews.registry.${n}`, { headers: authA });
-            const doc = (r.body.data.value ?? r.body.data.memory?.value).doc;
+            const r = await json(`/v1/memory/${encodeURIComponent(`${n}#${a.owner}@${NODE_ID}`)}/crews.registry.${n}`, { headers: authA });
+            const doc = (r.body.data.value ?? r.body.data.memory?.value)?.doc;
+            assert(doc, `${n}: no stored crew document: ${r.status} ${JSON.stringify(r.body?.error)}`);
             // The contract crewaimeat's validator applies, and the one this repo's own shipped
             // definitions use: named agents by role, tasks that reference those roles, and a
             // dependency graph that points only backwards.

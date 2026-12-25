@@ -106,7 +106,6 @@ async function getToken(gaii: string, privKey: string, isAgent: boolean): Promis
 
 // ─── State ───
 const ownerName = `obowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 let agentGaii = '';
 let agentToken = '';
@@ -120,7 +119,6 @@ console.log('Setup -- Owner & Agent');
 
 await test('Register owner', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 
@@ -164,8 +162,6 @@ await test('1. GET onboarding after registration shows auto-started in_progress'
 // ─── Phase 2: Start onboarding ───
 console.log('\nPhase 2 -- Start Onboarding');
 
-let testTaskId = '';
-
 await test('2. POST start returns in_progress with 18 steps', async () => {
     const { status, body } = await json(`/v1/agents/${agentName}/onboarding/start`, {
         method: 'POST',
@@ -185,7 +181,6 @@ await test('2. POST start returns in_progress with 18 steps', async () => {
     const taskStep = ob.steps[8];
     assert(taskStep.id === 'accept_test_task', `step 9 should be accept_test_task, got ${taskStep.id}`);
     assert(typeof taskStep.details?.testTaskId === 'string', 'accept_test_task should have testTaskId');
-    testTaskId = taskStep.details.testTaskId;
 });
 
 await test('3. POST start works with an agent token that holds agent:write, on ITSELF', async () => {

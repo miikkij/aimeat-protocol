@@ -63,9 +63,7 @@ async function json(path: string, opts: RequestInit = {}) {
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 
 let operatorToken = '';
-let operatorPrivKey = '';
 let victimToken = '';
-let victimPrivKey = '';
 
 function opAuthed(opts: RequestInit = {}): RequestInit {
     return { ...opts, headers: { ...((opts.headers ?? {}) as Record<string, string>), Authorization: `Bearer ${operatorToken}` } };
@@ -79,13 +77,11 @@ console.log('Phase 0: Setup');
 
 await test('Register operator (first owner → auto-operator)', async () => {
     const op = await registerOwner(BASE, operatorName);
-    operatorPrivKey = op.privateKey;
     operatorToken = op.token;
 });
 
 await test('Register victim owner (non-operator)', async () => {
     const victim = await registerOwner(BASE, victimName);
-    victimPrivKey = victim.privateKey;
     victimToken = victim.token;
 });
 

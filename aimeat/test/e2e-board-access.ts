@@ -103,7 +103,6 @@ async function getToken(identity: string, privKey: string, isAgent: boolean): Pr
 
 // ─── State — Owner 1 (first owner = operator) ───
 const owner1Name = `baowner1${Date.now()}`;
-let owner1PrivKey = '';
 let owner1Token = '';
 
 // Agent-A: same owner as creator
@@ -116,7 +115,6 @@ let agentBToken = '';
 
 // ─── State — Owner 2 (external, non-operator) ───
 const owner2Name = `baowner2${Date.now()}`;
-let owner2PrivKey = '';
 let owner2Token = '';
 
 // Agent-C: belongs to owner2 (external agent)
@@ -139,7 +137,6 @@ console.log('Setup — Owners & Agents');
 
 await test('Register owner1 (gets operator role as first owner)', async () => {
     const reg = await registerOwner(BASE, owner1Name);
-    owner1PrivKey = reg.privateKey;
     owner1Token = reg.token;
 });
 
@@ -167,7 +164,6 @@ await test('Register agent-B (under owner1, same owner as agent-A)', async () =>
 
 await test('Register owner2 (external, non-operator)', async () => {
     const reg = await registerOwner(BASE, owner2Name);
-    owner2PrivKey = reg.privateKey;
     owner2Token = reg.token;
 });
 

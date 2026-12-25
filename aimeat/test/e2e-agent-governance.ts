@@ -74,7 +74,6 @@ async function getToken(gaii: string, privKey: string): Promise<string> {
 
 // ─── State ───
 const ownerName = `govowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 let agentGaii = '';
 let agentToken = '';
@@ -84,7 +83,6 @@ let taskId = '';
 
 // Non-operator owner (second owner has no operator role)
 const owner2Name = `govowner2${Date.now()}`;
-let owner2PrivKey = '';
 let owner2Token = '';
 
 console.log('\n=== AIMEAT Agent Governance E2E Test ===\n');
@@ -94,7 +92,6 @@ console.log('Setup -- Owner & Agent');
 
 await test('Register owner (first = operator)', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 
@@ -120,7 +117,6 @@ await test('Agent auth token', async () => {
 
 await test('Register second owner (non-operator)', async () => {
     const owner2 = await registerOwner(BASE, owner2Name);
-    owner2PrivKey = owner2.privateKey;
     owner2Token = owner2.token;
 });
 

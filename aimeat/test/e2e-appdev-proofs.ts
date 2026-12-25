@@ -112,7 +112,7 @@ class McpSession {
 }
 
 async function setupOwnerAgentSession(ownerName: string, agentName: string): Promise<{ session: McpSession; ownerToken: string }> {
-    const { status: gs, body: gb } = await json('/v1/ghii', {
+    const { status: gs } = await json('/v1/ghii', {
         method: 'POST',
         body: JSON.stringify({ username: ownerName, display_name: ownerName, password: 'ProofKb1!' }),
     });

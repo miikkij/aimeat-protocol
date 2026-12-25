@@ -66,7 +66,7 @@ async function call(path: string, opts: { token?: string; body?: unknown; method
         ...(opts.body === undefined ? {} : { body: JSON.stringify(opts.body) }),
     });
     const text = await res.text();
-    let body: Body = {};
+    let body: Body;
     try { body = JSON.parse(text) as Body; } catch { body = { _raw: text }; }
     return { status: res.status, body, text };
 }

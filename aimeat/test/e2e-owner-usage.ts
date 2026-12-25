@@ -30,7 +30,6 @@ import { ownerSignIn, registerOwner, setupOperator, OWNER_PASSWORD } from './hel
 
 const TEST_PORT = parseInt(process.env.E2E_PORT ?? '28261', 10);
 const BASE = process.env.E2E_BASE ?? `http://localhost:${TEST_PORT}`;
-const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
 let server: Server | null = null;
 if (!process.env.E2E_BASE) {
@@ -61,7 +60,7 @@ ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update
 
 const ownerName = `usageowner${Date.now()}`;
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? '';
-let ownerToken = '', agentGaii = '';
+let ownerToken = '';
 
 console.log('\n=== Owner Usage E2E Tests ===\n');
 
@@ -84,7 +83,6 @@ await test('Register an agent', async () => {
         body: JSON.stringify({ name: 'usage-agent', owner: ownerName, capabilities: ['memory'], scopes: ['memory:read', 'memory:write'], model: 'test' }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
-    agentGaii = body.data.agent.gaii;
 });
 
 await test('Write a couple memory keys (owner)', async () => {

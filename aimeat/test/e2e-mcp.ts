@@ -464,7 +464,7 @@ await test('11. Refresh token exchange', async () => {
 });
 
 await test('12. Refresh with wrong client → 400', async () => {
-    const { status, body } = await json('/v1/mcp/token', {
+    const { status } = await json('/v1/mcp/token', {
         method: 'POST',
         body: JSON.stringify({
             grant_type: 'refresh_token',
@@ -592,7 +592,7 @@ await test('14. Revoke already-revoked token → 200', async () => {
 console.log('\nPhase 4 — MCP Session Lifecycle');
 
 await test('15. Initialize MCP session', async () => {
-    const { status, body, headers } = await mcpRpc('initialize', {
+    const { status, body } = await mcpRpc('initialize', {
         protocolVersion: '2025-03-26',
         capabilities: {},
         clientInfo: { name: 'E2E Test', version: '1.0.0' },

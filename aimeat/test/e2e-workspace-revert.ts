@@ -97,7 +97,7 @@ await test('5. revert with nothing published → 404', async () => {
 
 await test('6. a non-member cannot revert (403)', async () => {
     const other = ownerName + 'x';
-    const reg2 = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: other, display_name: 'X', password: 'Rev12345' }) });
+    await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: other, display_name: 'X', password: 'Rev12345' }) });
     const tk2 = await ownerSignIn(BASE, other, 'Rev12345');
     // First republish a draft so a fresh draft does not block — but a non-member is gated before that anyway.
     const r = await json(`/v1/organisms/${orgId}/revert`, { method: 'POST', headers: auth(tk2.body.data.token), body: JSON.stringify({ ws: WS, namespace: NS, id: 't1' }) });

@@ -82,7 +82,6 @@ let agentAPrivKey = '';
 // Owner B (secondary, for cross-owner tests)
 const ownerBName = `secowner-b-${Date.now()}`;
 let ownerBToken = '';
-let ownerBPrivKey = '';
 
 // Agent B (under Owner B)
 let agentBGaii = '';
@@ -145,8 +144,7 @@ await test('Authenticate Agent A', async () => {
 });
 
 await test('Register Owner B', async () => {
-    const owner = await registerOwner(BASE, ownerBName);
-    ownerBPrivKey = owner.privateKey;
+    await registerOwner(BASE, ownerBName);
 });
 
 await test('Authenticate Owner B', async () => {
@@ -314,7 +312,7 @@ await test('2. IDOR: Agent A cannot export Agent B\'s data', async () => {
 
 await test('2b. IDOR: Owner A cannot modify Agent B\'s scopes', async () => {
     // Owner A tries to update Agent B's scopes — Agent B belongs to Owner B
-    const { status, body } = await json(`/v1/agents/sec-agent-b/scopes`, {
+    const { status } = await json(`/v1/agents/sec-agent-b/scopes`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${ownerAToken}` },
         body: JSON.stringify({ scopes: ['*'] }),

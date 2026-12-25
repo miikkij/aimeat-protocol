@@ -158,7 +158,6 @@ let memberToken = '', memberName = '';
 // private-manifest ws-exp1. Without it, "the member's bundle is empty" would pass for the wrong
 // reason and the per-creator registry aggregation (the v1.1.0 fix) would stop being covered.
 await test('Setup: the creator adds a second workspace whose manifest is readable by members', async () => {
-    const ts = new Date().toISOString();
     const man = await json('/v1/memory', {
         method: 'POST', headers: auth(token),
         body: JSON.stringify({

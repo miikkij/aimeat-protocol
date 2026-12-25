@@ -296,7 +296,6 @@ await test('EUR + USD on one tool → one listing per currency, all sharing the 
 });
 
 // ── The invariant: a contract is not a projection ────────────────────────────
-let contractedPrice = 0;
 
 await test('Consumer contracts the morsel listing at the CURRENT price', async () => {
   const mine = forTool(await myOfferings(provider.token), 'brief');
@@ -307,7 +306,6 @@ await test('Consumer contracts the morsel listing at the CURRENT price', async (
     body: JSON.stringify({ offering_id: morselOffering!.offeringId, cap_units: 100 }),
   });
   assert(acc.status === 201, `contract ${acc.status}: ${JSON.stringify(acc.body?.error)}`);
-  contractedPrice = acc.body.data.entitlement.toll_morsels;
   assertPacingRail(acc.body.data.entitlement, 11, 'price_per_call', 'contracted at the listed 11');
   assert(acc.body.data.entitlement.surface?.ifaceVersion === 1, 'contract pinned to interface v1');
 });

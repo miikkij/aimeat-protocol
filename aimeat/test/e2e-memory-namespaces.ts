@@ -169,7 +169,7 @@ async function mcpWrite(args: Record<string, unknown>): Promise<{ isError: boole
 const codeVerifier = randomBytes(32).toString('base64url');
 const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
 
-let ownerToken = '', ownerPriv = '';
+let ownerToken = '';
 let agentGaii = '', agentToken = '', agentPriv = '';
 let appToken = '';
 const ownerGhii = () => `${owner}@${NODE_ID}`;
@@ -182,7 +182,6 @@ async function main() {
         const registered = await registerOwner(BASE, owner);
         const reg = registered.registration;
         if (typeof reg.body.node === 'string' && reg.body.node) NODE_ID = reg.body.node;
-        ownerPriv = registered.privateKey;
         ownerToken = registered.token;
 
         const ag = await json('/v1/agents', {

@@ -127,7 +127,6 @@ async function getToken(gaii: string, privKey: string): Promise<string> {
 
 // ─── State ───
 const ownerName = `stowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 
 // Agent A (owned by ownerName)
@@ -142,7 +141,6 @@ let agentBGaii = '';
 
 // Owner 2 + Agent C (different owner)
 const owner2Name = `stowner2-${Date.now()}`;
-let owner2PrivKey = '';
 let owner2Token = '';
 let agentCToken = '';
 let agentCPrivKey = '';
@@ -163,7 +161,6 @@ console.log('Setup — Owners & Agents');
 
 await test('Register owner 1', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 
@@ -187,7 +184,6 @@ await test('Register agent-B (owner 1)', async () => {
 
 await test('Register owner 2 + agent-C', async () => {
     const owner2 = await registerOwner(BASE, owner2Name);
-    owner2PrivKey = owner2.privateKey;
     owner2Token = owner2.token;
 
     const { status: as2, body: aBody } = await json('/v1/agents', {

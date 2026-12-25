@@ -124,7 +124,6 @@ function readZipEntry(buffer: Buffer, targetPath: string): Promise<string> {
 
 // ─── State ───
 const ownerName = `sbowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 let agentGaii = '';
 let agentToken = '';
@@ -138,7 +137,6 @@ console.log('Setup -- Owner & Agent');
 
 await test('Register owner', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 
@@ -303,7 +301,6 @@ await test('12. Agent can check its own version', async () => {
 console.log('\nPhase 3 -- Cross-Access Authorization');
 
 const otherOwnerName = `sbother${Date.now()}`;
-let otherOwnerPrivKey = '';
 let otherOwnerToken = '';
 let otherAgentGaii = '';
 let otherAgentToken = '';
@@ -312,7 +309,6 @@ const otherAgentName = 'other-bundle-agent';
 
 await test('Setup: register second owner + agent', async () => {
     const otherOwner = await registerOwner(BASE, otherOwnerName);
-    otherOwnerPrivKey = otherOwner.privateKey;
     otherOwnerToken = otherOwner.token;
 
     const agentRes = await json('/v1/agents', {

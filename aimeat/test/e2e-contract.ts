@@ -183,7 +183,7 @@ console.log('\n=== Contract: answers against openapi.yaml ===\n');
 
 const ownerName = `contract${Date.now().toString(36)}`;
 let ownerToken = '';
-let agent = { gaii: '', privateKey: '', token: '' };
+const agent = { gaii: '', privateKey: '', token: '' };
 
 await test('Setup: an owner', async () => {
     ownerToken = (await registerOwner(BASE, ownerName)).token;

@@ -92,7 +92,6 @@ import { sameJson } from './helpers/same-json.js';
 // ─── State ───
 const ownerName = 'captest-' + Math.random().toString(36).slice(2, 8);
 let ownerToken = '';
-let ownerPrivKey = '';
 let isOperator = false;
 let capId = '';
 
@@ -110,11 +109,9 @@ await test('Register owner', async () => {
         });
         assert(status === 200, `admin register status ${status}: ${JSON.stringify(body)}`);
         assert(body.ok === true, 'ok');
-        ownerPrivKey = body.private_key;
         isOperator = true;
     } else {
-        const reg = await registerOwner(BASE, ownerName);
-        ownerPrivKey = reg.privateKey;
+        await registerOwner(BASE, ownerName);
     }
 });
 

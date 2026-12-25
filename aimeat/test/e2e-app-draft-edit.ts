@@ -63,7 +63,6 @@ async function raw(path: string, opts: RequestInit = {}) {
     return { status: res.status, text: await res.text() };
 }
 
-const b64 = (html: string) => Buffer.from(html, 'utf8').toString('base64');
 
 let aToken = '';
 let bToken = '';

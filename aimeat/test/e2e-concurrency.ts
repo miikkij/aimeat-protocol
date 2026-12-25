@@ -125,12 +125,10 @@ async function getToken(identity: string, privKey: string, isAgent: boolean): Pr
 
 // ─── State ───
 const ownerName = `ccowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 
 // Second owner (for provider agent — work requests require different owners)
 const owner2Name = `ccowner2${Date.now()}`;
-let owner2PrivKey = '';
 let owner2Token = '';
 
 // Requester agent (limited morsels for escrow tests)
@@ -159,12 +157,10 @@ console.log('Phase 0 — Setup');
 await test('0a. Register owners + agents', async () => {
     // First owner (for requester agents)
     const o1 = await registerOwner(BASE, ownerName);
-    ownerPrivKey = o1.privateKey;
     ownerToken = o1.token;
 
     // Second owner (for provider agent — work requires different owners)
     const o2 = await registerOwner(BASE, owner2Name);
-    owner2PrivKey = o2.privateKey;
     owner2Token = o2.token;
 
     // Requester agent (under owner 1)

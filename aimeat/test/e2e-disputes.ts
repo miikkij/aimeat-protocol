@@ -86,12 +86,10 @@ async function signMsg(privateKeyB64: string, message: string): Promise<string> 
 
 // ─── State ───
 let ownerToken = '';
-let ownerPrivKey = '';
 const ownerName = `dispowner${Date.now()}`;
 
 // Second owner for provider agent (avoids SAME_OWNER_WORK)
 const provOwnerName = `dispprov${Date.now()}`;
-let provOwnerPriv = '';
 let provOwnerToken = '';
 
 // Two agents: requester and provider
@@ -179,7 +177,7 @@ console.log('\n=== AIMEAT Dispute Escalation E2E Test ===\n');
 console.log('Setup — Owner & Agents');
 
 await test('Register owner', async () => {
-    ownerPrivKey = (await registerOwner(BASE, ownerName)).privateKey;
+    await registerOwner(BASE, ownerName);
 });
 
 await test('Owner auth token', async () => {
@@ -216,7 +214,7 @@ await test('Requester auth token', async () => {
 });
 
 await test('Register provider owner', async () => {
-    provOwnerPriv = (await registerOwner(BASE, provOwnerName)).privateKey;
+    await registerOwner(BASE, provOwnerName);
 });
 
 await test('Provider owner auth token', async () => {

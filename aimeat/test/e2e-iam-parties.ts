@@ -63,11 +63,10 @@ const codeOf = (r: Answer) => r.body?.error?.code;
 
 let node: ChildProcess | null = null;
 let smtp: FakeSmtp | null = null;
-let OP = { name: '', token: '' }, A = { name: '', token: '' }, C = { name: '', token: '' };
+let A = { name: '', token: '' }, C = { name: '', token: '' };
 let nodeId = '';
 const APP = 'market.html', OTHER = 'club.html';
 const P = (suffix: string, app = APP, owner = A.name) => `/v1/apps/${owner}/${app}${suffix}`;
-const setConfig = (path: string, value: unknown) => call('/v1/admin/config', { token: OP.token, method: 'PUT', body: { changes: [{ path, value }] } });
 const linkIn = async (to: string): Promise<string> => {
     const mail = await smtp!.waitForMail(to, /aimeat_party_link=/, 20_000);
     const m = /aimeat_party_link=([A-Za-z0-9_%-]+)/.exec(mail.text);
@@ -156,7 +155,7 @@ async function run(): Promise<void> {
     console.log('\n=== AIMEAT iam parties E2E ===\n');
 
     await test('Setup: an operator, owner A with two apps and their gates, C with a gate; two people register', async () => {
-        const op = await registerOwner(BASE, `ipop${stamp}`); OP = { name: op.name, token: op.token };
+        const op = await registerOwner(BASE, `ipop${stamp}`);
         nodeId = op.ghii.split('@')[1]!;
         const a = await registerOwner(BASE, `ipa${stamp}`); A = { name: a.name, token: a.token };
         const c = await registerOwner(BASE, `ipc${stamp}`); C = { name: c.name, token: c.token };

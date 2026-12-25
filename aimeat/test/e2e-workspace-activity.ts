@@ -86,7 +86,7 @@ await test('3. a published instance (.version.N + .latest) is NOT double-counted
 });
 
 await test('4. non-member is denied', async () => {
-    const reg2 = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: ownerName + 'x', display_name: 'X', password: 'Act12345' }) });
+    await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: ownerName + 'x', display_name: 'X', password: 'Act12345' }) });
     const tk2 = await ownerSignIn(BASE, ownerName + 'x', 'Act12345');
     const r = await json(`/v1/organisms/${orgId}/workspace/activity?ws=${WS}`, { headers: auth(tk2.body.data.token) });
     assert(r.status === 403, `expected 403, got ${r.status}`);

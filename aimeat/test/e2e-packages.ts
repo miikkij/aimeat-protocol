@@ -100,21 +100,17 @@ const agentName = 'pkgagent';
 
 // Second owner for auth tests (Phase 7)
 let owner2Token = '';
-let owner2PrivKey = '';
 const owner2Name = `pkgtest2${Date.now()}`;
 
 // IDs captured during tests
 const pkgName = 'test-widget-pack';
 let groupId = ''; // {name}::{author}
 let encodedGroupId = '';
-let firstVersionId = '';
 let firstVersion = '';
-let secondVersionId = '';
 let secondVersion = '';
 let instanceId = '';
 let listingId = '';
 let exportedZipBuffer: Buffer | null = null;
-let reviewId = '';
 let discussionId = '';
 
 console.log('\n=== Packages, Templates & Instances E2E Tests ===\n');
@@ -200,7 +196,6 @@ await test('Create package (POST /v1/packages) — status honoured from the body
   assert(body.data?.status === 'draft', `Expected status=draft, got ${body.data?.status}`);
   assert(body.data?.visibility === 'public', `Expected visibility=public, got ${body.data?.visibility}`);
 
-  firstVersionId = body.data.id;
   firstVersion = body.data.version;
   groupId = body.data.packageGroupId;
   encodedGroupId = encodeURIComponent(groupId);
@@ -439,7 +434,6 @@ await test('Publish new version (POST /v1/packages/:groupId/versions)', async ()
     }),
   });
   assert(status === 201, `Expected 201, got ${status}: ${JSON.stringify(body)}`);
-  secondVersionId = body.data.id;
   secondVersion = body.data.version;
   assert(secondVersion !== firstVersion, `New version should differ: ${secondVersion} vs ${firstVersion}`);
 });
@@ -1140,7 +1134,6 @@ await test('Add review (POST /v1/templates/:id/review)', async () => {
   assert(status === 201, `Expected 201, got ${status}: ${JSON.stringify(body)}`);
   assert(body.data?.review?.rating === 4, 'Rating mismatch');
   assert(body.data?.review?.comment === 'Great template!', 'Comment mismatch');
-  reviewId = body.data.review.id;
 });
 
 await test('Update review (same author, POST again)', async () => {
@@ -1250,8 +1243,7 @@ console.log('\nPhase 7 — Auth & Validation');
 
 // Register second owner
 await test('Register second owner', async () => {
-  const owner2 = await registerOwner(BASE, owner2Name);
-  owner2PrivKey = owner2.privateKey;
+  await registerOwner(BASE, owner2Name);
 });
 
 await test('Second owner auth', async () => {

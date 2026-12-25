@@ -216,7 +216,7 @@ await test('t12 the same people again change nothing', async () => {
     assert(results.every((x: string) => x === 'already'), `already: ${results}`);
 });
 
-let teamIds: Record<string, string> = {};
+const teamIds: Record<string, string> = {};
 await test('t13 many teams in one call: a flat organisation with a virtual team and a Spanish team', async () => {
     const spec = {
         dry_run: false,

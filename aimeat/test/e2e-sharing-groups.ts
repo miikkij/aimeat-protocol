@@ -54,15 +54,12 @@ import { registerOwner } from './helpers/owner-login.js';
 
 // ─── State ───
 const ownerName = `sgowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 
 const owner2Name = `sgowner2${Date.now()}`;
-let owner2PrivKey = '';
 let owner2Token = '';
 
 const owner3Name = `sgowner3${Date.now()}`;
-let owner3PrivKey = '';
 let owner3Token = '';
 
 let groupId = '';
@@ -74,19 +71,16 @@ console.log('Setup -- Owners');
 
 await test('Register owner 1', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 
 await test('Register owner 2', async () => {
     const owner = await registerOwner(BASE, owner2Name);
-    owner2PrivKey = owner.privateKey;
     owner2Token = owner.token;
 });
 
 await test('Register owner 3 (non-member)', async () => {
     const owner = await registerOwner(BASE, owner3Name);
-    owner3PrivKey = owner.privateKey;
     owner3Token = owner.token;
 });
 

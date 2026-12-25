@@ -221,9 +221,7 @@ function toolText(body: any): any {
 const ownerName = `sklowner${Date.now()}`;
 const otherOwnerName = `sklother${Date.now()}`;
 const agentName = 'skills-test-agent';
-let ownerPrivKey = '';
 let ownerToken = '';
-let otherOwnerPrivKey = '';
 let otherOwnerToken = '';
 let agentGaii = '';
 let agentPrivKey = '';
@@ -249,13 +247,11 @@ console.log('Setup -- Owners & Agent');
 
 await test('Register owner A', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 
 await test('Register owner B', async () => {
     const owner = await registerOwner(BASE, otherOwnerName);
-    otherOwnerPrivKey = owner.privateKey;
     otherOwnerToken = owner.token;
 });
 

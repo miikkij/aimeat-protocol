@@ -674,7 +674,6 @@ await test('27. Both hooks allow → work created', async () => {
 // For testing "first allows, second blocks" we need two separate mock servers
 // or track call count. Since we have one server, we'll flip the flag after the first call.
 let hookCallCount = 0;
-const originalHandler = hookServer.listeners('request')[0] as any;
 
 await test('28. First hook allows, second blocks → work blocked', async () => {
     // Replace hook server handler to allow first call, block second
@@ -783,7 +782,7 @@ await test('32. Invalid hook name → 400', async () => {
 });
 
 await test('33. Invalid actions format → 400', async () => {
-    const { status, body } = await json('/v1/admin/hooks/pre_work_request', {
+    const { status } = await json('/v1/admin/hooks/pre_work_request', {
         method: 'PUT',
         headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ actions: 'not-an-array' }),

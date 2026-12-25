@@ -567,10 +567,6 @@ await test('POST /v1/actions with semantic annotation → 201, preserved in GET'
 });
 
 await test('POST /v1/boards with semantic → 201, visible in board list', async () => {
-    const boardSemantic = {
-        '@context': { schema: 'https://schema.org/' },
-        '@type': 'schema:ItemList',
-    };
     // Audit H-2: a public board is the operator's to create, and this used to send the agent token.
     // It passed because POST /v1/auth/token copied the owner's roles onto the agent JWT, so the
     // agent arrived holding 'operator'. The mint now issues ['agent'] alone. The subject here is the

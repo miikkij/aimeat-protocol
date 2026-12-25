@@ -11,12 +11,6 @@
 // E2E test for GHII email verification, password reset, account recovery
 // Run: cd aimeat && AIMEAT_PORT=40251 npx tsx test/e2e-email.ts
 
-import * as ed from '@noble/ed25519';
-import { createHash } from 'node:crypto';
-
-ed.hashes.sha512 = (m: Uint8Array) =>
-    new Uint8Array(createHash('sha512').update(m).digest());
-
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
 let passed = 0;
@@ -49,17 +43,9 @@ async function authApi(path: string, jwt: string, opts: RequestInit = {}): Promi
     return api(path, { ...opts, headers: { ...(opts.headers as Record<string, string> ?? {}), Authorization: `Bearer ${jwt}` } });
 }
 
-async function signMsg(privateKeyB64: string, message: string): Promise<string> {
-    const privKey = Buffer.from(privateKeyB64, 'base64');
-    const sig = await ed.signAsync(new TextEncoder().encode(message), privKey);
-    return Buffer.from(sig).toString('base64');
-}
-
 // ─── State ───
-const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const username = `emailtest-${Date.now()}`;
 const password = 'TestPass123';
-let ownerPrivKey = '';
 let agentJwt = '';
 
 console.log(`\n=== AIMEAT Email/Password/Recovery E2E Test ===\n`);
@@ -76,7 +62,6 @@ await test('POST /v1/ghii — register test user with password', async () => {
     });
     assert(data.ok === true, `Registration failed: ${data.error?.message}`);
     assert(data._status === 201, `expected 201, got ${data._status}`);
-    ownerPrivKey = data.data.private_key;
 });
 
 await test('POST /v1/ghii/login — login to get JWT', async () => {
