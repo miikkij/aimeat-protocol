@@ -9,6 +9,11 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-25 — A successful run is counted by one increment in the database (storage countScheduledRun),
+ *     and max_runs is decided on the count it answers, so two processes that run one schedule at once
+ *     both count (security review portion 61a, coherence C4). A run-log row of an account's schedule is
+ *     stored only while the account stands (accountsNow), so a run that ends during the erasure writes
+ *     no row after it (coherence Q2).
  *   2026-12-25 — The write after a run clears the last error and the next fire with null, so PostgreSQL
  *     no longer shows an old error beside a success (security review portion 61a, coherence C3).
  *   2026-12-23 — Security review portion 40. start() arms every row it can and logs the one it cannot
@@ -153,6 +158,7 @@ import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedRe
 import { missedFire, missedMessage, type MissedFire } from './schedule/catch-up.js';
 import { deactivatedAccountSkip } from './account/deactivated.js';
 import { watchAccount } from './ai/account-watch.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from './account/late-write.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -611,6 +617,10 @@ export class Scheduler {
     let run: JobRunResult = { reads: [], writes: [] };
     // A core job is the node's own and has no account.
     const account = job.type !== 'core' && job.ownerScope ? watchAccount(this.storage, job.ownerScope) : null;
+    // The account as the run starts, which its run-log row is stored against (writeLog). A store that
+    // cannot answer leaves the row to read the account when it is written.
+    const accounts = account ? await accountsNow(this.storage, null, [job.ownerScope!])
+      .catch(err => { logger.warn('Scheduler could not read the account of a run', { jobId: job.id, error: String(err) }); return null; }) : null;
     const over = new AbortController();
 
     try {
@@ -641,7 +651,7 @@ export class Scheduler {
     // schedule's last-run state and runCount untouched (nothing actually ran).
     if (run.skipped) {
       logger.info(`Scheduler job skipped: ${job.id} [${trigger}] — ${run.skipReason ?? 'no-op'}`);
-      await this.writeLog(job, trigger, 'skipped', { errorMessage: run.skipReason, durationMs, reads: run.reads, writes: run.writes });
+      await this.writeLog(job, trigger, 'skipped', { errorMessage: run.skipReason, durationMs, reads: run.reads, writes: run.writes, accounts });
       return { code: run.skipCode ?? 'busy', detail: run.skipReason };
     }
 
@@ -652,7 +662,13 @@ export class Scheduler {
     let newRunCount = job.runCount ?? 0;
     let updatedConstraints: ScheduleConstraint[] | undefined;
     if (result === 'success') {
-      newRunCount = (job.runCount ?? 0) + 1;
+      // One increment in the database, and the run limit below is decided on the count it answers: a
+      // count read before the run and written back lost the run of another process that ran the job
+      // at the same moment (security review portion 61a, coherence C4). A job with no row keeps its
+      // count in this process.
+      const counted = await this.storage.countScheduledRun(job.id)
+        .catch(err => { logger.warn('Scheduler could not count a run', { jobId: job.id, error: String(err) }); return null; });
+      newRunCount = counted ?? (job.runCount ?? 0) + 1;
       noteSuccess(this.failureStreaks, job.id);
       job.runCount = newRunCount;
       try {
@@ -670,7 +686,6 @@ export class Scheduler {
       lastRunError: errorMessage ?? cleared,
       lastRunDurationMs: durationMs,
       nextRunAt: nextRun ? nextRun.toISOString() : cleared,
-      runCount: newRunCount,
       ...(updatedConstraints ? { constraints: updatedConstraints } : {}),
       updatedAt: new Date().toISOString(),
     }).catch(err => { logger.warn('error: dont let update failure mask original error', { error: String(err) }); });
@@ -683,7 +698,7 @@ export class Scheduler {
     // ScheduledJob record above. User schedules keep full per-run logging.
     if (!(result === 'success' && job.type === 'core')) {
       await this.writeLog(job, trigger, result, {
-        errorMessage, durationMs, reads: run.reads, writes: run.writes, taskId: run.taskId,
+        errorMessage, durationMs, reads: run.reads, writes: run.writes, taskId: run.taskId, accounts,
       });
     }
 
@@ -718,10 +733,15 @@ export class Scheduler {
     return { code: 'ran' };
   }
 
-  /** Write one ExecutionLogEntry (best-effort). */
+  /**
+   * Write one ExecutionLogEntry (best-effort). A schedule of an account writes it only while that
+   * account stands, as it was read when the run started (`accounts`) or now: the erasure deletes the
+   * schedule and its run log, and a run that ended meanwhile wrote its row after it (security review
+   * portion 61a, coherence Q2).
+   */
   private async writeLog(
     job: ScheduledJobRecord, trigger: JobTrigger, result: ExecutionLogEntry['result'],
-    opts: { errorMessage?: string; durationMs: number; reads: string[]; writes: string[]; taskId?: string },
+    opts: { errorMessage?: string; durationMs: number; reads: string[]; writes: string[]; taskId?: string; accounts?: AccountsNow | null },
   ): Promise<void> {
     const entry: ExecutionLogEntry = {
       id: randomUUID(),
@@ -739,8 +759,13 @@ export class Scheduler {
       taskId: opts.taskId,
       createdAt: new Date().toISOString(),
     };
-    await this.storage.createExecutionLog(entry).catch(err =>
-      logger.error('Failed to write execution log', { jobId: job.id, error: String(err) }));
+    try {
+      const accounts = job.type === 'core' || !job.ownerScope ? null : opts.accounts ?? await accountsNow(this.storage, null, [job.ownerScope]);
+      await (accounts ? accounts.write(() => this.storage.createExecutionLog(entry)) : this.storage.createExecutionLog(entry));
+    } catch (err) {
+      if (err instanceof AccountGoneError) logger.info(`Scheduler: the account of job ${job.id} was removed; the run is not logged`);
+      else logger.error('Failed to write execution log', { jobId: job.id, error: String(err) });
+    }
   }
 
   /**

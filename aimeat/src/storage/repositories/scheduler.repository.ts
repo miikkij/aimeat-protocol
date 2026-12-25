@@ -10,6 +10,8 @@
  *   - execution-log methods: create, filtered list/count, and prune-before-date retention
  *
  * @version-history
+ *   v1.2.0 — 2026-12-25 — countScheduledRun: a run counted by one increment in the database (security
+ *     review portion 61a, coherence C4). deleteExecutionLogsOfJob, for the erasure (coherence Q2).
  *   v1.1.0 — 2026-10-04 — claimScheduledFire: one cron fire runs once when two processes share a database.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
@@ -29,6 +31,12 @@ export interface SchedulerRepository {
    * string (services/schedule/fire-claim.ts).
    */
   claimScheduledFire(id: string, fireAt: string): Promise<boolean>;
+  /**
+   * Count one successful run of a job: runCount + 1 in one statement, answered as it is stored then,
+   * or null when the job does not exist. Two processes that ran the job at once both count, so a
+   * max_runs limit is decided on the right number (services/scheduler.ts).
+   */
+  countScheduledRun(id: string): Promise<number | null>;
 
   // Execution log
   createExecutionLog(entry: ExecutionLogEntry): Promise<ExecutionLogEntry>;
@@ -48,4 +56,6 @@ export interface SchedulerRepository {
   }): Promise<number>;
   /** Prune entries older than given ISO date */
   pruneExecutionLogs(beforeDate: string): Promise<number>;
+  /** Delete every entry of one job, for an account erasure that deletes the job. Returns how many. */
+  deleteExecutionLogsOfJob(jobId: string): Promise<number>;
 }
