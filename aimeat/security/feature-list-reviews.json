@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:012f2d6183f6e1385ce1d0f8"
+      "digest": "sha256:c74c7063cd2ef6707318b4f3"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-25",
