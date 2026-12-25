@@ -2,6 +2,7 @@
  * @file cortex-ui-e2e.ts
  * @description E2E tests for aimeat-ui cortex library (install, activate, serve, deactivate)
  * @version-history
+ *   2026-12-25 — A bundled pack that never serves is a failure, where the tests after it passed.
  *   v1.3.0 — 2026-08-16 — E2E quality, cortex-ui:158: every lifecycle call here was an operator call,
  *     because the suite's owner is the first on a cleared database, so the ownership guard on
  *     activate, deactivate and delete never had to answer for a plain owner. A second owner now gets
@@ -141,7 +142,7 @@ await test('A second, ordinary owner exists — and is not an operator', async (
 // now creates the record first, so a collision refuses with no bytes written.
 //
 // So the assertion is now the refusal, plus the thing the refusal is for: the served bytes did not
-// move. A node that ships no bundle is still allowed its 201, because there the name is free.
+// move. Every node ships the bundle, so a pack that never serves is a failure and not a free name.
 //
 // The precondition has to be waited for rather than assumed, which is what this phase got wrong on
 // the day it was written. seedBundledCortexes is fired WITHOUT await at boot and writes each pack in
@@ -157,8 +158,6 @@ console.log('\n── Phase 1: Bundled cortexes refuse a foreign install ──'
 
 /** Generous beside the half second the seeding takes when idle, so a loaded sweep fits inside it. */
 const SEED_WAIT_MS = 30_000;
-/** Resolved by the first wait, so a node shipping no bundle at all waits once instead of five times. */
-let bundleSeeds: boolean | null = null;
 
 async function servedLib(name: string): Promise<string | null> {
   const res = await fetch(`${BASE}/v1/cortex/${name}/libs/${name}.js`);
@@ -166,13 +165,13 @@ async function servedLib(name: string): Promise<string | null> {
   return res.ok ? body : null;
 }
 
-/** The pack's own bytes once it serves them, or null when it never did within the bound. */
-async function waitForBundledLib(name: string): Promise<string | null> {
-  const deadline = Date.now() + (bundleSeeds === false ? 0 : SEED_WAIT_MS);
+/** The pack's own bytes once it serves them. The node ships and seeds the five packs, so none is a failure. */
+async function waitForBundledLib(name: string): Promise<string> {
+  const deadline = Date.now() + SEED_WAIT_MS;
   for (;;) {
     const body = await servedLib(name);
-    if (body !== null) { bundleSeeds = true; return body; }
-    if (Date.now() >= deadline) { bundleSeeds ??= false; return null; }
+    if (body !== null) return body;
+    if (Date.now() >= deadline) throw new Error(`${name} served nothing in ${SEED_WAIT_MS} ms: the seeded pack never became active`);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
 }
@@ -189,14 +188,6 @@ for (const name of UI_CORTEXES) {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
       body: JSON.stringify({ manifest: yaml, libs: { [`${name}.js`]: `/* not yours */\n${js}` } }),
     });
-
-    if (bytesBefore === null) {
-      // Nothing came up under this name. On a node that ships no bundle the name is free and the
-      // install is a plain 201. A refusal here means the name is held by a record that never began
-      // serving, which is a seeding fault worth naming rather than passing over.
-      if (r.status === 201) return;
-      throw new Error(`${name} served nothing in ${SEED_WAIT_MS} ms and the install answered ${r.status}: the name is held by a pack that never became active`);
-    }
 
     if (r.status !== 403) {
       throw new Error(`Expected 403 (name held by system@node), got ${r.status}: ${JSON.stringify(r.body)}`);
@@ -248,7 +239,6 @@ await test('All UI cortexes register under AIMEAT.ui', async () => {
 // ── Phase 4b: the shared packs are not any account's to switch off ──
 console.log('\n── Phase 4b: A second owner is refused the lifecycle doors ──');
 await test('A second owner cannot deactivate or delete a shared pack', async () => {
-  if (bundleSeeds === false) { console.log('    (skip: this node ships no bundled packs)'); return; }
   const asOther = { Authorization: `Bearer ${otherToken}` };
 
   // FORBIDDEN, not SCOPE_DENIED: requireScope('cortex:write') stands in front of these routes too,
@@ -297,7 +287,6 @@ await test('Deactivated cortex lib returns 404', async () => {
 // The refusal that has something to protect: the dialogs pack is off the air right now, and a
 // second owner switching it back on would be deciding what this node serves to every browser.
 await test('...and a second owner cannot switch it back on either', async () => {
-  if (bundleSeeds === false) { console.log('    (skip: this node ships no bundled packs)'); return; }
   const r = await json('/v1/cortex/aimeat-ui-dialogs/activate', {
     method: 'POST', headers: { Authorization: `Bearer ${otherToken}` },
   });
@@ -317,7 +306,7 @@ await test('Re-activate for cleanup', async () => {
   });
   if (r.status !== 200) throw new Error(`Expected 200, got ${r.status}`);
   // The positive control for the two refusals above: the same door, the same moment, the operator.
-  if (bundleSeeds !== false && (await servedLib('aimeat-ui-dialogs')) === null) {
+  if ((await servedLib('aimeat-ui-dialogs')) === null) {
     throw new Error('the operator re-activated it, so the lib must serve again');
   }
 });
@@ -335,7 +324,6 @@ for (const name of UI_CORTEXES) {
 
 // The delete door's positive control, on the pack B was refused a moment ago.
 await test('The operator CAN delete the pack a second owner could not', async () => {
-  if (bundleSeeds === false) { console.log('    (skip: this node ships no bundled packs)'); return; }
   if (navDeleteStatus !== 200) throw new Error(`Expected 200 for the operator's delete, got ${navDeleteStatus}`);
   if ((await servedLib('aimeat-ui-nav')) !== null) throw new Error('a deleted pack must stop serving');
 });

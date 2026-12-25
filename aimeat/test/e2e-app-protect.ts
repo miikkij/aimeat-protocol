@@ -224,7 +224,6 @@ await test('A pacing amount set in the publish of version 2 also gates version 1
     const v2 = await publishV(FILE4, { toll_morsels: 40, license_type: 'lifetime' });
     assert(v2.status === 201, `publish 2: ${v2.status} ${JSON.stringify(v2.body.error)}`);
     const latest = await fetch(`${BASE}/v1/apps/${ownerAName}/${FILE4}`, bAuth());
-    if (latest.status === 200) { console.log('    (pacing is off on this node: the app store is disabled; skipped)'); return; }
     assert(latest.status === 402, `the latest version asks for a licence, got ${latest.status}`);
     const v1 = await fetch(`${BASE}/v1/apps/${ownerAName}/${FILE4}?version=1`, bAuth());
     assert(v1.status === 402, `an outsider's read of version 1 without a licence must 402, got ${v1.status}`);

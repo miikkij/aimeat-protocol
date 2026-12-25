@@ -7,6 +7,7 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-25 — AIMEAT_MARKETPLACE_ENABLED is set, so e2e-app-store-license can assert.
  *   2026-12-23 -- The emptying statement moved to scripts/lib/e2e-databases.ts emptyDatabase.
  *   2026-12-24 -- e2e-realtime-participants joins ANONYMOUS_OFF_SUITES (security review, item 32.3).
  *   2026-12-24 -- e2e-account-delete joins ANONYMOUS_OFF_SUITES (a refused credential after an erasure).
@@ -437,6 +438,9 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         // 2026-10-16, F7b-02). The suite asserts both are on.
         AIMEAT_PASSKEY_ENABLED: process.env.AIMEAT_PASSKEY_ENABLED ?? 'true',
         AIMEAT_TOTP_ENABLED: process.env.AIMEAT_TOTP_ENABLED ?? 'true',
+        // The app store is on by default; pinned for the same reason: e2e-app-store-license and the
+        // paid cases of e2e-app-fork and e2e-app-protect ask what a licence opens.
+        AIMEAT_MARKETPLACE_ENABLED: process.env.AIMEAT_MARKETPLACE_ENABLED ?? 'true',
         // Visitor geography is off in production until a proxy sets the place headers. On for every
         // e2e run so e2e-app-visitors can stand in for that proxy; a suite that sends no X-Geo-*
         // header is unaffected, because a stream keeps no place until its owner picks a precision.

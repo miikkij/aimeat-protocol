@@ -11,12 +11,13 @@
 //   --import tsx test/run-e2e-ci.ts --test=extension-secrets
 //
 // 2026-10-09 — the stored form is the bound ciphertext v2:iv:tag:ct (secrets audit 2026-10-09, 1.1).
+// 2026-12-25 — The stored form is read on Postgres too; it was read on SQLite only and passed elsewhere.
 // 2026-11-15 — Audit M277: ext:write is proven on instance POST, PATCH and DELETE with two agents.
 
 import { readFileSync } from 'node:fs';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { resolve } from 'node:path';
-import { serverSqlitePath } from './helpers/server-db.js';
+import { serverDbUrl, serverSqlitePath } from './helpers/server-db.js';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -133,26 +134,36 @@ await test('GET instance — apiKey masked, plaintext never returned', async () 
   assert(JSON.stringify(body).indexOf(SECRET) === -1, 'plaintext secret never in GET response');
 });
 
-await test('ciphertext at rest (SQLite raw-read) — stored as {encrypted}, not plaintext', async () => {
-  const dbType = process.env.AIMEAT_DB ?? 'memory';
-  if (dbType !== 'sqlite') { console.log('    (skip: backend is not sqlite)'); return; }
-  let Database: any;
-  try { Database = (await import('better-sqlite3')).default; }
-  catch { console.log('    (skip: better-sqlite3 unavailable)'); return; }
-  // The path the RUNNER pinned on the server, not the one the env file names: in a four-lane run
-  // they are different files, and reading the env file's one finds none of the rows just written.
-  const db = new Database(serverSqlitePath(), { readonly: true });
+/** One instance's config as the server's own database holds it, read behind the server's back. */
+async function storedConfig(extension: string, instance: string): Promise<string | undefined> {
+  if (process.env.AIMEAT_DB === 'sqlite') {
+    const Database = (await import('better-sqlite3')).default;
+    // The path the RUNNER pinned on the server, not the one the env file names: in a four-lane run
+    // they are different files, and reading the env file's one finds none of the rows just written.
+    const db = new Database(serverSqlitePath(), { readonly: true });
+    try {
+      return (db.prepare('SELECT config FROM extension_instances WHERE extensionName = ? AND id = ?')
+        .get(extension, instance) as { config: string } | undefined)?.config;
+    } finally { db.close(); }
+  }
+  const { default: pg } = await import('pg');
+  const client = new pg.Client({ connectionString: serverDbUrl() });
+  await client.connect();
   try {
-    const row = db.prepare('SELECT config FROM extension_instances WHERE extensionName = ? AND id = ?')
-      .get('rest-connector', 'acme') as { config: string } | undefined;
-    assert(!!row, 'instance row present');
-    assert(row!.config.indexOf(SECRET) === -1, 'raw stored config must NOT contain plaintext secret');
-    const parsed = JSON.parse(row!.config);
-    assert(parsed.apiKey && typeof parsed.apiKey.encrypted === 'string', 'apiKey stored as {encrypted}');
-    // Bound to its extension, instance and field since 2026-10-09: v2:iv:tag:ct (services/encryption.ts
-    // encryptBound; secrets audit 2026-10-09, finding 1.1).
-    assert(/^v2:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/.test(parsed.apiKey.encrypted), 'ciphertext is the bound form v2:iv:tag:ct (AES-256-GCM)');
-  } finally { db.close(); }
+    const r = await client.query('SELECT "config"::text AS config FROM "ExtensionInstance" WHERE "extensionName" = $1 AND "instanceId" = $2', [extension, instance]);
+    return r.rows[0]?.config;
+  } finally { await client.end(); }
+}
+
+await test('ciphertext at rest (raw read of the database) — stored as {encrypted}, not plaintext', async () => {
+  const config = await storedConfig('rest-connector', 'acme') ?? '';
+  assert(config !== '', 'instance row present');
+  assert(!config.includes(SECRET), 'raw stored config must NOT contain plaintext secret');
+  const parsed = JSON.parse(config);
+  assert(typeof parsed.apiKey?.encrypted === 'string', 'apiKey stored as {encrypted}');
+  // Bound to its extension, instance and field since 2026-10-09: v2:iv:tag:ct (services/encryption.ts
+  // encryptBound; secrets audit 2026-10-09, finding 1.1).
+  assert(/^v2:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/.test(parsed.apiKey.encrypted), 'ciphertext is the bound form v2:iv:tag:ct (AES-256-GCM)');
 });
 
 // ─── Phase 3: Action decrypts the secret + populates ext: memory ───

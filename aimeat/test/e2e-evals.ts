@@ -232,7 +232,8 @@ function resultsFor(start: StartData) {
     // took it for an agent of the shared account, which could then write, read, run and remove sets.
     await test('the token anonymous mode mints writes, reads, runs and removes no set', async () => {
       const minted = await json('/v1/auth/anonymous', { method: 'POST' });
-      if (minted.status !== 200) { console.log(`    (anonymous mode is off on this node: ${minted.status}; nothing to mint)`); return; }
+      // With anonymous mode off the mint itself is refused, and there is no token to try.
+      if (minted.status !== 200) return expectRefusal(minted, 403, 'FORBIDDEN');
       const h = { Authorization: `Bearer ${minted.body.data.token}` };
       const body = JSON.stringify({ cases: [{ id: 'x', prompt: 'p', expect: [{ kind: 'contains', value: 'v' }] }] });
       const w = await json('/v1/evals/pack/aimeat-data', { method: 'PUT', headers: h, body });

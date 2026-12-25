@@ -16,6 +16,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-fork
  * @version-history
+ *   2026-12-25 — The app store must be on, so the paid-fork tests always assert.
  *   2026-12-23 — The copy's name ends in the word for a copy in its owner's language.
  *   2026-10-25 — An outsider's fork carries neither the source owner's named reviewer, its log nor
  *     the legal pages; the owner's own fork keeps them (secaudit2026oct22).
@@ -273,26 +274,15 @@ await test('Owner A publishes a PAID, forkable app', async () => {
     assert(on.status === 200 && on.body.data?.forkable === true, 'paid app flagged forkable');
 });
 
-// Whether the paywall applies is a property of the NODE, and it is read from a door that has nothing
-// to do with forking: POST /v1/app-store/purchase answers 403 APP_STORE_DISABLED before it looks at
-// anything in the body, so an empty body is a read-only probe of config.marketplaceEnabled. It used
-// to be derived from the fork response itself, which meant a 201 — the paywall failing — was read as
-// "the feature must be off" and the test passed exactly when the money leaked.
-async function marketplaceEnabled(): Promise<boolean> {
+// The paywall applies only on a node with its app store on, which the runner pins. It is read from a
+// route that has nothing to do with forking: POST /v1/app-store/purchase answers 403
+// APP_STORE_DISABLED before it reads the body, so an empty body is a read-only probe of the setting.
+await test('The node has its app store on, so the paywall applies', async () => {
     const { status, body } = await json('/v1/app-store/purchase', bAuthed({ method: 'POST', body: JSON.stringify({}) }));
-    if (status === 403 && body?.error?.code === 'APP_STORE_DISABLED') return false;
-    assert(status === 400, `the marketplace probe must be 400 (enabled) or 403 APP_STORE_DISABLED (off), got ${status}: ${JSON.stringify(body).slice(0, 160)}`);
-    return true;
-}
-let marketplaceOn = true;
-
-await test('Read the marketplace flag from the node, not from the response under test', async () => {
-    marketplaceOn = await marketplaceEnabled();
-    console.log(`    (marketplace ${marketplaceOn ? 'enabled — the paywall must hold' : 'disabled — the paid-fork cases do not apply'})`);
+    assert(status === 400, `an empty purchase must be 400 on a node with the app store on, got ${status}: ${JSON.stringify(body).slice(0, 160)}`);
 });
 
 await test('An unlicensed OUTSIDER cannot fork the paid app (402)', async () => {
-    if (!marketplaceOn) { console.log('    (skipped: the node has no marketplace)'); return; }
     const { status, body } = await json(`/v1/apps/${ownerAName}/${PAID_FILE}/fork`, bAuthed({
         method: 'POST', body: JSON.stringify({ new_filename: 'b-paid-fork.html' }),
     }));
@@ -562,7 +552,6 @@ await test("aimeat_app_fork refuses another owner's NON-FORKABLE app", async () 
 });
 
 await test("aimeat_app_fork refuses another owner's PAID app with no license", async () => {
-    if (!marketplaceOn) { console.log('    (skipped: the node has no marketplace)'); return; }
     const out = await mcpCall('aimeat_app_fork', {
         owner: ownerBName, filename: B_PAID, new_filename: 'a-took-b-paid.html',
     });

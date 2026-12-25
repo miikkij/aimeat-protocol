@@ -282,7 +282,8 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
 
   await test('the token anonymous mode mints reads and offers nothing', async () => {
     const minted = await json('/v1/auth/anonymous', { method: 'POST' });
-    if (minted.status !== 200) { console.log(`    (anonymous mode is off on this node: ${minted.status}; nothing to mint)`); return; }
+    // With anonymous mode off the mint itself is refused, and there is no token to try.
+    if (minted.status !== 200) return expectRefusal(minted, 403, 'FORBIDDEN');
     const h = { Authorization: `Bearer ${minted.body.data.token}` };
     const r = await json('/v1/cultivar/parts', { headers: h });
     assert(r.status === 403, `list with the minted token: ${r.status} ${JSON.stringify(r.body?.error)}`);

@@ -87,8 +87,8 @@ await test('An app whose stored bytes embed another app\'s watermark is caught',
     // Turn on the watermark for original, serve it inline, and lift the fingerprint.
     await json(`/v1/apps/original.html`, auth(aTok, { method: 'PATCH', body: JSON.stringify({ protection: { watermark: true } }) }));
     const served = await (await fetch(`${BASE}/v1/apps/${A}/original.html?mode=inline`, { redirect: 'manual' })).text();
-    const m = served.match(/aimeat-wm:[0-9a-f:]+/i);
-    if (!m) { console.log('    (no watermark — app origin on or no key; skipping)'); return; }
+    const m = served.match(/aimeat-wm:[0-9a-f:]+/i) ?? [];
+    assert(!!m[0], `the inline copy carries no watermark (the runner sets the key and serves apps inline): ${served.slice(0, 200)}`);
     // B pastes a served, watermarked copy — the fingerprint rides along in the bytes.
     const wmHtml = `<!DOCTYPE html><html><body><h1>stolen</h1><!--${m[0]}--></body></html>`;
     assert((await json('/v1/apps', auth(bTok, { method: 'POST', body: JSON.stringify({ filename: 'wmcopy.html', content: b64(wmHtml), name: 'WM Copy', description: 'pasted', category: 'utility', tags: [] }) }))).status === 201, 'publish wmcopy');

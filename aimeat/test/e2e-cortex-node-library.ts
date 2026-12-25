@@ -290,7 +290,7 @@ await test('the operator installs the same kind of package, and its library is t
     const served = await fetchFile(row.name, 'shelfdemo.js');
     assert(served.status === 200 && served.bytes.toString('utf8') === SCRIPT_V1, `and its script is served: ${served.status}`);
     const del = await json(`/v1/cortex/${encodeURIComponent(row.name)}`, { method: 'DELETE', headers: auth(operatorToken) });
-    assert(del.status === 200 || del.status === 409, `cleanup: ${del.status} ${JSON.stringify(del.body.error)}`);
+    assert(del.status === 200, `cleanup: ${del.status} ${JSON.stringify(del.body.error)}`);
     await json(`/v1/packages/${encodeURIComponent(group)}`, { method: 'DELETE', headers: auth(operatorToken) });
 });
 

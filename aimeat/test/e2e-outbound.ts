@@ -295,7 +295,6 @@ await test('6c. a contact that is the sender\'s OWN address takes the email chan
     method: 'POST', headers: authed(recipientToken),
     body: JSON.stringify({ contact_id: own.body.data.contact.id, kind: 'marketing', subject: 'Kampanjan testi', body: 'Näin viesti näkyy vastaanottajalle.' }),
   });
-  assert(r.status !== 500, `a send to your own address must not be a node fault: ${JSON.stringify(r.body)}`);
   const d = assertNoTransport(r, 'send to own address with SMTP off');
   assert(d.channel === 'email', `expected the email channel, got ${d.channel}`);
 });
@@ -789,7 +788,7 @@ await test('17. a REAL unsubscribe token opts the recipient out, and the page gi
   assertNoTransport(before, 'marketing before opt-out');
 
   const token = await readOptOutToken(contactId);
-  if (!token) { console.log('    (skip: no readable database for this backend)'); return; }
+  assert(token, `no unsubscribe token in the database of the ${process.env.AIMEAT_DB} backend`);
 
   // The route answers text/html, so the suite's json() helper is the wrong tool here.
   const real = await fetch(`${BASE}/v1/outbound/unsubscribe?token=${encodeURIComponent(token)}`);

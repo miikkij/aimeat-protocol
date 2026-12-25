@@ -294,9 +294,10 @@ try {
         const mint = await json('/v1/auth/anonymous', { method: 'POST' });
         // Two valid answers: the production-settings lane runs anonymous mode off, where the mint
         // itself is refused and there is no token to refuse further; every other lane mints one.
-        const minted = mint.status === 200;
-        assert(minted || mint.status >= 400, `the mint answers a token or a refusal: ${mint.status}`);
-        if (!minted) return;
+        if (mint.status !== 200) {
+            assert(mint.status === 403 && mint.body?.error?.code === 'FORBIDDEN', `with anonymous mode off the mint is refused: ${mint.status} ${mint.text.slice(0, 200)}`);
+            return;
+        }
         const anon = mint.body.data.token as string;
         for (const [method, path] of [['GET', '/v1/build-with-you/request'], ['POST', '/v1/build-with-you/request'], ['GET', '/v1/build-with-you/trail']] as const) {
             const r = await json(path, bearer(anon, { method, ...(method === 'POST' ? { body: JSON.stringify(spec) } : {}) }));

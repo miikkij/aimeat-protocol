@@ -13,6 +13,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-draft
  * @version-history
+ *   2026-12-25 — Another owner's write, preview token and promotion on A's draft are each held to 403 FORBIDDEN;
+ *     the test took a write into that owner's own slot too, which ended with the development rights.
  *   v1.6.0 — 2026-11-15 — Audit L022: the re-saved draft's manifest is read back (name, description, tags).
  *   v1.5.0 — 2026-10-24 — Phase 3: owner B's preview token on owner A's app URL answers 403 TOKEN_INVALID,
  *     and B's token on B's own URL still serves B's draft (secaudit2026oct22).
@@ -193,50 +195,18 @@ await test('Owner B has NO draft for the same filename (preview-token → 404)',
 // route carries one, and if a handler read it instead of deriving the owner from the CALLER, owner B
 // would reach A's unpublished bytes, overwrite them and publish them as A's live app. B's token had
 // never been sent at /v1/apps/{ownerAName}/… anywhere in this suite.
-await test('Owner B sending A\'s path reaches B\'s OWN slot, never A\'s', async () => {
-    // Every handler here derives the owner from the CALLER (canonicalOwner), so the :owner segment is
-    // decorative for authorization: B's PUT is not refused, it is REDIRECTED to B's own draft slot.
-    // That is the property worth pinning — if a handler ever read req.params.owner instead, this same
-    // call would land in A's slot and the next test would find B's bytes in A's draft.
+await test('Owner B is refused A\'s draft: the write, the preview token and the promotion', async () => {
+    // B holds no development right on A's apps (services/app/dev-grant.ts).
     const write = await json(`/v1/apps/${ownerAName}/${APP}/draft`, bAuthed({
         method: 'PUT', body: JSON.stringify({ content: b64('<h1>B OVERWROTE THE DRAFT</h1>') }),
     }));
-    assert(write.status === 200 || write.status === 201 || write.status === 403 || write.status === 404,
-        `PUT draft as B: unexpected ${write.status}: ${JSON.stringify(write.body?.error)}`);
-
-    // Whatever it answered, the bytes are B's problem: B's own draft path is where they live.
-    const bOwn = await json(`/v1/apps/${ownerBName}/${APP}/draft/preview-token`, bAuthed({ method: 'POST' }));
-    if (write.status < 300) {
-        assert(bOwn.status === 200, `B's write must have landed in B's own slot, got ${bOwn.status}`);
-        const bPreview = await raw(`/v1/apps/${ownerBName}/${APP}?mode=inline&preview=${encodeURIComponent(bOwn.body.data.token)}`);
-        assert(bPreview.text.includes('B OVERWROTE'), 'B\'s own draft holds B\'s bytes');
-    }
-
-    // The preview token minted on A's path is a token for B's OWN app: the URL and the subject name
-    // B. A token naming A would be the leak — it opens unpublished bytes to whoever holds it.
+    assert(write.status === 403 && write.body.error?.code === 'FORBIDDEN', `PUT draft as B: ${write.status} ${JSON.stringify(write.body?.error)}`);
     const preview = await json(`/v1/apps/${ownerAName}/${APP}/draft/preview-token`, bAuthed({ method: 'POST' }));
-    if (preview.status === 200) {
-        const url = String(preview.body?.data?.preview_url ?? '');
-        assert(url.includes(ownerBName), `the token must be minted for B, got ${url}`);
-        assert(!url.includes(ownerAName), `a stranger must not get a preview URL for A: ${url}`);
-        // The URL segment does not decide whose draft is served: routes/apps/read.ts reads the draft
-        // of `claim.sub`, the token's own subject. So B's token pointed at A's URL serves B's bytes.
-        // What must never happen is A's draft coming back for a token that is not A's.
-        const onA = await raw(`/v1/apps/${ownerAName}/${APP}?mode=inline&preview=${encodeURIComponent(preview.body.data.token)}`);
-        assert(!onA.text.includes('v2 DRAFT'), `A's unpublished draft was served to B's token (status ${onA.status})`);
-        if (onA.status === 200) assert(onA.text.includes('B OVERWROTE'), `B's token must serve B's own draft, got: ${onA.text.slice(0, 120)}`);
-    } else {
-        assert(preview.status === 403 || preview.status === 404, `preview-token as B: ${preview.status}`);
-    }
-
-    // Publishing: whatever it answers, it must not promote anything of A's. A's live app is read in
-    // the next test; here we check B's own catalogue is where any new version landed.
+    assert(preview.status === 403 && preview.body.error?.code === 'FORBIDDEN', `preview-token as B: ${preview.status} ${JSON.stringify(preview.body?.error)}`);
     const publish = await json(`/v1/apps/${ownerAName}/${APP}/publish-draft`, bAuthed({ method: 'POST' }));
-    if (publish.status < 300) {
-        const list = await json('/v1/apps?limit=200', bAuthed());
-        const mine = (list.body.data?.apps ?? []).find((a: any) => a.filename === APP && a.owner === ownerBName);
-        assert(!!mine, `a successful publish must have landed under B: ${publish.status}`);
-    }
+    assert(publish.status === 403 && publish.body.error?.code === 'FORBIDDEN', `publish as B: ${publish.status} ${JSON.stringify(publish.body?.error)}`);
+    const bOwn = await json(`/v1/apps/${ownerBName}/${APP}/draft/preview-token`, bAuthed({ method: 'POST' }));
+    assert(bOwn.status === 404, `the refused write left a draft in B's own slot: ${bOwn.status}`);
 });
 
 await test('…and A\'s draft and live app are exactly what they were', async () => {

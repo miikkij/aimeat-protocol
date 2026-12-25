@@ -19,6 +19,7 @@
  *   sale, while the books keep the amount, the date and the app.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-store-license
  * @version-history
+ *   2026-12-25 — The marketplace is on in every run, so the listing tests always assert.
  *   2026-10-15 — A single licence opens the version bought and answers 402 on the next version, for
  *     the buyer and their agent, and license-check says false; a lifetime licence opens the update
  *     (feature-list audit #110).
@@ -90,7 +91,6 @@ const buyerName = `apbuy${ts}`;
 const PAID = 'licensed-app.html';
 let sellerTok = '', buyerTok = '';
 let buyerAgent: { gaii: string; token: string };
-let marketplaceOn = true;
 
 await test('Setup: seller + buyer + buyer\'s agent, seller publishes a paid app', async () => {
     sellerTok = (await registerOwner(sellerName)).token;
@@ -104,7 +104,6 @@ await test('Setup: seller + buyer + buyer\'s agent, seller publishes a paid app'
 
 await test('The buyer purchases the app AS THE OWNER in person', async () => {
     const buy = await json('/v1/app-store/purchase', { ...auth(buyerTok), method: 'POST', body: JSON.stringify({ app_filename: PAID, app_owner: sellerName }) });
-    if (buy.status === 403 && buy.body?.error?.code === 'APP_STORE_DISABLED') { marketplaceOn = false; console.log('    (skipped rest: marketplace disabled on this node)'); return; }
     assert(buy.status === 200 || buy.status === 201, `purchase: ${buy.status} ${JSON.stringify(buy.body)}`);
     // A morsel is pacing, never a price (2026-10-11): the take is one pacing charge of the app's
     // pacing amount, and the 3.x `price_morsels` is only a deprecated mirror of it.
@@ -124,7 +123,6 @@ await test('The buyer purchases the app AS THE OWNER in person', async () => {
 // manifest that are the seller's own (the publish checks' findings, the build-spec state) are
 // stripped from it, the way every other door that shows a manifest to somebody else strips them.
 await test('The buyer\'s receipt carries the app\'s manifest without the seller\'s own findings', async () => {
-    if (!marketplaceOn) return;
     const own = await json(`/v1/datamap/apps/${sellerName}/${PAID}`, auth(sellerTok));
     assert(own.status === 200 && !!own.body.data.stamp?.gap, `the seller's app carries a finding to strip: ${JSON.stringify(own.body.data?.stamp)}`);
     const list = await json('/v1/app-store/purchases', auth(buyerTok));
@@ -140,20 +138,17 @@ await test('The buyer\'s receipt carries the app\'s manifest without the seller\
 });
 
 await test('The buyer\'s AGENT sees the licence the owner bought (cross-principal)', async () => {
-    if (!marketplaceOn) return;
     const chk = await json(`/v1/app-store/license-check?app_filename=${PAID}&app_owner=${sellerName}`, auth(buyerAgent.token));
     assert(chk.status === 200, `license-check: ${chk.status} ${JSON.stringify(chk.body)}`);
     assert(chk.body.data?.has_license === true, `the owner's licence must be visible to their agent, got ${JSON.stringify(chk.body.data)}`);
 });
 
 await test('The owner in person also sees their own licence', async () => {
-    if (!marketplaceOn) return;
     const chk = await json(`/v1/app-store/license-check?app_filename=${PAID}&app_owner=${sellerName}`, auth(buyerTok));
     assert(chk.body.data?.has_license === true, `the buyer's own licence must read true, got ${JSON.stringify(chk.body.data)}`);
 });
 
 await test('The purchase is in the agent\'s purchase list, not split off under the owner name', async () => {
-    if (!marketplaceOn) return;
     const list = await json('/v1/app-store/purchases', auth(buyerAgent.token));
     assert(list.status === 200, `purchases: ${list.status}`);
     assert((list.body.data?.purchases ?? []).some((p: any) => p.app_filename === PAID),
@@ -161,7 +156,6 @@ await test('The purchase is in the agent\'s purchase list, not split off under t
 });
 
 await test('The buyer\'s agent can fork the paid app it now holds a licence for', async () => {
-    if (!marketplaceOn) return;
     const fork = await json(`/v1/apps/${sellerName}/${PAID}/fork`, { ...auth(buyerAgent.token), method: 'POST', body: JSON.stringify({ new_filename: 'bought-and-forked.html' }) });
     assert(fork.status === 200 || fork.status === 201, `the licensed fork must pass the paywall, got ${fork.status}: ${JSON.stringify(fork.body).slice(0, 200)}`);
 });
@@ -172,27 +166,23 @@ await test('The buyer\'s agent can fork the paid app it now holds a licence for'
 // the agent GAII for an agent, while every receipt is keyed on `owner@node`. Both answered 402 for an
 // app the person had paid for. Found 2026-09-04 by check:identity-resolution.
 await test('The owner in person can DOWNLOAD the app they bought', async () => {
-    if (!marketplaceOn) return;
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(buyerTok));
     assert(dl.status !== 402, `the buyer's own purchase must open the paywall, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
     assert(dl.status === 200, `download: ${dl.status} ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
 await test('The buyer\'s AGENT can download the app its owner bought', async () => {
-    if (!marketplaceOn) return;
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(buyerAgent.token));
     assert(dl.status !== 402, `the owner's licence must open the paywall for their agent, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
     assert(dl.status === 200, `agent download: ${dl.status} ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
 await test('The SELLER can download their own paid app without buying it', async () => {
-    if (!marketplaceOn) return;
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(sellerTok));
     assert(dl.status !== 402, `the seller must not be paywalled out of their own app, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
 await test('Someone who has NOT bought it is still refused (402)', async () => {
-    if (!marketplaceOn) return;
     const stranger = await registerOwner(`apstr${ts}`);
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(stranger.token));
     assert(dl.status === 402, `an unpaid caller must be refused, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
@@ -204,7 +194,6 @@ await test('Someone who has NOT bought it is still refused (402)', async () => {
 // a lifetime one. A later version needs an active update service (a separate wish, not built here).
 const SINGLE = `single-licensed-${ts}.html`;
 await test('A single licence opens the version bought, and not the next one; a lifetime licence opens both', async () => {
-    if (!marketplaceOn) return;
     const pub = await json('/v1/apps', { ...auth(sellerTok), method: 'POST', body: JSON.stringify({ filename: SINGLE, content: b64('<h1>v1</h1>'), name: 'Single App', description: 'single licence', category: 'utility', tags: [], toll_morsels: 10, license_type: 'single' }) });
     assert(pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body)}`);
     const buy = await json('/v1/app-store/purchase', { ...auth(buyerTok), method: 'POST', body: JSON.stringify({ app_filename: SINGLE, app_owner: sellerName }) });
@@ -231,14 +220,12 @@ await test('A single licence opens the version bought, and not the next one; a l
 // credential carries the node's anonymous identity in req.auth, so `!req.auth` let it past the 401
 // and it got 402: an invitation to buy for an identity that can hold no licence.
 await test('A caller with no credential is told to sign in (401), also when the node gives it the anonymous identity', async () => {
-    if (!marketplaceOn) return;
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`);
     assert(dl.status === 401 && dl.body.error?.code === 'AUTH_REQUIRED',
         `an unauthenticated caller must get 401 AUTH_REQUIRED, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
 await test('A THIRD party — neither buyer nor seller — is refused the purchase detail (403)', async () => {
-    if (!marketplaceOn) return;
     const outsider = await registerOwner(`apout${ts}`);
     // Find the buyer's transaction id, then try to read it as the outsider.
     const list = await json('/v1/app-store/purchases', auth(buyerTok));
@@ -259,7 +246,6 @@ await test('A THIRD party — neither buyer nor seller — is refused the purcha
 // agent buying for its human is what an assistant is for. That is why this test does the app-grant
 // dance rather than reusing buyerAgent above.
 await test('An APP GRANT without contract:spend cannot buy — and with it, can', async () => {
-    if (!marketplaceOn) return;
 
     // A second paid app: the buyer already holds a lifetime licence for the first, and that check
     // sits ahead of the spend check on purpose (nobody needs permission to spend nothing).
@@ -328,7 +314,6 @@ await test('An APP GRANT without contract:spend cannot buy — and with it, can'
 const ERASED = /^erased:[0-9a-f]{24}$/;
 
 await test('A name registered again after the BUYER deleted their account inherits no receipt, content or licence', async () => {
-    if (!marketplaceOn) return;
     const name = `aperb${ts}`;
     const first = await registerOwner(name);
     const buy = await json('/v1/app-store/purchase', { ...auth(first.token), method: 'POST', body: JSON.stringify({ app_filename: PAID, app_owner: sellerName }) });
@@ -379,7 +364,6 @@ await test('A name registered again after the BUYER deleted their account inheri
 });
 
 await test('A name registered again after the SELLER deleted their account inherits none of their sales', async () => {
-    if (!marketplaceOn) return;
     const shop = `apers${ts}`;
     const customer = `apercu${ts}`;
     const APP = 'erased-seller-app.html';
@@ -438,7 +422,6 @@ const AUDIENCE = `org-paid-${ts}.html`;
 let codedBuyer = { token: '', name: '' };
 let codeHolder = { token: '', name: '' };
 await test('A paid app behind an access code: a buyer without the code gets no copy in the receipt, a buyer with it does', async () => {
-    if (!marketplaceOn) return;
     const pub = await json('/v1/apps', { ...auth(sellerTok), method: 'POST', body: JSON.stringify({ filename: CODED, content: b64('<h1>coded paid body</h1>'), name: 'Coded Paid', description: 'code and pacing', category: 'utility', tags: [], toll_morsels: 5, access_code: 'cp-code-2026' }) });
     assert(pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body.error)}`);
     codedBuyer = { token: (await registerOwner(`apcb${ts}`)).token, name: `apcb${ts}` };
@@ -458,7 +441,6 @@ await test('A paid app behind an access code: a buyer without the code gets no c
 });
 
 await test('A paid app open to one organism refuses a buyer outside it, and takes no morsels', async () => {
-    if (!marketplaceOn) return;
     const org = await json('/v1/organisms', { ...auth(sellerTok), method: 'POST', body: JSON.stringify({ name: `Paid audience ${ts}`, type: 'project', visibility: 'private' }) });
     assert(org.status === 201, `organism: ${org.status} ${JSON.stringify(org.body.error)}`);
     const pub = await json('/v1/apps', { ...auth(sellerTok), method: 'POST', body: JSON.stringify({ filename: AUDIENCE, content: b64('<h1>members only paid body</h1>'), name: 'Members Paid', description: 'audience and pacing', category: 'utility', tags: [], toll_morsels: 5 }) });

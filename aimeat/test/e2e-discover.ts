@@ -7,6 +7,7 @@
  *   → 401, scope=shared → 501); and the ratified agent read-scope rule (§11.3) — an agent WITHOUT
  *   `memory:read` does NOT see the owner's private content, an agent WITH it does.
  * @version-history
+ *   2026-12-25 — Whether the node mints anonymous sessions is asked first, and each answer has its assertion.
  *   v0.5.0 — 2026-12-23 — A sentence that names nothing finds the app, the skill and the agent; scope=all and its left_out.
  *   v0.4.3 — 2026-12-08 — The workflow definition is saved with PUT /v1/workflows/:id, as no memory route writes a
  *     `workflows.` key any more (security review of workflow pipelines L2); what discovery is asserted to do is unchanged.
@@ -88,6 +89,11 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
 
 (async () => {
     console.log('\n── Master Directory: Discovery ──');
+
+    // The mint is refused with 403 where anonymous mode is off (the production-settings lane).
+    const minted = (await json('/v1/auth/anonymous', { method: 'POST' })).status;
+    if (minted !== 200 && minted !== 403) throw new Error(`the anonymous mint answered ${minted}`);
+    const anonymousMode = minted === 200;
 
     const a = await setupOwner('A');
     const stamp = Date.now();
@@ -330,11 +336,13 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
         const r = await discover('scope=own');
         // Non-anonymous node: 401. Anonymous test node: optionalAuth injects a self-scoped anon
         // agent, so the call succeeds but must still never expose another owner's private content.
-        assert(r.status === 401 || r.status === 200, `expected 401 or 200, got ${r.status}`);
-        if (r.status === 200) {
-            assert(!hasId(r.body.data.entries, K_PRIV), 'anon own-scope must not leak A\'s private');
-            assert(!hasId(r.body.data.entries, K_RES), 'anon own-scope must not leak A\'s private research');
+        if (!anonymousMode) {
+            assert(r.status === 401 && r.body.error?.code === 'UNAUTHORIZED', `expected 401 UNAUTHORIZED, got ${r.status} ${JSON.stringify(r.body.error)}`);
+            return;
         }
+        assert(r.status === 200, `the anonymous agent reads its own, got ${r.status}`);
+        assert(!hasId(r.body.data.entries, K_PRIV), 'anon own-scope must not leak A\'s private');
+        assert(!hasId(r.body.data.entries, K_RES), 'anon own-scope must not leak A\'s private research');
     });
 
     // QA audit F1-01: a token the node refuses is answered 401 on this public route too, whether the
@@ -644,14 +652,15 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
         const secret = await discover(`scope=all&per_page=100&q=${encodeURIComponent('Secret plan')}`, sC.token);
         assert(!hasId(secret.body.data.entries, K_PRIV), 'another person finds no private record with scope=all');
         const anon = await discover('scope=all');
-        assert(anon.status === 401 || (anon.status === 200 && !hasId(anon.body.data.entries, SHARED_KEY)), `anonymous scope=all: ${anon.status}`);
+        assert(anon.status === (anonymousMode ? 200 : 401), `anonymous scope=all: ${anon.status}`);
+        assert(!hasId(anon.body.data?.entries ?? [], SHARED_KEY), 'nobody signed in finds a shared record with scope=all');
     });
 
     await test('scope=shared requires auth', async () => {
         const r = await discover('scope=shared');
         // Non-anon node: 401. Anon node: the injected anon agent has no memberships → empty, no leak.
-        assert(r.status === 401 || r.status === 200, `expected 401 or 200, got ${r.status}`);
-        if (r.status === 200) assert(!hasId(r.body.data.entries, SHARED_KEY), 'anon shared must not leak');
+        assert(r.status === (anonymousMode ? 200 : 401), `anonymous mode ${anonymousMode ? 'on' : 'off'}: got ${r.status}`);
+        assert(!hasId(r.body.data?.entries ?? [], SHARED_KEY), 'anon shared must not leak');
     });
 
     console.log(`\n  ${passed} passed, ${failed} failed`);

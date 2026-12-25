@@ -1096,7 +1096,7 @@ await test('33. Outbound UCP profile fetch carries a verifiable Web Bot Auth sig
                 category: 'tool', content: Buffer.from('<html><body>spend</body></html>').toString('base64'),
             }),
         });
-        assert(pub.status === 200 || pub.status === 201 || pub.status === 409, `publish app ${pub.status}: ${JSON.stringify(pub.body.error)}`);
+        assert(pub.status === 200 || pub.status === 201, `publish app ${pub.status}: ${JSON.stringify(pub.body.error)}`);
         const q = new URLSearchParams({
             app: `${buyer.name}/${APP_FILE}`, response_type: 'code', scope,
             redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256',
