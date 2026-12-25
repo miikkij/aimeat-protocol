@@ -172,7 +172,7 @@
       "digest": "sha256:92d1f70027fb5f8851c93908"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:61acfc64ece22d60e2248540"
+      "digest": "sha256:a9c935a267ffc7847cd6e338"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-25",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:9c8754de991f964e44d2fad7"
+      "digest": "sha256:b8df0895eb9685ba752725ef"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-25",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:2128c0758a86c34ac4a423c9"
+      "digest": "sha256:fe53cbdc1b95ad584e02c3d8"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-24",
@@ -1121,7 +1121,7 @@
       "aimeat/src/services/ai/allowance.ts": "9c818d23e30ee3db",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "aimeat/src/services/ai/transcription.ts": "e58c8fade5ce1ee7",
+      "aimeat/src/services/ai/transcription.ts": "724f41522d01993e",
       "aimeat/src/services/ai/voice.ts": "784c7fa2ba977efa",
       "aimeat/src/routes/ai.ts": "005be372f50bbd12",
       "aimeat/src/routes/llm-proxy.ts": "b07b437dcdb6e831",
@@ -1176,7 +1176,7 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "ef2cd7ee941a6665",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "65978539325d0925",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",
@@ -1266,7 +1266,7 @@
       "aimeat/src/tool-catalog/definitions/exchange.ts": "11fd192d37c2d92c",
       "aimeat/src/routes/commerce-webhooks.ts": "fabe74746108eb66",
       "aimeat/src/services/morsel.ts": "208cfa9ce54beaca",
-      "aimeat/src/routes/commerce.ts": "6d15e1dbbfaa811a",
+      "aimeat/src/routes/commerce.ts": "b9b9ede7207cbe30",
       "aimeat/src/routes/exchange.ts": "0d722cfd45a65482",
       "aimeat/src/routes/commerce-beneficiaries.ts": "b1d2c19214a2548e",
       "aimeat/src/routes/disputes.ts": "5b09db737759979a",
