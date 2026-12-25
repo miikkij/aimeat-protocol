@@ -14,6 +14,7 @@
  * @structure SIGN_IN_STEP_PATHS
  * @usage import { SIGN_IN_STEP_PATHS } from '../data/sign-in-steps.js';
  * @version-history
+ *   v1.5.0 — 2026-12-26 — /v1/extension-allow: the person allows an extension to use their data there.
  *   v1.4.0 — 2026-12-23 — /v1/report-mail-stop: a reader with no account stops the mailed compliance report.
  *   v1.3.0 — 2026-12-06 — /v1/sign-link, /v1/booking-confirm and /v1/attestation-open: a person with no
  *     account accepts a quote, confirms a booking or checks a signed record there.
@@ -24,7 +25,7 @@
  */
 
 export const SIGN_IN_STEP_PATHS: ReadonlySet<string> = new Set([
-  '/v1/app-grant', '/v1/app-open', '/v1/app-join', '/v1/invite', '/v1/oauth-round', '/v1/allow', '/v1/secret-allow', '/v1/eco-capability-allow',
+  '/v1/app-grant', '/v1/app-open', '/v1/app-join', '/v1/invite', '/v1/oauth-round', '/v1/allow', '/v1/secret-allow', '/v1/extension-allow', '/v1/eco-capability-allow',
   '/v1/secret-pickup', '/v1/secret-deposit', '/v1/sign-link', '/v1/booking-confirm', '/v1/attestation-open',
   '/v1/report-mail-stop',
 ]);

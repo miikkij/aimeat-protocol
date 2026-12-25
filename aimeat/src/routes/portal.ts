@@ -14,6 +14,8 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-26 — /v1/extension-allow joins the SPA routes (data/spa-page-paths.ts): a person allows an
+ *     extension to keep and read data of theirs (views/extension-allow.js).
  *   2026-12-23 — The privacy, terms and connect pages escape every plain value they fill in, and only
  *     the page's own scripts and styles get the nonce (security review portion 45, F-721dffe9dc).
  *   2026-12-23 — A language copy of privacy, terms and connect keeps its own title and description;

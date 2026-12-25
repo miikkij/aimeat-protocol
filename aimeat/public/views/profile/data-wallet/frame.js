@@ -12,6 +12,7 @@
  *   groupWords · consentEvents · dateWord · timeWord · spanWord · crumb · pageLinks · openTab
  * @usage import { x, targetRows, groupWords } from './frame.js';
  * @version-history
+ *   v1.4.0 — 2026-12-26 — accessorWords names an extension that read on the person's permission.
  *   v1.3.0 — 2026-11-27 — foldOf: the props that make a section one of the page's closed rows.
  *   v1.2.0 — 2026-11-08 — roleOf reads the role the server stamped (metadata.wsRole); a purpose typed
  *     as `workspace-contributor` reads as contributor only on a grant older than the stamp. canWriteFor:
@@ -113,6 +114,9 @@ export function accessorWords(gaii) {
   const g = String(gaii || '');
   if (!g || g === 'anonymous') return { name: x('who.anonymous'), sub: '' };
   if (g.startsWith('shared#')) return { name: x('who.sharedLink'), sub: x('who.anonymous') };
+  // An extension that read on the person's permission: ext:<name>:<action> (person-permission.ts personAccessor).
+  const ext = /^ext:([^:]+):(.+)$/.exec(g);
+  if (ext) return { name: x('who.extension', { name: ext[1] }), sub: x('extData.byAction', { action: ext[2] }) };
   const s = g.startsWith('ghii:') ? g.slice(5) : g;
   const hash = s.indexOf('#');
   if (hash > 0) return { name: local(s.slice(hash + 1)), sub: x('who.viaAgent', { name: s.slice(0, hash) }) };

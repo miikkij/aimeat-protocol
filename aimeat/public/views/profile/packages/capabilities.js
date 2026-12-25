@@ -12,6 +12,7 @@
  *   sourceRow(source) · sourceHost(upstream) · sourceWords(upstream)
  * @usage <${Facts} rows=${[sourceRow(p.source), ...capabilityRows(p.caps)]} />
  * @version-history
+ *   v1.1.0 — 2026-12-26 — What an extension keeps about the person and reads of theirs (person-data).
  *   v1.0.0 — 2026-12-23 — Initial (wish-paketin-myynnin-ruudut-asennuksen-esikatselu-myynti-ja-katse).
  */
 import { h } from 'preact';
@@ -27,7 +28,7 @@ const unique = (list) => [...new Set(list)];
 
 /* The kinds of item an extension has (package-capabilities.ts packageCapabilities). A component id may
  * hold colons itself ("name::author/part"), so the kind is found by its name, not by position. */
-const EXTENSION_ITEM = /^extension:(.+?):(network-host-field|network-host|network|ai-host|ai|email|payments|workspace-read|workspace-write|workspace-rows|workspace-structure|action|secret|schedule)(?::(.*))?$/;
+const EXTENSION_ITEM = /^extension:(.+?):(network-host-field|network-host|network|ai-host|ai|email|payments|workspace-read|workspace-write|workspace-rows|workspace-structure|action|secret|schedule|person-data)(?::(.*))?$/;
 const APP_ITEM = /^app:(.+?):(scope|tool):(.*)$/;
 
 /** The plain strings of a capability list, read into the objects an install's dry run answers. */
@@ -35,7 +36,7 @@ export function capsFromItems(items) {
   const extensions = new Map();
   const apps = new Map();
   const ext = (id) => {
-    if (!extensions.has(id)) extensions.set(id, { component: id, name: id, network: false, ai: false, email: false, payments: false, workspace: {}, network_hosts: [], network_host_fields: [], secrets: [], schedules: [] });
+    if (!extensions.has(id)) extensions.set(id, { component: id, name: id, network: false, ai: false, email: false, payments: false, workspace: {}, network_hosts: [], network_host_fields: [], secrets: [], schedules: [], person_data: [] });
     return extensions.get(id);
   };
   const app = (id) => {
@@ -51,6 +52,7 @@ export function capsFromItems(items) {
       else if (kind === 'network-host-field') one.network_host_fields.push({ field: value });
       else if (kind === 'secret') one.secrets.push(value);
       else if (kind === 'schedule') one.schedules.push(value);
+      else if (kind === 'person-data') one.person_data.push({ kind: value.split(':')[0] });
       else if (kind.startsWith('workspace-')) one.workspace[kind.slice('workspace-'.length)] = true;
       else if (kind in one) one[kind] = true;
       continue;
@@ -116,6 +118,8 @@ export function capabilityRows(caps) {
     exts.some((e) => e.email) && x('cap.email'),
     exts.some((e) => e.payments) && x('cap.payments'),
     workspaceLine(exts),
+    exts.some((e) => e.person_data?.some((a) => a.kind === 'space')) && x('cap.personSpace'),
+    exts.some((e) => e.person_data?.some((a) => a.kind !== 'space')) && x('cap.personReads'),
     secrets.length && x('cap.secrets', { list: secrets.join(', ') }),
   ].filter(Boolean);
   // A schedule is `action@cron`; two actions at one time are one line.

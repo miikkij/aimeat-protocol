@@ -20,6 +20,8 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.40.0 — 2026-12-26 — 01.5 the extensions that keep data about the person or read theirs
+ *     (extensions.js), an open part of 01.
  *   v1.39.0 — 2026-12-24 — 07 Delete my account (delete-account.js), a closed row. What stays after an
  *     erasure moved there from the end of 04.
  *   v1.38.0 — 2026-12-24 — 01.4 the person's home computers (home-computers.js), an open part of 01.
@@ -142,6 +144,7 @@ import { secContentRisk, riskCount } from './content-risk.js';
 import { secParties, partyCount } from './parties.js';
 import { secEmbedApps, embedAppsCount } from './embed-apps.js';
 import { secHomeComputers, homeComputersCount } from './home-computers.js';
+import { secExtensionData, extensionDataCount } from './extensions.js';
 import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
 import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
@@ -162,6 +165,7 @@ export function renderPage(ctx) {
     { id: 'dw-grant', num: '01.2', label: x('secGrant'), count: ov ? `${ctx.active.length} / ${ctx.quota}` : '' },
     { id: 'dw-embed', num: '01.3', label: x('embed.title'), count: embedAppsCount(ctx.embedApps) },
     { id: 'dw-homes', num: '01.4', label: x('homes.title'), count: homeComputersCount(ctx.homes) },
+    { id: 'dw-extensions', num: '01.5', label: x('extData.title'), count: extensionDataCount(ctx.extData) },
     { id: 'dw-trail', num: '02', label: x('secTrail'), count: ov ? n(ctx.deniedCount) : '' },
     { id: 'dw-class', num: '03', label: x('cls.title'), count: classificationCount(ctx.cls) },
     { id: 'dw-content', num: '03.1', label: x('cc.title'), count: contentCount(ctx.content) },
@@ -184,6 +188,7 @@ export function renderPage(ctx) {
         ${secGrant(ctx)}
         ${secEmbedApps(ctx, '01.3')}
         ${secHomeComputers(ctx, '01.4')}
+        ${secExtensionData(ctx, '01.5')}
         ${secTrail(ctx)}
         ${secClassification(ctx, '03')}
         ${secContentClasses(ctx, '03.1')}

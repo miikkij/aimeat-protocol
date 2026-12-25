@@ -16,6 +16,7 @@
  * @structure SPA_PAGE_PATHS
  * @usage import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
  * @version-history
+ *   v1.9.0 — 2026-12-26 — /v1/extension-allow, where a person allows an extension to use their data (views/extension-allow.js).
  *   v1.8.0 — 2026-12-23 — /v1/report-mail-stop, the page the stop link of a mailed compliance report opens.
  *   v1.7.0 — 2026-12-11 — /v1/support, the Support form the header bar's Support item opens (views/support.js).
  *   v1.6.0 — 2026-12-05 — /v1/sign-link, the page a mailed acceptance link opens (views/sign-link.js).
@@ -90,6 +91,7 @@ export const SPA_PAGE_PATHS: readonly string[] = [
   '/v1/oauth-round', // The owner confirms a sign-in round an agent started (SPA, ?state=)
   '/v1/allow',       // The owner allows what their agent asked for with one press (SPA, ?agent=&need=)
   '/v1/secret-allow', // The owner allows an extension to send a secret to one address (SPA, ?secret=&extension=&host=)
+  '/v1/extension-allow', // The person allows what an extension asks to keep about them and to read of theirs (SPA, ?extension=)
   '/v1/eco-capability-allow', // The owner allows another account's capability to run one action of their outside app (SPA, ?app=&capability=)
   '/v1/shared-data', // A person with no account opens a share link: the terms, the key once, the connection file (SPA, ?invite=; services/parties/invite.ts)
   '/v1/secret-pickup', // A secret share's pickup page: signed in, with a code, or opened on this device (SPA, ?share=; services/secret-shares/)

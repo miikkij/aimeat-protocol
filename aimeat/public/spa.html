@@ -1209,6 +1209,7 @@
       "/views/attestation-open.js": "/views/attestation-open.js",
       "/views/public-knowledge-viewer.js": "/views/public-knowledge-viewer.js",
       "/views/public-workspace-viewer.js": "/views/public-workspace-viewer.js",
+      "/views/extension-allow.js": "/views/extension-allow.js",
       "/views/secret-allow.js": "/views/secret-allow.js",
       "/views/secret-deposit.js": "/views/secret-deposit.js",
       "/views/secret-pickup.js": "/views/secret-pickup.js",
@@ -1418,6 +1419,9 @@
       // The owner allows an extension to send one of their secrets to one address (services/secret-approvals.ts).
       // A spaRoute in routes/portal.ts too, or F5 is a 404.
       '/v1/secret-allow': () => import('/views/secret-allow.js'),
+      // The person allows what an extension asks to keep about them and to read of theirs
+      // (services/extension/person-permission.ts). A spaRoute in routes/portal.ts too, or F5 is a 404.
+      '/v1/extension-allow': () => import('/views/extension-allow.js'),
       // The owner allows another account's capability to have their outside app run one action
       // (services/eco-capability-approvals.ts). A spaRoute in routes/portal.ts too, or F5 is a 404.
       '/v1/eco-capability-allow': () => import('/views/eco-capability-allow.js'),

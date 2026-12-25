@@ -16,6 +16,8 @@
  * @structure DataWalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'dataWallet'
  * @version-history
+ *   v2.14.0 — 2026-12-26 — The extensions that keep data about the person or read theirs: their state is
+ *     useExtensionData (data-wallet/extensions.js), ctx.extData; their permissions are that part's, not rows of 01.
  *   v2.13.0 — 2026-12-24 — Delete my account: its state is useDeleteAccount (data-wallet/delete-account.js),
  *     ctx.del, read when its row opens; an address naming dw-delete opens it.
  *   v2.12.0 — 2026-12-24 — The person's home computers: their state is useHomeComputers
@@ -86,6 +88,7 @@ import { useParties } from './data-wallet/parties.js';
 import { useEmbedApps } from './data-wallet/embed-apps.js';
 import { useBackupComputers } from './data-wallet/backup-computers.js';
 import { useHomeComputers } from './data-wallet/home-computers.js';
+import { useExtensionData } from './data-wallet/extensions.js';
 import { useDeleteAccount } from './data-wallet/delete-account.js';
 import { usePrivacyFacts } from './data-wallet/where.js';
 import { usePrivacyProof } from './data-wallet/proof.js';
@@ -110,7 +113,7 @@ const flashFor = (setter) => (text, error = false) => { setter({ text, error });
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 /** The parts of the page an address can name, each with the closed row that holds it. */
 // dw-embed is an open part of 01 (the App Catalog's Microservices Central section links to it); its entry only scrolls.
-const PART_ROW = { 'dw-approvals': 'dw-trail', 'dw-trail': 'dw-trail', 'dw-class': 'dw-class', 'dw-content': 'dw-content', 'dw-risk': 'dw-risk', 'dw-export': 'dw-export', 'dw-embed': 'dw-embed', 'dw-computers': 'dw-computers', 'dw-homes': 'dw-homes', 'dw-delete': 'dw-delete' };
+const PART_ROW = { 'dw-approvals': 'dw-trail', 'dw-trail': 'dw-trail', 'dw-class': 'dw-class', 'dw-content': 'dw-content', 'dw-risk': 'dw-risk', 'dw-export': 'dw-export', 'dw-embed': 'dw-embed', 'dw-computers': 'dw-computers', 'dw-homes': 'dw-homes', 'dw-extensions': 'dw-extensions','dw-delete': 'dw-delete' };
 
 export default function DataWalletTab({ session, showToast, onAccountDeleted }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -150,6 +153,7 @@ export default function DataWalletTab({ session, showToast, onAccountDeleted }) 
   const embedApps = useEmbedApps({ federated, confirm, toast });
   const computers = useBackupComputers({ federated, confirm, toast });
   const homes = useHomeComputers({ federated, confirm, toast });
+  const extData = useExtensionData({ federated, confirm, toast });
   const del = useDeleteAccount({ session, federated, open: !!folds['dw-delete'], confirm, toast, onAccountDeleted });
   const where = usePrivacyFacts({ federated });
   const proof = usePrivacyProof({ federated, toast });
@@ -228,7 +232,8 @@ export default function DataWalletTab({ session, showToast, onAccountDeleted }) 
   // language switch recomputes everything derived from it.
   const locale = getLocale();
   const names = useMemo(() => ({ organisms: ov?.names?.organisms || {}, workspaces: ov?.names?.workspaces || {}, locale }), [ov, locale]);
-  const consents = useMemo(() => ov?.consents?.consents || [], [ov]);
+  // A permission for an extension is a row of its own part (dw-extensions), with its own ways to change it.
+  const consents = useMemo(() => (ov?.consents?.consents || []).filter((c) => c.purpose !== 'extension_person_data'), [ov]);
   const active = useMemo(() => consents.filter((c) => c.status === 'active'), [consents]);
   const revokedList = useMemo(() => consents.filter((c) => c.status !== 'active').sort((a, b) => ((a.revoked_at || a.granted_at) < (b.revoked_at || b.granted_at) ? 1 : -1)), [consents]);
   /** The targets somebody reaches now; a target whose every grant is withdrawn lives under the "withdrawn" filter. */
@@ -439,7 +444,7 @@ export default function DataWalletTab({ session, showToast, onAccountDeleted }) 
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
     session, federated, ov, failed, names, consents, active, revokedList, targets, people, folded, kinds, events, trail, shownTrail,
     days, reloading, deniedCount, deniedGroups, manifestDenied, manifestShare: deniedCount ? manifestDenied / deniedCount : 0,
-    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, embedApps, computers, homes, where, proof, apx, del,
+    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, embedApps, computers, homes, extData, where, proof, apx, del,
     setDays, setFilter, setTrailFilter, toggleTarget, toggleGroup, toggleBucket, loadBucketGroups, showMoreTrail, showPerson, loadGroupRows, setForm, toggleForm, prefillGrant, submitGrant, revoke,
     toggleExportPart, startExport, cancelExport, goToExport, goToPart,
     openOrganisms: () => openTab('organisms'),

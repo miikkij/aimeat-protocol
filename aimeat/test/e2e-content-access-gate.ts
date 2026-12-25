@@ -20,6 +20,7 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-26 — /v1/extension-allow is among the page addresses that answer the shell.
  *   2026-12-25 — A shared folder's file by its address (its own signed ticket), and the signed questions of a home
  *     computer's folders join the open list, with a case that a made-up address or an unsigned question gets nothing.
  *   2026-12-24 — GET /v1/home-computers/account (a page) and POST /v1/federation/home-account (signed by a joined home computer) join the open list.
@@ -442,7 +443,7 @@ async function main() {
             for (const path of ['/', '/v1/portal', '/v1/how-it-works', '/v1/publicworkspaceviewer?org=x&ws=y', `/v1/portfolio/${owner}`,
                 `/v1/app-open?app=${encodeURIComponent(`${owner}/${filename}`)}`, '/v1/invite?token=x', '/v1/app-grant', '/v1/oauth-round?state=x', '/v1/allow?agent=x&need=y',
                 // The links an AI hands a person, which a new tab opens with no session.
-                `/v1/appcat/structure?app=${encodeURIComponent(`${owner}/${filename}`)}`, '/v1/secret-allow?secret=x', '/v1/eco-capability-allow?app=x',
+                `/v1/appcat/structure?app=${encodeURIComponent(`${owner}/${filename}`)}`, '/v1/secret-allow?secret=x', '/v1/extension-allow?extension=x', '/v1/eco-capability-allow?app=x',
                 // Where an AI label's record link goes (middleware/content-access-gate.ts provenanceOpenRedirect).
                 '/v1/provenance-open?id=x',
                 // Where a file link goes when its tab carries no session (middleware/file-open-redirect.ts).

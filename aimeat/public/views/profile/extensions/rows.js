@@ -14,6 +14,8 @@
  * @structure extRow · codeByRow · unattendedRow · sharedRow · extOpen · cortexRow · cortexOpen
  * @usage import { extRow, cortexRow } from './rows.js';
  * @version-history
+ *   v2.4.0 -- 2026-12-26 -- An opened extension says what it keeps about the person and reads of theirs,
+ *     or that it does not declare it (personDataRow).
  *   v2.3.1 -- 2026-12-26 -- A row's state is kept under the exact address, the memory area and the last
  *     runs under the stored name, and the address, the example and the script tag name the account when
  *     two have one short name (js/component-address.js).
@@ -69,6 +71,7 @@ import { HelpLabel } from '/components/HelpTip.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { Select } from '/components/Select.js';
 import { addressOf, callName, storedNameOf } from '/js/component-address.js';
+import { areaWords } from '/views/extension-allow.js';
 import { x, day, when, kindOf, attentionOf, cronWords, appName, appUrlOf } from './frame.js';
 
 /** A copy inside a fact's grey line: the coral link that says it copied. */
@@ -207,6 +210,19 @@ function sharedRow(ctx, ext, d) {
   };
 }
 
+/** What the extension keeps about and reads from the person it runs for, as its manifest declares it (person_data). */
+function personDataRow(ext, d) {
+  const p = d.person_data;
+  if (!p) return { k: x('personData'), v: x('personDataNone'), sub: x('personDataNoneSub') };
+  const areas = [...(p.space ? [{ kind: 'space', pattern: null, purpose: p.space.purpose }] : []), ...(p.reads || [])];
+  return {
+    k: x('personData'),
+    v: areas.map((a) => html`<${FactLine} key=${a.kind + (a.pattern || '')} sub=${a.purpose}>${areaWords(a)}<//>`),
+    sub: x('personDataSub'),
+    actions: html`<${Action} small href=${'/v1/extension-allow?extension=' + encodeURIComponent(ext.name)}>${x('personDataOpen')}<//>`,
+  };
+}
+
 function extOpen(ctx, ext, own) {
   const id = addressOf(ext);
   const d = ctx.details['ext:' + id];
@@ -251,7 +267,8 @@ function extOpen(ctx, ext, own) {
         (used.apps || 0) + (used.cortexes || 0)
           ? { k: x('usedBy'), v: appLinks(used), sub: (used.cortex_names || []).length ? x('usedCortexList', { list: used.cortex_names.join(', ') }) : undefined }
           : { k: x('usedBy'), v: x('usedNone'), sub: x('usedNoneSub') },
-        { k: x('memoryArea'), v: `ext:${storedNameOf(ext)}`, mono: true, sub: x('memoryAreaSub') },
+        { k: x('memoryArea'), v: `ext:${storedNameOf(ext)}`, mono: true, sub: x(d.person_data?.space ? 'memoryAreaSubPerson' : 'memoryAreaSub') },
+        personDataRow(ext, d),
         reader && codeByRow(reader),
         reader && unattendedRow(ctx, ext, reader),
         own && sharedRow(ctx, ext, d),

@@ -8,6 +8,7 @@
  *   401 instead of the page. Seen on orgnode.example on 2026-10-30: the structure page link an AI
  *   handed out showed SIGN_IN_REQUIRED, while the same page opened through the catalogue worked.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — /v1/extension-allow.
  *   v1.0.0 — 2026-10-30 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -15,7 +16,7 @@ import { isOpenRoute } from '../../src/middleware/content-access-gate.js';
 import { SPA_PAGE_PATHS } from '../../src/data/spa-page-paths.js';
 
 describe('the SPA page addresses on a signed-in-only node', () => {
-  it.each(['/v1/appcat/structure', '/v1/secret-allow', '/v1/eco-capability-allow'])('passes %s', (path) => {
+  it.each(['/v1/appcat/structure', '/v1/secret-allow', '/v1/extension-allow', '/v1/eco-capability-allow'])('passes %s', (path) => {
     expect(isOpenRoute('GET', path)).toBe(true);
   });
 
