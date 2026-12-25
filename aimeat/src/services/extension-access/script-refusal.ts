@@ -28,6 +28,8 @@
  *   const named = scriptRefusal(message);
  *   if (named) return { kind: 'refused', status: named.status, code: EXTENSION_REFUSED, reason: named.reason, message, keepMessage: true };
  * @version-history
+ *   v2.2.0 — 2026-12-25 — A full quota (QUOTA_EXCEEDED, from ctx.memory.set) is 413, the status every
+ *     other route gives it. It answered 500 like a fault.
  *   v2.1.0 — 2026-12-21 — Two more families of a request's problem get their 4xx: a thing that is
  *     closed, expired, taken or already done is 409 (INCIDENT_CLOSED), one that is not the caller's
  *     is 403 (CLAIM_NOT_YOURS). They answered 500 like a fault (wish-extension-refusals-carry-status).
@@ -55,6 +57,7 @@ export function scriptRefusal(message: string): { reason: string; status: number
         : /NOT_FOUND$/.test(reason) ? 404
         : /(?:FORBIDDEN|DENIED|READ_ONLY|_NOT_YOURS|_NOT_OWNER|_NOT_ALLOWED)$/.test(reason) ? 403
         : /(?:^INVALID|_INVALID|_REQUIRED|^MISSING|^NO_INPUT$)/.test(reason) ? 400
+        : /QUOTA_EXCEEDED$/.test(reason) ? 413
         : 500;
     return { reason, status };
 }

@@ -25,6 +25,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
@@ -109,7 +110,7 @@ await test('The operator sets extensions.namespace_max_mb to 1 through PUT /v1/a
 
 await test('FAILURE: past the total, a NEW key is refused with a sentence that names the setting', async () => {
   const r = await put('small.new', 1);
-  assert(r.status !== 200, `a new key past the total was written: ${JSON.stringify(r.body)}`);
+  expectRefusal(r, 413, 'EXTENSION_REFUSED');
   const msg = String(r.body?.error?.message ?? '');
   assert(msg.includes('extensions.namespace_max_mb'), `the refusal names the setting: ${msg}`);
   const g = await call('POST', `/v1/ext/${EXT}/get`, op.token, { key: 'small.new' });

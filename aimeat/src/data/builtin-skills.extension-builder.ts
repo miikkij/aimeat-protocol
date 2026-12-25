@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-25 — A named refusal's status: QUOTA_EXCEEDED answers 413.
  *   2026-12-25 — An agent holding secrets:manage changes a secret's address and answers an extension's question,
  *     except one its own call or its own extension asked (security review, items E2.1 and E2.2).
  *   2026-12-23 — What a manifest schedule's cron, time zone and input must be (security review portion 40).
@@ -232,7 +233,7 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
   1234')\`. An error that starts with an UPPER_SNAKE code and a colon reaches the caller as the
   node's code EXTENSION_REFUSED, with your code in \`error.details.reason\` and in the message. Your
   code sets the status: CONFLICT, _CLOSED, _EXPIRED, _TAKEN or ALREADY_ 409; NOT_FOUND 404; FORBIDDEN,
-  DENIED, READ_ONLY, _NOT_YOURS, _NOT_OWNER or _NOT_ALLOWED 403; INVALID or _REQUIRED 400; else 500. Any other error is
+  DENIED, READ_ONLY, _NOT_YOURS, _NOT_OWNER or _NOT_ALLOWED 403; INVALID or _REQUIRED 400; QUOTA_EXCEEDED 413; else 500. Any other error is
   EXTENSION_ERROR 500, the shape of a fault. The response code is always the node's, so a caller
   who reads it knows the node answered, and a caller who reads \`reason\` knows your script did.
 - **On a schedule, a workflow step or an \`on_done\` callback, a normal return is a success** whatever

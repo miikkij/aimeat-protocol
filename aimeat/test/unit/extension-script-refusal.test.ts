@@ -7,6 +7,7 @@
  *   node's 948 codes passing the first version's reserved-prefix list.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-script-refusal.test.ts
  * @version-history
+ *   v2.2.0 — 2026-12-25 — A full quota is 413.
  *   v2.1.0 — 2026-12-21 — Not the caller's (403) and closed, expired, taken or already done (409).
  *   v2.0.0 — 2026-11-08 — The script's code is a reason; the reserved-prefix test is replaced by one
  *     that a node code a script names stays a reason.
@@ -33,6 +34,10 @@ describe('scriptRefusal', () => {
         expect(scriptRefusal('SLOT_TAKEN: somebody booked it')).toEqual({ reason: 'SLOT_TAKEN', status: 409 });
         expect(scriptRefusal('WISH_ALREADY_DONE: closed earlier')).toEqual({ reason: 'WISH_ALREADY_DONE', status: 409 });
         expect(scriptRefusal('ROW_NOT_OWNER: the row is somebody else\'s')).toEqual({ reason: 'ROW_NOT_OWNER', status: 403 });
+    });
+
+    it('answers a full quota with 413, as every other route of the node does', () => {
+        expect(scriptRefusal('QUOTA_EXCEEDED: this extension\'s memory holds 1.2 MB')).toEqual({ reason: 'QUOTA_EXCEEDED', status: 413 });
     });
 
     it('keeps the 500 for a reason that is not the caller\'s doing, and only names it', () => {
