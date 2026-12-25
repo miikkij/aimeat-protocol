@@ -29,7 +29,9 @@
  *   cd aimeat && pnpm check:fast --skip=check:field-reach   # all but those (CI's checks job; field-reach has its own job)
  *   cd aimeat && pnpm check:fast --all --write-durations    # rewrite scripts/lib/check-durations.json from this run
  *   cd aimeat && pnpm check:fast --fresh      # the whole set also after a red one; without it only the red ones run again
+ *   cd aimeat && pnpm check:fast --main-red=check:locales   # main fails it without these commits (pnpm ready passes it on)
  * @version-history
+ *   v1.8.0 — 2026-12-25 — `--main-red=` leaves out what main itself fails, in a plain run.
  *   v1.7.0 — 2026-12-25 — A plain run after a red one runs only what was red (scripts/lib/red-left.ts).
  *   v1.6.0 — 2026-12-20 — The longest checks start first, by the seconds in scripts/lib/check-durations.json
  *     (CI's checks job: 7.3 min wall over 19.6 min of check time, where four at a time can reach about
@@ -90,7 +92,10 @@ const PLAIN = !NAMED && !ALL && !BEFORE_PUSH && !SLOW_ONLY && SKIP.length === 0;
 // scripts/lib/red-left.ts). `--fresh` runs the whole set.
 const RED_BEFORE = PLAIN && !process.argv.includes('--fresh') ? redLeft(process.cwd(), 'checks') : null;
 const ONLY = NAMED ?? RED_BEFORE;
-const skip = (c: Check): boolean => SKIP.includes(c.script.split(' ')[0]!) || (ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
+// `--main-red=check:a` (pnpm ready): main fails these without the session's commits. They do not run,
+// and the run stays a plain one: it keeps what is red and records the tree as green.
+const MAIN_RED = process.argv.filter(a => a.startsWith('--main-red=')).flatMap(a => a.slice('--main-red='.length).split(',')).filter(Boolean);
+const skip = (c: Check): boolean => [...SKIP, ...MAIN_RED].includes(c.script.split(' ')[0]!) || (ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
     : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow));
 const WRITE_DURATIONS = process.argv.includes('--write-durations');
 
@@ -178,7 +183,8 @@ async function main(): Promise<void> {
     const done: Outcome[] = [];
     console.log(`[check:fast] ${CHECKS.length} checks, ${jobs} at a time, the longest first (seconds measured ${DURATIONS.measured}, ${DURATIONS.source})\n`);
     if (SKIP.length) console.log(`[check:fast] left out with --skip: ${SKIP.join(', ')}\n`);
-    const modeSkipped = SKIPPED.filter(c => !SKIP.includes(c.script.split(' ')[0]!));
+    if (MAIN_RED.length) console.log(`[check:fast] main fails these without the session's commits, so they do not run: ${MAIN_RED.join(', ')}\n`);
+    const modeSkipped = SKIPPED.filter(c => ![...SKIP, ...MAIN_RED].includes(c.script.split(' ')[0]!));
     // Under --only the rest is simply not named, and listing a hundred of them says nothing.
     if (RED_BEFORE) console.log('[check:fast] after a red: only what was red the last time runs again. --fresh runs the whole set.\n');
     else if (ONLY && modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} checks not named with --only\n`);

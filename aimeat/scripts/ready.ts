@@ -276,7 +276,8 @@ function direct(session: string, stateDir: string): void {
         // A rebase that wants an editor gets one that says yes.
         rebase: () => rebaseKeepingDerived({ git: (...a) => git('-c', 'core.editor=true', ...a), ...quiet }, ['rebase', '-q', 'origin/main']),
         // The few checks after a rebase take no turn on the machine: they are seconds each.
-        checks: only => (only ? node('scripts/check-fast.ts', [`--only=${only.join(',')}`], { AIMEAT_CHECK_FAST_NO_LOCK: '1' }) : node('scripts/check-fast.ts', fresh ? ['--fresh'] : [])),
+        checks: (only, mainRed) => (only ? node('scripts/check-fast.ts', [`--only=${only.join(',')}`], { AIMEAT_CHECK_FAST_NO_LOCK: '1' })
+            : node('scripts/check-fast.ts', [...(fresh ? ['--fresh'] : []), ...(mainRed?.length ? [`--main-red=${mainRed.join(',')}`] : [])])),
         units: () => node('scripts/test-changed.ts', fresh ? ['--fresh'] : []),
         typecheck: () => {
             say('the type check');
@@ -284,7 +285,7 @@ function direct(session: string, stateDir: string): void {
         },
         push: sha => spawnSync('git', ['push', 'origin', `${sha}:refs/heads/main`], { cwd: process.cwd(), stdio: 'inherit' }).status,
         wasGreen: (kind, tree) => !fresh && existsSync(path.join(stateDir, kind, `${tree}.json`)),
-        mainRed: process.argv.find(a => a.startsWith('--main-red='))?.slice('--main-red='.length).split(',').filter(Boolean),
+        mainRed: process.argv.filter(a => a.startsWith('--main-red=')).flatMap(a => a.slice('--main-red='.length).split(',')).filter(Boolean),
     });
     if (!result.ok) refuse(result.reason);
     // What an earlier batch left red is done with: these commits are on main.

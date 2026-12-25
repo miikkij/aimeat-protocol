@@ -167,4 +167,15 @@ describe('a check that main fails without the session', () => {
         expect(ran[0]).not.toContain('check:locales');
         expect(ran).not.toContain('typecheck');
     });
+
+    it('is left out of the first run of check:fast too', () => {
+        commit(mine(), 'b.txt', 'b\n');
+        const named: (string[] | undefined)[] = [];
+        const { d } = deps({
+            green: false, mainRed: ['check:feature-list'],
+            checks: (_only, mainRed) => { named.push(mainRed); return mainRed?.includes('check:feature-list') ? 0 : 1; },
+        });
+        expect(bringDirect(d).ok).toBe(true);
+        expect(named).toEqual([['check:feature-list']]);
+    });
 });

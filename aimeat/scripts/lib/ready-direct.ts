@@ -26,6 +26,7 @@
  *   const r = bringDirect(deps);
  *   if (!r.ok) console.error(r.reason);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — --main-red also holds in the first run of check:fast, not only after a rebase.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 
@@ -43,8 +44,8 @@ export interface DirectDeps {
     git: (...args: string[]) => string;
     /** Rebase onto origin/main through computed files; throws when a written file stops it, the rebase left open. */
     rebase: () => string[];
-    /** `pnpm check:fast`, or only the named checks. Returns the exit status. */
-    checks: (only?: string[]) => number | null;
+    /** `pnpm check:fast` without the checks main itself fails, or only the named checks. Returns the exit status. */
+    checks: (only?: string[], mainRed?: string[]) => number | null;
     /** `pnpm test:changed`. */
     units: () => number | null;
     /** The type check of the server source. */
@@ -87,7 +88,7 @@ export function bringDirect(d: DirectDeps): DirectResult {
         const moved = tree() !== before;
 
         if (!checked) {
-            if (d.checks() !== 0) return no('pnpm check:fast is red. Fix the red lines, commit, and run pnpm ready again: only the red checks run.');
+            if (d.checks(undefined, d.mainRed) !== 0) return no('pnpm check:fast is red. Fix the red lines, commit, and run pnpm ready again: only the red checks run. When main fails one without these commits: --main-red=<check>.');
             checked = true;
         } else if (moved) {
             const only = AFTER_REBASE.filter(c => !d.mainRed?.includes(c));
