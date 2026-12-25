@@ -16,6 +16,7 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-25: Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   2026-12-22: The next message starts its own time in the toast (components/Toast.js useToastState).
  *   2026-12-20: The home has one h1, visually hidden: the menu word "Home" (WCAG 1.3.1, 2.4.6).
  *   2026-12-13: A visitor from another server (session `federated`) gets the visitor's page
@@ -112,7 +113,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t, getLocale } from '/js/i18n.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { connect, disconnect, onUpdate, offUpdate } from '/lib/live-updates.js';
 import { Spinner } from '/components/Spinner.js';
@@ -170,7 +171,7 @@ export default function HomeView({ navigate }) {
         <${PageIntro} title=${tr('home.signInTitle', 'Sign in')}
           sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
         <${ActionRow}>
-          <${Loud} onClick=${() => navigate('/v1/portal')}>
+          <${Loud} onClick=${() => openSignIn(navigate)}>
             ${tr('home.signIn', 'Sign in')}
           <//>
         <//>

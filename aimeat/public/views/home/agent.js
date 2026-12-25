@@ -23,6 +23,7 @@
  * @structure default AgentView({ navigate })
  * @usage routed at /v1/home?agent=<name> by spa.html (optional started=running|waiting|made)
  * @version-history
+ *   v1.9.3 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.9.2 — 2026-12-23 — A basic agent's own description is shown in the page's language (js/services/seeded-text.js).
  *   v1.9.1 — 2026-12-10 — An agent the person connected from their own AI is not shown here, so the
  *     page opens its card in Settings & Controls in place of "No such agent"
@@ -57,7 +58,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiGet } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { ago, dateTime } from '/js/format.js';
@@ -157,7 +158,7 @@ export default function AgentView({ navigate }) {
     return html`
       <${PageFrame} width="narrow">
         <${PageIntro} title=${p('signInTitle', 'Your agent')} sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
-        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${tr('home.signIn', 'Sign in')}<//><//>
+        <${FormActions}><${Loud} onClick=${() => openSignIn(navigate)}>${tr('home.signIn', 'Sign in')}<//><//>
       <//>`;
   }
   if (loadError && !home) return html`<${PageFrame} width="narrow">${back}<${ErrorNote} text=${loadError} /><//>`;

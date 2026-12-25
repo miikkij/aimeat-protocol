@@ -31,6 +31,7 @@
  *   - authHeaders: Authorization header for a raw fetch (empty object when signed out)
  *   - onAuthChange: subscribe to real session changes, returns unsubscribe
  *   - logout/showLoginModal/updateSessionMeta/restoreSession: the lifecycle actions a view may trigger
+ *   - openSignIn: what a page's own "Sign in" does, the dialog or else the front page
  *   - passkeySupported/addPasskey: the passkey ceremony, run by the auth lib
  *   - getProfile/updateProfile/changePassword: the current user's GHII profile
  *
@@ -39,6 +40,7 @@
  *   // In a Preact view prefer the hook: import { useSession } from '/js/use-session.js';
  *
  * @version-history
+ *   v2.4.0 — 2026-12-25 — openSignIn(): one handler for a page's own "Sign in".
  *   v2.3.0 — 2026-10-31 — restoreSession(): pick up a session another tab of this origin opened (the
  *     consent page while a mailed sign-in link opens in another tab; v27 P1).
  *   v2.2.0 — 2026-10-25 — PRIVATE_COPY_PREFIX: a page's browser copy of the person's own data is
@@ -170,6 +172,15 @@ export function showLoginModal(opts) {
   if (!a || typeof a.showLoginModal !== 'function') return false;
   a.showLoginModal(opts || {});
   return true;
+}
+
+/**
+ * What a signed-out page's own "Sign in" does: the dialog opens on that page, so the person is still
+ * where they were afterwards. Without the auth lib it goes to the front page.
+ * @param {(path: string) => void} navigate
+ */
+export function openSignIn(navigate) {
+  if (!showLoginModal({})) navigate('/v1/portal');
 }
 
 /**

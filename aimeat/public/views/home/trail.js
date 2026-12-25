@@ -15,6 +15,7 @@
  *   CODE_PHRASE, FAMILY_PHRASE, ROUTINE, EVENT_PHRASE, Day, byDay
  * @usage routed at /v1/home?trail=1 by spa.html
  * @version-history
+ *   v1.4.4 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.4.3 — 2026-11-02 — The same row again within 15 minutes is one row with how many times
  *     ("vieras-testi kysyi chatissa (8 kertaa)"; crew74's real log had eight in a minute).
  *   v1.4.2 — 2026-11-02 — A chat turn names no target (its target is the conversation's id), and a
@@ -46,7 +47,7 @@ import { t, tn, getLocale } from '/js/i18n.js';
 import { useAgentNames } from './agent-names.js';
 import { apiGet } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { relayLiveUpdates, onLiveUpdate } from '/lib/live-updates.js';
 import { ago, calendar, dayKey, dayWord } from '/js/format.js';
 import { Spinner } from '/components/Spinner.js';
@@ -352,7 +353,7 @@ export default function HomeTrailView({ navigate }) {
         <${PageIntro} title=${tr('home.trail.title', 'Activity log')}
           sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
         <${ActionRow}>
-          <${Loud} onClick=${() => navigate('/v1/portal')}>${tr('home.signIn', 'Sign in')}<//>
+          <${Loud} onClick=${() => openSignIn(navigate)}>${tr('home.signIn', 'Sign in')}<//>
         <//>
       <//>`;
   }

@@ -17,6 +17,7 @@
  * @structure default HomeHistoryView; internal: Day
  * @usage routed at /v1/home?history=1 by spa.html
  * @version-history
+ *   2026-12-25: Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   2026-10-11: The page opens the live stream itself (lib/live-updates.js relayLiveUpdates); it
  *     listened for a change and nothing sent one.
  *   2026-09-27: "Sign in" is the Loud component, the same button (page group G9, a move).
@@ -33,7 +34,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiGet } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { Spinner } from '/components/Spinner.js';
 import { swallowed } from '/js/swallowed.js';
@@ -165,7 +166,7 @@ export default function HomeHistoryView({ navigate }) {
         <${PageIntro} title=${tr('home.history.signInTitle', 'Your account history')}
           sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
         <${ActionRow}>
-          <${Loud} onClick=${() => navigate('/v1/portal')}>
+          <${Loud} onClick=${() => openSignIn(navigate)}>
             ${tr('home.signIn', 'Sign in')}
           <//>
         <//>

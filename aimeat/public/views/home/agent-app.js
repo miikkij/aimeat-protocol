@@ -25,6 +25,7 @@
  * @structure default AgentAppView({ navigate })
  * @usage routed at /v1/home?agent=<name>&new-app=1[&say=<sentence>] by spa.html
  * @version-history
+ *   v1.0.2 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.0.1 — 2026-11-28 — Both prompts copy under PromptCard's default words, common.copyForAi ("Copy the
  *     prompt for your AI"); they read home.agentApp.copy.
  *   v1.0.0 — 2026-10-11 — Initial (wish-agentista-sovellukseen-sovelluksen-teko-agentin-j-lkeen-ja-a).
@@ -36,6 +37,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiGet } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
+import { openSignIn } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { PageFrame } from '/components/PageFrame.js';
 import { PageIntro } from '/components/PageIntro.js';
@@ -127,7 +129,7 @@ export default function AgentAppView({ navigate }) {
     return html`
       <${PageFrame} width="narrow">
         <${PageIntro} title=${tr('home.agentPage.signInTitle', 'Your agent')} sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
-        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${tr('home.signIn', 'Sign in')}<//><//>
+        <${FormActions}><${Loud} onClick=${() => openSignIn(navigate)}>${tr('home.signIn', 'Sign in')}<//><//>
       <//>`;
   }
   if (loadError) return html`<${PageFrame} width="narrow">${back}<${ErrorNote} text=${loadError} /><//>`;

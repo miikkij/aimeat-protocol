@@ -117,7 +117,7 @@ const html = htm.bind(h);
 import { t, tOr } from '/js/i18n.js';
 import { apiGet, apiPost, apiPatch } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
-import { showLoginModal } from '/js/services/auth.js';
+import { openSignIn } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { areaLine, scopeSentence } from '/js/consent-vocab.js';
 import { ChooserFold } from '/components/Chooser.js';
@@ -486,7 +486,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         <${PageIntro} title=${n('title', 'This is how it would work')} sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
         ${/* The dialog opens on this page, so the person comes back to the proposal they were sent to
               (v31 K51); the front page lost it. Without the auth library, the front page still. */''}
-        <${FormActions}><${Loud} onClick=${() => { if (!showLoginModal({})) navigate('/v1/portal'); }}>${tr('home.signIn', 'Sign in')}<//><//>
+        <${FormActions}><${Loud} onClick=${() => openSignIn(navigate)}>${tr('home.signIn', 'Sign in')}<//><//>
       <//>`;
   }
 

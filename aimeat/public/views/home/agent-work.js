@@ -23,6 +23,7 @@
  * @structure default AgentWorkView({ navigate })
  * @usage routed at /v1/home?agent=<name>&work=<task id> by spa.html
  * @version-history
+ *   v1.2.1 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.2.0 — 2026-10-17 — The agent's own words keep their line breaks (keepLineBreaks, drawn as
  *     Markdown), and "Where the result is" is said only when a result was saved somewhere or shared:
  *     a task runner's whole answer is its words, and the page said it lay in the agent's memory
@@ -39,7 +40,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { ago } from '/js/format.js';
@@ -129,7 +130,7 @@ export default function AgentWorkView({ navigate }) {
     return html`
       <${PageFrame} width="narrow">
         <${PageIntro} title=${a('signInTitle', 'Your agent')} sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
-        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${tr('home.signIn', 'Sign in')}<//><//>
+        <${FormActions}><${Loud} onClick=${() => openSignIn(navigate)}>${tr('home.signIn', 'Sign in')}<//><//>
       <//>`;
   }
   if (loadError && !found) return html`<${PageFrame} width="narrow">${back}<${ErrorNote} text=${loadError} /><//>`;

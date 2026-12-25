@@ -18,6 +18,7 @@
  * @structure default OverviewView({ navigate }) · DetailStrip · PhoneList
  * @usage routed at /v1/home?overview=1[&focus=<item id>] by spa.html
  * @version-history
+ *   v1.1.1 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.1.0 — 2026-12-17 — An offering's detail names the other servers its calls came from, with the networks this
  *     server shares with each (`from_servers`, federation phase A.4).
  *   v1.0.2 — 2026-12-12 — The agents lane's "+N" card opens the Agents page (/v1/home?agents=1), the one
@@ -32,7 +33,7 @@ import htm from 'htm';
 import { tOr } from '/js/i18n.js';
 import { apiGet } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { ago, compact } from '/js/format.js';
 import { PageFrame } from '/components/PageFrame.js';
@@ -227,7 +228,7 @@ export default function OverviewView({ navigate }) {
       <${PageFrame} width="narrow">
         <header class="poster-intro"><h1 class="poster-intro-title">${o('title', 'Overview')}</h1>
           <p class="poster-intro-sub">${tOr('home.signInDesc', 'Sign in to see where you left off.')}</p></header>
-        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${tOr('home.signIn', 'Sign in')}<//><//>
+        <${FormActions}><${Loud} onClick=${() => openSignIn(navigate)}>${tOr('home.signIn', 'Sign in')}<//><//>
       <//>`;
   }
   if (loadError && !view) return html`<${PageFrame}>${back}<${ErrorNote} text=${loadError} /><//>`;

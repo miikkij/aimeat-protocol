@@ -24,6 +24,7 @@
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   v4.1.1 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v4.1.0 — 2026-12-12 — One low head row with the page's question mark (concept.agent); the panes
  *     reach the window's foot, measured as Messages measures them; the overview says how many things
  *     wait and how much was done today.
@@ -44,7 +45,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { apiGet } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { PageFrame } from '/components/PageFrame.js';
 import { PageIntro } from '/components/PageIntro.js';
@@ -171,7 +172,7 @@ export default function AgentsPageView({ navigate }) {
     return html`
       <${PageFrame}>
         <${PageIntro} title=${w('title', 'Agents')} sub=${w('signIn', 'Sign in to see your agents.')} />
-        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${w('signInDo', 'Sign in')}<//><//>
+        <${FormActions}><${Loud} onClick=${() => openSignIn(navigate)}>${w('signInDo', 'Sign in')}<//><//>
       <//>`;
   }
   if (loadError && !hub) return html`<${PageFrame}><${ErrorNote} text=${loadError} /><//>`;

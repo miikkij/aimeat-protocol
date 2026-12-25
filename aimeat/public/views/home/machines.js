@@ -28,6 +28,7 @@
  *   every sentence on the page says computer.
  * @usage routed at /v1/home?computers=1 by spa.html (the older /v1/home?machines=1 opens it too)
  * @version-history
+ *   v1.7.1 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.7.0 — 2026-12-12 — Which agent runs on which computer is one table (machines-matrix.js), where
  *     one press moves one agent; moving all of a computer's agents stays only on a computer that is
  *     not on, the case of a computer no longer used. The page and the two commands explain
@@ -62,7 +63,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { api, apiGet, apiPatch, apiDelete } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
-import { getSession } from '/js/services/auth.js';
+import { getSession, openSignIn } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { ago } from '/js/format.js';
 import { PageFrame } from '/components/PageFrame.js';
@@ -327,7 +328,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
     return html`
       <${Frame} width="narrow">
         <${PageIntro} title=${m('title', 'Your computers')} sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
-        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${tr('home.signIn', 'Sign in')}<//><//>
+        <${FormActions}><${Loud} onClick=${() => openSignIn(navigate)}>${tr('home.signIn', 'Sign in')}<//><//>
       <//>`;
   }
   if (loadError && !machines) return html`<${Frame} width="narrow">${back}<${ErrorNote} text=${loadError} /><//>`;
