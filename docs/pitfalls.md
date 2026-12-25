@@ -187,7 +187,7 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 
 *Symptoms: a function gains a required parameter, and the tests still pass, because both sides of an assertion degrade the same way.*
 
-- `tsconfig.json` leaves `test/` out. `pnpm check:test-types` typechecks the test tree against a per-file count that may only shrink (`security/test-types-baseline.json`). CI runs it on `main` after the push (`githubOnly` in `FAST_CHECKS`, since 2026-12-16), and `pnpm check:fast` and `pnpm ready` do not, so after a signature change run it yourself (about 100 s). Until 2026-12-16 only a command nobody ran had it, and 128 test files had gained 317 errors in the weeks nobody ran that. A file that already has errors can still hide a new wrong call among them.
+- `tsconfig.json` leaves `test/` out. `pnpm check:test-types` typechecks the test tree against a per-file count that may only shrink (`security/test-types-baseline.json`). CI runs it on `main` after the push (since 2026-12-16), and `pnpm check:fast` runs it when the change holds TypeScript under `src/`, `test/` or `scripts/` (since 2026-12-25). Until 2026-12-16 only a command nobody ran had it, and 128 test files had gained 317 errors in the weeks nobody ran that. A file that already has errors can still hide a new wrong call among them.
 - **When a test compares two things the same bug can empty, assert the thing is non-empty as well.** `expect(a).toEqual(b)` is satisfied by `[] === []`, and that is exactly what a shared failure produces (2026-08-26: `defaultLayout(surface)` gained a required `config`, two tests kept the old call, and an empty layout equalled an empty layout).
 
 ## 27. A backtick inside a template literal: SQL, and an htm view

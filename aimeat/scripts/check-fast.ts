@@ -17,8 +17,14 @@
  *
  *   Output is buffered per check and printed whole when it finishes, so a red check reads as one
  *   block rather than interleaved lines. Every check runs; the exit code is 1 if any refused.
+ *
+ *   A SLOW CHECK THE CHANGE CAN REACH RUNS HERE TOO. check:field-reach and check:test-types carry the
+ *   files they read (`reach` in scripts/lib/check-registry.mjs). A plain run takes each one when the
+ *   change since origin/main holds such a file, in one lane beside the pool: field-reach was
+ *   red in 46 of 90 red CI runs up to 2026-12-25, and no session had seen it before its push.
  * @structure CHECKS: the hook's set, each with the sentence the hook printed for it; run(): one pnpm
- *   script, buffered; main(): a pool of JOBS runners over CHECKS, a timing table, the verdict
+ *   script, buffered; main(): a pool of JOBS runners over CHECKS, a lane for the reached slow checks,
+ *   a timing table, the verdict
  * @usage
  *   cd aimeat && pnpm check:fast              # the hook's set, four at a time
  *   cd aimeat && pnpm check:fast --jobs=8     # more, on a wider machine
@@ -32,6 +38,8 @@
  *   cd aimeat && pnpm check:fast --main-red=check:locales   # main fails it without these commits (pnpm ready passes it on)
  * @version-history
  *   v1.8.1 — 2026-12-25 — `--only=` with a name that is no check is refused; it ran nothing and passed.
+ *   v1.9.0 — 2026-12-25 — After a red, new work runs the whole set and only a fix runs the red alone
+ *     (scripts/lib/red-left.ts). check:field-reach and check:test-types run when the change reaches them.
  *   v1.8.0 — 2026-12-25 — `--main-red=` leaves out what main itself fails, in a plain run.
  *   v1.7.0 — 2026-12-25 — A plain run after a red one runs only what was red (scripts/lib/red-left.ts).
  *   v1.6.0 — 2026-12-20 — The longest checks start first, by the seconds in scripts/lib/check-durations.json
@@ -58,9 +66,9 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
-import { AUDIT_CHECKS, FAST_CHECKS } from './lib/check-registry.mjs';
+import { AUDIT_CHECKS, FAST_CHECKS, reaches } from './lib/check-registry.mjs';
 import { acquireMachineLock, releaseMachineLock } from './lib/machine-lock.js';
-import { recordGreen, redLeft, writeRedLeft } from './lib/red-left.js';
+import { recordGreen, redLeft, workNow, writeRedLeft, type WorkNow } from './lib/red-left.js';
 
 interface Check {
     /** The pnpm script, with its arguments as the hook passed them. */
@@ -71,6 +79,10 @@ interface Check {
     slow?: boolean;
     /** The CodeQL pass: run on GitHub only, also by --before-push. */
     githubOnly?: boolean;
+    /** What the check reads: a plain run takes a slow check when the change holds one of these files. */
+    reach?: readonly RegExp[];
+    /** Arguments a plain run adds to the script. */
+    plainArgs?: string;
 }
 
 // A workstation runs the quick set; CI (and `--all`) runs everything. The slow eight took 1527 of
@@ -89,15 +101,22 @@ const NAMED = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.l
 // check:field-reach in a job of its own, after the CodeQL measurement it reads.
 const SKIP = process.argv.find(a => a.startsWith('--skip='))?.slice('--skip='.length).split(',').filter(Boolean) ?? [];
 const PLAIN = !NAMED && !ALL && !BEFORE_PUSH && !SLOW_ONLY && SKIP.length === 0;
-// A plain run after a red one in this worktree runs only the checks that were red (Jouni, 2026-12-25;
-// scripts/lib/red-left.ts). `--fresh` runs the whole set.
-const RED_BEFORE = PLAIN && !process.argv.includes('--fresh') ? redLeft(process.cwd(), 'checks') : null;
+// A plain run after a red one in this worktree runs only the checks that were red, when what came since
+// is the fix (Jouni, 2026-12-25; scripts/lib/red-left.ts). New work runs the whole set and the red.
+// `--fresh` runs the whole set.
+const START = PLAIN ? workNow(process.cwd()) : null;
+const LEFT = START && !process.argv.includes('--fresh') ? redLeft(process.cwd(), 'checks', START) : null;
+const NEW_WORK = LEFT && LEFT.newFiles?.length !== 0 ? LEFT : null;
+const RED_BEFORE = LEFT && !NEW_WORK ? LEFT.red : null;
 const ONLY = NAMED ?? RED_BEFORE;
 // `--main-red=check:a` (pnpm ready): main fails these without the session's commits. They do not run,
 // and the run stays a plain one: it keeps what is red and records the tree as green.
 const MAIN_RED = process.argv.filter(a => a.startsWith('--main-red=')).flatMap(a => a.slice('--main-red='.length).split(',')).filter(Boolean);
-const skip = (c: Check): boolean => [...SKIP, ...MAIN_RED].includes(c.script.split(' ')[0]!) || (ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
-    : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow));
+/** A slow check this plain run takes, because the change can alter its answer; every one when the change is not known. */
+const reached = (c: Check): boolean => PLAIN && !!c.reach && (START?.files?.some(f => reaches(c.reach!, f)) ?? true);
+const nameOf = (c: Check): string => c.script.split(' ')[0]!;
+const skip = (c: Check): boolean => [...SKIP, ...MAIN_RED].includes(nameOf(c)) || (ONLY ? !ONLY.includes(nameOf(c))
+    : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow && !reached(c) && !NEW_WORK?.red.includes(nameOf(c))));
 const WRITE_DURATIONS = process.argv.includes('--write-durations');
 
 /**
@@ -134,7 +153,7 @@ function commandFor(check: Check): string {
     const [name, ...rest] = check.script.split(' ');
     const script = SCRIPTS[name];
     if (!script) throw new Error(`No script "${name}" in package.json`);
-    return [script, ...rest.filter(a => a !== '--')].join(' ');
+    return [script, ...rest.filter(a => a !== '--'), ...(PLAIN && check.plainArgs ? [check.plainArgs] : [])].join(' ');
 }
 
 const PATH_KEY = Object.keys(process.env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH';
@@ -187,28 +206,36 @@ async function main(): Promise<void> {
 
     const t0 = Date.now();
     // A stable sort: checks of equal seconds keep the registry's order.
-    const queue = [...CHECKS].sort((a, b) => secondsOf(b) - secondsOf(a));
+    const queue = CHECKS.filter(c => !reached(c)).sort((a, b) => secondsOf(b) - secondsOf(a));
+    // In a lane of their own beside the pool, so they take no place from the short ones, and one after the
+    // other, because each needs several gigabytes.
+    const lane = CHECKS.filter(reached).sort((a, b) => secondsOf(b) - secondsOf(a));
     const done: Outcome[] = [];
     console.log(`[check:fast] ${CHECKS.length} checks, ${jobs} at a time, the longest first (seconds measured ${DURATIONS.measured}, ${DURATIONS.source})\n`);
     if (SKIP.length) console.log(`[check:fast] left out with --skip: ${SKIP.join(', ')}\n`);
     if (MAIN_RED.length) console.log(`[check:fast] main fails these without the session's commits, so they do not run: ${MAIN_RED.join(', ')}\n`);
     const modeSkipped = SKIPPED.filter(c => ![...SKIP, ...MAIN_RED].includes(c.script.split(' ')[0]!));
     // Under --only the rest is simply not named, and listing a hundred of them says nothing.
-    if (RED_BEFORE) console.log('[check:fast] after a red: only what was red the last time runs again. --fresh runs the whole set.\n');
+    if (NEW_WORK) console.log(`[check:fast] after a red (${NEW_WORK.red.join(', ')}) the whole set runs, because the change has new work since: ${NEW_WORK.newFiles ? `${NEW_WORK.newFiles.slice(0, 8).join(', ')}${NEW_WORK.newFiles.length > 8 ? ` and ${NEW_WORK.newFiles.length - 8} more` : ''}` : 'its files are not on record'}\n`);
+    if (lane.length) console.log(`[check:fast] the change reaches these slow checks, so they run beside the others: ${lane.map(nameOf).join(', ')}\n`);
+    if (RED_BEFORE) console.log('[check:fast] after a red: what came since is its fix, so only what was red runs again. --fresh runs the whole set.\n');
     else if (ONLY && modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} checks not named with --only\n`);
     else if (modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} ${SLOW_ONLY ? 'checks ran green in the session on this tree' : BEFORE_PUSH ? 'check runs on GitHub only' : "slow checks run in CI and on pnpm ready's branch, not here (--all runs them)"}:${modeSkipped.map(c => c.script).join(', ')}\n`);
 
-    const worker = async (): Promise<void> => {
-        for (let next = queue.shift(); next; next = queue.shift()) {
-            const o = await run(next);
-            done.push(o);
-            const mark = o.code === 0 ? '✓' : '✗';
-            console.log(`${mark} ${o.check.script}  (${(o.ms / 1000).toFixed(1)}s) — ${o.check.label}`);
-            // A green check's own output is noise across thirty of them; a red one's is the point.
-            if (o.code !== 0) console.log(o.out.trimEnd().split('\n').map(l => `    ${l}`).join('\n'));
-        }
+    const take = async (check: Check): Promise<void> => {
+        const o = await run(check);
+        done.push(o);
+        const mark = o.code === 0 ? '✓' : '✗';
+        // A check that could not measure passes here and says so (check:field-reach without CodeQL).
+        const unmeasured = o.code === 0 ? o.out.split('\n').find(l => l.includes('NOT MEASURED'))?.trim() : undefined;
+        console.log(`${unmeasured ? '–' : mark} ${o.check.script}  (${(o.ms / 1000).toFixed(1)}s) — ${unmeasured ?? o.check.label}`);
+        // A green check's own output is noise across thirty of them; a red one's is the point.
+        if (o.code !== 0) console.log(o.out.trimEnd().split('\n').map(l => `    ${l}`).join('\n'));
     };
-    await Promise.all(Array.from({ length: jobs }, worker));
+    const worker = async (from: Check[]): Promise<void> => {
+        for (let next = from.shift(); next; next = from.shift()) await take(next);
+    };
+    await Promise.all([worker(lane), ...Array.from({ length: jobs }, () => worker(queue))]);
 
     const failed = done.filter(o => o.code !== 0);
     const wall = (Date.now() - t0) / 1000;
@@ -218,14 +245,14 @@ async function main(): Promise<void> {
     const slow = [...done].sort((a, b) => b.ms - a.ms).slice(0, 5);
     console.log(`  slowest: ${slow.map(o => `${o.check.script} ${(o.ms / 1000).toFixed(1)}s`).join(', ')}`);
     if (WRITE_DURATIONS) writeDurations(done);
-    if (PLAIN) writeRedLeft(process.cwd(), 'checks', failed.map(o => o.check.script.split(' ')[0]!));
+    if (START) writeRedLeft(process.cwd(), 'checks', { red: failed.map(o => nameOf(o.check)), output: failed.map(o => o.out).join('\n'), start: START });
     if (failed.length > 0) {
         console.error(`\n✖ ${failed.length} check(s) refused: ${failed.map(o => o.check.script).join(', ')}`);
-        if (PLAIN) console.error('  Fix them and run it again: only these run.');
+        if (PLAIN) console.error('  Fix them and run it again: only these run, unless the change has new work by then.');
         process.exit(1);
     }
     console.log('  ✓ all pass');
-    if (PLAIN) recordGreenTree();
+    if (START) recordGreenTree(START);
 }
 
 /**
@@ -253,9 +280,9 @@ function writeDurations(done: Outcome[]): void {
  * A plain run that passed on a clean tree is written down under git's common directory, so pnpm ready
  * runs only the slow checks for that tree instead of the whole set again (scripts/ready.ts).
  */
-function recordGreenTree(): void {
+function recordGreenTree(start: WorkNow): void {
     try {
-        recordGreen(process.cwd(), 'checks');
+        if (!recordGreen(process.cwd(), 'checks', start) && start.tree) console.log('  (the tree changed during the run, so pnpm ready runs the checks for the new one)');
     } catch (e) {
         console.log(`  (the green run could not be recorded for pnpm ready: ${(e as Error).message.split('\n')[0]})`);
     }

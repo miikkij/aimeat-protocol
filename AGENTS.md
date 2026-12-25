@@ -64,7 +64,7 @@ then one push: no step of a plan is pushed alone or waits for a run or for CI. T
    only that test again. What was green never runs again (Jouni, 2026-12-25).**
 2. When it looks done: `git add` new files, commit, then `pnpm check:fast` once with
    `pnpm test:changed` beside it, and search the tests for each string
-   you rewrote. Red: fix every red line and run it again: it runs only what was red.
+   you rewrote. Red: fix every red line and run it again: only the red runs, and new work.
 3. `pnpm ready` from `aimeat/`. It rebases, runs only what you have not seen green, and pushes to
    `main` at once: no queue, no E2E run. Do not edit the worktree in those minutes. Red: fix it and
    run it again. Never `--fresh`. CI tests `main` after the push: read it once, at the

@@ -126,9 +126,9 @@ function checkCodeql(): void {
   try {
     const { cli, version } = JSON.parse(readFileSync(CODEQL_POINTER, 'utf8')) as { cli?: string; version?: string };
     if (cli && existsSync(cli) && version === CODEQL_BUNDLE.version) { say('ok', `CodeQL ${version} (${cli})`); return; }
-    say('info', `CodeQL is registered at ${version ?? '?'}, not the pinned ${CODEQL_BUNDLE.version}; only \`pnpm check:fast --all\` needs it, since CI runs check:field-reach`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
+    say('info', `CodeQL is registered at ${version ?? '?'}, not the pinned ${CODEQL_BUNDLE.version}; \`pnpm check:fast\` runs check:field-reach with it when a change reaches the server source`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
   } catch {
-    say('info', `CodeQL ${CODEQL_BUNDLE.version} is not installed; only \`pnpm check:fast --all\` needs it, since CI runs check:field-reach`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
+    say('info', `CodeQL ${CODEQL_BUNDLE.version} is not installed; without it \`pnpm check:fast\` leaves check:field-reach to CI`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
   }
 }
 

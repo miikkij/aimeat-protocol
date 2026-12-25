@@ -98,8 +98,8 @@ wt_repo=$(git -C "${toplevel:-.}" worktree list --porcelain 2>/dev/null | grep '
 printf '  %s worktrees, %s of them under .worktrees/ (git worktree list names them; the claims board says whose)\n' "$wt_all" "$wt_repo"
 
 # CodeQL is needed by one check only, check:field-reach, which is `githubOnly` in
-# aimeat/scripts/lib/check-registry.mjs: CI runs it on main, and on this machine only
-# `pnpm check:fast --all` runs it. Read the pointer `pnpm codeql:install` writes, the same file
+# aimeat/scripts/lib/check-registry.mjs: CI runs it on main, and here `pnpm check:fast` runs it when
+# the change reaches the server source. Read the pointer `pnpm codeql:install` writes, the same file
 # scripts/inventory/field-reach-facts.ts resolveCodeql() reads, and say which it is.
 codeql_ptr="$HOME/.aimeat/codeql.json"
 codeql_cli=''
@@ -107,10 +107,10 @@ if [ -f "$codeql_ptr" ]; then
   codeql_cli=$(sed -n 's/.*"cli": *"\(.*\)".*/\1/p' "$codeql_ptr" | sed 's/\\\\/\\/g')
 fi
 if [ -n "$codeql_cli" ] && [ -f "$codeql_cli" ]; then
-  printf '\nCodeQL: registered (%s). Only pnpm check:fast --all uses it here; check:field-reach runs in CI on main.\n' "$codeql_cli"
+  printf '\nCodeQL: registered (%s). pnpm check:fast runs check:field-reach with it when the change reaches the server source.\n' "$codeql_cli"
 else
-  printf '\nCodeQL: not on this machine. Nothing in the finishing steps needs it: check:field-reach,\n'
-  printf '  the one check that uses CodeQL, runs in CI on main. To run it here (pnpm check:fast --all):\n'
+  printf '\nCodeQL: not on this machine, so pnpm check:fast cannot measure check:field-reach for a change of\n'
+  printf '  the server source, and CI on main is the first to see it. To measure it here:\n'
   printf '    cd aimeat && pnpm codeql:install\n'
 fi
 
