@@ -3,6 +3,7 @@
  * @description E2E tests for MCP extensions module — 2 tools + 1 resource.
  *   Tests extension listing, action invocation, and the extension details resource.
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-11-15 — Audit L073: test 3b, aimeat_extension_list leaves out an installed inactive extension.
  *   v1.5.0 — 2026-10-20 — Test 22b: aimeat_extension_unattended_reader names the agent that installed
  *     the extension and the address the person changes the setting at, and refuses another owner's
@@ -226,7 +227,7 @@ await test('Register agent', async () => {
         body: JSON.stringify({
             name: agentName,
             owner: ownerName,
-            capabilities: ['extensions'],
+            capabilities: ['extensions'], scopes: ['ext:write', 'ext:invoke', 'storage:write', 'cortex:write', 'catalogue:read'],
             model: 'gpt-4o',
         }),
     });

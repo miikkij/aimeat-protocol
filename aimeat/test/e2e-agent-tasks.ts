@@ -4,6 +4,7 @@
  *   triage, buckets, search, and the live-trace reclaim that runs on completion.
  * @version-history
  *   2026-12-25 — Rule 2b: the deleted draft reads 404, and a refused release leaves the task a draft.
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: the dedupe and idempotency tests read the owner's task list (one task per
  *     job, the reordered one beside the finished one); 9b reads the task's todo back.
  *   v1.3.0 — 2026-10-16 — 10g: owner B naming A's agent by its whole identity can neither queue a
@@ -119,7 +120,7 @@ await test('Register agent', async () => {
         body: JSON.stringify({
             name: agentName,
             owner: ownerName,
-            capabilities: ['memory', 'actions'],
+            capabilities: ['memory', 'actions'], scopes: ['task:write', 'memory:read', 'memory:write'],
         }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
@@ -461,7 +462,7 @@ await test('10e. A second owner and its own agent exist', async () => {
     const ag = await json('/v1/agents', {
         method: 'POST',
         headers: { Authorization: `Bearer ${otherOwnerToken}` },
-        body: JSON.stringify({ name: 'otherbot', owner: otherOwnerName, capabilities: ['memory', 'actions'] }),
+        body: JSON.stringify({ name: 'otherbot', owner: otherOwnerName, capabilities: ['memory', 'actions'], scopes: ['task:write', 'memory:read', 'memory:write'] }),
     });
     assert(ag.status === 201, `register B's agent: ${ag.status}: ${JSON.stringify(ag.body.error)}`);
     otherAgentToken = await getToken(ag.body.data.agent.gaii, ag.body.data.private_key);

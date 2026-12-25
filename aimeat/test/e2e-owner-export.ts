@@ -27,6 +27,7 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-owner-export.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-owner-export
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-13 — Test 5 asserts that flags_against does NOT name who filed the flag and that its reason
  *     is there; until now it asserted the reporter was named. The owner changed that behaviour
@@ -99,10 +100,10 @@ async function makeOwner(name: string): Promise<string> {
 }
 
 /** An agent of `owner`, and a token for it. */
-async function makeAgent(owner: string, ownerTok: string, name: string, capabilities: string[]): Promise<{ gaii: string; token: string }> {
+async function makeAgent(owner: string, ownerTok: string, name: string, capabilities: string[], scopes: string[]): Promise<{ gaii: string; token: string }> {
     const reg = await json('/v1/agents', {
         method: 'POST', headers: authed(ownerTok),
-        body: JSON.stringify({ name, owner, capabilities, model: 'test-model' }),
+        body: JSON.stringify({ name, owner, capabilities, scopes, model: 'test-model' }),
     });
     assert(reg.status === 201, `agent ${name}: ${reg.status} ${JSON.stringify(reg.body.error)}`);
     const gaii = reg.body.data.agent.gaii as string;
@@ -168,9 +169,9 @@ await test('An operator, the owner being exported, and a second owner', async ()
 });
 
 await test('Three agents: one for data, one that requests work, one that provides it', async () => {
-    mainAgent = await makeAgent(SUBJECT, subjectToken, 'exportmain', ['memory', 'social']);
-    workAgent = await makeAgent(SUBJECT, subjectToken, 'exportwork', ['work']);
-    providerAgent = await makeAgent(OTHER, otherToken, 'exportprovider', ['work', 'actions']);
+    mainAgent = await makeAgent(SUBJECT, subjectToken, 'exportmain', ['memory', 'social'], ['memory:read', 'memory:write', 'social:read', 'social:write', 'consent:manage', 'provenance:write']);
+    workAgent = await makeAgent(SUBJECT, subjectToken, 'exportwork', ['work'], ['work:request']);
+    providerAgent = await makeAgent(OTHER, otherToken, 'exportprovider', ['work', 'actions'], ['work:publish', 'work:accept']);
     assert(new Set([mainAgent.gaii, workAgent.gaii, providerAgent.gaii]).size === 3, 'three distinct agents');
     assert(providerAgent.gaii.includes(`@${NODE_ID}`), `provider gaii: ${providerAgent.gaii}`);
 });

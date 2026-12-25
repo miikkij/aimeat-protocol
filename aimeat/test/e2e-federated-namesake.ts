@@ -18,6 +18,7 @@
  *   attestation. The runner pins AIMEAT_FEDERATION_AUTH_POLICY=all_peers and private egress.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-namesake
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the unapproved device agent is not on the namesake's list; after the refused
  *     delete the message still reads, and the refused send and broadcast never reach bob.
@@ -626,7 +627,7 @@ async function run() {
         // to yourself is refused (SELF_WORK). Without a row to find, an empty list proves nothing.
         const newAgent = async (ownerName: string, ownerTok: string, label: string) => {
             const made = await json('/v1/agents', as(ownerTok, {
-                method: 'POST', body: JSON.stringify({ name: label, owner: ownerName, capabilities: ['*'], model: 'test' }),
+                method: 'POST', body: JSON.stringify({ name: label, owner: ownerName, capabilities: ['*'], model: 'test', scopes: ['work:publish', 'work:request'] }),
             }));
             assert(made.status === 201, `agent ${label}: ${made.status} ${JSON.stringify(made.body?.error)}`);
             const g = made.body.data.agent.gaii as string;

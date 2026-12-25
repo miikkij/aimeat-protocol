@@ -5,6 +5,7 @@
  *   schema) via REST, then drives the tools as the owner's agent over MCP, and checks the
  *   membership gate with a second owner's organism.
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 14, 15c, 39 and 40 read the workspace back after the write or the refusal.
  *   2026-12-06 — 24b reads the manifest through the workspace read and writes the creator's copy: the
@@ -135,7 +136,7 @@ async function setupAgent(label: string) {
     assert(reg.status === 201, `ghii ${reg.status}`);
     const tok = await ownerSignIn(BASE, ownerName, 'WsMcp1234');
     const ownerToken = tok.body.data.token;
-    const ag = await json('/v1/agents', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ name: `wsagent${label}`, owner: ownerName, capabilities: ['social'], model: 'gpt-4o' }) });
+    const ag = await json('/v1/agents', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ name: `wsagent${label}`, owner: ownerName, capabilities: ['social'], model: 'gpt-4o', scopes: ['memory:read', 'memory:write', 'memory:delete', 'organism:read', 'organism:write', 'organism:invite', 'social:write'] }) });
     assert(ag.status === 201, `agent ${ag.status}: ${JSON.stringify(ag.body.error || ag.body)}`);
     const agentGaii = ag.body.data.agent.gaii, agentPriv = ag.body.data.private_key;
     const cl = await json('/v1/mcp/register', { method: 'POST', body: JSON.stringify({ client_name: 'WS MCP', redirect_uris: [] }) });
@@ -386,8 +387,8 @@ const embedUrlFor = (gaii: string, key: string) => `/v1/pub/${encodeURIComponent
 let imgAgentGaii = '', imgAgentToken = '', imgDocId = '';
 
 await test('9a. storage upload response carries owner_gaii + embed_url/embed_markdown', async () => {
-    // A storage-capable agent of owner 1 uploads the image (default agent scopes exclude storage).
-    const ag = await json('/v1/agents', { method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` }, body: JSON.stringify({ name: `imgagent${Date.now()}`, owner: A.ownerName, capabilities: ['storage'], model: 'gpt-4o' }) });
+    // A storage-capable agent of owner 1 uploads the image (the workspace agents hold no storage permission).
+    const ag = await json('/v1/agents', { method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` }, body: JSON.stringify({ name: `imgagent${Date.now()}`, owner: A.ownerName, capabilities: ['storage'], model: 'gpt-4o', scopes: ['storage:read', 'storage:write'] }) });
     assert(ag.status === 201, `img agent ${ag.status}: ${JSON.stringify(ag.body.error || ag.body)}`);
     imgAgentGaii = ag.body.data.agent.gaii;
     const ts = new Date().toISOString();
@@ -1116,7 +1117,7 @@ await test('47. an agent with memory:write and no organism:write writes a draft 
     const p = await restAs(token, `/v1/organisms/${orgId}/publish`, {
         method: 'POST', body: JSON.stringify({ ws: WS, namespace: 'shared.notes', id: 'narrow-1' }),
     });
-    assert(p.status === 403, `publish without organism:write answered ${p.status}`);
+    assert(p.status === 403 && p.body.error?.code === 'SCOPE_DENIED', `publish without organism:write answered ${p.status} ${JSON.stringify(p.body.error)}`);
 });
 
 await test('48. a provenance declaration without provenance:write → 403 SCOPE_DENIED on the route and on the tool, also when only the grant holds the word', async () => {

@@ -27,6 +27,7 @@
  *   rather than only that it passes.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-cross-owner
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: the explicit-active capability reads back; the board is read after the
  *     cross-owner and empty-title refused posts, and the memory key after the refused 3 MB write.
  *   2026-12-14 — aimeat_extension_delete and aimeat_cortex_delete by owner A's agent, read back gone on REST, on the
@@ -115,6 +116,9 @@ async function callTool(s: Session, name: string, args: Record<string, unknown>)
     return { isError, text, raw: body };
 }
 
+/** What each agent's owner allowed. Both agents hold every word the tools below ask, so a refusal here is about whose thing it is. */
+const AGENT_SCOPES = ['memory:read', 'memory:write', 'catalogue:read', 'ext:write', 'ext:invoke', 'cortex:write', 'capability:write', 'task:write', 'work:request', 'social:read', 'social:write'];
+
 /** A registered owner, an agent under it, and an initialised MCP session for that agent. */
 async function setupOwner(label: string) {
     const name = `xown${label}${Date.now()}`;
@@ -129,7 +133,7 @@ async function setupOwner(label: string) {
     const ag = await json('/v1/agents', {
         method: 'POST',
         headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ name: `ag${label}`, owner: name, capabilities: ['extensions'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: `ag${label}`, owner: name, capabilities: ['extensions'], model: 'gpt-4o', scopes: AGENT_SCOPES }),
     });
     assert(ag.status === 201, `agent ${ag.status}: ${JSON.stringify(ag.body?.error)}`);
     const agentGaii = ag.body.data.agent.gaii as string;

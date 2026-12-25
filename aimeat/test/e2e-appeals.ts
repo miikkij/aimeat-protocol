@@ -34,6 +34,7 @@
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-appeals
  * @version-history
  *   2026-12-25 — Rule 2b: the operator's queue is read after each refused appeal and each refused decision.
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   v1.4.1 — 2026-12-15 — Rule 2b: the operator's queue is read after a refused second appeal (one appeal,
  *     its first reason), after the appeal of test 9, and after the agent's decision of test 30.
  *   v1.4.0 — 2026-10-16 — Tests 32-33: the queue follows the same rule; an attached agent lists none of the
@@ -145,7 +146,7 @@ await test('An operator, three owners and one agent', async () => {
     const agent = await json('/v1/agents', {
         method: 'POST',
         headers: authed(aToken),
-        body: JSON.stringify({ name: 'appealagent', owner: OWNER_A, capabilities: ['memory'], model: 'test-model' }),
+        body: JSON.stringify({ name: 'appealagent', owner: OWNER_A, capabilities: ['memory'], model: 'test-model', scopes: ['memory:read', 'memory:write', 'social:write'] }),
     });
     assert(agent.status === 201, `agent ${agent.status}: ${JSON.stringify(agent.body.error)}`);
     agentGaii = agent.body.data.agent.gaii;

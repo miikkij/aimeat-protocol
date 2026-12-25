@@ -16,6 +16,7 @@
  *   the generic approval route cannot be used to file a change of this kind; a viewer and a stranger
  *   change nothing.
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   v1.0.0 — 2026-09-25 — Initial (workspace actions for plain members).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-member-changes
@@ -67,7 +68,7 @@ const auth = (p: Person) => ({ Authorization: `Bearer ${p.token}` });
 
 /** An agent of `owner`, connected over MCP with an initialised session. */
 async function connectAgent(owner: Person, label: string) {
-    const ag = await json('/v1/agents', { method: 'POST', headers: auth(owner), body: JSON.stringify({ name: `wsmcagent${label}`, owner: owner.name, capabilities: ['social'], model: 'gpt-4o' }) });
+    const ag = await json('/v1/agents', { method: 'POST', headers: auth(owner), body: JSON.stringify({ name: `wsmcagent${label}`, owner: owner.name, capabilities: ['social'], model: 'gpt-4o', scopes: ['memory:read', 'memory:write', 'organism:read', 'organism:write'] }) });
     assert(ag.status === 201, `agent ${ag.status}: ${JSON.stringify(ag.body.error || ag.body)}`);
     const gaii = ag.body.data.agent.gaii as string, priv = ag.body.data.private_key as string;
     const cl = await json('/v1/mcp/register', { method: 'POST', body: JSON.stringify({ client_name: 'WS MC', redirect_uris: [] }) });

@@ -13,6 +13,7 @@
  * @structure setup (provider ext + priced manifest + consumer contract) · one test per (surface × principal)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=money-audit
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — Audit M085: an anonymous POST /v1/capabilities/:id/invoke is 401 and moves no balance.
  *   2026-10-31 — BROKEN BINDING: a contracted call to a tool bound to a missing capability, or to another
@@ -139,7 +140,7 @@ async function setupOwner(label: string) {
 }
 /** Register an agent under an owner and return a signed agent session token (a GAII principal). */
 async function setupAgent(owner: { name: string; token: string }, agentName: string) {
-    const reg = await json('/v1/agents', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ name: agentName, owner: owner.name, capabilities: ['actions'] }) });
+    const reg = await json('/v1/agents', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ name: agentName, owner: owner.name, capabilities: ['actions'], scopes: ['ext:invoke'] }) });
     assert(reg.status === 201, `agent ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
     const gaii = (reg.body.data.agent?.gaii ?? reg.body.data.gaii) as string;
     const priv = reg.body.data.private_key as string;

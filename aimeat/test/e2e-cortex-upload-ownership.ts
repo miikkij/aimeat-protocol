@@ -9,6 +9,7 @@
  *   that B's own upload still installs and can still be replaced by B.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cortex-upload-ownership
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: B reads the cortex record back after the REST-offered ZIP install.
  *   2026-11-15 — Audit M232: after B's 1.0.1 re-upload, B activates the cortex and the served lib holds the v2 bytes.
@@ -101,7 +102,7 @@ async function setupParty(prefix: string): Promise<Party> {
 
     const ag = await json('/v1/agents', {
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ name: 'cortexbot', owner, capabilities: ['memory', 'actions'] }),
+        body: JSON.stringify({ name: 'cortexbot', owner, capabilities: ['memory', 'actions'], scopes: ['cortex:write', 'catalogue:read'] }),
     });
     assert(ag.status === 201, `agent: ${ag.status} ${JSON.stringify(ag.body)}`);
     const agentGaii = ag.body.data.agent.gaii;

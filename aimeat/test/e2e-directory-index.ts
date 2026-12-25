@@ -35,6 +35,7 @@
  *   cd aimeat && AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-dir.db \
  *     pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-directory-index
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 -- 2026-10-20 -- The three ways a consent ends, each read without forcing a rebuild: the
  *     REST revoke (which forced one until today, hiding the rest), the MCP revoke and the expiry job
@@ -96,7 +97,7 @@ async function setupAccount(label: string): Promise<Account> {
 
     const agent = await json('/v1/agents', {
         method: 'POST', headers: bearer(token),
-        body: JSON.stringify({ name: `dirag${label}`, owner: name, capabilities: ['federation'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: `dirag${label}`, owner: name, capabilities: ['federation'], model: 'gpt-4o', scopes: ['consent:manage'] }),
     });
     assert(agent.status === 201, `agent for ${name}: ${agent.status} ${short(agent.body)}`);
     const agentGaii = agent.body.data.agent.gaii as string;

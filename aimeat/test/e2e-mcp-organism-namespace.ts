@@ -21,6 +21,7 @@
  *   its own: an unregistered tool, a malformed argument and a working gate all read as isError.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-organism-namespace
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: the member, meta and workspace writes read back with aimeat_memory_read.
  *   v1.2.0 — 2026-12-14 — With the publish gate on, aimeat_workspace_publish files the approval the
  *     REST publish files and answers PUBLISH_APPROVAL_REQUIRED; a second call files no second one,
@@ -119,7 +120,7 @@ async function setupParty(label: string): Promise<Party> {
 
     const ag = await json('/v1/agents', {
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ name: `ag${label}`, owner, capabilities: ['memory'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: `ag${label}`, owner, capabilities: ['memory'], model: 'gpt-4o', scopes: ['memory:read', 'memory:write', 'organism:read', 'organism:write', 'organism:invite'] }),
     });
     assert(ag.status === 201, `agent ${ag.status}: ${JSON.stringify(ag.body?.error)}`);
     const agentGaii = ag.body.data.agent.gaii as string;

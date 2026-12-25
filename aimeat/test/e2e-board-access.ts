@@ -7,6 +7,7 @@
  *   admits only a caller that may read the board.
  * @version-history
  *   2026-12-25 — Rule 2b: the removed agent is absent from the stored reader list.
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: 17d reads the member's post back from the board.
  *   v1.4.0 — 2026-11-08 — Tests 17c-17e: a shared board with posting 'anyone' refuses a post and a
  *     reply from a caller that cannot read it, and still takes them from a roster member; a public
@@ -146,7 +147,7 @@ await test('Register agent-A (under owner1)', async () => {
     const { status, body } = await json('/v1/agents', {
         method: 'POST',
         headers: { Authorization: `Bearer ${owner1Token}` },
-        body: JSON.stringify({ name: 'ba-agent-a', owner: owner1Name, capabilities: ['boards'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: 'ba-agent-a', owner: owner1Name, capabilities: ['boards'], model: 'gpt-4o', scopes: ['social:read', 'social:write'] }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     agentAGaii = body.data.agent.gaii;
@@ -157,7 +158,7 @@ await test('Register agent-B (under owner1, same owner as agent-A)', async () =>
     const { status, body } = await json('/v1/agents', {
         method: 'POST',
         headers: { Authorization: `Bearer ${owner1Token}` },
-        body: JSON.stringify({ name: 'ba-agent-b', owner: owner1Name, capabilities: ['boards'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: 'ba-agent-b', owner: owner1Name, capabilities: ['boards'], model: 'gpt-4o', scopes: ['social:read', 'social:write'] }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     agentBGaii = body.data.agent.gaii;
@@ -174,7 +175,7 @@ await test('Register agent-C (under owner2, external agent)', async () => {
     const { status, body } = await json('/v1/agents', {
         method: 'POST',
         headers: { Authorization: `Bearer ${owner2Token}` },
-        body: JSON.stringify({ name: 'ba-agent-c', owner: owner2Name, capabilities: ['boards'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: 'ba-agent-c', owner: owner2Name, capabilities: ['boards'], model: 'gpt-4o', scopes: ['social:read', 'social:write'] }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     agentCGaii = body.data.agent.gaii;
@@ -467,12 +468,12 @@ await test('15c. narrowing the board to private stops the callback and removes t
 console.log('\nPhase 4 — PATCH members authorization');
 
 await test('16. agent-A (agent session, not owner session) gets 403 on PATCH /v1/boards/{id}/members', async () => {
-    const { status } = await json(`/v1/boards/${sharedBoardId}/members`, {
+    const { status, body } = await json(`/v1/boards/${sharedBoardId}/members`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${agentAToken}` },
         body: JSON.stringify({ add: [agentCGaii] }),
     });
-    assert(status === 403, `expected 403 for agent session on PATCH members, got ${status}`);
+    assert(status === 403 && body.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED for an agent without social:members on PATCH members, got ${status} ${JSON.stringify(body.error)}`);
 });
 
 await test('17. owner1 (operator) can PATCH members on a board owned by agent-C (different owner)', async () => {

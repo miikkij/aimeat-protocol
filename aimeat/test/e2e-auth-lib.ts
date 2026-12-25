@@ -3,6 +3,7 @@
 // Run: cd aimeat && AIMEAT_PORT=40251 npx tsx test/e2e-auth-lib.ts
 // @version-history
 //   2026-12-25 — Rule 2b: after a refused change the stored password signs in and the refused one does not.
+//   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
 //   2026-12-15 — Rule 2b: the password-login memory write and the re-created account's display name read back.
 //   2026-11-15 — Audit M159: with test mode on, the re-created account's predecessor agent JWT is 401.
 //   2026-10-16 — Phase 8 asserts the answer of the node's own mode instead of accepting either: with
@@ -126,6 +127,7 @@ await test('POST /v1/agents — register agent with owner JWT', async () => {
             owner: ownerName,
             display_name: `${displayName}'s App Agent`,
             description: 'Default agent for AIMEAT apps',
+            scopes: ['memory:read', 'memory:write', 'app:write'],
         }),
     });
     assert(data.ok === true, `Agent registration failed: ${data.error?.message}`);

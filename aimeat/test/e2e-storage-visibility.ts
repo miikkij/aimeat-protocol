@@ -6,6 +6,7 @@
  * @structure Phases 1-11, each a numbered `test()` against a live node on E2E_BASE.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=storage-visibility
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: test 31d reads the completed chunked file back (the uploader's bytes only).
  *   2026-11-15 — Audit L118: test 54b takes storage:write back mid-upload and the next chunk is refused.
  *   2026-11-04 — Tests 40e-40k: a group file with no group id is refused on every upload route and on
@@ -168,7 +169,7 @@ await test('Register owner 1', async () => {
 
 await test('Register agent-A (owner 1)', async () => {
     const { status, body } = await json('/v1/agents', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ name: 'st-agent-a', owner: ownerName, capabilities: ['storage'], model: 'gpt-4o' }) });
+        body: JSON.stringify({ name: 'st-agent-a', owner: ownerName, capabilities: ['storage'], model: 'gpt-4o', scopes: ['storage:read', 'storage:write', 'consent:manage'] }) });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     agentAGaii = body.data.agent.gaii;
     agentAPrivKey = body.data.private_key;
@@ -177,7 +178,7 @@ await test('Register agent-A (owner 1)', async () => {
 
 await test('Register agent-B (owner 1)', async () => {
     const { status, body } = await json('/v1/agents', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ name: 'st-agent-b', owner: ownerName, capabilities: ['storage'], model: 'gpt-4o' }) });
+        body: JSON.stringify({ name: 'st-agent-b', owner: ownerName, capabilities: ['storage'], model: 'gpt-4o', scopes: ['storage:read', 'storage:write', 'consent:manage'] }) });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     agentBGaii = body.data.agent.gaii;
     agentBPrivKey = body.data.private_key;
@@ -192,7 +193,7 @@ await test('Register owner 2 + agent-C', async () => {
     const { status: as2, body: aBody } = await json('/v1/agents', {
         method: 'POST',
         headers: { Authorization: `Bearer ${owner2Token}` },
-        body: JSON.stringify({ name: 'st-agent-c', owner: owner2Name, capabilities: ['storage'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: 'st-agent-c', owner: owner2Name, capabilities: ['storage'], model: 'gpt-4o', scopes: ['storage:read', 'storage:write', 'consent:manage'] }),
     });
     assert(as2 === 201, `agentC status ${as2}: ${JSON.stringify(aBody)}`);
     agentCGaii = aBody.data.agent.gaii;
@@ -895,7 +896,7 @@ await test('36. Register agent-D (owner 2, non-member)', async () => {
     const { status, body } = await json('/v1/agents', {
         method: 'POST',
         headers: { Authorization: `Bearer ${owner2Token}` },
-        body: JSON.stringify({ name: 'st-agent-d', owner: owner2Name, capabilities: ['storage'], model: 'gpt-4o' }),
+        body: JSON.stringify({ name: 'st-agent-d', owner: owner2Name, capabilities: ['storage'], model: 'gpt-4o', scopes: ['storage:read', 'storage:write', 'consent:manage'] }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     agentDGaii = body.data.agent.gaii;

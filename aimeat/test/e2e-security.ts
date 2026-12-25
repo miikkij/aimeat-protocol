@@ -7,6 +7,7 @@
  * @version-history
  *   2026-12-25 — 5b names what the runner's setting allows, and holds that one answer.
  *   2026-12-25 — Rule 2b: each refused write is followed by a read of the key it named.
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-16 — 9d: an invalid JWT answers 401 INVALID_TOKEN, not AUTH_REQUIRED (QA audit F1-01).
  *   v1.3.1 — 2026-10-12 — The actions are published with pricing.toll_morsels; node 4.0.0 refuses
@@ -123,7 +124,7 @@ await test('Register Agent A (under Owner A)', async () => {
         body: JSON.stringify({
             name: 'sec-agent-a',
             owner: ownerAName,
-            capabilities: ['memory', 'actions'],
+            capabilities: ['memory', 'actions'], scopes: ['memory:read', 'memory:write', 'work:publish', 'work:request'],
             model: 'gpt-4o',
         }),
     });
@@ -161,7 +162,7 @@ await test('Register Agent B (under Owner B)', async () => {
         body: JSON.stringify({
             name: 'sec-agent-b',
             owner: ownerBName,
-            capabilities: ['memory', 'actions'],
+            capabilities: ['memory', 'actions'], scopes: ['memory:read', 'memory:write', 'work:publish', 'work:request'],
             model: 'gpt-4o',
         }),
     });
@@ -188,7 +189,7 @@ await test('Register Agent C (under Owner A, for same-owner tests)', async () =>
         body: JSON.stringify({
             name: 'sec-agent-c',
             owner: ownerAName,
-            capabilities: ['memory', 'actions'],
+            capabilities: ['memory', 'actions'], scopes: ['memory:read', 'memory:write', 'work:publish', 'work:request'],
             model: 'gpt-4o',
         }),
     });

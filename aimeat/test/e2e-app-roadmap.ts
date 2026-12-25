@@ -10,6 +10,7 @@
  *   shared app the person who loses by the silence is somebody else.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-roadmap
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: the owner reads the roadmap after the anonymous write is refused.
  *   2026-12-14 — aimeat_app_draft_seed seeds the shared draft from version 1 over the node MCP and the owner reads
  *     it on GET /v1/apps/:owner/:filename/draft; a stranger's agent is refused and the draft is read unchanged
@@ -367,7 +368,7 @@ await test('shared listing paginates and exposes drafts only for authorized apps
 
 await test('node MCP publishes and promotes shared apps with the person behind the agent', async () => {
     const agent = await json('/v1/agents', { method: 'POST', headers: auth(builder.token),
-        body: JSON.stringify({ name: 'roadmap-builder', owner: builder.name, capabilities: ['appdev'] }) });
+        body: JSON.stringify({ name: 'roadmap-builder', owner: builder.name, capabilities: ['appdev'], scopes: ['app:write'] }) });
     assert(agent.status === 201, `agent ${agent.status}`);
     const gaii = agent.body.data.agent.gaii;
     const reg = await json('/v1/mcp/register', { method: 'POST', body: JSON.stringify({ client_name: 'roadmap-audit', redirect_uris: [] }) });

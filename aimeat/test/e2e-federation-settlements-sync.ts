@@ -44,6 +44,7 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-federation-settlements-sync.ts
  *   E2E_STACKS=1 adds the stack to every failure, for the ones that come from inside the node.
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: the four 400 settlements read back on the owner's wallet as no credit.
  *   2026-12-15 — Cross-node work runs since federation phase 5.3: the steps read the provider's action, see the
  *     signed work step arrive at the fake peer, and hold that its refusal gives the fee and the escrow back.
@@ -221,7 +222,7 @@ async function run(): Promise<void> {
     await test('an agent on A, with a token of its own', async () => {
         const reg = await A.json('/v1/agents', {
             method: 'POST', headers: auth(A.ownerToken),
-            body: JSON.stringify({ name: `setagent${stamp}`.toLowerCase(), owner: A.ownerName, capabilities: ['memory'] }),
+            body: JSON.stringify({ name: `setagent${stamp}`.toLowerCase(), owner: A.ownerName, capabilities: ['memory'], scopes: ['memory:read', 'memory:write', 'work:publish', 'work:request'] }),
         });
         assert(reg.status === 201, `agent register: ${reg.status} ${JSON.stringify(reg.body)}`);
         agentGaii = reg.body.data.agent.gaii;

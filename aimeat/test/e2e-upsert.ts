@@ -5,6 +5,7 @@
  *   mid-upsert), init re-runs so new behaviour goes live, no quota slot consumed on update,
  *   identical bytes are a 200 no-op, and create-via-PUT works.
  * @version-history
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: after a stranger's refused extension PUT the owner's action still runs v2.
  *   v1.3.1 — 2026-11-15 — Audit M206, L123: an agent holding only memory:read is refused PUT with 403
  *     SCOPE_DENIED (the 401 case stays separate); the identical re-PUT is proven a no-op by a lib
@@ -159,7 +160,7 @@ await test('Register agent + token', async () => {
   const { status, body } = await json('/v1/agents', {
     method: 'POST',
     headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ name: 'upsertagent', owner: ownerName, capabilities: ['memory'], model: 'gpt-4o' }),
+    body: JSON.stringify({ name: 'upsertagent', owner: ownerName, capabilities: ['memory'], model: 'gpt-4o', scopes: ['ext:invoke'] }),
   });
   assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   agentGaii = body.data.agent.gaii;

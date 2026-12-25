@@ -7,6 +7,7 @@
  *   name, and the Federation switch of a package (a consent to everyone opens no private entry).
  * @version-history
  *   2026-12-25 — The templates and the identities are asserted, where any answer passed.
+ *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-11-28 — The F2 to F9 steps below moved to test/e2e-knowledge-package-rules.ts, so this suite
  *     stays under its line baseline (secaudit2026nov26).
  *   2026-11-28 — secaudit2026nov26: an organism share by a non-member is 403 NOT_MEMBER (F2); an inline
@@ -98,7 +99,7 @@ await test('Register test agent', async () => {
     body: JSON.stringify({
       name: agentName,
       owner: ownerName,
-      capabilities: ['memory'],
+      capabilities: ['memory'], scopes: ['memory:read', 'memory:write', 'organism:read', 'organism:write', 'organism:invite', 'consent:manage'],
       model: 'test-model',
     }),
   });
@@ -512,7 +513,7 @@ async function makeOwnerAgent(name: string): Promise<{ owner: string; ownerToken
   const { body: aBody } = await json('/v1/agents', {
     method: 'POST',
     headers: { Authorization: `Bearer ${oToken}` },
-    body: JSON.stringify({ name: 'orgagent', owner: name, capabilities: ['memory'], model: 'test-model' }),
+    body: JSON.stringify({ name: 'orgagent', owner: name, capabilities: ['memory'], model: 'test-model', scopes: ['memory:read', 'memory:write', 'organism:read', 'organism:write', 'social:write', 'consent:manage'] }),
   });
   const gaii = aBody.data.agent.gaii;
   const aToken = await getToken(gaii, aBody.data.private_key);
