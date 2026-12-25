@@ -3,6 +3,7 @@
  * @description E2E for the agent task surface: create, list, detail, start, complete, fail, todos,
  *   triage, buckets, search, and the live-trace reclaim that runs on completion.
  * @version-history
+ *   2026-12-25 — Rule 2b: the deleted draft reads 404, and a refused release leaves the task a draft.
  *   2026-12-15 — Rule 2b: the dedupe and idempotency tests read the owner's task list (one task per
  *     job, the reordered one beside the finished one); 9b reads the task's todo back.
  *   v1.3.0 — 2026-10-16 — 10g: owner B naming A's agent by its whole identity can neither queue a
@@ -721,12 +722,11 @@ await test('11c. DECLINING a task ends it as declined with the reason, and count
 console.log('\nPhase 5 -- Delete');
 
 await test('12. Delete draft task', async () => {
-    const { status, body } = await json(`/v1/agents/${agentName}/tasks/${draftTaskId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${ownerToken}` },
-    });
-    assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-    assert(body.data.deleted === true, 'deleted should be true');
+    const headers = { Authorization: `Bearer ${ownerToken}` };
+    const { status, body } = await json(`/v1/agents/${agentName}/tasks/${draftTaskId}`, { method: 'DELETE', headers });
+    assert(status === 200 && body.data.deleted === true, `status ${status}: ${JSON.stringify(body)}`);
+    const gone = await json(`/v1/agents/${agentName}/tasks/${draftTaskId}`, { headers });
+    assert(gone.status === 404, `the deleted task is still there: ${gone.status}`);
 });
 
 await test('13. Active task cannot be deleted (409); pausing then deleting works', async () => {
@@ -1223,10 +1223,10 @@ await test('44. An explicit draft is still a draft', async () => {
 });
 
 await test('45. The agent it is FOR cannot release someone else\'s draft', async () => {
-    const { status } = await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}/queue`, {
-        method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
-    });
+    const { status } = await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}/queue`, { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` } });
     assert(status === 403, `expected 403, got ${status}`);
+    const task = (await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data.task;
+    assert(task.status === 'draft', `the refused release moved the draft: ${task.status}`);
 });
 
 await test('45b. That refusal reaches the caller as a sentence with somewhere to go', async () => {
@@ -1235,11 +1235,10 @@ await test('45b. That refusal reaches the caller as a sentence with somewhere to
     // is assembled in one place, serialised in another, and the middleware that appends the support
     // action runs in a third. Measured this morning across 490 refusal-shaped messages, 22 said what
     // to do next; this asserts that a real one now does.
-    const { status, body } = await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}/queue`, {
-        method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
-    });
+    const { status, body } = await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}/queue`, { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` } });
     assert(status === 403, `expected 403, got ${status}`);
-
+    const { body: draft } = await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(draft.data.task.status === 'draft', `the refused release moved the draft: ${draft.data.task.status}`);
     const message: string = body.error?.message ?? '';
     assert(message.length > 0, 'a refusal has to say something');
     // Not a word only we understand, and not an accusation. "Access denied" failed both.
@@ -1272,12 +1271,12 @@ await test('47. The released task can then be started -- the exit actually leads
 });
 
 await test('48. Releasing a task that is not a draft is refused, and the message names its state', async () => {
-    const { status, body } = await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}/queue`, {
-        method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-    });
+    const headers = { Authorization: `Bearer ${ownerToken}` };
+    const { status, body } = await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}/queue`, { method: 'POST', headers });
     assert(status === 409, `expected 409, got ${status}`);
-    assert(String(body.error?.message ?? '').includes('active'),
-        `the refusal must name the current state: ${JSON.stringify(body)}`);
+    assert(String(body.error?.message ?? '').includes('active'), `the refusal must name the current state: ${JSON.stringify(body)}`);
+    const task = (await json(`/v1/agents/${agentName}/tasks/${releasableDraftId}`, { headers })).body.data.task;
+    assert(task.status === 'active', `the refused release moved the task: ${task.status}`);
 });
 
 // ─── Cleanup ───

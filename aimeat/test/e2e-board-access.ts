@@ -6,6 +6,7 @@
  *   that board listing aggregation works correctly for owners, and that the posting rule 'anyone'
  *   admits only a caller that may read the board.
  * @version-history
+ *   2026-12-25 — Rule 2b: the removed agent is absent from the stored reader list.
  *   2026-12-15 — Rule 2b: 17d reads the member's post back from the board.
  *   v1.4.0 — 2026-11-08 — Tests 17c-17e: a shared board with posting 'anyone' refuses a post and a
  *     reply from a caller that cannot read it, and still takes them from a roster member; a public
@@ -324,6 +325,9 @@ await test('14. owner1 removes agent-C from shared board via PATCH { remove: [..
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     const allowedGaiis: string[] = body.data.allowed_gaiis;
     assert(!allowedGaiis.includes(agentCGaii), `agent-C still in allowed_gaiis after remove: ${JSON.stringify(allowedGaiis)}`);
+    const listed = await json('/v1/boards', { headers: { Authorization: `Bearer ${owner1Token}` } });
+    const board = listed.body.data.boards.find((b: any) => b.id === sharedBoardId);
+    assert(board && !board.allowed_gaiis.includes(agentCGaii), `the stored reader list: ${JSON.stringify(board?.allowed_gaiis)}`);
 });
 
 await test('15. agent-C CANNOT read the shared board after removal', async () => {

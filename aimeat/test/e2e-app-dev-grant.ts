@@ -10,6 +10,7 @@
  *   asserted in the same group, because that is the path every other app on the node still takes.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-dev-grant
  * @version-history
+ *   2026-12-25 — Rule 2b: the refused publish makes no version, and the refused screenshots leave none.
  *   2026-12-15 — Rule 2b: the owner's draft is read after the drafter's write and refused publish, and
  *     after the refused crafted-segment draft.
  *   v1.5.0 — 2026-10-25 — The consent request names the builder who published the live version
@@ -366,6 +367,8 @@ await test('no rung carries what the app costs', async () => {
     await json(grantPath(owner.name, builder.name), {
         method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ level: 'full' }),
     });
+    const versions = async () => (await json(`/v1/apps/${owner.name}/${APP}/versions`, { headers: auth(owner.token) })).body.data.versions.length as number;
+    const n = await versions();
     const pub = await json('/v1/apps', {
         method: 'POST', headers: auth(builder.token),
         body: JSON.stringify({
@@ -376,6 +379,7 @@ await test('no rung carries what the app costs', async () => {
     assert(pub.status === 403, `expected 403, got ${pub.status}`);
     // The 3.x price_morsels is the app's pacing amount (2026-10-11), and the refusal names it so.
     assert(String(pub.body.error?.message).toLowerCase().includes('pacing amount'), 'and it says why');
+    assert((await versions()) === n, 'the refused publish made a version');
 });
 
 await test('a publisher may not touch how the app is offered', async () => {
@@ -485,6 +489,8 @@ await test('a crafted owner segment cannot make somebody else\'s app read as you
     assert(shot.status !== 200, `the crafted segment wrote a screenshot onto ${owner.name}'s app: ${JSON.stringify(shot.body?.data)}`);
     assert(shot.status === 400 || shot.status === 403 || shot.status === 404,
         `expected a refusal, got ${shot.status}: ${JSON.stringify(shot.body?.error)}`);
+    const picture = await fetch(`${BASE}/v1/apps/${owner.name}/${APP}/screenshot`);
+    assert(picture.status === 404, `the owner's app has a screenshot after both refusals: ${picture.status}`);
 
     // The same segment through a draft door, because the fix belongs to every door that asks
     // resolveAppTarget and not to the one that was found first.

@@ -33,6 +33,7 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-appeals.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-appeals
  * @version-history
+ *   2026-12-25 — Rule 2b: the operator's queue is read after each refused appeal and each refused decision.
  *   v1.4.1 — 2026-12-15 — Rule 2b: the operator's queue is read after a refused second appeal (one appeal,
  *     its first reason), after the appeal of test 9, and after the agent's decision of test 30.
  *   v1.4.0 — 2026-10-16 — Tests 32-33: the queue follows the same rule; an attached agent lists none of the
@@ -228,6 +229,13 @@ await test('Five flags: one per target arm the appeal route understands, two on 
     assert(new Set([flagAgent, flagMemoryBareKey, flagMemoryOrgKey, flagMemoryOrgKey2, flagBoardPost]).size === 5, 'five distinct flags');
 });
 
+/** Every appeal, as the operator reads the queue. */
+async function queue(): Promise<any[]> {
+    const { status, body } = await json('/v1/appeals?per_page=100', { headers: authed(opToken) });
+    assert(status === 200, `the queue: ${status}`);
+    return body.data.appeals;
+}
+
 // ─── Phase 1: POST /v1/flags/:flagId/appeal ───
 console.log('\nPhase 1 — appealing a flag');
 
@@ -245,6 +253,7 @@ await test('2. An appeal with no reason is refused', async () => {
     });
     assert(status === 400, `expected 400, got ${status}`);
     assert(body.error?.code === 'VALIDATION_ERROR', `code: ${body.error?.code}`);
+    assert(!(await queue()).some(a => a.flagId === flagAgent), 'the refused appeal is in the queue');
 });
 
 await test('3. A reason longer than 10 000 characters is refused', async () => {
@@ -256,6 +265,7 @@ await test('3. A reason longer than 10 000 characters is refused', async () => {
     assert(body.error?.code === 'VALIDATION_ERROR', `code: ${body.error?.code}`);
     // The bound is inclusive at 10 000: the message names the number the RFC promises.
     assert(String(body.error?.message).includes('10000'), `message: ${body.error?.message}`);
+    assert(!(await queue()).some(a => a.flagId === flagAgent), 'the refused appeal is in the queue');
 });
 
 await test('4. Appealing a flag that does not exist is a 404, not a silent create', async () => {
@@ -445,6 +455,7 @@ await test('19. A decision that is neither upheld nor overturned is refused', as
         assert(status === 400, `decision=${decision}: expected 400, got ${status}`);
         assert(body.error?.code === 'VALIDATION_ERROR', `code: ${body.error?.code}`);
     }
+    assert((await queue()).find(a => a.id === appealAgent)?.status === 'pending', 'a refused decision closed the appeal');
 });
 
 await test('20. Reviewing an appeal that does not exist is a 404', async () => {
@@ -582,11 +593,13 @@ await test('27. An agent attached to the organism is refused, though its owner c
     const { status, body } = await review(attachedAgentOfC.token, appealAgenda);
     assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body.error ?? body.data)}`);
     assert(body.error?.code === 'FORBIDDEN', `code: ${body.error?.code}`);
+    assert((await queue()).find(a => a.id === appealAgenda)?.status === 'pending', 'the refused agent decided the appeal');
 });
 
 await test('28. A plain member of the organism is refused', async () => {
     const { status, body } = await review(bToken, appealAgenda);
     assert(status === 403 && body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN, got ${status} ${body.error?.code}`);
+    assert((await queue()).find(a => a.id === appealAgenda)?.status === 'pending', 'the refused member decided the appeal');
 });
 
 await test('29. An owner outside the organism is refused', async () => {
@@ -607,6 +620,8 @@ await test('31. An admin of the organism decides in person', async () => {
     const { status, body } = await review(aToken, appealBudget);
     assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body.error)}`);
     assert(body.data.status === 'overturned' && body.data.reviewedBy === OWNER_A, `decided: ${JSON.stringify(body.data)}`);
+    const row = (await queue()).find(a => a.id === appealBudget);
+    assert(row?.status === 'overturned' && row.reviewedBy === OWNER_A, `the queue after the decision: ${JSON.stringify(row)}`);
 });
 
 await test('32. The queue: an agent attached to the organism lists none of its appeals', async () => {

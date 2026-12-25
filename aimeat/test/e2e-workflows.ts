@@ -6,6 +6,7 @@
  *   steps via simulated task completion (the onTaskTerminal hook). Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows
  * @version-history
+ *   2026-12-25 — Rule 2b: the refused workflows are not stored.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the run an agent with workflow:write starts is read back from the owner's run list.
  *   2026-12-15 — The memory route refuses the owner's private record to memory:read alone with 403
@@ -337,8 +338,8 @@ async function run() {
   await test('PUT rejects a step whose offer is not published', async () => {
     const bad = { ...WORKFLOW, steps: [{ id: 's', agent: agentName, offer: 'ghost', description: { en_US: 'x' }, required_to_function: 'none', timeout_min: 5 }] };
     const { status, body } = await json('/v1/workflows/bad-offer', { method: 'PUT', headers: auth, body: JSON.stringify(bad) });
-    assert(status === 400, `expected 400, got ${status}`);
-    assert(body.error?.code === 'WORKFLOW_INVALID', `expected WORKFLOW_INVALID, got ${body.error?.code}`);
+    assert(status === 400 && body.error?.code === 'WORKFLOW_INVALID', `expected 400 WORKFLOW_INVALID, got ${status} ${body.error?.code}`);
+    assert((await json('/v1/workflows/bad-offer', { headers: auth })).status === 404, 'the refused workflow is stored');
   });
 
   await test('PUT rejects a dependency cycle', async () => {
@@ -347,8 +348,8 @@ async function run() {
       { id: 'b', agent: agentName, offer: 'write', after: ['a'], description: { en_US: 'b' }, timeout_min: 5 },
     ] };
     const { status, body } = await json('/v1/workflows/cyclic', { method: 'PUT', headers: auth, body: JSON.stringify(cyclic) });
-    assert(status === 400, `expected 400, got ${status}`);
-    assert(JSON.stringify(body.error?.details?.errors ?? []).includes('cycle'), `expected a cycle error, got ${JSON.stringify(body.error?.details)}`);
+    assert(status === 400 && JSON.stringify(body.error?.details?.errors ?? []).includes('cycle'), `expected 400 with a cycle error, got ${status} ${JSON.stringify(body.error?.details)}`);
+    assert((await json('/v1/workflows/cyclic', { headers: auth })).status === 404, 'the refused workflow is stored');
   });
 
   await test('PUT a valid workflow succeeds', async () => {

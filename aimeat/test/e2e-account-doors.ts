@@ -30,6 +30,7 @@
  *            grants another party made to a deleted agent's exact GAII
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-account-doors
  * @version-history
+ *   2026-12-25 — Rule 2b: a refused origin list sends an origin of its own, and the owner reads that it is not stored.
  *   2026-12-16 — Test 17: an imported trust score is capped at 50, not 65 (Lifecycle Central decision of
  *     2026-12-16; security review portion 19).
  *   2026-12-15 — Rule 2b: registered GHIIs read back from GET /v1/ghii/{ghii}, a login token used on
@@ -806,16 +807,16 @@ await test('35. PUT cors writes an explicit list, and null puts the agent back t
     assert(read.body.data.inherited_from === 'none', `inherited_from: ${read.body.data.inherited_from}`);
     const clear = await json(url, { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ allowed_origins: null }) });
     assert(clear.status === 200 && clear.body.data.allowed_origins === null, `clear ${clear.status}: ${JSON.stringify(clear.body.data)}`);
-    const back = await json(url, { headers: auth(A.token) });
-    assert(back.body.data.inherited_from === 'ghii', `back to inheriting: ${back.body.data.inherited_from}`);
+    assert((await json(url, { headers: auth(A.token) })).body.data.inherited_from === 'ghii', 'back to inheriting');
 });
 
 await test('36. PUT cors: unknown name 404, another owner\'s 404', async () => {
     const unknown = await json('/v1/agents/nosuchagent/cors', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ allowed_origins: null }) });
     assert(unknown.status === 404 && unknown.body.error?.code === 'NOT_FOUND', `unknown name: ${unknown.status} ${unknown.body.error?.code}`);
-    // Same owner-scoped lookup as test 24: the 404 is the refusal.
-    const cross = await json(`/v1/agents/${agentA.name}/cors`, { method: 'PUT', headers: auth(B.token), body: JSON.stringify({ allowed_origins: null }) });
+    const cross = await json(`/v1/agents/${agentA.name}/cors`, { method: 'PUT', headers: auth(B.token), body: JSON.stringify({ allowed_origins: ['https://b.example'] }) });
     assert(cross.status === 404, `another owner's agent is refused (as a 404), got ${cross.status}`);
+    const kept = await json(`/v1/agents/${agentA.name}/cors`, { headers: auth(A.token) });
+    assert(!JSON.stringify(kept.body.data).includes('b.example') && kept.body.data.inherited_from === 'ghii', `the refused list is stored: ${JSON.stringify(kept.body.data)}`);
 });
 
 // ─── Phase 9 — POST /v1/agents refusals, platform detection, the consent page ───

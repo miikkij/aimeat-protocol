@@ -17,6 +17,7 @@
  *       unchanged; a deactivation removes only the row its own account holds;
  *     - GET /v1/schemas shows each lock's pattern and holder and no schema body, without a credential.
  * @version-history
+ *   2026-12-25 — Rule 2b: the node-wide lock is in the list after it is set and gone after it is removed.
  *   2026-12-15 — Rule 2b: the owner's key-family lock and the refused s* pattern are read back.
  *   2026-11-06 — PUT and DELETE ask one rule (decision 13a of 2026-11-05, verb parity): the owner's
  *     agent holding memory:write sets and removes its own lock, the owner removes a lock their agent
@@ -94,8 +95,10 @@ await test('the operator may set a node-wide pattern (and removes it again)', as
     const key = `**.slrop${stamp}.a.b.c.d.e.f.g.h`;
     const r = await lock(opToken, key, 'prefix');
     assert(r.status === 200, `operator: ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert((await rowsOf(key)).length === 1, 'the operator\'s node-wide lock is not listed');
     const del = await json(`/v1/memory/${encodeURIComponent(key)}/schema?apply_to=prefix`, { method: 'DELETE', headers: auth(opToken) });
     assert(del.status === 200, `operator delete: ${del.status} ${JSON.stringify(del.body.error)}`);
+    assert((await rowsOf(key)).length === 0, 'the removed node-wide lock is still listed');
 });
 
 let orgId = '';

@@ -6,6 +6,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-security
  * @version-history
  *   2026-12-25 — 5b names what the runner's setting allows, and holds that one answer.
+ *   2026-12-25 — Rule 2b: each refused write is followed by a read of the key it named.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-16 — 9d: an invalid JWT answers 401 INVALID_TOKEN, not AUTH_REQUIRED (QA audit F1-01).
  *   v1.3.1 — 2026-10-12 — The actions are published with pricing.toll_morsels; node 4.0.0 refuses
@@ -343,13 +344,12 @@ console.log('\nSecurity Tests — Scope Enforcement');
 
 await test('4. Scope enforcement: Agent D (memory:read only) cannot write memory', async () => {
     // Agent D has only memory:read scope — attempt to write should be denied
-    const { status, body } = await json('/v1/memory', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agentDToken}` },
-        body: JSON.stringify({ key: 'scope-test', value: 'should-fail', visibility: 'private' }),
-    });
+    const headers = { Authorization: `Bearer ${agentDToken}` };
+    const { status, body } = await json('/v1/memory', { method: 'POST', headers, body: JSON.stringify({ key: 'scope-test', value: 'should-fail', visibility: 'private' }) });
     assert(status === 403, `expected 403 for scope-denied write, got ${status}`);
     assert(body.error?.code === 'SCOPE_DENIED', `expected SCOPE_DENIED, got ${body.error?.code}`);
+    const kept = await json('/v1/memory/scope-test', { headers });
+    assert(kept.status === 404, `the refused key is stored: ${kept.status}`);
 });
 
 await test('4b. Scope enforcement: Agent D (memory:read only) cannot publish actions', async () => {
@@ -642,10 +642,9 @@ await test('10. Idempotency key: Non-UUID format is rejected with 400', async ()
         body: JSON.stringify({ key: 'idem-test', value: 'test', visibility: 'private' }),
     });
     assert(status === 400, `expected 400 for invalid idempotency key, got ${status}`);
-    assert(
-        body.error?.code === 'INVALID_IDEMPOTENCY_KEY',
-        `expected INVALID_IDEMPOTENCY_KEY, got ${body.error?.code}`
-    );
+    assert(body.error?.code === 'INVALID_IDEMPOTENCY_KEY', `expected INVALID_IDEMPOTENCY_KEY, got ${body.error?.code}`);
+    const kept = await json('/v1/memory/idem-test', { headers: { Authorization: `Bearer ${agentAToken}` } });
+    assert(kept.status === 404, `the refused key is stored: ${kept.status}`);
 });
 
 await test('10b. Idempotency key: SQL injection attempt is rejected', async () => {
@@ -658,10 +657,9 @@ await test('10b. Idempotency key: SQL injection attempt is rejected', async () =
         body: JSON.stringify({ key: 'idem-sqli', value: 'test', visibility: 'private' }),
     });
     assert(status === 400, `expected 400 for SQL injection in idempotency key, got ${status}`);
-    assert(
-        body.error?.code === 'INVALID_IDEMPOTENCY_KEY',
-        `expected INVALID_IDEMPOTENCY_KEY, got ${body.error?.code}`
-    );
+    assert(body.error?.code === 'INVALID_IDEMPOTENCY_KEY', `expected INVALID_IDEMPOTENCY_KEY, got ${body.error?.code}`);
+    const kept = await json('/v1/memory/idem-sqli', { headers: { Authorization: `Bearer ${agentAToken}` } });
+    assert(kept.status === 404, `the refused key is stored: ${kept.status}`);
 });
 
 await test('10c. Idempotency key: Valid UUID is accepted', async () => {

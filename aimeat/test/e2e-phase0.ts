@@ -8,6 +8,7 @@
  *   test/run-e2e-ci.ts --test=phase0
  * @version-history
  *   2026-12-25 — Removing two-step sign-in that is off is held to its code, and the state is read after it.
+ *   2026-12-25 — Rule 2b: the deleted CSM is read as gone; a wrong TOTP code answers INVALID_TOTP, which only a stored secret gives.
  *   v1.3.0 — 2026-11-15 — Audit M261, L104: the consent audit trail is read for this grant's own
  *     grant and revoke entries; the TOTP cases no longer return early on 503, so TOTP off fails them.
  *   v1.2.1 — 2026-10-12 — The semantic-annotation action is published with pricing.toll_morsels; node
@@ -281,6 +282,7 @@ await test('DELETE /v1/csm/{name} \u2192 200, cleanup', async () => {
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.ok === true, 'ok');
     assert(body.data?.deleted === true, 'confirmed deleted');
+    assert((await json(`/v1/csm/${encodeURIComponent(csmTemplateName)}`)).status === 404, 'the deleted service opens');
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -456,9 +458,8 @@ await test('POST /v1/ghii/totp/verify → rejects invalid code', async () => {
         method: 'POST',
         body: JSON.stringify({ code: '000000' }),
     }));
-    // 400 if bad code or not set up; a 503 (TOTP off) fails here
-    assert(status === 400 || status === 401, `expected 400 or 401, got ${status}: ${JSON.stringify(body)}`);
-    assert(body.ok === false, 'ok is false');
+    // INVALID_TOTP, and not TOTP_NOT_SETUP: the secret of the setup above is stored and was compared.
+    assert(status === 401 && body.error?.code === 'INVALID_TOTP', `expected 401 INVALID_TOTP, got ${status}: ${JSON.stringify(body)}`);
 });
 
 await test('DELETE /v1/ghii/totp → handles no TOTP enabled', async () => {

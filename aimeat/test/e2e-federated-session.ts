@@ -42,6 +42,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-session
  * @version-history
  *   2026-12-25 — An end time that is no date is asserted on both backends.
+ *   2026-12-25 — Rule 2b: a refused pull stores nothing in the caller's memory.
  *   2026-12-20 — The password relay closes in 4.9.0: the visitor signs in with the home node's signed
  *     attestation (POST /v1/ghii/login/federated, helpers/home-sign-in.ts), the refusals are those of
  *     that route, the password sign-in answers 409 FEDERATED_SIGN_IN_AT_HOME with nothing sent home,
@@ -426,12 +427,11 @@ async function run() {
 
     await test('a pull writes the way POST /v1/memory writes: a credential record and a key only the node writes are refused', async () => {
         for (const [key, code] of [['openrouter.apikey', 'SECRET_RECORD'], ['__redirect__', 'RESERVED_KEY']] as const) {
-            const { status, body } = await json('/v1/memory/pull', {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${writerToken}` },
-                body: JSON.stringify({ key }),
-            });
+            const headers = { Authorization: `Bearer ${writerToken}` };
+            const { status, body } = await json('/v1/memory/pull', { method: 'POST', headers, body: JSON.stringify({ key }) });
             assert(status === 403 && body.error?.code === code, `${key}: expected 403 ${code}, got ${status} ${JSON.stringify(body.error ?? body.data)}`);
+            const kept = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers });
+            assert(kept.status === 404, `${key} landed here: ${kept.status}`);
         }
     });
 
@@ -759,21 +759,15 @@ async function run() {
     await test('the two home-user doors refuse a federated session', async () => {
         // The mirror of NOT_FEDERATED: list-remote and pull-remote browse a PEER on behalf of
         // somebody whose account is here, and a visitor is not that person.
-        const list = await json('/v1/memory/list-remote', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${fedToken}` },
-            body: JSON.stringify({ peer_node_id: homeNodeId }),
-        });
+        const headers = { Authorization: `Bearer ${fedToken}` };
+        const list = await json('/v1/memory/list-remote', { method: 'POST', headers, body: JSON.stringify({ peer_node_id: homeNodeId }) });
         assert(list.status === 400, `list-remote ${list.status}: ${JSON.stringify(list.body)}`);
         assert(list.body.error?.code === 'NOT_HOME', `list-remote code: ${list.body.error?.code}`);
 
-        const pull = await json('/v1/memory/pull-remote', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${fedToken}` },
-            body: JSON.stringify({ peer_node_id: homeNodeId, key: PULL_KEY }),
-        });
+        const pull = await json('/v1/memory/pull-remote', { method: 'POST', headers, body: JSON.stringify({ peer_node_id: homeNodeId, key: 'home.not-pulled' }) });
         assert(pull.status === 400, `pull-remote ${pull.status}: ${JSON.stringify(pull.body)}`);
         assert(pull.body.error?.code === 'NOT_HOME', `pull-remote code: ${pull.body.error?.code}`);
+        assert((await json('/v1/memory/home.not-pulled', { headers })).status === 404, 'the refused pull stored the record');
     });
 
     await test('all three doors require a credential', async () => {

@@ -8,6 +8,7 @@
  *   cross-owner 403/404 isolation Rule 10 requires.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=commerce
  * @version-history
+ *   2026-12-25 — Rule 2b: a refused checkout opens no session.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 17 and 22 read the checkout session after the refused and the allowed complete.
  *   2026-11-28 — 10b and 10c moved to test/e2e-commerce-session-removal.ts, so this suite stays under
@@ -435,17 +436,15 @@ await test('17. 402 responses carry the x402-style accepts block', async () => {
 });
 
 await test('18. Unknown item kinds and unpriced currencies are refused', async () => {
-    const r = await json('/v1/commerce/checkout-sessions', {
-        method: 'POST', headers: auth(buyer.token),
-        body: JSON.stringify({ items: [{ kind: 'no-such-kind', agent: 'a', offer_id: 'o' }] }),
-    });
+    const headers = auth(buyer.token);
+    const sessions = async () => (await json('/v1/commerce/checkout-sessions?limit=200', { headers })).body.data.total as number;
+    const before = await sessions();
+    const r = await json('/v1/commerce/checkout-sessions', { method: 'POST', headers, body: JSON.stringify({ items: [{ kind: 'no-such-kind', agent: 'a', offer_id: 'o' }] }) });
     assert(r.status === 400 && r.body.error?.code === 'INVALID_CHECKOUT', `unknown kind: ${r.status} ${r.body.error?.code}`);
     // An offer priced in EUR only is not sold in USD.
-    const usd = await json('/v1/commerce/checkout-sessions', {
-        method: 'POST', headers: auth(buyer.token),
-        body: JSON.stringify({ currency: 'USD', items: [{ agent: vendorGaii, offer_id: 'money-doc' }] }),
-    });
+    const usd = await json('/v1/commerce/checkout-sessions', { method: 'POST', headers, body: JSON.stringify({ currency: 'USD', items: [{ agent: vendorGaii, offer_id: 'money-doc' }] }) });
     assert(usd.status === 422 && usd.body.error?.code === 'CURRENCY_NOT_SUPPORTED', `EUR offer in USD: ${usd.status} ${usd.body.error?.code}`);
+    assert(before > 0 && await sessions() === before, 'a refused checkout is in the buyer\'s list');
 });
 
 await test('19. Anonymous requests are rejected (401)', async () => {

@@ -4,6 +4,7 @@
  *   Tests board creation, listing, posting, reactions, replies, subscriptions,
  *   member management, deletion, and the board posts resource.
  * @version-history
+ *   2026-12-25 — Rule 2b: the deleted board is read as gone.
  *   2026-12-23 — 13 to 15b read the members back on GET /v1/boards: aimeat_board_members is catalogued as
  *     the change it is (security review portion 49).
  *   2026-12-15 — Rule 2b: the refused category post is not on the board; the cleared rules read back on
@@ -754,6 +755,8 @@ await test('18. Delete board', async () => {
     }, 117);
     const result = JSON.parse(body.result.content[0].text);
     assert(result.deleted === true, 'deleted');
+    const gone = await mcpRpc('resources/read', { uri: `aimeat://boards/${boardId}` }, 119);
+    assert(gone.body.result?.contents?.[0]?.text === 'Board not found', `the deleted board opens: ${gone.body.result?.contents?.[0]?.text}`);
 });
 
 await test('19. Delete non-existent board fails', async () => {

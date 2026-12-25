@@ -10,6 +10,7 @@
  *   declares a split against somebody else's revenue.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-beneficiary
  * @version-history
+ *   2026-12-25 — Rule 2b: the split and the gate are read after each refused and each done write.
  *   2026-12-14 — aimeat_admin_possible_payouts runs to its result: a payout whose settlement did not answer is
  *     held, the operator's agent lists it and marks it arrived, the beneficiary reads the share paid, and the
  *     provider's and the beneficiary's agents mark nothing.
@@ -232,6 +233,13 @@ await test('A commerce:sell agent is offered them', async () => {
 
 // ── Declaring a split over MCP ───────────────────────────────────────────────
 
+/** The provider's declared splits, as its agent reads them. */
+async function splits(): Promise<any[]> {
+    const r = await provAgent.session.call('aimeat_commerce_beneficiary_splits', {});
+    assert(!r.isError, `splits errored: ${r.text}`);
+    return r.data.splits;
+}
+
 await test('An agent declares a dynamic split for its OWNER', async () => {
     const r = await provAgent.session.call('aimeat_commerce_beneficiary_split_set', {
         ext: EXT, action: 'lookup', pool_percent: 50, dynamic: true, capability: 'MCP beneficiary e2e',
@@ -241,6 +249,8 @@ await test('An agent declares a dynamic split for its OWNER', async () => {
     assert(r.data?.split?.dynamic === true, 'dynamic flag round-trips');
     // The revenue being given away has to be the giver's: never a provider id from the arguments.
     assert(r.data?.split?.providerGhii === provider.ghii, `written for the caller's owner, got ${r.data?.split?.providerGhii}`);
+    const kept = (await splits()).find((s: any) => s.action === 'lookup');
+    assert(kept?.poolPercent === 50 && kept.dynamic === true, `the stored split: ${JSON.stringify(kept)}`);
 });
 
 await test('A split with no beneficiaries and not dynamic is refused', async () => {
@@ -249,6 +259,7 @@ await test('A split with no beneficiaries and not dynamic is refused', async () 
     });
     assert(r.isError, `expected an error, got ${r.text}`);
     assert(/^INVALID_INPUT/.test(r.text) && /divide nothing/.test(r.text), `expected INVALID_INPUT, got ${r.text}`);
+    assert(!(await splits()).some((s: any) => s.action === 'nothing'), 'the refused split is stored');
 });
 
 await test('A malformed beneficiary GHII is refused', async () => {
@@ -256,6 +267,7 @@ await test('A malformed beneficiary GHII is refused', async () => {
         ext: EXT, action: 'lookup', pool_percent: 50, beneficiaries: [{ ghii: 'not-a-ghii' }],
     });
     assert(r.isError && /^INVALID_INPUT/.test(r.text) && /owner@node-id/.test(r.text), `expected INVALID_INPUT, got ${r.text}`);
+    assert(!JSON.stringify(await splits()).includes('not-a-ghii'), 'the refused beneficiary is in the split');
 });
 
 await test('The agent lists its owner\'s splits, and only those', async () => {
@@ -306,6 +318,8 @@ await test('Releasing to an unverified beneficiary is refused over MCP', async (
         tracking_code: trackingCode, beneficiary: benef.ghii,
     });
     assert(r.isError && /BENEFICIARY_UNVERIFIED/.test(r.text), `expected BENEFICIARY_UNVERIFIED, got ${r.text}`);
+    const earned = await benefAgent.session.call('aimeat_commerce_beneficiary_earnings', {});
+    assert(earned.data.entries.find((e: any) => e.trackingCode === trackingCode)?.status === 'accrued', `the refused release moved the share: ${JSON.stringify(earned.data.entries)}`);
 });
 
 await test('A NON-operator agent cannot open the gate, not even for itself', async () => {
@@ -315,6 +329,8 @@ await test('A NON-operator agent cannot open the gate, not even for itself', asy
         });
         assert(r.isError && /FORBIDDEN/.test(r.text), `${who} should be refused, got ${r.text}`);
     }
+    const own = await benefAgent.session.call('aimeat_commerce_beneficiary_earnings', {});
+    assert(own.data.verification.payable === false, `a refused approval opened the gate: ${JSON.stringify(own.data.verification)}`);
 });
 
 await test('An operator WITHOUT commerce:beneficiary-verify is refused the write, and still reads', async () => {
@@ -331,7 +347,7 @@ await test('An operator WITHOUT commerce:beneficiary-verify is refused the write
         `expected the missing-permission refusal, got: ${write.text}`);
 
     const read = await bare.session.call('aimeat_commerce_beneficiary_approve', { ghii: benef.ghii });
-    assert(!read.isError, `an operator must still be able to READ an approval state: ${read.text}`);
+    assert(!read.isError && read.data.state === 'unverified', `an operator must still be able to READ an approval state, and the refused write left it: ${read.text}`);
 });
 
 await test('Anyone may READ their own approval state', async () => {

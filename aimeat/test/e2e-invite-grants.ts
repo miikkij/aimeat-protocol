@@ -6,6 +6,7 @@
  *   roster. Covers the guardrails: non-admin edits → 403, unknown workspace → 404, direct add of
  *   an existing member → 409, and the plain no-fields invite regression.
  * @version-history
+ *   2026-12-25 — Rule 2b: the key list is read after each refused mint.
  *   2026-12-15 — Rule 2b: the edited invite read from the invitation list, refused invites and adds
  *     shown to leave the list and C's admin role as they were, minted keys read from the code list.
  *   2026-11-15 — Audit M148: test 6b has a plain member (B) try PATCH and DELETE on a pending
@@ -277,6 +278,12 @@ const mintKey = (token: string, org: string, who: string, extra: Record<string, 
         method: 'POST', headers: auth(token),
         body: JSON.stringify({ email: `${KEY_STEM}${who}@example.test`, username: `${KEY_STEM}${who}`, code: 'keycode-12345', ...extra }),
     });
+/** The address of every key that waits in the organism, as its owner reads them. */
+const keyAddresses = async (): Promise<string[]> => {
+    const r = await json(`/v1/organisms/${orgId}/invitations/code?all=1`, { headers: auth(A.token) });
+    assert(r.status === 200, `keys ${r.status}`);
+    return r.body.data.items.map((i: any) => i.email);
+};
 /** Cancelling an un-activated key deletes the provisioned account and frees the minter's quota slot. */
 const cancelKey = async (token: string, org: string, invId: string) => {
     const r = await json(`/v1/organisms/${org}/invitations/code/${invId}/cancel`, { method: 'POST', headers: auth(token), body: '{}' });
@@ -286,11 +293,13 @@ const cancelKey = async (token: string, org: string, invId: string) => {
 await test('15. A plain member cannot mint a key that grants the ADMIN role (403)', async () => {
     const r = await mintKey(B.token, orgId, 'a', { org_role: 'admin' });
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(!(await keyAddresses()).includes(`${KEY_STEM}a@example.test`), 'the refused key is in the list');
 });
 
 await test('16. A plain member cannot mint a key granting a workspace they do not control (403)', async () => {
     const r = await mintKey(B.token, orgId, 'a', { workspaces: [{ ws: WS1, role: 'contributor' }] });
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(!(await keyAddresses()).includes(`${KEY_STEM}a@example.test`), 'the refused key is in the list');
 });
 
 await test('17. A key naming a workspace that does not exist is refused (404)', async () => {

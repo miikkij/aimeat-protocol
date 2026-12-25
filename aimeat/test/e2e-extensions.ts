@@ -3,6 +3,7 @@
  * @description E2E for the node extension system: install, activate, run an action, memory access,
  *   deactivate and uninstall, the wallet consume guard and the extension memory quota.
  * @version-history
+ *   2026-12-25 — Rule 2b: the deleted extension is read as gone.
  *   2026-11-15 — Audit L052: the initial list's total equals its length and the fixture is not yet listed.
  */
 // E2E test for AIMEAT Node Extension System
@@ -449,6 +450,8 @@ await test('DELETE /v1/extensions/test-memory \u2014 cleanup memory extension', 
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.ok === true, 'ok');
     assert(body.data?.deleted === 'test-memory', 'deleted name matches');
+    const gone = await json('/v1/extensions/test-memory', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(gone.status === 404, `the deleted extension opens: ${gone.status}`);
 });
 
 // ─── Phase 6: Wallet consume amount guard (CR-1 regression) ───

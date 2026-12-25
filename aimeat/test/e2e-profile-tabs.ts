@@ -9,6 +9,7 @@
  *   test/run-e2e-ci.ts --test=profile-tabs
  * @version-history
  *   2026-12-25 — Permissions, wallet, the second owner and the deletes are asserted, where an early return passed.
+ *   2026-12-25 — Rule 2b: the agent's origin list is read back after the PUT.
  *   2026-12-24 — A sibling agent holding social:write deletes a post on its owner's board (security review, item
  *     32.6; Jouni, 2026-12-24); another owner's agent is refused as before.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -1156,11 +1157,10 @@ await test('GET /v1/agents/:name/cors — get agent CORS', async () => {
 });
 
 await test('PUT /v1/agents/:name/cors — set agent CORS', async () => {
-    const { body } = await authJson('/v1/agents/profileagent/cors', ownerToken, {
-        method: 'PUT',
-        body: JSON.stringify({ allowed_origins: ['https://test.example.com'] }),
-    });
+    const { body } = await authJson('/v1/agents/profileagent/cors', ownerToken, { method: 'PUT', body: JSON.stringify({ allowed_origins: ['https://test.example.com'] }) });
     assert(body.ok === true, `set agent cors: ${JSON.stringify(body.error)}`);
+    const { body: kept } = await authJson('/v1/agents/profileagent/cors', ownerToken);
+    assert(JSON.stringify(kept.data?.allowed_origins) === '["https://test.example.com"]', `stored: ${JSON.stringify(kept.data)}`);
 });
 
 await test('GET /v1/agents/:name/cors — refused for an agent token', async () => {

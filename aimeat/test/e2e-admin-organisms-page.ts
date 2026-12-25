@@ -11,6 +11,7 @@
  *   "nothing is stuck" about an organism nobody can reach. Then the repair, which is what moves the
  *   owner list the fold reads.
  * @version-history
+ *   2026-12-25 -- Rule 2b: the owners are read after both refused additions.
  *   v1.0.0 -- 2026-09-12 -- Initial (the Organism ownership page in the poster face).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=admin-organisms-page
@@ -117,6 +118,8 @@ await test('The same name a second time is refused, so the page can draw it quie
     });
     assert(r.status === 400, `expected 400, got ${r.status}`);
     assert(r.body.error?.code === 'ALREADY_OWNER', `expected ALREADY_OWNER, got ${r.body.error?.code}`);
+    const kept = await json(`/v1/admin/organisms/${orgId}/ownership`, { headers: auth(opToken) });
+    assert(kept.body.data.owners.length === 2, `the owners after the refusal: ${JSON.stringify(kept.body.data.owners)}`);
 });
 
 await test('A name with no account here is refused, which is the one case the picker cannot pre-empt', async () => {
@@ -124,6 +127,8 @@ await test('A name with no account here is refused, which is the one case the pi
         method: 'POST', headers: auth(opToken), body: JSON.stringify({ ghii: `nobody${stamp}` }),
     });
     assert(r.status === 404, `expected 404, got ${r.status}`);
+    const kept = await json(`/v1/admin/organisms/${orgId}/ownership`, { headers: auth(opToken) });
+    assert(!JSON.stringify(kept.body.data.owners).includes(`nobody${stamp}`), `the unknown name is an owner: ${JSON.stringify(kept.body.data.owners)}`);
 });
 
 await test('An owner who is not an operator cannot perform the repair either', async () => {

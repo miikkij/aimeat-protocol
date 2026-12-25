@@ -12,6 +12,7 @@
  * @structure seed → dry run creates nothing → install → components + rewrites → crews → shop opens
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=businesslauncher
  * @version-history
+ *   2026-12-25 — Rule 2b: the owner reads the shelf and the shop after each refused change.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 
@@ -235,7 +236,22 @@ await test('They cannot uninstall somebody else\'s shop', async () => {
 // The shop belongs to whoever installed it from the first second, because the node resolves that
 // from the extension's own record. There is no claim step to win, which is the point: a claim would
 // leave a window between the install and the owner opening the back office.
+/** One public record of the shop, as the storefront reads it. */
+const shopRecord = async (key: string) => {
+    const ext = installed.find(c => c.type === 'extension')!;
+    const r = await json(`/v1/memory/${encodeURIComponent(`ext:${ext.registeredAs}`)}/${key}`);
+    return (r.body.data as unknown as { value?: Record<string, unknown> } | undefined)?.value;
+};
+/** The owner's own call of the same action, so the refusals below have a state to leave alone. */
+const asOwner = async (body: Record<string, unknown>) => {
+    const ext = installed.find(c => c.type === 'extension')!;
+    const r = await json(`/v1/ext/${encodeURIComponent(ext.registeredAs)}/admin`, { method: 'POST', headers: authed(ownerToken), body: JSON.stringify(body) });
+    assert(r.status === 200, `the owner's ${String(body.op)}: ${r.status} ${JSON.stringify(r.body)}`);
+};
+
 await test('They cannot rename somebody else\'s shop', async () => {
+    await asOwner({ op: 'configure', name: 'Corner shop' });
+    assert((await shopRecord('shop'))?.name === 'Corner shop', 'the owner\'s own name is not on the shop');
     const ext = installed.find(c => c.type === 'extension')!;
     const { body } = await json(`/v1/ext/${encodeURIComponent(ext.registeredAs)}/admin`, {
         method: 'POST',
@@ -246,9 +262,11 @@ await test('They cannot rename somebody else\'s shop', async () => {
         ?? (body.data as unknown as { ok: boolean; error?: string });
     assert(out && out.ok === false, `Expected a refusal, got ${JSON.stringify(out)}`);
     assert(String(out.error || '').includes('owner'), `Expected the reason to name ownership, got: ${out.error}`);
+    assert((await shopRecord('shop'))?.name === 'Corner shop', 'the refused call renamed the shop');
 });
 
 await test('They cannot put anything on somebody else\'s shelf', async () => {
+    await asOwner({ op: 'set_stock', units: { mug: 3 } });
     const ext = installed.find(c => c.type === 'extension')!;
     const { body } = await json(`/v1/ext/${encodeURIComponent(ext.registeredAs)}/admin`, {
         method: 'POST',
@@ -259,6 +277,8 @@ await test('They cannot put anything on somebody else\'s shelf', async () => {
         ?? (body.data as unknown as { ok: boolean; error?: string });
     assert(out && out.ok === false, `Expected a refusal, got ${JSON.stringify(out)}`);
     assert(String(out.error || '').includes('owner'), `Expected the reason to name ownership, got: ${out.error}`);
+    const units = (await shopRecord('availability'))?.units as Record<string, number> | undefined;
+    assert(units?.mug === 3, `the shelf after the refused call: ${JSON.stringify(units)}`);
 });
 
 await test('Installing needs an account at all', async () => {

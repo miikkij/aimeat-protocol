@@ -6,6 +6,7 @@
  *   authorization, lifecycle, agent budget defaults, cross-agent targeting, occurrences.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-schedules
  * @version-history
+ *   2026-12-25 — Rule 2b: the pause, the resume and the delete are read from the schedule.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 4b reads the schedule list back for the refused schedule.
  *   2026-11-15 — Audit M008, L017: test 16 reads the agent's default constraint off a later schedule; 48b refuses both create routes without task:write.
@@ -557,17 +558,17 @@ await test('13. Cross-owner master list does not leak the schedule', async () =>
 console.log('\nPhase 7 -- Pause / resume / cancel');
 
 await test('14. Pause (enabled=false) then resume', async () => {
-    let r = await json(`/v1/schedules/${aiScheduleId}`, { method: 'PATCH', headers: auth1, body: JSON.stringify({ enabled: false }) });
-    assert(r.status === 200 && r.body.data.schedule.enabled === false, 'paused');
-    r = await json(`/v1/schedules/${aiScheduleId}`, { method: 'PATCH', headers: auth1, body: JSON.stringify({ enabled: true }) });
-    assert(r.status === 200 && r.body.data.schedule.enabled === true, 'resumed');
+    for (const enabled of [false, true]) {
+        const r = await json(`/v1/schedules/${aiScheduleId}`, { method: 'PATCH', headers: auth1, body: JSON.stringify({ enabled }) });
+        const kept = await json(`/v1/schedules/${aiScheduleId}`, { headers: auth1 });
+        assert(r.status === 200 && kept.body.data.schedule.enabled === enabled, `enabled ${enabled}: ${r.status}, stored ${kept.body.data?.schedule?.enabled}`);
+    }
 });
 
 await test('15. Delete schedule', async () => {
     const { status } = await json(`/v1/schedules/${aiScheduleId}`, { method: 'DELETE', headers: auth1 });
     assert(status === 200, `delete status ${status}`);
-    const { status: getStatus } = await json(`/v1/schedules/${aiScheduleId}`, { headers: auth1 });
-    assert(getStatus === 404, `expected 404 after delete, got ${getStatus}`);
+    assert((await json(`/v1/schedules/${aiScheduleId}`, { headers: auth1 })).status === 404, 'expected 404 after delete');
 });
 
 console.log('\nPhase 8 -- Agent budget defaults');

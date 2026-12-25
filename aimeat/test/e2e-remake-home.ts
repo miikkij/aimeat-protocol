@@ -19,6 +19,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-remake-home
  * @version-history
+ *   2026-12-25 — Rule 2b: the unknown room is sent by the account that entered none, and its home still shows none.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — Audit M060, M061: an agent token is refused ai-client, room and both ui-track routes; a fresh account's feed holds only its own account_created row.
  *   v1.4.0 — 2026-10-17 — The stored page is read at html.url with the owner's session, and an
@@ -917,10 +918,10 @@ await test('FAILURE MODE: entering a room that is closed for you is refused', as
 });
 
 await test('FAILURE MODE: an unknown room is refused', async () => {
-    const { status, body } = await json('/v1/home/room', auth(tokenAgentOwner, {
-        method: 'POST', body: JSON.stringify({ room: 'teleport' }),
-    }));
+    // The account that has entered no room: the first entry is the one kept, so only here could a refused one show.
+    const { status, body } = await json('/v1/home/room', auth(tokenFail, { method: 'POST', body: JSON.stringify({ room: 'teleport' }) }));
     assert(status === 400, `expected 400, got ${status}`);
+    assert((await homeState(tokenFail)).room === null, 'a refused room is on record');
     assert(/create/.test(body.error.message), 'the refusal names the real rooms');
 });
 

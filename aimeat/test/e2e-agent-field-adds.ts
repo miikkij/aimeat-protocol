@@ -19,6 +19,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-25 — Rule 2b: the private board holds no post after both refusals.
  *   2026-12-24 — capabilities_update on another account's private capability answers 404, as a missing id does (F-d22a50e729).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — storage_upload: the federate mark is read back from GET /v1/storage (the agent) and
@@ -722,9 +723,8 @@ console.log('\naimeat_board_create, aimeat_board_post');
     await test('board_post: a lifetime that is no positive number is refused through the tool as through REST', async () => {
         const b = agents.board!;
         const rest = await post(`/v1/boards/${boardId}/posts`, b.agent.token, { title: 'x', body: 'x', ttl_hours: -1 });
-        assert(rest.status === 400, `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(b.session, 'aimeat_board_post', { board_id: boardId, title: 'x', body: 'x', ttl_hours: -1 });
-        assert(tool.isError, `tool: ${tool.text}`);
+        assert(rest.status === 400 && tool.isError, `REST: ${rest.status} ${rest.body.error?.code}, tool: ${tool.text}`);
         const posts = await get(`/v1/boards/${boardId}/posts`, b.agent.token);
         assert(posts.status === 200 && !(posts.body.data?.posts ?? []).some((p: any) => p.title === 'x'), 'a refused post is listed');
     });
@@ -732,12 +732,13 @@ console.log('\naimeat_board_create, aimeat_board_post');
     await test('board_post: another owner\'s agent is refused a private board through the tool as through REST', async () => {
         const b = agents.board!;
         const priv = await callTool(b.session, 'aimeat_board_create', { name: `Private ${suffix}`, visibility: 'private' });
-        assert(!priv.isError, `private board: ${priv.text}`);
         const bobs = await agentOf(bob, bobAgents, 'board', ['social:write', 'social:read']);
         const rest = await post(`/v1/boards/${priv.data.id}/posts`, bobs.agent.token, { title: 'x', body: 'x', ttl_hours: 2 });
-        assert(rest.status === 403 || rest.status === 404, `REST: ${rest.status} ${rest.body.error?.code}`);
+        assert(rest.status === 403 || rest.status === 404, `board ${priv.text}, REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_board_post', { board_id: priv.data.id, title: 'x', body: 'x', ttl_hours: 2 });
         assert(tool.isError && toolCode(tool) === rest.body.error?.code, `tool: ${tool.text}, REST: ${rest.body.error?.code}`);
+        const posts = await get(`/v1/boards/${priv.data.id}/posts`, b.agent.token);
+        assert(posts.status === 200 && posts.body.data.posts.length === 0, `a refused post is on the private board: ${JSON.stringify(posts.body.data)}`);
     });
 }
 

@@ -31,6 +31,7 @@
  *   the 404s and the denials
  * @usage cd aimeat && node --import tsx test/e2e-genesis-federation.ts
  * @version-history
+ *   2026-12-25 — Rule 2b: a second peering leaves one peer.
  *   2026-12-24 — The network statistics: everybody reads servers and public organisms, so the counts of
  *     accounts and agents are asserted on the operator's request, and are absent for everybody else
  *     (test change approved by the developer on 2026-12-24).
@@ -296,9 +297,9 @@ async function run(): Promise<void> {
             method: 'POST', headers: auth(operatorToken),
             body: JSON.stringify({ genesisNodeId: REMOTE_NODE, genesisUrl: peer!.url, publicKey: peer!.publicKey }),
         });
-        assert(status === 409, `status ${status}: ${JSON.stringify(body)}`);
-        assert(String(body.error?.message ?? '').includes('Peering already exists'),
-            `message: ${JSON.stringify(body.error)}`);
+        assert(status === 409 && String(body.error?.message ?? '').includes('Peering already exists'), `status ${status}: ${JSON.stringify(body)}`);
+        const peers = (await json('/v1/federation/genesis-peers', { headers: auth(operatorToken) })).body.data.peers as any[];
+        assert(peers.length === 1 && peers[0].id === peerId, `one peering is kept: ${JSON.stringify(peers.map(p => p.id))}`);
     });
 
     await test('the request is refused without genesisNodeId, genesisUrl or publicKey', async () => {

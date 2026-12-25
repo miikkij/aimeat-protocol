@@ -2,6 +2,7 @@
 // Tests the exact same API calls the browser auth library makes
 // Run: cd aimeat && AIMEAT_PORT=40251 npx tsx test/e2e-auth-lib.ts
 // @version-history
+//   2026-12-25 — Rule 2b: after a refused change the stored password signs in and the refused one does not.
 //   2026-12-15 — Rule 2b: the password-login memory write and the re-created account's display name read back.
 //   2026-11-15 — Audit M159: with test mode on, the re-created account's predecessor agent JWT is 401.
 //   2026-10-16 — Phase 8 asserts the answer of the node's own mode instead of accepting either: with
@@ -523,6 +524,8 @@ await test('POST /v1/ghii/password/change — now that a password exists, curren
     assert(data.ok === false, 'should reject change without current_password once a password is set');
     assert(data._status === 400, `expected 400, got ${data._status}`);
     assert(data.error?.code === 'INVALID_INPUT', `expected INVALID_INPUT, got ${data.error?.code}`);
+    const still = await api('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: noPwUsername, password: noPwNewPassword }) });
+    assert(still._status === 200, `the refused change replaced the password: ${still._status}`);
 });
 
 await test('POST /v1/ghii/password/change — wrong current_password is rejected', async () => {
@@ -533,10 +536,12 @@ await test('POST /v1/ghii/password/change — wrong current_password is rejected
     assert(data.ok === false, 'should reject wrong current password');
     assert(data._status === 401, `expected 401, got ${data._status}`);
     assert(data.error?.code === 'WRONG_PASSWORD', `expected WRONG_PASSWORD, got ${data.error?.code}`);
+    const other = await api('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: noPwUsername, password: 'AnotherPass123' }) });
+    assert(other._status === 401, `the password of the refused change signs in: ${other._status}`);
 });
 
 // Secaudit 2026-10, C1: the password change checks the current password with the account's lock, as
-// the sign-in does, so a held session cannot guess it without limit. The wrong guess above counted
+// the sign-in does, so a held session cannot guess it without limit. The two wrong guesses above counted
 // toward the lock; four wrong sign-ins reach it (the change route's own limit allows 5 calls in ten
 // minutes, fewer than the lock needs), and then the change refuses even the right password.
 await test('POST /v1/ghii/password/change — the account lock applies: once locked, the right password waits too', async () => {

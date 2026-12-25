@@ -35,6 +35,7 @@
  *
  * @version-history
  *   2026-12-25 — A one-hop chain is held to the public tool catalogue, where every answer but 508 passed.
+ *   2026-12-25 — Rule 2b: the detached server is absent from the owner's list.
  *   2026-12-24 — Security review, item 50.5a: an agent holding operator:admin sets every value of
  *     mcp.capability_use_approval and removes a saved value; both were asserted PERSON_REQUIRED.
  *   2026-12-15 — Rule 2b: the refused personal PATCH of the house server is read back on the operator's
@@ -2536,10 +2537,10 @@ await test('an ordinary owner has no way to name a command at all', async () => 
 await test('detach removes it, and the call path goes with it', async () => {
   const { status } = await json(`/v1/mcp-servers/upstream`, { method: 'DELETE', headers: ownerAuth() });
   assert(status === 200, `expected 200, got ${status}`);
-  const after = await json(`/v1/mcp-servers/upstream/call`, {
-    method: 'POST', headers: ownerAuth(), body: JSON.stringify({ tool: 'echo' }),
-  });
+  const after = await json(`/v1/mcp-servers/upstream/call`, { method: 'POST', headers: ownerAuth(), body: JSON.stringify({ tool: 'echo' }) });
   assert(after.status === 404, `expected 404 after detach, got ${after.status}`);
+  const left = await json('/v1/mcp-servers', { headers: ownerAuth() });
+  assert(left.status === 200 && !left.body.data.servers.some((s: any) => s.slug === 'upstream'), `the detached server is listed: ${JSON.stringify(left.body.data)}`);
 });
 
 // ─── Done ───

@@ -10,6 +10,7 @@
  *   joins as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-signed-in-only
  * @version-history
+ *   2026-12-25 — Rule 2b: after the refused change an anonymous visitor still connects.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import { WebSocket } from 'ws';
@@ -86,6 +87,9 @@ await test('FAILURE: a second owner, who is not the operator, cannot change the 
         method: 'PUT', headers: bearer(other.token), body: JSON.stringify({ changes: [{ path: 'visibility.content_access', value: 'signed-in' }] }),
     });
     assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+    // The node is still open: the anonymous session still joins.
+    const still = await upgradeAnswer(`room=${roomId}&nick=visitor2`, bearer(anonToken));
+    assert(still.status === 101, `the refused change closed the node: ${still.status} ${still.code}`);
 });
 
 await test('Setup: the node is set to signed-in content access', async () => {

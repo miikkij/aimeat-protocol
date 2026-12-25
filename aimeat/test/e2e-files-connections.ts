@@ -19,6 +19,7 @@
  *   Phase 2 a file as text and kept · Phase 3 writing · Phase 4 refusals · Phase 5 over MCP
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=files-connections
  * @version-history
+ *   2026-12-25 — Rule 2b: the refused agent keeps no file, and a kept file is the agent's own, not the owner's page.
  *   v1.1.0 — 2026-11-02 — Phase 6: keeping a file over a company's served page asks what every file
  *     route asks (company:write or the owner's one press); every other key, the owner in person, an app
  *     with company:write and an agent over MCP are unchanged (secaudit2026nov02d round 13,
@@ -278,6 +279,7 @@ try {
     const looker = await makeAgent(BASE, owner, ['connections:read', 'connections:read-through', 'connections:read-as-owner']);
     const text = await api(`/v1/connections/${readConn}/files/text`, { method: 'POST', bearer: looker.token, body: { drive_id: DRIVE, item_id: FILE } });
     assert(text.status === 200, `the looker reads: ${text.status}`);
+    const calls = seen.length;
     const store = await api(`/v1/connections/${readConn}/files/store`, { method: 'POST', bearer: looker.token, body: { drive_id: DRIVE, item_id: FILE } });
     assert(store.status === 403 && store.data.error.code === 'SCOPE_DENIED', `store without storage:write: ${store.status} ${store.data?.error?.code}`);
     const write = await api(`/v1/connections/${writeConn}/write/folder`, { method: 'POST', bearer: looker.token, body: { drive_id: DRIVE, name: 'x' } });
@@ -286,12 +288,15 @@ try {
     const sender = await makeAgent(BASE, owner, ['connections:read', 'connections:use']);
     const noRead = await api(`/v1/connections/${readConn}/files/text`, { method: 'POST', bearer: sender.token, body: { drive_id: DRIVE, item_id: FILE } });
     assert(noRead.status === 403, `text without read-through: ${noRead.status} ${noRead.data?.error?.code}`);
+    assert(seen.length === calls, 'a refused call still reached Graph');
   });
   await test('another owner reaches neither connection: the same 404 as none', async () => {
+    const calls = seen.length;
     const r = await api(`/v1/connections/${readConn}/files/text`, { bearer: other.token, body: { drive_id: DRIVE, item_id: FILE } });
     assert(r.status === 404, `read: ${r.status}`);
     const w = await api(`/v1/connections/${writeConn}/write/folder`, { bearer: other.token, body: { drive_id: DRIVE, name: 'x' } });
     assert(w.status === 404, `write: ${w.status}`);
+    assert(seen.length === calls, 'another owner\'s call still reached Graph');
   });
 
   console.log('\nPhase 5 — Over MCP');
@@ -304,6 +309,8 @@ try {
     assert(!got.isError && got.data.text === MINUTES, `get: ${got.text.slice(0, 200)}`);
     const keep = await callTool(session, 'aimeat_files_get', { connection_id: readConn, drive_id: DRIVE, item_id: FILE, as: 'store' });
     assert(keep.isError && keep.text.startsWith('SCOPE_DENIED'), `store without storage:write: ${keep.text.slice(0, 200)}`);
+    const files = (await api('/v1/memory/files', { method: 'GET', bearer: owner.token })).data.data.files as any[];
+    assert(!files.some((f) => f.owner_gaii === agent.gaii), 'the refused agent keeps a file');
   });
   await test('without read-as-owner the owner\'s library is refused by name, and on REST alike', async () => {
     // connections:use lists the owner's connection to the agent, so "no such connection" would not be
@@ -388,11 +395,16 @@ try {
   });
   await test('designed use: an agent with storage:write keeps a file over MCP as before', async () => {
     const agent = await makeAgent(BASE, owner, ['connections:read', 'connections:read-through', 'connections:read-as-owner', 'storage:write']);
+    // The agent holds no storage:read, so the owner reads: owner_gaii tells the agent's copy from the owner's own page.
+    const kept = async () => ((await api('/v1/memory/files', { method: 'GET', bearer: owner.token })).data.data.files as any[]).filter((f) => f.owner_gaii === agent.gaii).map((f) => f.key);
     const session = await openSession(BASE, agent.token, 'e2e-files-keeper');
     const keep = await callTool(session, 'aimeat_files_get', { connection_id: readConn, drive_id: DRIVE, item_id: FILE, as: 'store' });
     assert(!keep.isError && String(keep.data.stored.key).startsWith('sharepoint/'), `keep over MCP: ${keep.text.slice(0, 200)}`);
+    assert((await kept()).includes(keep.data.stored.key), 'the kept file is not in the agent\'s storage');
+    const page = await pageNow();
     const named = await callTool(session, 'aimeat_files_get', { connection_id: readConn, drive_id: DRIVE, item_id: FILE, as: 'store', key: `company/${companyId}/index.html` });
     assert(!named.isError, `an agent's own namespace holds no company page: ${named.text.slice(0, 200)}`);
+    assert((await kept()).includes(pageKey) && (await pageNow()) === page, 'the named copy is the agent\'s own, and the owner\'s page is as it was');
   });
 } finally {
   globalThis.fetch = inner;

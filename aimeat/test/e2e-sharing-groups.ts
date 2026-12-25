@@ -3,6 +3,7 @@
  * @description E2E for sharing groups: create, list, detail, members and their permissions,
  *   rename, delete, and member-name and input validation.
  * @version-history
+ *   2026-12-25 — Rule 2b: the member list holds the person once after the refused second add.
  *   2026-11-15 — Audit M133: test 10 reads the updated member permissions back through GET /v1/groups/:id.
  */
 // E2E Tests for Sharing Groups
@@ -344,6 +345,8 @@ await test('23. Adding the same member twice is refused', async () => {
     });
     assert(status === 409, `expected 409, got ${status}`);
     assert(body.error.code === 'DUPLICATE', `code: ${body.error?.code}`);
+    const { body: kept } = await json(`/v1/groups/${group2Id}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(kept.data.group.members.filter((m: any) => m.identifier === `${owner3Name}@${NODE_ID}`).length === 1, 'the member is listed twice');
 });
 
 await test('24. Removing a member who is not there is refused', async () => {

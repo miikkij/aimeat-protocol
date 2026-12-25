@@ -5,6 +5,7 @@
  *   schema validation, quota enforcement, and edge cases.
  *   This test suite catches bugs like using PUT to create new keys (should 404).
  * @version-history
+ *   2026-12-25 — Rule 2b: the stored value and visibility are read after PUT, PATCH and POST.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: bulk writes, the app's ordinary PATCH and the merged-size key read back;
  *     refused foreign-agent bulk/import, reserved-key PATCH and oversized probe shown to store nothing.
@@ -350,10 +351,8 @@ await test('POST with a stale expected_version returns 409 VERSION_CONFLICT and 
     assert(stale.status === 409 && stale.body.error?.code === 'VERSION_CONFLICT', `stale: ${stale.status} ${JSON.stringify(stale.body.error)}`);
     const after = await json('/v1/memory/test.create', { headers: auth1() });
     assert(after.body.data?.version === current, `nothing written: ${after.body.data?.version} vs ${current}`);
-    const fresh = await json('/v1/memory', {
-        method: 'POST', headers: auth1(),
-        body: JSON.stringify({ key: 'test.create', value: { fresh: 'post' }, expected_version: current }),
-    });
+    assert(after.body.data?.value?.hello === 'v3', `the value of the PUT with the current version: ${JSON.stringify(after.body.data?.value)}`);
+    const fresh = await json('/v1/memory', { method: 'POST', headers: auth1(), body: JSON.stringify({ key: 'test.create', value: { fresh: 'post' }, expected_version: current }) });
     assert(fresh.status === 200 || fresh.status === 201, `current: ${fresh.status} ${JSON.stringify(fresh.body.error)}`);
     // services/memory/write.ts names it currentVersion, as the node's MCP tool answers it.
     assert(stale.body.error?.details?.currentVersion === current, `the refusal names the current version: ${JSON.stringify(stale.body.error?.details)}`);
@@ -596,8 +595,8 @@ await test('POST with visibility=public', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.public', value: 'visible', visibility: 'public' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
-    assert(body.data?.visibility === 'public', `visibility: ${body.data?.visibility}`);
+    assert((status === 201 || status === 200) && body.data?.visibility === 'public', `status ${status}, visibility: ${body.data?.visibility}`);
+    assert((await json('/v1/memory/test.public', { headers: auth1() })).body.data?.visibility === 'public', 'stored as public');
 });
 
 await test('POST with visibility=owner', async () => {
@@ -606,8 +605,8 @@ await test('POST with visibility=owner', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.owner', value: 'dmz', visibility: 'owner' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
-    assert(body.data?.visibility === 'owner', `visibility: ${body.data?.visibility}`);
+    assert((status === 201 || status === 200) && body.data?.visibility === 'owner', `status ${status}, visibility: ${body.data?.visibility}`);
+    assert((await json('/v1/memory/test.owner', { headers: auth1() })).body.data?.visibility === 'owner', 'stored as owner');
 });
 
 await test('POST with invalid visibility defaults or fails', async () => {
@@ -746,13 +745,11 @@ await test('POST creates new key — PUT on same key works after', async () => {
     });
     assert(s1 === 201, `POST create: ${s1}`);
 
-    const { status: s2, body } = await json(`/v1/memory/${key}`, {
-        method: 'PUT',
-        headers: auth1(),
-        body: JSON.stringify({ value: 'updated', version: 1 }),
-    });
+    const { status: s2, body } = await json(`/v1/memory/${key}`, { method: 'PUT', headers: auth1(), body: JSON.stringify({ value: 'updated', version: 1 }) });
     assert(s2 === 200, `PUT update: ${s2}`);
     assert(body.data?.version === 2, `version after PUT: ${body.data?.version}`);
+    const kept = await json(`/v1/memory/${key}`, { headers: auth1() });
+    assert(kept.body.data?.value === 'updated', `stored after PUT: ${JSON.stringify(kept.body.data?.value)}`);
 });
 
 await test('PUT on brand-new key returns 404 (NOT upsert)', async () => {
@@ -1205,14 +1202,13 @@ console.log('\nPATCH (merge patch)');
 const PK = 'patch.edition';
 
 await test('PATCH creates the record when the key does not exist (201)', async () => {
+    const headers = { Authorization: `Bearer ${agentToken}` };
     const { status, body } = await json(`/v1/memory/${encodeURIComponent(PK)}`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({ patch: { status: { fetch: 'done' } }, visibility: 'owner' }),
+        method: 'PATCH', headers, body: JSON.stringify({ patch: { status: { fetch: 'done' } }, visibility: 'owner' }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.data.version === 1, `version ${body.data.version}`);
-    assert(body.data.value.status.fetch === 'done', 'value stored');
+    assert((await json(`/v1/memory/${encodeURIComponent(PK)}`, { headers })).body.data.value.status.fetch === 'done', 'value stored');
 });
 
 await test('PATCH merges a sibling subtree without touching the first', async () => {
@@ -1270,24 +1266,21 @@ await test('CONCURRENT patches from many writers all land (the point of the rout
 });
 
 await test('PATCH honours if_version and 409s on a stale one', async () => {
-    const { status, body } = await json(`/v1/memory/${encodeURIComponent(PK)}`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({ patch: { x: 1 }, if_version: 1 }),
-    });
+    const headers = { Authorization: `Bearer ${agentToken}` };
+    const { status, body } = await json(`/v1/memory/${encodeURIComponent(PK)}`, { method: 'PATCH', headers, body: JSON.stringify({ patch: { x: 1 }, if_version: 1 }) });
     assert(status === 409, `expected 409, got ${status}`);
     assert(body.error.code === 'VERSION_CONFLICT', `code ${body.error?.code}`);
-    assert(typeof body.error.details?.current_version === 'number', 'reports the current version to retry with');
+    const kept = (await json(`/v1/memory/${encodeURIComponent(PK)}`, { headers })).body.data;
+    assert(kept.value.x === undefined && kept.version === body.error.details?.current_version, `stored: ${JSON.stringify(kept)}, reported ${body.error.details?.current_version}`);
 });
 
 await test('PATCH rejects a scalar patch (400) so a stray body cannot wipe a shared record', async () => {
-    const { status, body } = await json(`/v1/memory/${encodeURIComponent(PK)}`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({ patch: 'oops' }),
-    });
+    const headers = { Authorization: `Bearer ${agentToken}` };
+    const { status, body } = await json(`/v1/memory/${encodeURIComponent(PK)}`, { method: 'PATCH', headers, body: JSON.stringify({ patch: 'oops' }) });
     assert(status === 400, `expected 400, got ${status}`);
     assert(body.error.code === 'INVALID_INPUT', `code ${body.error?.code}`);
+    const kept = (await json(`/v1/memory/${encodeURIComponent(PK)}`, { headers })).body.data.value;
+    assert(kept?.status?.fetch === 'done', `the refused patch wiped the record: ${JSON.stringify(kept)}`);
 });
 
 await test('PATCH rejects an array patch (400) for the same reason', async () => {

@@ -8,6 +8,7 @@
  *   10 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-personal-node
  * @version-history
+ *   2026-12-25 — Rule 2b: the anchored nodes are read after each anchor, refusal and visibility change.
  *   2026-10-25 — Phase 4d: one owner anchors at most personal_nodes.max_per_owner nodes (default 3),
  *            refused with PERSONAL_NODE_LIMIT; 0 lifts the limit (secaudit2026oct22).
  *   v1.1.0 — 2026-07-29 — Add a second, non-operator owner and the cross-owner denials for
@@ -144,6 +145,13 @@ await test('GET /v1/personal/nodes — operator lists all personal nodes', async
 // ─── Phase 4b: Visibility Toggle ───
 console.log('Phase 4b — Visibility Toggle');
 
+/** Every anchored node, as the operator lists them. */
+async function nodesOnFile(): Promise<any[]> {
+    const { status, body } = await json('/v1/personal/nodes', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(status === 200, `nodes ${status}`);
+    return body.data.personal_nodes;
+}
+
 await test('PATCH /v1/personal/anchor/:nodeId — toggle visibility to public', async () => {
     const { status, body } = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}`, {
         method: 'PATCH',
@@ -155,6 +163,7 @@ await test('PATCH /v1/personal/anchor/:nodeId — toggle visibility to public', 
     assert(body.data?.visibility === 'public', `Should be public: ${body.data?.visibility}`);
     assert(body.data?.node_id === personalNodeId, `node_id: ${body.data?.node_id}`);
     assert(typeof body.data?.updated_at === 'string', 'has updated_at');
+    assert((await nodesOnFile()).find((n: any) => n.node_id === personalNodeId)?.visibility === 'public', 'the list still says private');
 });
 
 await test('PATCH /v1/personal/anchor/:nodeId — toggle visibility back to private', async () => {
@@ -287,6 +296,8 @@ await test('POST /v1/personal/anchor — one owner anchors up to the per-owner l
     const msg = String(fourth.body?.error?.message ?? '');
     assert(msg.includes('3') && msg.includes('DELETE /v1/personal/anchor/'), `the refusal names the limit and the delete call: ${msg}`);
     assert(fourth.body?.error?.details?.limit === 3, `details.limit: ${JSON.stringify(fourth.body?.error?.details)}`);
+    const kept = (await nodesOnFile()).map((n: any) => n.node_id);
+    assert(bNodeIds.slice(0, 3).every((id) => kept.includes(id)) && !kept.includes(bNodeIds[3]), `the anchors after the refusal: ${JSON.stringify(kept)}`);
 });
 
 await test('…the operator setting 0 lifts the limit, and the owner\'s existing anchors stay as they are', async () => {

@@ -2,6 +2,7 @@
 // Run: cd aimeat && pnpm exec tsx test/cortex-e2e.ts
 // Requires the AIMEAT server to be running on the configured port (default: 40251)
 // @version-history
+//   2026-12-25 — Rule 2b: each install and the re-install are read back.
 //   2026-12-15 — Rule 2b: the owner reads the stored status after each activate and deactivate, after the
 //     install with a warning and after the second owner's refused deactivate; the agent reads its recipe back.
 //   2026-11-15 — Audit M144, M145: anonymous install and uninstall are 401 and a memory:read agent's
@@ -179,6 +180,8 @@ await test('Valid manifest installs successfully (recipe-collection with libs)',
   assert(body.data.status === 'inactive', `status: ${body.data.status}`);
   assert(typeof body.data.component_count === 'number' && body.data.component_count > 0,
     `component_count: ${body.data.component_count}`);
+  const kept = await json(`/v1/cortex/${RECIPE_ENC}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(kept.status === 200 && kept.body.data.name === RECIPE_EXT, `read back: ${kept.status}`);
 });
 
 await test('Invalid YAML returns 400', async () => {
@@ -625,13 +628,11 @@ console.log('\nPhase 9 — Multi-Extension Coexistence');
 
 await test('Install research-assistant', async () => {
   const manifest = loadResearchAssistantManifest();
-  const { status, body } = await json('/v1/cortex', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ manifest }),
-  });
-  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
-  assert(body.data.name === RESEARCH_EXT, `name: ${body.data.name}`);
+  const headers = { Authorization: `Bearer ${ownerToken}` };
+  const { status, body } = await json('/v1/cortex', { method: 'POST', headers, body: JSON.stringify({ manifest }) });
+  assert(status === 201 && body.data.name === RESEARCH_EXT, `status ${status}: ${JSON.stringify(body)}`);
+  const kept = await json(`/v1/cortex/${RESEARCH_ENC}`, { headers });
+  assert(kept.status === 200 && kept.body.data.name === RESEARCH_EXT, `read back: ${kept.status}`);
 });
 
 await test('Install iot-dashboard with libs', async () => {
@@ -705,18 +706,13 @@ await test('Seed data removed after uninstall', async () => {
 await test('Re-install after uninstall works', async () => {
   const manifest = loadRecipeManifest();
   const recipeUiContent = loadLibFile('recipe-ui.js');
-
-  const { status, body } = await json('/v1/cortex', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({
-      manifest,
-      libs: { 'recipe-ui.js': recipeUiContent },
-    }),
-  });
+  const headers = { Authorization: `Bearer ${ownerToken}` };
+  const { status, body } = await json('/v1/cortex', { method: 'POST', headers, body: JSON.stringify({ manifest, libs: { 'recipe-ui.js': recipeUiContent } }) });
   assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.data.name === RECIPE_EXT, `name: ${body.data.name}`);
   assert(body.data.status === 'inactive', `status: ${body.data.status}`);
+  const kept = await json(`/v1/cortex/${RECIPE_ENC}`, { headers });
+  assert(kept.status === 200 && kept.body.data.status === 'inactive', `read back: ${kept.status} ${kept.body.data?.status}`);
 });
 
 await test('Activate non-existent returns 404', async () => {

@@ -15,6 +15,7 @@
  * @version-history
  *   2026-12-25 — Another owner's write, preview token and promotion on A's draft are each held to 403 FORBIDDEN;
  *     the test took a write into that owner's own slot too, which ended with the development rights.
+ *   2026-12-25 — Rule 2b: the parked app is read from the owner's list and is absent from another owner's.
  *   v1.6.0 — 2026-11-15 — Audit L022: the re-saved draft's manifest is read back (name, description, tags).
  *   v1.5.0 — 2026-10-24 — Phase 3: owner B's preview token on owner A's app URL answers 403 TOKEN_INVALID,
  *     and B's token on B's own URL still serves B's draft (secaudit2026oct22).
@@ -278,6 +279,11 @@ await test('A parked app stays parked after publishing a draft', async () => {
     const pub = await json(`/v1/apps/${ownerAName}/${APP}/publish-draft`, aAuthed({ method: 'POST' }));
     assert(pub.status === 201, `publish-draft status ${pub.status}`);
     assert(pub.body.data?.parked === true, 'published draft carried parked=true forward');
+    const own = await json('/v1/apps?own=true&limit=200', aAuthed());
+    const row = (own.body.data?.apps ?? []).find((a: any) => a.filename === APP);
+    assert(row?.parked === true, `the live app is parked: ${JSON.stringify(row?.parked)}`);
+    const seenByB = await json('/v1/apps?limit=200', bAuthed());
+    assert(seenByB.status === 200 && !(seenByB.body.data?.apps ?? []).some((a: any) => a.filename === APP && a.owner === ownerAName), 'another owner sees the parked app in the catalogue');
 });
 
 await test('DELETE .../draft discards a saved draft (200), then 404', async () => {

@@ -5,6 +5,7 @@
  *   morsel price, and the access rules (private, shared, public, and the operator gate on creating a
  *   public board).
  * @version-history
+ *   2026-12-25 -- Rule 2b: the unpaid post is not on the board and takes no morsels.
  *   v1.0.0 -- 2026-02-26 -- Initial (T-6 board post TTL).
  *   v1.1.0 -- 2026-08-11 -- Phase 6 (Tier 0.5 one-time-key posting) removed with the routes it
  *     covered; a reply on a private board asks the board's access question (test 9).
@@ -594,13 +595,13 @@ await test('23. Post with insufficient morsels → 402', async () => {
         assert(status === 201, `drain post ${i + 1} failed: ${status}`);
     }
     // Now balance < 25 morsels. Post another expensive one that costs 25 — should fail.
-    const { status, body } = await json(`/v1/boards/${publicBoardId}/posts`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agent2Token}` },
-        body: JSON.stringify({ title: 'Expensive Post', body: drainBody }),
-    });
-    assert(status === 402, `expected 402, got ${status}: ${JSON.stringify(body)}`);
-    assert(body.error?.code === 'INSUFFICIENT_MORSELS', `code: ${body.error?.code}`);
+    const headers = { Authorization: `Bearer ${agent2Token}` };
+    const { status, body } = await json(`/v1/boards/${publicBoardId}/posts`, { method: 'POST', headers, body: JSON.stringify({ title: 'Expensive Post', body: drainBody }) });
+    assert(status === 402 && body.error?.code === 'INSUFFICIENT_MORSELS', `expected 402 INSUFFICIENT_MORSELS, got ${status}: ${JSON.stringify(body)}`);
+    const posts = (await json(`/v1/boards/${publicBoardId}/posts?limit=100`, { headers })).body.data.posts as any[];
+    assert(posts.length > 0 && !posts.some(p => p.title === 'Expensive Post'), 'the unpaid post is on the board');
+    const after = (await json('/v1/wallet', { headers })).body.data.balance;
+    assert(after === remaining - drainCount * costPerPost, `the refused post took morsels: ${after}`);
 });
 
 // Phase 6 held four Tier 0.5 tests for GET /v1/boards/:boardId/posts/new?otk=. That route was

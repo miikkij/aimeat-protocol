@@ -21,6 +21,7 @@
  *   9 the idle reaper.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-rooms
  * @version-history
+ *   2026-12-25 — Rule 2b: the refused relay deletes run while the relay is live, and the relay still delivers after them.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — The federated room's peer is registered with a generated Ed25519 key instead of 32
  *     random bytes, which are a curve point only about half the time: a peer key must be one since
@@ -1119,11 +1120,21 @@ await test('POST /v1/realtime/relay — a broadcast in the remote room arrives i
     const still = (await json(`/v1/realtime/rooms/${relayRemoteId}`)).body.data.peer_count;
     assert(still === peerCount, `a repeat request opened another socket: ${peerCount} → ${still}`);
 
+    // A disconnect that is refused, for a missing room id or to a non-operator, leaves the relay carrying.
+    const pair = { local_room_id: relayLocalId, remote_room_id: relayRemoteId };
+    const short = await json('/v1/realtime/relay', { method: 'DELETE', headers: authA(), body: JSON.stringify({ local_room_id: relayLocalId }) });
+    assert(short.status === 400, `a partial disconnect must be 400, got ${short.status}`);
+    const b = await json('/v1/realtime/relay', { method: 'DELETE', headers: authB(), body: JSON.stringify(pair) });
+    assert(b.status === 403, `a non-operator disconnecting a relay must be 403, got ${b.status}`);
+    sender.send({ type: 'broadcast', payload: { across: 'still-the-relay' } });
+    assert(((await listener.waitFor('broadcast')).payload as any).across === 'still-the-relay', 'a refused disconnect cut the relay');
+    assert((await json(`/v1/realtime/rooms/${relayRemoteId}`)).body.data.peer_count === peerCount, 'a refused disconnect took the relay out of the room');
+
     // …and the disconnect actually stops the traffic.
     const del = await json('/v1/realtime/relay', {
         method: 'DELETE',
         headers: authA(),
-        body: JSON.stringify({ local_room_id: relayLocalId, remote_room_id: relayRemoteId }),
+        body: JSON.stringify(pair),
     });
     assert(del.status === 200 && del.body.data.status === 'disconnected', `disconnect: ${del.status}`);
     for (let i = 0; i < 60; i++) {
@@ -1172,19 +1183,6 @@ await test('POST /v1/realtime/relay — the remote token goes in the Authorizati
         keeper.close();
         await new Promise<void>(resolve => { remote.close(() => resolve()); });
     }
-});
-
-await test('DELETE /v1/realtime/relay — refused without both room ids, and to a non-operator', async () => {
-    const short = await json('/v1/realtime/relay', {
-        method: 'DELETE', headers: authA(), body: JSON.stringify({ local_room_id: relayLocalId }),
-    });
-    assert(short.status === 400, `a partial disconnect must be 400, got ${short.status}`);
-    const b = await json('/v1/realtime/relay', {
-        method: 'DELETE',
-        headers: authB(),
-        body: JSON.stringify({ local_room_id: relayLocalId, remote_room_id: relayRemoteId }),
-    });
-    assert(b.status === 403, `a non-operator disconnecting a relay must be 403, got ${b.status}`);
 });
 
 // ─── Phase 9: The idle reaper ───

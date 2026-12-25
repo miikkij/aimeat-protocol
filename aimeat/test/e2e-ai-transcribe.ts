@@ -8,6 +8,7 @@
  *   would reach OpenRouter stops at NO_API_KEY. A real transcription is verified by hand with a key
  *   before the feature is called done — stated here rather than left for someone to assume.
  * @version-history
+ *   2026-12-25 -- Rule 2b: a call refused for the budget is not on the usage meter.
  *   2026-11-15 -- M069 oversized half: exactly 400 AUDIO_TOO_LARGE, now that the route is parsed at
  *     the large body limit (it was 413 from express before that change).
  *   2026-11-15 -- Audit M069 (budget half), L019: the budget test no longer skips its 402 proof on a
@@ -263,6 +264,8 @@ await test('Daily budget spent → 402, and the budget check precedes the provid
   });
   assert(status === 402, `expected 402, got ${status}: ${JSON.stringify(body)}`);
   assert(body.error?.code === 'QUOTA_EXHAUSTED', `code: ${body.error?.code}`);
+  const usage = await json('/v1/ai/usage', { headers: { Authorization: `Bearer ${alice.token}` } });
+  assert(usage.body.data?.total_calls === 0 && usage.body.data.spent_today_usd === 0, `a refused call is on the meter: ${JSON.stringify(usage.body.data)}`);
 });
 
 console.log('\nCleanup');

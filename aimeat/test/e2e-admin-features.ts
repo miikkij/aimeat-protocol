@@ -4,6 +4,7 @@
  *   sending, the directory and matching runs, push templates, CSM and MSM, genesis peers, and the
  *   node config doors mounted alongside them.
  * @version-history
+ *   2026-12-25 — Rule 2b: a refused group send leaves the count of sent mail as it was.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.8.0 — 2026-10-25 — Every setting the node reads is on the Config list (the ones that had no row
  *     until today among them), a secret only as whether it is set; section and q narrow it; a setting
@@ -338,13 +339,13 @@ await test('GET /v1/admin/email/status → says what has been sent, or that noth
 });
 
 await test('POST /v1/admin/email/send-group → refuses a group that is not one of the two', async () => {
-    const { status, body } = await json('/v1/admin/email/send-group', authed({
-        method: 'POST',
-        body: JSON.stringify({ group: 'everyone-ever', subject: 'x', body: 'y' }),
-    }));
+    const sentSoFar = async () => (await json('/v1/admin/email/status', authed())).body.data.sent.total;
+    const before = await sentSoFar();
+    const { status, body } = await json('/v1/admin/email/send-group', authed({ method: 'POST', body: JSON.stringify({ group: 'everyone-ever', subject: 'x', body: 'y' }) }));
     // The refusal must come before anything is read or sent, and it must name the two words.
     assert(status === 400, `expected 400, got ${status}: ${JSON.stringify(body)}`);
     assert(/operators/.test(body?.error?.message || ''), 'the refusal says which groups exist');
+    assert(await sentSoFar() === before, 'a refused group send counted a mail');
 });
 
 await test('POST /v1/admin/email/test → sends, or says the node has no SMTP', async () => {

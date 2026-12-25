@@ -7,6 +7,7 @@
  *   progress tracking, DELETE cancellation, role enforcement, full 11-step
  *   completion flow, readiness score verification, and auto-check on GET.
  * @version-history
+ *   2026-12-25 -- Rule 2b: the deleted onboarding is read as gone.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- 3b: a step's `description` is its words, equal to descriptionText. The test asserted
  *                  the defect: it required `description` to differ, so to stay the raw i18n key (ninth walk).
@@ -469,12 +470,12 @@ await test('10. GET onboarding shows progress after step confirmations', async (
 console.log('\nPhase 6 -- Cancellation');
 
 await test('11. DELETE onboarding returns 200', async () => {
-    const { status, body } = await json(`/v1/agents/${agentName}/onboarding`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${ownerToken}` },
-    });
+    const headers = { Authorization: `Bearer ${ownerToken}` };
+    const { status, body } = await json(`/v1/agents/${agentName}/onboarding`, { method: 'DELETE', headers });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.data.deleted === true, 'deleted should be true');
+    const gone = await json(`/v1/agents/${agentName}/onboarding`, { headers });
+    assert(gone.status === 200 && gone.body.data.onboarding === null, `the onboarding is still there: ${gone.status} ${JSON.stringify(gone.body.data)}`);
 });
 
 await test('12. DELETE works with an agent token that holds agent:write, on ITSELF', async () => {

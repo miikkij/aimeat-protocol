@@ -12,6 +12,7 @@
  *
  *   Design: docs/internal/telemetria/02-design.md
  * @version-history
+ *   2026-12-25 -- Rule 2b: the summary still holds its rows after the refused rebuild.
  *   v1.2.1 -- 2026-11-15 -- Audit L124: the setup's agent create must answer 201, not 200 or 409.
  *   v1.2.0 -- 2026-11-14 -- apps-used rows carry last_bucket, the day the reader last used the app,
  *     and another owner's report never shows that open.
@@ -308,6 +309,8 @@ await test('A rebuild past the hot window is refused rather than deleting what i
     });
     assert(status === 400, `expected 400, got ${status}`);
     assert(String(body.error?.message ?? '').includes('hot window'), 'explains the boundary');
+    const kept = await json('/v1/usage/summary?report=model', { headers: authOp() });
+    assert(kept.body.data?.groups?.some((g: any) => g.key === 'anthropic/claude-opus-5'), `the refused rebuild emptied the summary: ${JSON.stringify(kept.body.data?.groups)}`);
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

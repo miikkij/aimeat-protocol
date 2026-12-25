@@ -7,6 +7,7 @@
  *   and a blocking or failing hook refuses the request it guards.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-hooks
  * @version-history
+ *   2026-12-25 — Rule 2b: the hook's actions are read as empty after the delete.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.2 — 2026-11-15 — Audit M072: a hook-blocked request leaves no row at any status (read from the
  *     requester's sent list), and exactly one pending item is in the provider's inbox.
@@ -751,13 +752,13 @@ await test('29. GET /v1/admin/hooks → list all hooks', async () => {
 });
 
 await test('30. DELETE hook → clears actions', async () => {
-    const { status, body } = await json('/v1/admin/hooks/pre_board_post', {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${ownerToken}` },
-    });
+    const headers = { Authorization: `Bearer ${ownerToken}` };
+    const { status, body } = await json('/v1/admin/hooks/pre_board_post', { method: 'DELETE', headers });
     assert(status === 200, `status: ${status}`);
     assert(body.data.cleared === true, 'cleared');
     assert(body.data.actions.length === 0, 'empty actions');
+    const kept = (await json('/v1/admin/hooks', { headers })).body.data.extension_hooks.pre_board_post;
+    assert(JSON.stringify(kept) === '[]', `the stored binding: ${JSON.stringify(kept)}`);
 });
 
 await test('31. Board post succeeds after hook cleared', async () => {

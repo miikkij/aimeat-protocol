@@ -14,6 +14,7 @@
  *   refused on REST and has no such tool on MCP; no token is 401; a beacon for an unknown app, for
  *   another node's owner or of the wrong shape counts nothing.
  * @version-history
+ *   2026-12-25 — Rule 2b: the refused fixer leaves no draft on the owner's app.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 7: aimeat_visibility_behaviour_set refused to an agent without signals:write (the fix route still
  *     FIXER_OFF), and the switch read back on the owner's REST report.
@@ -292,6 +293,8 @@ await test('6. another owner sees none of it; memory:read is refused on REST and
   assert(anon.status === 401, `no token → 401, got ${anon.status}`);
   const fix = await json('/v1/visibility/behaviour/fix', { method: 'POST', headers: authed(B.token), body: JSON.stringify({ app: filename }) });
   assert(fix.status === 404, `another owner cannot run the fixer on this app, got ${fix.status}`);
+  const draft = await json(`/v1/apps/${S.owner}/${filename}/draft`, { headers: authed(S.token) });
+  assert(draft.status === 404, `the refused fixer wrote a draft: ${draft.status}`);
 });
 
 await test('6b. with the fixer off, a run on request is refused with FIXER_OFF; without app:write the tool is refused', async () => {

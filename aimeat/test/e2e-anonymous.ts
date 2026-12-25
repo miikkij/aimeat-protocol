@@ -5,6 +5,7 @@
  *   Run: cd aimeat && AIMEAT_ANONYMOUS=true PORT=40251 npx tsx src/index.ts
  *   Then: cd aimeat && npx tsx test/e2e-anonymous.ts
  * @version-history
+ *   2026-12-25 — Rule 2b: the value of the PUT is read back.
  *   2026-12-15 — Rule 2b: the refused minted-token writes on an existing record read it back
  *     unchanged: the docsign request, the Design Book part, the knowledge entry and the company.
  *   2026-12-15 — Rule 2b: each refused minted-token create or change reads where it would have landed:
@@ -127,8 +128,8 @@ await test('Update memory with PUT and anonymous auth', async () => {
         method: 'PUT',
         body: JSON.stringify({ value: { message: 'updated anonymous data' }, version: 1 }),
     }));
-    assert(status === 200, `Expected 200, got ${status}: ${JSON.stringify(body)}`);
-    assert(body.data.version === 2, 'Expected version 2');
+    assert(status === 200 && body.data.version === 2, `Expected 200 and version 2, got ${status}: ${JSON.stringify(body)}`);
+    assert((await json(`/v1/memory/${encodeURIComponent(testKey)}`, anonAuth())).body.data.value.message === 'updated anonymous data', 'the update is not stored');
 });
 
 await test('Delete memory with anonymous auth', async () => {

@@ -10,6 +10,7 @@
  *   Node C (contributor):  port 28262, node ID aimeat-node-001-testc
  *
  * @version-history
+ *   2026-12-25 -- Rule 2b: the attested session and the consent are read back on their own node.
  *   2026-12-15 -- Rule 2b: Node A's peer list is read around each ping: a signed ping moves the peer's
  *     last_seen, the unsigned one leaves it as it was.
  *   2026-11-25 -- Core FED-16: addAndActivatePeer turns allow_federated_auth on with the activation,
@@ -654,8 +655,7 @@ await test('Create auth consent for Node A on Node B', async () => {
             purpose: 'federation_login',
         }),
     });
-    assert(status === 201, `consent: ${status}: ${JSON.stringify(body)}`);
-    assert(body.ok === true, 'consent ok');
+    assert(status === 201 && body.ok === true, `consent: ${status}: ${JSON.stringify(body)}`);
 });
 
 await test('A Node B account signs in on Node A: B attests for the person signed in there, A mints the session', async () => {
@@ -665,6 +665,7 @@ await test('A Node B account signs in on Node A: B attests for the person signed
     const { status, body } = await nodeA!.json('/v1/ghii/login/federated', { method: 'POST', body: JSON.stringify({ attestation: attest.body.data.attestation, signature: attest.body.data.signature }) });
     assert(status === 200 && body.data?.federated === true && typeof body.data?.token === 'string', `federated login: ${status}: ${JSON.stringify(body.error ?? body.data)}`);
     assert(body.data.home_node === 'aimeat-node-001-testb', `home node: ${body.data.home_node}`);
+    assert((await nodeA!.json('/v1/memory', { headers: { Authorization: `Bearer ${body.data.token}` } })).status === 200, 'the minted session does not open the memory of the visitor');
 });
 
 await test('Auth verify on Node B refuses Node C, which is not its peer, before reading any account', async () => {

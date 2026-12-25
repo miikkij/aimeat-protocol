@@ -4,6 +4,7 @@
  *   federate flag, policy update persistence, and network directory (service summary,
  *   ping hash, cross-catalogue filtering).
  * @version-history
+ *   2026-12-25 — Rule 2b: the agent's federate mark and the peer's status are read back.
  *   2026-12-15 — Rule 2b: the peer list is read after the PUT of the remaining policies.
  *   2026-11-25 — Core FED-16: the operator turns allow_federated_auth on for the fake peer when it
  *     activates it, before the sign-in checks: the node now needs it as well as the tier.
@@ -543,13 +544,12 @@ await test('GET /v1/agents -- verify federate=true persisted', async () => {
 });
 
 await test('PATCH /v1/agents/:name/federate -- disable federation', async () => {
-    const { body } = await json(`/v1/agents/${agentName}/federate`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ federate: false }),
-    });
+    const headers = { Authorization: `Bearer ${ownerToken}` };
+    const { body } = await json(`/v1/agents/${agentName}/federate`, { method: 'PATCH', headers, body: JSON.stringify({ federate: false }) });
     assert(body.ok === true, `toggle back: ${JSON.stringify(body.error)}`);
     assert(body.data.federate === false, `agent federate after toggle back: ${body.data.federate}`);
+    const kept = (await json('/v1/agents', { headers })).body.data.agents.find((a: any) => a.name === agentName);
+    assert(kept?.federate === false, `agent federate persisted: ${kept?.federate}`);
 });
 
 // ─── Test: Network Directory ───
@@ -570,13 +570,12 @@ await test('GET /v1/federation/service-summary -- requires active peer', async (
 });
 
 await test('PUT /v1/federation/peers/:nodeId -- activate peer for service-summary, allowed sign-in checks', async () => {
-    const { body } = await json(`/v1/federation/peers/${fakePeerNodeId}`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ status: 'active', allow_federated_auth: true }),
-    });
+    const headers = { Authorization: `Bearer ${ownerToken}` };
+    const { body } = await json(`/v1/federation/peers/${fakePeerNodeId}`, { method: 'PUT', headers, body: JSON.stringify({ status: 'active', allow_federated_auth: true }) });
     assert(body.ok === true, `activate peer: ${JSON.stringify(body.error)}`);
     assert(body.data.status === 'active', `peer status: ${body.data.status}`);
+    const peer = (await json('/v1/federation/peers', { headers })).body.data.peers.find((p: any) => p.node_id === fakePeerNodeId);
+    assert(peer?.status === 'active' && peer.allow_federated_auth === true, `persisted: ${JSON.stringify(peer)}`);
 });
 
 /** The headers the peer signs a service summary request with (QA audit S6-09). */

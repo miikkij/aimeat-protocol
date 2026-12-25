@@ -1,6 +1,7 @@
 // E2E Tests for Agent Governance (budget controls, owner-only start, task pause, readiness gates, admin endpoints)
 // Run: cd aimeat && pnpm exec tsx test/e2e-agent-governance.ts
 // @version-history
+//   2026-12-25 — Rule 2b: the agent reads the bundle notice in its own message log.
 //   2026-12-03 — Regenerate answers regenerated: false and the number of agents it told; the case
 //     asserted the stub's regenerated: true.
 //   2026-11-15 —Audit M149: a non-operator is refused the onboarding, readiness and skill-bundle
@@ -298,6 +299,8 @@ await test('Operator can POST /admin/skill-bundles/regenerate', async () => {
     // It answered regenerated: true and told nobody, and this case asserted that answer.
     assert(body.data.regenerated === false, 'nothing to regenerate');
     assert(typeof body.data.notified === 'number' && body.data.failed === 0, `agents told: ${JSON.stringify(body.data)}`);
+    const inbox = await json(`/v1/agents/${agentName}/messages`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(inbox.body.data.messages.some((m: any) => /skill bundle has a version to install/.test(m.content)), `the agent has the notice: ${JSON.stringify(inbox.body)}`);
 });
 
 await test('Non-operator gets 403 on the agent onboarding, readiness and skill-bundle admin routes', async () => {

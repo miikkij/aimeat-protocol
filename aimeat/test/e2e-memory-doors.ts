@@ -24,6 +24,7 @@
  *     test/run-e2e-ci.ts --test=memory-doors
  *
  * @version-history
+ *   2026-12-25 — Rule 2b: the refused bulk entry and the refused PUT leave the records as they were.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the bulk control entry and the absent refused batch, and the format-locked
  *     record after two refused PUTs, are read back.
@@ -212,15 +213,15 @@ await test('POST /v1/memory/bulk refuses more than 1000 entries (400), and 1000 
 });
 
 await test('bulk: an AGENT session may not name an agent at all (403 "only owner sessions")', async () => {
-  // The agent branch has two halves and they refuse different people. This is the first: whoever is
-  // holding an agent token is already writing as that agent, so naming a target is a role question
-  // before it is an ownership one — even when the target is a sibling of the same owner.
+  // The agent branch refuses two different people. This is the first: a session that already writes as an
+  // agent may name no target, a sibling of the same owner included, so it is a role question.
   const { status, body } = await json('/v1/memory/bulk', {
     method: 'POST', headers: agentAuth(),
     body: JSON.stringify({ agent: siblingGaii, entries: [{ key: 'doors.bulk.sib', value: 1 }] }),
   });
-  assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body?.data ?? body?.error)}`);
-  assert(/only owner sessions/i.test(body.error?.message ?? ''), `message: ${body.error?.message}`);
+  assert(status === 403 && /only owner sessions/i.test(body.error?.message ?? ''), `expected 403, got ${status}: ${JSON.stringify(body?.data ?? body?.error)}`);
+  const kept = await json(`/v1/memory/doors.bulk.sib?agent=${encodeURIComponent(siblingGaii)}`, { headers: ownerAuth() });
+  assert(kept.status === 404, `the refused entry is in the sibling's memory: ${kept.status}`);
 });
 
 await test('bulk: an OWNER session may not name ANOTHER owner\'s agent (403)', async () => {
@@ -526,8 +527,8 @@ await test('the anonymous session may not PUT outside anonymous.*', async () => 
   const { status, body } = await json('/v1/memory/doors.bulk.control', {
     method: 'PUT', headers: anonAuth(), body: JSON.stringify({ value: { taken: true }, version: 1 }),
   });
-  assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body?.data)}`);
-  assert(/anonymous\./.test(body.error?.message ?? ''), `message names the namespace: ${body.error?.message}`);
+  assert(status === 403 && /anonymous\./.test(body.error?.message ?? ''), `expected 403 naming the namespace, got ${status}: ${JSON.stringify(body?.data ?? body?.error)}`);
+  assert((await json('/v1/memory/doors.bulk.control', { headers: agentAuth() })).body.data?.value?.n === 1, 'the refused PUT changed the record');
 });
 
 await test('the anonymous session CAN write its own namespace — so the two refusals are about the key', async () => {

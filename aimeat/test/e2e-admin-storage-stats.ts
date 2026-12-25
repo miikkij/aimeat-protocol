@@ -4,6 +4,7 @@
  *   per-table row counts (backend-specific: pg_stat on Postgres, count(*) on SQLite, collection counts on
  *   Mongo), the manual snapshot capture, that snapshots persist + list newest-first, and operator-only auth.
  * @version-history
+ *   2026-12-25 -- Rule 2b: a refused capture is not the newest snapshot.
  *   2026-11-15 -- Audit M164, L003: the memory, owner and agent tables are named in the counts and
  *     the memory count grows after a write; two captures make the newest-first check run.
  *   v1.1.0 -- 2026-07-16 -- Assert the memory-table composition fields (memoryVersionRows/-ArchivedRows).
@@ -82,6 +83,7 @@ await test('Counts name the memory, owner and agent tables, and the memory count
 });
 
 let firstCaptureId = '';
+let newestId = '';
 await test('POST snapshot captures + persists a snapshot', async () => {
     const cap = await json('/v1/admin/storage-stats/snapshot', { method: 'POST', headers: authOp() });
     assert(cap.status === 200, `capture ${cap.status}: ${JSON.stringify(cap.body.error)}`);
@@ -102,6 +104,7 @@ await test('The captured snapshot appears in the list (newest-first)', async () 
     assert(snaps.length >= 2, `at least two snapshots, got ${snaps.length}`);
     assert(typeof snaps[0].counts === 'object' && snaps[0].totalRows > 0, 'newest snapshot has counts + total');
     assert(snaps[0].id === secondId, `the newest snapshot is listed first: ${snaps[0].id} vs ${secondId}`);
+    newestId = secondId;
     // Newest-first ordering.
     for (let i = 1; i < snaps.length; i++) assert(snaps[i - 1].capturedAt >= snaps[i].capturedAt, 'ordered newest-first');
 });
@@ -111,6 +114,8 @@ await test('Non-operator is blocked (403)', async () => {
     assert(status === 403, `expected 403, got ${status}`);
     const cap = await json('/v1/admin/storage-stats/snapshot', { method: 'POST', headers: { Authorization: `Bearer ${nonOpToken}` } });
     assert(cap.status === 403, `capture expected 403, got ${cap.status}`);
+    const { body } = await json('/v1/admin/storage-stats?limit=100', { headers: authOp() });
+    assert(body.data.snapshots[0].id === newestId, `the refused capture is stored: ${body.data.snapshots[0].id}`);
 });
 
 await test('Unauthenticated is blocked (401)', async () => {

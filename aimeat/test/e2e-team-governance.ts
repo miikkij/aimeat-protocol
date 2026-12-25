@@ -16,6 +16,7 @@
  * @structure t01..t15 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-governance
  * @version-history
+ *   2026-12-25 — Rule 2b: the receiver reads the first message, none while the second waits, and it after the approval.
  *   2026-12-22 — t14b: adding a person to a group chat waits for a lead (security review portion 32).
  *   2026-12-15 — Rule 2b: t22 reads the lead's onboarding count unchanged after both refusals.
  *   v1.2.0 — 2026-11-15 — On the shared harness (test/helpers/harness.ts) instead of its own copies.
@@ -215,6 +216,11 @@ await test('t13 the person in person is not held; a lead turns the gate off and 
 await test('t14 a send by an agent that works for the team waits; an agent with no workplace is not held', async () => {
     const plain = await json('/v1/messages', { method: 'POST', headers: auth(leadAgent.token), body: JSON.stringify({ to: member.ghii, body: `hei ${stamp}` }) });
     assert(plain.status === 201, `no workplace: ${plain.status} ${JSON.stringify(plain.body.error ?? '')}`);
+    // An accepted contact, so the member's inbox shows what was sent.
+    const accepted = await json(`/v1/messages/requests/${encodeURIComponent(leadAgent.gaii)}/accept`, { method: 'POST', headers: auth(member.token) });
+    assert(accepted.status === 200, `accept ${accepted.status} ${JSON.stringify(accepted.body.error ?? '')}`);
+    const received = async () => ((await json('/v1/messages/inbox', { headers: auth(member.token) })).body.data.messages as any[]).filter(m => m.senderGhii === leadAgent.gaii).map(m => m.body);
+    assert((await received()).join() === `hei ${stamp}`, `the member's inbox: ${JSON.stringify(await received())}`);
     // Another person cannot point the lead's agent at a team: the workplace decides what the gate holds.
     const foreign = await json(`/v1/agents/${leadAgent.name}/workplace`, { method: 'PUT', headers: auth(member.token), body: JSON.stringify({ organism_id: teamId, workspace_id: sharedWs }) });
     assert(foreign.status === 403 || foreign.status === 404, `another person sets the workplace: ${foreign.status}`);
@@ -223,10 +229,12 @@ await test('t14 a send by an agent that works for the team waits; an agent with 
     const msg = JSON.stringify({ to: member.ghii, body: `tarjous lähtee ${stamp}` });
     const held = await json('/v1/messages', { method: 'POST', headers: auth(leadAgent.token), body: msg });
     assert(held.status === 403 && held.body.error?.code === 'TEAM_APPROVAL_REQUIRED', `held ${held.status} ${JSON.stringify(held.body.error)}`);
+    assert((await received()).length === 1, 'the held message reached the member');
     const dec = await json(`/v1/organisms/${teamId}/approvals/${held.body.error.details.approval_id}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
     assert(dec.status === 200, `approve ${dec.status}`);
     const sent = await json('/v1/messages', { method: 'POST', headers: auth(leadAgent.token), body: msg });
     assert(sent.status === 201, `after approval ${sent.status} ${JSON.stringify(sent.body.error ?? '')}`);
+    assert((await received()).includes(`tarjous lähtee ${stamp}`), 'the approved message did not reach the member');
 });
 
 await test('t14b adding a person to a group chat waits as a send does, and after the approval the same call adds them; removing does not wait', async () => {

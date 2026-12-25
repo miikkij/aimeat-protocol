@@ -35,6 +35,8 @@
  *   - Phase 9: the account's send limit on the tool door
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-dm-datapackage
  * @version-history
+ *   v1.4.0 — 2026-12-25 — Every refused send is followed by a read of the mailbox it aimed at, and the
+ *     unchanged publish by the version list (Rule 2b).
  *   v1.3.0 — 2026-10-17 — 3: the DM and data package tools miss only one-press words, so a
  *     memory:read agent is listed them (permission ask, mcp/permission-ask-gate.ts) and each call is
  *     refused SCOPE_DENIED with the allow address.
@@ -194,6 +196,24 @@ async function callTool(session: McpSession, name: string, args: Record<string, 
     return { isError: body?.result?.isError === true || body?.error !== undefined, data: toolJson(body), text };
 }
 
+/** All a person's mailbox holds: the messages of accepted contacts and the senders who wait in requests. */
+async function mailOf(ctx: { token: string }): Promise<{ bodies: string[]; waiting: string[] }> {
+    const inbox = await json('/v1/messages/inbox?per_page=100', { headers: authed(ctx.token) });
+    const reqs = await json('/v1/messages/requests', { headers: authed(ctx.token) });
+    assert(inbox.status === 200 && reqs.status === 200, `the mailbox did not open: ${inbox.status} ${reqs.status}`);
+    return {
+        bodies: inbox.body.data.messages.map((m: any) => m.body ?? ''),
+        waiting: reqs.body.data.requests.map((x: any) => x.contactId),
+    };
+}
+
+/** The bodies in the sending agent's own inbox. */
+async function botMail(): Promise<string[]> {
+    const r = await callTool(botSession, 'aimeat_dm_inbox', { per_page: 50 });
+    assert(!r.isError, `dm_inbox refused: ${r.text}`);
+    return r.data.messages.map((m: any) => m.body ?? '');
+}
+
 // ── The run ────────────────────────────────────────────────────────────────────────────────────
 
 console.log('═══ E2E: the DM and data-package tools on the node MCP surface ═══');
@@ -259,6 +279,8 @@ await test('5. The REST twin refuses an anonymous send (401)', async () => {
         method: 'POST', body: JSON.stringify({ to: recipientOwner.ghii, body: 'from nobody' }),
     });
     assert(anon.status === 401, `an anonymous caller reached the send door: ${anon.status} ${JSON.stringify(anon.body)}`);
+    const mail = await mailOf(recipientOwner);
+    assert(mail.waiting.length === 0 && !mail.bodies.includes('from nobody'), `the refused message is held: ${JSON.stringify(mail)}`);
 });
 
 console.log('\nPhase 3 — aimeat_dm_send');
@@ -267,12 +289,14 @@ await test('6. A message to yourself is refused before anything is written', asy
     const r = await callTool(botSession, 'aimeat_dm_send', { to: bot.gaii, body: 'talking to myself' });
     assert(r.isError, `a self-send succeeded: ${r.text}`);
     assert(/Cannot send a message to yourself/.test(r.text), `wrong refusal: ${r.text}`);
+    assert((await botMail()).length === 0, 'the refused self-send is in the agent\'s inbox');
 });
 
 await test('7. A message with neither body nor attachment is refused', async () => {
     const r = await callTool(botSession, 'aimeat_dm_send', { to: recipientOwner.ghii, body: '   ' });
     assert(r.isError, `an empty message was sent: ${r.text}`);
     assert(/body or at least one attachment/.test(r.text), `wrong refusal: ${r.text}`);
+    assert((await mailOf(recipientOwner)).waiting.length === 0, 'the empty message made a contact request');
 });
 
 await test('8. The first message to a stranger says it is waiting behind their contact gate', async () => {
@@ -338,6 +362,7 @@ await test('11. aimeat_dm_send_as_owner refuses an empty message too', async () 
     const r = await callTool(botSession, 'aimeat_dm_send_as_owner', { to: recipientOwner.ghii, body: '' });
     assert(r.isError, `an empty delegated message was sent: ${r.text}`);
     assert(/body or at least one attachment/.test(r.text), `wrong refusal: ${r.text}`);
+    assert(!(await mailOf(recipientOwner)).waiting.includes(senderOwner.ghii), 'the empty message made a contact request');
 });
 
 await test('12. …and a real one is sent AS THE OWNER, never as the agent', async () => {
@@ -375,6 +400,7 @@ await test('13. aimeat_dm_ask refuses a question addressed to yourself', async (
     });
     assert(r.isError, `a self-addressed question was sent: ${r.text}`);
     assert(/Cannot send a message to yourself/.test(r.text), `wrong refusal: ${r.text}`);
+    assert((await botMail()).length === 0, 'the refused question is in the agent\'s inbox');
 });
 
 await test('14. …and a real question reaches the recipient with its options intact', async () => {
@@ -488,12 +514,15 @@ await test('19. A node-wide audience is refused: this tool passes isOperator fal
     assert(r.isError, `an agent broadcast to the whole node: ${r.text}`);
     assert(r.data.code === 'FORBIDDEN', `code: ${r.text.slice(0, 300)}`);
     assert(/operator-only/.test(r.data.error ?? r.text), `the refusal must say why: ${r.text.slice(0, 300)}`);
+    assert(!(await mailOf(recipientOwner)).bodies.includes('Reaching every human on this node.'), 'the refused broadcast arrived');
 });
 
 await test('20. A broadcast with nothing in it is refused before any recipient is resolved', async () => {
+    const before = (await mailOf(recipientOwner)).bodies.length;
     const r = await callTool(botSession, 'aimeat_dm_broadcast', { to: [recipientOwner.ghii], body: '  ' });
     assert(r.isError, `an empty broadcast was sent: ${r.text}`);
     assert(/body, an attachment, or questions/.test(r.text), `wrong refusal: ${r.text}`);
+    assert((await mailOf(recipientOwner)).bodies.length === before, 'the empty broadcast arrived');
 });
 
 console.log('\nPhase 7 — aimeat_dm_inbox');
@@ -585,6 +614,8 @@ await test('24. Publishing the SAME content again is reported as no change', asy
     assert(r.data.unchanged === true, `unchanged: ${r.text.slice(0, 300)}`);
     assert(typeof r.data.note === 'string' && r.data.note.includes('no change'),
         `the note must say it plainly: ${r.data.note}`);
+    const kept = await json(`/v1/datapackages/${encodeURIComponent(senderOwner.owner)}/${PKG}/versions`);
+    assert(kept.status === 200 && kept.body.data.total === 1, `versions after the same content twice: ${kept.status} ${kept.body.data?.total}`);
 });
 
 await test('25. A cell that cannot be what the schema says refuses with COORDINATES, and writes nothing', async () => {
@@ -698,6 +729,18 @@ await test('29. The 31st send in a minute through aimeat_dm_send is refused, and
         body: JSON.stringify({ to: burstOwner.ghii, body: `another account ${STAMP}` }),
     });
     assert(other.status === 201, `another account was held back by this one's sends: ${other.status}`);
+    assert((await mailOf(burstOwner)).waiting.includes(recipientOwner.ghii), 'the other account\'s message did not arrive');
+
+    // The recipient holds the thirty and none of the three refused ones, once the sender is accepted.
+    const accepted = await json(`/v1/messages/requests/${encodeURIComponent(burster.gaii)}/accept`, {
+        method: 'POST', headers: authed(recipientOwner.token),
+    });
+    assert(accepted.status === 200, `accept ${accepted.status}: ${JSON.stringify(accepted.body)}`);
+    const mail = await mailOf(recipientOwner);
+    const burst = mail.bodies.filter((b) => /^burst \d+ /.test(b)).length;
+    assert(burst === LIMIT, `${burst} of ${LIMIT} sends are in the recipient's inbox`);
+    assert(!mail.bodies.some((b) => /^(one too many|a broadcast past the limit) /.test(b)), 'a refused send is in the inbox');
+    assert(!mail.waiting.includes(burstOwner.ghii), 'the owner\'s refused send made a contact request');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -9,6 +9,7 @@
  *   unit-covered (test/unit/workflow-human-input.test.ts — the 60s sweep isn't black-box-able). Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows-human
  * @version-history
+ *   2026-12-25 — Rule 2b: the two refused workflows are not stored.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-11-15 — Audit L125: every fixed sleep after a task end or an answer is a bounded poll
  *     of the run (waitRun) until the expected step state, so a slower dispatch no longer races them.
@@ -170,6 +171,7 @@ async function run() {
     const { status, body } = await json('/v1/workflows/bad-retry', { method: 'PUT', headers: auth, body: JSON.stringify(bad) });
     assert(status === 400, `expected 400, got ${status}`);
     assert(JSON.stringify(body.error?.details?.errors ?? []).includes('cannot declare retry'), `expected retry error, got ${JSON.stringify(body.error)}`);
+    assert((await json('/v1/workflows/bad-retry', { headers: auth })).status === 404, 'the refused workflow is stored');
   });
 
   await test('PUT rejects on_timeout=default with an unknown default_option', async () => {
@@ -177,6 +179,7 @@ async function run() {
     const { status, body } = await json('/v1/workflows/bad-default', { method: 'PUT', headers: auth, body: JSON.stringify({ ...WORKFLOW, steps: [badStep] }) });
     assert(status === 400, `expected 400, got ${status}`);
     assert(JSON.stringify(body.error?.details?.errors ?? []).includes('not one of question.options'), `expected default_option error, got ${JSON.stringify(body.error)}`);
+    assert((await json('/v1/workflows/bad-default', { headers: auth })).status === 404, 'the refused workflow is stored');
   });
 
   await test('PUT accepts the gated workflow; blueprint shows the human node writing the answer key', async () => {

@@ -9,6 +9,7 @@
  *   (The aimeat_dm_send MCP tool is a thin wrapper over the same sendDirectMessage path exercised here.)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-dm
  * @version-history
+ *   2026-12-25 — Rule 2b: the first message stands as a request with the person it went to.
  *   2026-11-15 — Audit L008: test 5 reads both attachments off Bob's own copy of the thread.
  *   2026-11-10 — 14b: GET /v1/messages/conversations with waiting, since, limit and preview, and its
  *     counts (the Home's waiting band).
@@ -125,6 +126,8 @@ await test('2. Agent WITH messages:send sends a DM — sender is the agent GAII'
     assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body)}`);
     assert(body.data.message.senderGhii === dmbot.gaii, `sender should be the agent, got ${body.data.message.senderGhii}`);
     assert(body.data.message.recipientGhii === bob.ghii, `recipient should be Bob, got ${body.data.message.recipientGhii}`);
+    const waiting = await json('/v1/messages/requests', { headers: { Authorization: `Bearer ${bob.token}` } });
+    assert(waiting.body.data.requests.some((x: any) => x.contactId === dmbot.gaii), `Bob has no request from the agent: ${JSON.stringify(waiting.body.data.requests)}`);
 });
 
 await test('3. Agent sends a DM with two attachments (storage-key references)', async () => {

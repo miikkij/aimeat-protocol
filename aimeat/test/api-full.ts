@@ -6,6 +6,7 @@
  * @usage cd aimeat && pnpm exec tsx test/api-full.ts
  * @version-history
  *   2026-12-25 — The system board, the wait after maintenance and the expired entry are asserted, where a missing one passed.
+ *   2026-12-25 — Rule 2b: the ghii consent, the chat instance and the refused memory write are read back.
  *   v1.3.4 — 2026-12-15 — Rule 2b: reads after the chunked upload, the site import and its refusal, the portal key refusal and delete, the device token, and both config PUTs.
  *   v1.3.3 — 2026-11-15 — Audit M241: a third owner and its agent are denied a ghii: consent named
  *     for owner2. Audit L001: the read-only branch of the field-type test asserts READONLY_CONFIG.
@@ -1479,9 +1480,9 @@ await test('PUT /v1/chat-instances/:id — update lastSeen', async () => {
         headers: { Authorization: `Bearer ${chatOwnerToken}` },
     });
     assert(body.ok === true, `ok: ${JSON.stringify(body.error)}`);
-    assert(body.data?.chat_instance?.id === chatInstanceId, 'id matches');
-    assert(typeof body.data?.chat_instance?.last_seen === 'string', 'has last_seen');
-    assert(body.data.chat_instance.last_seen !== originalLastSeen, 'lastSeen was updated');
+    assert(body.data.chat_instance.id === chatInstanceId && body.data.chat_instance.last_seen !== originalLastSeen, 'lastSeen was updated');
+    const { body: kept } = await json(`/v1/chat-instances/${encodeURIComponent(chatInstanceId)}`, { headers: { Authorization: `Bearer ${chatOwnerToken}` } });
+    assert(kept.data.chat_instance.last_seen === body.data.chat_instance.last_seen, `the stored last_seen: ${kept.data.chat_instance.last_seen}`);
 });
 
 await test('DELETE /v1/chat-instances/:id — end chat session', async () => {
@@ -1958,13 +1959,12 @@ await test('Scoped agent can read memory (has memory:read)', async () => {
 });
 
 await test('Scoped agent denied memory write (no memory:write)', async () => {
-    const { status, body } = await json('/v1/memory', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${scopedAgentToken}` },
-        body: JSON.stringify({ key: 'test-scope', value: 'denied', visibility: 'private' }),
-    });
+    const headers = { Authorization: `Bearer ${scopedAgentToken}` };
+    const { status, body } = await json('/v1/memory', { method: 'POST', headers, body: JSON.stringify({ key: 'test-scope', value: 'denied', visibility: 'private' }) });
     assert(status === 403, `expected 403, got ${status}`);
     assert(body.error?.code === 'SCOPE_DENIED', `expected SCOPE_DENIED, got ${body.error?.code}`);
+    const kept = await json('/v1/memory/test-scope', { headers });
+    assert(kept.status === 404, `the refused key is stored: ${kept.status}`);
 });
 
 await test('Scoped agent denied wallet access (no wallet:read)', async () => {
@@ -2183,18 +2183,15 @@ await test('Setup — register second owner for consent tests', async () => {
 });
 
 await test('Consent — ghii: recipient creates successfully', async () => {
+    const headers = { Authorization: `Bearer ${agentToken}` };
+    const recipient = `ghii:${owner2Name}@${NODE_ID}`;
     const { status, body } = await json('/v1/consent', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({
-            data_pattern: 'consent-test.ghii.*',
-            recipient: `ghii:${owner2Name}@${NODE_ID}`,
-            purpose: 'ghii recipient test',
-            scope: 'private',
-        }),
+        method: 'POST', headers,
+        body: JSON.stringify({ data_pattern: 'consent-test.ghii.*', recipient, purpose: 'ghii recipient test', scope: 'private' }),
     });
-    assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
-    assert(body.data?.recipient === `ghii:${owner2Name}@${NODE_ID}`, 'recipient stored');
+    assert(status === 201 && body.data?.recipient === recipient, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
+    const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'consent-test.ghii.*');
+    assert(kept?.recipient === recipient, `recipient stored: ${JSON.stringify(kept)}`);
 });
 
 await test('Consent — domain: recipient creates successfully', async () => {
