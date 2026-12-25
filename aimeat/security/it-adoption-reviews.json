@@ -228,7 +228,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:58148ecd20d0d5e2bd57b7a7"
+      "digest": "sha256:22c91c67e905612e8110cb87"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2026-12-25",
@@ -256,7 +256,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:df35629925221e9153fd6804"
+      "digest": "sha256:eacfa78186c15de2779e11f1"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-25",
@@ -605,7 +605,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "9862ed052f74a3ec"
+      "docs/operations/upgrading.md": "e3de0e403c36e23b"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "cb2eb92141f5edb0",

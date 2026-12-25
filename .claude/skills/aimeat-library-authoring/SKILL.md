@@ -17,9 +17,10 @@ mistake, so start by naming which one you are writing.
 
 **The owner is part of the address too** (since 2026-10-25, `src/services/component/address.ts`):
 every bare address keeps working, and answers keep `name` and add `owner` and `full_name`. A name
-another account removed is retired: the next install by someone else lands as `<owner>/<name>`, and
-only the full address reaches it. Two accounts holding the same name make the bare name answer 409
-AMBIGUOUS_NAME; the full name always works.
+another account holds or removed is no obstacle: the install lands as `<owner>/<name>`, and the full
+address always reaches it. A bare name in an app means the platform's record, or the app owner's own
+when the app was published after that install. A cortex lib writes the full name of an extension it
+calls, because a call does not say which file it came from.
 
 **Two prefixes, never mixed:** AIMEAT SDK libs load from `/v1/libs/`, vendored styling and
 third-party packs from `/lib/`. Mixing them 404s.
