@@ -11,6 +11,8 @@
  *   startWork(spec) · deliverWork(id, spec) · work(opts) · coordinateOf
  * @usage const c = await AIMEAT.exchange.accept('off-abc123', { capUnits: 500 });
  * @version-history
+ *   v1.1.1 — 2026-12-25 — startWork() called twice at the same moment is one work order;
+ *     `allowDuplicate` orders each time (security review portion 56).
  *   v1.1.0 — 2026-12-22 — accept() takes the offering a person read and sends its price, so a price that
  *     changed since is refused (TERMS_CHANGED). `expectedPrice`, `expectedCurrency` and `expectedPlan`
  *     state it beside an id.
@@ -20,6 +22,7 @@
  */
 import { authed, send, qs, exchangeError } from './client.js';
 import { get as getOffering } from './browse.js';
+import { once, keyOf } from '../_core/spend.js';
 
 const enc = encodeURIComponent;
 
@@ -225,15 +228,21 @@ export function withdrawProposal(id) {
 /**
  * Start a task under an agent-work contract. Nothing is charged yet: the per-task price is metered
  * when the provider DELIVERS. Without an active contract this is refused with `NO_CONTRACT` (402).
- * @param {{ offeringId: string, input?: any, note?: string }} spec
+ *
+ * A second call with the same offering, input and note while the first one runs gets the first one's
+ * work item, so a double press is one order. `allowDuplicate: true` orders each time; a call after the
+ * first one has ended is always a new order.
+ * @param {{ offeringId: string, input?: any, note?: string, allowDuplicate?: boolean }} spec
  * @returns {Promise<any>}  The open work item.
  */
 export async function startWork(spec) {
   const s = /** @type {Record<string, any>} */ (spec || {});
-  const d = await send('/v1/exchange/work', 'POST', compact({
+  const body = compact({
     offering_id: pick(s.offeringId, s.offering_id), input: s.input, note: s.note,
-  }), 'Failed to start the work');
-  return d.work;
+  });
+  const order = async () => (await send('/v1/exchange/work', 'POST', body, 'Failed to start the work')).work;
+  if (s.allowDuplicate) return order();
+  return once(keyOf(['exchange-work', body.offering_id, JSON.stringify(body.input), body.note]), order);
 }
 
 /**

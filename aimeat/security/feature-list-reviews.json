@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:bb72ea8aa991ffd8c23924a4"
+      "digest": "sha256:0ebf4d72aa3d529caac7e894"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-24",
@@ -1160,18 +1160,18 @@
       "aimeat/src/data/library-packs/guide-sections.ts": "c5dca1a8314de60d",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
-      "aimeat/src/data/library-packs/sdk-ai.ts": "894ab2848bbd6bc8",
+      "aimeat/src/data/library-packs/sdk-ai.ts": "acf7a3f062c58a89",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "b66144144dbcb68a",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b6e4c01144ab847b",
       "aimeat/src/data/library-packs/sdk-datafile.ts": "faaeed20733de0e9",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "0dbd5aa9af94853a",
       "aimeat/src/data/library-packs/sdk-decide.ts": "a47affaac291d02b",
       "aimeat/src/data/library-packs/sdk-embed.ts": "9ef36b4025c58fb6",
-      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "d193a5ab911657de",
+      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "01323a1d6c4f6de9",
       "aimeat/src/data/library-packs/sdk-labels.ts": "77c786c91fe550c6",
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
       "aimeat/src/data/library-packs/sdk-offline.ts": "0844288d69dc40d1",
-      "aimeat/src/data/library-packs/sdk-parties.ts": "0f757e824fc7295e",
+      "aimeat/src/data/library-packs/sdk-parties.ts": "b3836c46dfb52b0d",
       "aimeat/src/data/library-packs/sdk-picture.ts": "b8ec776ce0d42135",
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
@@ -1262,11 +1262,11 @@
       "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
     },
     "14. Economy, marketplace and payments": {
-      "aimeat/src/tool-catalog/definitions/commerce.ts": "fed87db49d1638f0",
+      "aimeat/src/tool-catalog/definitions/commerce.ts": "a0df9f132aeb7f25",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "e4eb07d247e59edb",
       "aimeat/src/routes/commerce-webhooks.ts": "fabe74746108eb66",
       "aimeat/src/services/morsel.ts": "e85eb0a38637740e",
-      "aimeat/src/routes/commerce.ts": "9c84446681d63163",
+      "aimeat/src/routes/commerce.ts": "6d15e1dbbfaa811a",
       "aimeat/src/routes/exchange.ts": "0d722cfd45a65482",
       "aimeat/src/routes/commerce-beneficiaries.ts": "b1d2c19214a2548e",
       "aimeat/src/routes/disputes.ts": "5b09db737759979a",

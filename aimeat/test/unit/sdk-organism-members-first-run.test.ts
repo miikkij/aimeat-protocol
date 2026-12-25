@@ -4,6 +4,8 @@
  *   a stub session fetch: the route and body each method sends, the shapes it answers, and that a
  *   refusal throws the node's own message.
  * @version-history
+ *   v1.1.1 - 2026-12-25 - The page is served by alice's own node, as in production; no assertion changed
+ *     (security review portion 56, C4).
  *   v1.1.0 - 2026-10-02 - invitations and cancelInvitation; the private choice; rememberList and
  *     recallList with verify.
  *   v1.0.0 - 2026-10-01 - Initial: members/access/requests/grant/revoke/decide/inviteByEmail and
@@ -61,7 +63,8 @@ function accessRoute() {
 }
 
 beforeAll(async () => {
-  restore = installGlobals({});
+  // alice's own node serves the page. The stub's 'stub-node' made her a visitor, whom these reads name in full.
+  restore = installGlobals({ nodeId: 'node-1' });
   const session = fakeSession();
   (window as any).AIMEAT = { auth: { getSession: () => session } };
   await import('../../src/static/sdk-libs/organism/index.js');

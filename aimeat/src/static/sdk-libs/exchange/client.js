@@ -15,6 +15,8 @@
  * @usage import { authed, pub, qs, exchangeError } from './client.js';
  * @version-history
  *   v1.0.0 — 2026-07-28 — Initial (NOSTE prompt 02 — the EXCHANGE browser library, gap G19).
+ *   v1.1.1 — 2026-12-25 — `maybe` reads the public route again for every code of an ended session, not
+ *     only UNAUTHORIZED and FORBIDDEN (security review portion 56).
  *   v1.1.0 — 2026-12-16 — `pub` and `pubText` read through publicFetch (_core/public-fetch.js): on a
  *     node that shows its content to signed-in accounts only, a signed-in person's public read was
  *     answered 401 SIGN_IN_REQUIRED, because it went out with no session. On an open node nothing
@@ -121,9 +123,28 @@ export async function maybe(path, fallback) {
     return await authed(path, undefined, fallback);
   } catch (e) {
     // A stale or scope-short session must never turn a PUBLIC surface into an error page.
-    if (e && (e.code === 'UNAUTHORIZED' || e.code === 'FORBIDDEN')) return pub(path, fallback);
+    if (sessionOver(e)) return pub(path, fallback);
     throw e;
   }
+}
+
+/**
+ * The codes that say "not with this session": the node's refusal of a token that was ended or is not
+ * valid, a scope the session does not have, and what a renewal answers when the session is over
+ * (auth/session-renew.js). The session's fetch answers a parsed envelope with no HTTP status, so a
+ * refusal of the node is known by its code; a renewal that fails also throws status 401.
+ */
+const SESSION_OVER = ['UNAUTHORIZED', 'FORBIDDEN', 'AUTH_REQUIRED', 'INVALID_TOKEN',
+  'login_required', 'consent_required', 'FEDERATED_SESSION_EXPIRED'];
+
+/**
+ * Whether a refused read says that the session is over or too narrow. A limit, a server error and a
+ * lost connection are not.
+ * @param {any} e
+ * @returns {boolean}
+ */
+function sessionOver(e) {
+  return !!e && (e.status === 401 || SESSION_OVER.includes(e.code));
 }
 
 /** POST/DELETE helper: JSON body, authorised. */

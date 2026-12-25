@@ -17,6 +17,8 @@
  *     await AIMEAT.commerce.buyProduct('card', { ref: greetingId }); // leaves for the card page, comes back here
  *   }
  * @version-history
+ *   v1.0.2 — 2026-12-25 — finishPurchase() cleans the address after the node answered (_core/card-return.js),
+ *     so a lost connection is tried again on the next load (security review portion 56).
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  *   v1.0.1 — 2026-12-16 — plain() goes through publicFetch with `mayBeOpen` (_core/public-fetch.js):
  *     on a node that shows its content to signed-in accounts only, a signed-in person's product list
@@ -25,6 +27,7 @@
  */
 import { resolveNodeUrl } from '../_core/config.js';
 import { publicFetch } from '../_core/public-fetch.js';
+import { cardReturn, settleCardReturn, withoutCardReturn } from '../_core/card-return.js';
 import { thisApp, heldPurchaseIds, holdPurchase, dropPurchase, PURCHASE_ID_RE } from '../_core/purchases.js';
 
 /** owner/file.html → /v1/apps/<owner>/<file>. */
@@ -57,7 +60,7 @@ export function makeProducts(refuse, call) {
     if (!a) throw new Error('aimeat-commerce: this page is not a served app; pass { app: "owner/file.html" }');
     return a;
   };
-  const returnUrl = function (opts) { return (opts && opts.returnUrl) || window.location.href.split('#')[0]; };
+  const returnUrl = function (opts) { return (opts && opts.returnUrl) || withoutCardReturn(window.location.href.split('#')[0]); };
 
   const api = {
     /**
@@ -112,20 +115,18 @@ export function makeProducts(refuse, call) {
      * @param {{ app?: string }} [opts]
      */
     async finishPurchase(opts) {
-      const q = new URLSearchParams(window.location.search);
-      const id = q.get('aimeat_checkout');
-      if (!id || !PURCHASE_ID_RE.test(id)) return null;
+      const back = cardReturn();
+      if (!back || !PURCHASE_ID_RE.test(back.id)) return null;
+      const id = back.id;
       const app = appOf(opts && opts.app);
-      // The return address is read once: a reload does not complete it again.
-      const clean = new URL(window.location.href);
-      for (const k of ['aimeat_checkout', 'stripe_session', 'cancelled']) clean.searchParams.delete(k);
-      window.history.replaceState(window.history.state, '', clean.toString());
-      if (q.get('cancelled') === '1') {
+      const res = await settleCardReturn(id, /** @returns {Promise<any>} */ async function () {
+        return back.cancelled ? { cancelled: true } : plain(base(app) + '/purchases/' + encodeURIComponent(id) + '/complete', {
+          method: 'POST', body: JSON.stringify({ stripe_session: back.stripeSession }) });
+      });
+      if (res.cancelled) {
         dropPurchase(app, id);
         return { cancelled: true, purchase: id };
       }
-      const res = await plain(base(app) + '/purchases/' + encodeURIComponent(id) + '/complete', {
-        method: 'POST', body: JSON.stringify({ stripe_session: q.get('stripe_session') }) });
       if (!res.ok) throw refuse(res, 'The purchase could not be completed');
       holdPurchase(app, id);
       return res.data;

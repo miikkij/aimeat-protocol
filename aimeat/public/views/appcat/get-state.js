@@ -34,6 +34,9 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-25 -- A purchase the node completed before the page came back is said as paid, one that is being
+ *     completed as such, and the list is read again however it ended (services/packages.js finishCheckout;
+ *     security review portion 56).
  *   2026-12-23 -- nameOf and summaryOf show a bundled package in the page's language (seeded-text.js), its title
  *     instead of its identifier;
  *     storedNameOf is the name an install is given, as before.
@@ -554,23 +557,22 @@ export function useGetApps({ active, me, say }) {
     const q = new URLSearchParams(location.search);
     const id = q.get('aimeat_checkout');
     if (!id) return;
-    const clean = () => { q.delete('aimeat_checkout'); q.delete('stripe_session'); q.delete('cancelled'); history.replaceState(null, '', `${location.pathname}?${q.toString()}`); };
-    if (q.get('cancelled')) { say(x('sale.cancelledToast')); clean(); return; }
+    if (q.get('cancelled')) { say(x('sale.cancelledToast')); pkgService.leaveCardReturn(); return; }
     const stripeSession = q.get('stripe_session');
-    if (!stripeSession) { clean(); return; }
+    if (!stripeSession) { pkgService.leaveCardReturn(); return; }
     // A place's purchase at the seller (`pp_…`): finished through this node, which asks the seller.
     const group = q.get('entry');
     if (id.startsWith('pp_') && group) {
-      apiPost('/v1/package-catalogue/buy/complete', { group_id: group, purchase: id, stripe_session: stripeSession })
+      pkgService.settleCardReturn(() => apiPost('/v1/package-catalogue/buy/complete', { group_id: group, purchase: id, stripe_session: stripeSession }))
         .then((r) => { if (r?.ok) { say(x('buy.paidToast')); setInstallNext(group); } else fail(r); load(true); })
-        .catch((err) => fail(err))
-        .finally(clean);
+        .catch((err) => fail(err));
       return;
     }
-    pkgService.completeCheckout(id, { handler: 'com.stripe.checkout', instrument: stripeSession })
-      .then((r) => { if (r?.ok) say(x('sale.paidToast')); else fail(r); load(); })
+    pkgService.finishCheckout(id, stripeSession)
+      .then((done) => say(x(done.state === 'completed' ? 'sale.paidToast' : 'sale.completingToast')))
       .catch((err) => fail(err))
-      .finally(clean);
+      // Read again however it ended: the list says what the person owns.
+      .finally(() => load());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the card page sent the person back
   }, [active, me]);
 

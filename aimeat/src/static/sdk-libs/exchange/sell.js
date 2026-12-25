@@ -15,6 +15,7 @@
  *   buyers(opts) · endContract(row, opts) · reconcile(opts) · providerHistory() · grants() · grant(spec) · revokeGrant(spec) · normalizeSpec
  * @usage await AIMEAT.exchange.publish({ ext: 'prh-api', action: 'validate', title: '…', usageTerms: {…} });
  * @version-history
+ *   v1.2.1 — 2026-12-25 — update() keeps the plans of an agent-work listing (security review portion 56).
  *   v1.2.0 — 2026-12-22 — buyers() and endContract(): the seller sees every buyer's contract and ends one
  *     in which nothing paid is left, or any contract when its paid term ends ({ when: 'term_ends' }). update() delists only a listing the node replaced: the node now keeps
  *     the offering id, and taking it down would remove the listing just changed.
@@ -117,8 +118,9 @@ export async function publish(spec) {
  *   - the offering id STAYS: the node keeps one listing by hand per product and rail and changes it.
  *     Only when the source's price moved to another rail or currency is it a new listing, and then the
  *     superseded one is delisted here.
- *   - price, plans and the metered coordinate are NOT patchable here. They come from the source —
- *     change the extension action, the tool manifest or the agent offer, then call {@link reconcile}.
+ *   - price, plans and the metered coordinate of an extension action or an app tool are NOT patchable
+ *     here. They come from the source — change the extension action or the tool manifest, then call
+ *     {@link reconcile}. An agent-work listing keeps its own plans unless the patch names `plans`.
  *   - a PROJECTED listing (`auto`) is refused with `SOURCE_MANAGED` rather than duplicated, because
  *     the next reconcile would overwrite whatever this wrote. The message names the source to edit.
  * @param {string} id     The offering to replace.
@@ -152,7 +154,9 @@ export async function update(id, patch) {
     priceMoney: o.kind === 'agent-work' && o.unit === 'money' ? { amount: o.basePrice, currency: o.currency } : undefined,
     inputSchema: o.taskSpec ? o.taskSpec.inputSchema : undefined,
     outputSchema: o.taskSpec ? o.taskSpec.outputSchema : undefined,
-    // Kept across the republish, so an update does not reset what the seller chose.
+    // Kept across the republish, so an update does not reset what the seller chose. The plans of agent work
+    // are written on the listing itself; an extension action's and an app tool's come from the source.
+    plans: o.kind === 'agent-work' ? o.plans : undefined,
     buyersWithoutAccount: o.kind === 'agent-work' ? o.buyersWithoutAccount : undefined,
     perBuyerDailyLimit: o.kind === 'agent-work' ? o.perBuyerDailyLimit : undefined,
     deliversData: o.kind === 'ext-action' ? o.deliversData : undefined,

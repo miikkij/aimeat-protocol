@@ -15,6 +15,9 @@
  *   import * as pkgService from '/js/services/packages.js';
  *   const res = await pkgService.listPackages({ status: 'published' });
  * @version-history
+ *   v1.8.0 — 2026-12-25 — finishCheckout: the return from the card page has one answer for the join page, Get
+ *     apps and the Packages page, with withoutCardReturn, leaveCardReturn and settleCardReturn beside it
+ *     (security review portion 56).
  *   v1.7.1 — 2026-12-22 — A refused import is said in the reader's language where its code has words.
  *   v1.7.0 — 2026-10-31 — setPrice, getSales, refundSale, listPurchases, and the checkout calls Buy
  *     makes (openCheckout, cardPage, completeCheckout): a package its author sells to accounts.
@@ -32,7 +35,9 @@
  */
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '/js/api.js';
 import { authHeaders } from '/js/services/auth.js';
-import { refusalMessage } from '/js/refusal-words.js';
+import { refusalCode, refusalMessage } from '/js/refusal-words.js';
+import { t } from '/js/i18n.js';
+import { swallowed } from '/js/swallowed.js';
 
 // ── Packages ──
 export const listPackages = (params) => apiGet('/v1/packages' + buildQuery(params));
@@ -65,6 +70,74 @@ export const openCheckout = (data) => apiPost('/v1/commerce/checkout-sessions', 
 export const cardPage = (id, returnUrl) => apiPost(`/v1/commerce/checkout-sessions/${enc(id)}/card`, { return_url: returnUrl });
 /** Complete a checkout with `{ handler, instrument }`. */
 export const completeCheckout = (id, payment) => apiPost(`/v1/commerce/checkout-sessions/${enc(id)}/complete`, { payment });
+
+// ── The page Stripe's card page returned to (the same rule as the libraries' _core/card-return.js) ──
+/** An address without what the card page added to it. */
+export function withoutCardReturn(href) {
+  const u = new URL(href);
+  for (const k of ['aimeat_checkout', 'stripe_session', 'cancelled']) u.searchParams.delete(k);
+  return u.toString();
+}
+
+/** Take the card page's parameters out of this page's address. */
+export const leaveCardReturn = () => window.history.replaceState(window.history.state, '', withoutCardReturn(window.location.href));
+
+/**
+ * Run the completion of one card payment, and clean the address when the node has answered it. No
+ * connection, or nobody signed in, is no answer: the address stays, and the page tries again when it opens.
+ */
+export async function settleCardReturn(run) {
+  try {
+    const done = await run();
+    leaveCardReturn();
+    return done;
+  } catch (e) {
+    if (e?.status && e.status !== 401) leaveCardReturn();
+    throw e;
+  }
+}
+
+/** Why a checkout that is not open bought nothing, in the reader's language where the node said what became of the payment. */
+function endedCheckout(refusal, session) {
+  const returned = Object.values(session?.returnedPayments ?? {});
+  const known = returned.every((p) => p.outcome === 'refunded');
+  const words = !known ? '' : t(returned.length ? 'checkoutReturn.refunded' : 'checkoutReturn.ended');
+  const err = new Error(words || refusal?.response?.error?.message || refusal?.message);
+  err.status = refusal?.status;
+  return err;
+}
+
+const finishing = new Map();
+
+/**
+ * Complete the checkout the person paid on the card page: `{ state: 'completed' | 'completing', session }`.
+ * The node completes the same checkout from Stripe's own notice, often first, and the page is then told
+ * that it is not open: the checkout itself says whether it was completed, is being completed now, or was
+ * cancelled or lapsed, and only the last one throws.
+ */
+export function finishCheckout(id, stripeSession) {
+  const now = finishing.get(id);
+  if (now) return now;
+  const run = settleCardReturn(async () => {
+    try {
+      const done = await completeCheckout(id, { handler: 'com.stripe.checkout', instrument: stripeSession });
+      return { state: 'completed', session: done?.data?.session };
+    } catch (e) {
+      if (refusalCode(e) !== 'SESSION_NOT_OPEN') throw e;
+      let session;
+      try {
+        session = (await apiGet(`/v1/commerce/checkout-sessions/${enc(id)}`))?.data?.session;
+      } catch (err) {
+        swallowed('packages: the checkout after its completion', err);
+        throw e;
+      }
+      if (session?.status === 'completed' || session?.status === 'completing') return { state: session.status, session };
+      throw endedCheckout(e, session);
+    }
+  }).finally(() => finishing.delete(id));
+  finishing.set(id, run);
+  return run;
+}
 
 // ── Instances ──
 export const listInstances = (params) => apiGet('/v1/instances' + buildQuery(params));

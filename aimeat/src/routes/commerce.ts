@@ -19,6 +19,8 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-25 — A line item takes `expected_price` and `expected_currency`, the price the buyer read, and a
+ *     refusal carries its details (commerce/expected-price.ts; security review portion 56).
  *   2026-12-24 — The card page route keeps who opened the page, so what it pays is delivered as them when the
  *     person never comes back (commerce/card-page-opener.ts).
  *   2026-12-22 — A hold is placed, and released by its buyer, with commerce:buy or contract:spend;
@@ -171,6 +173,9 @@ const ItemsSchema = z.array(z.object({
   /** app-tool: the buyer's tool input, forwarded to the capability invoke at completion. */
   input: z.record(z.string(), z.unknown()).optional(),
   quantity: z.number().int().positive().max(1000).optional(),
+  /** The price of one unit the buyer read (micro-units); another price now answers PRICE_CHANGED (commerce/expected-price.ts). */
+  expected_price: z.number().int().nonnegative().optional(),
+  expected_currency: z.string().length(3).optional(),
 }).refine((i) => i.kind === 'pacing-pack' || (i.kind === 'package-account' && !!i.app) || !!(i.offer_id || i.tool), { message: 'Each line item needs offer_id (offers) or tool (app-tools); a pacing pack needs neither, and a package-account line needs only app' }))
   .min(1).max(20);
 
@@ -205,7 +210,7 @@ function sendCommerceError(res: Response, config: AimeatConfig, err: unknown, ex
     // already replaced in commerce/stripe-handler.ts), so it passes the 500 text filter. An untyped
     // error below does not: its message is the exception's, and the filter answers for it.
     res.status(err.statusCode).json(keepErrorMessage({
-      ...error(config.nodeId, err.code, err.message),
+      ...error(config.nodeId, err.code, err.message, undefined, err instanceof CommerceError ? err.details : undefined),
       ...(err.statusCode === 402 ? paymentChallenge(config, extraAccepts) : {}),
     }));
     return;

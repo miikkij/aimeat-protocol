@@ -16,11 +16,13 @@
  *   tab or an agent may have written in between. A check and an acceptance say that the person saw the
  *   values, so they are refused when those are no longer the ones that were shown.
  * @structure isProposal(rec) · putOrigin(next, old, rows, by) · originText(rec) · check(col, rec, on) · propose(col, recs, by) ·
- *   proposalsOf(col) · changesOf(col, rec) · accept(col, rec, values) · unaccept(col, rec)
+ *   proposalsOf(col) · changesOf(col, rec) · accept(col, rec, values) · unaccept(col, rec) · forgetTaken(col)
  * @usage
  *   await model.cost.propose(answer.costs, { by: 'ai', source: 'receipt.jpg' });
  *   AIMEAT.atelier.proposals({ target: '#new', from: model.cost });
  * @version-history
+ *   v1.0.1 — 2026-12-25 — forgetTaken(col): an acceptance is undone by the person who made it, not by the
+ *     next one on the page (security review portion 56).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { id as newId } from '../_core/id.js';
@@ -299,6 +301,8 @@ function hold(col, id, what) {
   const of = taken.get(col) || new Map();
   taken.set(col, of.set(id, what));
 }
+/** The person who accepted is gone from the page. @param {any} col */
+export function forgetTaken(col) { taken.delete(col); }
 
 /** The proposal becomes a record, or its change is made, and it carries who checked it. @param {any} col @param {any} rec @param {any} [values] */
 export async function accept(col, rec, values) {

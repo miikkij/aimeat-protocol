@@ -11,6 +11,7 @@
  *   never a price; the two never mix.
  * @usage import { commerceTools } from './definitions/commerce.js';
  * @version-history
+ *   2026-12-25 — aimeat_checkout_open: a line states the price the owner agreed to (security review portion 56).
  *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside, on all three interfaces (Jouni, 2026-12-24).
  *   2026-12-23 — The beneficiary payout names its new refusals, the possible payouts the beneficiary's own
  *     address, and a split's weight has a maximum (security review portion 43).
@@ -357,14 +358,14 @@ export const commerceTools = [
     },
     {
         name: 'aimeat_checkout_open',
-        description: 'Open a checkout session as a BUYER. Every item has two values: a money price (6-decimal micro-units; 0 means free) and a pacing amount (whole morsels per use, debited from your owner\'s morsel balance when the session completes; a morsel paces use and is never a price). Line items: agent offers ({agent: GAII or bare own name, offer_id}), app-tools ({kind: "app-tool", app: "ownerName/appId", tool, input? — one call per line item}), or pacing capacity from the node\'s operator ({kind: "pacing-pack", quantity}, sold for money; GET /v1/wallet names the pack as data.pacing_pack, which is null when the node sells none). All items share one seller. currency: EUR or USD; omit it and the node uses the first money currency every item is priced in, and a cart of free items is priced at 0. Returns the open session: total (money micro-units, 0 = free), currency, and pacingMorsels (the morsels of pacing completion debits). Complete it with aimeat_checkout_complete.',
+        description: 'Open a checkout session as a BUYER. Every item has two values: a money price (6-decimal micro-units; 0 means free) and a pacing amount (whole morsels per use, debited from your owner\'s morsel balance when the session completes; a morsel paces use and is never a price). Line items: agent offers ({agent: GAII or bare own name, offer_id}), app-tools ({kind: "app-tool", app: "ownerName/appId", tool, input? — one call per line item}), or pacing capacity from the node\'s operator ({kind: "pacing-pack", quantity}, sold for money; GET /v1/wallet names the pack as data.pacing_pack, which is null when the node sells none). All items share one seller. When your owner agreed to a price, state it on the line: expected_price (micro-units for one unit) and expected_currency; when the price is another one now, the call is refused with PRICE_CHANGED and both prices, no checkout opens, and you ask your owner again. currency: EUR or USD; omit it and the node uses the first money currency every item is priced in, and a cart of free items is priced at 0. Returns the open session: total (money micro-units, 0 = free), currency, and pacingMorsels (the morsels of pacing completion debits). Complete it with aimeat_checkout_complete.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Open Checkout Session', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'commerce:buy',
         surfaces: ['agent', 'service', 'commerce'],
         input: {
-            items: { type: 'array', required: true, description: '[{ kind?, agent?, offer_id?, app?, tool?, input?, quantity? }] — offer items need agent+offer_id; app-tool items need kind:"app-tool"+app+tool; the pacing pack is kind:"pacing-pack"+quantity', zod: itemShape },
+            items: { type: 'array', required: true, description: '[{ kind?, agent?, offer_id?, app?, tool?, input?, quantity?, expected_price?, expected_currency? }] — offer items need agent+offer_id; app-tool items need kind:"app-tool"+app+tool; the pacing pack is kind:"pacing-pack"+quantity', zod: itemShape },
             note: { type: 'string', required: false, description: 'Buyer note delivered with the order', zod: z.string().max(2000) },
             currency: { type: 'string', required: false, description: 'A money code: EUR or USD. Omit it to use the first currency every item is priced in. "morsel" is the 3.x value, accepted until 4.0.0 and read as omitted', zod: z.string().min(3).max(10) },
         },

@@ -34,6 +34,8 @@
  *   }, { subject: mail.key, gates: 'which folder the mail goes to', app_id: 'mail-sorter' });
  *   if (r.answers.urgent.value > 0.8) { ... }
  * @version-history
+ *   v1.4.2 - 2026-12-25 - isAvailable() and unavailableReason() answer for the person who is signed in
+ *     now, never from the answer the previous one got (security review portion 56).
  *   v1.4.1 - 2026-12-23 - The refusals in Finnish and Spanish, in the page's language.
  *   v1.4.0 - 2026-10-01 - settingsUrl(): the owner's AI settings opened at the decision model card,
  *     so a page (the kit's decision block) can send the person there without naming a node path.
@@ -48,6 +50,7 @@
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-decide.js');
 import { attach } from '../_core/namespace.js';
+import { accountNow, onAccountChange } from '../_core/account-change.js';
 import { APEX_URL, NODE_URL } from '../_core/config.js';
 import { pageLang } from '../_core/lang.js';
 
@@ -316,6 +319,9 @@ function providers() { return call('/v1/ai/decide/providers'); }
 
 /** @type {{ v: boolean, reason: string|null, t: number } | null} */
 let _availCache = null;
+/** One more at each sign-in and sign-out: an answer asked before it is not kept for the next caller. */
+let signIns = 0;
+onAccountChange(() => { signIns++; _availCache = null; });
 
 /**
  * Can this person's account ask the decision model right now? False when nobody is signed in, the
@@ -325,13 +331,18 @@ let _availCache = null;
  */
 async function isAvailable() {
   if (_availCache && Date.now() - _availCache.t < 60_000) return _availCache.v;
+  const asked = signIns + ' ' + accountNow();
+  let found;
   try {
     const s = await settings();
-    _availCache = { v: !!(s && s.available), reason: (s && s.unavailable_reason) || null, t: Date.now() };
+    found = { v: !!(s && s.available), reason: (s && s.unavailable_reason) || null, t: Date.now() };
   } catch (e) {
-    _availCache = { v: false, reason: (e && /** @type {any} */ (e).message) || null, t: Date.now() };
+    found = { v: false, reason: (e && /** @type {any} */ (e).message) || null, t: Date.now() };
   }
-  return _availCache.v;
+  // Another person signed in meanwhile, and the caller is on their page now: ask again as them.
+  if (signIns + ' ' + accountNow() !== asked) return isAvailable();
+  _availCache = found;
+  return found.v;
 }
 
 /** Why isAvailable() said false, in words to show the person, or null. Call after isAvailable(). */

@@ -17,6 +17,9 @@
  * @structure appOf() · money() · AppJoin()
  * @usage '/v1/app-join': () => import('/views/app-join.js')   // spa.html ROUTES
  * @version-history
+ *   v1.0.2 — 2026-12-25 — A purchase that another request is completing says so and sells nothing meanwhile,
+ *     and one that was cancelled or lapsed says why; both showed the offer again with no word about the
+ *     payment (services/packages.js finishCheckout; security review portion 56).
  *   v1.0.1 — 2026-12-22 — After a purchase without an account, the page says that a person with an account
  *     finds a notification: a bought role can wait for their yes (security review portion 34).
  *   v1.0.0 — 2026-11-27 — Initial.
@@ -26,6 +29,7 @@ import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { api } from '/js/api.js';
+import { finishCheckout, leaveCardReturn, settleCardReturn, withoutCardReturn } from '/js/services/packages.js';
 import { showLoginModal } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { date as fmtDate, money as fmtMoney } from '/js/format.js';
@@ -64,14 +68,12 @@ export default function AppJoin() {
   const [busy, setBusy] = useState(false);
   // A purchase made without an account is paid: the next step is in the person's email.
   const [guestDone, setGuestDone] = useState(false);
+  // Paid, and another request (Stripe's own notice) is completing it: nothing is sold meanwhile.
+  const [completing, setCompleting] = useState(false);
 
   const back = html`<${Action} onClick=${() => { window.location.href = '/v1/home'; }}>${tr('common.back', 'Back')}<//>`;
   const openApp = () => { window.location.href = `${base}?mode=inline`; };
-  const returnUrl = () => {
-    const u = new URL(window.location.href);
-    for (const k of ['aimeat_checkout', 'stripe_session', 'cancelled']) u.searchParams.delete(k);
-    return u.toString();
-  };
+  const returnUrl = () => withoutCardReturn(window.location.href);
 
   async function load(note = '') {
     try {
@@ -85,23 +87,23 @@ export default function AppJoin() {
 
   /** Back from the card page: complete the purchase, then read the standing again. */
   async function finish() {
+    setCompleting(false);
     const id = params.get('aimeat_checkout');
     if (!id) return '';
-    window.history.replaceState(window.history.state, '', returnUrl());
-    if (params.get('cancelled') === '1') return tr('appJoin.cancelled', 'The payment was cancelled. Nothing was charged.');
+    if (params.get('cancelled') === '1') {
+      leaveCardReturn();
+      return tr('appJoin.cancelled', 'The payment was cancelled. Nothing was charged.');
+    }
     const cs = params.get('stripe_session');
     if (/^gm_/.test(id)) {
-      await api(`${base}/membership/guest/complete`, { method: 'POST', body: JSON.stringify({ purchase: id, stripe_session: cs }) });
+      await settleCardReturn(() => api(`${base}/membership/guest/complete`, { method: 'POST', body: JSON.stringify({ purchase: id, stripe_session: cs }) }));
       setGuestDone(true);
       return '';
     }
-    try {
-      await api(`/v1/commerce/checkout-sessions/${encodeURIComponent(id)}/complete`, {
-        method: 'POST', body: JSON.stringify({ payment: { handler: 'com.stripe.checkout', instrument: cs } }) });
-    } catch (e) {
-      if ((e?.response?.error?.code || e?.code) !== 'SESSION_NOT_OPEN') throw e;
-    }
-    return '';
+    const done = await finishCheckout(id, cs);
+    if (done.state !== 'completing') return '';
+    setCompleting(true);
+    return tr('appJoin.completing', 'Your payment is being completed. Open this page again in a moment to see your membership.');
   }
 
   // Read once, and again when the person signs in or out on this page.
@@ -157,6 +159,10 @@ export default function AppJoin() {
     return html`<${AskPage} title=${tr('appJoin.memberTitle', 'You are a member')}
       doors=${html`<${Loud} onClick=${openApp}>${tr('appJoin.open', 'Open the app')}<//><${Action} onClick=${() => { window.location.href = '/v1/profile?tab=wallet'; }}>${tr('appJoin.wallet', 'Your wallet')}<//>`}>
       ${note}<${Note} kind="lead">${body}<//><//>`;
+  }
+
+  if (completing) {
+    return html`<${AskPage} title=${tr('appJoin.title', 'A membership of {app}', { app: name })} doors=${back}>${note}<//>`;
   }
 
   const roles = (offer.for_sale || []).filter((r) => r.buy_here);

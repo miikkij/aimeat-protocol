@@ -13,6 +13,9 @@
  *   const caps = await AIMEAT.ai.capabilities({ app_id });
  *   if (caps.capabilities.text.on) { const r = await AIMEAT.ai.complete({ prompt, app_id }); }
  * @version-history
+ *   v1.13.0 - 2026-12-25 - job.start() and fn() pass the spend guard; the confirm dialog of image() and
+ *     speak() shows the price of the model that the call names; an availability answer that arrives after
+ *     another person signed in is not kept (security review portion 56).
  *   v1.12.0 - 2026-12-12 - fn(id, input, { version }): one AI function by its id through
  *     POST /v1/capabilities/:id/invoke; a function bound to this app runs here although it is private.
  *   v1.11.0 - 2026-11-21 - The capabilities, model and availability caches are dropped on AIMEAT.auth's
@@ -65,7 +68,8 @@ import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-ai.js');
 import { attach } from '../_core/namespace.js';
 import { attachSpend } from '../_core/spend.js';
-import { onAccountChange } from '../_core/account-change.js';
+import { onAccountChange, accountNow } from '../_core/account-change.js';
+import { spendWord } from './spend-words.js';
 import { disclose, chatNotice, declare } from './disclose.js';
 import { job } from './job.js';
 import { paid, postJson, isBlob, blobToDataUrl, markCap } from './call.js';
@@ -187,10 +191,12 @@ const ai = {
   async isAvailable() {
     const now = Date.now();
     if (_availCache && (now - _availCache.t) < 60_000) return _availCache.v;
+    const who = accountNow();
     try {
       const r = await authFetch('/v1/ai/available');
       const v = !!(r && r.ok && r.data && r.data.available === true);
-      _availCache = { v, t: now };
+      // An answer that arrives after another person signed in is not that person's.
+      if (accountNow() === who) _availCache = { v, t: now };
       return v;
     } catch { return false; }
   },
@@ -357,7 +363,7 @@ const ai = {
 
   /**
    * A picture from a prompt, stored in the person's storage: { storage_key, url, model, route, ... }.
-   * Pass confirm: true; the dialog shows the price per picture when the catalogue knows it.
+   * Pass confirm: true; the dialog shows the price of the model that the call uses, or says that it is not known.
    */
   image,
 
@@ -407,15 +413,25 @@ const ai = {
    *
    * @param {string} id  the function's id, aifn:<owner>/<name>
    * @param {Record<string, unknown>} input  one object that matches the function's input schema
-   * @param {{ version?: string }} [opts]
+   * It passes the spend guard of every paid call: two equal calls at the same moment run once, and
+   * `confirm` asks the person first (SPEND_CANCELLED on a no).
+   *
+   * @param {{ version?: string, confirm?: any, allowDuplicate?: boolean, dedupeMs?: number }} [opts]
    * @returns {Promise<{ output: Record<string, unknown>, version: string, cached?: boolean }>}
    */
   async fn(id, input, opts) {
     const o = opts || {};
-    const data = await postJson('/v1/capabilities/' + encodeURIComponent(String(id || '')) + '/invoke',
-      Object.assign({ input: input || {} }, o.version ? { version: o.version } : {}), 'The AI function did not run');
-    const meta = (data && data.function) || {};
-    return { output: data && data.result, version: meta.version, cached: meta.cached === true };
+    const body = Object.assign({ input: input || {} }, o.version ? { version: o.version } : {});
+    return paid(o, {
+      key: ['ai-fn', String(id || ''), JSON.stringify(body)],
+      what: spendWord('fn'),
+      label: 'The AI function',
+      remember: 'ai-fn:' + String(id || ''),
+    }, async () => {
+      const data = await postJson('/v1/capabilities/' + encodeURIComponent(String(id || '')) + '/invoke', body, 'The AI function did not run');
+      const meta = (data && data.function) || {};
+      return { output: data && data.result, version: meta.version, cached: meta.cached === true };
+    });
   },
 
   /**

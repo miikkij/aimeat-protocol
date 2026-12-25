@@ -12,6 +12,11 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-commerce.js"></script>
  *   const s = await AIMEAT.commerce.buyOffer('vendor#alice@node', 'translate-doc');
  * @version-history
+ *   v1.6.0 — 2026-12-25 — `expect` on buyOffer(), invokeAppTool(), buyPacingPack() and on a line item: the
+ *     price the person saw, and the node refuses another one with PRICE_CHANGED (err.details has both).
+ *     finishCardPayment() answers `completing: true` while the checkout is being completed and throws the
+ *     node's refusal for a cancelled or lapsed one, which it answered as a purchase
+ *     (_core/card-return.js; security review portion 56).
  *   v1.5.2 — 2026-12-16 — getAppTools() reads through publicFetch, as feed() already did: on a node
  *     that shows its content to signed-in accounts only, a signed-in person's read of an app's tool
  *     list was answered 401 SIGN_IN_REQUIRED (docs/pitfalls.md §124).
@@ -43,6 +48,7 @@ import { publicFetch } from '../_core/public-fetch.js';
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-commerce.js');
 import { attach } from '../_core/namespace.js';
+import { cardReturn, completeCardCheckout, settleCardReturn, withoutCardReturn } from '../_core/card-return.js';
 import { parseAmount } from './amount.js';
 import { makeProducts } from './products.js';
 
@@ -73,8 +79,9 @@ function pageAttribution() {
 
 /** Build an Error from a failed envelope; 402 responses carry the x402-style accepts block. */
 function commerceError(res, fallback) {
-  const e = /** @type {Error & { code?: string, paymentRequired?: boolean, accepts?: unknown, x402Version?: unknown }} */ (new Error((res.error && res.error.message) || fallback));
+  const e = /** @type {Error & { code?: string, details?: unknown, paymentRequired?: boolean, accepts?: unknown, x402Version?: unknown }} */ (new Error((res.error && res.error.message) || fallback));
   e.code = res.error && res.error.code;
+  if (res.error && res.error.details) e.details = res.error.details; // PRICE_CHANGED: { expected, current }, each { price, currency }
   if (res.accepts) {
     e.paymentRequired = true;
     e.accepts = res.accepts;         // [{ scheme, handler, currencies, description, resource }]
@@ -83,7 +90,24 @@ function commerceError(res, fallback) {
   return e;
 }
 
-/** Normalize line items: accept offerId or offer_id, default kind 'offer', quantity 1. */
+/**
+ * The price the person saw, as the node takes it on a line item. `expect` is { price, currency } or what
+ * priceOf() answered ({ amount, currency }); null, priceOf()'s answer for a free item, states a price of 0.
+ * A value that is no whole number of micro-units goes on as it is, and the node refuses it.
+ * @param {any} expect
+ * @returns {{ expected_price?: number, expected_currency?: string }}
+ */
+function expectedFields(expect) {
+  if (expect === undefined) return {};
+  if (expect === null) return { expected_price: 0 };
+  const price = expect.price !== undefined ? expect.price : expect.amount;
+  return {
+    ...(price === undefined || price === null ? {} : { expected_price: price }),
+    ...(expect.currency ? { expected_currency: String(expect.currency).toUpperCase() } : {}),
+  };
+}
+
+/** Normalize line items: accept offerId or offer_id, default kind 'offer', quantity 1; `expect` as in expectedFields. */
 function normalizeItems(items) {
   const arr = Array.isArray(items) ? items : [items];
   return arr.map(function (i) {
@@ -95,7 +119,7 @@ function normalizeItems(items) {
     if (i.tool) out.tool = i.tool;
     if (i.input) out.input = i.input; // app-tool: buyer input for the capability invoke
     if (i.quantity) out.quantity = i.quantity;
-    return out;
+    return Object.assign(out, expectedFields(i.expect));
   });
 }
 
@@ -241,9 +265,10 @@ const commerce = {
    * Buy pacing capacity from the operator: opens a checkout for { kind: 'pacing-pack', quantity } in
    * the pack's currency and completes it with opts.payment ({ handler, instrument? }), which a money
    * total needs. Ask the person first: it spends money. Throws code PACING_PACK_UNAVAILABLE when the
-   * node sells none.
+   * node sells none. `expect: pack.price` is the price of one pack the person saw; at another price
+   * nothing is bought and it throws PRICE_CHANGED (buyOffer).
    * @param {number} [quantity]
-   * @param {{ payment?: { handler?: string, instrument?: unknown }, note?: string }} [opts]
+   * @param {{ payment?: { handler?: string, instrument?: unknown }, note?: string, expect?: { price?: number, amount?: number, currency?: string }|null }} [opts]
    */
   async buyPacingPack(quantity, opts) {
     const pack = await commerce.pacingPack();
@@ -253,7 +278,7 @@ const commerce = {
       throw err;
     }
     const session = await commerce.openCheckout(
-      [{ kind: 'pacing-pack', quantity: Math.max(1, Math.trunc(Number(quantity) || 1)) }],
+      [{ kind: 'pacing-pack', quantity: Math.max(1, Math.trunc(Number(quantity) || 1)), expect: opts && opts.expect }],
       { currency: pack.price.currency, note: opts && opts.note });
     return commerce.completeCheckout(session.id, opts && opts.payment);
   },
@@ -262,7 +287,8 @@ const commerce = {
 
   /**
    * Open a checkout session. items: [{ agent, offer_id, quantity? }] (kind defaults to 'offer'; also
-   * 'app-tool' and 'pacing-pack'). opts: { note?, currency? } — currency 'EUR'/'USD'; omitted, the
+   * 'app-tool' and 'pacing-pack'; `expect` on an item is the price the person saw, as in buyOffer).
+   * opts: { note?, currency? } — currency 'EUR'/'USD'; omitted, the
    * node uses the first money currency every item is priced in. The session carries `total` (money
    * micro-units, 0 = free), `currency` and `pacingMorsels` (fmtSession shows both).
    */
@@ -337,7 +363,7 @@ const commerce = {
    * @param {{ returnUrl?: string, redirect?: boolean }} [opts] redirect: false resolves with { url } instead.
    */
   async payByCard(id, opts) {
-    const returnUrl = (opts && opts.returnUrl) || window.location.href.split('#')[0];
+    const returnUrl = (opts && opts.returnUrl) || withoutCardReturn(window.location.href.split('#')[0]);
     const res = await authFetch('/v1/commerce/checkout-sessions/' + encodeURIComponent(id) + '/card', {
       method: 'POST', body: JSON.stringify({ return_url: returnUrl }),
     });
@@ -349,23 +375,24 @@ const commerce = {
 
   /**
    * On the page the card page returned to: complete the checkout the person just paid. Resolves with
-   * the completed session, with { cancelled: true } when they gave up on the card page, or null when
-   * this page was not opened by a card page. A purchase the node already finished from Stripe's own
-   * notice resolves with that session too.
+   * the completed session, also when the node already finished it from Stripe's own notice; with the
+   * session and `completing: true` while another request completes it (say so, and read getCheckout(id)
+   * a moment later); with { cancelled: true } when the person gave up on the card page; or with null
+   * when this page was not opened by a card page. A checkout that was cancelled or lapsed throws the
+   * node's refusal, whose message says what became of the payment.
    */
   async finishCardPayment() {
-    const q = new URLSearchParams(window.location.search);
-    const id = q.get('aimeat_checkout');
-    if (!id) return null;
+    const back = cardReturn();
+    // A membership bought without an account (gm_...) is AIMEAT.iam.membership.finish()'s to complete.
+    if (!back || /^gm_/.test(back.id)) return null;
     // A product bought once returns here with a purchase id, not a checkout (commerce/products.js).
-    if (/^ap_/.test(id)) return /** @type {any} */ (commerce).finishPurchase();
-    if (q.get('cancelled') === '1') return { cancelled: true, id: id };
-    const res = await authFetch('/v1/commerce/checkout-sessions/' + encodeURIComponent(id) + '/complete', {
-      method: 'POST', body: JSON.stringify({ payment: { handler: 'com.stripe.checkout', instrument: q.get('stripe_session') } }),
+    if (/^ap_/.test(back.id)) return /** @type {any} */ (commerce).finishPurchase();
+    const done = await settleCardReturn(back.id, /** @returns {Promise<any>} */ async function () {
+      return back.cancelled ? { state: 'cancelled' } : completeCardCheckout(back.id, back.stripeSession, authFetch);
     });
-    if (res.ok) return res.data.session;
-    if (res.error && res.error.code === 'SESSION_NOT_OPEN') return commerce.getCheckout(id);
-    throw commerceError(res, 'The card payment could not be completed');
+    if (done.state === 'cancelled') return { cancelled: true, id: back.id };
+    if (done.state === 'refused') throw commerceError(done.refusal, 'The card payment could not be completed');
+    return done.state === 'completing' ? Object.assign({}, done.session, { completing: true }) : done.session;
   },
 
   /**
@@ -395,10 +422,20 @@ const commerce = {
     return res.data.subscription;
   },
 
-  /** One-call purchase: open a session for one offer and complete it immediately. */
+  /**
+   * One-call purchase: open a session for one offer and complete it immediately.
+   * Pass the price of one unit the person saw as `expect`: { price, currency }, or priceOf(offer) as it
+   * is. When the price is another one now, nothing is opened or charged and it throws code PRICE_CHANGED
+   * with err.details = { expected, current }: show the new price and ask again. Without `expect` the
+   * purchase is made at the price of the moment.
+   * @param {string} agent
+   * @param {string} offerId
+   * @param {{ quantity?: number, payment?: { handler?: string, instrument?: unknown }, note?: string, currency?: string,
+   *   expect?: { price?: number, amount?: number, currency?: string }|null }} [opts]
+   */
   async buyOffer(agent, offerId, opts) {
     const session = await commerce.openCheckout(
-      [{ agent: agent, offer_id: offerId, quantity: (opts && opts.quantity) || 1 }], opts);
+      [{ agent: agent, offer_id: offerId, quantity: (opts && opts.quantity) || 1, expect: opts && opts.expect }], opts);
     return commerce.completeCheckout(session.id, opts && opts.payment);
   },
 
@@ -438,12 +475,12 @@ const commerce = {
    * agent TASK for the app owner instead — session.fulfillment.taskIds[0] (the deliverable
    * arrives via the seller's task flow). The receipt shows the charge either way.
    * One call per invocation. On a node without the resolver this throws
-   * with code 'APP_TOOL_NOT_AVAILABLE'.
+   * with code 'APP_TOOL_NOT_AVAILABLE'. `opts.expect` is the price the person saw, as in buyOffer().
    */
   async invokeAppTool(ref, opts) {
     try {
       const session = await commerce.openCheckout(
-        [{ kind: 'app-tool', app: ref.app, tool: ref.tool, input: ref.input }], opts);
+        [{ kind: 'app-tool', app: ref.app, tool: ref.tool, input: ref.input, expect: opts && opts.expect }], opts);
       // Awaited, so a refusal at completion reaches the catch below as one at opening does.
       return await commerce.completeCheckout(session.id, opts && opts.payment);
     } catch (e) {

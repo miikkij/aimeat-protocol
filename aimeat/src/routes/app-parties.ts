@@ -8,6 +8,7 @@
  *   - POST   /v1/apps/:owner/:filename/parties/signup        a person registers with an e-mail address (202)
  *   - POST   /v1/apps/:owner/:filename/parties/signin        a new sign-in link (202)
  *   - POST   /v1/apps/:owner/:filename/parties/verify        open a mailed link: the session
+ *   - POST   /v1/apps/:owner/:filename/parties/verify/preview   whose link it is, with nothing spent
  *   - GET    /v1/apps/:owner/:filename/parties/me            the party's own standing (party token)
  *   - POST   /v1/apps/:owner/:filename/parties/signout       end every session of the party (party token)
  *   - GET    /v1/apps/:owner/:filename/parties/registration  whether the signup is open (public)
@@ -22,6 +23,8 @@
  *   - POST   /v1/admin/app-party-registrations/:owner/:filename   approve or refuse (operator)
  * @usage router.use(appPartiesRouter(config, storage))
  * @version-history
+ *   v1.4.0 — 2026-12-25 — POST .../parties/verify/preview: the page names the person before the link signs
+ *     them in (security review portion 56, F-3c5988a471).
  *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   v1.3.0 — 2026-12-22 — The sign-in and the opening of a link are counted per network address as the
  *     signup is, each on its own count (F-4f3e6f1525), and the link is mailed after the answer
@@ -48,10 +51,10 @@ import { success, error } from '../middleware/envelope.js';
 import { validateBody } from '../models/schemas.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import {
-    AppPartySignupSchema, AppPartySigninSchema, AppPartyVerifySchema, AppPartyRegistrationSchema, AppPartyDataSchema,
+    AppPartySignupSchema, AppPartySigninSchema, AppPartyVerifySchema, AppPartyLinkPreviewSchema, AppPartyRegistrationSchema, AppPartyDataSchema,
     AppPartyDecisionSchema, EmptyBodySchema,
 } from '../models/app-party-schemas.js';
-import { signUp, signIn, verifyLink, partyMe, signOut, type AppPartyAnswer, type AppPartyCtx } from '../services/app-parties/service.js';
+import { signUp, signIn, previewLink, verifyLink, partyMe, signOut, type AppPartyAnswer, type AppPartyCtx } from '../services/app-parties/service.js';
 import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
 import { getRegistration, setRegistration, listAppParties, removeAppParty, setAppPartyStatus, listRegistrationRequests, decideRegistration } from '../services/app-parties/owner.js';
 import { getPartyData, putPartyData, deletePartyData, putSharedData } from '../services/app-parties/data.js';
@@ -96,6 +99,7 @@ export function appPartiesRouter(config: AimeatConfig, storage: Storage): Router
     const signupLimit = perNetwork('signups to apps', 'filling the apps with signups');
     const signinLimit = perNetwork('sign-in requests to apps', 'trying addresses against the apps');
     const verifyLimit = perNetwork('openings of app sign-in links', 'trying links against the apps');
+    const previewLimit = perNetwork('checks of app sign-in links', 'trying links against the apps');
 
     // The link is mailed after the answer went out, so the time of the answer does not tell a registered
     // address from an unknown one. A mail that fails is logged; the person asks for a new link.
@@ -111,6 +115,8 @@ export function appPartiesRouter(config: AimeatConfig, storage: Storage): Router
         send(res, await signIn(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>, afterAnswer)));
     router.post('/v1/apps/:owner/:filename/parties/verify', verifyLimit, validateBody(AppPartyVerifySchema, config.nodeId), async (req, res) =>
         send(res, await verifyLink(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>)));
+    router.post('/v1/apps/:owner/:filename/parties/verify/preview', previewLimit, validateBody(AppPartyLinkPreviewSchema, config.nodeId), async (req, res) =>
+        send(res, await previewLink(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>)));
     router.get('/v1/apps/:owner/:filename/parties/me', acceptCredential('app-party', deps), async (req, res) => {
         send(res, await partyMe(deps, partyOf(req)));
     });

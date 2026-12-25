@@ -15,6 +15,7 @@
  *   return once(keyOf(['ai', prompt]), run);          // one click = one call
  *   if (!await confirmSpend({ what: 'Summarise 200 rows' })) return;
  * @version-history
+ *   v1.2.1 — 2026-12-25 — dialogLang() is exported (security review portion 56).
  *   v1.2.0 — 2026-12-25 — The remembered answers, the kept results, the running calls and the budget belong to
  *     one account, and an account change closes an open dialog as a cancel (security review portion 55).
  *   v1.1.0 — 2026-12-23 — The confirm dialog in Spanish, its language from _core/lang.js, and the
@@ -155,8 +156,11 @@ export function cancelledError(what) {
 
 function esc(s) { return escapeHtml(s); }
 
-/** The dialog's language: the auth library's answer, else the shared resolver, else English. */
-function lang() {
+/**
+ * The dialog's language: the auth library's answer, else the shared resolver, else English. Exported for
+ * a library that writes a sentence into the dialog.
+ */
+export function dialogLang() {
   try {
     const a = window.AIMEAT && window.AIMEAT.auth;
     const l = a && a.getLang && a.getLang();
@@ -247,7 +251,7 @@ export function confirmSpend(opts) {
   if (o.remember && remembered[o.remember]) return Promise.resolve(true);
   if (typeof document === 'undefined' || !document.body) return Promise.resolve(true);
 
-  const t = STRINGS[lang()] || STRINGS.en;
+  const t = STRINGS[dialogLang()] || STRINGS.en;
   ensureStyles();
 
   let remaining = o.remaining;

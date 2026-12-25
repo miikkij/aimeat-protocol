@@ -10,6 +10,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-wallet.js"></script>
  *   const bal = await AIMEAT.wallet.balance();
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The badge reads the balance again, and its list of transactions closes, when
+ *     another person signs in on the page (security review portion 56).
  *   v1.1.0 — 2026-12-19 — mountBadge reads the balance again when the live stream says the wallet
  *     changed, in place of a timer that asked every 30 seconds (opts.refreshInterval is ignored). It
  *     draws in the page's theme tokens, is a button a keyboard reaches, has no emoji, and escapes the
@@ -19,6 +21,7 @@
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-wallet.js');
 import { attach } from '../_core/namespace.js';
+import { accountNow, onPersonChange } from '../_core/account-change.js';
 import { dateTime } from '../_core/format.js';
 import { escapeHtml } from '../_core/escape.js';
 
@@ -95,15 +98,26 @@ const wallet = {
     el.appendChild(badge);
 
     async function refresh() {
+      const who = accountNow();
+      let said;
       try {
         const data = await wallet.balance();
-        amount.textContent = (data.available ?? data.balance ?? 0) + ' morsels';
-      } catch {
-        amount.textContent = '--';
-      }
+        said = (data.available ?? data.balance ?? 0) + ' morsels';
+      } catch { said = '--'; }
+      // A balance that comes after another person signed in is not theirs.
+      if (accountNow() === who) amount.textContent = said;
     }
 
     refresh();
+
+    /** The open list of transactions. @type {HTMLElement|null} */
+    let shown = null;
+    const offPerson = onPersonChange(() => {
+      if (shown) shown.remove();
+      shown = null;
+      amount.textContent = '...';
+      refresh();
+    });
 
     // The balance follows the live stream (_core has no stream of its own, so the badge uses
     // aimeat-live when the page loads it, and otherwise the event aimeat-live sends to the window
@@ -116,8 +130,10 @@ const wallet = {
     // A press shows the last transactions, and reads the balance again.
     badge.addEventListener('click', async () => {
       refresh();
+      const who = accountNow();
       try {
         const txData = await wallet.transactions({ limit: 10 });
+        if (accountNow() !== who) return;
         const txList = (txData.transactions || []).map(tx =>
           '<div style="padding:4px 0;border-bottom:1px solid ' + LINE + ';font-size:12px">'
           + '<span style="color:' + (tx.amount >= 0 ? GAIN : LOSS) + '">'
@@ -137,6 +153,7 @@ const wallet = {
         popup.querySelector('button').addEventListener('click', () => popup.remove());
         popup.addEventListener('click', (e) => { if (e.target === popup) popup.remove(); });
         document.body.appendChild(popup);
+        shown = popup;
       } catch (e) { console.error('AIMEAT wallet:', e); }
     });
 
@@ -144,6 +161,7 @@ const wallet = {
       refresh,
       destroy: () => {
         if (typeof off === 'function') off();
+        offPerson();
         window.removeEventListener('aimeat-live-update', onLive);
         badge.remove();
       },

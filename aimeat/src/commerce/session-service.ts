@@ -20,6 +20,8 @@
  *   bookSessionlessSale · settleSessionlessSale
  * @usage import { createSession, completeSession } from '../commerce/session-service.js';
  * @version-history
+ *   2026-12-25 -- A line that states the price the buyer read is refused PRICE_CHANGED with both prices when it
+ *     is another one now, before a session is stored or changed (expected-price.ts; security review portion 56).
  *   2026-12-23 -- The fee and the shares of a sale without a checkout session name their payment and say
  *     whether it was a test payment (security review portion 43, F-52cac75f0b).
  *   2026-12-22 -- A sale without a checkout session books the seller's income too (sale-income.ts),
@@ -96,6 +98,7 @@ import type { CheckoutSessionRecord, CheckoutLineItem, CheckoutAttribution } fro
 import { putRecord } from './platform-fee.js';
 import type { SellableRef } from './sellable-resolvers.js';
 import { CommerceError } from './errors.js';
+import { expectedPriceOf, linePriceChanged } from './expected-price.js';
 import { requireSellerOpen } from './seller-open.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { isMoneyCurrency, percentFee, MONEY_CURRENCIES } from './money.js';
@@ -139,6 +142,9 @@ async function resolveItems(
   for (const raw of rawItems) {
     const quantity = Math.max(1, Math.trunc(raw.quantity ?? 1));
     const sellable = await resolveOne(storage, config, { ...raw, currency }, buyerOwner);
+    // Before the session is stored: a price the buyer did not read opens and changes no checkout.
+    const changed = linePriceChanged(sellable.title, { price: sellable.unitPrice, currency }, expectedPriceOf(raw));
+    if (changed) throw changed;
     if (!sellerOwner) { sellerOwner = sellable.sellerOwner; sellerGhii = sellable.sellerGhii; }
     else if (sellerOwner !== sellable.sellerOwner) {
       throw new CommerceError('MULTI_SELLER_CART', 422, 'All line items in one checkout session must belong to the same seller');
@@ -160,6 +166,7 @@ async function resolveItems(
 /**
  * Price the cart in the requested money currency, or, when none was named (or the deprecated
  * 'morsel'), in the first money currency every line can be priced in. Free lines price at 0 in any.
+ * The currency a buyer read a price in is tried first, so an item sold in two is charged in that one.
  */
 async function resolveInSomeCurrency(
   storage: Storage, config: AimeatConfig, rawItems: SellableRef[], buyerOwner: string, requested: string | undefined,
@@ -168,7 +175,8 @@ async function resolveInSomeCurrency(
     return { ...await resolveItems(storage, config, rawItems, buyerOwner, requested), currency: requested };
   }
   let lastErr: unknown = null;
-  for (const currency of MONEY_CURRENCIES) {
+  const read = MONEY_CURRENCIES.filter(c => rawItems.some(i => expectedPriceOf(i)?.currency === c));
+  for (const currency of new Set<string>([...read, ...MONEY_CURRENCIES])) {
     try {
       return { ...await resolveItems(storage, config, rawItems, buyerOwner, currency), currency };
     } catch (err) {

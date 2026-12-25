@@ -12,6 +12,7 @@
  * @structure commerceCliTools[] — the handler table, spread by tool-call.ts
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
+ *   2026-12-25 — aimeat_checkout_open names expected_price and expected_currency (security review portion 56).
  *   2026-12-14 (round 2b) — aimeat_app_tools_get calls GET /v1/commerce/app-tools/:app_id, the node MCP
  *     tool's function: a bare owner name, owner@node, user:owner and "owner/app" all read that owner's
  *     manifest, as on MCP. It refused a bare name and answered "owner/app" with the caller's own.
@@ -202,7 +203,7 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_checkout_open',
         description: 'Open a checkout session as a buyer. Items reference agent offers, app-tools or the operator\'s pacing pack; the session quotes a money total (0 = free) and its pacing in morsels.',
         input: {
-            items: { type: 'array', required: true, description: '[{ kind?, agent?, offer_id?, app?, tool?, input?, quantity? }]; kind is offer, app-tool, ext-call, package or pacing-pack.' },
+            items: { type: 'array', required: true, description: '[{ kind?, agent?, offer_id?, app?, tool?, input?, quantity?, expected_price?, expected_currency? }]; kind is offer, app-tool, ext-call, package or pacing-pack. expected_price is the price of one unit you read, in micro-units: another price now answers PRICE_CHANGED and nothing opens.' },
             note: { type: 'string', description: 'Buyer note delivered with the order.' },
             currency: { type: 'string', description: 'A money code (EUR/USD). Omit it to use the first currency every item is priced in; "morsel" is the deprecated 3.x value, read as omitted until 4.0.0.' },
         },

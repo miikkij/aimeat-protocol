@@ -14,6 +14,8 @@
  *     || await AIMEAT.organism.findOrCreateWorkspace({ org: orgId, name: 'CRM', kind: 'cadence-crm', objectTypes });
  *   await AIMEAT.organism.rememberList('lahetin', [a, b], b);
  * @version-history
+ *   v1.2.1 — 2026-12-25 — organisms() asks for, and names the role of, the person in full: a visitor of
+ *     another node is not this node's account of the same name (security review portion 56).
  *   v1.2.0 — 2026-11-29 — join(orgId) and leave(orgId): the signed-in person into and out of an
  *     organism that named this app, with organism:join (POST /v1/organisms/:id/join and /leave).
  *   v1.1.0 — 2026-10-02 — remember({ private: true }) and recall(app, { private: true }) for the
@@ -21,6 +23,7 @@
  *     workspaces, stored with the current one in orgId and wsId so recall() still reads it.
  *   v1.0.0 — 2026-10-01 — Initial (IAM plan Phase D block 3).
  */
+import { accountName, isPerson } from '../_core/account-name.js';
 
 /**
  * @typedef {Object} OrgHttp
@@ -101,16 +104,10 @@ function listOf(v) {
  * @param {{ create: Function, createWorkspace: Function }} organism
  */
 export function firstRun(h, organism) {
-  /** The caller's account in both forms: as the session holds it, and bare when it is on this node. */
-  function myAccounts() {
+  /** The signed-in person: the account name with its node, and the name as the session holds it. */
+  function me() {
     var s = h.getSession();
-    var owner = String(s.owner || (s.user && s.user.owner) || '');
-    var ghii = String(s.ghii || '');
-    var out = [owner];
-    var at = owner.indexOf('@');
-    if (at >= 0 && ghii && ghii.slice(ghii.indexOf('@')) === owner.slice(at)) out.push(owner.slice(0, at));
-    if (at < 0 && ghii) out.push(ghii);
-    return out.filter(Boolean);
+    return { ghii: String(s.ghii || ''), owner: String(s.owner || (s.user && s.user.owner) || '') };
   }
 
   /** Write the value under the app's key: AIMEAT.data.set when loaded, else POST /v1/memory. */
@@ -194,15 +191,17 @@ export function firstRun(h, organism) {
      */
     async organisms(opts) {
       opts = opts || {};
-      var mine = myAccounts();
-      var res = await h.authFetch('/v1/organisms?member=' + encodeURIComponent(mine[0] || '') + '&per_page=100');
+      var mine = me();
+      var res = await h.authFetch('/v1/organisms?member=' + encodeURIComponent(accountName(mine.ghii || mine.owner)) + '&per_page=100');
       if (!res || res.ok === false) throw h.fail(res, 'Failed to list organisms');
       var d = dataOf(res);
       var list = (d && (d.organisms || d.items)) || (Array.isArray(d) ? d : []);
-      function holds(arr) { return Array.isArray(arr) && arr.some(function (a) { return mine.indexOf(a) >= 0; }); }
+      // The lists name a person of this node bare or in full, and one of another node in full.
+      function isMe(a) { return isPerson(mine, a); }
+      function holds(arr) { return Array.isArray(arr) && arr.some(isMe); }
       return list.filter(function (o) { return o && o.id && (opts.archived || !o.archived); }).map(function (o) {
         /** @type {'owner'|'admin'|'member'} */
-        var role = holds(o.owners) || mine.indexOf(o.creatorGhii) >= 0 ? 'owner' : (holds(o.admins) ? 'admin' : 'member');
+        var role = holds(o.owners) || isMe(o.creatorGhii) ? 'owner' : (holds(o.admins) ? 'admin' : 'member');
         return { id: o.id, name: o.name || o.id, role: role, type: o.type, description: o.description, archived: !!o.archived, raw: o };
       });
     },

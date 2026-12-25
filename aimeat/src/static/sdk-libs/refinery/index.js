@@ -26,6 +26,8 @@
  *   const run = await AIMEAT.refinery.run('mail', { onProgress: function (r) { paint(r); } });
  *   const { rows } = await AIMEAT.refinery.rows(def, { queue: 'selkea' });
  * @version-history
+ *   v1.0.2 - 2026-12-25 - Security review portion 56: teach() by domain learns the domain after the last
+ *     '@' of the address, and refuses a sender that is no address; the console follows the person.
  *   v1.0.1 - 2026-12-23 - teach() learns from the sender's address the node put on the row (`sender`), so a
  *     display name that holds another address teaches nothing (security review portion 42).
  *   v1.0.0 - 2026-09-29 - Initial (wish aimeat-refinery).
@@ -257,7 +259,11 @@ const refinery = {
     // has no one address. A row filed before that has only `from`, where a name can hold an address too.
     const m = /<([^>]+)>/.exec(row.from || '');
     const addr = (typeof row.sender === 'string' ? row.sender : m ? m[1] : String(row.from || '')).trim().toLowerCase();
-    const value = how === 'from' ? addr : how === 'domain' ? (addr.split('@')[1] || '') : row.messageId;
+    // The domain is what stands after the LAST '@', as the node reads it (services/refinery/message.ts):
+    // a quoted name part may hold an '@' and another company's domain.
+    const at = addr.lastIndexOf('@');
+    const known = at > 0 && at < addr.length - 1;
+    const value = how === 'message' ? row.messageId : !known ? '' : how === 'from' ? addr : addr.slice(at + 1);
     if (!value) throw new Error('This message has no sender to learn from; teach it by message instead.');
     def.rules = (def.rules || []).filter(function (r) { return !(r.match === how && r.value === value); });
     def.rules.unshift({ match: how, value: value, klass: klass, at: new Date().toISOString() });

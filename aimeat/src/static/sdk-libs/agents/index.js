@@ -11,6 +11,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-agents.js"></script>
  *   const { task, deliverable } = await AIMEAT.agents.run('my-agent', { description: '…' });
  * @version-history
+ *   v1.5.1 — 2026-12-25 — Security review portion 56: an agent list the previous person asked for is
+ *     never kept for the next one. cancelTask() answers marked: false when the node refused the cancel
+ *     marker and only the direct stop worked, and throws when neither did; cancelRun() throws the refusal.
  *   v1.5.0 — 2026-12-24 — pendingPrompts() and answerPrompt() work in an app: they call routes of their
  *     own (/v1/agents/:name/prompts), which take task:read and task:write for the questions that
  *     belong to a task. They called the agent's whole message log, which refuses every app. An answer
@@ -42,7 +45,7 @@ import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-agents.js');
 import { attach } from '../_core/namespace.js';
 import { once, keyOf, confirmSpend, cancelledError, attachSpend } from '../_core/spend.js';
-import { onAccountChange } from '../_core/account-change.js';
+import { accountNow, onAccountChange } from '../_core/account-change.js';
 import { NODE_URL } from '../_core/config.js';
 
 // A second identical commission this soon after the first is a double-click, not a second job.
@@ -68,6 +71,10 @@ function unwrap(r, action) {
 var _agentsCache = null;
 // 10s cache for the cancelled-task-id set.
 var _cancelSetCache = null;
+// One more at each sign-in and sign-out: an answer asked before it is given to its caller and not kept.
+var _signIns = 0;
+/** Where the caches stand now, to compare with after the answer came. */
+function asker() { return _signIns + ' ' + accountNow(); }
 
 var agents = {
   /** List the owner's agents. opts.activeOnly filters to ones seen recently.
@@ -78,9 +85,10 @@ var agents = {
     if (!(opts && opts.fresh) && _agentsCache && (now - _agentsCache.t) < 30000) {
       v = _agentsCache.v;
     } else {
+      var asked = asker();
       var data = unwrap(await authFetch('/v1/agents'), 'list agents');
       v = data.agents || [];
-      _agentsCache = { v: v, t: now };
+      if (asker() === asked) _agentsCache = { v: v, t: now };
     }
     // activeOnly applies to a cached answer as well as a fresh one.
     return (opts && opts.activeOnly) ? v.filter(function (a) { return !!a.last_seen; }) : v;
@@ -329,13 +337,20 @@ var agents = {
    *  honours before its next kickoff (so abandoned/speculative subtasks never
    *  start), AND, for immediate effect, natively pauses an active task or
    *  deletes a queued one (owner-only ops; best-effort). Returns
-   *  { marked:true, native:'paused'|'deleted'|null }. */
+   *  { marked:true, native:'paused'|'deleted'|null }. When the node refuses the
+   *  marker (no memory:write, a limit) and the native stop worked, it returns
+   *  { marked:false, native, refused:'<the node's code>' }; when neither worked it
+   *  throws the refusal, because the agent goes on. */
   async cancelTask(name, taskId, opts) {
-    await authFetch('/v1/memory', { method: 'POST', body: JSON.stringify({
-      key: 'agents.cancel.task.' + taskId,
-      value: [taskId],
-      visibility: 'owner',
-    }) });
+    /** @type {any} */
+    var refused = null;
+    try {
+      unwrap(await authFetch('/v1/memory', { method: 'POST', body: JSON.stringify({
+        key: 'agents.cancel.task.' + taskId,
+        value: [taskId],
+        visibility: 'owner',
+      }) }), 'mark the task cancelled');
+    } catch (e) { refused = e; } // thrown below, unless the native stop works
     var native = null;
     try {
       var t = await agents.getTask(name, taskId);
@@ -347,20 +362,23 @@ var agents = {
         var r2 = await authFetch('/v1/agents/' + enc(name) + '/tasks/' + enc(taskId), { method: 'DELETE' });
         if (r2 && r2.ok) native = 'deleted';
       }
-    } catch { /* native stop is best-effort; the marker still applies */ }
+    } catch { /* native stop is best-effort; the marker still applies, and without one the refusal is thrown */ }
+    if (refused && !native) throw refused;
     if (opts && opts.invalidate !== false) _cancelSetCache = null;
+    if (refused) return { marked: false, native: native, refused: refused.code || 'UNKNOWN' };
     return { marked: true, native: native };
   },
 
   /** Cancel a whole run/batch: write one marker listing many task ids
-   *  (key agents.cancel.run.<run>). Workers union all agents.cancel.* markers. */
+   *  (key agents.cancel.run.<run>). Workers union all agents.cancel.* markers.
+   *  Throws when the node refused the marker: nothing was cancelled then. */
   async cancelRun(run, taskIds) {
     if (!run || !Array.isArray(taskIds)) throw new Error('cancelRun requires (run, taskIds[])');
-    await authFetch('/v1/memory', { method: 'POST', body: JSON.stringify({
+    unwrap(await authFetch('/v1/memory', { method: 'POST', body: JSON.stringify({
       key: 'agents.cancel.run.' + run,
       value: taskIds.map(String),
       visibility: 'owner',
-    }) });
+    }) }), 'mark the run cancelled');
     _cancelSetCache = null;
     return { marked: true, count: taskIds.length };
   },
@@ -370,6 +388,7 @@ var agents = {
   async cancelledTaskIds(opts) {
     var now = Date.now();
     if (!(opts && opts.fresh) && _cancelSetCache && (now - _cancelSetCache.t) < 10000) return _cancelSetCache.v;
+    var asked = asker();
     var data = unwrap(await authFetch('/v1/memory?owner_scope=true&prefix=' + enc('agents.cancel.') + '&per_page=100'), 'read cancel markers');
     var set = {};
     (data.items || []).forEach(function (it) {
@@ -378,7 +397,7 @@ var agents = {
       else if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { set[k] = true; });
     });
     var v = Object.keys(set);
-    _cancelSetCache = { v: v, t: now };
+    if (asker() === asked) _cancelSetCache = { v: v, t: now };
     return v;
   },
 
@@ -389,4 +408,4 @@ var agents = {
 attach('agents', agents);
 attachSpend();
 // The agent list is the signed-in owner's: another account must not read the previous one's.
-onAccountChange(function () { agents.invalidateCache(); });
+onAccountChange(function () { _signIns++; agents.invalidateCache(); });

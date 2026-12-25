@@ -13,12 +13,15 @@
  * @structure mountConnectPanel(connect, opts)
  * @usage AIMEAT.connect.panel({ target: '#accounts' })
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The panel empties and reads again when another person signs in on the page
+ *     (security review portion 56). destroy() takes it off the page and stops its listeners.
  *   v1.1.0 — 2026-12-23 — The panel's words in Finnish and Spanish, in the page's language; the
  *     approved English wording.
  *   v1.0.0 — 2026-08-02 — Initial (TARGET-057 phase 3).
  */
 
 import { pageLang } from '../_core/lang.js';
+import { accountNow, onPersonChange } from '../_core/account-change.js';
 
 const STYLE_ID = 'aimeat-connect-style';
 
@@ -134,10 +137,14 @@ export async function mountConnectPanel(connect, opts = {}) {
   let busy = false;
 
   async function render() {
+    const who = accountNow();
     let accounts;
     try {
       [accounts, providers] = await Promise.all([connect.list(), connect.providers()]);
+      // The answer is of the person who left; the change of person has started a read of its own.
+      if (accountNow() !== who) return;
     } catch (err) {
+      if (accountNow() !== who) return;
       // A capability that is switched off answers 503; saying so beats an empty panel that looks
       // like "you have no accounts".
       root.replaceChildren(el('p', { cls: 'aim-conn-err', text: `${s.unavailable} (${(err && err.message) || err})` }));
@@ -269,7 +276,12 @@ export async function mountConnectPanel(connect, opts = {}) {
     }
   }
 
-  connect.on(() => void render());
+  const offChange = connect.on(() => void render());
+  // The rows are the person's own: they go at once when another one, or nobody, is signed in.
+  const offPerson = onPersonChange((next) => {
+    root.replaceChildren(el('p', { cls: 'aim-conn-note', text: s.intro }));
+    if (next) void render();
+  });
   await render();
-  return { refresh: render };
+  return { refresh: render, destroy() { offChange(); offPerson(); root.remove(); } };
 }

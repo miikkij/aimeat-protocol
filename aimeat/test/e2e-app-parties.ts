@@ -17,6 +17,7 @@
  *     whose signup is open and that sells.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-parties
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The preview names the masked address and spends nothing (security review portion 56).
  *   v1.2.0 — 2026-11-15 — The people are rows: the list answers the server's limit per app and pages;
  *     a full app answers 429 naming the limit (consent.app_party_max) and takes the signup once the
  *     operator raises it; deleting the app removes its people and what they kept (they stayed before).
@@ -26,6 +27,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D4).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
@@ -181,12 +183,23 @@ async function run(): Promise<void> {
         const s = await call(P('/parties/signup'), { body: { email: emailX, display_name: 'Xavier' } });
         assert(s.status === 202 && s.body.data.sent === true, `signup: ${show(s)}`);
         const link = await linkIn(emailX);
+        // Whose link it is, before anything is opened: read twice, refused on another app, and the link still opens.
+        const hash = createHash('sha256').update(emailX).digest('hex');
+        for (const [asked, mine] of [[undefined, false], [hash, true]] as const) {
+            const p = await call(P('/parties/verify/preview'), { body: { token: link, asked } });
+            assert(p.status === 200 && p.body.data.app === 'market' && p.body.data.party.email === 'x***@example.test' && p.body.data.first_sign_in === true && p.body.data.asked === mine, `preview: ${show(p)}`);
+            assert(!p.text.includes(emailX) && !p.text.includes('aimeat_party_'), `the preview holds no address and no session: ${show(p)}`);
+        }
+        const elsewhere = await call(P('/parties/verify/preview', OTHER), { body: { token: link } });
+        assert(elsewhere.status === 401 && codeOf(elsewhere) === 'LINK_INVALID', `another app reads the link: ${show(elsewhere)}`);
         const v = await call(P('/parties/verify'), { body: { token: link } });
         assert(v.status === 200 && v.body.data.token?.startsWith('aimeat_party_') && v.body.data.party.status === 'active', `verify: ${show(v)}`);
         X = { token: v.body.data.token, name: v.body.data.party.name, ref: v.body.data.party.party_ref };
         assert(X.name.startsWith('ap-') && X.ref === `party:${A.name}/${X.name}@${nodeId}` && v.body.data.role === 'member', `identity: ${JSON.stringify(v.body.data.party)}`);
         const again = await call(P('/parties/verify'), { body: { token: link } });
         assert(again.status === 401 && codeOf(again) === 'LINK_INVALID', `a link opens once: ${show(again)}`);
+        const gone = await call(P('/parties/verify/preview'), { body: { token: link } });
+        assert(gone.status === 401 && codeOf(gone) === 'LINK_INVALID', `a used link has no preview: ${show(gone)}`);
         const me = await call(P('/parties/me'), { token: X.token });
         assert(me.status === 200 && me.body.data.party.email === emailX && me.body.data.role === 'member', `me: ${show(me)}`);
         const bad = await call(P('/parties/signup'), { body: { email: 'not an address' } });

@@ -17,6 +17,8 @@
  *   AIMEATAgentFace.publishQuietly(() => ({ title, sections }), { app: 'my-app.html', debounceMs: 800 });
  *   await AIMEAT.agentface.copyText(promptText);  // the shared "Copy prompt" implementation
  * @version-history
+ *   v1.3.1 — 2026-12-25 — A visitor of another node with the owner's name writes no face: the owner is
+ *     asked by the full name (_core/account-name.js isPerson, security review portion 56).
  *   v1.3.0 — 2026-11-26 — publish() and publishQuietly() write only for the app's owner, the
  *     account the node names in the served page (the aimeat-app-ref block, _core/app-ref.js).
  *     Until now they wrote for whoever was signed in, so an app that publishes at sign-in left a
@@ -41,6 +43,7 @@
 import { attach } from '../_core/namespace.js';
 import { copyText } from '../_core/clipboard.js';
 import { appRef } from '../_core/app-ref.js';
+import { isPerson } from '../_core/account-name.js';
 
 const MAX_BYTES = 256 * 1024; // the convention cap — the node treats an oversize face as absent
 
@@ -49,8 +52,8 @@ const MAX_BYTES = 256 * 1024; // the convention cap — the node treats an overs
  * record alone, so a write as anybody else landed in that person's own namespace as a public
  * record that nothing reads: it showed that the account had opened the app, and whatever the app
  * had put into its face. The owner is the account the node names in the served page (the
- * aimeat-app-ref block). The name is compared whole: a visitor from another node carries
- * name@node as its account name and is not the local account of that name.
+ * aimeat-app-ref block). The full name is compared: a visitor from another node has the
+ * bare name in session.owner too and is not the local account of that name.
  * A page with no such block (a file opened from disk, the library test page) names no owner to
  * compare with, and the write goes ahead as it did before v1.3.0.
  * @param {{ owner?: any, ghii?: any }|null} session
@@ -58,11 +61,7 @@ const MAX_BYTES = 256 * 1024; // the convention cap — the node treats an overs
  */
 function ownerMayWrite(session) {
   const ref = appRef();
-  if (!ref) return true;
-  const name = session && typeof session.owner === 'string' ? session.owner : '';
-  const full = session && typeof session.ghii === 'string' ? session.ghii : '';
-  if (!name && !full) return false;
-  return ref.owner.indexOf('@') >= 0 ? (full === ref.owner || name === ref.owner) : name === ref.owner;
+  return !ref || isPerson(session, ref.owner);
 }
 
 function getSession() {

@@ -16,6 +16,7 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-25 — SellableRef states the price the buyer read (security review portion 56).
  *   2026-12-23 — The token of a paid extension call says which payment and checkout its share is from, and
  *     whether it was a test payment (security review portion 43, F-52cac75f0b).
  *   2026-12-22 — A paid extension call with a quantity above 1 is refused 400 INVALID_ITEM, as an app tool's
@@ -123,6 +124,9 @@ export interface SellableRef {
   quantity?: number;
   /** Requested settlement currency; resolvers reject currencies they cannot price. */
   currency?: string;
+  /** The price of ONE unit the buyer read, in micro-units, with its currency (commerce/expected-price.ts). */
+  expected_price?: number;
+  expected_currency?: string;
 }
 
 /**

@@ -16,6 +16,8 @@
  *   const { job_id } = await AIMEAT.ai.job.start({ prompt, result_key: 'report.latest' });
  *   const done = await AIMEAT.ai.job.waitFor(job_id);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — start() passes the spend guard: `confirm`, `allowDuplicate` and `dedupeMs`
+ *     (security review portion 56).
  *   v1.2.1 — 2026-10-19 — get() and waitFor() document `finish_reason` and `truncated` on a text job's
  *     record; the code passes the record through unchanged (wish ai-jobs-run-uncapped-and-report-a-cut-answer).
  *   v1.2.0 — 2026-09-28 — start() sends `role`, the AI role the job's call runs as.
@@ -25,6 +27,9 @@
  */
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-ai.js');
+import { paid } from './call.js';
+import { callEstimate } from './capabilities.js';
+import { spendWord } from './spend-words.js';
 
 /**
  * Say what happened in words a person can act on. The node's own message is used when there is one,
@@ -64,6 +69,10 @@ export const job = {
    * tools and cannot fetch anything itself, and a record that does not exist is stated as missing so
    * it cannot be invented.
    *
+   * A job spends the person's money, so it passes the spend guard of every paid call: two equal calls
+   * at the same moment start one job (`allowDuplicate: true` starts each, `dedupeMs` also returns the
+   * job to a call made that long after), and `confirm` asks the person first (SPEND_CANCELLED on a no).
+   *
    * Error codes on `.code`: AI_JOB_QUEUE_FULL (with `.retryAfterSeconds`), AI_JOB_LIMIT_REACHED,
    * AI_JOB_CHAIN_TOO_DEEP, AI_JOB_PROMPT_TOO_LARGE, AI_JOB_CALLBACK_FORBIDDEN, plus everything
    * AIMEAT.ai.complete() can raise about keys and budgets.
@@ -92,9 +101,18 @@ export const job = {
       app_id: opts.app_id,
       on_done: opts.on_done,
     };
-    const r = await authFetch('/v1/ai/jobs', { method: 'POST', body: JSON.stringify(body) });
-    if (!r || !r.ok) throw jobError(r);
-    return r.data;
+    const sent = JSON.stringify(body);
+    return paid(opts, {
+      key: ['ai-job', sent],
+      what: spendWord('job'),
+      label: 'The AI job',
+      remember: 'ai-job:' + (opts.app_id || 'app'),
+      estimate: opts.op === 'image' ? () => callEstimate(opts, 'image', 1) : undefined,
+    }, async () => {
+      const r = await authFetch('/v1/ai/jobs', { method: 'POST', body: sent });
+      if (!r || !r.ok) throw jobError(r);
+      return r.data;
+    });
   },
 
   /**

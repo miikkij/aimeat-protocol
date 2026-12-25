@@ -14,6 +14,7 @@
  *   const fields = fieldsOf(block.kinds.loan.fields);
  *   plainText(fields.due, '2026-12-24');   // "24.12.2026"
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The sentence for a change to another person's public record (security review portion 56).
  *   v1.1.0 — 2026-12-25 — `when` of a field: while it does not hold, the field is not checked.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -43,12 +44,12 @@ import { holds } from '../_core/condition.js';
  */
 
 const WORDS = {
-  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', offline: 'No connection. The change was not saved. Try again.' },
-  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.' },
-  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.' },
+  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', notYours: 'Only the person who added this can change it.', offline: 'No connection. The change was not saved. Try again.' },
+  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', notYours: 'Vain se, joka lisäsi tämän, voi muuttaa sitä.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.' },
+  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', notYours: 'Solo puede cambiarlo quien lo añadió.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.' },
 };
 
-/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'unset'|'other'|'gone'|'moved'|'inUse'|'offline'} key @returns {string} */
+/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'unset'|'other'|'gone'|'moved'|'inUse'|'notYours'|'offline'} key @returns {string} */
 export const say = (key) => (/** @type {any} */ (WORDS)[pageLang()] || WORDS.en)[key];
 
 const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);

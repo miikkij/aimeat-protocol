@@ -13,6 +13,9 @@
  * @usage <script src="/v1/libs/aimeat-webmcp.js"></script>
  *   await AIMEAT.webmcp.exposeAppTools({ owner: 'alice', appId: 'shop.html' });
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A paid call goes at the price the tool's description named. When the seller has
+ *     changed it, nothing is bought, the agent gets PRICE_CHANGED with the new price, and the description
+ *     is written again (security review portion 56).
  *   v1.2.2 — 2026-12-14 — `?expose=app` asks again at the sign-in only on a signed-in-only node: on an
  *     open node the answer does not change with a sign-in, and the second ask drew a second 404 in the
  *     console of an app with no public listing (fifth package walk, 2026-12-14).
@@ -65,7 +68,7 @@ async function registerWith(tools) {
   }
   if (navMc && typeof navMc.provideContext === 'function') {
     // provideContext replaces the full tool set — pass everything registered so far.
-    await navMc.provideContext({ tools: webmcp.tools.concat(tools) });
+    await navMc.provideContext({ tools: webmcp.tools.filter(function (t) { return tools.indexOf(t) < 0; }).concat(tools) });
     return 'navigator.modelContext.provideContext';
   }
   return 'none';
@@ -79,8 +82,60 @@ async function fetchListing(owner, appId) {
   return body;
 }
 
-/** Build the execute() for one app tool: paid → checkout; free-callable → HTTP invoke. */
-function buildExecute(owner, appId, entry) {
+/** The money prices of a listed tool, in the order its description names them. */
+function moneyPrices(entry) {
+  const p = entry.payment || {};
+  const first = p.priceMoney;
+  const more = (Array.isArray(p.pricesMoney) ? p.pricesMoney : [])
+    .filter(function (m) { return m && m.amount > 0 && !(first && first.currency === m.currency); });
+  return (first ? [first] : []).concat(more);
+}
+
+/**
+ * A tool's description: two values, two tags. The money price, and the pacing in morsels, which is
+ * never a price. The pacing reads toll_morsels first and the deprecated 3.x morsel price (price.morsels) after.
+ */
+function describe(entry) {
+  let desc = entry.description || entry.name;
+  const p = entry.payment || {};
+  const tags = moneyPrices(entry).map(function (m) { return (m.amount / 1000000) + ' ' + m.currency + '/call'; });
+  const pacingRaw = [p.tollMorsels, p.toll_morsels, entry.tollMorsels, entry.toll_morsels, p.price && p.price.morsels]
+    .find(function (v) { return typeof v === 'number'; });
+  const pacing = Math.max(0, Math.trunc(Number(pacingRaw) || 0));
+  if (pacing > 0) desc = '[PACING: ' + pacing + (pacing === 1 ? ' morsel' : ' morsels') + ' per call] ' + desc;
+  if (tags.length) desc = '[PAID: ' + tags.join(' or ') + '] ' + desc;
+  return desc;
+}
+
+/**
+ * The price a call may be charged: the one its description named, in the currency the node charges first
+ * (EUR, then USD); null when the description named none, which states a price of 0.
+ */
+function describedPrice(entry) {
+  const prices = moneyPrices(entry);
+  return prices.find(function (m) { return m.currency === 'EUR'; }) || prices[0] || null;
+}
+
+/**
+ * The seller changed the price: the tool is described with the new one from here on. A browser that lets
+ * no name be registered twice keeps the old text; the refusal the agent read named the new price.
+ */
+async function repriced(tool, entry, now) {
+  entry.payment = Object.assign({}, entry.payment, { priceMoney: { amount: now.price, currency: now.currency }, pricesMoney: [] });
+  tool.description = describe(entry);
+  try {
+    const nav = /** @type {any} */ (typeof navigator !== 'undefined' ? navigator : {});
+    for (const mc of [/** @type {any} */ (document).modelContext, nav.modelContext]) {
+      if (mc && typeof mc.unregisterTool === 'function') await mc.unregisterTool(tool.name);
+    }
+    await registerWith([tool]);
+  } catch (e) {
+    console.warn('[aimeat-webmcp] the new price of "' + tool.name + '" could not be registered:', e && e.message);
+  }
+}
+
+/** Build the execute() for one app tool: paid → checkout; free-callable → HTTP invoke. `tool()` is its descriptor. */
+function buildExecute(owner, appId, entry, tool) {
   return async function execute(args) {
     const appRef = owner + '/' + appId;
     const paid = entry.payment && entry.payment.required;
@@ -91,13 +146,20 @@ function buildExecute(owner, appId, entry) {
         // Signed in: pay through the checkout core. A callable tool's result rides on the
         // completed session; a task tool returns the queued task id.
         try {
-          const done = await commerce.invokeAppTool({ app: appRef, tool: entry.name, input: args || {} });
+          // At the price the agent read in the description, and no other.
+          const done = await commerce.invokeAppTool({ app: appRef, tool: entry.name, input: args || {} }, { expect: describedPrice(entry) });
           const f = done.fulfillment || {};
           const result = (f.results && f.results[0] && f.results[0].result !== undefined)
             ? f.results[0].result
             : { queued_task: (f.taskIds && f.taskIds[0]) || null, note: 'Order queued as an agent task; the deliverable arrives via the seller.' };
           return asContent({ tool: entry.name, receipt: done.receipt, result: result });
         } catch (e) {
+          const now = e.code === 'PRICE_CHANGED' && e.details && e.details.current;
+          if (now) {
+            await repriced(tool(), entry, now);
+            return asContent({ tool: entry.name, error: e.message, code: e.code, price: now,
+              note: 'Tell the person the new price, and call the tool again only when they accept it.' });
+          }
           return asContent({ tool: entry.name, error: e.message, code: e.code, accepts: e.accepts });
         }
       }
@@ -176,30 +238,13 @@ const webmcp = {
     const listing = await fetchListing(ref.owner, ref.appId);
     const surface = listing.app_surface || null;
     const tools = (listing.tools || []).map(function (entry) {
-      let desc = entry.description || entry.name;
-      const p = entry.payment || {};
-      // Two values, two tags: the money price, and the pacing in morsels, which is never a price.
-      // The pacing reads toll_morsels first and the deprecated 3.x morsel price (price.morsels) after.
-      const tags = [];
-      if (p.priceMoney) tags.push((p.priceMoney.amount / 1000000) + ' ' + p.priceMoney.currency + '/call');
-      if (Array.isArray(p.pricesMoney)) {
-        for (const m of p.pricesMoney) {
-          if (m && m.amount > 0 && !(p.priceMoney && p.priceMoney.currency === m.currency)) {
-            tags.push((m.amount / 1000000) + ' ' + m.currency + '/call');
-          }
-        }
-      }
-      const pacingRaw = [p.tollMorsels, p.toll_morsels, entry.tollMorsels, entry.toll_morsels, p.price && p.price.morsels]
-        .find(function (v) { return typeof v === 'number'; });
-      const pacing = Math.max(0, Math.trunc(Number(pacingRaw) || 0));
-      if (pacing > 0) desc = '[PACING: ' + pacing + (pacing === 1 ? ' morsel' : ' morsels') + ' per call] ' + desc;
-      if (tags.length) desc = '[PAID: ' + tags.join(' or ') + '] ' + desc;
-      return {
+      const tool = {
         name: entry.name,
-        description: desc,
+        description: describe(entry),
         inputSchema: entry.inputSchema || { type: 'object', properties: {} },
-        execute: buildExecute(ref.owner, ref.appId, entry),
+        execute: buildExecute(ref.owner, ref.appId, entry, function () { return tool; }),
       };
+      return tool;
     });
     tools.unshift(aboutTool(ref, surface, tools.length));
     await webmcp.register(tools);

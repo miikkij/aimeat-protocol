@@ -33,9 +33,18 @@
  *   must be active with the token's epoch, the node's setting must not be off, the app's owner must
  *   not be deactivated, and an Origin header, when the browser sends one, must be the app's own
  *   address or the node's.
- * @structure AppPartyCtx · signUp · signIn · verifyLink · partyMe · signOut · appPartyFromRequest · signInWith
+ *
+ *   WHOSE LINK IT IS, BEFORE IT OPENS (previewLink). Anybody can ask for a link to an address of their
+ *   own and send it to another person, whose page would then sign in as the sender and keep what that
+ *   person writes in the sender's records. So the page asks first: the answer names the app and the
+ *   masked address and spends nothing. The browser that asked for a link keeps the SHA-256 of the address
+ *   it typed (emailHashOf) and sends it as `asked`; the answer's `asked: true` says that this link went to
+ *   that address.
+ * @structure AppPartyCtx · signUp · signIn · previewLink · verifyLink · partyMe · signOut · appPartyFromRequest · signInWith
  * @usage const out = await signUp(deps, { owner, filename }, body);
  * @version-history
+ *   v1.7.0 — 2026-12-25 — previewLink says whose link it is without spending it (security review portion
+ *     56, F-3c5988a471).
  *   v1.6.1 — 2026-12-23 — The link mail's words are corrected in Finnish, English and Spanish.
  *   v1.6.0 — 2026-12-22 — Security review portion 30: links per address have the node's hourly count, and
  *     a repeated request mails the open link again (F-818fd414cd); the mail goes out after the answer
@@ -88,6 +97,7 @@ import { appClosedNow } from '../app/access.js';
 import { takeSignInLinkMail } from '../email/sign-in-mail-limit.js';
 import { pseudonymKey } from '../classification/pseudonymise.js';
 import { appDisplayName } from '../app/app-ref.js';
+import { emailIdentity, maskEmailSigner } from '../docsign/email-party.js';
 
 export type AppPartyAnswer<T> = { ok: true; status?: number; data: T } | { ok: false; status: number; code: string; message: string };
 type Refusal = Extract<AppPartyAnswer<never>, { ok: false }>;
@@ -293,8 +303,8 @@ export async function signInWith(deps: Deps, ref: AppRef, ownerGhii: string, par
     };
 }
 
-/** Open a mailed link: activate a pending party, put it on the roster, answer the session. */
-export async function verifyLink(deps: Deps, ref: AppRef, body: Record<string, unknown>): Promise<AppPartyAnswer<Record<string, unknown>>> {
+/** The app and the party a mailed link's token names, or the refusal. What the link still opens is the caller's to check. */
+async function linkHolder(deps: Deps, ref: AppRef, body: Record<string, unknown>): Promise<{ ok: true; ownerGhii: string; appId: string; hash: string; holder: AppPartyRecord | undefined } | Refusal> {
     const app = await appOf(deps, ref);
     if (!app.ok) return app;
     const waits = await ownerWaits(deps, app.ownerGhii, NO_SIGN_INS);
@@ -303,24 +313,54 @@ export async function verifyLink(deps: Deps, ref: AppRef, body: Record<string, u
     const token = typeof body.token === 'string' ? body.token.trim() : '';
     if (!token || token.length > 200) return refuse(400, 'INVALID_INPUT', 'token is the value of aimeat_party_link in the link you opened.');
     const hash = sha(token);
+    // The row is found by its link hash's index.
+    return { ...app, hash, holder: await findParty(deps.storage, app.appId, { linkHash: hash }) ?? undefined };
+}
+/** Whether this party's link is the one with `hash`, still open, and the party may sign in. */
+const linkOpens = (p: AppPartyRecord, hash: string, now: number): boolean =>
+    !!p.link && same(p.link.hash, hash) && Date.parse(p.link.expiresAt) > now && p.status !== 'stopped';
+const LINK_INVALID = (): Refusal => refuse(401, 'LINK_INVALID', 'This link has been used, has expired, or is not one this app sent. Ask for a new one.');
+
+/** `b***@example.com`: enough for the person to know their own address, and no more for whoever holds the link. */
+const maskedAddress = (email: string): string => maskEmailSigner(emailIdentity(email)).slice('email:'.length);
+
+/** Whose link it is, with nothing spent and nothing written (see the file header). */
+export async function previewLink(deps: Deps, ref: AppRef, body: Record<string, unknown>): Promise<AppPartyAnswer<Record<string, unknown>>> {
+    const found = await linkHolder(deps, ref, body);
+    if (!found.ok) return found;
+    const p = found.holder;
+    if (!p?.link || !linkOpens(p, found.hash, Date.now())) return LINK_INVALID();
+    return { ok: true, data: {
+        app: appDisplayName(ref.filename),
+        party: { uid: p.uid, email: p.contact ? maskedAddress(p.contact) : null },
+        first_sign_in: p.status === 'pending' && !p.verifiedAt,
+        expires_at: p.link.expiresAt,
+        asked: typeof body.asked === 'string' && same(body.asked, p.emailHash),
+    } };
+}
+
+/** Open a mailed link: activate a pending party, put it on the roster, answer the session. */
+export async function verifyLink(deps: Deps, ref: AppRef, body: Record<string, unknown>): Promise<AppPartyAnswer<Record<string, unknown>>> {
+    const app = await linkHolder(deps, ref, body);
+    if (!app.ok) return app;
+    const { hash, holder } = app;
     const now = Date.now();
     let opened: AppPartyRecord | undefined;
     // The first opening of a pending party's link: the one time the roster row is made for it.
     let firstVerification = false as boolean;
-    // The row is found by its link hash's index, and the hash is compared again on the version written,
-    // so a link used twice at once opens once: the second writer re-reads a row whose link is gone.
-    const holder = await findParty(deps.storage, app.appId, { linkHash: hash });
+    // The hash is compared again on the version written, so a link used twice at once opens once: the
+    // second writer re-reads a row whose link is gone.
     if (holder) {
         await changeAppParty(deps.storage, app.ownerGhii, app.appId, holder.uid, p => {
             opened = undefined;
-            if (!p.link || !same(p.link.hash, hash) || !(Date.parse(p.link.expiresAt) > now) || p.status === 'stopped') return UNCHANGED;
+            if (!linkOpens(p, hash, now)) return UNCHANGED;
             firstVerification = p.status === 'pending' && !p.verifiedAt;
             const at = new Date(now).toISOString();
             opened = { ...p, link: null, status: 'active', verifiedAt: p.verifiedAt ?? at, lastSeenAt: at };
             return opened;
         });
     }
-    if (!opened) return refuse(401, 'LINK_INVALID', 'This link has been used, has expired, or is not one this app sent. Ask for a new one.');
+    if (!opened) return LINK_INVALID();
     const record = await readAppParties(deps.storage, app.ownerGhii, app.appId);
     const memberRef = partyRefOf(ref.owner, opened.name, deps.config.nodeId);
     // Only the first verification puts the party on the roster. A later sign-in leaves the roster as

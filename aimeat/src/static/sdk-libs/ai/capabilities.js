@@ -14,11 +14,13 @@
  *   call. Until V5 it read the owner-only /v1/openrouter/models, which answered 403 to every app.
  *   Each row keeps the catalogue's own fields and adds `context_length` and `pricing` in the form the
  *   old OpenRouter listing had, so a picker written against that listing still reads it.
- * @structure capabilities(opts) · models(opts) · roles() · genRules() · priceEstimate(state, units) · clearCaches()
+ * @structure capabilities(opts) · models(opts) · roles() · genRules() · callEstimate(opts, capability, units) · clearCaches()
  * @usage const caps = await AIMEAT.ai.capabilities({ app_id: 'my-app' });
  *   const img = caps.capabilities.image;
  *   if (!img.on) showNotice(img.fix, img.settingsUrl);   // the sentence, and a link to where it is fixed
  * @version-history
+ *   v1.3.0 - 2026-12-25 - callEstimate(): the price of the model that the call names. An answer that
+ *     arrives after another person signed in is not kept (security review portion 56).
  *   v1.2.0 - 2026-10-02 - Documents `settingsUrl` and `agentFix` beside `fix`, which is now the
  *     person's sentence in their language.
  *   v1.2.0 - 2026-10-31 - genRules(): GET /v1/ai/gen-rules, the generation rules and their directive text.
@@ -28,7 +30,9 @@
  */
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-ai.js');
+import { accountNow } from '../_core/account-change.js';
 import { aiError } from './call.js';
+import { spendWord } from './spend-words.js';
 
 /** Capabilities answers, per app_id, for 60 seconds: an app may ask on every render. */
 /** @type {Map<string, { v: any, t: number }>} */
@@ -58,29 +62,56 @@ export async function capabilities(opts) {
   const now = Date.now();
   const hit = _capsCache.get(appId);
   if (!o.fresh && hit && (now - hit.t) < 60_000) return hit.v;
+  const who = accountNow();
   const r = await authFetch('/v1/ai/capabilities' + (appId ? '?app_id=' + encodeURIComponent(appId) : ''));
   if (!r || !r.ok) throw aiError(r, 'Could not read what the AI can do');
-  _capsCache.set(appId, { v: r.data, t: now });
+  // An answer that arrives after another person signed in is not that person's.
+  if (accountNow() === who) _capsCache.set(appId, { v: r.data, t: now });
   return r.data;
 }
 
 /**
- * A price line for the confirm dialog, from one capability's catalogue price: per picture for image,
- * per character for speech (units = characters), per second for transcription (units = seconds).
- * Undefined when the catalogue has no price the call can be counted in.
- * @param {any} state  one entry of capabilities().capabilities
- * @param {number} [units]
+ * A price line for the confirm dialog, from a catalogue price: per picture for image, per character for
+ * speech (units = characters). A model that makes pictures and speech has both prices, so the capability
+ * says which one counts. Undefined when the catalogue has no price the call can be counted in.
+ * @param {any} row  one entry of capabilities().capabilities, or one row of models()
+ * @param {'image' | 'speech'} capability
+ * @param {number} units
  * @returns {string|undefined}
  */
-export function priceEstimate(state, units) {
-  const p = state && state.price;
-  if (!p) return undefined;
-  const n = typeof p.perImage === 'number' ? p.perImage * (units || 1)
-    : typeof p.speechPerChar === 'number' && units ? p.speechPerChar * units
-      : typeof p.transcriptionPerSecond === 'number' && units ? p.transcriptionPerSecond * units
-        : undefined;
-  if (typeof n !== 'number' || !isFinite(n)) return undefined;
+function priceEstimate(row, capability, units) {
+  const p = row && row.price;
+  const each = p && (capability === 'image' ? p.perImage : p.speechPerChar);
+  if (typeof each !== 'number' || !isFinite(each)) return undefined;
+  const n = each * units;
   return '~$' + (n < 0.01 ? n.toFixed(4) : n.toFixed(2));
+}
+
+/**
+ * The price line for a call as it will be sent. A call that names nothing shows the price of the usual
+ * model. One that names a model shows that model's price from models(). One that names a provider or a
+ * role only, or a model with no price or with more than one, says that the price is not known: the price
+ * of the usual model would be the price of another call.
+ * @param {any} opts  the caller's options: app_id, model, provider, role
+ * @param {'image' | 'speech'} capability
+ * @param {number} units
+ * @returns {Promise<string|undefined>}
+ */
+export async function callEstimate(opts, capability, units) {
+  if (!opts.model && !opts.provider && !opts.role) {
+    const caps = await capabilities({ app_id: opts.app_id });
+    return priceEstimate(caps && caps.capabilities && caps.capabilities[capability], capability, units);
+  }
+  if (!opts.model) return spendWord('unpriced');
+  let rows = [];
+  try { rows = await models({ capability }); } catch (e) {
+    console.debug('[aimeat-ai] the model list could not be read, so the dialog says that the price is not known:', e);
+  }
+  let named = rows.filter((m) => m.ref === opts.model || m.id === opts.model);
+  const ofProvider = named.filter((m) => m.type === opts.provider);
+  if (ofProvider.length) named = ofProvider;
+  const prices = new Set(named.map((m) => priceEstimate(m, capability, units)));
+  return (prices.size === 1 && [...prices][0]) || spendWord('unpriced');
 }
 
 /**
@@ -119,10 +150,11 @@ export async function models(opts) {
   const now = Date.now();
   const hit = _modelsCache.get(qs);
   if (hit && (now - hit.t) < 3600_000) return hit.v;
+  const who = accountNow();
   const r = await authFetch('/v1/ai/models?' + qs);
   if (!r || !r.ok) throw aiError(r, 'Failed to list models');
   const v = (r.data && Array.isArray(r.data.models) ? r.data.models : []).map(compatRow);
-  _modelsCache.set(qs, { v, t: now });
+  if (accountNow() === who) _modelsCache.set(qs, { v, t: now });
   return v;
 }
 

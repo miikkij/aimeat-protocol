@@ -13,6 +13,7 @@
  *   - F-96604a6eff: a visitor's app token does not write a shared collection.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-parties-sign-in-limits.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The preview of a link: whose it is, nothing spent, its own count (security review portion 56).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -26,7 +27,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { initPartyTokenKeys } from '../../src/services/parties/token.js';
-import { signUp, signIn, verifyLink, appPartyFromRequest } from '../../src/services/app-parties/service.js';
+import { signUp, signIn, previewLink, verifyLink, appPartyFromRequest } from '../../src/services/app-parties/service.js';
 import { getRegistration } from '../../src/services/app-parties/owner.js';
 import { putSharedData } from '../../src/services/app-parties/data.js';
 import { changeAppParties, findParty } from '../../src/services/app-parties/store.js';
@@ -186,6 +187,45 @@ describe('what the endpoints tell a stranger', () => {
     });
 });
 
+describe('whose link it is, before it opens (F-3c5988a471)', () => {
+    it('the preview names the app and the masked address and spends nothing', async () => {
+        const email = fresh('mallory');
+        await signUp(deps(), REF, { email });
+        const token = mails.at(-1)!.token;
+        const before = await findParty(storage, APP_ID, { emailHash: emailHashOf(email) });
+        for (const [asked, mine] of [[undefined, false], [emailHashOf(fresh('alice')), false], [emailHashOf(email), true]] as const) {
+            const r = await previewLink(deps(), REF, { token, asked });
+            expect(r.ok && r.data).toEqual({
+                app: 'club', party: { uid: before!.uid, email: 'm***@example.test' }, first_sign_in: true,
+                expires_at: before!.link!.expiresAt, asked: mine,
+            });
+        }
+        expect(await findParty(storage, APP_ID, { emailHash: emailHashOf(email) }), 'nothing was written').toEqual(before);
+        expect((await verifyLink(deps(), REF, { token })).ok, 'the link still opens').toBe(true);
+        expect(await answer(previewLink(deps(), REF, { token }))).toBe('false 401 LINK_INVALID');
+    });
+
+    it('it refuses what verify refuses, with the same answer', async () => {
+        const email = fresh('peggy');
+        await signUp(deps(), REF, { email });
+        const token = mails.at(-1)!.token;
+        const both = async (ref: typeof REF, t: string) => {
+            const [a, b] = [await previewLink(deps(), ref, { token: t }), await verifyLink(deps(), ref, { token: t })];
+            expect(a).toEqual(b);
+            return !a.ok && `${a.status} ${a.code}`;
+        };
+        expect(await both(REF, '')).toBe('400 INVALID_INPUT');
+        expect(await both(REF, 'x'.repeat(43))).toBe('401 LINK_INVALID');
+        expect(await both({ owner: 'alice', filename: 'none.html' }, token)).toBe('404 NOT_FOUND');
+        config = { ...config, partySelfRegistration: 'off' } as AimeatConfig;
+        expect(await both(REF, token)).toBe('403 PARTY_REGISTRATION_OFF');
+        config = { ...config, partySelfRegistration: 'on' } as AimeatConfig;
+        vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+        minutes(31);
+        expect(await both(REF, token)).toBe('401 LINK_INVALID');
+    });
+});
+
 describe('over HTTP', () => {
     let server: Server;
     let base = '';
@@ -220,6 +260,15 @@ describe('over HTTP', () => {
         expect(mails, 'both answers came while the mail was still on its way').toEqual([]);
         letGo();
         await vi.waitFor(() => expect(mails.map(m => m.to)).toEqual([email]), { timeout: 5000 });
+    });
+
+    it('checks of a link have a count of their own per network address (F-3c5988a471)', async () => {
+        config = { ...config, appPartySignupsPerHour: 2 };
+        await serve();
+        const seen: number[] = [];
+        for (let i = 0; i < 3; i++) seen.push((await post('verify/preview', { token: 'x'.repeat(43) })).status);
+        expect(seen).toEqual([401, 401, 429]);
+        expect((await post('verify', { token: 'x'.repeat(43) })).status, 'the opening is not counted with them').toBe(401);
     });
 
     it('sign-in requests and opened links are counted per network address, each on its own count; 0 is no limit (F-4f3e6f1525)', async () => {

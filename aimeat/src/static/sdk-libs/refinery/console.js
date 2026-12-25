@@ -11,9 +11,12 @@
  *   an app overrides any of them with AIMEAT.atelier.i18n.use().
  * @structure refineryConsole(api, spec)
  * @version-history
+ *   v1.0.1 - 2026-12-25 - The console empties and reads again when another person signs in on the page
+ *     (security review portion 56).
  *   2026-12-23 — The approved vocabulary in the three languages: the batch's heading.
  *   v1.0.0 - 2026-09-29 - Initial (wish aimeat-refinery).
  */
+import { onPersonChange } from '../_core/account-change.js';
 
 const WORDS = {
   en: {
@@ -122,12 +125,17 @@ export function refineryConsole(api, spec) {
     paintRows(r.rows || []);
   }
 
+  /** One more at each change of the person: what the one before asked for is not painted. */
+  let turn = 0;
+
   async function refresh() {
     if (busy) return;
+    const mine = turn;
     const def = await api.definition(spec.prefix);
-    if (!def || !def.organismId) return;
+    if (mine !== turn || !def || !def.organismId) return;
     total = spec.total || def.batchSize || total;
     const got = await api.rows(def, { limit: total });
+    if (mine !== turn) return;
     paintRows(got.rows.map(function (/** @type {any} */ b) { return { rowId: api.rowIdOf(def, b.messageId), subject: b.subject, klass: b.klass, queue: b.queue }; }));
     figure.set({ total: total });
   }
@@ -135,12 +143,15 @@ export function refineryConsole(api, spec) {
   async function run() {
     if (busy) return null;
     busy = true;
+    const mine = turn;
     let lastLen = 0;
     try {
       const done = await api.run(spec.prefix, { onProgress: function (/** @type {any} */ r) {
+        if (mine !== turn) return;
         paint(r);
         if (spec.onRow && r.rows && r.rows.length > lastLen) { for (let k = r.rows.length - lastLen - 1; k >= 0; k--) spec.onRow(r.rows[k]); lastLen = r.rows.length; }
       } });
+      if (mine !== turn) return null;
       busy = false;
       paint(done);
       if (done.status === 'failed') {
@@ -153,6 +164,7 @@ export function refineryConsole(api, spec) {
       if (spec.onDone) spec.onDone(done);
       return done;
     } catch (e) {
+      if (mine !== turn) return null;
       busy = false;
       const err = /** @type {Error} */ (e);
       if (spec.onError) spec.onError(err); else ak.toast({ title: t('refinery.failed'), sub: err.message, tone: 'err' });
@@ -160,12 +172,23 @@ export function refineryConsole(api, spec) {
     }
   }
 
-  refresh().catch(function (e) { console.warn('[aimeat-refinery] the console could not read the newest rows:', e); });
+  const show = function () { refresh().catch(function (e) { console.warn('[aimeat-refinery] the console could not read the newest rows:', e); }); };
+  show();
+  // The subjects are the person's own mail: they go at once when another one, or nobody, is signed in.
+  // A batch that runs goes on at the node; this page follows it no more.
+  const offPerson = onPersonChange(function (next) {
+    turn++;
+    busy = false;
+    tally = { clear: 0, unclear: 0, bad: 0, skip: 0 };
+    total = spec.total || 10;
+    paint({ status: 'idle', n: 0, rows: [] });
+    if (next) show();
+  });
   return {
     el: root,
     run: run,
     refresh: refresh,
     busy: function () { return busy; },
-    destroy: function () { figure.destroy(); section.el.remove(); },
+    destroy: function () { offPerson(); figure.destroy(); section.el.remove(); },
   };
 }

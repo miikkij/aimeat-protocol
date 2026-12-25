@@ -13,6 +13,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script>
  *   await AIMEAT.data.set('key', { value }); await AIMEAT.data.get('key');
  * @version-history
+ *   v1.14.1 — 2026-12-25 — Security review portion 56: get() takes a visitor of another node for the
+ *     app's maker no more (they saw no seed content when the names were the same); model() keeps a public
+ *     record with its maker and shows nothing the previous person on the page had asked for.
  *   v1.14.0 — 2026-12-25 — model(): who wrote a record, what an AI or an agent proposes, the chosen record of a
  *     view, and records that stay readable while the connection is gone.
  *   v1.13.0 — 2026-12-25 — model(): conditions, moves, figures and a view several components share.
@@ -78,6 +81,7 @@ import { thisApp, purchasesHeader } from '../_core/purchases.js';
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-data.js');
 import { attach } from '../_core/namespace.js';
+import { fullName, isPerson } from '../_core/account-name.js';
 import { appModel } from './model.js';
 
 /**
@@ -143,34 +147,21 @@ async function appConfigView() {
 }
 
 /**
- * The identity the public route takes. A bare account name ('alice') is an account on this node, and
- * the route answers null for it, so it becomes 'alice@<this node>'. An identity with '@' and a
- * namespace such as 'ext:quiz' go as given.
- * @param {string} gaii
- * @returns {string}
- */
-function fullIdentity(gaii) {
-  const s = String(gaii == null ? '' : gaii);
-  if (!s || s.indexOf('@') >= 0 || s.indexOf(':') >= 0 || !NODE_ID) return s;
-  return s + '@' + NODE_ID;
-}
-
-/**
- * Whether an identity ('alice' or 'alice@node') is the signed-in account of this page on this node.
+ * Whether an identity ('alice' or 'alice@node') is the signed-in account of this page.
  * @param {string} identity
  * @returns {boolean}
  */
 function isCaller(identity) {
   const auth = typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth;
-  const s = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
-  if (!s || !s.owner) return false;
-  const id = fullIdentity(identity);
-  return id === fullIdentity(String(s.owner)) || (!!s.ghii && id === String(s.ghii));
+  return isPerson(auth && typeof auth.getSession === 'function' ? auth.getSession() : null, identity);
 }
 
-/** The public (unauthenticated) memory read, shared by getPublic + getPublicEntry. */
+/**
+ * The public (unauthenticated) memory read, shared by getPublic + getPublicEntry. The route answers
+ * null for a bare account name, so 'alice' becomes 'alice@<this node>'.
+ */
 async function publicEntryResponse(gaii, key) {
-  const url = NODE_URL + '/v1/memory/' + encodeURIComponent(fullIdentity(gaii)) + '/' + encodeURIComponent(key) + '?soft=1';
+  const url = NODE_URL + '/v1/memory/' + encodeURIComponent(fullName(gaii)) + '/' + encodeURIComponent(key) + '?soft=1';
   const r = await publicFetch(url);
   const res = await r.json();
   if (!res.ok) {

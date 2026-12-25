@@ -10,6 +10,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-capabilities.js"></script>
  *   await AIMEAT.capabilities.list(); await AIMEAT.capabilities.invoke('id', input);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — invoke() runs the cortex library of another account only when the app names
+ *     the account ({ owner }) or loaded the library itself (security review portion 56).
  *   v1.0.3 — 2026-12-14 — list() sends the owner filter ({ owner }), so mine() lists only the
  *     signed-in account's own capabilities; it dropped the filter and answered the same as list().
  *   v1.0.2 — 2026-12-02 — nodeCortexLibUrl() parses with new URL in a try, not URL.canParse, which
@@ -23,6 +25,8 @@ import { makeSession } from '../_core/session.js';
 const { getSession, authFetch } = makeSession('aimeat-capabilities.js');
 import { attach } from '../_core/namespace.js';
 import { NODE_URL, NODE_ID } from '../_core/config.js';
+import { accountName } from '../_core/account-name.js';
+import { appRef } from '../_core/app-ref.js';
 
 // Cortex library cache (loaded libs stay in memory)
 const _loadedCortex = {};
@@ -66,6 +70,33 @@ export function nodeCortexLibUrl(raw, ref) {
   var file = u.pathname.slice(prefix.length);
   if (!/^[A-Za-z0-9._-]+\.m?js$/.test(file) || file.indexOf('..') !== -1) return null;
   return u.origin + u.pathname;
+}
+
+/** The accounts that hold what came with the node (services/capabilities/aggregator.ts): nobody can register them. */
+const NODE_ACCOUNTS = ['system', 'operator'];
+
+/**
+ * May invoke() run the cortex of the account `ownerGhii`? A cortex library runs in this page with the
+ * person's session, so an account's library runs when the page already belongs to it (the signed-in
+ * person, the account that owns the app), when it came with the node, or when the app named the account.
+ * A record that names no owner is not from this node's own list and is answered as before.
+ */
+function mayRunCortexOf(ownerGhii, named) {
+  var owner = accountName(ownerGhii);
+  if (!owner || NODE_ACCOUNTS.indexOf(owner) >= 0) return true;
+  var session = getSession();
+  var app = appRef();
+  return [session.ghii || session.owner, app && app.owner, named].some(function (who) {
+    return !!who && accountName(who) === owner;
+  });
+}
+
+/** Did the page load this library with a script element of its own? Then the app chose it. */
+function pageLoaded(url) {
+  return Array.from(document.scripts || []).some(function (s) {
+    var u = s.src ? parseUrl(s.src, location.href) : null;
+    return !!u && u.origin + u.pathname === url;
+  });
 }
 
 const capabilities = {
@@ -115,14 +146,19 @@ const capabilities = {
       // names. The usage text is the record author's documentation; an address in it pointing
       // anywhere else is never loaded into this app's page (secaudit2026oct22).
       var libMatch = usage.match(/loadScript\(['"]([^'"]+)['"]/);
-      if (libMatch) {
-        var libUrl = nodeCortexLibUrl(libMatch[1], cap.source.ref);
-        if (!libUrl) {
-          throw new Error('This cortex capability names a library outside this node\'s cortex route for "'
-            + String(cap.source.ref || '') + '", so it was not loaded. Load the library yourself with loadScript() if you trust it.');
-        }
-        await loadCortexLib(libUrl);
+      var libUrl = libMatch ? nodeCortexLibUrl(libMatch[1], cap.source.ref) : null;
+      if (libMatch && !libUrl) {
+        throw new Error('This cortex capability names a library outside this node\'s cortex route for "'
+          + String(cap.source.ref || '') + '", so it was not loaded. Load the library yourself with loadScript() if you trust it.');
       }
+      if (!mayRunCortexOf(cap.ownerGhii, opts && opts.owner) && !(libUrl && pageLoaded(libUrl))) {
+        var whose = accountName(cap.ownerGhii);
+        throw Object.assign(new Error('The cortex "' + String(cap.source.ref || '').replace(/^cortex:/, '') + '" is the account '
+          + whose + '\'s, and its code would run in this page with the signed-in person\'s session, so it was not run. '
+          + 'If the app trusts that account, name it: invoke(id, input, { owner: \'' + whose + '\' }).'),
+        { code: 'CORTEX_OF_ANOTHER_ACCOUNT', owner: String(cap.ownerGhii) });
+      }
+      if (libUrl) await loadCortexLib(libUrl);
       // Find the export function
       if (cap.exports && cap.exports.length > 0) {
         // If id contains export name like "cortex:name:funcName"

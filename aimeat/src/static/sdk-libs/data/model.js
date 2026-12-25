@@ -30,6 +30,9 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.2.1 — 2026-12-25 — An answer the previous person on the page asked for is not shown to the next
+ *     one, and the next one does not join a running load() of theirs. The record they chose, what their
+ *     acceptances changed and when they read are not the next person's either (security review portion 56).
  *   v1.2.0 — 2026-12-25 — Origin and proposals (model-origin.js), and `trouble`: records that are shown while
  *     the connection or the right to read them is gone say so (model-trouble.js).
  *   v1.1.0 — 2026-12-25 — Conditions by name, the moves of a choice, figures (tally, amount) and a view that
@@ -44,9 +47,9 @@ import { pictureCare } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf } from './model-asks.js';
 import { tallyOf, amountOf } from './model-tally.js';
 import { viewOf } from './model-view.js';
-import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept } from './model-origin.js';
+import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
 import { troubleOf, saveError } from './model-trouble.js';
-import { StoreWaits, mineStore, publicStore, teamPlace, teamStore, appStore } from './model-stores.js';
+import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore } from './model-stores.js';
 
 /** How soon a live event may cause the next read of the same collection. */
 const LIVE_MS = 1500;
@@ -88,6 +91,16 @@ export class Collection {
     /** @type {Promise<Collection>|null} */
     this.reading = null;
     this.again = false;
+    /** One more each time a person leaves the page: a view knows by it that its choice is not the next person's. */
+    this.left = 0;
+  }
+
+  /** @private The person who used the page is gone, and what the page noted for them goes too. */
+  forget() {
+    this.left += 1;
+    this.error = null;
+    this.readAt = null;
+    forgetTaken(this);
   }
 
   /** What one record is called, in the page's language. */
@@ -274,9 +287,12 @@ export class Collection {
     const trouble = this.trouble;
     const before = this.state === 'ready' ? JSON.stringify(Array.from(this.stored.values())) : null;
     if (before === null) { this.state = 'loading'; this.tell(); }
+    const who = myName();
     try {
       if (!signedIn() && this.raw.store !== 'app') throw new StoreWaits('signedOut', 'Nobody is signed in.');
       const rows = await this.store.list();
+      // Another person signed in meanwhile: this answer is not theirs, so load() asks again as them.
+      if (myName() !== who) { this.again = true; return; }
       this.stored = new Map(rows.map(function (r) { return [String(r.id), r]; }));
       this.state = 'ready';
       this.error = null;
@@ -285,6 +301,7 @@ export class Collection {
       this.model.pictures.later();
       if (!trouble && before === JSON.stringify(Array.from(this.stored.values()))) return;
     } catch (e) {
+      if (myName() !== who) { this.again = true; return; }
       // A read that fails after records were shown keeps them: old records with a warning beat none. The
       // records of someone whose right to read them has ended are not kept.
       this.error = e;
@@ -555,14 +572,19 @@ export function appModel(data, opts) {
   const place = teamPlace(lazy, block.app);
   /** The app's one load() answers every kind, so collections that load together share the call. @type {Promise<any>|null} */
   let loading = null;
+  /** The person it runs for: the next one on the page starts their own, with nothing of the last answer. */
+  let loadingFor = myName();
   const all = {
     get load() {
       const fn = given.load;
       return fn && function () {
+        if (myName() !== loadingFor) { loadingFor = myName(); loading = null; model.loaded = null; }
         if (!loading) {
-          loading = Promise.resolve(fn()).then(function (answer) { model.loaded = answer || null; return answer; });
-          const over = function () { loading = null; };
-          loading.then(over, over);
+          /** @type {Promise<any>} */
+          const mine = Promise.resolve(fn()).then(function (answer) { if (loading === mine) model.loaded = answer || null; return answer; });
+          loading = mine;
+          const over = function () { if (loading === mine) loading = null; };
+          mine.then(over, over);
         }
         return loading;
       };
@@ -684,7 +706,14 @@ export function appModel(data, opts) {
   });
   window.addEventListener('online', function () { collections.forEach(function (c) { if (c.trouble) c.load(); }); });
 
-  onAccountChange(function () { place.choose(null); reload(function () { return true; }); });
+  let person = myName();
+  onAccountChange(function () {
+    // A person who signs in where nobody was keeps the choice the page opened with, such as a link to one record.
+    if (person && myName() !== person) collections.forEach(function (c) { c.forget(); });
+    person = myName();
+    place.choose(null);
+    reload(function () { return true; });
+  });
   window.addEventListener('aimeat-workspace-change', function (ev) {
     const d = /** @type {CustomEvent} */ (ev).detail || {};
     if (d.app !== block.app) return;

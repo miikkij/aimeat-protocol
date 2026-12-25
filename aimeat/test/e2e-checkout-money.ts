@@ -15,6 +15,7 @@
  *       is refused (services/quota/purchase-records.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=checkout-money
  * @version-history
+ *   v1.2.0 — 2026-12-25 — A line item that states the price the buyer read (security review portion 56).
  *   v1.1.0 — 2026-12-22 — A purchase of an account whose memory is full.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
@@ -135,6 +136,54 @@ await test('USE: when the first line fails, all of the money goes back and the c
     assert(b.charged === CALL_PRICE + TOOL_PRICE && b.refunded === b.charged, `all of it: ${JSON.stringify(b)}`);
     const again = await readBack(id);
     assert(again.status === 'open' && !again.fulfillment, `still open: ${again.status}`);
+});
+
+await test('a price the buyer did not read is refused with both prices, on REST, MCP and a changed cart, and nothing is stored or charged', async () => {
+    const sell = async (prices: Body) => {
+        const def = { name: 'good', description: 'A paid tool', action_id: `ext:${EXT}:good`, inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, ...prices };
+        const r = await call('/v1/memory', { token: seller.token, body: { key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools: [def] } } });
+        assert([200, 201].includes(r.status), `the price: ${show(r)}`);
+    };
+    const read = (price: number, currency = 'EUR') => ({ ...tool('good'), expected_price: price, expected_currency: currency });
+    const openAny = (items: unknown[], token = buyer.token) => call('/v1/commerce/checkout-sessions', { token, body: { items } });
+    const both = (d: Body | undefined, now: number, currency = 'EUR') => d?.expected?.price === TOOL_PRICE && d.expected.currency === 'EUR' && d.current?.price === now && d.current.currency === currency;
+
+    const kept = await openAny([read(TOOL_PRICE)]);
+    assert(kept.status === 201 && kept.body.data.session.total === TOOL_PRICE, `the price they read: ${show(kept)}`);
+    const id = kept.body.data.session.id as string;
+    const before = (await sessions()).length;
+    await sell({ priceMoney: { amount: 3 * TOOL_PRICE, currency: 'EUR' } });
+
+    const over = await openAny([read(TOOL_PRICE)]);
+    expectRefusal(over, 409, 'PRICE_CHANGED');
+    assert(both(over.body.error.details, 3 * TOOL_PRICE), `both prices: ${show(over)}`);
+    assert(/2\.00 EUR/.test(over.body.error.message) && /6\.00 EUR/.test(over.body.error.message), `the words: ${over.body.error.message}`);
+    const agent = await callTool(mcp, 'aimeat_checkout_open', { items: [read(TOOL_PRICE)] });
+    assert(agent.isError && agent.text.startsWith('PRICE_CHANGED: '), `MCP: ${agent.text.slice(0, 300)}`);
+    assert(both(JSON.parse(agent.text.slice(agent.text.indexOf('\n') + 1)) as Body, 3 * TOOL_PRICE), `MCP names both: ${agent.text}`);
+    expectRefusal(await call(`/v1/commerce/checkout-sessions/${id}`, { token: buyer.token, method: 'PATCH', body: { items: [read(TOOL_PRICE), paidCall()] } }), 409, 'PRICE_CHANGED');
+    const mine = await readBack(id);
+    assert(mine.status === 'open' && mine.items.length === 1 && mine.total === TOOL_PRICE, `the open checkout is as it was: ${JSON.stringify(mine).slice(0, 300)}`);
+    assert((await sessions()).length === before, 'a refused checkout left a session');
+    expectRefusal(await openAny([{ ...tool('good'), expected_price: -1 }]), 400, 'INVALID_CHECKOUT');
+
+    // Stated as it is now, or not stated, it opens; the seller's own call costs nothing and is no other price.
+    const now = await openAny([read(3 * TOOL_PRICE)]);
+    assert(now.status === 201 && now.body.data.session.total === 3 * TOOL_PRICE, `the present price: ${show(now)}`);
+    const silent = await openAny([tool('good')]);
+    assert(silent.status === 201 && silent.body.data.session.total === 3 * TOOL_PRICE, `no price stated: ${show(silent)}`);
+    const own = await openAny([read(TOOL_PRICE)], seller.token);
+    assert(own.status === 201 && own.body.data.session.total === 0, `the seller's own: ${show(own)}`);
+
+    // Sold in two currencies, the one the buyer read is the one they pay in; sold in another one, it is another price.
+    await sell({ pricesMoney: [{ amount: TOOL_PRICE, currency: 'EUR' }, { amount: 2_200_000, currency: 'USD' }] });
+    const usd = await openAny([read(2_200_000, 'USD')]);
+    assert(usd.status === 201 && usd.body.data.session.currency === 'USD' && usd.body.data.session.total === 2_200_000, `in USD: ${show(usd)}`);
+    await sell({ priceMoney: { amount: TOOL_PRICE, currency: 'USD' } });
+    const moved = await openAny([read(TOOL_PRICE)]);
+    expectRefusal(moved, 409, 'PRICE_CHANGED');
+    assert(both(moved.body.error.details, TOOL_PRICE, 'USD'), `the new currency: ${show(moved)}`);
+    await sell({ priceMoney: { amount: TOOL_PRICE, currency: 'EUR' } });
 });
 
 await test('while the seller is deactivated nothing opens and nothing is charged; the same checkout completes after', async () => {

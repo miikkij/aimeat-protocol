@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-25 — A checkout line states the price the owner agreed to (security review portion 56).
  *   2026-12-25 — The daily purchase limit: an agent sets another agent's, up to its own (security review, item E2.4).
  *   2026-12-23 — A send of an invoice or a quote names the draft the owner saw (content_hash).
  *   2026-12-22 — GET /v1/commerce/feed answers in pages: `truncated` and `next` (security review portion 34).
@@ -68,7 +69,8 @@ and per_buyer_daily_limit (paid purchases one such buyer may make in 24 hours, 2
 \`aimeat_checkout_list\`; \`aimeat_checkout_delete\` removes an unfinished session (a completed one is
 kept as the purchase record). Line items: offers ({agent, offer_id}), app-tools
 ({kind:"app-tool", app:"owner/appId", tool, input}), or the operator's pacing pack
-({kind:"pacing-pack", quantity}). The session quotes \`total\` (money micro-units in EUR or
+({kind:"pacing-pack", quantity}). A line may state the price the owner agreed to (expected_price,
+expected_currency): another price now answers PRICE_CHANGED with both, and nothing opens. The session quotes \`total\` (money micro-units in EUR or
 USD, 0 = free) and, beside it, \`pacingMorsels\`. Completing a session with a money total names a
 payment \`handler\`; a free session needs none. The pacing is debited from the OWNER's morsel
 balance at completion, and the receipt's \`pacing\` block says how many morsels burned and how many

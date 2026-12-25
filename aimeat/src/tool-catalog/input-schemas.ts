@@ -10,6 +10,7 @@
  *   questionsSchema · boardRulesInput · organismAudienceInput · wsGrantShape · tokenMap
  * @usage import { flexibleBoolean } from '../input-schemas.js';  owner_scope: { …, zod: flexibleBoolean }
  * @version-history
+ *   v1.7.0 — 2026-12-25 — itemShape takes the price the buyer read (security review portion 56).
  *   v1.6.0 — 2026-11-27 — itemShape takes kind `membership`: one period of a role an app's owner sells.
  *   v1.5.0 — 2026-10-31 — itemShape takes kind `package-account`, a package its author sells to accounts.
  *   v1.4.0 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
@@ -52,6 +53,8 @@ export const itemShape = z.array(z.object({
     tool: z.string().max(100).optional(),
     input: z.record(z.string(), z.unknown()).optional(),
     quantity: z.number().int().positive().max(1000).optional(),
+    expected_price: z.number().int().nonnegative().optional().describe('The price of one unit you read, in micro-units (1 EUR = 1000000). Another price now answers PRICE_CHANGED with both, and nothing opens.'),
+    expected_currency: z.string().length(3).optional().describe('The currency you read it in: EUR or USD.'),
 })).min(1).max(20);
 
 /** The longest one aimeat_crew_try call waits for a trial before handing back a try_id to continue with. */

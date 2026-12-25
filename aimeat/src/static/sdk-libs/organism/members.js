@@ -17,12 +17,16 @@
  *   const open = await AIMEAT.organism.invitations(orgId, { ws: [wsA, wsB] });
  *   const everyone = await AIMEAT.organism.people(orgId);
  * @version-history
+ *   v1.2.1 — 2026-12-25 — Security review portion 56: a visitor of another node reads the names of this
+ *     node's members, not of their namesakes at home; a name read that failed is tried again.
  *   v1.2.0 — 2026-12-11 — people(orgId): the organism's active members by name, for the kit's
  *     personPicker.
  *   v1.1.0 — 2026-10-02 — invitations(orgId, { ws? }) and cancelInvitation(orgId, invId), over GET
  *     /invitations/email and POST /invitations/email/:invId/cancel (the Experience Center list).
  *   v1.0.0 — 2026-10-01 — Initial (IAM plan Phase D block 2).
  */
+import { NODE_ID } from '../_core/config.js';
+import { fullName } from '../_core/account-name.js';
 
 /**
  * @typedef {Object} OrgHttp
@@ -54,13 +58,17 @@
  * @property {string|null} role      The role they hold now, if any.
  */
 
-/** Account name → display name ('' when the profile has none or cannot be read). One per page. */
+/** Account name → display name ('' when the profile has none). One per page; a read that failed is tried again. */
 var nameCache = new Map();
 /** How many profile reads run at once. */
 var NAME_READS_AT_ONCE = 6;
 
-/** The node part of the session's GHII, for turning a bare account into a GHII. */
+/**
+ * This node's id, for turning a bare account of a list into a GHII. The session's own node is the
+ * answer only on a page that does not know it: a visitor's identity names the node they came from.
+ */
 function nodeOf(session) {
+  if (NODE_ID) return NODE_ID;
   var g = String((session && (session.ghii || session.owner)) || '');
   var at = g.indexOf('@');
   return at >= 0 ? g.slice(at + 1) : '';
@@ -81,13 +89,12 @@ async function displayNames(h, rows) {
   async function worker() {
     while (next < todo.length) {
       var account = todo[next++];
-      var ghii = account.indexOf('@') >= 0 || !node ? account : account + '@' + node;
-      var name = '';
       try {
-        var res = await h.authFetch('/v1/ghii/' + encodeURIComponent(ghii));
-        if (res && res.ok !== false) name = String((res.data && res.data.display_name) || '');
-      } catch { name = ''; }
-      nameCache.set(account, name);
+        var res = await h.authFetch('/v1/ghii/' + encodeURIComponent(fullName(account, node)));
+        // Kept only when the node answered: after a limit or a lost connection the next list asks again.
+        if (res && res.ok !== false) nameCache.set(account, String((res.data && res.data.display_name) || ''));
+        else if (res && res.error && res.error.code === 'NOT_FOUND') nameCache.set(account, '');
+      } catch (e) { console.debug('[aimeat-organism] the display name of ' + account + ' could not be read:', e); }
     }
   }
   var workers = [];

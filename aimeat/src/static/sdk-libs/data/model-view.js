@@ -16,6 +16,7 @@
  *   AIMEAT.atelier.records({ from: seen });
  *   seen.narrow('mine', { owner: me });
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The chosen record is not the next person's (security review portion 56).
  *   v1.1.0 — 2026-12-25 — The chosen record is shared: select(rec) and selected.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -35,6 +36,12 @@ export function viewOf(base) {
   /** @type {string|null} the chosen record's id, when the base has no choice of its own to share */
   let chosen = null;
   const shares = typeof base.select === 'function';
+  let left = base.left;
+  /** The choice of the person on the page now: the one of a person who left goes with them. */
+  const choice = function () {
+    if (base.left !== left) { left = base.left; chosen = null; }
+    return chosen;
+  };
   /** @type {any} */
   let view = null;
 
@@ -81,12 +88,12 @@ export function viewOf(base) {
       return function () { listeners.delete(fn); off(); };
     },
     /** The chosen record as it is now, or null; a filter that hides it does not take the choice away. */
-    get selected() { return shares ? base.selected : chosen === null ? null : base.get(chosen); },
+    get selected() { if (shares) return base.selected; const id = choice(); return id === null ? null : base.get(id); },
     /** Choose a record, given itself or its id, for every component that shares this view; null chooses none. @param {any} rec */
     select(rec) {
       if (shares) { base.select(rec); return view; }
       const id = rec == null ? null : String(typeof rec === 'object' ? rec.id : rec);
-      if (id === chosen) return view;
+      if (id === choice()) return view;
       chosen = id;
       tell();
       return view;

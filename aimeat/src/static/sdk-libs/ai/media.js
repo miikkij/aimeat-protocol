@@ -11,6 +11,8 @@
  * @structure image(opts) · transcribe(opts) · embed(opts)
  * @usage const pic = await AIMEAT.ai.image({ app_id, prompt, confirm: true }); img.src = pic.src;
  * @version-history
+ *   v1.2.1 - 2026-12-25 - image()'s confirm dialog shows the price of the model that the call names
+ *     (security review portion 56).
  *   v1.2.0 - 2026-10-18 - image() takes `reference_images` and `mask` (stored keys, data: URLs, Blobs),
  *     so an app keeps a character's look from panel to panel and redraws part of a picture
  *     (Comicland v3 A-1, A-2).
@@ -21,7 +23,7 @@
  *   v1.0.0 - 2026-09-28 - System 2 plan, V5. Initial: image, transcribe and embed for apps.
  */
 import { paid, postJson, isBlob, blobToBase64, blobToDataUrl } from './call.js';
-import { capabilities, priceEstimate } from './capabilities.js';
+import { callEstimate } from './capabilities.js';
 
 /**
  * The routing fields every capability call shares, left out when the caller did not set them.
@@ -62,7 +64,7 @@ async function pictureInput(p) {
  *
  * `size` ('1024x1024' and the like) and `model` are optional. `storage_key` chooses where it is
  * stored. A picture costs money on most providers: pass `confirm: true` and the dialog shows the
- * catalogue's price per picture when it is known.
+ * catalogue's price per picture for the model that the call uses, or says that the price is not known.
  *
  * `reference_images` (up to 16) are pictures the model works from, so a character, a place or a
  * style stays the same from picture to picture: each is `{ storage_key }` (a picture in the person's
@@ -91,10 +93,7 @@ export async function image(opts) {
     what: 'Make a picture on your own AI provider.',
     label: 'The picture',
     remember: 'ai-image:' + (opts.app_id || 'app'),
-    estimate: async () => {
-      const caps = await capabilities({ app_id: opts.app_id });
-      return priceEstimate(caps && caps.capabilities && caps.capabilities.image, 1);
-    },
+    estimate: () => callEstimate(opts, 'image', 1),
   }, async () => {
     const data = await postJson('/v1/ai/image', body, 'The picture could not be made');
     return data && typeof data === 'object' ? { ...data, src: data.download_url || data.url } : data;

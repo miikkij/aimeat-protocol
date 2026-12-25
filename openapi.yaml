@@ -46631,6 +46631,8 @@ paths:
                       app: { type: string, description: 'app-tool: "ownerName/appId"; ext-call: the extension name' }
                       input: { type: object, description: 'app-tool: buyer input forwarded to the capability invoke at completion' }
                       quantity: { type: integer, minimum: 1, maximum: 1000, default: 1, description: "app-tool, ext-call, package, package-account, subscription and membership items are limited to 1 (400 INVALID_ITEM): add one line for each" }
+                      expected_price: { type: integer, minimum: 0, description: "The price of one unit the buyer read, in 6-decimal micro-units (1 EUR = 1000000). Another price now answers 409 PRICE_CHANGED with both, and no session is stored. A line this buyer pays nothing for (their own item, a call their contract covers) is not refused." }
+                      expected_currency: { type: string, minLength: 3, maxLength: 3, description: "The currency the buyer read it in. With no `currency` on the session, an item sold in two is priced in this one first." }
                 note: { type: string, maxLength: 2000 }
                 currency: { type: string, description: "A money code with a registered handler (EUR or USD; amounts in 6-decimal micro-units). Omitted, or 'morsel' from a 3.x client (deprecated until 4.0.0): the first money currency every item is priced in, and EUR for a cart of free items. A pacing pack is sold in the pack's own currency." }
                 attribution:
@@ -46651,6 +46653,8 @@ paths:
           description: SCOPE_DENIED (no checkout scope) / NOT_THIS_APPS_PRODUCT (an app without a checkout scope, for a plan that is not its own) / MEMBERS_ONLY
         '404':
           description: Agent or offer not found / PACING_PACK_UNAVAILABLE
+        '409':
+          description: "PRICE_CHANGED: a line stated `expected_price` or `expected_currency` and the price is another one now. `error.details` is `{ expected: { price, currency }, current: { price, currency } }`; nothing is stored or charged."
         '422':
           description: Offer not for sale / multi-seller cart / CURRENCY_NOT_SUPPORTED / SELF_PURCHASE
         '413':
@@ -46697,13 +46701,14 @@ paths:
               properties:
                 items:
                   type: array
+                  description: The line items of createCheckoutSession, `expected_price` and `expected_currency` included.
                   items: { type: object }
                 cancel: { type: boolean }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '409':
-          description: Session is not open
+          description: "Session is not open / PRICE_CHANGED (a line stated the price the buyer read and it is another one now; `error.details` as in createCheckoutSession, and the session is unchanged)"
         '413':
           description: QUOTA_EXCEEDED. A line's input or the changed session is larger than one memory value may be (memoryMaxValueSizeKb).
     delete:
@@ -57263,6 +57268,34 @@ paths:
             schema: { type: object, required: [token], properties: { token: { type: string } } }
       responses:
         '200': { description: '`{ token, token_type, expires_in, party, role }`' }
+        '401': { description: LINK_INVALID }
+        '403': { description: PARTY_REGISTRATION_OFF or ACCOUNT_DISABLED }
+        '404': { description: No such app }
+        '429': { description: 'RATE_LIMITED (consent.app_party_signups_per_hour)' }
+  /v1/apps/{owner}/{filename}/parties/verify/preview:
+    post:
+      operationId: appPartyLinkPreview
+      summary: Whose sign-in link it is, before it opens
+      description: |
+        Names the app and the person a mailed link signs in, and spends and writes nothing: the link still
+        opens once at POST .../parties/verify. Anybody can send another person a link of their own, so the
+        page (AIMEAT.parties) shows the address and waits for a press before it opens the link. `asked`,
+        when sent, is the SHA-256 (hex) of the address, trimmed and in lower case, that this browser asked
+        a link for; the answer's `asked` is true when this link went to that address. The refusals are
+        verify's. One network address may ask consent.app_party_signups_per_hour times an hour, on a count
+        of its own.
+      tags: [Apps]
+      security: [{}]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token], properties: { token: { type: string }, asked: { type: string } } }
+      responses:
+        '200': { description: '`{ app, party: { uid, email }, first_sign_in, expires_at, asked }`; `email` is masked (`b***@example.com`), or null when the person has no address' }
         '401': { description: LINK_INVALID }
         '403': { description: PARTY_REGISTRATION_OFF or ACCOUNT_DISABLED }
         '404': { description: No such app }

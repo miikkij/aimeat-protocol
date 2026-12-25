@@ -13,6 +13,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-organism.js"></script>
  *   const ws = await AIMEAT.organism.read(orgId, wsId); ws.spaces[0].items[0].value
  * @version-history
+ *   v1.7.1 — 2026-12-25 — Security review portion 56: a workspace record whose id is a name of the
+ *     language's own ("__proto__", "constructor") is a record like any other and reaches no other object
+ *     of the page; list() asks for a visitor of another node by the full identity.
  *   v1.7.0 — 2026-12-11 — people(orgId) from members.js: the organism's active members by name, for
  *     the kit's personPicker.
  *   v1.6.0 — 2026-10-13 — nameExtensions(orgId, wsId, space, entries) over
@@ -44,6 +47,7 @@
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-organism.ts (SDK-libs migration Phase 1).
  */
 import { attach } from '../_core/namespace.js';
+import { accountName } from '../_core/account-name.js';
 import { workspaceMembers } from './members.js';
 import { firstRun } from './first-run.js';
 
@@ -154,11 +158,13 @@ function normalizeWorkspace(data) {
       return o;
     });
   }
-  var byName = {};
+  // Type names and record ids are text that members write, so the tables have no prototype: a record
+  // called "__proto__" is a record.
+  var byName = Object.create(null);
   otList.forEach(function (ot) { var n = ot.name || ot.id || ot.type; if (n) byName[n] = ot; });
 
-  var objects = (data && data.objects) || {};
-  var draftsMap = (data && data.drafts) || {};
+  var objects = Object.assign(Object.create(null), data && data.objects);
+  var draftsMap = Object.assign(Object.create(null), data && data.drafts);
   var typeNames = [];
   otList.forEach(function (ot) { var n = ot.name || ot.id || ot.type; if (n && typeNames.indexOf(n) < 0) typeNames.push(n); });
   Object.keys(objects).forEach(function (n) { if (typeNames.indexOf(n) < 0) typeNames.push(n); });
@@ -166,7 +172,7 @@ function normalizeWorkspace(data) {
 
   return typeNames.map(function (typeName) {
     var ot = byName[typeName] || {};
-    var instances = {};
+    var instances = Object.create(null);
     var order = [];
     var seq = 0;
     function instIdOf(v) {
@@ -218,7 +224,7 @@ var organism = {
   // List organisms the signed-in owner is a member of.
   async list() {
     var s = getSession();
-    var owner = s.owner || (s.user && s.user.owner) || '';
+    var owner = accountName(s.ghii || s.owner || (s.user && s.user.owner));
     var res;
     try { res = await authFetch('/v1/organisms?member=' + encodeURIComponent(owner) + '&per_page=100'); }
     catch { res = null; }

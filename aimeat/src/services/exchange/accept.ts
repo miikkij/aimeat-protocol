@@ -18,6 +18,8 @@
  *   const out = await acceptContract({ storage, config }, { consumerGaii, owner, offeringId, capUnits, ... });
  *   if (!out.ok) → answer out.status with out.code and out.message; else contractView(config, out.entitlement)
  * @version-history
+ *   2026-12-25 — The price comparison is commerce/expected-price.ts, which a checkout line uses too; the
+ *     answers are the same (security review portion 56).
  *   2026-12-22 — givenUpWords, taken out of proposals.ts: what a paid term leaves unused, in words, for a
  *     proposal, a purchase by an outside party and a product that ended.
  *   v1.2.0 — 2026-12-22 — signContract: the offering, the raw action and an accepted bid pass the same rules
@@ -35,6 +37,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { commerceFeePercent } from '../marketplace-fee.js';
 import { formatMoneyMajor, percentFee } from '../../commerce/money.js';
+import { expectedPriceOf, expectedPriceText, samePrice, type ExpectedPrice } from '../../commerce/expected-price.js';
 import { sellerMaySell } from '../../commerce/seller-open.js';
 import {
   createEntitlement, readContractForCall, type EntitlementUnit, type MeteredEntitlement, type PricingSpec, type SellableSurface,
@@ -123,10 +126,7 @@ export interface AcceptInput {
 }
 
 /** What the buyer read before they accepted; each part that is absent is not compared. */
-export interface ExpectedTerms {
-  /** Micro-units for one charge: the price of a call, or of the chosen plan's block or period. */
-  price?: number | null;
-  currency?: string | null;
+export interface ExpectedTerms extends ExpectedPrice {
   /** The chosen plan as the offering showed it. */
   plan?: Record<string, unknown> | null;
 }
@@ -136,10 +136,9 @@ export type AcceptOutcome = { ok: true; entitlement: MeteredEntitlement } | Acce
 
 /** The three fields a request states what the buyer read in, the same on REST, MCP and the CLI. */
 export function expectedTermsOf(b: { expected_price?: unknown; expected_currency?: unknown; expected_plan?: unknown }): ExpectedTerms | null {
-  const price = typeof b.expected_price === 'number' && Number.isFinite(b.expected_price) ? b.expected_price : null;
-  const currency = typeof b.expected_currency === 'string' && b.expected_currency ? b.expected_currency.toUpperCase() : null;
+  const read = expectedPriceOf(b);
   const plan = b.expected_plan && typeof b.expected_plan === 'object' && !Array.isArray(b.expected_plan) ? b.expected_plan as Record<string, unknown> : null;
-  return price === null && !currency && !plan ? null : { price, currency, plan };
+  return !read && !plan ? null : { price: read?.price ?? null, currency: read?.currency ?? null, plan };
 }
 
 /** The terms a contract is made at, read from the provider's source. */
@@ -186,11 +185,10 @@ function termsChanged(t: SignedTerms, expected: ExpectedTerms | null | undefined
   const now = expected ? moneyPriceOf(t) : null;
   if (!expected || !now) return null;
   const { amount: price, currency, plan } = now;
-  const same = (expected.price ?? price) === price && (expected.currency ?? currency) === currency
+  const same = samePrice({ price, currency }, expected)
     && (!expected.plan || PLAN_FIELDS.every(f => expected.plan![f] === undefined || expected.plan![f] === plan[f]));
   if (same) return null;
-  const read = expected.price === null || expected.price === undefined ? 'other terms'
-    : `${formatMoneyMajor(expected.price)} ${expected.currency ?? currency}`;
+  const read = expectedPriceText(expected, currency) ?? 'other terms';
   return {
     ok: false, status: 409, code: 'TERMS_CHANGED',
     message: `The price has changed: you accepted ${read}, and ${t.capabilityLabel} is now ${priceText(t)}. Nothing was accepted and `

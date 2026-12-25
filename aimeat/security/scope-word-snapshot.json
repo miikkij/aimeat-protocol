@@ -1250,6 +1250,7 @@
     "src/routes/app-parties.ts:POST:/v1/apps/:owner/:filename/parties/signout": [],
     "src/routes/app-parties.ts:POST:/v1/apps/:owner/:filename/parties/signup": [],
     "src/routes/app-parties.ts:POST:/v1/apps/:owner/:filename/parties/verify": [],
+    "src/routes/app-parties.ts:POST:/v1/apps/:owner/:filename/parties/verify/preview": [],
     "src/routes/app-parties.ts:PUT:/v1/apps/:owner/:filename/parties/registration": [],
     "src/routes/app-parties.ts:PUT:/v1/apps/:owner/:filename/party-data-shared/:key": [],
     "src/routes/app-parties.ts:PUT:/v1/apps/:owner/:filename/party-data/:key": [],

@@ -79,7 +79,7 @@
       "digest": "sha256:792d84fd8ecd8516433d9731"
     },
     "node:aimeat-decide": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/static/sdk-libs/decide/index.js",
         "aimeat/src/services/decide/service.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/services/decide/settings.ts",
         "aimeat/src/services/app/decide-posture.ts"
       ],
-      "digest": "sha256:9fe6ac32bee7707c3e3e568a"
+      "digest": "sha256:561a4eefe4920b8ae520fafb"
     },
     "node:aimeat-refinery": {
       "reviewedOn": "2026-12-25",
@@ -512,7 +512,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:2c5336c02dbe449b5a87b9de"
+      "digest": "sha256:0711b296d30a965c558094ee"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-25",
@@ -652,7 +652,7 @@
       "note": "The skill says which parts of bookkeeping are MCP tools (invoices, reports, receipts) and which are REST only (fiscal years, exports, the accountant grant); a tool for one of those makes it false."
     },
     "node:aimeat-ai-capabilities": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/ai/capabilities.ts",
         "aimeat/src/services/ai/embed.ts",
@@ -660,7 +660,7 @@
         "aimeat/src/static/sdk-libs/ai/index.js",
         "aimeat/src/services/ai-jobs/ext-capability.ts"
       ],
-      "digest": "sha256:0a63baea338c45bfd25641c6"
+      "digest": "sha256:561c6d65b24746a00f2259be"
     },
     "node:use-app-bound-skills": {
       "reviewedOn": "2026-12-17",
@@ -1098,7 +1098,7 @@
       "aimeat/src/services/schedule/write.ts": "583a9cd3d029c956"
     },
     "node:aimeat-decide": {
-      "aimeat/src/static/sdk-libs/decide/index.js": "a355e01ed1ccf54a",
+      "aimeat/src/static/sdk-libs/decide/index.js": "2a8b0d383f6a6de8",
       "aimeat/src/services/decide/service.ts": "4d4090babf16da84",
       "aimeat/src/services/decide/limits.ts": "cd7cbc969ff9c8da",
       "aimeat/src/services/decide/settings.ts": "ac27daa59a820c54",
@@ -1113,7 +1113,7 @@
       "aimeat/src/services/ai/capabilities.ts": "37c874e5072b0391",
       "aimeat/src/services/ai/embed.ts": "5b594469ccdb94e2",
       "aimeat/src/services/app/ai-capability-hints.ts": "0bede38db1d29fa8",
-      "aimeat/src/static/sdk-libs/ai/index.js": "1f2f80b1094f530c",
+      "aimeat/src/static/sdk-libs/ai/index.js": "e777528249ec46f4",
       "aimeat/src/services/ai-jobs/ext-capability.ts": "1ad033ccd83c1e4a"
     },
     "node:aimeat-refinery": {
@@ -1307,9 +1307,9 @@
       "aimeat/src/commerce/product-sale.ts": "3c5aad863cf55126",
       "aimeat/src/services/app/sale-readiness.ts": "c56124d3797c24a8",
       "aimeat/src/routes/apps/products.ts": "84f64d52ea25dbe1",
-      "aimeat/src/static/sdk-libs/commerce/products.js": "314ccc2e9f869c56",
+      "aimeat/src/static/sdk-libs/commerce/products.js": "06ae6386e4d2c87e",
       "aimeat/src/static/sdk-libs/_core/purchases.js": "4ee0b98c93f2bb83",
-      "aimeat/src/static/sdk-libs/iam/membership.js": "1047bf3d6434a0ae"
+      "aimeat/src/static/sdk-libs/iam/membership.js": "c8ba7b5b9781bfdc"
     },
     "node:aimeat-cultivar": {
       "aimeat/src/services/cultivar/service.ts": "71c6c5b855ce3e7f",

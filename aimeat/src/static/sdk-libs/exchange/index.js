@@ -27,6 +27,8 @@
  *   const { offerings } = await AIMEAT.exchange.list({ q: 'company' });
  *   const contract = await AIMEAT.exchange.accept(offerings[0].offeringId, { capUnits: 500 });
  * @version-history
+ *   v1.2.1 — 2026-12-25 — The public market opens with an ended session, startWork() twice at the same
+ *     moment is one order, and update() keeps the plans of agent work (security review portion 56).
  *   v1.1.3 — 2026-12-23 — odpsCompleteness(offering, lang) labels its fields in the page's language
  *     (en, fi, es); a second argument picks another.
  *   v1.2.0 — 2026-12-22 — buyers() and endContract() for the seller; accept() sends the price the person
@@ -59,6 +61,7 @@ import { needs, postNeed, closeNeed, bids, bid, acceptBid } from './demand.js';
 import { fmtUnit, fmtMorsels, fmtPacing } from './format.js';
 import { odpsCompleteness, ODPS_AUTHORED_FIELDS } from './odps-completeness.js';
 import { pageLang } from '../_core/lang.js';
+import { attachSpend } from '../_core/spend.js';
 
 const exchange = {
   // ── Browsing (public where the route is public) ──
@@ -90,3 +93,5 @@ const exchange = {
 };
 
 attach('exchange', exchange);
+// The running-calls map that startWork() uses belongs to one account and starts anew for the next.
+attachSpend();

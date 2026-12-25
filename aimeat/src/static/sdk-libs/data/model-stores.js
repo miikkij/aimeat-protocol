@@ -14,9 +14,14 @@
  * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains }
  * @usage const store = mineStore(data, 'lent-items', 'loan'); await store.list();
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Security review portion 56: in a public kind a record keeps its maker (a
+ *     stranger's record with the same id stands beside it and only the maker saves it); what is known
+ *     about a record and the chosen workspace is asked again for the next person on the page; a save that
+ *     another workspace is opened under is refused, so no field of one goes into a record of the other.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
-import { applyPatch } from './model-fields.js';
+import { applyPatch, say } from './model-fields.js';
+import { accountNow } from '../_core/account-change.js';
 
 /**
  * @typedef {object} Store
@@ -54,10 +59,39 @@ function rowsOf(value) {
 const TRIES = 5;
 
 /** The signed-in person, as their records and files name them. */
-export function myName() {
-  const auth = /** @type {any} */ (window).AIMEAT && /** @type {any} */ (window).AIMEAT.auth;
-  const session = auth && auth.getSession && auth.getSession();
-  return (session && session.ghii) || '';
+export const myName = accountNow;
+
+/** Between the maker's name and the id, in the id of a record whose own id somebody else uses too. */
+const OF = '@@';
+
+/**
+ * The records of other people beside the person's own, each id one record. An id is what its writer
+ * chose, so a stranger can use the id of another person's record. The person's own record keeps its id.
+ * Two strangers with one id and different content both get `<maker>@@<id>`: nobody can say here who had
+ * it first, and a link to the id must not open the other one's text. The same content twice is one record.
+ * @param {any[]} mine  rows @param {{ owner: string, rows: any[] }[]} others @returns {any[]} rows
+ */
+function besideOwn(mine, others) {
+  /** @type {Map<string, string>} */
+  const seen = new Map(mine.map(function (r) { return [r.id, JSON.stringify(r)]; }));
+  const twice = new Set(seen.keys());
+  /** @type {Set<string>} */
+  const same = new Set();
+  const all = others.flatMap(function (o) { return o.rows.map(function (r) { return { owner: o.owner, rec: r, text: JSON.stringify(r) }; }); });
+  all.forEach(function (x) {
+    const id = x.rec.id;
+    if (!seen.has(id)) seen.set(id, x.text);
+    else if (seen.get(id) !== x.text) twice.add(id);
+  });
+  return all.flatMap(function (x) {
+    const id = x.rec.id;
+    if (!twice.has(id) && id.indexOf(OF) < 0) {
+      if (same.has(id)) return [];
+      same.add(id);
+      return [x.rec];
+    }
+    return seen.get(id) === x.text && mine.some(function (r) { return r.id === id; }) ? [] : [Object.assign({}, x.rec, { id: x.owner + OF + id })];
+  });
 }
 
 /** What the workspace read adds to a record (`_version`, `_updatedAt`) is not the record's, and is never stored in it. @param {any} v */
@@ -70,14 +104,16 @@ function withoutRead(v) {
 
 /** One memory record that holds the collection. @param {any} data @param {string} key @param {'owner'|'public'} visibility */
 function collectionRecord(data, key, visibility) {
-  let exists = false;
+  /** Whose record is known to be there: each person has one of their own. @type {string|null} */
+  let existsFor = null;
   /**
    * The visibility is said when the record is made and not again, so a person who changed it keeps that.
    * Whether it is there is asked of the record itself: a list of public records leaves a private one out.
    * @param {Record<string, any>} items
    */
   const write = async function (items) {
-    if (!exists) exists = !!(await data.getEntry(key));
+    const who = myName();
+    const exists = existsFor === who || !!(await data.getEntry(key));
     try {
       await data.patch(key, { items: items }, exists ? {} : { visibility: visibility, ifVersion: 0 });
     } catch (e) {
@@ -85,13 +121,14 @@ function collectionRecord(data, key, visibility) {
       if (exists || /** @type {any} */ (e).code !== 'VERSION_CONFLICT') throw e;
       await data.patch(key, { items: items }, {});
     }
-    exists = true;
+    existsFor = who;
   };
   return {
     async read() {
+      const who = myName();
       // The person's own record alone: get() would answer the app maker's public one where there is none.
       const entry = await data.getEntry(key);
-      exists = !!entry;
+      existsFor = entry ? who : null;
       return rowsOf(entry && entry.value);
     },
     /** @param {string} id @param {Record<string, any>} patch */
@@ -100,6 +137,7 @@ function collectionRecord(data, key, visibility) {
     async saveAll(patches) { await write(patches); },
     /** @param {string} id @param {(rows: any[]) => Record<string, any>|null} make */
     async guarded(id, make) {
+      const who = myName();
       for (let n = 1; ; n++) {
         const entry = await data.getEntry(key);
         const rows = rowsOf(entry && entry.value);
@@ -108,7 +146,7 @@ function collectionRecord(data, key, visibility) {
         try {
           // Version 0 is "not there yet", so two devices that both make the first record do not pass each other.
           await data.patch(key, { items: { [id]: patch } }, entry ? { ifVersion: entry.version } : { ifVersion: 0, visibility: visibility });
-          exists = true;
+          existsFor = who;
           return rows;
         } catch (e) {
           if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;
@@ -134,6 +172,11 @@ export function publicStore(data, app, kind) {
   let own = new Set();
   /** What the others keep, as last read: a rule sees it beside the person's own newest records. @type {any[]} */
   let theirs = [];
+  const isTheirs = function (/** @type {string} */ id) { return !own.has(id) && theirs.some(function (r) { return r.id === id; }); };
+  // A change of another person's record would be a copy in the person's own, under that record's id.
+  const ownOnly = function (/** @type {string} */ id) {
+    if (isTheirs(id)) throw Object.assign(new Error(say('notYours')), { code: 'NOT_YOURS' });
+  };
   return {
     async list() {
       // The person's own record is read beside the public ones, so they see it also when they made it private.
@@ -144,14 +187,25 @@ export function publicStore(data, app, kind) {
       const from = new Set(mine.map(function (r) { return r.owner_gaii; }));
       const items = mine.flatMap(function (r) { return rowsOf(r.value); });
       own = new Set(items.map(function (i) { return i.id; }));
-      theirs = rows(read[1]).filter(function (r) { return !from.has(r.owner_gaii); }).flatMap(function (r) { return rowsOf(r.value); });
+      theirs = besideOwn(items, rows(read[1]).filter(function (r) { return !from.has(r.owner_gaii); }).map(function (r) { return { owner: String(r.owner_gaii), rows: rowsOf(r.value) }; }));
       return items.concat(theirs);
     },
-    async save(id, patch) { await rec.save(id, patch); own.add(id); },
+    async save(id, patch) { ownOnly(id); await rec.save(id, patch); own.add(id); },
+    /** What link() changes in every record at once: each person's own part is theirs to write. */
+    async saveAll(patches) {
+      /** @type {Record<string, any>} */
+      const mine = {};
+      Object.keys(patches).forEach(function (id) { if (!isTheirs(id)) mine[id] = patches[id]; });
+      if (!Object.keys(mine).length) return;
+      await rec.saveAll(mine);
+      Object.keys(mine).forEach(function (id) { own.add(id); });
+    },
     async guarded(id, make) {
-      const mine = await rec.guarded(id, function (rows) { return make(rows.concat(theirs)); });
+      ownOnly(id);
+      const beside = function (/** @type {any[]} */ rows) { return rows.concat(theirs.filter(function (t) { return !rows.some(function (r) { return r.id === t.id; }); })); };
+      const mine = await rec.guarded(id, function (rows) { return make(beside(rows)); });
       own.add(id);
-      return mine.concat(theirs);
+      return beside(mine);
     },
     remove: rec.remove,
     domains: function () { return ['memory']; },
@@ -170,23 +224,38 @@ export function teamPlace(organism, app) {
   let at = null;
   /** @type {Promise<any>|null} */
   let reading = null;
+  /** One more at each choice, also the one a change of the account makes: an answer asked before it is not used. */
+  let turn = 0;
   return {
     /** @param {{ orgId: string, wsId: string }|null} choice */
-    choose(choice) { at = choice; reading = null; },
+    choose(choice) { at = choice; reading = null; turn++; },
+    /** @returns {Promise<{ orgId: string, wsId: string }>} */
     async where() {
-      if (!at) at = await organism.recall(app, { verify: true });
+      if (!at) {
+        const asked = turn;
+        const found = await organism.recall(app, { verify: true });
+        if (asked !== turn) return this.where();
+        at = found;
+      }
       if (!at) throw new StoreWaits('unset', 'No workspace has been chosen for the app yet.');
       return at;
     },
+    /** What the workspace holds, and which one it is. @returns {Promise<{ place: { orgId: string, wsId: string }, answer: any }>} */
     async read() {
       const place = await this.where();
+      const asked = turn;
       if (!reading) {
-        reading = organism.read(place.orgId, place.wsId);
+        const mine = organism.read(place.orgId, place.wsId);
+        reading = mine;
         // The answer is shared by the calls made at the same time, never kept for a later load.
-        const over = function () { reading = null; };
-        reading.then(over, over);
+        const over = function () { if (reading === mine) reading = null; };
+        mine.then(over, over);
       }
-      return reading;
+      try {
+        const answer = await reading;
+        if (asked === turn) return { place: place, answer: answer };
+      } catch (e) { if (asked === turn) throw e; }
+      return this.read();
     },
     domains() { return at ? ['workspace:' + at.orgId + '/' + at.wsId] : []; },
     files() { return at ? { visibility: 'workspace', workspaceRef: at.orgId + '/' + at.wsId } : { visibility: 'owner' }; },
@@ -200,8 +269,7 @@ export function teamStore(organism, place, kind) {
   let knownIn = '';
 
   const read = async function () {
-    const w = await place.where();
-    const answer = await place.read();
+    const { place: w, answer } = await place.read();
     const space = (answer.spaces || []).find(function (/** @type {any} */ s) { return s.namespace === kind || s.name === kind; });
     known = new Map((space ? space.items : []).map(function (/** @type {any} */ i) {
       // A record that is only a draft has no published version yet.
@@ -225,8 +293,11 @@ export function teamStore(organism, place, kind) {
   /** @type {NonNullable<Store['guarded']>} */
   const guarded = async function (id, make, fresh) {
     const w = await place.where();
-    if (fresh || knownIn !== w.orgId + '/' + w.wsId) await read();
+    const home = w.orgId + '/' + w.wsId;
+    if (fresh || knownIn !== home) await read();
     for (let n = 1; ; n++) {
+      // Another workspace was opened while this read: its records are not what the save is made on.
+      if (knownIn !== home) throw Object.assign(new Error(say('moved')), { code: 'RECORD_CHANGED' });
       const before = rows();
       const patch = make(before);
       if (!patch) return before;
@@ -237,7 +308,7 @@ export function teamStore(organism, place, kind) {
         // Version 0 is "not there yet"; the node refuses any version but the newest.
         const done = check(await organism.publishRecords(w.orgId, w.wsId, kind, [{ id: id, value: value }], { [id]: at }), id);
         // An unchanged record keeps its version. A wrong guess here costs one more read, never a change.
-        known.set(id, { rec: value, version: done.skipped || at === undefined ? at : at + 1 });
+        if (knownIn === home) known.set(id, { rec: value, version: done.skipped || at === undefined ? at : at + 1 });
         return before;
       } catch (e) {
         if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;

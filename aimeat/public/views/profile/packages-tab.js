@@ -13,6 +13,8 @@
  * @structure PackagesTab() — state (data, remote, expanded, versions, updates, installForm, filter) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'packages'
  * @version-history
+ *   2026-12-25 -- The return from the card page goes through services/packages.js finishCheckout, as in Get apps
+ *     (security review portion 56).
  *   2026-12-23 -- A toast and a question name an install as its row does (packages/rows.js installNameOf).
  *   2026-12-05 -- The installs that made a shared place (`sets` of the one read): the install names the
  *     person's place, the removal asks with what goes and what stays, and the page reads again when a
@@ -354,14 +356,14 @@ export default function PackagesTab({ session, showToast }) {
     const q = new URLSearchParams(location.search);
     const id = q.get('aimeat_checkout');
     if (!id) return;
-    const clean = () => { q.delete('aimeat_checkout'); q.delete('stripe_session'); q.delete('cancelled'); history.replaceState(null, '', `${location.pathname}?${q.toString()}`); };
-    if (q.get('cancelled')) { showToast?.(x('sale.cancelledToast')); clean(); return; }
+    if (q.get('cancelled')) { showToast?.(x('sale.cancelledToast')); pkgService.leaveCardReturn(); return; }
     const stripeSession = q.get('stripe_session');
-    if (!stripeSession) { clean(); return; }
-    pkgService.completeCheckout(id, { handler: 'com.stripe.checkout', instrument: stripeSession })
-      .then((r) => { if (r?.ok) showToast?.(x('sale.paidToast')); else fail(r); load(); })
+    if (!stripeSession) { pkgService.leaveCardReturn(); return; }
+    pkgService.finishCheckout(id, stripeSession)
+      .then((done) => showToast?.(x(done.state === 'completed' ? 'sale.paidToast' : 'sale.completingToast')))
       .catch((e) => fail(e))
-      .finally(clean);
+      // Read again however it ended: the list says what the person owns.
+      .finally(() => load());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the card page sent the person back
   }, []);
   // `?package=<group id>` (a notice, an app that sends its person to buy): one's own package opens in its

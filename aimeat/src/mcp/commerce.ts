@@ -21,6 +21,8 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-25 — aimeat_checkout_open takes the price the buyer read on a line item, and a refusal carries its
+ *     details (security review portion 56).
  *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside: a share paid outside this node, marked by the
  *     provider or contested by the beneficiary (commerce/beneficiary-outside.ts; Jouni, 2026-12-24).
  *   2026-12-23 — aimeat_commerce_beneficiary_earnings answers `test_totals` when a share came from a test
@@ -178,7 +180,9 @@ function fail(message: string) {
 }
 function commerceFail(err: unknown) {
     if (err instanceof CommerceError || err instanceof PaymentError) {
-        return fail(`${err.code}: ${err.message}`);
+        // The facts a program reads follow on a line of their own, as in mcp/exchange-run.ts.
+        const details = err instanceof CommerceError && err.details !== undefined ? `\n${JSON.stringify(err.details)}` : '';
+        return fail(`${err.code}: ${err.message}${details}`);
     }
     return withCaughtError(fail(`COMMERCE_ERROR: ${(err as { message?: string }).message ?? 'Unexpected commerce error'}`), err);
 }
