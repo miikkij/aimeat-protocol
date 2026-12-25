@@ -12,6 +12,8 @@
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
  *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
+ *   2026-12-25 — aimeat_organism_members gives each agent `mcp_connected`, and its mcp_last_seen only as
+ *     its owner shows their presence to the caller (services/presence.ts hiddenAgents).
  *   2026-12-25 — aimeat_organism_list states who runs each organism (others-text-writers.ts).
  *   2026-12-23 — aimeat_organism_search answers the content_risk_warning of its hits, as GET
  *     /v1/organisms/:id/search does (security review portion 41, C2).
@@ -162,6 +164,7 @@ import { provenanceForWrite } from '../services/ai/provenance.js';
 import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../services/organism/lifecycle.js';
 import { canSeeMembers, rosterAgentsFor, writesPastAppRules, accountabilityRows, type RosterCaller } from '../services/organism/privacy.js';
 import { emitChange } from '../services/event-bus.js';
+import { presence } from '../services/presence.js';
 import { ZipSecurityError } from '../services/safe-zip.js';
 import { recordSecurityIncident } from '../services/security-incident.js';
 import { organismOwners } from '../services/organism/ownership.js';
@@ -472,8 +475,10 @@ export function registerOrganismsTools(
             // names none (structure programme 2026-11, unit 7).
             const admitted = await rosterAgentsFor(storage, organism, caller, canSeeRoster, members.map(m => localAccountName(m.ghii)));
             const canSeeAgents = admitted !== null;
-            const agentsByOwner = new Map<string, { gaii: string; name: string; mcp_last_seen: string | null; writes_past_app_rules: boolean }[]>();
-            for (const [name, agents] of admitted ?? []) agentsByOwner.set(name, agents.map(a => ({ gaii: a.gaii, name: a.name, mcp_last_seen: a.mcpLastSeen ?? null, writes_past_app_rules: writesPastAppRules(a) })));
+            const agentsByOwner = new Map<string, { gaii: string; name: string; mcp_connected: boolean; mcp_last_seen: string | null; writes_past_app_rules: boolean }[]>();
+            // The time only as the agent's owner shows their presence; whether an AI was ever connected always.
+            const hidden = await presence.hiddenAgents(getAgentGaii(), [...(admitted?.values() ?? [])].flat().map(a => a.gaii));
+            for (const [name, agents] of admitted ?? []) agentsByOwner.set(name, agents.map(a => ({ gaii: a.gaii, name: a.name, mcp_connected: !!a.mcpLastSeen, mcp_last_seen: hidden.has(a.gaii) ? null : a.mcpLastSeen ?? null, writes_past_app_rules: writesPastAppRules(a) })));
 
             return {
                 content: [{

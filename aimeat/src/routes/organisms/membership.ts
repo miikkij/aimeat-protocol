@@ -8,6 +8,8 @@
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-25 — A new admin is stored only while their account stands (security review portion 58, C1).
+ *   2026-12-25 — GET /:id/members gives each agent `mcp_connected`, and its mcp_last_seen only as its
+ *     owner shows their presence to the caller (services/presence.ts hiddenAgents).
  *   2026-12-25 — POST /:id/invitations/accept: the person's agent with organism:write accepts for them
  *     (services/invitations.ts acceptNameInvitationAs; security review, item E2.7).
  *   2026-12-22 — PATCH /:id/invitations/:ghii makes the admin who edits the invitation's sender, and
@@ -89,6 +91,7 @@ import { requireAuth, requireRole, optionalAuth } from '../../auth/middleware.js
 import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
+import { presence, presenceViewer } from '../../services/presence.js';
 import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules, accountabilityRows } from '../../services/organism/privacy.js';
 import { handOverOwnership, addOrganismOwner, removeOrganismOwner, isOrganismOwner } from '../../services/organism/ownership.js';
 import { organismForManager, organismForOwner, pendingNameInvitationsFor } from '../../services/organism-read/manager.js';
@@ -155,13 +158,15 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     if (agentsByOwner) {
       const admitted = ownerNames.map(o => agentsByOwner.get(o) ?? []);
       const avatars = await readAvatarsOrEmpty(storage, admitted.flat().map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/organisms/:id/members');
+      const hidden = await presence.hiddenAgents(presenceViewer(req.auth, config.nodeId), admitted.flat().map(a => a.gaii));
       const enriched = members.map((m, i) => ({
         ...m,
-        // mcp_last_seen: when the agent last opened an MCP session, the node's test for "this member's
-        // own AI is connected" (services/agent/mcp-touch.ts); null for one that never did.
+        // mcp_connected: the agent has opened an MCP session, the node's test for "this member's own AI
+        // is connected" (services/agent/mcp-touch.ts). mcp_last_seen: when it last did; null for one that
+        // never did, and for one whose owner hides their presence from the caller (services/presence.ts).
         // writes_past_app_rules: the agent's grant covers organism:direct, so it may write an app's
         // fenced spaces past the app's own tools (services/organism/privacy.ts writesPastAppRules).
-        agents: admitted[i].map(a => ({ gaii: a.gaii, name: a.name, avatar: avatars.get(a.gaii) ?? null, mcp_last_seen: a.mcpLastSeen ?? null, writes_past_app_rules: writesPastAppRules(a) })),
+        agents: admitted[i].map(a => ({ gaii: a.gaii, name: a.name, avatar: avatars.get(a.gaii) ?? null, mcp_connected: !!a.mcpLastSeen, mcp_last_seen: hidden.has(a.gaii) ? null : a.mcpLastSeen ?? null,writes_past_app_rules: writesPastAppRules(a) })),
       }));
       res.json(success(config.nodeId, { members: enriched, total: enriched.length, agents_included: true, agent_access: agentAccessOf(organism) }));
       return;

@@ -23,6 +23,8 @@
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
  *   2026-12-25 — An instance's offer answers `price: null` without asking the node's version.
+ *   2026-12-25 — appAgentInstances answers last_seen null and online false for an instance whose owner
+ *     hides their presence from the caller (services/presence.ts hiddenAgents).
  *   2026-12-24 — A start asked by an agent that is itself stopped answers 409 AGENT_STOPPED (security
  *     review, item 50.5c).
  *   2026-12-16 — appAgentInstances lists at most 500 deployed instances (APP_AGENT_INSTANCES_MAX) and
@@ -72,6 +74,7 @@ import type { Storage, AgentRecord, AgentTaskRecord, AgentTaskScope, AppRecord }
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { nodeContext } from '../node/context.js';
+import { presence } from '../presence.js';
 import { deployedAgentName, proposedAgentName, crewDefHash } from '../../models/crew-def-schemas.js';
 import { normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { buildGAII, validateAgentName, localAccountName } from '../../utils/gaii.js';
@@ -575,7 +578,11 @@ export interface AppAgentInstance {
 export async function appAgentInstances(
   storage: Storage,
   _config: AimeatConfig,
-  args: { appOwner: string; filename: string; agentName: string; callerOwner?: string | null; auth?: AudienceAuth | null },
+  args: {
+    appOwner: string; filename: string; agentName: string; callerOwner?: string | null; auth?: AudienceAuth | null;
+    /** The caller's own identity (presenceViewer), null when not signed in: whose activity it is told. */
+    viewerIdentity: string | null;
+  },
 ): Promise<{
   ok: true;
   view: { app_id: string; agent_name: string; deployed_agent_name: string; instances: AppAgentInstance[]; total: number };
@@ -613,6 +620,10 @@ export async function appAgentInstances(
     || ((derived(a) || (a.name === agentName && a.owner === app.ownerName))
       && !(a.tags ?? []).includes('unlisted')));
 
+  // An instance's activity is told as its owner shows their presence; hidden, it reads as offline and
+  // its offers stay listed.
+  const hidden = await presence.hiddenAgents(args.viewerIdentity, candidates.map(a => a.gaii));
+
   const instances = await Promise.all(candidates.map(async (a): Promise<AppAgentInstance> => {
     const rec = await storage.getMemory(a.gaii, `agents.${a.name}.offers`);
     const offers = (((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [])
@@ -638,13 +649,13 @@ export async function appAgentInstances(
       owner: a.owner,
       display_name: a.displayName ?? a.name,
       trust_score: a.trustScore,
-      last_seen: a.lastSeen ?? null,
+      last_seen: hidden.has(a.gaii) ? null : a.lastSeen ?? null,
       // Online means "work sent here arrives", so a daemon holding this agent's socket
       // counts even when lastSeen is old: an agent whose runtime starts per job has no
       // reason to have touched the node since its last one. Read per agent rather than
       // per owner, because a shelf lists agents of more than one owner.
-      online: tunnels?.isConnected(a.gaii)
-        || !!(a.lastSeen && (now - new Date(a.lastSeen).getTime()) < 10 * 60 * 1000),
+      online: !hidden.has(a.gaii) && (tunnels?.isConnected(a.gaii)
+        || !!(a.lastSeen && (now - new Date(a.lastSeen).getTime()) < 10 * 60 * 1000)),
       source: derived(a) || a.gaii === ownGaii ? 'deployed' as const : 'author' as const,
       is_yours: viewer !== null && a.owner === viewer,
       offers,

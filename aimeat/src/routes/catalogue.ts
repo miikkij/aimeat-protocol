@@ -12,6 +12,8 @@
  *   2026-12-25 — `category` given twice to GET /v1/catalogue and /v1/catalogue/actions answers 400 too. It
  *     answered 500 on PostgreSQL and an empty list on SQLite (security review portion 58).
  *   2026-12-25 — POST /v1/catalogue refuses price_morsels without asking the node's version.
+ *   2026-12-25 — GET /v1/catalogue/agents answers last_seen null for an agent whose owner hides their
+ *     presence from the caller, and the catalogue hash leaves that time out (services/presence.ts).
  *   2026-12-24 — A text parameter given twice (`search`, the library's `tags`, the directory's place and
  *     interests) answers 400 INVALID_INPUT and names it; it answered 500 (singleQuery; Jouni, 2026-12-24).
  *   2026-12-23 — A copy of an action of a peer in its de-peering grace is listed as that peer's, not as
@@ -74,6 +76,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
 import { cached, TTL, MEMORY_PACKAGES_TAG } from '../services/cache.js';
 import type { DirectoryService } from '../services/directory.js';
+import { presence, presenceViewer } from '../services/presence.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
@@ -191,6 +194,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     const paged = agents.slice(start, start + perPage);
     // The agent's picture is public like its description (services/agent/avatar.ts): one read for the page.
     const avatars = await readAvatarsOrEmpty(storage, paged.map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/catalogue/agents');
+    const hidden = await presence.hiddenAgents(presenceViewer(req.auth, config.nodeId), paged.map(a => a.gaii));
 
     res.json(success(config.nodeId, {
       '@context': DEFAULT_CONTEXT,
@@ -202,7 +206,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
         trust_score: a.trustScore,
         capabilities: a.capabilities,
         semantic: a.semantic,
-        last_seen: a.lastSeen,
+        last_seen: hidden.has(a.gaii) ? null : a.lastSeen,
       })),
       total: agents.length,
     }, undefined, { page, per_page: perPage, total: agents.length }));
@@ -231,10 +235,12 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     const agents = await cachedAgents();
     const boards = await cachedBoards();
 
-    // Include updatedAt so edits are detected, not just additions
+    // Include updatedAt so edits are detected, not just additions. An agent whose owner hides their
+    // presence does not change the hash when it is active: anybody may read the hash.
+    const hidden = await presence.hiddenAgents(null, agents.map(a => a.gaii));
     const content = JSON.stringify({
       actions: actions.map(a => ({ id: a.id, u: a.updatedAt })).sort((x, y) => x.id.localeCompare(y.id)),
-      agents: agents.map(a => ({ g: a.gaii, s: a.lastSeen })).sort((x, y) => x.g.localeCompare(y.g)),
+      agents: agents.map(a => ({ g: a.gaii, s: hidden.has(a.gaii) ? null : a.lastSeen })).sort((x, y) => x.g.localeCompare(y.g)),
       boards: boards.map(b => b.id).sort(),
       counts: { actions: actions.length, agents: agents.length, boards: boards.length },
     });

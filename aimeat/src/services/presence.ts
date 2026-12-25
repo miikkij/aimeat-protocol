@@ -25,6 +25,7 @@
  *   - getConfig/setConfig — owner presence config (cached + persisted to memory)
  *   - getOwnStatus — the owner's own computed status (ignores visibility)
  *   - getVisible/getVisibleMany — viewer-scoped status for one/many targets
+ *   - hiddenAgents (with presenceViewer) — the agents of a list whose last activity the viewer is not told
  *   - applyRemoteUpdates / getSnapshot — federation receive / snapshot
  *   - presenceSignString — canonical string signed/verified for peer pushes
  *   - init / flush — wire deps + start the throttled push loop
@@ -41,6 +42,8 @@
  *   v1.4.0 — 2026-10-06 — A presence push names the peer it is for (audienceProof; secaudit 2026-10 follow-up, A7).
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: applyRemoteUpdates keeps an update only for a person homed
  *     on the pushing peer and only with a defined status; the others are ignored and logged once.
+ *   2026-12-25 — An agent's presence follows its owner's choice: getVisible answers it as it answers the
+ *     owner's own, and hiddenAgents says which agents a list shows without a last_seen (Jouni, 2026-12-25).
  *   2026-12-23 — applyRemoteUpdates keeps at most REMOTE_MAX people of one peer, reads at most that many
  *     entries of one push, takes no overlong id and keeps only a time as `since` (security review portion 47).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -54,7 +57,8 @@ import { audienceProof } from './signed-node-request.js';
 import { validateOutboundUrl } from '../utils/url-validator.js';
 import { peerFetch } from '../utils/peer-fetch.js';
 import { emitChange } from './event-bus.js';
-import { parseGaiiLoose } from '../utils/gaii.js';
+import { ownerGhiiOf, parseGaiiLoose, resolveIdentity } from '../utils/gaii.js';
+import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { nodeContext } from './node/context.js';
 import { logger } from '../utils/logger.js';
 
@@ -100,6 +104,13 @@ const CONFIG_CACHE_TTL_MS = 30_000;
 const FLUSH_INTERVAL_MS = 60_000; // "at most once a minute" per the federation design
 const AGENT_RECENT_MS = 5 * 60_000;     // no live socket but seen within this → 'away' (amber)
 const AGENT_SEEN_CACHE_TTL_MS = 15_000; // cache an agent's lastSeen briefly (avoid per-refresh DB hits)
+const CHOICE_READ_CHUNK = 500;          // accounts per read of the presence choices
+
+/** The viewer hiddenAgents compares with: the caller's own identity, or null for a caller who is not
+ *  signed in (the shared anonymous identity included). */
+export function presenceViewer(auth: Parameters<typeof resolveIdentity>[0] | null | undefined, nodeId: string): string | null {
+  return auth && !isAnonymousPrincipal(auth) ? resolveIdentity(auth, nodeId) : null;
+}
 
 /** Canonical string that a node signs (and a receiver verifies) for a presence push. */
 export function presenceSignString(fromNodeId: string, timestamp: string, updates: PresenceUpdate[]): string {
@@ -201,7 +212,11 @@ export class PresenceTracker {
       try {
         const rec = await this.storage.getMemory(ghii, PRESENCE_CONFIG_KEY);
         if (rec) cfg = normalizeConfig(rec.value);
-      } catch (err) { logger.warn('getConfig: defaults stand', { error: String(err) }); }
+      } catch (err) {
+        // Not cached: choicesOf reads the same cache, and a default there would show a hidden agent.
+        logger.warn('getConfig: defaults stand', { error: String(err) });
+        return cfg;
+      }
     }
     this.configCache.set(ghii, { cfg, exp: Date.now() + CONFIG_CACHE_TTL_MS });
     return cfg;
@@ -270,17 +285,21 @@ export class PresenceTracker {
 
     // An agent/app principal (GAII/GEAI, has '#') reports its OWN liveness, not its owner's: a connected
     // tunnel socket → available; recently seen → away; else offline. Only LOCAL principals are knowable.
-    if (targetGhii.includes('#')) return this.getAgentStatus(targetGhii);
+    // Who is told it is its owner's choice, as for the owner themselves.
+    if (targetGhii.includes('#')) {
+      const owner = ownerGhiiOf(targetGhii);
+      if (ownerGhiiOf(viewerGhii) !== owner && this.isLocalGhii(owner)) {
+        const cfg = (await this.choicesOf([owner])).get(owner);
+        if (!cfg || !(await this.choiceAdmits(viewerGhii, owner, cfg))) return { ghii: targetGhii, status: 'unknown', since: null };
+        if (cfg.status === 'invisible') return { ghii: targetGhii, status: 'offline', since: null };
+      }
+      return this.getAgentStatus(targetGhii);
+    }
 
     if (this.isLocalGhii(targetGhii)) {
       const cfg = await this.getConfig(targetGhii);
-      const raw = this.rawStatus(cfg, this.isOnline(targetGhii));
-      const since = this.localSince.get(targetGhii) ?? null;
-      if (cfg.visibility === 'everyone') return { ghii: targetGhii, status: raw, since };
-      if (cfg.visibility === 'nobody') return { ghii: targetGhii, status: 'unknown', since: null };
-      // contacts — visible only to owners the target has a conversation with
-      const ok = await this.isContact(targetGhii, viewerGhii);
-      return { ghii: targetGhii, status: ok ? raw : 'unknown', since: ok ? since : null };
+      if (!(await this.choiceAdmits(viewerGhii, targetGhii, cfg))) return { ghii: targetGhii, status: 'unknown', since: null };
+      return { ghii: targetGhii, status: this.rawStatus(cfg, this.isOnline(targetGhii)), since: this.localSince.get(targetGhii) ?? null };
     }
 
     // Remote target — read straight from the federated cache.
@@ -291,6 +310,63 @@ export class PresenceTracker {
 
   async getVisibleMany(viewerGhii: string, targets: string[]): Promise<PresenceView[]> {
     return Promise.all(targets.map(t => this.getVisible(viewerGhii, t)));
+  }
+
+  /**
+   * Of `gaiis`, the agents whose last activity `viewer` is not told: their owner chose who sees their
+   * presence, and the viewer is not among them, or the owner chose to look offline. A surface that
+   * shows an agent's last_seen or its online state asks this first. `viewer` is the caller's identity
+   * (presenceViewer), null for a caller who is not signed in. The owner and the owner's own agents are
+   * told everything; an owner who never chose is seen by everyone.
+   */
+  async hiddenAgents(viewer: string | null, gaiis: readonly string[]): Promise<Set<string>> {
+    const own = viewer ? ownerGhiiOf(viewer) : null;
+    const owners = [...new Set(gaiis.map(ownerGhiiOf))].filter(o => o !== own && this.isLocalGhii(o));
+    const choices = await this.choicesOf(owners);
+    const hiding = new Set<string>();
+    await Promise.all(owners.map(async (owner) => {
+      const cfg = choices.get(owner);
+      if (!cfg || cfg.status === 'invisible' || !(await this.choiceAdmits(viewer, owner, cfg))) hiding.add(owner);
+    }));
+    return new Set(gaiis.filter(g => hiding.has(ownerGhiiOf(g))));
+  }
+
+  /** Whether the choice of a local account (`owner`) lets `viewer` see its presence. */
+  private async choiceAdmits(viewer: string | null, owner: string, cfg: PresenceConfig): Promise<boolean> {
+    if (cfg.visibility === 'everyone') return true;
+    if (cfg.visibility === 'nobody') return false;
+    // contacts — visible only to owners the target has a conversation with
+    return viewer !== null && this.isContact(owner, viewer);
+  }
+
+  /** The presence choices of many local accounts, in one read for those the cache does not hold. An
+   *  account whose choice could not be read has no entry, and its agents are not shown. */
+  private async choicesOf(owners: readonly string[]): Promise<Map<string, PresenceConfig>> {
+    const out = new Map<string, PresenceConfig>();
+    const now = Date.now();
+    const missing: string[] = [];
+    for (const owner of owners) {
+      const cached = this.configCache.get(owner);
+      if (cached && cached.exp > now) out.set(owner, cached.cfg);
+      else missing.push(owner);
+    }
+    for (let i = 0; i < missing.length; i += CHOICE_READ_CHUNK) {
+      const chunk = missing.slice(i, i + CHOICE_READ_CHUNK);
+      try {
+        // An archived choice still holds, as the getMemory of getConfig reads it.
+        const rows = this.storage ? await this.storage.listMemoryForOwners(chunk, { prefix: PRESENCE_CONFIG_KEY, archived: 'include' }) : [];
+        const stored = new Map(rows.filter(r => r.key === PRESENCE_CONFIG_KEY).map(r => [r.ownerGaii, r.value]));
+        for (const owner of chunk) {
+          // A choice saved while this read ran is the newer one (setConfig put it in the cache).
+          const saved = this.configCache.get(owner);
+          if (saved && saved.exp > now) { out.set(owner, saved.cfg); continue; }
+          const cfg = stored.has(owner) ? normalizeConfig(stored.get(owner)) : DEFAULT_PRESENCE_CONFIG;
+          this.configCache.set(owner, { cfg, exp: now + CONFIG_CACHE_TTL_MS });
+          out.set(owner, cfg);
+        }
+      } catch (err) { logger.warn('presence: the choices could not be read; those agents are shown without a time', { owners: chunk.length, error: String(err) }); }
+    }
+    return out;
   }
 
   /** Liveness of an agent/app principal (GAII/GEAI). LOCAL only — a remote node owns its principals'

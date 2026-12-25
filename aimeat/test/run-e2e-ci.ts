@@ -3209,6 +3209,7 @@ const ALL_SUITES = [
     'test/e2e-mcp-memory-misc-tools.ts',
     // An answer with another account's text carries the notice, and parses as before.
     'test/e2e-others-text.ts',
+    'test/e2e-agent-presence-choice.ts',
     'test/e2e-mcp-operator-site-tools.ts',
     'test/e2e-mcp-compliance-tools.ts',
     // One use case changed, added (from the draft or as a new one) or removed on REST, the node MCP and the CLI handler,

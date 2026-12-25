@@ -16,6 +16,7 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.12.2 — 2026-12-25 — An AI's last_seen is null when its owner hides their presence from the reader.
  *   v1.12.1 — 2026-12-24 — An agent the organism does not admit gets no team of it, as in the organism list.
  *   v1.12.0 — 2026-12-24 — `ai_permission` on the read of one team: what is written down about using AI on its material.
  *   v1.11.0 — 2026-12-24 — `tools` on the read of one team: the apps it uses (tools.ts).
@@ -41,6 +42,7 @@
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { agentBarred } from '../organism/agent-access.js';
+import { presence } from '../presence.js';
 import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
 import { leadInvitationHolds } from './leads.js';
 import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from './record.js';
@@ -177,9 +179,11 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
     const accounts = memberships.map(m => m.ghii);
     const agentsBy = accounts.length ? await storage.getAgentsByOwners(accounts) : {};
     const leads = organismOwners(organism);
+    // Whether a member's AI is connected is the team's; when it was last active is as the member shows it.
+    const hidden = await presence.hiddenAgents(reader.principal || null, Object.values(agentsBy).flat().map(a => a.gaii));
     const members: TeamMemberStatus[] = accounts.map(account => {
         const agents = (agentsBy[account] ?? []).filter(a => a.mcpLastSeen)
-            .map(a => ({ name: a.displayName || a.name, client: a.mcpClient ?? null, last_seen: a.mcpLastSeen ?? null }));
+            .map(a => ({ name: a.displayName || a.name, client: a.mcpClient ?? null, last_seen: hidden.has(a.gaii) ? null : a.mcpLastSeen ?? null }));
         return { account, lead: leads.includes(account), ai: { connected: agents.length > 0, agents } };
     }).sort((a, b) => Number(b.lead) - Number(a.lead) || a.account.localeCompare(b.account));
     const youLead = isOrganismOwner(organism, caller);

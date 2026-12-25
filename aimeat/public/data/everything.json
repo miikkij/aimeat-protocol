@@ -4258,10 +4258,10 @@
      "slug": "g-13-presence",
      "cells": [
       "<strong>Presence</strong>",
-      "Set your status and who may see it.",
+      "Set your status and who may see it. Your agents follow the same choice: when you hide your presence, other people are not told when your agents were last active.",
       "<code>/v1/presence</code>"
      ],
-     "plain": "Presence Set your status and who may see it. /v1/presence"
+     "plain": "Presence Set your status and who may see it. Your agents follow the same choice: when you hide your presence, other people are not told when your agents were last active. /v1/presence"
     },
     {
      "slug": "g-13-realtime-rooms",

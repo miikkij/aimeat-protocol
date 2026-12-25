@@ -23,6 +23,8 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-25 — agent_instances names the viewer, so an instance's activity is told as its owner shows
+ *     their presence (services/presence.ts).
  *   2026-12-25 — visitors without a filename passes the config and whose posts the session may read.
  *   2026-12-24 — visitors without a filename: the statistics of all the caller's apps (statistics.ts).
  *   2026-12-23 — The marks action passes `analytics`.
@@ -441,7 +443,7 @@ export function registerAppManageTool(
                 return out.ok ? answer(out.view) : refusalText(out);
             }
             case 'agent_instances': {
-                const out = await appAgentInstances(storage, config, { appOwner, filename, agentName: String(args.bundled_agent), callerOwner, auth: sessionAudienceAuth() });
+                const out = await appAgentInstances(storage, config, { appOwner, filename, agentName: String(args.bundled_agent), callerOwner, auth: sessionAudienceAuth(), viewerIdentity: callerGaii });
                 return out.ok ? answer(out.view) : refusalText(out);
             }
             case 'agent_status': {

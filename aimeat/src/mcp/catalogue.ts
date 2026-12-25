@@ -10,6 +10,8 @@
  *   import { registerCatalogueTools } from './catalogue.js';
  *   registerCatalogueTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-25 — aimeat_catalogue_agents answers last_seen null for an agent whose owner hides their
+ *     presence from the caller (services/presence.ts hiddenAgents).
  *   2026-12-14 — aimeat_catalogue_agents filters through matchDirectoryAgents (services/catalogue/catalogue-read.ts),
  *     the function GET /v1/catalogue/agents now applies too.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -40,6 +42,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { nodeDirectory } from '../services/directory.js';
+import { presence } from '../services/presence.js';
 import { toolError } from './tool-error.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 import { logger } from '../utils/logger.js';
@@ -70,6 +73,8 @@ export function registerCatalogueTools(
             const filtered = matchDirectoryAgents(await listListedAgents(storage), { search, category });
             // The agent's picture is public like its description (services/agent/avatar.ts): one read for the list.
             const avatars = await readAvatarsOrEmpty(storage, filtered.map(a => a.gaii), logger.warn.bind(logger), 'aimeat_catalogue_agents');
+            const viewer = getAgentGaii();
+            const hidden = await presence.hiddenAgents(isAnonymousPrincipal({ sub: viewer }) ? null : viewer, filtered.map(a => a.gaii));
 
             return {
                 content: [{
@@ -81,7 +86,7 @@ export function registerCatalogueTools(
                         description: a.description,
                         capabilities: a.capabilities,
                         trust_score: a.trustScore,
-                        last_seen: a.lastSeen,
+                        last_seen: hidden.has(a.gaii) ? null : a.lastSeen,
                     }))),
                 }],
             };

@@ -10,6 +10,8 @@
  * @structure OrgMemberManager; MemberAccessEditor (inline per-member workspace-role editor)
  * @usage import { OrgMemberManager } from '/views/profile/organisms/members.js';
  * @version-history
+ *   2026-12-25 — "Own AI connected" reads mcp_connected, which the roster answers also for a member who
+ *     hides their presence.
  *   2026-12-06 — Only `organism:` and `erased:` creators lose the owner's line; an app creator
  *     (`eco:<app>`) keeps it, as before 2026-12-05.
  *   2026-12-05 — A workspace whose creator is no account any more adds no owner's line to a member.
@@ -329,9 +331,10 @@ export function OrgMemberManager({ org, ghii, canManage, isCreator, showToast, c
               : (t('organisms.memberAgentsHint') || "This member's agents. They inherit the membership and can act in this shared place")}>${t('organisms.memberAgents') || 'Agents'}: ${sortAgents(m.agents).map(agentLabel).join(', ')}</span>`
             : null;
           // Whether the member's own AI is connected: an agent of theirs that has opened an MCP
-          // session (mcp_last_seen). Shown only where the roster names agents at all.
+          // session (mcp_connected; its time is null when the member hides their presence). Shown only
+          // where the roster names agents at all.
           const aiLine = agentsIncluded && m.status === 'active'
-            ? ((m.agents || []).some(a => a.mcp_last_seen)
+            ? ((m.agents || []).some(a => a.mcp_connected ?? a.mcp_last_seen)
               ? (t('organisms.memberAiConnected') || 'Own AI connected')
               : (t('organisms.memberAiNotYet') || 'No AI connected yet'))
             : null;

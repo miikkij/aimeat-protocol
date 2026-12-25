@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — GET /v1/agents/:gaii answers last_seen null when the agent's owner hides their presence
+ *     from the caller (services/presence.ts hiddenAgents).
  *   2026-12-25 — PATCH task-start-floor hands the caller to setAgentTaskStartFloor, which admits another of
  *     the owner's agents too (security review, item E1.5).
  *   2026-12-21 — GET /v1/agents/:name/engagements answers the agent itself for its own rows, with no
@@ -118,6 +120,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { readOwnerAgentAccessOrMarker } from '../../services/agent/refusals.js';
 import { agentProfileNow } from '../../services/agent/profile-read.js';
 import { emitChange } from '../../services/event-bus.js';
+import { presence, presenceViewer } from '../../services/presence.js';
 import { markAgentSeen } from '../../services/telemetry-buffer.js';
 import { listByAgent as listEngagementsByAgent } from '../../services/workspace/engagements.js';
 import {
@@ -178,6 +181,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
     const { agent, trust, avatar } = profile;
     const actions = await storage.listActions();
     const actionsPublished = actions.filter(a => a.providerGaii === gaii).length;
+    const hidden = await presence.hiddenAgents(presenceViewer(req.auth, config.nodeId), [agent.gaii]);
 
     res.json(success(config.nodeId, {
       gaii: agent.gaii,
@@ -206,7 +210,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
       federate: agent.federate ?? false,
       home_node: config.nodeId,
       created_at: agent.createdAt,
-      last_seen: agent.lastSeen,
+      last_seen: hidden.has(agent.gaii) ? null : agent.lastSeen,
     }, [
       { description: 'Browse the action catalogue', method: 'GET', url: '/v1/catalogue' },
       { description: 'View node discovery info', method: 'GET', url: '/.well-known/aimeat' },

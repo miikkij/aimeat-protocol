@@ -13,6 +13,8 @@
  * @structure createAgentsSource(storage, config) → DiscoverySource · AGENTS_SOURCE_ID
  * @usage registry.register(createAgentsSource(storage, config));
  * @version-history
+ *   v1.0.1 — 2026-12-25 — An agent whose owner hides their presence from the caller is dated by its
+ *     creation, not by its last activity (services/presence.ts hiddenAgents).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -22,6 +24,7 @@ import { normalizeTags } from '../normalize.js';
 import { listedAgents, listListedAgents } from '../../catalogue/catalogue-read.js';
 import { loadOwnerAgents } from '../../db/owner-identity.js';
 import { isAnchor } from '../../agent/anchor.js';
+import { presence } from '../../presence.js';
 import { pickByPurpose, type PurposeText } from '../purpose-match.js';
 
 export const AGENTS_SOURCE_ID = 'agents';
@@ -48,8 +51,13 @@ export function createAgentsSource(storage: Storage, config: AimeatConfig): Disc
         const mine = await loadOwnerAgents(storage, ctx.caller.ownerName);
         agents = ctx.caller.isOwnerSession ? mine : listedAgents(mine);
       }
-      return pickByPurpose(agents.filter(a => !isAnchor(a)), ctx.filters.q, textOf, Math.min(ctx.filters.limit ?? 50, MAX_LIMIT))
-        .map(({ item, score }) => ({ sourceId: AGENTS_SOURCE_ID, record: item, score }));
+      const picked = pickByPurpose(agents.filter(a => !isAnchor(a)), ctx.filters.q, textOf, Math.min(ctx.filters.limit ?? 50, MAX_LIMIT));
+      // An entry's updatedAt is the agent's last activity, told as its owner shows their presence.
+      const hidden = await presence.hiddenAgents(ctx.caller.gaii || null, picked.map(p => p.item.gaii));
+      return picked.map(({ item, score }) => ({
+        sourceId: AGENTS_SOURCE_ID, score,
+        record: hidden.has(item.gaii) ? { ...item, lastSeen: null } : item,
+      }));
     },
 
     textOf: (raw: RawHit) => textOf(raw.record as AgentRecord),

@@ -11,6 +11,8 @@
  * @structure sharedOrganisms — for MANY contacts at once (the cover column) · contactTogether — for one person
  * @usage const t = await contactTogether(storage, config, ownerGhii, contactGhii, conversations);
  * @version-history
+ *   2026-12-25 — An agent's last_seen is null when the contact hides their presence from the owner
+ *     (presence.ts hiddenAgents).
  *   2026-12-22 — Reads the one person's agents in place of every agent of the node, leaves out the
  *     unlisted ones the owner has no conversation with, and checks at most TOGETHER_WORKSPACES_MAX
  *     workspaces (security review portion 37, F-5d93690f72, F-3c00f8cf64).
@@ -27,6 +29,7 @@ import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
 import { loadOwnerAgents } from './db/owner-identity.js';
 import { listedAgents } from './catalogue/catalogue-read.js';
+import { presence } from './presence.js';
 import { readAvatarsOrEmpty, type AvatarView } from './agent/avatar.js';
 
 /** An organism both are active members of, with the CONTACT's role in it. */
@@ -153,10 +156,11 @@ export async function contactTogether(
   const listed = new Set(listedAgents(all).map(a => a.gaii));
   const theirs = all.filter(a => listed.has(a.gaii) || byPeer.has(a.gaii));
   const avatars = await readAvatarsOrEmpty(storage, theirs.map(a => a.gaii), logger.warn.bind(logger), 'contactTogether');
+  const hidden = await presence.hiddenAgents(ownerGhii, theirs.map(a => a.gaii));
   const agents: ContactAgent[] = theirs
     .map(a => {
       const conv = byPeer.get(a.gaii);
-      return { gaii: a.gaii, display_name: a.displayName ?? null, avatar: avatars.get(a.gaii) ?? null, last_seen: a.lastSeen ?? null, last_message_at: conv?.updatedAt ?? null, message_count: conv?.messageCount ?? 0 };
+      return { gaii: a.gaii, display_name: a.displayName ?? null, avatar: avatars.get(a.gaii) ?? null, last_seen: hidden.has(a.gaii) ? null : a.lastSeen ?? null, last_message_at: conv?.updatedAt ?? null, message_count: conv?.messageCount ?? 0 };
     })
     .sort((x, y) => (y.last_message_at ?? '').localeCompare(x.last_message_at ?? ''));
   return { organisms, workspaces, agents, ...(budget.left < 0 ? { workspaces_truncated: true } : {}) };

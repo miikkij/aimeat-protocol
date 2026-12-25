@@ -3029,6 +3029,10 @@ components:
         last_seen:
           type: string
           format: date-time
+          nullable: true
+          description: >-
+            When the agent was last active. Null when its owner hides their presence from the caller
+            (see GET /v1/presence); never null for the owner and the owner's own agents.
         mcp_client:
           type: string
           nullable: true
@@ -20466,7 +20470,9 @@ paths:
     get:
       operationId: getAgent
       summary: Agent profile (public)
-      description: Public agent profile. No auth required.
+      description: >-
+        Public agent profile. No auth required. `last_seen` is null when the agent's owner hides their
+        presence from the caller (see GET /v1/presence).
       tags: [Identity]
       parameters:
         - name: gaii
@@ -43692,6 +43698,9 @@ paths:
     get:
       operationId: getCatalogueAgents
       summary: Agent directory
+      description: >-
+        The listed agents of this node. `last_seen` is null for an agent whose owner hides their presence
+        from the caller (see GET /v1/presence).
       tags: [Catalogue]
       parameters:
         - $ref: '#/components/parameters/Pagination'
@@ -60787,7 +60796,9 @@ paths:
         original agent under the plain agent_name (source `author`). Each instance has its
         owner, liveness (last_seen / online), trust score, and the offers that host explicitly
         marked `visibility: public` - with their money price, if any. Sorted live +
-        offer-bearing first. optionalAuth: exposes nothing beyond the public agents directory
+        offer-bearing first. An instance whose owner hides their presence from the caller has
+        `last_seen` null and `online` false (see GET /v1/presence); its offers stay listed.
+        optionalAuth: exposes nothing beyond the public agents directory
         plus explicitly-public offers; `is_yours` marks the viewer's own instances when
         authenticated. Ordering/checkout of a hosted offer uses the existing offers surfaces
         (callable offers: POST /v1/agents/{gaii}/offers/{offerId}/invoke).
@@ -68059,7 +68070,9 @@ paths:
         member's agents on agentGaiis, because the others cannot act here, and the
         response says `agent_access: "listed"`.
 
-        Each agent also includes `avatar`, `mcp_last_seen` and `writes_past_app_rules`:
+        Each agent also includes `avatar`, `mcp_connected` (it has opened an MCP session),
+        `mcp_last_seen` (when it last did; null when its owner hides their presence from the
+        caller, see GET /v1/presence) and `writes_past_app_rules`:
         true when the agent's grant covers `organism:direct` (or `organism:*`, `*`), so
         it may write an app's fenced spaces directly, past the app's own tools. A
         session narrowed below the grant is still fenced.
@@ -71058,7 +71071,7 @@ paths:
         Partial update. `mode`: `auto` (derived from open portal connection) or `manual`.
         `status`: `available` | `busy` | `away` | `invisible` (invisible appears offline to everyone).
         `visibility`: `everyone` (also federated to peers) | `contacts` (owners you've messaged, this
-        node only) | `nobody`.
+        node only) | `nobody`. The caller's agents follow the choice (see GET /v1/presence).
       tags: [Presence]
       security: [{ BearerAuth: [] }]
       requestBody:
@@ -71084,10 +71097,17 @@ paths:
         Batch read (max 200 ids). Returns a map of GHII → `{ status, since }`, each resolved against the
         viewer's visibility. Local owners are computed live; remote owners come from the federated cache.
         A hidden/unknown target reads as `unknown`.
+
+        An id may also be an agent of this node (`name#owner@node`): `available` while its connection is
+        open, `away` when it was active in the last minutes, else `offline`. An agent follows its owner's
+        choice: with visibility `contacts` or `nobody` it reads as `unknown` to whoever may not see the
+        owner, and as `offline` with no time while the owner is `invisible`. The owner and the owner's own
+        agents always see it. Every answer that shows an agent's last activity to others (`last_seen`,
+        `mcp_last_seen`, an instance's `online`) follows the same choice, with null for a hidden time.
       tags: [Presence]
       security: [{ BearerAuth: [] }]
       parameters:
-        - { name: ids, in: query, required: true, schema: { type: string }, description: "Comma-separated GHIIs (owner@node)" }
+        - { name: ids, in: query, required: true, schema: { type: string }, description: "Comma-separated GHIIs (owner@node) or GAIIs (name#owner@node)" }
       responses:
         '200': { description: Map of ghii → status }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -71096,10 +71116,11 @@ paths:
     get:
       operationId: getPresence
       summary: Viewer-scoped presence for a single identity
+      description: One identity, a person or an agent of this node, answered as GET /v1/presence answers it.
       tags: [Presence]
       security: [{ BearerAuth: [] }]
       parameters:
-        - { name: ghii, in: path, required: true, schema: { type: string }, description: "Target GHII (owner@node)" }
+        - { name: ghii, in: path, required: true, schema: { type: string }, description: "Target GHII (owner@node) or GAII (name#owner@node)" }
       responses:
         '200': { description: "{ ghii, status, since }" }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -79749,7 +79770,8 @@ paths:
         each other in the last 30 days (handed, taken, returned, waiting, and the reasons of the
         returns), without names; it is null until three members have handed over five pieces of work
         in all, and in the list of every team. A context held from an AI caller for its content
-        risk marks has `held` true and no words.
+        risk marks has `held` true and no words. An AI's `last_seen` is null when its owner hides
+        their presence from the caller; `connected` stays.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -95831,7 +95853,8 @@ paths:
         `unlisted` is left out until the caller has a conversation with it. Read from the memberships,
         the workspace registries and the agent table; nothing is stored. A person with an account
         only (a ghii id): an agent's or an app's "together" is its owner's. At most 500 workspaces
-        are checked for one answer; past that it says `workspaces_truncated: true`.
+        are checked for one answer; past that it says `workspaces_truncated: true`. An agent's
+        `last_seen` is null when the person hides their presence from the caller (see GET /v1/presence).
       tags: [Contacts]
       security:
         - BearerAuth: []

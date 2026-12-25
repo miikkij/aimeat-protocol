@@ -114,7 +114,7 @@ describe('the hosted instances of an app\'s bundled agent', () => {
     await agent(deployedAgentName('helper', 'alice/helper.html'), 'carol');
     await agent('helper', 'alice');
     const c = countingRows(s);
-    const out = await appAgentInstances(c.storage, config, { appOwner: 'alice', filename: 'helper.html', agentName: 'helper', callerOwner: null, auth: null });
+    const out = await appAgentInstances(c.storage, config, { appOwner: 'alice', filename: 'helper.html', agentName: 'helper', callerOwner: null, auth: null, viewerIdentity: null });
     expect(out.ok).toBe(true);
     const gaiis = out.ok ? out.view.instances.map(i => i.gaii).sort() : [];
     expect(gaiis).toEqual([`${deployedAgentName('helper', 'alice/helper.html')}#carol@${NODE}`, `helper#alice@${NODE}`].sort());
