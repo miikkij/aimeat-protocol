@@ -29,6 +29,8 @@
  *   if (refund.outcome === 'failed' || refund.outcome === 'not_possible') await recordUndeliveredPayment(ctx, {...});
  *   throw new CommerceError('FULFILLMENT_FAILED', 502, `... ${refundSentence(refund, session.id)}`);
  * @version-history
+ *   2026-12-25 — `grew`: a payment of which more is owed than its record said is told again (security
+ *     review portion 58, change-prover).
  *   2026-12-25 — A seller whose account was deleted while the payment was made gets no record and no notice,
  *     the operator is told instead, and a deleted buyer is named by a pseudonym; returnPaymentWithNoSale
  *     (security review portion 58).
@@ -136,6 +138,8 @@ export interface UndeliveredPaymentInput {
   reason: string;
   /** What is owed back, in micros, when it is not the session's total (a part of the order was delivered). */
   amount?: number;
+  /** More of the payment is owed than its earlier record says, so the operator and the seller are told again. */
+  grew?: boolean;
   /** The server stopped after the payment, so nobody knows whether the order was delivered (session-close.ts). */
   stopped?: boolean;
 }
@@ -144,7 +148,7 @@ export interface UndeliveredPaymentInput {
  * Keep and announce a payment that was collected and not delivered and not returned. Writes the
  * record under the seller's GHII, logs at error level, tells the operator and notifies the seller.
  * Never throws: the buyer's answer must still go out if any of these fail, and each failure is logged.
- * The same payment recorded again updates its record and tells nobody a second time.
+ * The same payment recorded again updates its record and tells nobody a second time, unless the sum grew.
  *
  * With `ctx.accounts` (commerce/payment-accounts.ts), a seller whose account was deleted while the payment
  * was made gets no record and no notice, because the next person with that name would read them: the
@@ -202,12 +206,13 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
     session: session.id, trackingCode, buyer, seller: sellerGone ? 'account deleted' : session.sellerGhii, amount,
     currency: session.currency, rail, refund: refund.outcome, detail, reason,
   });
-  if (!first) return { sellerGone };
+  if (!first && !input.grew) return { sellerGone };
 
   const money = `${(amount / 1_000_000).toFixed(2)} ${session.currency}`;
   if (sellerGone) {
     await tellOperatorSellerGone(ctx, {
-      reference: session.id, payment: trackingCode,
+      // Told once for each payment, and once more for a sum that grew.
+      reference: session.id, payment: input.grew ? `${trackingCode} ${amount}` : trackingCode,
       subject: `Payment not returned, seller deleted: checkout ${session.id}`,
       body: [
         `A checkout collected **${money}**, and the seller's account was deleted while the payment was made. The sale was not stored, and the payment was **not returned** (${refund.outcome}).`,
@@ -218,7 +223,7 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
         `- Why the sale did not complete: ${quoted(reason, 500)}`,
         ...(detail ? [`- Why it was not returned: ${quoted(detail)}`] : []),
         '',
-        'There is no seller\'s record of this payment, because the account is gone. This message is the only one about it. The money is in the seller\'s own account at the payment provider, or at their payout address.',
+        `There is no seller's record of this payment, because the account is gone. ${input.grew ? 'Its sum includes the one in an earlier message about this checkout.' : 'This message is the only one about it.'} The money is in the seller's own account at the payment provider, or at their payout address.`,
       ],
     });
     return { sellerGone };
@@ -231,6 +236,7 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
       input.stopped
         ? `A checkout collected **${money}** and the server stopped before the sale was written, so it is not known whether the buyer received the order.`
         : `A checkout collected **${money}** and could not deliver the order, and the payment was **not returned** (${refund.outcome}).`,
+      ...(input.grew ? ['The sum includes the one in an earlier message about this checkout.'] : []),
       '',
       `- Checkout: ${quoted(session.id, 200)}`,
       `- Payment reference: ${quoted(trackingCode, 200)} (${rail})`,

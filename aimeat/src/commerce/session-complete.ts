@@ -26,6 +26,8 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   2026-12-25 — An erasure during a delivery in part: the pacing is written only while both accounts stand,
+ *     and what is owed back names both parts of the payment (security review portion 58, change-prover).
  *   2026-12-25 — The account of the seller or the buyer erased during the completion: the payment goes back, or
  *     the operator is told, and nothing is written under that name (security review portion 58).
  *   2026-12-24 — A completed session no longer holds who opened its card pages (card-page-opener.ts).
@@ -287,20 +289,27 @@ async function completeSessionInner(
   // Pacing first, before any money moves: a buyer who cannot cover it is refused having paid nothing.
   // The quoted amount, like the quoted prices. Part burns, the checkout's existing operator share is
   // kept, the rest goes to the seller (services/metered/settlement.ts chargePacing).
-  const pace = (amount: number): Promise<PacingCharge | null> => chargePacing({
+  // Both accounts are held: a pacing written after one was erased left its rows under the free name.
+  const pace = (amount: number): Promise<PacingCharge | null | 'gone'> => accounts.claim([session.sellerGhii, session.buyerGhii], () => chargePacing({
     config, storage, caller: session.buyerIdentity || session.buyerGhii, payer: session.buyerGhii,
     providerGhii: session.sellerGhii, amount, label: `checkout:${session.id}`, feePercent: feePct,
-  });
-  let paced = await pace(session.pacingMorsels ?? 0);
-  if (!paced) {
+  }));
+  const first = await pace(session.pacingMorsels ?? 0);
+  if (!first || first === 'gone') {
     await releaseAgentPurchase(storage, session, caller);
     await releaseSessionClaim(storage, session, key);
-    return refuse(new CommerceError('INSUFFICIENT_MORSELS', 402, insufficientMorselsMessage(config, session.pacingMorsels ?? 0)));
+    return refuse(first === 'gone'
+      ? new CommerceError('ACCOUNT_GONE', 410, 'This checkout cannot be completed, because an account it belongs to was deleted.')
+      : new CommerceError('INSUFFICIENT_MORSELS', 402, insufficientMorselsMessage(config, session.pacingMorsels ?? 0)));
   }
-  /** Give the pacing back. A buyer whose account was erased meanwhile has no balance, and gets no ledger row under the name. */
+  let paced: PacingCharge | null = first;
+  /**
+   * Give the pacing back, when there is one: what was delivered in part may have none (below). A buyer whose
+   * account was erased meanwhile has no balance, and gets no ledger row under the name.
+   */
   const unpace = async (): Promise<void> => {
     try {
-      await paced!.reverse(work => accounts.write([session.buyerGhii], work));
+      await paced?.reverse(work => accounts.write([session.buyerGhii], work));
     } catch (err) {
       if (!(err instanceof AccountGoneError)) throw err;
       logger.info('[commerce] the pacing of a checkout was not given back: the buyer\'s account was erased', { session: session.id });
@@ -352,29 +361,38 @@ async function completeSessionInner(
    * stays open for another try. The message about the money is built from what the rail answered: only
    * `refunded` may say the payment came back. A payment taken and not returned is stored for the seller,
    * logged and told to the operator (commerce/undelivered-payment.ts; QA audit F5-01).
+   *
+   * `part` is what returnUndeliveredLines did with the other lines' price before this. When that did not go
+   * back, it is still owed: the record, the operator's message and the held payment name both sums.
    */
-  const giveBack = async (err: unknown, amount: number): Promise<never> => {
-    const refund: RefundOutcome = handler
+  const giveBack = async (err: unknown, amount: number, part?: UndeliveredLines): Promise<never> => {
+    const unreturned = (outcome: RefundOutcome['outcome']): boolean => outcome === 'failed' || outcome === 'not_possible';
+    const refund: RefundOutcome = handler && amount > 0
       ? await refundCollected(ctx, handler, { buyerGhii: session.buyerGhii, amount, trackingCode: collected.trackingCode, seller })
       : { outcome: 'nothing_captured' };
     await unpace();
     await releaseAgentPurchase(storage, { ...session, total: amount }, caller);
+    const partOwed = part && unreturned(part.refund) ? part.amount : 0;
+    const owed = partOwed + (unreturned(refund.outcome) ? amount : 0);
     // Taken and not returned: it stays on the session, and pays for it at the next try or goes back then.
     // The money can still go back meanwhile, by a refund that was made and not answered or by the seller.
-    const held = handler && (refund.outcome === 'failed' || refund.outcome === 'not_possible')
-      ? heldPayment(ctx, { handler: handler.id, seller, amount, currency: session.currency, trackingCode: collected.trackingCode, saved: collected.saved })
+    const held = handler && owed > 0
+      ? heldPayment(ctx, { handler: handler.id, seller, amount: owed, currency: session.currency, trackingCode: collected.trackingCode, saved: collected.saved })
       : null;
     const pending: PendingPayment[] = [...(collected.stillHeld ?? []), ...(held ? [held] : [])];
     const reopened = { ...session, pendingPayments: pending.length ? pending : undefined };
     await (refund.outcome === 'refunded' ? releaseAfterRefund(storage, reopened, key, collected.trackingCode) : releaseSessionClaim(storage, reopened, key));
-    if (collected.wasHeld && refund.outcome === 'refunded') await settleUndeliveredPayment(storage, session.sellerGhii, session.id, collected.trackingCode, 'returned');
+    if (collected.wasHeld && refund.outcome === 'refunded' && !partOwed) await settleUndeliveredPayment(storage, session.sellerGhii, session.id, collected.trackingCode, 'returned');
     const reason = err instanceof AccountGoneError
       ? `The ${await accounts.gone(session.sellerGhii) ? 'seller' : 'buyer'}'s account was deleted while this checkout was being completed.`
       : (err as { message?: string }).message ?? 'unknown error';
-    const kept = handler && held
-      ? await recordUndeliveredPayment(ctx, { session, trackingCode: collected.trackingCode, rail: handler.id, refund, reason, ...(amount === session.total ? {} : { amount }) })
+    // The part alone was recorded and told by returnUndeliveredLines already.
+    const kept = handler && held && unreturned(refund.outcome)
+      ? await recordUndeliveredPayment(ctx, { session, trackingCode: collected.trackingCode, rail: handler.id, refund, reason, ...(owed === session.total ? {} : { amount: owed }), ...(partOwed ? { grew: true } : {}) })
       : null;
-    const said = refundSentence(refund, session.id, { paysAgain: true, sellerGone: kept?.sellerGone });
+    // What the buyer reads is about the whole payment, so a part that did not go back decides it.
+    const money: RefundOutcome = part && !unreturned(refund.outcome) && (partOwed || refund.outcome === 'nothing_captured') ? { outcome: part.refund } : refund;
+    const said = refundSentence(money, session.id, { paysAgain: true, sellerGone: kept?.sellerGone ?? (!!partOwed && await accounts.gone(session.sellerGhii)) });
     // A limit the fulfilment refuses on (429, e.g. the pacing pack's daily PACING_PACK_CAP) keeps its
     // own code and status, so the buyer learns which limit it was and that a later try can succeed.
     // Any other failure stays FULFILLMENT_FAILED 502.
@@ -396,7 +414,9 @@ async function completeSessionInner(
     await releaseAgentPurchase(storage, { ...session, total: undelivered.amount }, caller);
     if (sumLines(undelivered.items).pacing > 0) {
       await unpace();
-      paced = await pace(sumLines(items).pacing);
+      const again = await pace(sumLines(items).pacing);
+      // An account erased meanwhile has no pacing. The close below meets the same erasure and returns the money.
+      paced = again === 'gone' ? null : again;
     }
   }
   const lines = allLines.slice(0, done.delivered);
@@ -472,6 +492,6 @@ async function completeSessionInner(
     // The seller's or the buyer's account was erased during the delivery, so there is no sale to store. What
     // was written of the payout stays marked as reversed, and what is left of the payment goes back.
     if (handler) for (const s of sellables) await reversePayable(storage, s.sellerGhii, collected.trackingCode);
-    return giveBack(err, total);
+    return giveBack(err, total, undelivered);
   }
 }
