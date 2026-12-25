@@ -1817,9 +1817,10 @@
     },
     "src/services/connections/delegation-binding.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 1,
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: the record under system@<node> that says which author's app a channel delegation belongs to, written only by this module; no person's content is read."
+      "why": "Reviewed 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: the record under system@<node> that says which author's app a channel delegation belongs to, written only by this module; no person's content is read. 2026-12-25: the same records listed by key, to remove those whose delegation is gone; no value leaves."
     },
     "src/services/connections/publish-run.ts": {
       "reads": {

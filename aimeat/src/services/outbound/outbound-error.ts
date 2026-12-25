@@ -14,6 +14,7 @@
  *   refusalWithoutAccounts · logRowWithoutAccounts
  * @usage throw sendFailedError(log, false);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A mailbox send nobody confirmed says that it may have gone out (security review portion 54).
  *   v1.0.0 — 2026-12-22 — Moved out of outbound-service.ts unchanged; refusalWithoutAccounts and
  *     logRowWithoutAccounts are new (security review portion 37, F-1b9b1f6d47).
  */
@@ -55,6 +56,9 @@ export function loggedRefusal(code: string, statusCode: number, message: string,
 }
 
 function notSentText(reason: string, messageId: string, noTransport: boolean): string {
+  if (reason === 'MAILBOX_UNCONFIRMED') {
+    return `Not confirmed (${reason}). The mailbox did not say whether it took the message, so it may have gone out; the attempt is in the send log as ${messageId}. Look in that mailbox's Sent folder before you send it again.`;
+  }
   const repair = noTransport
     ? 'This server has no mail transport set up: send through a connected mailbox (connection_id) or a company with its own mail server, or ask whoever runs the server to configure one.'
     : 'The channel refused or failed it: read the reason before sending again, because a refusal from the recipient\'s side does not change on a retry.';

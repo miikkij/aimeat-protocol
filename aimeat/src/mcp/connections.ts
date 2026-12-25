@@ -23,9 +23,12 @@
  *   connected mailbox is a word of its own, connections:read-as-owner, outside every wildcard; naming
  *   the owner's connections and sending through them ride connections:use, as on REST
  *   (services/connections/access.ts connectionHoldersOf; feature-list audit 128).
- * @structure registerConnectionTools(mcp, storage, config, getAgentGaii, scopes)
- * @usage registerConnectionTools(mcp, storage, config, () => agentGaii, scopes);
+ * @structure registerConnectionTools(mcp, storage, config, getAgentGaii, scopes, caller)
+ * @usage registerConnectionTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-25 — aimeat_connection_replies carries content_risk, as the mail tools do
+ *     (services/connections/outside-content.ts); aimeat_mail_read with store names its caller to the storage
+ *     write (F-d16a571056; security review portion 54).
  *   2026-12-24 — aimeat_mail_send refuses an invoice whose mail the owner has not approved, when the owner
  *     approves each send (INVOICE_APPROVAL_REQUIRED; Jouni, 2026-12-24).
  *   2026-12-22 — aimeat_mail_send asks finance:read or finance:write for invoice_id, and a refusal by an
@@ -84,7 +87,7 @@ import { storeMailAttachment, type StoreAttachmentInput } from '../services/conn
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
 import { listSendAsAliases } from '../services/connections/send-mail.js';
 import { connectionHoldersOf, listUsableConnections, requireUsableConnection, mailboxHolderFor, readAsOwnerRefusal } from '../services/connections/access.js';
-import { ownerGhiiOf } from '../utils/gaii.js';
+import { ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import { sendOutbound, OutboundError } from '../services/outbound/outbound-service.js';
 import { refusalWithoutAccounts } from '../services/outbound/outbound-error.js';
 import { INVOICE_ATTACH_WORD, mayAttachInvoice } from '../services/outbound/invoice-attachment.js';
@@ -93,8 +96,8 @@ import { scopeDeniedText } from './scope-denied-answer.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { listPublishHistory, repliesForAttempt } from '../services/connections/history.js';
 import { toolError } from './tool-error.js';
-import { riskForRead } from '../services/content/risk-read.js';
-import { contentRiskTextOf } from '../services/content/risk-intake.js';
+import { withOutsideRisk } from '../services/connections/outside-content.js';
+import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 
 type TextResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
@@ -104,6 +107,8 @@ export function registerConnectionTools(
     config: AimeatConfig,
     getAgentGaii: () => string,
     scopes: string[],
+    /** The session's caller, built per call (register-all.ts); without one, the agent of this session. */
+    caller: () => CallerContext = () => agentSessionCaller(getAgentGaii(), localAccountName(ownerGhiiOf(getAgentGaii())), scopes, config.nodeId, storage),
 ): void {
     const ok = (obj: unknown): TextResult => ({ content: [{ type: 'text', text: JSON.stringify(obj) }] });
     const fail = (msg: string): TextResult => ({ content: [{ type: 'text', text: msg }], isError: true });
@@ -232,13 +237,14 @@ export function registerConnectionTools(
             // REPLIES_UNAVAILABLE arrive here as the same codes.
             const out = await repliesForAttempt(c, holders('read'), attempt_id, limit);
             if (!out.ok) return toolError(out.code, out.reason);
-            // The same fields the REST route answers in `data`.
-            return ok({
+            // The same fields the REST route answers in `data`. What people replied is content from
+            // outside: its risk marks travel with it (services/connections/outside-content.ts).
+            return ok(await withOutsideRisk({ storage, config }, caller(), { ref: `${out.attemptId}:replies`, content: out.replies }, {
                 attemptId: out.attemptId, provider: out.provider, url: out.url,
                 replies: out.replies, truncated: out.truncated,
                 ...(out.note ? { note: out.note } : {}),
                 fetchedAt: out.fetchedAt,
-            });
+            }));
         });
 
     // ── Reading mail ────────────────────────────────────────────────────────────────────────────
@@ -258,11 +264,9 @@ export function registerConnectionTools(
         if (!conn) return unreadable(connectionId, 'NOT_FOUND: no such connection of yours.');
         const out = await readResource(c, conn.id, resource, params);
         if (!out.ok) return fail(`${out.code}: ${out.message}`);
-        // Mail is content from outside, read live: its content risk marks travel with it
-        // (services/content/risk-read.ts).
-        const reader = { inPerson: false, principal: principal(), ownerGhii: ownerGhiiOf(principal()) };
-        const [risk] = (await riskForRead({ storage, config }, reader, [{ subject: { kind: 'external', owner: reader.ownerGhii, ref: `${conn.id}:${resource}` }, text: contentRiskTextOf(out.data) }])).items;
-        return ok({ ...(risk?.warning ? { content_risk_warning: risk.warning } : {}), provider: out.provider, resource: out.resource, data: out.data, ...(risk ? { content_risk: risk } : {}) });
+        // Mail is content from outside, read live: its content risk marks travel with it.
+        return ok(await withOutsideRisk({ storage, config }, caller(), { ref: `${conn.id}:${resource}`, content: out.data },
+            { provider: out.provider, resource: out.resource, data: out.data }));
     };
 
     /** The `store: true` branch of aimeat_mail_read: the same service POST /read/attachment calls. */
@@ -277,7 +281,7 @@ export function registerConnectionTools(
         const conn = await requireUsableConnection(storage, holders('read'), connectionId);
         if (!conn) return unreadable(connectionId, 'NOT_FOUND: no such connection of yours.');
         const out = await storeMailAttachment(c, { storage, config, emitResourceUpdated, emitResourceListChanged },
-            principal(), conn.id, input);
+            principal(), conn.id, input, { caller: caller() });
         if (!out.ok) return fail(`${out.code}: ${out.message}`);
         return ok({ provider: out.provider, resource: 'attachment', stored: { key: out.key, filename: out.filename, mime_type: out.mime_type, size: out.size } });
     };

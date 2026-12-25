@@ -27,6 +27,7 @@
  *   if (!out.ok) return refuse(out.reason);
  *   const card = out.json;
  * @version-history
+ *   2026-12-25 — neverConnected is exported: a publish asks the same question of its provider (portion 54).
  *   2026-12-24 — peerHeaders, peerFailure and readPeerAnswer taken out as they were, for peerFetchNamed. The
  *     addresses a request names go there, so code scanning 1884 no longer ends at this call (1936).
  *   2026-12-24 — A home computer's URL goes through the connection it holds open here (utils/home-route.ts).
@@ -64,7 +65,7 @@ export type PeerAnswer =
 const NOT_CONNECTED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 
 /** Did `err` happen before a connection was open? Every cause is read; several addresses fail as one AggregateError. */
-function neverConnected(err: unknown): boolean {
+export function neverConnected(err: unknown): boolean {
   let e = err as { code?: unknown; cause?: unknown } | undefined;
   for (let depth = 0; depth < 4 && e && typeof e === 'object'; depth++) {
     if (typeof e.code === 'string' && NOT_CONNECTED.has(e.code)) return true;

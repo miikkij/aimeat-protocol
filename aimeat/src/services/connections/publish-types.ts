@@ -10,6 +10,8 @@
  * @structure PublishInput · PublishOutcome · PublishRecipe
  * @usage import type { PublishRecipe } from './publish-types.js';
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An outcome may be `unconfirmed` and may name the public part of a post
+ *     (security review portion 54).
  *   v1.0.0 — 2026-10-15 — Moved from publish.ts unchanged, with `publicBase` added to PublishInput.
  */
 
@@ -42,6 +44,14 @@ export type PublishOutcome =
      */
     permanent: boolean;
     reason: string;
+    /**
+     * The provider may hold the post, or a part of it is public: the request left this node and its
+     * result is not known, or a thread stopped half way. It counts, and it is never sent again
+     * unless the caller asks for it (publish-gate.ts).
+     */
+    unconfirmed?: true;
+    /** The address of the part that is known to be public. */
+    externalRef?: string;
   };
 
 export type PublishRecipe = (input: PublishInput) => Promise<PublishOutcome>;

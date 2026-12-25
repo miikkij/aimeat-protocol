@@ -20,6 +20,9 @@
  * @structure PublishRecipe · publishToProvider · mastodonPublish · blueskyPost · youtubeUpload · linkedinPost
  * @usage import { publishToProvider } from './publish.js';
  * @version-history
+ *   v1.4.0 — 2026-12-25 — Every answer is read under a limit, and a post whose answer was lost after
+ *     it was sent is `unconfirmed` instead of a failure that may be sent again (publish-answers.ts,
+ *     security review portion 54).
  *   v1.3.0 — 2026-10-15 — Mastodon posts text with no file (it refused one until now). Facebook Page,
  *     Instagram and Reddit recipes join from publish-social.ts, and X takes `params.format` 'article'
  *     or 'thread' (publish-x-long.ts). PublishInput carries `publicBase` for a provider that fetches
@@ -31,7 +34,9 @@
  */
 
 import { safeFetch } from '../../utils/url-validator.js';
+import { readJson } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
+import { PROVIDER_ANSWER_MAX_BYTES, providerSaid, answerWasLost, lostAnswer, nothingWasSent, webAddress } from './publish-answers.js';
 import { SOCIAL_RECIPES } from './publish-social.js';
 import { xLongForm } from './publish-x-long.js';
 import type { PublishInput, PublishOutcome, PublishRecipe } from './publish-types.js';
@@ -44,17 +49,6 @@ export type { PublishInput, PublishOutcome, PublishRecipe };
 function str(params: Record<string, unknown>, key: string, fallback = ''): string {
   const v = params[key];
   return typeof v === 'string' && v.length > 0 ? v : fallback;
-}
-
-/** A provider's own words, trimmed to something loggable and showable without dumping a page. */
-async function providerSaid(res: Response): Promise<string> {
-  const body = await res.text().catch((err: unknown) => {
-    // An unreadable body and an empty one would otherwise produce the same message, and the first
-    // is a transport fault while the second is just a terse provider.
-    logger.warn('connections: could not read a provider error body', { status: res.status, error: String(err) });
-    return '';
-  });
-  return body.slice(0, 400).replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -87,7 +81,7 @@ const mastodonPublish: PublishRecipe = async (input) => {
     // 422 is "we will not take this file" — wrong codec, too long, too large. Final.
     if (res.status === 422) return { ok: false, permanent: true, reason: `the instance refused the file: ${await providerSaid(res)}` };
     if (!res.ok) return { ok: false, permanent: res.status === 401 || res.status === 403, reason: `media upload failed (HTTP ${res.status})` };
-    const j = await res.json() as { id?: unknown };
+    const j = await readJson(res, PROVIDER_ANSWER_MAX_BYTES) as { id?: unknown };
     mediaId = typeof j.id === 'string' ? j.id : '';
     if (!mediaId) return { ok: false, permanent: false, reason: 'the instance returned no media id' };
 
@@ -131,15 +125,15 @@ async function mastodonStatus(
       body: body.toString(),
       signal: AbortSignal.timeout(60_000),
     });
+    if (answerWasLost(res.status)) return lostAnswer('the instance', new Error(`HTTP ${res.status}`), true);
     if (!res.ok) {
       return { ok: false, permanent: res.status === 422 || res.status === 401, reason: `posting failed (HTTP ${res.status}): ${await providerSaid(res)}` };
     }
-    const j = await res.json() as { url?: unknown; id?: unknown };
-    return { ok: true, externalRef: typeof j.url === 'string' ? j.url : String(j.id ?? mediaId ?? '') };
+    const j = await readJson(res, PROVIDER_ANSWER_MAX_BYTES) as { url?: unknown; id?: unknown };
+    // The instance's own words: only a web address is stored as the post's address.
+    return { ok: true, externalRef: webAddress(j.url) || String(j.id ?? mediaId ?? '') };
   } catch (err) {
-    // The MEDIA is uploaded at this point and the status is not. Temporary, so a retry re-posts —
-    // and the idempotency key is what stops that retry becoming a second post.
-    return { ok: false, permanent: false, reason: `could not post the status: ${(err as Error).message}` };
+    return lostAnswer('the instance', err, true, 'could not post the status');
   }
 }
 
@@ -170,13 +164,14 @@ const blueskyPost: PublishRecipe = async (input) => {
       }),
       signal: AbortSignal.timeout(60_000),
     });
+    if (answerWasLost(res.status)) return lostAnswer('Bluesky', new Error(`HTTP ${res.status}`), true);
     if (!res.ok) {
       return { ok: false, permanent: res.status === 400 || res.status === 401, reason: `Bluesky refused the post (HTTP ${res.status}): ${await providerSaid(res)}` };
     }
-    const j = await res.json() as { uri?: unknown };
+    const j = await readJson(res, PROVIDER_ANSWER_MAX_BYTES) as { uri?: unknown };
     return { ok: true, externalRef: typeof j.uri === 'string' ? j.uri : '' };
   } catch (err) {
-    return { ok: false, permanent: false, reason: `could not reach Bluesky: ${(err as Error).message}` };
+    return lostAnswer('Bluesky', err, true);
   }
 };
 
@@ -238,6 +233,12 @@ const youtubeUpload: PublishRecipe = async (input) => {
 
   let offset = 0;
   let consecutiveFailures = 0;
+  // Set while the chunk that completes the video has been sent and no answer to it is known: from
+  // then on a stop may leave a finished video at YouTube.
+  let lastChunkUnanswered = false;
+  const stopped = (permanent: boolean, reason: string): PublishOutcome => (lastChunkUnanswered
+    ? { ok: false, permanent: false, unconfirmed: true, reason: `${reason}. The whole file had been sent, so the video may be on the channel. Look there before you send it again` }
+    : { ok: false, permanent, reason });
   while (offset < total) {
     const end = Math.min(offset + RESUMABLE_CHUNK, total) - 1;
     try {
@@ -252,14 +253,14 @@ const youtubeUpload: PublishRecipe = async (input) => {
       });
 
       if (res.status === 200 || res.status === 201) {
-        const j = await res.json().catch((err: unknown) => {
+        const j = await readJson(res, PROVIDER_ANSWER_MAX_BYTES).catch((err: unknown) => {
           logger.warn('connections: YouTube upload finished with an unreadable body', { error: String(err) });
           return null;
         }) as { id?: unknown } | null;
         const id = typeof j?.id === 'string' ? j.id : '';
-        return id
-          ? { ok: true, externalRef: `https://youtu.be/${id}` }
-          : { ok: false, permanent: false, reason: 'YouTube accepted the upload but named no video' };
+        if (id) return { ok: true, externalRef: `https://youtu.be/${id}` };
+        lastChunkUnanswered = true;
+        return stopped(false, 'YouTube accepted the upload but named no video');
       }
 
       // 308 = keep going. The Range header is the SERVER's account of what arrived, and it is the
@@ -269,23 +270,26 @@ const youtubeUpload: PublishRecipe = async (input) => {
         const received = range ? Number(range.split('-')[1]) : NaN;
         offset = Number.isFinite(received) ? received + 1 : end + 1;
         consecutiveFailures = 0;
+        lastChunkUnanswered = false;
         continue;
       }
-      if (res.status === 404) return { ok: false, permanent: true, reason: 'the upload session expired; start again' };
+      if (res.status === 404) return stopped(true, 'the upload session expired; start again');
       if (res.status >= 400 && res.status < 500) {
-        return { ok: false, permanent: true, reason: `YouTube rejected the upload (HTTP ${res.status}): ${await providerSaid(res)}` };
+        return stopped(true, `YouTube rejected the upload (HTTP ${res.status}): ${await providerSaid(res)}`);
       }
       // 5xx: ask the server where it got to rather than resending blindly.
       consecutiveFailures++;
+      if (end === total - 1 && answerWasLost(res.status)) lastChunkUnanswered = true;
     } catch (err) {
       consecutiveFailures++;
+      if (end === total - 1 && !nothingWasSent(err)) lastChunkUnanswered = true;
       logger.warn('connections: a resumable chunk failed; asking YouTube where it got to', {
         offset, total, error: String(err),
       });
     }
 
     if (consecutiveFailures > 5) {
-      return { ok: false, permanent: false, reason: 'the upload kept failing; the bytes already sent are still held by YouTube' };
+      return stopped(false, 'the upload kept failing; the bytes already sent are still held by YouTube');
     }
     // THE RESUME QUERY. An empty PUT with a range of `*` makes the server state how much it has,
     // which is the question a client cannot answer for itself after an interruption.
@@ -297,23 +301,29 @@ const youtubeUpload: PublishRecipe = async (input) => {
         signal: AbortSignal.timeout(60_000),
       });
       if (probe.status === 200 || probe.status === 201) {
-        const j = await probe.json().catch((err: unknown) => {
+        const j = await readJson(probe, PROVIDER_ANSWER_MAX_BYTES).catch((err: unknown) => {
           logger.warn('connections: the resume probe answered 200 with an unreadable body', { error: String(err) });
           return null;
         }) as { id?: unknown } | null;
         const id = typeof j?.id === 'string' ? j.id : '';
         if (id) return { ok: true, externalRef: `https://youtu.be/${id}` };
+        // YouTube says the upload is complete. Sending the last bytes again changes nothing.
+        lastChunkUnanswered = true;
+        return stopped(false, 'YouTube accepted the upload but named no video');
       }
       if (probe.status === 308) {
         const range = probe.headers.get('range');
         const received = range ? Number(range.split('-')[1]) : NaN;
         offset = Number.isFinite(received) ? received + 1 : offset;
+        // The server says bytes are missing, so there is no finished video yet.
+        lastChunkUnanswered = false;
       }
     } catch (err) {
       logger.warn('connections: the resume probe itself failed', { error: String(err) });
     }
   }
-  return { ok: false, permanent: false, reason: 'the upload ended without YouTube confirming a video' };
+  lastChunkUnanswered = true;
+  return stopped(false, 'the upload ended without YouTube confirming a video');
 };
 
 /**
@@ -334,11 +344,12 @@ const fakePublish: PublishRecipe = async (input) => {
     });
     // 422 is the provider refusing the CONTENT: final, and a retry would only repeat it.
     if (res.status === 422) return { ok: false, permanent: true, reason: `refused: ${await providerSaid(res)}` };
+    if (answerWasLost(res.status)) return lostAnswer('the test provider', new Error(`HTTP ${res.status}`), true);
     if (!res.ok) return { ok: false, permanent: false, reason: `publish failed (HTTP ${res.status})` };
-    const j = await res.json() as { url?: unknown };
+    const j = await readJson(res, PROVIDER_ANSWER_MAX_BYTES) as { url?: unknown };
     return { ok: true, externalRef: typeof j.url === 'string' ? j.url : '' };
   } catch (err) {
-    return { ok: false, permanent: false, reason: `could not reach the test provider: ${(err as Error).message}` };
+    return lostAnswer('the test provider', err, true);
   }
 };
 
@@ -408,7 +419,7 @@ const linkedinPost: PublishRecipe = async (input) => {
           reason: `LinkedIn would not start an image upload (HTTP ${init.status}): ${await providerSaid(init)}`,
         };
       }
-      const ij = await init.json() as { value?: { uploadUrl?: unknown; image?: unknown } };
+      const ij = await readJson(init, PROVIDER_ANSWER_MAX_BYTES) as { value?: { uploadUrl?: unknown; image?: unknown } };
       const uploadUrl = typeof ij.value?.uploadUrl === 'string' ? ij.value.uploadUrl : '';
       const imageUrn = typeof ij.value?.image === 'string' ? ij.value.image : '';
       if (!uploadUrl || !imageUrn) {
@@ -463,6 +474,7 @@ const linkedinPost: PublishRecipe = async (input) => {
     if (res.status === 422 || res.status === 400) {
       return { ok: false, permanent: true, reason: `LinkedIn refused the content: ${await providerSaid(res)}` };
     }
+    if (answerWasLost(res.status)) return lostAnswer('LinkedIn', new Error(`HTTP ${res.status}`), true);
     if (!res.ok) {
       return { ok: false, permanent: false, reason: `LinkedIn post failed (HTTP ${res.status}): ${await providerSaid(res)}` };
     }
@@ -477,7 +489,7 @@ const linkedinPost: PublishRecipe = async (input) => {
     return { ok: true, externalRef: `https://www.linkedin.com/feed/update/${urn}/` };
   } catch (err) {
     logger.warn('connections: the LinkedIn post failed', { connectionId: connection.id, error: String(err) });
-    return { ok: false, permanent: false, reason: `could not reach LinkedIn: ${(err as Error).message}` };
+    return lostAnswer('LinkedIn', err, true);
   }
 };
 
@@ -531,10 +543,11 @@ const xPost: PublishRecipe = async (input) => {
     if (res.status === 429) {
       return { ok: false, permanent: false, reason: 'X is rate limiting this app; the same post can be tried later' };
     }
+    if (answerWasLost(res.status)) return lostAnswer('X', new Error(`HTTP ${res.status}`), true);
     if (!res.ok) {
       return { ok: false, permanent: false, reason: `X post failed (HTTP ${res.status}): ${await providerSaid(res)}` };
     }
-    const j = await res.json() as { data?: { id?: unknown } };
+    const j = await readJson(res, PROVIDER_ANSWER_MAX_BYTES) as { data?: { id?: unknown } };
     const id = typeof j.data?.id === 'string' ? j.data.id : '';
     if (!id) {
       logger.warn('connections: X published but returned no post id', { connectionId: connection.id });
@@ -546,7 +559,7 @@ const xPost: PublishRecipe = async (input) => {
     return { ok: true, externalRef: `https://x.com/${handle}/status/${id}` };
   } catch (err) {
     logger.warn('connections: the X post failed', { connectionId: connection.id, error: String(err) });
-    return { ok: false, permanent: false, reason: `could not reach X: ${(err as Error).message}` };
+    return lostAnswer('X', err, true);
   }
 };
 

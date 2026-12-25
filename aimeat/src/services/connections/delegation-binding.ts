@@ -26,9 +26,11 @@
  *   `system@<node>`, which no owner-scoped principal can address: the node reads it to decide who may
  *   post on someone's channel, so nobody but this module writes it.
  * @structure DelegationApp · bareLabel · labelNamesAuthor · readDelegationApp · bindDelegationApp ·
- *   noteAsked · noteDeclined · ownAppOf · bindOnSave · delegationView · tellBoundToOwnApp
+ *   noteAsked · noteDeclined · ownAppOf · bindOnSave · delegationView · forgetRemovedDelegations ·
+ *   tellBoundToOwnApp
  * @usage const bound = await readDelegationApp(storage, nodeId, delegation.id);
  * @version-history
+ *   2026-12-25 — forgetRemovedDelegations (security review portion 54).
  *   2026-11-20 — ownAppOf names the app by the shared rule: the label's exact file first, then `.html`
  *     (services/app/app-ref.ts); it added `.html` on its own, so an app whose file has no extension was missed.
  *   2026-11-10 — The binding notice opens the app it names, not the Notifications page it is listed on (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -152,6 +154,25 @@ export async function bindOnSave(storage: Storage, nodeId: string, channelOwnerG
 export async function delegationView(storage: Storage, nodeId: string, d: DelegationRecord): Promise<DelegationRecord & { bound_app: string | null }> {
   if (labelNamesAuthor(d.appId)) return { ...d, bound_app: bareLabel(d.appId) };
   return { ...d, bound_app: (await readDelegationApp(storage, nodeId, d.id)).app };
+}
+
+/**
+ * Remove what is kept beside delegations that are gone: a disconnect, an erased account and a deleted
+ * agent take the delegation rows, and the record beside each goes here. The bindings are read by the
+ * delegation's id, so a record left behind decides nothing; it still names a person's app. Never
+ * throws: the boot step (agent-orphans.ts) runs it again.
+ */
+export async function forgetRemovedDelegations(storage: Storage, nodeId: string): Promise<number> {
+  let gone = 0;
+  try {
+    for (const { key } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
+      if (await storage.getDelegation(key.slice(KEY_PREFIX.length))) continue;
+      if (await storage.deleteMemory(systemOf(nodeId), key)) gone++;
+    }
+  } catch (err) {
+    logger.warn('delegation app: the records of removed delegations stay until the next boot', { error: String(err) });
+  }
+  return gone;
 }
 
 /** Tell the channel owner, once, that an older delegation now takes only their own app. Never throws. */

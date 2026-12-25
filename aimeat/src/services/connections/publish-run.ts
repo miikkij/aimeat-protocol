@@ -19,9 +19,17 @@
  *   HELD AND QUEUED ARE OUTCOMES, NOT ERRORS. `held` is moderation and `queued` is a spent provider
  *   allowance. A caller that reports either as a failure teaches the next layer to retry, which makes
  *   both worse. They come back as ok:true with a status.
- * @structure PublishRunInput · PublishRunOutcome · runOwnPublish
- * @usage import { runOwnPublish } from './publish-run.js';
+ *
+ *   ONE LAST HALF. finishPublish() is everything after the gate: the replay, the waiting states, the
+ *   credential, the recipe and the record of what came of it. The delegated path
+ *   (routes/connections.ts) has a gate of its own and calls the same function.
+ * @structure PublishRunInput · PublishRunOutcome · FinishedPublish · finishPublish · runOwnPublish
+ * @usage import { runOwnPublish, finishPublish } from './publish-run.js';
  * @version-history
+ *   v1.4.0 — 2026-12-25 — finishPublish: the own and the delegated path share the half after the
+ *     gate, so an answer has the same address on both. An outcome nobody confirmed is recorded as
+ *     `unconfirmed` (PUBLISH_UNCONFIRMED) and `retryUnconfirmed` sends it again (security review
+ *     portion 54).
  *   v1.3.1 — 2026-10-05 — The file's workspace binding goes to fileTarget (secaudit 2026-10, DATA-4).
  *   v1.3.0 — 2026-09-29 — The stored file passes the classification component's leave() before the
  *     gate opens an attempt (TARGET-082 V4): a file whose label may not leave its organism is
@@ -36,9 +44,9 @@
  *     take the identical path rather than a second copy of it.
  */
 
-import type { PublishAttempt } from '../../models/connection-schemas.js';
+import type { ConnectionRecord, PublishAttempt } from '../../models/connection-schemas.js';
 import { findProvider } from './providers.js';
-import { openOwnPublish } from './publish-gate.js';
+import { openOwnPublish, type DailyLimit } from './publish-gate.js';
 import { ensureFreshCredential } from './refresh.js';
 import { publishToProvider } from './publish.js';
 import type { ConnectContext } from './oauth.js';
@@ -58,7 +66,35 @@ export interface PublishRunInput {
    * no caller: the node's own reader for the publisher is used there.
    */
   reader?: ContentReader;
+  /** Send an `unconfirmed` post again. The person's decision, so the scheduler never sets it. */
+  retryUnconfirmed?: boolean;
 }
+
+/** What the gate opened, or found already standing. */
+export interface OpenedPublish {
+  replay: boolean;
+  attempt: PublishAttempt;
+  connection: ConnectionRecord;
+  params: Record<string, unknown>;
+}
+
+/** What came of an opened post. `url` is absent when there is no address: never an empty string. */
+export type FinishedPublish =
+  | { ok: true; replay: boolean; attempt: PublishAttempt; url?: string }
+  | {
+    ok: false; code: string; reason: string; attemptId: string;
+    /** `account`: the connection could not be used, so nothing was sent. `provider`: its answer. */
+    stage: 'account' | 'provider';
+    /** The part that is public, when a thread stopped half way. */
+    url?: string;
+  };
+
+/** The provider's daily allowance by its name, for the gate (one lookup for both paths). */
+export const dailyLimitOf = (ctx: ConnectContext): DailyLimit =>
+  provider => findProvider(ctx.providers, provider)?.sharedDailyLimit ?? null;
+
+/** What a caller does to send an unconfirmed post again, said in every answer that refuses one. */
+const HOW_TO_RETRY = 'To send it again anyway, publish the same post with retry_unconfirmed: true';
 
 export type PublishRunOutcome =
   | {
@@ -79,7 +115,87 @@ export type PublishRunOutcome =
     classified?: boolean;
     /** Set when an attempt WAS opened and then failed — so a caller can record which one. */
     attemptId?: string;
+    /** The part that is public, when a thread stopped half way. */
+    url?: string;
   };
+
+/**
+ * Everything after the gate, for the own and the delegated path: answer a repeat with the first
+ * attempt's outcome, leave a waiting one waiting, or send the post and record what came of it.
+ */
+export async function finishPublish(
+  ctx: ConnectContext, opened: OpenedPublish,
+  post: { caption: string; file: { bytes: Buffer; mimeType: string; name: string } | null },
+): Promise<FinishedPublish> {
+  const { storage } = ctx;
+  const { attempt, connection } = opened;
+
+  // A repeat of work already opened. The first attempt's outcome IS the answer; starting a second
+  // publish here is the double post this whole mechanism exists to prevent.
+  //
+  // The caller must read `attempt.status`, never the absence of an error: a replay says "nothing was
+  // published NOW", which is a different sentence from "it is out there". An empty externalRef is
+  // reported as no url at all — LinkedIn answers a successful share without a URN header, so `''`
+  // reaches here and `'' ?? undefined` stays `''`, which every truthiness check downstream reads as
+  // a link and renders as nothing.
+  if (opened.replay) {
+    return { ok: true, replay: true, attempt, url: attempt.externalRef || undefined };
+  }
+  if (attempt.status === 'held' || attempt.status === 'queued') {
+    return { ok: true, replay: false, attempt };
+  }
+
+  const fresh = await ensureFreshCredential(ctx, connection.id);
+  if (!fresh.ok) {
+    await storage.updatePublishAttempt(attempt.id, { status: 'failed', error: fresh.reason });
+    return { ok: false, stage: 'account', code: fresh.code, reason: fresh.reason, attemptId: attempt.id };
+  }
+
+  const provider = findProvider(ctx.providers, fresh.connection.provider);
+  if (!provider) {
+    const reason = 'that provider is no longer configured on this node';
+    await storage.updatePublishAttempt(attempt.id, { status: 'failed', error: reason });
+    return { ok: false, stage: 'account', code: 'PROVIDER_GONE', reason, attemptId: attempt.id };
+  }
+
+  const outcome = await publishToProvider({
+    provider,
+    connection: fresh.connection,
+    credential: fresh.credential,
+    caption: post.caption,
+    params: opened.params,
+    file: post.file,
+    // Instagram fetches the file from an address; the node's own is where it serves it.
+    publicBase: ctx.config.baseUrl,
+  });
+
+  if (outcome.ok) {
+    await storage.updatePublishAttempt(attempt.id, { status: 'done', externalRef: outcome.externalRef });
+    await storage.touchConnectionOk(connection.id);
+    // The same guard as the replay branch: a share LinkedIn answered without a URN is a success
+    // with no link, on the first call as much as on the retry (2026-09-08, e2e-publish-upstreams).
+    return {
+      ok: true, replay: false,
+      attempt: (await storage.getPublishAttempt(attempt.id)) ?? attempt, url: outcome.externalRef || undefined,
+    };
+  }
+
+  // `rejected` never retries; `failed` may. The distinction is the provider's, not ours. What may be
+  // public is neither: it is `unconfirmed`, it names the public part when one is known, and it waits
+  // for the caller's word before it is sent again (publish-gate.ts openAttempt).
+  await storage.updatePublishAttempt(attempt.id, {
+    status: outcome.unconfirmed ? 'unconfirmed' : outcome.permanent ? 'rejected' : 'failed',
+    error: outcome.reason,
+    ...(outcome.externalRef ? { externalRef: outcome.externalRef } : {}),
+  });
+  return {
+    ok: false, stage: 'provider',
+    code: outcome.permanent ? 'REJECTED' : outcome.unconfirmed ? 'PUBLISH_UNCONFIRMED' : 'PUBLISH_FAILED',
+    reason: outcome.unconfirmed ? `${outcome.reason}. ${HOW_TO_RETRY}` : outcome.reason,
+    attemptId: attempt.id,
+    ...(outcome.externalRef ? { url: outcome.externalRef } : {}),
+  };
+}
 
 /**
  * Run one publish to a connection the publisher owns.
@@ -120,8 +236,6 @@ export async function runOwnPublish(
     };
   }
 
-  const conn = await storage.getConnection(input.connectionId);
-  const provider0 = conn ? findProvider(ctx.providers, conn.provider) : undefined;
   const gate = await openOwnPublish(
     storage,
     {
@@ -130,70 +244,13 @@ export async function runOwnPublish(
       storageKey: input.storageKey,
       caption: input.caption,
       params: input.params,
+      retryUnconfirmed: input.retryUnconfirmed,
     },
-    { sharedDailyLimit: provider0?.sharedDailyLimit ?? null },
+    { sharedDailyLimit: dailyLimitOf(ctx) },
   );
   if (!gate.ok) {
     return { ok: false, notFound: gate.code === 'NOT_FOUND', code: gate.code, reason: gate.reason };
   }
-
-  // A repeat of work already opened. The first attempt's outcome IS the answer; starting a second
-  // publish here is the double post this whole mechanism exists to prevent.
-  //
-  // The caller must read `attempt.status`, never the absence of an error: a replay says "nothing was
-  // published NOW", which is a different sentence from "it is out there". An empty externalRef is
-  // reported as no url at all — LinkedIn answers a successful share without a URN header, so `''`
-  // reaches here and `'' ?? undefined` stays `''`, which every truthiness check downstream reads as
-  // a link and renders as nothing.
-  if (gate.replay) {
-    return { ok: true, replay: true, attempt: gate.attempt, url: gate.attempt.externalRef || undefined };
-  }
-  if (gate.attempt.status === 'held' || gate.attempt.status === 'queued') {
-    return { ok: true, replay: false, attempt: gate.attempt };
-  }
-
-  const fresh = await ensureFreshCredential(ctx, gate.connection.id);
-  if (!fresh.ok) {
-    await storage.updatePublishAttempt(gate.attempt.id, { status: 'failed', error: fresh.reason });
-    return { ok: false, notFound: false, code: fresh.code, reason: fresh.reason, attemptId: gate.attempt.id };
-  }
-
-  const provider = findProvider(ctx.providers, fresh.connection.provider);
-  if (!provider) {
-    const reason = 'that provider is no longer configured on this node';
-    await storage.updatePublishAttempt(gate.attempt.id, { status: 'failed', error: reason });
-    return { ok: false, notFound: false, code: 'PROVIDER_GONE', reason, attemptId: gate.attempt.id };
-  }
-
-  const outcome = await publishToProvider({
-    provider,
-    connection: fresh.connection,
-    credential: fresh.credential,
-    caption: input.caption,
-    params: gate.params,
-    file,
-    // Instagram fetches the file from an address; the node's own is where it serves it.
-    publicBase: ctx.config.baseUrl,
-  });
-
-  if (outcome.ok) {
-    await storage.updatePublishAttempt(gate.attempt.id, { status: 'done', externalRef: outcome.externalRef });
-    await storage.touchConnectionOk(gate.connection.id);
-    const attempt = await storage.getPublishAttempt(gate.attempt.id);
-    // The same guard as the replay branch: a share LinkedIn answered without a URN is a success
-    // with no link, on the first call as much as on the retry (2026-09-08, e2e-publish-upstreams).
-    return { ok: true, replay: false, attempt: attempt ?? gate.attempt, url: outcome.externalRef || undefined };
-  }
-
-  // `rejected` never retries; `failed` may. The distinction is the provider's, not ours.
-  await storage.updatePublishAttempt(gate.attempt.id, {
-    status: outcome.permanent ? 'rejected' : 'failed',
-    error: outcome.reason,
-  });
-  return {
-    ok: false, notFound: false,
-    code: outcome.permanent ? 'REJECTED' : 'PUBLISH_FAILED',
-    reason: outcome.reason,
-    attemptId: gate.attempt.id,
-  };
+  const out = await finishPublish(ctx, gate, { caption: input.caption, file });
+  return out.ok ? out : { ...out, notFound: false };
 }

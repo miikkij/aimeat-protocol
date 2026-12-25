@@ -47,6 +47,8 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-25 — The callback address of one federated instance (GET /v1/connections/callback/:issuer) is
+ *     open, as the plain one is (security review portion 54).
  *   2026-12-24 — The address of a shared folder's file, which has its own signed ticket.
  *   2026-12-24 — The page that connects a home account, and the home computer's signed question about it.
  *   2026-12-24 — The page that allows a home computer to join is open. Its socket is a WebSocket upgrade,
@@ -278,7 +280,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: 'GET', path: /^\/v1\/schemas\/ai-provenance\/v1\.json$/, why: 'the provenance record schema' },
   // The provider sends the browser back here at the end of connecting a mail account; the browser
   // carries no session, and the route's own gates are the single-use state and the round cookie.
-  { method: 'GET', path: /^\/v1\/connections\/callback$/, why: 'outbound connection callback (single-use state and round cookie)' },
+  { method: 'GET', path: /^\/v1\/connections\/callback(\/[^/]+)?$/, why: 'outbound connection callback (single-use state and round cookie)' },
   // The same for an OAuth MCP server: its authorization server sends the browser back here with no
   // session, and the route's own gates are the single-use state and the round cookie scoped to this
   // path (routes/mcp-servers.ts, services/mcp-client/oauth.ts).

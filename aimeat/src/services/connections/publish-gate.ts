@@ -22,9 +22,20 @@
  *   nothing cannot become one. Without claimDeadAttempt() the key — derived from the message —
  *   makes one failure final: every retry of that caption collides with its own dead row and is
  *   answered "already sent", pointing at an attempt nobody ever received.
- * @structure buildIdempotencyKey · claimDeadAttempt · openPublish · openOwnPublish · quotaStatus
+ *
+ *   AN UNCONFIRMED POST IS NOT SENT AGAIN BY ITSELF. Its request left this node and nobody knows
+ *   what came of it. The repeat is answered with that row, and a second send is a decision of the
+ *   caller (`retryUnconfirmed`); the first row stays in the history and in the counters.
+ *
+ *   A CAP IS COUNTED AND TAKEN IN ONE STEP. The count and the row that uses the place run under one
+ *   lock, so posts sent at the same moment cannot all see the last free place.
+ * @structure buildIdempotencyKey · claimDeadAttempt · openAttempt · openPublish · openOwnPublish · quotaStatus
  * @usage import { openPublish } from './publish-gate.js';
  * @version-history
+ *   v1.2.0 — 2026-12-25 — Security review portion 54: the caps are counted and taken under one lock;
+ *     a delegated cap counts the person with their agents; a provider's daily allowance is one number
+ *     for every connection made with the same app; an unconfirmed attempt is sent again only when
+ *     asked; a delegation for one post gives one post, and a thread or an article has its own action.
  *   v1.1.0 — 2026-08-08 — A failed, rejected or long-abandoned attempt no longer locks its own
  *     message out of ever being sent again (found in production: LÄHETIN answered "already sent"
  *     and showed an empty result for a post that had never left the node).
@@ -34,11 +45,42 @@
 import { randomUUID, createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type {
-  ConnectionRecord, DelegationRecord, PublishAttempt,
+  ConnectionRecord, DelegationRecord, NewPublishAttempt, PublishAttempt, PublishStatus,
 } from '../../models/connection-schemas.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
+import { takeLock } from '../ephemeral-claims.js';
 
 /** Window the shared ceiling is measured over. Providers publish daily allowances. */
 const SHARED_WINDOW_HOURS = 24;
+
+/**
+ * What uses a person's place in a delegation's cap. A failed or rejected attempt published nothing
+ * and gives its place back; counting it would punish someone for the provider's decision.
+ */
+const USES_A_PLACE: PublishStatus[] = ['in_flight', 'held', 'queued', 'done', 'unconfirmed'];
+
+/**
+ * What uses the provider's daily allowance: the posts that were sent or are being sent. A waiting
+ * one has used nothing, and counting it would let one person's queue hold the allowance of all.
+ */
+const USES_THE_ALLOWANCE: PublishStatus[] = ['in_flight', 'done', 'unconfirmed'];
+
+/** The count and the insert take milliseconds; the lock of a process that died ends after this. */
+const CAP_LOCK = { standMs: 30_000, waitMs: 10_000 };
+
+/** The provider's daily allowance: a number, null for none, or the way to look it up. */
+export type DailyLimit = number | null | ((provider: string) => number | null);
+const limitOf = (limit: DailyLimit, provider: string): number | null =>
+  (typeof limit === 'function' ? limit(provider) : limit);
+
+/**
+ * The long forms of X (publish-x-long.ts), the one recipe that reads `params.format`: each makes
+ * several posts, or a post of another kind, so each is an action of its own.
+ */
+const LONG_FORMS = [
+  { format: 'thread', action: 'publish-thread', called: 'a thread' },
+  { format: 'article', action: 'publish-article', called: 'an article' },
+] as const;
 
 export interface PublishRequest {
   /** WHO is publishing. In shared mode the app's user, not the connection's principal. */
@@ -50,6 +92,8 @@ export interface PublishRequest {
   caption: string;
   /** What the app asked for. Merged UNDER the delegation's fixed parameters. */
   params?: Record<string, unknown>;
+  /** The caller looked at the account and asks for an `unconfirmed` post to be sent again. */
+  retryUnconfirmed?: boolean;
 }
 
 export type OpenPublishResult =
@@ -116,7 +160,95 @@ export async function claimDeadAttempt(
   }
   // `done`, `held` and `queued` all stand: one landed, and the other two are waiting rather than
   // finished. Reopening a waiting attempt would publish it twice the moment its wait ended.
+  // `unconfirmed` stands too: it may be public. openAttempt sends it again when the caller says so.
   return null;
+}
+
+/**
+ * Record one piece of work, or find the attempt that already stands for it. The one way an attempt
+ * is opened, for a post and for a recorded write (write-history.ts).
+ *
+ * `replay` true: this call opened nothing, and `attempt` is what the first one has become.
+ */
+export async function openAttempt(
+  storage: Storage, row: NewPublishAttempt, retryUnconfirmed = false,
+): Promise<{ attempt: PublishAttempt; replay: boolean }> {
+  let attempt = await storage.openPublishAttempt(row);
+  if (attempt.id === row.id) return { attempt, replay: false };
+  // The key already existed, so this repeats work that was opened before. The caller must NOT start
+  // a second publish; it reports whatever the first one has become, unless that row published
+  // nothing, in which case it is not something a second publish could duplicate.
+  if (attempt.status === 'unconfirmed' && retryUnconfirmed) {
+    // Its key is freed and a new row opened. Two callers at once: one frees the key, and the
+    // other finds the row the first one opened.
+    await storage.setAsideUnconfirmedAttempt(attempt.id);
+    attempt = await storage.openPublishAttempt(row);
+    if (attempt.id === row.id) return { attempt, replay: false };
+  }
+  const claimed = await claimDeadAttempt(storage, attempt, row.status);
+  return { attempt: claimed ?? attempt, replay: !claimed };
+}
+
+const BUSY = {
+  ok: false as const, code: 'PUBLISH_BUSY',
+  reason: 'other posts to this channel are being counted right now; nothing was sent, so try again in a moment',
+};
+
+/** Run `work` while no other post counts against the same number, or answer null. */
+async function underCapLock<T>(key: string | null, work: () => Promise<T>): Promise<T | null> {
+  if (key === null) return work();
+  const lock = await takeLock('publish-cap', key, CAP_LOCK);
+  if (!lock) return null;
+  try {
+    return await work();
+  } finally {
+    await lock.release();
+  }
+}
+
+/** The one name of the allowance a connection draws on: its provider and the app it was made with. */
+const allowanceKey = (c: ConnectionRecord): string => `allowance:${c.provider}:${c.providerClientId ?? 'node'}`;
+
+/**
+ * How much of the provider's daily allowance is used, over EVERY connection made with the same app
+ * registration. The provider counts the app, not the account: three channels connected through the
+ * node's own app share one number, whoever holds them and whether or not a delegation is between.
+ */
+async function usedOfAllowance(storage: Storage, connection: ConnectionRecord): Promise<number> {
+  const app = connection.providerClientId ?? null;
+  const siblings = (await storage.listConnections({ provider: connection.provider }))
+    .filter(c => (c.providerClientId ?? null) === app).map(c => c.id);
+  return storage.countPublishAttempts({
+    connectionId: siblings, status: USES_THE_ALLOWANCE,
+    since: new Date(Date.now() - SHARED_WINDOW_HOURS * 3600_000).toISOString(),
+  });
+}
+
+/**
+ * The format a delegated post is sent in, or the refusal. A delegation names ONE action, and a
+ * thread is up to 25 posts on the owner's account under a cap that counts one: an app gets it by
+ * the action for it, or because the channel owner fixed the format themselves.
+ */
+function delegatedParams(
+  delegation: DelegationRecord, provider: string, asked: Record<string, unknown>,
+): { ok: true; params: Record<string, unknown> } | { ok: false; code: string; reason: string } {
+  if (!delegation.action.startsWith('publish-')) {
+    return {
+      ok: false, code: 'NOT_A_PUBLISH_ACTION',
+      reason: `the channel owner gave this app the action "${delegation.action}", which publishes nothing. Ask the channel owner for a publish action`,
+    };
+  }
+  const given = LONG_FORMS.find(f => f.action === delegation.action);
+  // fixed LAST. Reversing these two is how an app gets to choose the channel.
+  const params: Record<string, unknown> = { ...asked, ...(given ? { format: given.format } : {}), ...delegation.fixed };
+  const wanted = provider === 'x' ? LONG_FORMS.find(f => f.format === params.format) : undefined;
+  if (wanted && wanted !== given && delegation.fixed.format === undefined) {
+    return {
+      ok: false, code: 'FORMAT_NOT_DELEGATED',
+      reason: `the channel owner gave this app the action "${delegation.action}", which is one post. For ${wanted.called}, ask the channel owner to give it the action "${wanted.action}"`,
+    };
+  }
+  return { ok: true, params };
 }
 
 /**
@@ -129,7 +261,7 @@ export async function claimDeadAttempt(
 export async function openPublish(
   storage: Storage,
   req: PublishRequest,
-  opts: { sharedDailyLimit: number | null },
+  opts: { sharedDailyLimit: DailyLimit },
 ): Promise<OpenPublishResult> {
   // A shared publish requires an identified publisher; without one the per-user cap has nothing to
   // key on and attribution is a guess. The route authenticates, and this refuses to proceed on the
@@ -160,72 +292,50 @@ export async function openPublish(
     };
   }
 
-  // ── Per-publisher cap ──
-  // Keyed on the publisher's GHII, which only works because a shared publish is never anonymous.
-  // Without it one publisher drains an allowance everyone shares.
-  if (delegation.perUserLimit) {
-    const since = new Date(Date.now() - delegation.perUserLimit.windowHours * 3600_000).toISOString();
-    const used = await storage.countPublishAttempts({
-      publisher: req.publisher,
-      delegationId: delegation.id,
-      // A rejected attempt did not consume the provider's allowance, so it must not consume the
-      // user's either. Counting it would punish someone for the provider's decision.
-      status: ['in_flight', 'held', 'queued', 'done'],
-      since,
-    });
-    if (used >= delegation.perUserLimit.count) {
-      return {
-        ok: false, code: 'USER_LIMIT_REACHED',
-        reason: `you have used your ${delegation.perUserLimit.count} for the last ${delegation.perUserLimit.windowHours} hours`,
-      };
+  const merged = delegatedParams(delegation, connection.provider, req.params ?? {});
+  if (!merged.ok) return merged;
+
+  const allowance = limitOf(opts.sharedDailyLimit, connection.provider);
+  const cap = delegation.perUserLimit;
+  // The person, not the principal that sent it: a person's agents publish on their owner's place.
+  const person = ownerGhiiOf(req.publisher);
+  // One lock covers both numbers. Every post against an allowance waits on the allowance's own, and
+  // a delegation has one connection, so its cap is under that same lock.
+  const lockKey = allowance !== null ? allowanceKey(connection)
+    : cap ? `person:${delegation.id}:${person}` : null;
+
+  const opened = await underCapLock(lockKey, async (): Promise<OpenPublishResult> => {
+    // ── Per-person cap ──
+    // Without it one publisher drains an allowance everyone shares.
+    if (cap) {
+      const used = await storage.countPublishAttempts({
+        publisherOwner: person, delegationId: delegation.id, status: USES_A_PLACE,
+        since: new Date(Date.now() - cap.windowHours * 3600_000).toISOString(),
+      });
+      if (used >= cap.count) {
+        return {
+          ok: false, code: 'USER_LIMIT_REACHED',
+          reason: `you have used your ${cap.count} for the last ${cap.windowHours} hours`,
+        };
+      }
     }
-  }
+    // ── The provider's allowance ──
+    // It is per PROJECT rather than per user: ten publishers close the channel before lunch unless
+    // somebody counts. Queued rather than refused, because tomorrow it will work.
+    const queued = allowance !== null && await usedOfAllowance(storage, connection) >= allowance;
 
-  // ── Shared ceiling ──
-  // A provider whose allowance is per PROJECT rather than per user: ten publishers close the channel
-  // before lunch unless somebody counts. Queued rather than refused, because tomorrow it will work.
-  let queued = false;
-  if (opts.sharedDailyLimit !== null) {
-    const since = new Date(Date.now() - SHARED_WINDOW_HOURS * 3600_000).toISOString();
-    const usedShared = await storage.countPublishAttempts({
+    const { attempt, replay } = await openAttempt(storage, {
+      id: randomUUID(),
+      idempotencyKey: buildIdempotencyKey(req.publisher, connection.id, req.storageKey, req.caption),
+      publisher: req.publisher,
+      connectionId: connection.id,
       delegationId: delegation.id,
-      status: ['in_flight', 'held', 'queued', 'done'],
-      since,
-    });
-    if (usedShared >= opts.sharedDailyLimit) queued = true;
-  }
-
-  const idempotencyKey = buildIdempotencyKey(
-    req.publisher, connection.id, req.storageKey, req.caption,
-  );
-  const myId = randomUUID();
-  const status = queued ? 'queued' : delegation.moderation === 'hold' ? 'held' : 'in_flight';
-
-  const attempt = await storage.openPublishAttempt({
-    id: myId,
-    idempotencyKey,
-    publisher: req.publisher,
-    connectionId: connection.id,
-    delegationId: delegation.id,
-    storageKey: req.storageKey,
-    status,
+      storageKey: req.storageKey,
+      status: queued ? 'queued' : delegation.moderation === 'hold' ? 'held' : 'in_flight',
+    }, req.retryUnconfirmed);
+    return { ok: true, replay, attempt, connection, delegation, params: merged.params };
   });
-
-  // The store returned a row that is not the one offered: the key already existed, so this is a
-  // repeat of work that has already been opened. The caller must NOT start a second publish; it
-  // reports whatever the first one has become — unless that row published nothing, in which case
-  // it is not something a second publish could duplicate.
-  const claimed = attempt.id === myId ? null : await claimDeadAttempt(storage, attempt, status);
-
-  return {
-    ok: true,
-    replay: attempt.id !== myId && !claimed,
-    attempt: claimed ?? attempt,
-    connection,
-    delegation,
-    // fixed LAST. Reversing these two is how an app gets to choose the channel.
-    params: { ...(req.params ?? {}), ...delegation.fixed },
-  };
+  return opened ?? BUSY;
 }
 
 /**
@@ -245,7 +355,7 @@ export async function openPublish(
 export async function openOwnPublish(
   storage: Storage,
   req: Omit<PublishRequest, 'appId' | 'action'> & { connectionId: string },
-  opts: { sharedDailyLimit: number | null },
+  opts: { sharedDailyLimit: DailyLimit },
 ): Promise<OpenPublishResult | { ok: false; code: string; reason: string }> {
   if (!req.publisher) {
     return { ok: false, code: 'ANONYMOUS_PUBLISHER', reason: 'publishing requires a signed-in user' };
@@ -262,45 +372,30 @@ export async function openOwnPublish(
     };
   }
 
-  let queued = false;
-  if (opts.sharedDailyLimit !== null) {
-    // Counted per CONNECTION here rather than per delegation. It is the same allowance either way:
-    // the provider's ceiling is per project, and a personal upload spends it too.
-    const since = new Date(Date.now() - SHARED_WINDOW_HOURS * 3600_000).toISOString();
-    const used = await storage.countPublishAttempts({
+  // The same number the delegated path counts: the provider's ceiling is per project, and a personal
+  // upload spends it too.
+  const allowance = limitOf(opts.sharedDailyLimit, connection.provider);
+  const opened = await underCapLock(allowance !== null ? allowanceKey(connection) : null, async (): Promise<OpenPublishResult> => {
+    const queued = allowance !== null && await usedOfAllowance(storage, connection) >= allowance;
+    const { attempt, replay } = await openAttempt(storage, {
+      id: randomUUID(),
+      idempotencyKey: buildIdempotencyKey(req.publisher, connection.id, req.storageKey, req.caption),
+      publisher: req.publisher,
       connectionId: connection.id,
-      status: ['in_flight', 'held', 'queued', 'done'],
-      since,
-    });
-    if (used >= opts.sharedDailyLimit) queued = true;
-  }
-
-  const idempotencyKey = buildIdempotencyKey(req.publisher, connection.id, req.storageKey, req.caption);
-  const myId = randomUUID();
-  const status = queued ? 'queued' : 'in_flight';
-  const attempt = await storage.openPublishAttempt({
-    id: myId,
-    idempotencyKey,
-    publisher: req.publisher,
-    connectionId: connection.id,
-    // No delegation: this is the account holder using their own account.
-    delegationId: null,
-    storageKey: req.storageKey,
-    status,
+      // No delegation: this is the account holder using their own account.
+      delegationId: null,
+      storageKey: req.storageKey,
+      status: queued ? 'queued' : 'in_flight',
+    }, req.retryUnconfirmed);
+    return {
+      ok: true, replay, attempt, connection,
+      // A synthetic delegation would be a lie in the store. The caller sees null and knows this was
+      // nobody's errand but the owner's own.
+      delegation: null as unknown as DelegationRecord,
+      params: req.params ?? {},
+    };
   });
-  // A message that failed must not be locked out by its own dead row — see claimDeadAttempt.
-  const claimed = attempt.id === myId ? null : await claimDeadAttempt(storage, attempt, status);
-
-  return {
-    ok: true,
-    replay: attempt.id !== myId && !claimed,
-    attempt: claimed ?? attempt,
-    connection,
-    // A synthetic delegation would be a lie in the store. The caller sees null and knows this was
-    // nobody's errand but the owner's own.
-    delegation: null as unknown as DelegationRecord,
-    params: req.params ?? {},
-  };
+  return opened ?? BUSY;
 }
 
 /** What the owner's panel shows about a shared channel's allowance. */
@@ -316,16 +411,19 @@ export interface QuotaStatus {
  *
  * Read separately from the gate so the owner can see it BEFORE anything is refused. A ceiling a
  * person only meets by hitting it is indistinguishable from a broken feature.
+ *
+ * With a limit, `usedInWindow` is the number the gate compares: every post made with the same app
+ * registration. Without one it is what went over this delegation.
  */
 export async function quotaStatus(
-  storage: Storage, delegationId: string, sharedDailyLimit: number | null,
+  storage: Storage, delegationId: string, sharedDailyLimit: number | null, connection: ConnectionRecord,
 ): Promise<QuotaStatus> {
-  const since = new Date(Date.now() - SHARED_WINDOW_HOURS * 3600_000).toISOString();
-  const usedInWindow = await storage.countPublishAttempts({
-    delegationId,
-    status: ['in_flight', 'held', 'queued', 'done'],
-    since,
-  });
+  const usedInWindow = sharedDailyLimit !== null
+    ? await usedOfAllowance(storage, connection)
+    : await storage.countPublishAttempts({
+      delegationId, status: USES_A_PLACE,
+      since: new Date(Date.now() - SHARED_WINDOW_HOURS * 3600_000).toISOString(),
+    });
   return {
     limit: sharedDailyLimit,
     usedInWindow,

@@ -22,9 +22,11 @@
  *   an allowlist of names mapped to URLs this node will build itself. A caller supplies parameters,
  *   never a URL: the moment a caller can name the host, this becomes an open proxy standing behind
  *   somebody's Google account.
- * @structure ReadResult; readResource()
+ * @structure ReadResult; statusOfReadRefusal(); readResource()
  * @usage const r = await readResource(ctx, connectionId, 'messages', { limit: 20 });
  * @version-history
+ *   v1.3.0 -- 2026-12-25 -- statusOfReadRefusal: the HTTP status of a refused read was written three times,
+ *     here it is once. A read while connections are switched off says so (security review portion 54).
  *   v1.0.0 -- 2026-08-17 -- Initial: the read direction on the existing connection machinery.
  *   v1.1.0 -- 2026-09-24 -- The streamed, capped read moves to utils/read-capped.ts so the package
  *     pull can share it instead of holding a whole body before measuring it (secaudit 2026-09,
@@ -52,6 +54,23 @@ const TIMEOUT_MS = 20_000;
 export type ReadResult =
   | { ok: true; resource: string; data: unknown; provider: string }
   | { ok: false; code: string; message: string; status?: number };
+
+/**
+ * The HTTP status a refused read answers with. A refusal by the PROVIDER is not this node failing, and
+ * a 5xx for it would invite a retry loop against somebody's rate limit: only a provider that could not
+ * be reached gets a 502.
+ */
+export function statusOfReadRefusal(code: string): number {
+    switch (code) {
+        case 'NO_SUCH_RESOURCE': case 'BAD_PARAMETERS': return 400;
+        case 'MISSING_PERMISSION': case 'REFUSED_BY_PROVIDER': return 403;
+        case 'NOT_FOUND': return 404;
+        case 'REVOKED': case 'UNREADABLE': return 409;
+        case 'TOO_LARGE': return 413;
+        case 'CONNECTIONS_DISABLED': return 503;
+        default: return 502;
+    }
+}
 
 /**
  * Read one named resource from a connected account.
@@ -172,6 +191,8 @@ async function readCapped(resp: Response, maxBytes: number): Promise<unknown | n
 /** A credential failure, said as the thing the person does about it. */
 function reconnectAdvice(code: string, reason: string): string {
     switch (code) {
+        // The switch is the operator's, and the connection itself is as good as before.
+        case 'CONNECTIONS_DISABLED': return reason;
         case 'NOT_FOUND': return 'That connection is not here. It may have been removed.';
         case 'REVOKED': return 'This connection was switched off. Connect the account again to start reading from it.';
         case 'UNREADABLE': return 'The stored permission for this account cannot be read any more. Connect it again.';

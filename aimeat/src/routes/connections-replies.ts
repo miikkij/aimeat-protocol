@@ -15,6 +15,8 @@
  * @structure connectionsRepliesRouter(config, storage)
  * @usage app.use(connectionsRepliesRouter(config, storage));
  * @version-history
+ *   2026-12-25 — The replies carry content_risk to an AI reader (services/connections/outside-content.ts;
+ *     security review portion 54).
  *   v1.1.0 — 2026-10-16 — The replies read takes the holders the caller may read, so an agent on
  *     connections:read-as-owner reads the replies to its owner's items (Jouni, 2026-10-16).
  *   v1.0.0 — 2026-10-15 — Initial.
@@ -31,6 +33,8 @@ import { buildOutboundProviders } from '../services/connections/providers.js';
 import { requireEncryptionKey } from '../services/connections/credential.js';
 import { repliesForAttempt } from '../services/connections/history.js';
 import { connectionHoldersOf } from '../services/connections/access.js';
+import { withOutsideRisk } from '../services/connections/outside-content.js';
+import { callerOf } from '../middleware/caller.js';
 import { takeHandedOff } from '../services/connections/media-handoff.js';
 
 export function connectionsRepliesRouter(config: AimeatConfig, storage: Storage): Router {
@@ -68,10 +72,12 @@ export function connectionsRepliesRouter(config: AimeatConfig, storage: Storage)
         res.status(out.status).json(error(config.nodeId, out.code, out.reason));
         return;
       }
-      res.json(success(config.nodeId, {
+      // What people replied is content from outside: its risk marks travel with it to an AI reader.
+      const answer = await withOutsideRisk({ storage, config }, callerOf(req, config.nodeId, storage), { ref: `${out.attemptId}:replies`, content: out.replies }, {
         attemptId: out.attemptId, provider: out.provider, url: out.url, replies: out.replies,
         truncated: out.truncated, ...(out.note ? { note: out.note } : {}), fetchedAt: out.fetchedAt,
-      }, [
+      });
+      res.json(success(config.nodeId, answer, [
         { description: 'How the same item is doing', method: 'POST', url: `/v1/connections/attempts/${out.attemptId}/metrics` },
       ]));
     });

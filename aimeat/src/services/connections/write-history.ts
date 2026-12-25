@@ -16,7 +16,8 @@
  *   THE SAME WRITE IS DONE ONCE. The idempotency key is derived from the writer, the connection, the
  *   resource and the label, so a retry after a lost answer finds the first attempt and answers its
  *   address instead of writing a second event. An attempt that ended in a refusal wrote nothing and
- *   is tried again; one still in flight is answered as in progress.
+ *   is tried again; one still in flight is answered as in progress. One the provider did not confirm
+ *   may have been written: it is written again only with `retry_unconfirmed: true` in the parameters.
  *
  *   NOTHING IS RECORDED FOR A WRITE THAT COULD NOT BE TRIED: bad parameters, a connection without the
  *   write resource (a read connection) or without the permission. Those answer as write.ts answers
@@ -24,14 +25,17 @@
  * @structure RecordedWrite · writeRecorded()
  * @usage const out = await writeRecorded(ctx, writer, connectionId, 'event', params);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A write nobody confirmed is recorded as `unconfirmed` (security review portion 54).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, connections to the entrepreneur's own programs).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { ConnectContext } from './oauth.js';
 import { findProvider } from './providers.js';
 import { writeResource, type WritePayload, type WriteResult } from './write.js';
-import { claimDeadAttempt } from './publish-gate.js';
+import { openAttempt } from './publish-gate.js';
 import { announceConnectionChange } from './live.js';
+
+const HOW_TO_RETRY = 'If it is not there, ask for the same write with retry_unconfirmed: true.';
 
 /** What a recorded write answers: the write's own answer, plus its history row and whether it was a repeat. */
 export type RecordedWrite =
@@ -68,34 +72,36 @@ export async function writeRecorded(
     return { ok: false, status: 400, code: 'BAD_PARAMETERS', message: (err as Error).message };
   }
 
-  const idempotencyKey = createHash('sha256').update([writer, connection.id, resourceName, label].join('\0')).digest('hex');
-  const myId = randomUUID();
-  const opened = await ctx.storage.openPublishAttempt({
-    id: myId, idempotencyKey, publisher: writer, connectionId: connection.id, delegationId: null,
-    storageKey: label, status: 'in_flight',
-  });
-  let attempt = opened;
-  if (opened.id !== myId) {
-    // The same write was asked before. One that landed is answered with its address; one that was
-    // refused wrote nothing and is tried again; one in flight may be about to land.
-    const claimed = await claimDeadAttempt(ctx.storage, opened, 'in_flight');
-    if (!claimed) {
-      if (opened.status === 'done') {
-        return {
-          ok: true, resource: resourceName, provider: provider.id, historyId: opened.id, repeated: true,
-          link: opened.externalRef, data: { already_written: true, written_at: opened.createdAt, link: opened.externalRef },
-        };
-      }
-      return { ok: false, status: 409, code: 'WRITE_IN_PROGRESS', message: 'The same write is in progress. Wait for it, then read the history.' };
+  const { attempt, replay } = await openAttempt(ctx.storage, {
+    id: randomUUID(),
+    idempotencyKey: createHash('sha256').update([writer, connection.id, resourceName, label].join('\0')).digest('hex'),
+    publisher: writer, connectionId: connection.id, delegationId: null, storageKey: label, status: 'in_flight',
+  }, params.retry_unconfirmed === true);
+  if (replay) {
+    // The same write was asked before. One that landed is answered with its address; one that may
+    // have landed waits for the caller's word; one in flight may be about to land.
+    if (attempt.status === 'done') {
+      return {
+        ok: true, resource: resourceName, provider: provider.id, historyId: attempt.id, repeated: true,
+        link: attempt.externalRef, data: { already_written: true, written_at: attempt.createdAt, link: attempt.externalRef },
+      };
     }
-    attempt = claimed;
+    if (attempt.status === 'unconfirmed') {
+      return {
+        ok: false, status: 409, code: 'WRITE_UNCONFIRMED', unconfirmed: true,
+        message: `The same write was sent on ${attempt.createdAt} and ${provider.label} did not confirm it, so it may be there. Look there first. ${HOW_TO_RETRY}`,
+      };
+    }
+    return { ok: false, status: 409, code: 'WRITE_IN_PROGRESS', message: 'The same write is in progress. Wait for it, then read the history.' };
   }
 
   const out = await writeResource(ctx, connection.id, resourceName, params, payload);
   if (!out.ok) {
-    await ctx.storage.updatePublishAttempt(attempt.id, { status: 'failed', error: `${out.code}: ${out.message}`.slice(0, 500) });
+    await ctx.storage.updatePublishAttempt(attempt.id, {
+      status: out.unconfirmed ? 'unconfirmed' : 'failed', error: `${out.code}: ${out.message}`.slice(0, 500),
+    });
     announceConnectionChange(connection.principal);
-    return out;
+    return out.unconfirmed ? { ...out, message: `${out.message} ${HOW_TO_RETRY}` } : out;
   }
   const link = history.ref(out.data);
   await ctx.storage.updatePublishAttempt(attempt.id, { status: 'done', externalRef: link });

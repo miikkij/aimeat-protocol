@@ -17,9 +17,13 @@
  *   owner sent from LÄHETIN (Jouni, 2026-10-16: an agent may read the owner's publish history and
  *   the replies with the owner's permission). Reading only: publishing stays on the caller's own
  *   connections and connections:use.
- * @structure listPublishHistory · repliesForAttempt
+ * @structure listPublishHistory · attemptOf · publishedItemOf · repliesForAttempt
  * @usage const items = await listPublishHistory(storage, holders, 50);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — attemptOf and publishedItemOf: the replies and the metrics ask one function
+ *     whose item it is and whether it is public, so an agent on connections:read-as-owner reads the
+ *     metrics of its owner's items as it reads their replies. An item with a public part and an unknown
+ *     rest is a published one (security review portion 54).
  *   v1.2.0 — 2026-12-05 — The history also holds the recorded writes into a holder's account (a
  *     calendar event, services/connections/write-history.ts), whoever wrote: each such item carries
  *     `kind`, `event` (calendar, start, end, title) and `writer`.
@@ -31,7 +35,7 @@
  */
 
 import type { Storage } from '../../storage/interface.js';
-import type { PublishHistoryItem } from '../../models/connection-schemas.js';
+import type { ConnectionRecord, PublishAttempt, PublishHistoryItem } from '../../models/connection-schemas.js';
 import { findProvider } from './providers.js';
 import { ensureFreshCredential } from './refresh.js';
 import type { ConnectContext } from './oauth.js';
@@ -94,6 +98,35 @@ export async function listPublishHistory(
   });
 }
 
+/** The attempt `attemptId` when one of `holders` published it, else null: absent and not-yours answer alike. */
+export async function attemptOf(storage: Storage, holders: readonly string[], attemptId: string): Promise<PublishAttempt | null> {
+  const attempt = await storage.getPublishAttempt(attemptId);
+  return attempt && holders.includes(attempt.publisher) ? attempt : null;
+}
+
+export type PublishedItem =
+  | { ok: true; attempt: PublishAttempt; externalRef: string; connection: ConnectionRecord }
+  | { ok: false; status: 400 | 404; code: 'NOT_FOUND' | 'NOT_PUBLISHED'; reason: string };
+
+/**
+ * A public item of a holder's, with the account it went to: what a reading of its replies or its
+ * numbers starts from. An unconfirmed item with an address has a public part (a thread that stopped
+ * half way), so it can be read too.
+ */
+export async function publishedItemOf(storage: Storage, holders: readonly string[], attemptId: string): Promise<PublishedItem> {
+  const attempt = await attemptOf(storage, holders, attemptId);
+  if (!attempt) return { ok: false, status: 404, code: 'NOT_FOUND', reason: 'no such published item of yours' };
+  if ((attempt.status !== 'done' && attempt.status !== 'unconfirmed') || !attempt.externalRef) {
+    return { ok: false, status: 400, code: 'NOT_PUBLISHED', reason: 'that item was never published, so there is nothing to read about it' };
+  }
+  // The account must be the publisher's own: an item never reads through somebody else's credential.
+  const connection = await storage.getConnection(attempt.connectionId);
+  if (!connection || connection.principal !== attempt.publisher) {
+    return { ok: false, status: 404, code: 'NOT_FOUND', reason: 'the account it went to is gone' };
+  }
+  return { ok: true, attempt, externalRef: attempt.externalRef, connection };
+}
+
 export type RepliesForAttempt =
   | { ok: true; attemptId: string; provider: string; url: string; replies: Reply[]; truncated: boolean; note?: string; fetchedAt: string }
   | { ok: false; status: 400 | 404 | 409 | 502 | 503; code: string; reason: string };
@@ -106,19 +139,9 @@ export type RepliesForAttempt =
 export async function repliesForAttempt(
   ctx: ConnectContext, holders: readonly string[], attemptId: string, limit?: number,
 ): Promise<RepliesForAttempt> {
-  const { storage } = ctx;
-  const attempt = await storage.getPublishAttempt(attemptId);
-  if (!attempt || !holders.includes(attempt.publisher)) {
-    return { ok: false, status: 404, code: 'NOT_FOUND', reason: 'no such published item of yours' };
-  }
-  if (attempt.status !== 'done' || !attempt.externalRef) {
-    return { ok: false, status: 400, code: 'NOT_PUBLISHED', reason: 'that item was never published, so nobody could answer it' };
-  }
-  // The account must be the publisher's own: an item never reads through somebody else's credential.
-  const connection = await storage.getConnection(attempt.connectionId);
-  if (!connection || connection.principal !== attempt.publisher) {
-    return { ok: false, status: 404, code: 'NOT_FOUND', reason: 'the account it went to is gone' };
-  }
+  const item = await publishedItemOf(ctx.storage, holders, attemptId);
+  if (!item.ok) return item;
+  const { attempt, externalRef, connection } = item;
   const provider = findProvider(ctx.providers, connection.provider);
   if (!provider) return { ok: false, status: 400, code: 'PROVIDER_GONE', reason: 'that provider is no longer available' };
 
@@ -126,7 +149,7 @@ export async function repliesForAttempt(
   if (!fresh.ok) return { ok: false, status: 400, code: fresh.code, reason: fresh.reason };
 
   const out = await readReplies({
-    provider, connection: fresh.connection, credential: fresh.credential, externalRef: attempt.externalRef, limit,
+    provider, connection: fresh.connection, credential: fresh.credential, externalRef, limit,
   });
   if (!out.ok) {
     return {
@@ -135,7 +158,7 @@ export async function repliesForAttempt(
     };
   }
   return {
-    ok: true, attemptId: attempt.id, provider: provider.id, url: attempt.externalRef,
+    ok: true, attemptId: attempt.id, provider: provider.id, url: externalRef,
     replies: out.replies, truncated: out.truncated, ...(out.note ? { note: out.note } : {}),
     fetchedAt: new Date().toISOString(),
   };

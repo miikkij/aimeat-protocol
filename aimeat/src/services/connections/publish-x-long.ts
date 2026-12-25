@@ -11,23 +11,23 @@
  *   - a THREAD (`params.format: 'thread'`): the caption split at lines holding only `---`, or
  *     `params.parts` when given, each part posted as a reply to the one before.
  *
- *   A THREAD THAT BREAKS HALF WAY IS A PERMANENT FAILURE. Its first parts are already public; a
- *   retry would post them a second time. The reason names how many went out and where, so the
- *   person finishes it by hand. Every part is a charge on pay-per-use, which is the other reason not
- *   to retry.
+ *   A THREAD THAT BREAKS HALF WAY IS NOT SENT AGAIN. Its first parts are already public; a retry
+ *   would post them a second time. The outcome is `unconfirmed` with the address of the first part,
+ *   so it counts and is named, and the reason says how many parts went out. Every part is a charge
+ *   on pay-per-use, which is the other reason not to retry.
  * @structure xLongForm · toDraftBlocks · splitThread
  * @usage if (format === 'article' || format === 'thread') return xLongForm(input, format);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The thread is split line by line and a block's marker is read once, so both
+ *     take time in proportion to the text; a half-posted thread names its first part and counts, and
+ *     a lost answer is `unconfirmed` (security review portion 54).
  *   v1.0.0 — 2026-10-15 — Articles and threads.
  */
 
 import { safeFetch } from '../../utils/url-validator.js';
-import { readJson, readText } from '../../utils/read-capped.js';
-import { logger } from '../../utils/logger.js';
+import { readJson } from '../../utils/read-capped.js';
 import type { PublishInput, PublishOutcome } from './publish-types.js';
-
-/** A provider's answer here is a few kilobytes; a reply list is the largest, well under this (C6). */
-const ANSWER_MAX_BYTES = 4 * 1024 * 1024;
+import { PROVIDER_ANSWER_MAX_BYTES as ANSWER_MAX_BYTES, providerSaid, answerWasLost, lostAnswer } from './publish-answers.js';
 
 const X_API = 'https://api.x.com/2';
 const POST_MAX = 280;
@@ -41,31 +41,45 @@ export function toDraftBlocks(text: string): DraftBlock[] {
   for (const raw of text.replace(/\r\n/g, '\n').split('\n')) {
     const line = raw.trimEnd();
     if (!line.trim()) continue;
-    let m: RegExpExecArray | null;
-    if ((m = /^##\s+(.*)$/.exec(line))) blocks.push({ text: m[1]!, type: 'header-two' });
-    else if ((m = /^#\s+(.*)$/.exec(line))) blocks.push({ text: m[1]!, type: 'header-one' });
-    else if ((m = /^[-*]\s+(.*)$/.exec(line))) blocks.push({ text: m[1]!, type: 'unordered-list-item' });
-    else if ((m = /^\d+[.)]\s+(.*)$/.exec(line))) blocks.push({ text: m[1]!, type: 'ordered-list-item' });
-    else blocks.push({ text: line, type: 'unstyled' });
+    // Only the marker is matched and the rest is cut off as it stands: a pattern that also took the
+    // rest of the line went over the spaces again for every space.
+    const marker = /^(##|#|[-*]|\d+[.)])\s/.exec(line)?.[1];
+    if (!marker) blocks.push({ text: line, type: 'unstyled' });
+    else blocks.push({ text: line.slice(marker.length).trimStart(), type: MARKER_TYPES[marker] ?? 'ordered-list-item' });
   }
   return blocks;
 }
 
+const MARKER_TYPES: Readonly<Record<string, string>> = {
+  '##': 'header-two', '#': 'header-one', '-': 'unordered-list-item', '*': 'unordered-list-item',
+};
+
 /** The parts of a thread: `params.parts` when given, else the caption split at `---` lines. */
 export function splitThread(caption: string, params: Record<string, unknown>): string[] {
   const given = Array.isArray(params.parts) ? params.parts.filter((p): p is string => typeof p === 'string') : [];
-  const parts = given.length ? given : caption.split(/\n\s*---\s*\n/);
+  const parts = given.length ? given : splitAtRules(caption);
   return parts.map((p) => p.trim()).filter(Boolean);
 }
 
-async function said(res: Response): Promise<string> {
-  try {
-    const t = await readText(res, ANSWER_MAX_BYTES);
-    return t.slice(0, 300).replace(/\s+/g, ' ').trim();
-  } catch (err) {
-    logger.warn('connections: an X refusal carried no readable body', { status: res.status, error: String(err) });
-    return '';
+/**
+ * The text between lines holding only `---`, read once from the start. A `---` on the first or the
+ * last line is text, and so is one with only empty lines between it and the `---` before it.
+ */
+function splitAtRules(caption: string): string[] {
+  const lines = caption.split('\n');
+  const parts: string[] = [];
+  let from = 0;
+  let afterRule = false;
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i]!.trim();
+    if (text === '---' && i > 0 && i < lines.length - 1 && !afterRule) {
+      parts.push(lines.slice(from, i).join('\n'));
+      from = i + 1;
+      afterRule = true;
+    } else if (text) afterRule = false;
   }
+  parts.push(lines.slice(from).join('\n'));
+  return parts;
 }
 
 /** The outcome of an X refusal, by the same rules as the single post. */
@@ -73,7 +87,7 @@ async function refusal(res: Response, what: string): Promise<PublishOutcome> {
   if (res.status === 401) return { ok: false, permanent: true, reason: 'X no longer accepts this token; the connection needs reconnecting' };
   if (res.status === 402) return { ok: false, permanent: false, reason: 'X declined for billing: the prepaid credit balance is spent' };
   if (res.status === 429) return { ok: false, permanent: false, reason: 'X is rate limiting this app; try later' };
-  return { ok: false, permanent: res.status < 500, reason: `${what} (HTTP ${res.status}): ${await said(res)}` };
+  return { ok: false, permanent: res.status < 500, reason: `${what} (HTTP ${res.status}): ${await providerSaid(res, 300)}` };
 }
 
 export async function xLongForm(input: PublishInput, format: 'article' | 'thread'): Promise<PublishOutcome> {
@@ -89,6 +103,8 @@ export async function xLongForm(input: PublishInput, format: 'article' | 'thread
     if (!title) return { ok: false, permanent: true, reason: 'an X article needs a title (params.title)' };
     const blocks = toDraftBlocks(caption);
     if (!blocks.length) return { ok: false, permanent: true, reason: 'an X article needs a body' };
+    // A draft is not public: only the second call publishes.
+    let posting = false;
     try {
       const draft = await safeFetch(`${X_API}/articles/draft`, {
         method: 'POST', headers,
@@ -99,9 +115,11 @@ export async function xLongForm(input: PublishInput, format: 'article' | 'thread
       const dj = await readJson(draft, ANSWER_MAX_BYTES) as { data?: { id?: unknown } };
       const id = typeof dj.data?.id === 'string' ? dj.data.id : '';
       if (!id) return { ok: false, permanent: false, reason: 'X made no article draft' };
+      posting = true;
       const pub = await safeFetch(`${X_API}/articles/${encodeURIComponent(id)}/publish`, {
         method: 'POST', headers: { Authorization: headers.Authorization }, signal: AbortSignal.timeout(60_000),
       });
+      if (answerWasLost(pub.status)) return lostAnswer('X', new Error(`HTTP ${pub.status}`), true);
       // The draft exists at X now; a failed publish leaves it in the account's drafts, and saying
       // so tells the person where to finish it.
       if (!pub.ok) {
@@ -112,7 +130,7 @@ export async function xLongForm(input: PublishInput, format: 'article' | 'thread
       const postId = typeof pj.data?.post_id === 'string' ? pj.data.post_id : '';
       return { ok: true, externalRef: postId ? `https://x.com/${handle}/status/${postId}` : '' };
     } catch (err) {
-      return { ok: false, permanent: false, reason: `could not reach X: ${(err as Error).message}` };
+      return lostAnswer('X', err, posting);
     }
   }
 
@@ -124,6 +142,11 @@ export async function xLongForm(input: PublishInput, format: 'article' | 'thread
   }
   let firstId = '';
   let previous = '';
+  const threadUrl = (): string => `https://x.com/${handle}/status/${firstId}`;
+  const stoppedAfter = (i: number, why: string): PublishOutcome => ({
+    ok: false, permanent: false, unconfirmed: true, externalRef: threadUrl(),
+    reason: `X stopped answering after part ${i} of ${parts.length} (${why}); the thread starts at ${threadUrl()}, and part ${i + 1} may be public too`,
+  });
   for (let i = 0; i < parts.length; i++) {
     try {
       const res = await safeFetch(`${X_API}/tweets`, {
@@ -131,22 +154,31 @@ export async function xLongForm(input: PublishInput, format: 'article' | 'thread
         body: JSON.stringify({ text: parts[i], ...(previous ? { reply: { in_reply_to_tweet_id: previous } } : {}) }),
         signal: AbortSignal.timeout(30_000),
       });
+      if (answerWasLost(res.status)) {
+        return i === 0 ? lostAnswer('X', new Error(`HTTP ${res.status}`), true) : stoppedAfter(i, `HTTP ${res.status}`);
+      }
       if (!res.ok) {
         const out = await refusal(res, `X refused part ${i + 1} of ${parts.length}`);
         if (i === 0 || out.ok) return out;
-        return { ok: false, permanent: true, reason: `${out.reason}. Parts 1-${i} are public from https://x.com/${handle}/status/${firstId}; finish the thread there, a retry would post them again.` };
+        return {
+          ok: false, permanent: true, unconfirmed: true, externalRef: threadUrl(),
+          reason: `${out.reason}. Parts 1-${i} are public from ${threadUrl()}; finish the thread there, a retry would post them again.`,
+        };
       }
       const j = await readJson(res, ANSWER_MAX_BYTES) as { data?: { id?: unknown } };
       const id = typeof j.data?.id === 'string' ? j.data.id : '';
       if (!id) {
-        return { ok: false, permanent: true, reason: `X posted part ${i + 1} and named no id, so the thread could not continue` };
+        // Part i + 1 is public and X did not say where.
+        return {
+          ok: false, permanent: true, unconfirmed: true, ...(firstId ? { externalRef: threadUrl() } : {}),
+          reason: `X posted part ${i + 1} and named no id, so the thread could not continue`,
+        };
       }
       if (!firstId) firstId = id;
       previous = id;
     } catch (err) {
-      if (i === 0) return { ok: false, permanent: false, reason: `could not reach X: ${(err as Error).message}` };
-      return { ok: false, permanent: true, reason: `X stopped answering after part ${i} of ${parts.length}; the thread starts at https://x.com/${handle}/status/${firstId}` };
+      return i === 0 ? lostAnswer('X', err, true) : stoppedAfter(i, (err as Error).message);
     }
   }
-  return { ok: true, externalRef: `https://x.com/${handle}/status/${firstId}` };
+  return { ok: true, externalRef: threadUrl() };
 }

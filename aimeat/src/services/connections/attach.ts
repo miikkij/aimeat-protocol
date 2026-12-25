@@ -18,6 +18,7 @@
  * @structure attachCredential · mintSession
  * @usage import { attachCredential } from './attach.js';
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The provider's answer is read under a limit (security review portion 54).
  *   v1.1.0 — 2026-11-27 — A new or a renewed connection is announced on the owner's `connections` live
  *     domain (live.ts).
  *   v1.0.0 — 2026-08-02 — TARGET-057 Phase 6.
@@ -29,6 +30,8 @@ import { sealCredential } from './credential.js';
 import { findProvider } from './providers.js';
 import type { ConnectContext } from './oauth.js';
 import { announceConnectionChange } from './live.js';
+import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';
+import { readJson } from '../../utils/read-capped.js';
 import type {
   ConnectionCredential, ConnectionMode, ConnectionRecord,
 } from '../../models/connection-schemas.js';
@@ -77,7 +80,7 @@ export async function mintSession(
           ? 'Bluesky refused that handle and app password. Check it is an APP password, not your account password.'
           : `Bluesky refused the sign-in (HTTP ${r.status})` };
       }
-      const j = await r.json() as { accessJwt?: unknown; refreshJwt?: unknown; did?: unknown; handle?: unknown };
+      const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES) as { accessJwt?: unknown; refreshJwt?: unknown; did?: unknown; handle?: unknown };
       const accessJwt = typeof j.accessJwt === 'string' ? j.accessJwt : '';
       const did = typeof j.did === 'string' ? j.did : '';
       if (!accessJwt || !did) return { error: 'Bluesky returned no usable session' };
@@ -110,7 +113,7 @@ export async function mintSession(
         signal: AbortSignal.timeout(15_000),
       });
       if (!r.ok) return { error: `the test provider refused the credential (HTTP ${r.status})` };
-      const j = await r.json() as { accessJwt?: unknown; refreshJwt?: unknown; did?: unknown; handle?: unknown };
+      const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES) as { accessJwt?: unknown; refreshJwt?: unknown; did?: unknown; handle?: unknown };
       const accessJwt = typeof j.accessJwt === 'string' ? j.accessJwt : '';
       const did = typeof j.did === 'string' ? j.did : '';
       if (!accessJwt || !did) return { error: 'the test provider returned no usable session' };

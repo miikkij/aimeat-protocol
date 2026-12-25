@@ -13,6 +13,7 @@
  * @structure answerStoredAttachment()
  * @usage if (resource === 'attachment' && params.store === true) return answerStoredAttachment(...);
  * @version-history
+ *   2026-12-25 — The caller goes with the write, as on POST /v1/storage (security review portion 54).
  *   v1.0.0 — 2026-09-28 — Initial.
  */
 import type { Request, Response } from 'express';
@@ -20,6 +21,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireScope } from '../auth/middleware.js';
+import { callerOf } from '../middleware/caller.js';
 import type { ConnectContext } from '../services/connections/oauth.js';
 import { storeMailAttachment } from '../services/connections/attachment-store.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
@@ -34,7 +36,8 @@ export async function answerStoredAttachment(
     if (!allowed) return;
 
     const out = await storeMailAttachment(ctx, { storage, config, emitResourceUpdated, emitResourceListChanged },
-        ownerGhii, connectionId, params);
+        ownerGhii, connectionId, params,
+        { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) });
     if (!out.ok) {
         res.status(out.status).json(error(config.nodeId, out.code, out.message));
         return;

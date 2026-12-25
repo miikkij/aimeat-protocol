@@ -24,6 +24,8 @@
  *   - findProvider(list, id) / listProviderMeta(list) — lookup + the safe public projection
  * @usage const providers = buildOutboundProviders(config);
  * @version-history
+ *   2026-12-25 — X names `publish-thread` and `publish-article` beside `publish-post`: a channel owner gives
+ *     each of them on its own (security review portion 54).
  *   v1.10.0 — 2026-12-05 — Calendar writing and the Microsoft calendar join from ./providers-calendar.ts:
  *     `google-calendar-write` (a value of connections.google_services), `microsoft-calendar` and
  *     `microsoft-calendar-write` (offered when connections.microsoft_calendar names them). Discovery
@@ -316,7 +318,9 @@ function x(clientId: string, clientSecret: string, capabilityOn: boolean): Outbo
     // read-metrics is real here and it BILLS: public_metrics is charged per read, which is why
     // nothing on this node reads it on a timer.
     // read-replies is a recent search on the conversation, and it BILLS like every other read.
-    capabilities: ['publish-post', 'read-metrics', 'read-replies'],
+    // A thread and an article are actions of their own (publish-x-long.ts), so a channel owner gives
+    // an app one post without giving it up to 25 (publish-gate.ts).
+    capabilities: ['publish-post', 'publish-thread', 'publish-article', 'read-metrics', 'read-replies'],
     // Pay-per-use has no daily ceiling to model; the limit is a spend cap set at X.
     sharedDailyLimit: null,
     attachFields: null,

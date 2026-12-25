@@ -22,6 +22,8 @@
  * @structure connectionFilesRouter(config, storage)
  * @usage app.use(connectionFilesRouter(config, storage));
  * @version-history
+ *   2026-12-25 — /files/text builds its risk fields in services/connections/outside-content.ts (security
+ *     review portion 54).
  *   v1.3.0 — 2026-12-05 — The write route records a write whose resource declares a history (a
  *     calendar event: resource `event` on google-calendar-write or microsoft-calendar-write) and
  *     answers `history_id`, `repeated` and `link` (services/connections/write-history.ts).
@@ -54,7 +56,7 @@ import { writeRecorded } from '../services/connections/write-history.js';
 import { readerFor } from '../services/classification/reader.js';
 import { explainReadThrough } from './connections-read-through.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
-import { riskForRead } from '../services/content/risk-read.js';
+import { withOutsideRisk } from '../services/connections/outside-content.js';
 
 /** The most text a write may carry inline; anything larger is a stored file (from_key). */
 const MAX_INLINE_TEXT = 4 * 1024 * 1024;
@@ -123,9 +125,9 @@ export function connectionFilesRouter(config: AimeatConfig, storage: Storage): R
       const out = await driveFileText(opened.ctx, opened.connectionId, { drive_id, item_id });
       if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
       // A drive file is content from outside, read live: its content risk marks travel with it to an AI reader.
-      const who = callerOf(req, config.nodeId, storage);
-      const [risk] = (await riskForRead({ storage, config }, who, [{ subject: { kind: 'external', owner: who.ownerGhii, ref: `${opened.connectionId}:${out.source.item_id}` }, text: out.text }])).items;
-      res.json(success(config.nodeId, { ...(risk?.warning ? { content_risk_warning: risk.warning } : {}), text: out.text, ...(out.note ? { note: out.note } : {}), source: out.source, ...(risk ? { content_risk: risk } : {}) }));
+      res.json(success(config.nodeId, await withOutsideRisk({ storage, config }, callerOf(req, config.nodeId, storage),
+        { ref: `${opened.connectionId}:${out.source.item_id}`, content: out.text },
+        { text: out.text, ...(out.note ? { note: out.note } : {}), source: out.source })));
     });
 
   router.post('/v1/connections/:id/files/store', requireAuth(), explainReadThrough, requireScope('connections:read-through'),

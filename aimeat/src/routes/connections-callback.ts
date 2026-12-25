@@ -12,9 +12,14 @@
  *   belong to, and the round's cookie (middleware/oauth-round-cookie.ts), which names the one browser
  *   that may finish it. A callback without that cookie consumes the round and connects nothing, so
  *   an authorize address somebody handed on cannot put the approver's account under the starter.
+ *
+ *   AN INSTANCE HAS AN ADDRESS OF ITS OWN below that path (services/connections/issuer.ts), so an answer
+ *   of one server cannot finish a round that was started with another.
  * @structure answerConnectCallback(config, storage, providers)
- * @usage const answer = answerConnectCallback(config, storage, providers); answer(req, res, { state, code, providerError });
+ * @usage const answer = answerConnectCallback(config, storage, providers); answer(req, res, { state, code, providerError, iss, callbackTag });
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The address the answer arrived at and its `iss` go to the completion, which
+ *     refuses another provider's answer with a sentence of its own (security review portion 54).
  *   v1.1.2 — 2026-12-23 — A personal Instagram account, no Facebook page and an unknown page name say
  *     again what the person has to do; since v1.1.1 they had only the general "start again".
  *   v1.1.1 — 2026-12-23 — The refusals are written in the reader's language (en, fi, es) by their
@@ -41,7 +46,7 @@ export const CALLBACK_WORDS: Record<Locale, {
   off: string; noKey: string; provider: string; missing: string; failed: string;
   /** Why the round could not be finished, by completeAuthorization's code; `other` for the rest. */
   why: Record<'UNKNOWN_STATE' | 'STATE_EXPIRED' | 'NOT_THIS_BROWSER' | 'PROVIDER_DISABLED' | 'EXCHANGE_FAILED'
-    | 'NO_PAGE' | 'PAGE_NOT_FOUND' | 'PERSONAL_ACCOUNT' | 'other', string>;
+    | 'WRONG_PROVIDER' | 'NO_PAGE' | 'PAGE_NOT_FOUND' | 'PERSONAL_ACCOUNT' | 'other', string>;
 }> = {
   en: {
     off: 'Connecting outside accounts is switched off on this server.',
@@ -55,6 +60,7 @@ export const CALLBACK_WORDS: Record<Locale, {
       NOT_THIS_BROWSER: 'this sign-in was not started in this browser, so nothing was connected. Start again from your own account.',
       PROVIDER_DISABLED: 'that provider is no longer available.',
       EXCHANGE_FAILED: 'the provider did not accept the sign-in, or it could not be reached. Start again.',
+      WRONG_PROVIDER: 'the answer came from another service than the one you chose, so nothing was connected. Check the address of the service and start again.',
       NO_PAGE: 'Facebook offered no page of yours. Start again and select the page in the Facebook window, or create a page first.',
       PAGE_NOT_FOUND: 'you manage no page with that name. Start again and write the name of one of your pages. Pages Facebook offered:',
       PERSONAL_ACCOUNT: 'this Instagram account is a personal one. Switch it to a professional account (business or creator) in the Instagram app, then connect again.',
@@ -73,6 +79,7 @@ export const CALLBACK_WORDS: Record<Locale, {
       NOT_THIS_BROWSER: 'tätä kirjautumista ei aloitettu tässä selaimessa, joten mitään ei yhdistetty. Aloita uudelleen omalta tililtäsi.',
       PROVIDER_DISABLED: 'palveluntarjoaja ei ole enää käytettävissä.',
       EXCHANGE_FAILED: 'palveluntarjoaja ei hyväksynyt kirjautumista, tai siihen ei saatu yhteyttä. Aloita uudelleen.',
+      WRONG_PROVIDER: 'vastaus tuli eri palvelusta kuin siitä, jonka valitsit, joten mitään ei yhdistetty. Tarkista palvelun osoite ja aloita uudelleen.',
       NO_PAGE: 'Facebook ei tarjonnut yhtään sivuasi. Aloita uudelleen ja valitse sivu Facebookin ikkunassa, tai luo ensin sivu.',
       PAGE_NOT_FOUND: 'et hallitse tämän nimistä sivua. Aloita uudelleen ja kirjoita jonkin sivusi nimi. Facebook tarjosi nämä sivut:',
       PERSONAL_ACCOUNT: 'tämä Instagram-tili on henkilökohtainen. Vaihda se Instagram-sovelluksessa ammattilaistiliksi (yritys- tai sisällöntuottajatili) ja yhdistä tili sitten uudelleen.',
@@ -91,6 +98,7 @@ export const CALLBACK_WORDS: Record<Locale, {
       NOT_THIS_BROWSER: 'este inicio de sesión no se empezó en este navegador, así que no se conectó nada. Empieza de nuevo desde tu propia cuenta.',
       PROVIDER_DISABLED: 'ese proveedor ya no está disponible.',
       EXCHANGE_FAILED: 'el proveedor no aceptó el inicio de sesión o no se pudo contactar con él. Empieza de nuevo.',
+      WRONG_PROVIDER: 'la respuesta llegó de un servicio distinto del que elegiste, así que no se conectó nada. Comprueba la dirección del servicio y empieza de nuevo.',
       NO_PAGE: 'Facebook no ofreció ninguna página tuya. Empieza de nuevo y marca la página en la ventana de Facebook, o crea primero una página.',
       PAGE_NOT_FOUND: 'no gestionas ninguna página con ese nombre. Empieza de nuevo y escribe el nombre de una de tus páginas. Páginas que ofreció Facebook:',
       PERSONAL_ACCOUNT: 'esta cuenta de Instagram es personal. Cámbiala a una cuenta profesional (de empresa o de creador) en la aplicación de Instagram y vuelve a conectarla.',
@@ -111,12 +119,13 @@ export function connectCallbackPath(config: AimeatConfig): string {
 }
 
 /**
- * Answer one callback. The route registration (routes/connections.ts) reads the three query values
- * and hands them here, so the request's inputs are read where the route is declared.
+ * Answer one callback. The route registration (routes/connections.ts) reads the query values and the
+ * last segment of the address, and hands them here, so the request's inputs are read where the route is
+ * declared.
  */
 export function answerConnectCallback(
   config: AimeatConfig, storage: Storage, providers: OutboundProvider[],
-): (req: Request, res: Response, query: { state: string; code: string; providerError: string }) => Promise<void> {
+): (req: Request, res: Response, query: { state: string; code: string; providerError: string; iss: string; callbackTag: string }) => Promise<void> {
   return async (req, res, query) => {
     const words = CALLBACK_WORDS[resolveLocale(undefined, req.headers.cookie, req.headers['accept-language'])];
     if (!config.connectionsEnabled) {
@@ -154,7 +163,7 @@ export function answerConnectCallback(
 
     const result = await completeAuthorization(
       { config, storage, providers, key },
-      { state, code, ...roundCookiesOf(req, state) },
+      { state, code, iss: query.iss, callbackTag: query.callbackTag, ...roundCookiesOf(req, state) },
     );
     if (!result.ok) {
       // 403 for a browser the round was not bound to: the request was well formed, and this caller

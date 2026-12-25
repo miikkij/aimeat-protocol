@@ -25,6 +25,8 @@
  *   - listSendAsAliases                     -- the verified addresses a Gmail mailbox may send as
  * @usage const sender = await resolveMailboxSender(ctx, principal, connectionId, alias);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A send whose answer was lost is MAILBOX_UNCONFIRMED, not unreachable, and a
+ *     refusal is read under a limit (security review portion 54).
  *   v1.2.0 — 2026-10-16 — graphMessageHeaders: the Graph path passes only x- headers, so a marketing
  *     message's List-Unsubscribe pair does not make Graph refuse the send. Gmail's MIME path keeps them.
  *   v1.1.0 — 2026-09-26 — ALIAS_NOT_VERIFIED names only the alias that was asked for. The addresses a
@@ -38,6 +40,7 @@ import { logger } from '../../utils/logger.js';
 import { ensureFreshCredential } from './refresh.js';
 import { findProvider } from './providers.js';
 import { readResource } from './read.js';
+import { answerWasLost, nothingWasSent, providerSaid } from './publish-answers.js';
 import type { ConnectContext } from './oauth.js';
 import type { EmailAttachment } from '../email.js';
 
@@ -203,6 +206,7 @@ export async function sendThroughMailbox(
 ): Promise<MailboxSendResult> {
   const fresh = await ensureFreshCredential(ctx, sender.connectionId);
   if (!fresh.ok) {
+    if (fresh.code === 'CONNECTIONS_DISABLED') return { ok: false, error: fresh.code };
     return { ok: false, error: fresh.code === 'NEEDS_REAUTH' ? 'MAILBOX_NEEDS_REAUTH' : 'MAILBOX_UNAVAILABLE' };
   }
   const auth = { Authorization: `Bearer ${fresh.credential.accessToken}` };
@@ -264,10 +268,11 @@ export async function sendThroughMailbox(
 
     return { ok: false, error: 'MAILBOX_UNSUPPORTED' };
   } catch (err) {
-    logger.warn('send-mail: the provider could not be reached', {
+    logger.warn('send-mail: the provider did not answer', {
       provider: sender.provider, error: String(err),
     });
-    return { ok: false, error: 'MAILBOX_UNREACHABLE' };
+    // The message had left when the answer was lost, so the mailbox may have sent it.
+    return { ok: false, error: nothingWasSent(err) ? 'MAILBOX_UNREACHABLE' : 'MAILBOX_UNCONFIRMED' };
   }
 }
 
@@ -310,15 +315,10 @@ async function buildMime(sender: MailboxSender, message: MailboxMessage): Promis
  * how a support question becomes unanswerable.
  */
 async function providerError(who: string, res: Response): Promise<string> {
-  let detail: string;
-  try {
-    detail = (await res.text()).slice(0, 500);
-  } catch (err) {
-    // The refusal itself is the finding; an unreadable body only makes it harder to explain, so it
-    // is recorded rather than swallowed.
-    detail = `(the body could not be read: ${String(err)})`;
-  }
+  // Logs an unreadable body and answers '' for it: the refusal itself is the finding.
+  const detail = await providerSaid(res, 500);
   logger.warn('send-mail: the provider refused the message', { who, status: res.status, detail });
+  if (answerWasLost(res.status)) return 'MAILBOX_UNCONFIRMED';
   if (res.status === 401 || res.status === 403) return 'MAILBOX_NOT_PERMITTED';
   if (res.status === 429) return 'MAILBOX_RATE_LIMITED';
   return `MAILBOX_HTTP_${res.status}`;

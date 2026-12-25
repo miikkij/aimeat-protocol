@@ -23,6 +23,8 @@
  *   DELETE /v1/connections/agents/:id  -- revoke one at the provider, then locally
  * @usage app.use(connectionsAgentsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — The removal works while connections are switched off on the node, as the owner's own does
+ *     (security review portion 54).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09, chapter 2, F2).
  */
 import { Router } from 'express';
@@ -45,11 +47,6 @@ export function connectionsAgentsRouter(config: AimeatConfig, storage: Storage):
 
   /** The caller's account name when it is the owner in person, or null with the answer already sent. */
   function ownerInPerson(req: Request, res: Response): string | null {
-    if (!config.connectionsEnabled) {
-      res.status(503).json(error(config.nodeId, 'CONNECTIONS_DISABLED',
-        'Outbound connections are not enabled on this node (AIMEAT_CONNECTIONS_ENABLED).'));
-      return null;
-    }
     const caller = callerOf(req, config.nodeId, storage);
     if (!caller.inPerson) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', IN_PERSON_REASON));
@@ -59,6 +56,11 @@ export function connectionsAgentsRouter(config: AimeatConfig, storage: Storage):
   }
 
   router.get('/v1/connections/agents', requireAuth(), requireOwnerPrincipal(IN_PERSON_REASON), async (req: Request, res: Response) => {
+    if (!config.connectionsEnabled) {
+      res.status(503).json(error(config.nodeId, 'CONNECTIONS_DISABLED',
+        'Outbound connections are not enabled on this node (AIMEAT_CONNECTIONS_ENABLED).'));
+      return;
+    }
     const owner = ownerInPerson(req, res);
     if (!owner) return;
     res.json(success(config.nodeId, { connections: await listAgentsConnections(storage, owner) }, [

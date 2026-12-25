@@ -95,26 +95,6 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/connections/attach.ts": {
-        "count": 2,
-        "why": "UNREVIEWED"
-      },
-      "src/services/connections/metrics.ts": {
-        "count": 5,
-        "why": "UNREVIEWED"
-      },
-      "src/services/connections/publish.ts": {
-        "count": 9,
-        "why": "UNREVIEWED"
-      },
-      "src/services/connections/refresh.ts": {
-        "count": 2,
-        "why": "UNREVIEWED"
-      },
-      "src/services/connections/send-mail.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "src/services/consul-config.ts": {
         "count": 2,
         "why": "UNREVIEWED"

@@ -17,16 +17,20 @@
  *   neither the file nor its type (those are on the message's parts, so the caller passes them).
  *   Microsoft Graph answers a fileAttachment with `name`, `contentType` and `contentBytes` in base64.
  * @structure StoreAttachmentInput · StoreAttachmentResult · decodeAttachment() · storeMailAttachment()
- * @usage const out = await storeMailAttachment(ctx, deps, ownerGhii, connectionId, { message_id, attachment_id, filename });
+ * @usage const out = await storeMailAttachment(ctx, deps, ownerGhii, connectionId, { message_id, attachment_id, filename }, { caller, app });
  * @version-history
+ *   2026-12-25 — The caller is a parameter and goes with the storage write, so a key a page origin serves asks
+ *     what the file routes ask (F-d16a571056); the status of a refused read is read.ts statusOfReadRefusal
+ *     (security review portion 54).
  *   2026-12-23 — `taken`: the keys a caller stored for the same message, so a second attachment of one name
  *     gets a key of its own and does not replace the first (security review portion 42).
  *   v1.1.0 — 2026-11-21 — A stored attachment gets its content risk marks at the intake point.
  *   v1.0.0 — 2026-09-28 — Initial.
  */
 import type { ConnectContext } from './oauth.js';
-import { readResource } from './read.js';
+import { readResource, statusOfReadRefusal } from './read.js';
 import { writeStorageFile, type StorageWriteDeps } from '../stored-files/write.js';
+import type { CallerContext } from '../caller-context.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
 
 /** As a request body arrives: every field is checked here, so none is trusted to be present. */
@@ -83,13 +87,21 @@ export function decodeAttachment(data: unknown): { bytes: Buffer; name: string; 
     return null;
 }
 
-/** Fetch one attachment and store it as a private file of `ownerGhii`. */
+/**
+ * Fetch one attachment and store it as a private file of `ownerGhii`.
+ *
+ * `writer` is the caller the route or MCP tool serves, handed to the storage write as its `publishGate`,
+ * as storeDriveFile does (drive-files.ts). The caller may name the key, and a key a page origin serves
+ * (`company/<id>/index.html`, `portfolio/index.html`) has a rule about who writes it
+ * (services/stored-files/page-keys.ts): a write that names no caller reads as the node's own.
+ */
 export async function storeMailAttachment(
     ctx: ConnectContext,
     deps: StorageWriteDeps,
     ownerGhii: string,
     connectionId: string,
     input: StoreAttachmentInput,
+    writer: { caller: CallerContext; app?: string },
     /** The keys this caller stored before for the same message; the key this file gets is added. */
     taken?: Set<string>,
 ): Promise<StoreAttachmentResult> {
@@ -103,15 +115,10 @@ export async function storeMailAttachment(
     const read = await readResource(ctx, connectionId, 'attachment',
         { message_id: messageId, attachment_id: attachmentId }, { maxBytes: readCeiling(fileMax) });
     if (!read.ok) {
-        const status = read.code === 'TOO_LARGE' ? 413
-            : read.code === 'NO_SUCH_RESOURCE' || read.code === 'BAD_PARAMETERS' ? 400
-                : read.code === 'MISSING_PERMISSION' || read.code === 'REFUSED_BY_PROVIDER' ? 403
-                    : read.code === 'NOT_FOUND' ? 404
-                        : read.code === 'REVOKED' || read.code === 'UNREADABLE' ? 409 : 502;
         const message = read.code === 'TOO_LARGE'
             ? `The attachment is larger than this node stores in one file (${deps.config.storageMaxFileSizeMb} MB).`
             : read.message;
-        return { ok: false, status, code: read.code, message };
+        return { ok: false, status: statusOfReadRefusal(read.code), code: read.code, message };
     }
 
     const decoded = decodeAttachment(read.data);
@@ -131,7 +138,7 @@ export async function storeMailAttachment(
     for (let n = 2; !text(input.key) && taken?.has(key); n++) key = `${folder}/${n}-${filename}`;
     taken?.add(key);
 
-    const written = await writeStorageFile(deps, ownerGhii, { key, data: decoded.bytes, mimeType, visibility: 'private' });
+    const written = await writeStorageFile(deps, ownerGhii, { key, data: decoded.bytes, mimeType, visibility: 'private', publishGate: writer });
     if (!written.ok) return { ok: false, status: written.status, code: written.code, message: written.message };
     // A mail attachment is content from outside: its risk marks are written beside it, off this call.
     contentRiskAfterWrite(deps, { kind: 'file', owner: ownerGhii, key }, { point: 'intake' });

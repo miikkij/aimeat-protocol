@@ -18,6 +18,7 @@
  * @structure RefineryDefinition · RefineryCaller · RunState · Ctx · loadDefinition · readAttachments · runBatch
  * @usage const run = await runBatch(deps, caller, 'mail', { onProgress });
  * @version-history
+ *   2026-12-25 — An attachment is stored with the batch's caller named (security review portion 54).
  *   2026-12-23 — Before each message the batch asks whether the agent or app that started it may go on
  *     (workflow/starter-now.ts), as a decision run does. One that may not stops the batch: the rows filed
  *     stay, the page is given back, and the run and its history say why (coherence review of portion 42,
@@ -86,6 +87,7 @@ import { systemReader, readerForCaller } from '../classification/reader.js';
 import { ClassificationError } from '../classification/labels.js';
 import { readAiFile } from '../ai/inputs.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
+import { callerFromAuth } from '../caller-context.js';
 import {
   parseMessage, listPage, isGraph, redact, senderOf, ruleFor, extractionPrompt, promptRedactions, parseJsonAnswer, queueFor,
   type MailMessage, type RefineryRule, type Queue,
@@ -265,11 +267,16 @@ export async function readAttachments(ctx: Ctx, msg: MailMessage): Promise<{ tex
   const wanted = msg.attachments.filter((a) => /pdf|image\//i.test(a.mime) || /\.pdf$/i.test(a.filename)).slice(0, 4);
   const out = { text: '', fileKeys: [] as string[], stored: [] as Json[] };
   const taken = new Set<string>();
+  const who = ctx.caller;
+  const writer = {
+    caller: callerFromAuth({ sub: who.principal, owner: who.owner, roles: who.roles, scopes: who.scopes }, ctx.deps.config.nodeId, ctx.deps.storage),
+    ...(who.appRef ? { app: who.appRef } : {}),
+  };
   for (const att of wanted) {
     // Stored as the connection's holder, the way aimeat_mail_read and the REST read store it. `taken`:
     // two files of one name in a message are two stored files.
     const s = await storeMailAttachment(ctx.conn as never, ctx.deps, ctx.caller.principal, ctx.def.connectionId,
-      { message_id: msg.id, attachment_id: att.id, filename: att.filename, mime_type: att.mime }, taken);
+      { message_id: msg.id, attachment_id: att.id, filename: att.filename, mime_type: att.mime }, writer, taken);
     if (!s.ok) { out.stored.push({ filename: att.filename, error: s.message }); continue; }
     const stored = s;
     // Its text goes to a model, so the file is read through readAiFile: useForAi refuses a file a

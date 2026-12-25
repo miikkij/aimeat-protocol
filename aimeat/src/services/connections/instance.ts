@@ -18,6 +18,8 @@
  * @structure normalizeInstance · registerAtInstance
  * @usage import { normalizeInstance, registerAtInstance } from './instance.js';
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A registration keeps which callback address it was made with, so a round uses the
+ *     address the instance knows (services/connections/issuer.ts; security review portion 54).
  *   v1.0.1 — 2026-10-27 — The registration answer is read under OUTBOUND_READ_MAX_BYTES (secaudit2026oct26, keyIsPublished:uncapped-body siblings).
  *   v1.0.0 — 2026-08-02 — TARGET-057 Phase 1c.
  */
@@ -81,6 +83,14 @@ export function normalizeInstance(raw: string): InstanceResult {
 export interface InstanceClient {
   clientId: string;
   clientSecret: string;
+  /** The segment of its own callback address (issuer.ts); '' for one registered at the plain address. */
+  callbackTag: string;
+}
+
+/** A stored registration as a client, or null when its secret cannot be read. */
+function clientOf(row: { clientId: string; clientSecret: string }, key: Buffer): InstanceClient | null {
+  const opened = openCredential(row.clientSecret, key);
+  return opened ? { clientId: row.clientId, clientSecret: opened.accessToken, callbackTag: opened.extra?.callbackTag ?? '' } : null;
 }
 
 /**
@@ -97,16 +107,13 @@ export async function registerAtInstance(
   key: Buffer,
   provider: string,
   origin: string,
-  app: { name: string; redirectUri: string; scopes: string[]; website: string },
+  /** `callbackTag`: the last segment of `redirectUri` when the address is this instance's own (issuer.ts). */
+  app: { name: string; redirectUri: string; callbackTag?: string; scopes: string[]; website: string },
 ): Promise<InstanceClient | { error: string }> {
   const existing = await storage.getProviderClient(provider, origin);
-  if (existing) {
-    const opened = openCredential(existing.clientSecret, key);
-    // A registration whose secret cannot be read is worse than none: every authorization against it
-    // would fail at the token exchange with a message from the instance, far from the cause.
-    if (!opened) return { error: 'stored registration for this instance cannot be read' };
-    return { clientId: existing.clientId, clientSecret: opened.accessToken };
-  }
+  // A registration whose secret cannot be read is worse than none: every authorization against it
+  // would fail at the token exchange with a message from the instance, far from the cause.
+  if (existing) return clientOf(existing, key) ?? { error: 'stored registration for this instance cannot be read' };
 
   const body = new URLSearchParams({
     client_name: app.name,
@@ -157,16 +164,13 @@ export async function registerAtInstance(
     // instance has one.
     tenant: null,
     clientId,
-    clientSecret: sealCredential({ shape: 'static', accessToken: clientSecret }, key),
+    clientSecret: sealCredential({
+      shape: 'static', accessToken: clientSecret, ...(app.callbackTag ? { extra: { callbackTag: app.callbackTag } } : {}),
+    }, key),
     registeredAt: new Date().toISOString(),
   });
 
   // Read back what the store actually kept: on a race that is the OTHER registration, and using our
   // own local values would authorize against credentials the store does not have.
-  if (stored.clientId !== clientId) {
-    const opened = openCredential(stored.clientSecret, key);
-    if (!opened) return { error: 'stored registration for this instance cannot be read' };
-    return { clientId: stored.clientId, clientSecret: opened.accessToken };
-  }
-  return { clientId, clientSecret };
+  return clientOf(stored, key) ?? { error: 'stored registration for this instance cannot be read' };
 }

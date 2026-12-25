@@ -24,6 +24,8 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-25 — registerConnectionTools gets the caller, so a stored attachment names who writes it
+ *     (security review portion 54).
  *   2026-12-22 — registerAiProviderTools gets the caller, so an app reads no name of the owner's agents
  *     (security review portion 31).
  *   2026-12-23 — registerLearnedRuleTool (aimeat_learned_rule: a correction as a rule for every AI, mcp/learned-rules.ts).
@@ -327,7 +329,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerOrganismGroupTools(mcp, storage, config, caller);
     registerOrganismDeleteTools(mcp, storage, config, caller);
     registerWorkspaceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
-    registerConnectionTools(mcp, storage, config, agentGaii, scopes);
+    registerConnectionTools(mcp, storage, config, agentGaii, scopes, caller);
     registerConnectionFileTools(mcp, storage, config, agentGaii, scopes, caller);
     registerRefineryTools(mcp, storage, config, agentGaii, scopes, caller);
     registerContentTools(mcp, storage, config, caller);

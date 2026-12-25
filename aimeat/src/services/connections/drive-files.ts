@@ -21,6 +21,7 @@
  * @structure DriveFile · fetchDriveFile() · driveFileText() · storeDriveFile()
  * @usage const out = await storeDriveFile(ctx, deps, owner, connectionId, { drive_id, item_id }, { caller, app });
  * @version-history
+ *   2026-12-25 — The status of a refused read is read.ts statusOfReadRefusal (security review portion 54).
  *   v1.2.0 — 2026-11-21 — A stored drive file gets its content risk marks at the intake point.
  *   v1.1.0 — 2026-11-02 — storeDriveFile takes the caller and hands it to the storage write, so keeping
  *     a file at a key a page origin serves asks what the file routes ask (secaudit2026nov02d round 13,
@@ -28,7 +29,7 @@
  *   v1.0.0 — 2026-11-02 — Initial (wish-sharepoint-liitin-tiedostot-luettaviksi-ja-kirjoitettaviksi-).
  */
 import type { ConnectContext } from './oauth.js';
-import { readResource } from './read.js';
+import { readResource, statusOfReadRefusal } from './read.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { writeStorageFile, type StorageWriteDeps } from '../stored-files/write.js';
@@ -62,21 +63,12 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-/** A read refusal as a status. One mapping, the one the read route uses. */
-function statusOf(code: string): number {
-  return code === 'NO_SUCH_RESOURCE' || code === 'BAD_PARAMETERS' ? 400
-    : code === 'MISSING_PERMISSION' || code === 'REFUSED_BY_PROVIDER' ? 403
-      : code === 'NOT_FOUND' ? 404
-        : code === 'TOO_LARGE' ? 413
-          : code === 'REVOKED' || code === 'UNREADABLE' ? 409 : 502;
-}
-
 /** One file's bytes and where it came from, up to `maxBytes`. */
 export async function fetchDriveFile(
   ctx: ConnectContext, connectionId: string, input: { drive_id?: unknown; item_id?: unknown }, maxBytes: number,
 ): Promise<DriveFileResult> {
   const item = await readResource(ctx, connectionId, 'item', { drive_id: input.drive_id, item_id: input.item_id });
-  if (!item.ok) return { ok: false, status: statusOf(item.code), code: item.code, message: item.message };
+  if (!item.ok) return { ok: false, status: statusOfReadRefusal(item.code), code: item.code, message: item.message };
 
   const d = (item.data && typeof item.data === 'object' ? item.data : {}) as Record<string, unknown>;
   if (d.folder) {

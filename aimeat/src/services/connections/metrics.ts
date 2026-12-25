@@ -24,6 +24,7 @@
  *   linkedinMetrics · xMetrics
  * @usage import { readMetrics } from './metrics.js';
  * @version-history
+ *   v1.2.1 — 2026-12-25 — Every answer is read under a limit (security review portion 54).
  *   v1.2.0 — 2026-10-15 — Facebook Page, Instagram and Reddit readers join from metrics-social.ts.
  *   v1.1.0 — 2026-08-02 — Mastodon's 403 is a PERMANENT refusal, not a retry: it is what a token
  *     without `read:statuses` gets, and every connection made before that scope was requested has one.
@@ -34,6 +35,8 @@
 import { randomUUID } from 'node:crypto';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
+import { readJson } from '../../utils/read-capped.js';
+import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';
 import type { ConnectionCredential, ConnectionRecord, PublishMetricSample } from '../../models/connection-schemas.js';
 import type { OutboundProvider } from './providers.js';
 import { SOCIAL_METRIC_READERS } from './metrics-social.js';
@@ -119,7 +122,7 @@ const mastodonMetrics: MetricReader = async ({ connection, credential, externalR
       };
     }
     if (!r.ok) return { ok: false, permanent: r.status === 401, reason: `Mastodon answered HTTP ${r.status}` };
-    const j = await r.json() as Record<string, unknown>;
+    const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES) as Record<string, unknown>;
     return sample({
       // Mastodon reports no impressions to an author at all. Null, not zero.
       likes: n(j.favourites_count),
@@ -152,7 +155,7 @@ const blueskyMetrics: MetricReader = async ({ credential, externalRef }) => {
       return { ok: false, permanent: true, reason: 'that post is gone' };
     }
     if (!r.ok) return { ok: false, permanent: r.status === 401, reason: `Bluesky answered HTTP ${r.status}` };
-    const j = await r.json() as { thread?: { post?: Record<string, unknown> } };
+    const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES) as { thread?: { post?: Record<string, unknown> } };
     const post = j.thread?.post ?? {};
     return sample({
       // Bluesky gives an author no impression count either.
@@ -188,7 +191,7 @@ const youtubeMetrics: MetricReader = async ({ credential, externalRef }) => {
       return { ok: false, permanent: true, reason: 'YouTube refused: this connection lacks the youtube.readonly scope' };
     }
     if (!r.ok) return { ok: false, permanent: r.status === 401, reason: `YouTube answered HTTP ${r.status}` };
-    const j = await r.json() as { items?: Array<{ statistics?: Record<string, unknown> }> };
+    const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES) as { items?: Array<{ statistics?: Record<string, unknown> }> };
     const st = j.items?.[0]?.statistics;
     if (!st) return { ok: false, permanent: true, reason: 'that video is gone, or is not visible to this account' };
     return sample({
@@ -225,7 +228,7 @@ const xMetrics: MetricReader = async ({ credential, externalRef }) => {
     }
     if (r.status === 404) return { ok: false, permanent: true, reason: 'that post is gone' };
     if (!r.ok) return { ok: false, permanent: r.status === 401, reason: `X answered HTTP ${r.status}` };
-    const j = await r.json() as { data?: { public_metrics?: Record<string, unknown> } };
+    const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES) as { data?: { public_metrics?: Record<string, unknown> } };
     const m = j.data?.public_metrics;
     if (!m) return { ok: false, permanent: true, reason: 'X returned no metrics for that post' };
     return sample({
@@ -270,7 +273,7 @@ const fakeMetrics: MetricReader = async ({ provider, credential, externalRef }) 
     });
     if (r.status === 404) return { ok: false, permanent: true, reason: 'that item is gone' };
     if (!r.ok) return { ok: false, permanent: r.status === 401, reason: `test provider answered HTTP ${r.status}` };
-    const j = await r.json() as Record<string, unknown>;
+    const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES) as Record<string, unknown>;
     return sample({ likes: n(j.likes), comments: n(j.comments), shares: n(j.shares) }, j);
   } catch (err) {
     return { ok: false, permanent: false, reason: `could not reach the test provider: ${(err as Error).message}` };

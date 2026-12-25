@@ -21,6 +21,7 @@
  *   GET    /v1/connections/providers            -- discovery (enabled providers + capabilities)
  *   POST   /v1/connections/start                -- begin an authorization
  *   GET    /v1/connections/callback             -- provider redirect (unauthenticated by necessity)
+ *   GET    /v1/connections/callback/:issuer     -- the same, for the answers of one federated instance
  *   GET    /v1/connections                      -- the caller's own connections
  *   DELETE /v1/connections/:id                  -- revoke at the provider, then locally
  *   POST   /v1/connections/:id/delegations      -- grant an app one named action over a channel
@@ -29,6 +30,10 @@
  *   GET    /v1/connections/delegations/:did/quota -- allowance left, BEFORE anything is refused
  * @usage app.use(connectionsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — Security review portion 54: a delegated publish finishes in finishPublish, the function an
+ *     own publish uses; `retry_unconfirmed` sends an item whose outcome is not known again; a removal works
+ *     while connections are switched off; the metrics ask publishedItemOf, as the replies do; a round comes
+ *     back to the address of its own provider (/v1/connections/callback/:issuer).
  *   2026-11-21 — POST /v1/connections/:id/read/:resource carries content_risk to an AI reader.
  *   2026-10-31 — A round started in the owner's browser over https is bound with the `__Host-` cookie (browserRoundBinding; secaudit2026oct31w2 round 10, W2-19).
  *   2026-10-29 — A delegation is bound to one author's app (bound_app on its view); an app by another author on one named by file name alone answers 202 with the channel owner's pending question (secaudit2026oct26 round 8c, delegated-publish/app-id-not-bound-to-caller).
@@ -92,21 +97,19 @@ import { answerConnectCallback, connectCallbackPath } from './connections-callba
 import { browserCanBind, browserRoundBinding } from '../middleware/oauth-round-cookie.js';
 import { callerOf } from '../middleware/caller.js';
 import { revokeConnection, ensureFreshCredential } from '../services/connections/refresh.js';
-import { readResource } from '../services/connections/read.js';
+import { readResource, statusOfReadRefusal } from '../services/connections/read.js';
 import { answerStoredAttachment } from './connections-attachment.js';
 import { attachCredential } from '../services/connections/attach.js';
 import { quotaStatus, openPublish } from '../services/connections/publish-gate.js';
 import { delegationCallerDecision } from '../services/connections/delegation-caller.js';
 import { bindOnSave, delegationView } from '../services/connections/delegation-binding.js';
-import { publishToProvider } from '../services/connections/publish.js';
 import { readMetrics, toStoredSample } from '../services/connections/metrics.js';
-import { runOwnPublish } from '../services/connections/publish-run.js';
-import { listPublishHistory } from '../services/connections/history.js';
+import { runOwnPublish, finishPublish, dailyLimitOf } from '../services/connections/publish-run.js';
+import { listPublishHistory, attemptOf, publishedItemOf } from '../services/connections/history.js';
 import { readerFor } from '../services/classification/reader.js';
 import { fileTarget } from '../services/classification/labels.js';
 import type { ConnectionMode, ModerationMode } from '../models/connection-schemas.js';
-import { riskForRead } from '../services/content/risk-read.js';
-import { contentRiskTextOf } from '../services/content/risk-intake.js';
+import { withOutsideRisk } from '../services/connections/outside-content.js';
 
 // The projection and the two access sentences live in services/connections/access.ts, so the MCP
 // door cannot carry a second copy of them. `toPublic` stays as the local name every handler below
@@ -153,6 +156,12 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     return false;
   }
 
+  /** A publish that did not happen, with the attempt and the public part when there is one. */
+  function refusePublish(res: Response, status: number, out: { code: string; reason: string; attemptId?: string; url?: string }): void {
+    const details = out.attemptId ? { attempt_id: out.attemptId, ...(out.url ? { url: out.url } : {}) } : undefined;
+    res.status(out.code === 'PUBLISH_BUSY' ? 503 : status).json(error(config.nodeId, out.code, out.reason, undefined, details));
+  }
+
   // ── GET /v1/connections/providers ──
   // Discovery. Disabled providers are omitted, but the reason is available to an operator through
   // the node's own config rather than leaking configuration state to every caller.
@@ -184,10 +193,11 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
   /** One item's whole series, oldest first, so a curve can be drawn rather than a single number. */
   router.get('/v1/connections/attempts/:id/metrics', requireAuth(), requireAnyScope('connections:read', 'connections:use'), async (req: Request, res: Response) => {
     if (!capabilityOn(res)) return;
-    const principal = resolve(req);
-    const attempt = await storage.getPublishAttempt(req.params.id as string);
+    // Whose items these may be is the history's own answer, so an agent on connections:read-as-owner
+    // reads the numbers of the items it reads the replies of.
+    const attempt = await attemptOf(storage, holdersOf(req, 'read'), req.params.id as string);
     // Absent and not-yours answer alike, as everywhere else in this file.
-    if (!attempt || attempt.publisher !== principal) {
+    if (!attempt) {
       return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'no such published item of yours'));
     }
     res.json(success(config.nodeId, { samples: await storage.listPublishMetrics(attempt.id) }));
@@ -202,20 +212,9 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
    */
   router.post('/v1/connections/attempts/:id/metrics', requireAuth(), requireScope('connections:use'), async (req: Request, res: Response) => {
     if (!capabilityOn(res)) return;
-    const principal = resolve(req);
-    const attempt = await storage.getPublishAttempt(req.params.id as string);
-    if (!attempt || attempt.publisher !== principal) {
-      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'no such published item of yours'));
-    }
-    if (attempt.status !== 'done' || !attempt.externalRef) {
-      return res.status(400).json(error(config.nodeId, 'NOT_PUBLISHED',
-        'that item was never published, so there is nothing to measure'));
-    }
-
-    const connection = await storage.getConnection(attempt.connectionId);
-    if (!connection || connection.principal !== principal) {
-      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'the account it went to is gone'));
-    }
+    const item = await publishedItemOf(storage, holdersOf(req, 'read'), req.params.id as string);
+    if (!item.ok) return res.status(item.status).json(error(config.nodeId, item.code, item.reason));
+    const { attempt, externalRef, connection } = item;
     const provider = findProvider(providers, connection.provider);
     if (!provider) {
       return res.status(400).json(error(config.nodeId, 'PROVIDER_GONE', 'that provider is no longer available'));
@@ -232,7 +231,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     }
 
     const out = await readMetrics({
-      provider, connection, credential: fresh.credential, externalRef: attempt.externalRef,
+      provider, connection, credential: fresh.credential, externalRef,
     });
     if (!out.ok) {
       // 409 rather than 502 when the platform simply will not tell an author this: nothing is
@@ -457,12 +456,16 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
   // routes/connections-callback.ts.
   const answerCallback = answerConnectCallback(config, storage, providers);
   router.get('/v1/connections/callback', (req: Request, res: Response) => answerCallback(req, res, {
-    state: str(req.query.state), code: str(req.query.code), providerError: str(req.query.error),
+    state: str(req.query.state), code: str(req.query.code), providerError: str(req.query.error), iss: str(req.query.iss), callbackTag: '',
+  }));
+  // The address of one instance's own answers (services/connections/issuer.ts).
+  router.get('/v1/connections/callback/:issuer', (req: Request, res: Response) => answerCallback(req, res, {
+    state: str(req.query.state), code: str(req.query.code), providerError: str(req.query.error), iss: str(req.query.iss), callbackTag: str(req.params.issuer),
   }));
 
   // ── DELETE /v1/connections/:id ──
+  // Asks no switch: a person takes their account away whether or not the node uses connections now.
   router.delete('/v1/connections/:id', requireAuth(), requireScope('connections:write'), async (req: Request, res: Response) => {
-    if (!capabilityOn(res)) return;
     const c = ctx(res);
     if (!c) return;
     const id = req.params.id as string;
@@ -496,6 +499,8 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     const connectionId = str(req.body?.connection_id);
     const appId = str(req.body?.app_id);
     const action = str(req.body?.action);
+    // Only the literal true: a post that may be public is sent again on the caller's own word.
+    const retryUnconfirmed = req.body?.retry_unconfirmed === true;
     const reader = readerFor({ storage, config }, req.auth);
 
     if (!connectionId && !(appId && action)) {
@@ -510,12 +515,11 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     // scheduler takes. Two copies of "open the gate, refresh, call the recipe, record" is how one of
     // them eventually skips the gate, and skipping the gate publishes the same video twice.
     if (connectionId) {
-      const out = await runOwnPublish(c, { publisher: principal, connectionId, storageKey, caption, params, reader });
+      const out = await runOwnPublish(c, { publisher: principal, connectionId, storageKey, caption, params, reader, retryUnconfirmed });
       if (!out.ok) {
         // A failure AFTER an attempt was opened is a 502 (the provider's answer); one before it is
         // the caller's own input.
-        const status = out.classified ? 403 : out.notFound ? 404 : out.attemptId ? 502 : 400;
-        res.status(status).json(error(config.nodeId, out.code, out.reason));
+        refusePublish(res, out.classified ? 403 : out.notFound ? 404 : out.attemptId ? 502 : 400, out);
         return;
       }
       // Waiting states are honest outcomes, not errors: `held` is moderation and `queued` is a spent
@@ -560,60 +564,20 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     }
 
     const gate = await openPublish(
-      storage, { publisher: principal, appId, action, storageKey, caption, params }, { sharedDailyLimit: null },
+      storage, { publisher: principal, appId, action, storageKey, caption, params, retryUnconfirmed }, { sharedDailyLimit: dailyLimitOf(c) },
     );
-
     if (!gate.ok) {
-      res.status(gate.code === 'NOT_FOUND' ? 404 : 400).json(error(config.nodeId, gate.code, gate.reason));
+      refusePublish(res, gate.code === 'NOT_FOUND' ? 404 : 400, gate);
       return;
     }
-    if (gate.replay) {
-      res.json(success(config.nodeId, { attempt: gate.attempt, replay: true }));
+    // The same last half as the own path: credential, recipe, record, and the address of the answer.
+    const out = await finishPublish(c, gate, { caption, file });
+    if (!out.ok) {
+      // The channel owner's account could not be used (400), or the provider answered no (502).
+      refusePublish(res, out.stage === 'account' ? 400 : 502, out);
       return;
     }
-    if (gate.attempt.status === 'held' || gate.attempt.status === 'queued') {
-      res.json(success(config.nodeId, { attempt: gate.attempt, replay: false }));
-      return;
-    }
-
-    const fresh = await ensureFreshCredential(c, gate.connection.id);
-    if (!fresh.ok) {
-      await storage.updatePublishAttempt(gate.attempt.id, { status: 'failed', error: fresh.reason });
-      res.status(400).json(error(config.nodeId, fresh.code, fresh.reason));
-      return;
-    }
-
-    const provider = findProvider(providers, fresh.connection.provider);
-    if (!provider) {
-      await storage.updatePublishAttempt(gate.attempt.id, { status: 'failed', error: 'provider no longer configured' });
-      res.status(400).json(error(config.nodeId, 'PROVIDER_GONE', 'that provider is no longer configured on this server'));
-      return;
-    }
-    const outcome = await publishToProvider({
-      provider,
-      connection: fresh.connection,
-      credential: fresh.credential,
-      caption,
-      params: gate.params,
-      file,
-      publicBase: config.baseUrl,
-    });
-
-    if (outcome.ok) {
-      await storage.updatePublishAttempt(gate.attempt.id, { status: 'done', externalRef: outcome.externalRef });
-      await storage.touchConnectionOk(gate.connection.id);
-      res.json(success(config.nodeId, {
-        attempt: await storage.getPublishAttempt(gate.attempt.id),
-        url: outcome.externalRef,
-      }));
-      return;
-    }
-    // `rejected` never retries; `failed` may. The distinction is the provider's, not ours.
-    await storage.updatePublishAttempt(gate.attempt.id, {
-      status: outcome.permanent ? 'rejected' : 'failed',
-      error: outcome.reason,
-    });
-    res.status(502).json(error(config.nodeId, outcome.permanent ? 'REJECTED' : 'PUBLISH_FAILED', outcome.reason));
+    res.json(success(config.nodeId, { attempt: out.attempt, replay: out.replay, url: out.url }));
   });
 
   // ── POST /v1/connections/:id/delegations ──
@@ -729,7 +693,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
       return;
     }
     const provider = findProvider(providers, conn.provider);
-    const status = await quotaStatus(storage, did, provider?.sharedDailyLimit ?? null);
+    const status = await quotaStatus(storage, did, provider?.sharedDailyLimit ?? null, conn);
     res.json(success(config.nodeId, { quota: status, per_user_limit: delegation.perUserLimit }));
   });
 
@@ -778,22 +742,12 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     }
     const out = await readResource(ctx, connection.id, req.params.resource as string, params as Record<string, unknown>);
 
-    if (!out.ok) {
-      // A refusal by the PROVIDER is not this node failing, and a 5xx here would invite a retry
-      // loop against somebody's rate limit. Only genuine unreachability gets a 502.
-      const status = out.code === 'NO_SUCH_RESOURCE' || out.code === 'BAD_PARAMETERS' ? 400
-        : out.code === 'MISSING_PERMISSION' || out.code === 'REFUSED_BY_PROVIDER' ? 403
-          : out.code === 'NOT_FOUND' ? 404
-            : out.code === 'TOO_LARGE' ? 413
-              : out.code === 'REVOKED' || out.code === 'UNREADABLE' ? 409
-                : 502;
-      return res.status(status).json(error(config.nodeId, out.code, out.message));
-    }
+    if (!out.ok) return res.status(statusOfReadRefusal(out.code)).json(error(config.nodeId, out.code, out.message));
 
     // Mail is content from outside, read live: its content risk marks travel with it to an AI reader.
-    const who = callerOf(req, config.nodeId, storage);
-    const [risk] = (await riskForRead({ storage, config }, who, [{ subject: { kind: 'external', owner: who.ownerGhii, ref: `${req.params.id as string}:${out.resource}` }, text: contentRiskTextOf(out.data) }])).items;
-    res.json(success(config.nodeId, { ...(risk?.warning ? { content_risk_warning: risk.warning } : {}), provider: out.provider, resource: out.resource, data: out.data, ...(risk ? { content_risk: risk } : {}) }));
+    res.json(success(config.nodeId, await withOutsideRisk({ storage, config }, callerOf(req, config.nodeId, storage),
+      { ref: `${req.params.id as string}:${out.resource}`, content: out.data },
+      { provider: out.provider, resource: out.resource, data: out.data })));
   });
 
   return router;

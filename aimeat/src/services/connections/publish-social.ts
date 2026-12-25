@@ -17,6 +17,8 @@
  * @structure facebookPublish · instagramPublish · redditPublish · SOCIAL_RECIPES · igMediaIdOf
  * @usage import { SOCIAL_RECIPES } from './publish-social.js';
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A post whose answer was lost after it was sent is `unconfirmed`
+ *     (publish-answers.ts, security review portion 54).
  *   v1.0.0 — 2026-10-15 — Facebook Page text, photo and video; Instagram picture and Reel; Reddit
  *     text and link posts to a named subreddit.
  */
@@ -27,9 +29,10 @@ import { logger } from '../../utils/logger.js';
 import type { PublishOutcome, PublishRecipe } from './publish-types.js';
 import { FACEBOOK_GRAPH, FACEBOOK_GRAPH_VIDEO, INSTAGRAM_GRAPH, REDDIT_USER_AGENT } from './providers-social.js';
 import { handOff } from './media-handoff.js';
+import { PROVIDER_ANSWER_MAX_BYTES as ANSWER_MAX_BYTES, answerWasLost, lostAnswer } from './publish-answers.js';
 
-/** A provider's answer here is a few kilobytes; a reply list is the largest, well under this (C6). */
-const ANSWER_MAX_BYTES = 4 * 1024 * 1024;
+/** A gateway answered for the platform, so whether it took the post is not known. */
+const gatewayAnswer = (platform: string, status: number): PublishOutcome => lostAnswer(platform, new Error(`HTTP ${status}`), true);
 
 const str = (params: Record<string, unknown>, key: string, fallback = ''): string => {
   const v = params[key];
@@ -78,6 +81,7 @@ const facebookPublish: PublishRecipe = async ({ connection, credential, caption,
         method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(), signal: AbortSignal.timeout(60_000),
       });
+      if (answerWasLost(res.status)) return gatewayAnswer('Facebook', res.status);
       if (!res.ok) return metaRefusal(res, 'Facebook refused the post');
       const j = await readJson(res, ANSWER_MAX_BYTES) as { id?: unknown };
       const id = typeof j.id === 'string' ? j.id : '';
@@ -92,6 +96,7 @@ const facebookPublish: PublishRecipe = async ({ connection, credential, caption,
       const res = await safeFetch(`${FACEBOOK_GRAPH}/${encodeURIComponent(pageId)}/photos`, {
         method: 'POST', headers: auth, body: form, signal: AbortSignal.timeout(120_000),
       });
+      if (answerWasLost(res.status)) return gatewayAnswer('Facebook', res.status);
       if (!res.ok) return metaRefusal(res, 'Facebook refused the photo');
       const j = await readJson(res, ANSWER_MAX_BYTES) as { id?: unknown; post_id?: unknown };
       const id = typeof j.post_id === 'string' ? j.post_id : typeof j.id === 'string' ? j.id : '';
@@ -105,6 +110,7 @@ const facebookPublish: PublishRecipe = async ({ connection, credential, caption,
       const res = await safeFetch(`${FACEBOOK_GRAPH_VIDEO}/${encodeURIComponent(pageId)}/videos`, {
         method: 'POST', headers: auth, body: form, signal: AbortSignal.timeout(600_000),
       });
+      if (answerWasLost(res.status)) return gatewayAnswer('Facebook', res.status);
       if (!res.ok) return metaRefusal(res, 'Facebook refused the video');
       const j = await readJson(res, ANSWER_MAX_BYTES) as { id?: unknown };
       const id = typeof j.id === 'string' ? j.id : '';
@@ -112,7 +118,8 @@ const facebookPublish: PublishRecipe = async ({ connection, credential, caption,
     }
     return { ok: false, permanent: true, reason: `Facebook takes a picture or a video here; ${file.mimeType} is neither` };
   } catch (err) {
-    return { ok: false, permanent: false, reason: `could not reach Facebook: ${(err as Error).message}` };
+    // Every request above makes the post in one call, so an answer lost here may be a public post.
+    return lostAnswer('Facebook', err, true);
   }
 };
 
@@ -157,6 +164,8 @@ const instagramPublish: PublishRecipe = async ({ connection, credential, caption
   const held = handOff(file, publicBase);
   if ('error' in held) return { ok: false, permanent: false, reason: held.error };
   const headers = { Authorization: `Bearer ${credential.accessToken}`, 'Content-Type': 'application/json' };
+  // A container is not a post: only the last call makes it public.
+  let posting = false;
   try {
     const alt = str(params, 'alt');
     const container: Record<string, unknown> = isImage
@@ -188,9 +197,11 @@ const instagramPublish: PublishRecipe = async ({ connection, credential, caption
       await new Promise((r) => setTimeout(r, isImage ? 1500 : 4000));
     }
 
+    posting = true;
     const pub = await safeFetch(`${INSTAGRAM_GRAPH}/${encodeURIComponent(igUserId)}/media_publish`, {
       method: 'POST', headers, body: JSON.stringify({ creation_id: containerId }), signal: AbortSignal.timeout(60_000),
     });
+    if (answerWasLost(pub.status)) return gatewayAnswer('Instagram', pub.status);
     if (!pub.ok) return metaRefusal(pub, 'Instagram would not publish the post');
     const pubj = await readJson(pub, ANSWER_MAX_BYTES) as { id?: unknown };
     const mediaId = typeof pubj.id === 'string' ? pubj.id : '';
@@ -212,9 +223,9 @@ const instagramPublish: PublishRecipe = async ({ connection, credential, caption
       logger.warn('connections: Instagram published; the permalink could not be read', { error: String(err) });
     }
     const base = permalink || `https://www.instagram.com/${connection.accountLabel.replace(/^@/, '')}/`;
-    return { ok: true, externalRef: `${base.replace(/#.*$/, '')}#media=${mediaId}` };
+    return { ok: true, externalRef: `${base.split('#', 1)[0]}#media=${mediaId}` };
   } catch (err) {
-    return { ok: false, permanent: false, reason: `could not reach Instagram: ${(err as Error).message}` };
+    return lostAnswer('Instagram', err, posting);
   } finally {
     held.release();
   }
@@ -253,6 +264,7 @@ const redditPublish: PublishRecipe = async ({ credential, caption, params, file 
     if (res.status === 401) return { ok: false, permanent: true, reason: 'Reddit no longer accepts this token; connect the account again' };
     if (res.status === 403) return { ok: false, permanent: true, reason: `Reddit refused: this account may not post in r/${sr}` };
     if (res.status === 429) return { ok: false, permanent: false, reason: 'Reddit is rate limiting this app; the same post can be tried later' };
+    if (answerWasLost(res.status)) return gatewayAnswer('Reddit', res.status);
     if (!res.ok) return { ok: false, permanent: res.status < 500, reason: `Reddit refused the post (HTTP ${res.status})` };
     const j = await readJson(res, ANSWER_MAX_BYTES) as { json?: { errors?: unknown[]; data?: { url?: unknown; id?: unknown } } };
     const errors = Array.isArray(j.json?.errors) ? j.json!.errors : [];
@@ -266,7 +278,7 @@ const redditPublish: PublishRecipe = async ({ credential, caption, params, file 
     const id = typeof j.json?.data?.id === 'string' ? j.json.data.id : '';
     return { ok: true, externalRef: link || (id ? `https://www.reddit.com/r/${sr}/comments/${id}/` : '') };
   } catch (err) {
-    return { ok: false, permanent: false, reason: `could not reach Reddit: ${(err as Error).message}` };
+    return lostAnswer('Reddit', err, true);
   }
 };
 

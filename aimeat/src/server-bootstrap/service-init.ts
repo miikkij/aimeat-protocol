@@ -11,6 +11,8 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-25 — removeOrphanDelegations: a delegation whose channel was disconnected goes at the start
+ *     (security review portion 54).
  *   2026-12-24 — startHomeLinks: a person's own computer joins this node, or this node joins one.
  *   2026-12-22 — The personal-node notices send mail through the node's mail service (security review
  *     portion 37, F-d9df1b509d).
@@ -234,7 +236,7 @@ import { registerScheduleKinds } from './schedule-kinds.js';
 import { registerAiFunctions } from './ai-functions.js';
 import { bindLegacyExtensionSecrets } from '../services/extension/secrets.js';
 import { sealLegacyTransportSecrets } from '../services/mcp-client/transport-secrets.js';
-import { removeDeletedAgentsConnections } from '../services/connections/agent-orphans.js';
+import { removeDeletedAgentsConnections, removeOrphanDelegations } from '../services/connections/agent-orphans.js';
 import { getEncryptionKey } from '../services/encryption.js';
 import { sealPlaintextTotpSecrets } from '../services/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
@@ -393,6 +395,7 @@ export async function initializeServices(
   // 2026-10-09, chapter 2). Both act on positive evidence only, are idempotent and never throw.
   await sealLegacyTransportSecrets(storage, getEncryptionKey(config));
   await removeDeletedAgentsConnections(storage, config.nodeId);
+  await removeOrphanDelegations(storage, config.nodeId);
 
   // Secrets stored in plain text before 2026-10-09 are encrypted when the node has a key: TOTP
   // secrets (services/totp.ts) and secret Config rows (services/config/at-rest-rows.ts). Each acts only

@@ -9,6 +9,7 @@
  * @structure OutboundProviderId · AttachField · OAuthEndpoints · ProviderResource · OutboundProvider · OutboundProviderMeta
  * @usage import type { OutboundProvider } from './providers-types.js';
  * @version-history
+ *   2026-12-25 — The two delegation actions that are not capabilities are named (security review portion 54).
  *   v1.3.0 — 2026-12-05 — The calendar write provider and the Microsoft calendar pair join
  *     OutboundProviderId; a write resource may declare `history` (a write the connection's history
  *     records); a provider may carry `identityUrl`; OutboundProviderMeta names `writes`.
@@ -192,6 +193,9 @@ export interface OutboundProvider {
    * What an app may ASK about a connection at this provider (decision K1). An app never reads the
    * provider's own scope vocabulary — it cannot know what those names mean — so it asks a question
    * in AIMEAT's vocabulary and gets a yes or no.
+   *
+   * A delegation's action has two words more, which are not capabilities: `publish-thread` and
+   * `publish-article` name the long forms of a provider with `publish-post` (publish-gate.ts).
    *
    * The vocabulary: `publish-post`, `publish-video`, `read-metrics`. `read-metrics` is here because
    * an app that cannot ask it has to FIND OUT by calling — which costs a provider request and, on

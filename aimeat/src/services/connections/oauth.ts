@@ -27,6 +27,9 @@
  * @structure startAuthorization · completeAuthorization · resolveClient · ownClientAdmits · fetchAccountIdentity
  * @usage import { startAuthorization, completeAuthorization } from './oauth.js';
  * @version-history
+ *   2026-12-25 — The callback accepts only the answer of the server the round was started with: at the
+ *     address of that instance, and under its name when the answer carries `iss` (issuer.ts,
+ *     F-c6cedd0004; security review portion 54).
  *   2026-12-06 — A reconnect stores the client that minted the new token on the connection. It kept the
  *     old one, so a reconnect through the owner's own app was refreshed with the node's client and the
  *     own app could be deleted while the connection needed it.
@@ -73,6 +76,7 @@ import { normalizeInstance, registerAtInstance, type InstanceClient } from './in
 import { findProvider, type OutboundProvider, tokenRequest } from './providers.js';
 import { finishSocialToken, SOCIAL_FINISH_PROVIDERS } from './social-finish.js';
 import { announceConnectionChange } from './live.js';
+import { CONNECT_CALLBACK_PATH, callbackAt, issuerIsNot, issuerTagOf } from './issuer.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConnectionMode, ConnectionRecord } from '../../models/connection-schemas.js';
@@ -107,6 +111,8 @@ interface StatePayload {
    * lists for this person; social-finish.ts never trusts it as an identity.
    */
   account?: string;
+  /** The segment of the callback address this round comes back to (issuer.ts); absent for the plain one. */
+  callbackTag?: string;
 }
 
 export type StartResult =
@@ -127,9 +133,12 @@ function b64url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** The node's own callback address. One per node, and it must match the provider registration byte for byte. */
+/**
+ * The node's own callback address. It must match the provider registration byte for byte. One per node
+ * for the providers an operator registers at; an instance has its own below it (issuer.ts callbackAt).
+ */
 export function callbackUrl(config: AimeatConfig): string {
-  return config.connectRedirectUri || `${config.baseUrl.replace(/\/$/, '')}/v1/connections/callback`;
+  return config.connectRedirectUri || `${config.baseUrl.replace(/\/$/, '')}${CONNECT_CALLBACK_PATH}`;
 }
 
 /**
@@ -164,16 +173,20 @@ async function resolveClient(
     }
     // The tenant rides with the credentials because it is a property of the SAME registration:
     // a principal who brought a single-tenant Entra app brought its directory with it.
-    return { clientId: own.clientId, clientSecret: secret.accessToken, recordId: own.id, tenant: own.tenant ?? null };
+    // Registered by the person, with the one address the node publishes for that: the plain one.
+    return { clientId: own.clientId, clientSecret: secret.accessToken, callbackTag: '', recordId: own.id, tenant: own.tenant ?? null };
   }
   if (!provider.instanceScoped) {
     if (!provider.client) return { error: provider.disabledReason ?? 'provider is not configured' };
-    return { clientId: provider.client.id, clientSecret: provider.client.secret, recordId: null, tenant: null };
+    return { clientId: provider.client.id, clientSecret: provider.client.secret, callbackTag: '', recordId: null, tenant: null };
   }
   if (!instance) return { error: 'this provider needs an instance address' };
+  const plain = callbackUrl(ctx.config);
+  const redirectUri = callbackAt(plain, issuerTagOf(instance));
   const registered = await registerAtInstance(ctx.storage, ctx.key, provider.id, instance, {
     name: 'AIMEAT',
-    redirectUri: callbackUrl(ctx.config),
+    redirectUri,
+    ...(redirectUri === plain ? {} : { callbackTag: issuerTagOf(instance) }),
     scopes: provider.scopes,
     website: ctx.config.baseUrl,
   });
@@ -249,7 +262,7 @@ export async function startAuthorization(
   const q = new URLSearchParams({
     response_type: 'code',
     client_id: client.clientId,
-    redirect_uri: callbackUrl(ctx.config),
+    redirect_uri: callbackAt(callbackUrl(ctx.config), client.callbackTag),
     scope: provider.scopes.join(provider.scopeSeparator ?? ' '),
     state,
     // Provider-specific parameters (Reddit's duration=permanent) go in before PKCE and offline
@@ -280,6 +293,7 @@ export async function startAuthorization(
   const payload: StatePayload = {
     provider: provider.id, instance, mode: input.mode, authorizeUrl,
     ...(bind ? { bind, ...(input.bindCookie ? { bindCookie: input.bindCookie } : {}) } : {}), ...(account ? { account } : {}),
+    ...(client.callbackTag ? { callbackTag: client.callbackTag } : {}),
   };
 
   await ctx.storage.createVerificationNonce({
@@ -497,9 +511,10 @@ export async function completeAuthorization(
   ctx: ConnectContext,
   /**
    * `binding` is the plain round cookie the callback request carried ('' when it carried none),
-   * `hostBinding` the `__Host-` one, `secure` whether it came over https (RoundCookies).
+   * `hostBinding` the `__Host-` one, `secure` whether it came over https (RoundCookies). `callbackTag`
+   * is the segment of the address it arrived at and `iss` the name on the answer, '' for none.
    */
-  input: { state: string; code: string } & RoundCookies,
+  input: { state: string; code: string; callbackTag?: string; iss?: string } & RoundCookies,
 ): Promise<CompleteResult> {
   const nonce = await ctx.storage.getVerificationNonce(input.state);
   if (!nonce || nonce.type !== 'connect') {
@@ -545,11 +560,17 @@ export async function completeAuthorization(
   // than the one that issued the code is a refusal whose message names neither.
   const endpoints = provider.endpoints(payload.instance, client.tenant);
   if (!endpoints) return { ok: false, code: 'NO_ENDPOINTS', reason: 'provider has no token endpoint' };
+  // The code is redeemed at the server the round was started with, so it must be that server's code.
+  // Asked before the exchange: a code of another server's never leaves this node.
+  if ((input.callbackTag ?? '') !== (payload.callbackTag ?? '')
+    || (input.iss && issuerIsNot(input.iss, provider, endpoints.authorize, ctx.providers))) {
+    return { ok: false, code: 'WRONG_PROVIDER', reason: 'the answer came from another provider than the one this sign-in was started with' };
+  }
 
   const req = tokenRequest(provider, client, {
     grant_type: 'authorization_code',
     code: input.code,
-    redirect_uri: callbackUrl(ctx.config),
+    redirect_uri: callbackAt(callbackUrl(ctx.config), payload.callbackTag ?? ''),
     ...(provider.pkce ? { code_verifier: verifier } : {}),
   });
 

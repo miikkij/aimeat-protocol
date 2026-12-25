@@ -10,6 +10,9 @@
  * @structure registerConnectionFileTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerConnectionFileTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-25 — aimeat_files_browse carries content_risk (services/connections/outside-content.ts), and
+ *     aimeat_files_write goes through writeRecorded, as the REST write route does (security review
+ *     portion 54).
  *   v1.3.0 — 2026-12-06 — aimeat_calendar_event_add, through writeRecorded as POST /v1/connections/:id/write/event.
  *   v1.2.0 — 2026-11-21 — aimeat_files_get as text carries content_risk (services/content/risk-read.ts).
  *   v1.1.0 — 2026-11-02 — aimeat_files_get as 'store' hands the session's caller to the storage write
@@ -25,14 +28,14 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { riskForRead } from '../services/content/risk-read.js';
+import { withOutsideRisk } from '../services/connections/outside-content.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { buildOutboundProviders } from '../services/connections/providers.js';
 import { requireEncryptionKey } from '../services/connections/credential.js';
 import type { ConnectContext } from '../services/connections/oauth.js';
 import { readResource } from '../services/connections/read.js';
 import { driveFileText, storeDriveFile } from '../services/connections/drive-files.js';
-import { writeResource, loadStoredBytes, type WritePayload } from '../services/connections/write.js';
+import { loadStoredBytes, type WritePayload } from '../services/connections/write.js';
 import { writeRecorded } from '../services/connections/write-history.js';
 import { connectionHoldersOf, requireUsableConnection, readAsOwnerRefusal } from '../services/connections/access.js';
 import { readerFor } from '../services/classification/reader.js';
@@ -80,7 +83,9 @@ export function registerConnectionFileTools(
             if ('content' in opened) return opened;
             const out = await readResource(opened.ctx, opened.id, what, rest as Record<string, unknown>);
             if (!out.ok) return toolError(out.code, out.message);
-            return ok({ provider: out.provider, what: out.resource, data: out.data });
+            // The names in a library are other people's words, read live: their risk marks travel with them.
+            return ok(await withOutsideRisk({ storage, config }, caller(), { ref: `${opened.id}:${out.resource}`, content: out.data },
+                { provider: out.provider, what: out.resource, data: out.data }));
         });
 
     mcp.registerTool('aimeat_files_get', { description: descriptionFor('aimeat_files_get'),
@@ -102,8 +107,8 @@ export function registerConnectionFileTools(
             const out = await driveFileText(opened.ctx, opened.id, { drive_id, item_id });
             if (!out.ok) return toolError(out.code, out.message);
             // A drive file is content from outside, read live: its content risk marks travel with it.
-            const [risk] = (await riskForRead({ storage, config }, caller(), [{ subject: { kind: 'external', owner: caller().ownerGhii, ref: `${opened.id}:${out.source.item_id}` }, text: out.text }])).items;
-            return ok({ ...(risk?.warning ? { content_risk_warning: risk.warning } : {}), text: out.text, ...(out.note ? { note: out.note } : {}), source: out.source, ...(risk ? { content_risk: risk } : {}) });
+            return ok(await withOutsideRisk({ storage, config }, caller(), { ref: `${opened.id}:${out.source.item_id}`, content: out.text },
+                { text: out.text, ...(out.note ? { note: out.note } : {}), source: out.source }));
         });
 
     mcp.registerTool('aimeat_files_write', { description: descriptionFor('aimeat_files_write'),
@@ -122,7 +127,8 @@ export function registerConnectionFileTools(
             } else if (typeof text === 'string') {
                 payload = { bytes: Buffer.from(text, 'utf8'), mimeType: mime_type || 'text/plain; charset=utf-8' };
             }
-            const out = await writeResource(opened.ctx, opened.id, what, params, payload);
+            // The function the REST write route calls, so a resource that keeps a history is recorded here too.
+            const out = await writeRecorded(opened.ctx, principal(), opened.id, what, params, payload);
             if (!out.ok) return toolError(out.code, out.message);
             return ok({ provider: out.provider, what: out.resource, data: out.data });
         });

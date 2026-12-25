@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-25 — Step connections also takes the record of which app each removed delegation was bound to
+ *     (security review portion 54).
  *   2026-12-24 — The steps after the commit leave what the next holder of the name has: the open
  *     connections close at the commit, and the home computers, the AI jobs and what waits in the outbox go
  *     up to a line (security review, item 51.4b).
@@ -393,6 +395,7 @@ import { step } from './erasure-step.js';
 import { lineAfterCommit, sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
+import { forgetRemovedDelegations } from '../connections/delegation-binding.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { keepAnotherOperator } from '../operators.js';
 
@@ -704,6 +707,8 @@ export async function eraseOwner(
     await step('connections', async () => {
       let n = await storage.deleteConnectionsByPrincipal(ghii);
       for (const agent of agents) n += await storage.deleteConnectionsByPrincipal(agent.gaii);
+      // The record beside each delegation names the app that published through the channel.
+      if (n) await forgetRemovedDelegations(storage, config.nodeId);
       return n ? `connections:${n}` : null;
     }, deletionLog, storage, failed);
 

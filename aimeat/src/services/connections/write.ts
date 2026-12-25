@@ -17,9 +17,14 @@
  *   A CONFLICT IS AN ANSWER, NOT A FAILURE. Graph answers 412 when an etag no longer matches (somebody
  *   changed the file or the row since it was read) and 409 when a name is taken under `fail`. Both say
  *   what to do, and neither is retried.
+ *
+ *   A LOST ANSWER IS SAID AS ONE. When the request had left and no answer came, or a gateway answered
+ *   for the provider (502, 504), the write may have been done: the result says so and is `unconfirmed`.
+ *   "Nothing was written" is said only when nothing was sent.
  * @structure WriteResult · writeResource() · loadStoredBytes()
  * @usage const r = await writeResource(ctx, connectionId, 'upload', { drive_id, filename }, { bytes, mimeType });
  * @version-history
+ *   v1.2.0 — 2026-12-25 — WRITE_UNCONFIRMED (security review portion 54).
  *   v1.1.0 — 2026-12-05 — A write asked of a read connection names the writing connection to make
  *     (google-calendar → google-calendar-write), where it named only SharePoint's.
  *   v1.0.0 — 2026-11-02 — Initial (wish-sharepoint-liitin-tiedostot-luettaviksi-ja-kirjoitettaviksi-).
@@ -27,6 +32,7 @@
 import type { ConnectContext } from './oauth.js';
 import { ensureFreshCredential } from './refresh.js';
 import { findProvider } from './providers.js';
+import { answerWasLost, nothingWasSent } from './publish-answers.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped, readText } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
@@ -40,7 +46,11 @@ const ANSWER_MAX_BYTES = 1024 * 1024;
 
 export type WriteResult =
   | { ok: true; resource: string; provider: string; data: unknown }
-  | { ok: false; status: number; code: string; message: string };
+  | {
+    ok: false; status: number; code: string; message: string;
+    /** The write left this node and nobody knows whether it was done (code WRITE_UNCONFIRMED). */
+    unconfirmed?: true;
+  };
 
 /** The bytes a `bytes` write sends, and their type. */
 export interface WritePayload {
@@ -77,6 +87,7 @@ export async function writeResource(
 ): Promise<WriteResult> {
   const fresh = await ensureFreshCredential(ctx, connectionId);
   if (!fresh.ok) {
+    if (fresh.code === 'CONNECTIONS_DISABLED') return { ok: false, status: 503, code: fresh.code, message: `Nothing was written: ${fresh.reason}.` };
     const status = fresh.code === 'NOT_FOUND' ? 404 : 409;
     return { ok: false, status, code: fresh.code, message: `This connection cannot be used right now: ${fresh.reason}. Connect the account again.` };
   }
@@ -129,14 +140,27 @@ export async function writeResource(
     if (!resp.ok) {
       const detail = (await readText(resp, 64 * 1024).catch((err) => `<body unreadable: ${String(err)}>`)).slice(0, 400);
       logger.warn(`[connections:write] ${provider.id}/${resourceName} answered ${resp.status}: ${detail}`);
-      return refusal(resp.status, provider.label);
+      return answerWasLost(resp.status) ? unconfirmed(provider.label) : refusal(resp.status, provider.label);
     }
-    const raw = resp.body ? await readBodyCapped(resp, ANSWER_MAX_BYTES) : Buffer.alloc(0);
+    // The status said the write was done; an answer that breaks off after it takes nothing back.
+    const raw = resp.body ? await readBodyCapped(resp, ANSWER_MAX_BYTES).catch((err: unknown) => {
+      logger.warn(`[connections:write] ${provider.id}/${resourceName} was done, and its answer broke off: ${(err as Error).message}`);
+      return null;
+    }) : null;
     return { ok: true, resource: resourceName, provider: provider.id, data: parseAnswer(raw ? raw.toString('utf8') : '') };
   } catch (err) {
     logger.warn(`[connections:write] ${provider.id}/${resourceName} failed: ${(err as Error).message}`);
+    if (!nothingWasSent(err)) return unconfirmed(provider.label);
     return { ok: false, status: 502, code: 'UNREACHABLE', message: `${provider.label} could not be reached. Nothing was written; try again shortly.` };
   }
+}
+
+/** The write was sent and nobody knows what came of it. */
+function unconfirmed(label: string): WriteResult {
+  return {
+    ok: false, status: 502, code: 'WRITE_UNCONFIRMED', unconfirmed: true,
+    message: `${label} did not confirm the write, so it may have been done. Look there before you write it again.`,
+  };
 }
 
 /** The provider's answer as JSON, or as its text when it is not JSON; an empty answer is `{}`. */

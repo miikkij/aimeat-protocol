@@ -28,6 +28,7 @@
  * @structure ScheduledPublishInput · runConnectionsPublishJob
  * @usage registered by the Scheduler for job.type === 'connections-publish'
  * @version-history
+ *   v1.1.1 — 2026-12-25 — A skipped run says when the first send was not confirmed (security review portion 54).
  *   v1.1.0 — 2026-08-08 — A fire that published nothing (replay / held / queued) reports `skipped`
  *     with the reason instead of a green success that closed the one-shot.
  *   v1.0.0 — 2026-08-02 — LÄHETIN: scheduled publishing as a kind on the EXISTING scheduler.
@@ -114,7 +115,9 @@ export async function runConnectionsPublishJob(
       reads: [], writes: [], skipped: true,
       skipReason: landed
         ? `nothing was sent: this exact message is already published to that account (${out.attempt.createdAt})`
-        : `nothing was sent: an identical message is already ${out.attempt.status} from ${out.attempt.createdAt}`,
+        : out.attempt.status === 'unconfirmed'
+          ? `nothing was sent: the platform did not confirm this same message on ${out.attempt.createdAt}, so it may be public. Look at the account, and publish it again yourself if it is not there`
+          : `nothing was sent: an identical message is already ${out.attempt.status} from ${out.attempt.createdAt}`,
     };
   }
   if (out.attempt.status === 'held' || out.attempt.status === 'queued') {

@@ -1677,6 +1677,7 @@
     "src/routes/connections.ts:GET:/v1/connections/attempts": [],
     "src/routes/connections.ts:GET:/v1/connections/attempts/:id/metrics": [],
     "src/routes/connections.ts:GET:/v1/connections/callback": [],
+    "src/routes/connections.ts:GET:/v1/connections/callback/:issuer": [],
     "src/routes/connections.ts:GET:/v1/connections/clients": ["connections:read"],
     "src/routes/connections.ts:GET:/v1/connections/delegations/:did/quota": ["connections:read"],
     "src/routes/connections.ts:GET:/v1/connections/providers": [],

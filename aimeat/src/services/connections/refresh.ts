@@ -15,9 +15,20 @@
  *
  *   REVOKING MEANS REVOKING. Deleting our row while the provider still honours the token is not a
  *   revocation, it is forgetting. The provider is told first, wherever it offers a way to be told.
+ *
+ *   THE OPERATOR'S SWITCH IS ASKED HERE. Every use of a connected account, whoever started it (a
+ *   request, the scheduler, the mail sender, the mail reader), takes its credential from
+ *   ensureFreshCredential, so that is where connections.enabled stops them all. The connection stays
+ *   as it is, and works again when the switch is on.
+ *
+ *   A RENEWAL WRITES ONLY OVER WHAT IT READ. The person may connect the account again while a
+ *   renewal waits for the provider; their new sign-in stands, and the renewal's result is dropped.
  * @structure ensureFreshCredential · revokeConnection
  * @usage import { ensureFreshCredential } from './refresh.js';
  * @version-history
+ *   v1.3.0 — 2026-12-25 — Security review portion 54: the operator's switch is asked here; a renewal
+ *     and its refusal apply only to the credential they read; a disconnect is told to the provider
+ *     with the app the account was connected with; the provider's answers are read under a limit.
  *   v1.2.0 — 2026-11-27 — A connection that now needs a new sign-in, and a removed one, are announced on
  *     the owner's `connections` live domain (live.ts), so the pages that list them update without asking.
  *   v1.1.0 — 2026-10-15 — A provider may renew further ahead than five minutes (refreshSkewMs), and
@@ -35,6 +46,9 @@ import { mintSession } from './attach.js';
 import { renewInstagram } from './social-finish.js';
 import type { ConnectContext } from './oauth.js';
 import { markNeedsReauth, announceConnectionChange } from './live.js';
+import { forgetRemovedDelegations } from './delegation-binding.js';
+import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';
+import { readJson } from '../../utils/read-capped.js';
 import type { ConnectionCredential, ConnectionRecord } from '../../models/connection-schemas.js';
 
 /** Refresh this far ahead of expiry, so a long upload does not start on a token about to die. */
@@ -62,6 +76,38 @@ function needsRefresh(c: ConnectionRecord, providers: OutboundProvider[]): boole
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+const UNREADABLE: FreshResult = { ok: false, code: 'UNREADABLE', reason: 'stored credential cannot be read; reconnect this account' };
+
+/**
+ * The connection as it stands now, for a renewal whose result no longer applies: the account was
+ * connected again, renewed by another process, or removed, while this one waited for the provider.
+ */
+async function asItStands(ctx: ConnectContext, connectionId: string): Promise<FreshResult> {
+  const conn = await ctx.storage.getConnection(connectionId);
+  if (!conn) return { ok: false, code: 'NOT_FOUND', reason: 'no such connection' };
+  if (conn.status !== 'active') {
+    return { ok: false, code: 'NEEDS_REAUTH', reason: conn.lastError ?? 'this account needs to be reconnected' };
+  }
+  const credential = openCredential(conn.credential, ctx.key);
+  return credential ? { ok: true, credential, connection: conn } : UNREADABLE;
+}
+
+/** Store what a renewal of `conn` minted, unless its credential is no longer the stored one. */
+async function storeRenewed(
+  ctx: ConnectContext, conn: ConnectionRecord, next: ConnectionCredential, expiresAt: string | null,
+): Promise<FreshResult> {
+  const applied = await ctx.storage.updateConnectionCredential(
+    conn.id, sealCredential(next, ctx.key), expiresAt, undefined, undefined, conn.credential,
+  );
+  if (!applied) return asItStands(ctx, conn.id);
+  return { ok: true, credential: next, connection: (await ctx.storage.getConnection(conn.id)) ?? conn };
+}
+
+/** The renewal of `conn` was refused for good: mark it, unless another credential is stored by now. */
+async function refused(ctx: ConnectContext, conn: ConnectionRecord, why: string, answer: FreshResult): Promise<FreshResult> {
+  return await markNeedsReauth(ctx.storage, conn, why) ? answer : asItStands(ctx, conn.id);
+}
+
 /**
  * A credential that will still be valid when it is used.
  *
@@ -72,6 +118,12 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export async function ensureFreshCredential(
   ctx: ConnectContext, connectionId: string,
 ): Promise<FreshResult> {
+  if (ctx.config.connectionsEnabled === false) {
+    return {
+      ok: false, code: 'CONNECTIONS_DISABLED',
+      reason: 'outbound connections are switched off on this node (AIMEAT_CONNECTIONS_ENABLED); this account works again when the operator switches them on',
+    };
+  }
   let conn = await ctx.storage.getConnection(connectionId);
   if (!conn) return { ok: false, code: 'NOT_FOUND', reason: 'no such connection' };
   if (conn.status === 'revoked') return { ok: false, code: 'REVOKED', reason: 'this connection was revoked' };
@@ -81,8 +133,8 @@ export async function ensureFreshCredential(
     if (!credential) {
       // Unreadable ciphertext is a rotated key or a restored backup. The honest thing to tell the
       // owner is "reconnect", so the connection is parked rather than the request 500ing.
-      await markNeedsReauth(ctx.storage, conn,'stored credential cannot be read');
-      return { ok: false, code: 'UNREADABLE', reason: 'stored credential cannot be read; reconnect this account' };
+      await markNeedsReauth(ctx.storage, conn, 'stored credential cannot be read');
+      return UNREADABLE;
     }
     return { ok: true, credential, connection: conn };
   }
@@ -170,8 +222,7 @@ async function clientThatIssued(
 async function performRefresh(ctx: ConnectContext, conn: ConnectionRecord): Promise<FreshResult> {
   const current = openCredential(conn.credential, ctx.key);
   if (!current) {
-    await markNeedsReauth(ctx.storage, conn,'stored credential cannot be read');
-    return { ok: false, code: 'UNREADABLE', reason: 'stored credential cannot be read; reconnect this account' };
+    return refused(ctx, conn, 'stored credential cannot be read', UNREADABLE);
   }
   const provider = findProvider(ctx.providers, conn.provider);
   if (!provider) {
@@ -191,8 +242,8 @@ async function performRefresh(ctx: ConnectContext, conn: ConnectionRecord): Prom
   if (!current.refreshToken) {
     // An expiring token with no way to renew it. Google does this when access_type=offline was
     // missing, and the connection is genuinely finished — say so instead of retrying forever.
-    await markNeedsReauth(ctx.storage, conn,'no refresh token; reconnect this account');
-    return { ok: false, code: 'NEEDS_REAUTH', reason: 'this account needs to be reconnected' };
+    return refused(ctx, conn, 'no refresh token; reconnect this account',
+      { ok: false, code: 'NEEDS_REAUTH', reason: 'this account needs to be reconnected' });
   }
 
   // The client comes FIRST now, because the token endpoint depends on it: a Microsoft app registered
@@ -231,13 +282,13 @@ async function performRefresh(ctx: ConnectContext, conn: ConnectionRecord): Prom
     // 4xx from a token endpoint means the grant is gone: revoked at the provider, expired past its
     // limit, or a testing-mode token past its seven days. That IS a reconnect.
     if (res.status >= 400 && res.status < 500) {
-      await markNeedsReauth(ctx.storage, conn,'the provider no longer accepts this authorization');
-      return { ok: false, code: 'NEEDS_REAUTH', reason: 'this account needs to be reconnected' };
+      return refused(ctx, conn, 'the provider no longer accepts this authorization',
+        { ok: false, code: 'NEEDS_REAUTH', reason: 'this account needs to be reconnected' });
     }
     return { ok: false, code: 'REFRESH_FAILED', reason: `the provider failed the refresh (HTTP ${res.status})` };
   }
 
-  const json = await res.json().catch((err: unknown) => {
+  const json = await readJson(res, PROVIDER_ANSWER_MAX_BYTES).catch((err: unknown) => {
     // A 200 that is not JSON is a different fault from a 200 whose JSON lacks access_token, and both
     // end at the same message below. Logged so the two can be told apart in production.
     logger.warn('connections: refresh response was unparseable', {
@@ -259,10 +310,7 @@ async function performRefresh(ctx: ConnectContext, conn: ConnectionRecord): Prom
   const expiresAt = typeof json?.expires_in === 'number'
     ? new Date(Date.now() + json.expires_in * 1000).toISOString()
     : null;
-
-  await ctx.storage.updateConnectionCredential(conn.id, sealCredential(next, ctx.key), expiresAt);
-  const updated = await ctx.storage.getConnection(conn.id);
-  return { ok: true, credential: next, connection: updated ?? conn };
+  return storeRenewed(ctx, conn, next, expiresAt);
 }
 
 /**
@@ -285,7 +333,7 @@ async function refreshSession(
         signal: AbortSignal.timeout(15_000),
       });
       if (r.ok) {
-        const j = await r.json().catch((err: unknown) => {
+        const j = await readJson(r, PROVIDER_ANSWER_MAX_BYTES).catch((err: unknown) => {
           logger.warn('connections: session refresh response was unparseable', {
             connectionId: conn.id, provider: conn.provider, error: String(err),
           });
@@ -299,9 +347,7 @@ async function refreshSession(
             ...(typeof j?.refreshJwt === 'string' ? { refreshToken: j.refreshJwt } : current.refreshToken ? { refreshToken: current.refreshToken } : {}),
             ...(current.extra ? { extra: current.extra } : {}),
           };
-          await ctx.storage.updateConnectionCredential(conn.id, sealCredential(next, ctx.key), null);
-          const updated = await ctx.storage.getConnection(conn.id);
-          return { ok: true, credential: next, connection: updated ?? conn };
+          return await storeRenewed(ctx, conn, next, null);
         }
       }
     } catch (err) {
@@ -315,22 +361,17 @@ async function refreshSession(
   const secret = current.extra?.appPassword;
   const identifier = current.extra?.identifier;
   if (!secret || !identifier) {
-    await markNeedsReauth(ctx.storage, conn,'the session expired and no stored secret can renew it');
-    return { ok: false, code: 'NEEDS_REAUTH', reason: 'this account needs to be connected again' };
+    return refused(ctx, conn, 'the session expired and no stored secret can renew it',
+      { ok: false, code: 'NEEDS_REAUTH', reason: 'this account needs to be connected again' });
   }
 
   const minted = await mintSession(conn.provider, { identifier, password: secret }, ctx.config.connectFakeBaseUrl);
   if ('error' in minted) {
     // The secret itself no longer works — revoked at the provider, or the account changed. That IS
     // a reconnect, and the reason is the one the owner can act on.
-    await markNeedsReauth(ctx.storage, conn,minted.error);
-    return { ok: false, code: 'NEEDS_REAUTH', reason: minted.error };
+    return refused(ctx, conn, minted.error, { ok: false, code: 'NEEDS_REAUTH', reason: minted.error });
   }
-  await ctx.storage.updateConnectionCredential(
-    conn.id, sealCredential(minted.credential, ctx.key), minted.expiresAt,
-  );
-  const updated = await ctx.storage.getConnection(conn.id);
-  return { ok: true, credential: minted.credential, connection: updated ?? conn };
+  return storeRenewed(ctx, conn, minted.credential, minted.expiresAt);
 }
 
 /**
@@ -352,8 +393,8 @@ async function refreshInstagram(
     // refusal while it is valid is reported without parking the connection.
     const expired = conn.expiresAt ? new Date(conn.expiresAt).getTime() <= Date.now() : false;
     if (out.status >= 400 && out.status < 500 && expired) {
-      await markNeedsReauth(ctx.storage, conn,out.reason);
-      return { ok: false, code: 'NEEDS_REAUTH', reason: 'this Instagram account needs to be connected again' };
+      return refused(ctx, conn, out.reason,
+        { ok: false, code: 'NEEDS_REAUTH', reason: 'this Instagram account needs to be connected again' });
     }
     if (!expired) {
       logger.warn('connections: Instagram renewal refused; the current token is still valid', {
@@ -364,9 +405,7 @@ async function refreshInstagram(
     return { ok: false, code: 'REFRESH_FAILED', reason: out.reason };
   }
   const next: ConnectionCredential = { ...current, accessToken: out.accessToken };
-  await ctx.storage.updateConnectionCredential(conn.id, sealCredential(next, ctx.key), out.expiresAt);
-  const updated = await ctx.storage.getConnection(conn.id);
-  return { ok: true, credential: next, connection: updated ?? conn };
+  return storeRenewed(ctx, conn, next, out.expiresAt);
 }
 
 /**
@@ -384,30 +423,28 @@ export async function revokeConnection(
 
   let toldProvider = false;
   const provider = findProvider(ctx.providers, conn.provider);
-  const revokeUrl = provider?.endpoints(conn.instance)?.revoke ?? null;
   const credential = openCredential(conn.credential, ctx.key);
+  // The app that issued the token speaks for it here as it does at a renewal: a provider refuses a
+  // token presented by another app, and it would stay live there after the disconnect.
+  const issuer = provider && credential && provider.endpoints(conn.instance)?.revoke
+    ? await clientThatIssued(ctx, provider, conn) : null;
+  const client = issuer && !('error' in issuer) ? issuer : null;
+  const revokeUrl = provider?.endpoints(conn.instance, client?.tenant ?? null)?.revoke ?? null;
 
   if (revokeUrl && credential) {
     try {
       const body = new URLSearchParams({ token: credential.refreshToken ?? credential.accessToken });
-      if (provider?.instanceScoped && conn.instance) {
-        const pc = await ctx.storage.getProviderClient(provider.id, conn.instance);
-        const secret = pc ? openCredential(pc.clientSecret, ctx.key) : null;
-        if (pc && secret) {
-          body.set('client_id', pc.clientId);
-          body.set('client_secret', secret.accessToken);
-        }
-      } else if (provider?.client) {
-        body.set('client_id', provider.client.id);
-        body.set('client_secret', provider.client.secret);
+      if (client) {
+        body.set('client_id', client.clientId);
+        body.set('client_secret', client.clientSecret);
       }
       const headers: Record<string, string> = {
         'Content-Type': 'application/x-www-form-urlencoded', ...(provider?.tokenHeaders ?? {}),
       };
       // A provider that wants its secret in a Basic header at the token endpoint wants it there at
       // the revocation endpoint too (Reddit, X); in the body it is a 401 and the token stays live.
-      if (provider?.tokenAuth === 'basic' && provider.client) {
-        headers.Authorization = `Basic ${Buffer.from(`${provider.client.id}:${provider.client.secret}`).toString('base64')}`;
+      if (provider?.tokenAuth === 'basic' && client) {
+        headers.Authorization = `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString('base64')}`;
         if (credential.refreshToken) body.set('token_type_hint', 'refresh_token');
       }
       const r = await safeFetch(revokeUrl, {
@@ -430,6 +467,7 @@ export async function revokeConnection(
   }
 
   await ctx.storage.deleteConnection(conn.id);
+  await forgetRemovedDelegations(ctx.storage, ctx.config.nodeId);
   announceConnectionChange(conn.principal);
   return { ok: true, toldProvider };
 }
