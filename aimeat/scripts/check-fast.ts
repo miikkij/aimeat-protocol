@@ -11,8 +11,7 @@
  *   overlap; four at a time brings the batch to about a third of the serial time.
  *
  *   WHAT STAYS OUTSIDE. Lint, the three type checks and the unit suite are long enough to be their
- *   own hook lines; check:silent-catch reads the staged files; check:invariants builds one compiler
- *   program for five gates and is a single line already. Anything that WRITES the tree (a build, a
+ *   own hook lines; check:silent-catch reads the staged files. Anything that WRITES the tree (a build, a
  *   seed, a `--fix`) must never be added here: two writers on one file is a race, not a speed-up.
  *
  *   Output is buffered per check and printed whole when it finishes, so a red check reads as one
