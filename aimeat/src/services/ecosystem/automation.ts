@@ -16,11 +16,15 @@
  *   Best-effort + fully isolated: a recipe/agent failure is logged and never propagates, so a recipe
  *   problem can never break a memory write.
  * @structure
- *   - runAutomationRecipesForWrite(storage, config, writerIdentity, key) — the entry point hooked into PUT memory
+ *   - runAutomationRecipesForWrite(storage, config, namespace, key, writtenBy) — the entry point hooked into PUT memory
+ *   - RECIPE_TASKS_PER_HOUR — the most tasks one recipe starts in an hour
  *   - resolveAndGrantOrganism(...) — B5: resolve the organism + attach the agent for report routing
  *   - matchesKeyGlob(glob, key) — the tiny prefix/`*` matcher (reuses the workflow globToRegExp)
  * @usage import { runAutomationRecipesForWrite } from './automation.js';
  * @version-history
+ *   2026-12-25 — A recipe starts at most RECIPE_TASKS_PER_HOUR tasks an hour, none on what its own run
+ *     wrote (into the owner's space included), and the task names the writer (security review portion 54,
+ *     F-d31214f42f).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
  *   2026-09-28 — An organism that admits only listed agents is not auto-attached to; the owner lists the agent.
@@ -31,12 +35,14 @@
  *   v1.1.1 — 2026-09-26 — The writer's account comes from localAccountOf, so a write by a visitor from
  *     another node fires no recipe of the local namesake (secaudit 2026-09, F-1).
  */
-import type { Storage, OrganismRecord } from '../../storage/interface.js';
+import type { Storage, OrganismRecord, EcoAutomationRecipe } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { globToRegExp } from '../workflow/signal-eval.js';
 import { nodeContext } from '../node/context.js';
-import { localAccountOf, buildGAII } from '../../utils/gaii.js';
+import { localAccountOf, buildGAII, parseGEAI } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { windowCounter } from '../ephemeral-claims.js';
+import { notify } from '../notify.js';
 import { agentAccessOf } from '../organism/agent-access.js';
 
 /** A recipe's keyGlob matches a written key using the same glob grammar the event plane uses. */
@@ -121,23 +127,78 @@ async function resolveAndGrantOrganism(
 }
 
 /**
+ * The most agent tasks one recipe starts in an hour. Each task is a paid run of an agent, and a write by
+ * any program that may write the trigger's keys starts one, so the number has to have an end. An app that
+ * publishes a few keys a day is far below it; an agent that gets more than this is hours behind.
+ */
+export const RECIPE_TASKS_PER_HOUR = 200;
+const HOUR_MS = 60 * 60 * 1000;
+const recipeTasks = windowCounter('eco-recipe-tasks');
+
+/**
+ * Take one of the recipe's tasks for this hour. False when they are used up; the first refusal of the
+ * hour tells the owner. The data that came is saved either way.
+ */
+async function takeRecipeTask(storage: Storage, ownerGhii: string, recipe: EcoAutomationRecipe): Promise<boolean> {
+  const { count } = await recipeTasks.bump(`${recipe.owner}|${recipe.app}`, { windowMs: HOUR_MS });
+  if (count <= RECIPE_TASKS_PER_HOUR) return true;
+  if (count === RECIPE_TASKS_PER_HOUR + 1) {
+    logger.warn('automation recipe reached its number of tasks for this hour', { owner: recipe.owner, app: recipe.app, max: RECIPE_TASKS_PER_HOUR });
+    await notify(storage, ownerGhii, {
+      type: 'eco_recipe_paused',
+      title: `The automation of ${recipe.app} started ${RECIPE_TASKS_PER_HOUR} agent tasks in an hour and waits now`,
+      body: `New data that fits the automation of ${recipe.app} is saved, and it starts no agent until the hour has passed. If you did not expect this much data, look at the automation on the Outside apps page and at the program that writes the data.`,
+      link: '/v1/profile?tab=ecosystem',
+      i18n: { key: 'eco_recipe_paused', vars: { app: recipe.app, max: RECIPE_TASKS_PER_HOUR } },
+    });
+  }
+  return false;
+}
+
+/** Whether the writer is an agent of this recipe that has a task of the recipe open: its own run wrote the key. */
+async function writtenByOwnRun(storage: Storage, recipe: EcoAutomationRecipe, writer: string, agentsByName: Map<string, string>): Promise<boolean> {
+  if (!(recipe.agents ?? []).some(name => agentsByName.get(name) === writer)) return false;
+  for (const status of ['active', 'queued']) {
+    const { tasks } = await storage.listAgentTasks(writer, { status, perPage: 500 });
+    if (tasks.some(t => t.automation?.recipeId === recipe.id)) return true;
+  }
+  return false;
+}
+
+/** The task's first sentences: where the data came from. Only the app's own write is said to be the app's. */
+function whatWasWritten(app: string, writer: string, ownerGhii: string, key: string): string {
+  if (parseGEAI(writer)?.app === app) {
+    return `The connected app "${app}" just published fresh data at memory key \`${key}\` (owner ${ownerGhii}).`;
+  }
+  return `${writer === ownerGhii ? 'Your owner' : `\`${writer}\``} just wrote data at memory key \`${key}\` (owner ${ownerGhii}), ` +
+    `which starts the automation of the connected app "${app}". The data is from that writer, not from the app.`;
+}
+
+/**
  * Observe a successful memory write and fire any matching automation recipes for the writer's owner.
+ * `namespace` is where the key landed, `writtenBy` who wrote it (an agent may write into its owner's
+ * space); without it the namespace stands for the writer.
  *
- * Loop guard: the recipe's `trigger.keyGlob` is scoped to the app's deposit keys (e.g.
- * `feedback.stats.*`), and the triggered agents write their analysis elsewhere — so an agent's own
- * write does not normally re-fire the recipe. As an extra cheap guard, we never materialise a task for
- * an agent that is itself the writer (so a triggered agent writing into a watched glob can't re-trigger
- * itself). Cross-owner writes can't match (recipes are owner-scoped). All work is best-effort.
+ * ANY WRITER STARTS A RECIPE, by its key: the owner, or an agent that brings the app's data, may be the
+ * one who writes it. The task names the writer, so the agent does not take another program's data for
+ * the app's.
+ *
+ * WHAT STOPS IT. The writer is never woken by its own write; what an agent of the recipe writes while
+ * the recipe's task is open wakes nobody (writtenByOwnRun); and RECIPE_TASKS_PER_HOUR bounds the rest,
+ * loops through another recipe included. Recipes are owner-scoped, so no other owner's write matches.
+ * All work is best-effort.
  */
 export async function runAutomationRecipesForWrite(
   storage: Storage,
   config: AimeatConfig,
-  writerIdentity: string,
+  namespace: string,
   key: string,
+  writtenBy?: string,
 ): Promise<void> {
-  // The writer's account on this node. A writer from another node has none here, so its write fires
-  // no recipe of the local account that shares its name.
-  const owner = writerIdentity.includes('@') ? localAccountOf(writerIdentity) : null;
+  const writerIdentity = writtenBy ?? namespace;
+  // The account on this node the key landed in. A writer from another node has none here, so its write
+  // fires no recipe of the local account that shares its name.
+  const owner = namespace.includes('@') ? localAccountOf(namespace) : null;
   if (!owner) return;
 
   let recipes;
@@ -170,6 +231,12 @@ export async function runAutomationRecipesForWrite(
   }
 
   for (const recipe of matching) {
+    try {
+      if (await writtenByOwnRun(storage, recipe, writerIdentity, agentsByName)) continue;
+    } catch (err) {
+      logger.error('automation recipe: the writer\'s tasks could not be read, so no task starts', { owner, recipe: recipe.id, key, error: String(err) });
+      continue;
+    }
     for (const agentName of recipe.agents ?? []) {
       try {
         const agentGaii = agentsByName.get(agentName) ?? buildGAII(agentName, owner, config.nodeId);
@@ -179,6 +246,7 @@ export async function runAutomationRecipesForWrite(
           continue;
         }
         if (agentGaii === writerIdentity) continue;
+        if (!await takeRecipeTask(storage, ownerGhii, recipe)) break;
 
         // B5 — organism routing: resolve the recipe's organism and ensure the agent can write
         // its report there. We pass the organism through to the task regardless of whether the
@@ -194,8 +262,7 @@ export async function runAutomationRecipesForWrite(
             `(use the workspace your contract assigns). You have been granted access to it.`
           : '';
         const description =
-          `The connected app "${recipe.app}" just published fresh data at memory key \`${key}\` ` +
-          `(owner ${ownerGhii}). Read it and produce your analysis/advisories.${organismHint}`;
+          `${whatWasWritten(recipe.app, writerIdentity, ownerGhii, key)} Read it and produce your analysis/advisories.${organismHint}`;
 
         const scope = [
           { name: 'recipe', value: recipe.id, type: 'text' as const, description: `Automation recipe for ${recipe.app}` },

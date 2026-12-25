@@ -17773,6 +17773,8 @@
   "notiftext.agent_standing_work_stopped.body": "{agent} oli tehnyt ajastuksia ({schedules}) ja tallentanut työnkulkuja ({workflows}). Ne säilyvät, mutta ne eivät käynnisty. Jos hyväksyt uuden agentin, jonka nimi on {agent}, ne käynnistyvät taas sen nimissä. Jos haluat lopettaa ne kokonaan, poista ne Ajastin-välilehdellä.",
   "notiftext.agent_standing_work_resumed.title": "Uusi agentti {agent} jatkaa vanhan agentin toistuvia töitä",
   "notiftext.agent_standing_work_resumed.body": "Aiempi agentti, jonka nimi oli myös {agent}, oli tehnyt ajastuksia ({schedules}) ja tallentanut työnkulkuja ({workflows}). Ne käynnistyvät nyt taas tämän agentin nimissä ja niillä oikeuksilla, jotka annoit sille. Jos et halua, että tämä agentti tekee niitä, poista ne Ajastin-välilehdellä.",
+  "notiftext.eco_recipe_paused.title": "Sovelluksen {app} automaatio käynnisti tunnissa {max} agenttitehtävää ja odottaa nyt",
+  "notiftext.eco_recipe_paused.body": "Sovelluksen {app} automaatioon sopivat uudet tiedot tallentuvat, mutta ne eivät käynnistä agenttia ennen kuin tunti on kulunut. Jos et odottanut näin paljon tietoja, katso automaatiota Ulkoiset sovellukset -sivulla ja ohjelmaa, joka tietoja kirjoittaa.",
   "notiftext.receivers_kept_after_maker.title": "{maker} on poistettu, ja sen tekemät saapuvat webhookit toimivat edelleen",
   "notiftext.receivers_kept_after_maker.body": "{maker} teki saapuvia webhookeja ({count}): {names}. Ne ovat sinun, joten ne toimivat edelleen: ohjelma, jolla on webhookin API-avain, voi yhä kirjoittaa tietoihisi. Jos et tunne ohjelmaa, keskeytä tai poista webhook Saapuvat webhookit -sivulla.",
   "notiftext.receivers_key_kept_after_holder.title": "{maker} on poistettu, ja saapuvat webhookit, joiden API-avaimen se vaihtoi, toimivat edelleen",
@@ -38651,6 +38653,13 @@
         "what": "Hyväksyit agentin, jolla on sama nimi kuin aiemmin poistamallasi agentilla. Aiemman agentin toistuvat työt käynnistyvät nyt uuden agentin nimissä ja niillä oikeuksilla, jotka annoit uudelle agentille.",
         "tipLabel": "Suositus",
         "tip": "Tarkista, että uusi agentti on se, jota tarkoitit. Jos ei ole, poista ajastukset Ajastin-välilehdellä tai poista agentti."
+      },
+      "eco_recipe_paused": {
+        "title": "Sovelluksen automaatio odottaa seuraavaa tuntia",
+        "short": "Tietoja tuli niin paljon, että ulkoisen sovelluksen automaatio saavutti agenttitehtävien rajan yhden tunnin ajalta.",
+        "what": "Ulkoisen sovelluksen automaatio antaa jokaisen uuden tiedon agenteillesi tehtäväksi. Yksi automaatio käynnistää tunnissa enintään 200 tehtävää, jotta yhä uudelleen kirjoittava ohjelma ei voi käynnistää agenttejasi loputtomasti. Rajan jälkeen tulleet tiedot ovat tallessa, mutta niistä ei käynnistynyt agenttia.",
+        "tipLabel": "Suositus",
+        "tip": "Avaa Ulkoiset sovellukset -sivu ja katso sovelluksen automaatiota. Jos odotit näin paljon tietoja, pyydä agenttiasi käymään läpi ne, joita se ei saanut. Jos et odottanut, poista automaatio käytöstä ja selvitä, mikä ohjelma tietoja kirjoittaa."
       },
       "receivers_kept_after_maker": {
         "title": "Poistetun agentin tai sovelluksen saapuvat webhookit",

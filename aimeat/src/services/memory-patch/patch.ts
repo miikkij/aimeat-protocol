@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-25 — An app's automation recipe is told who wrote the key (security review portion 54, F-d31214f42f).
  *   2026-12-24 — A patch whose answer carries the person's record is noted for their feed line (security review, item 49.5).
  *   2026-12-23 — A patched crew model choice (crews.llm.*) passes the crew route's check on the merged
  *     value (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
@@ -545,7 +546,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         .catch(e => logger.error('workflow event trigger (memory.patch) failed', { key, error: String(e) }));
     emitEcosystemMemoryWrite(storage, config, gaii, key)
         .catch(e => logger.error('ecosystem outbound (memory.patch) failed', { key, error: String(e) }));
-    runAutomationRecipesForWrite(storage, config, gaii, key)
+    runAutomationRecipesForWrite(storage, config, gaii, key, writer)
         .catch(e => logger.error('ecosystem automation recipe trigger failed', { key, error: String(e) }));
     if (capCaller.kind === 'agent' && !key.startsWith('onboarding.')) {
         void import('../onboarding/funnel.js')

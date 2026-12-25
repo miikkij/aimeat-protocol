@@ -356,7 +356,10 @@ flowchart LR
    capabilities over the tunnel on each run, and the app deposits what it produced (for example
    weekly feedback statistics under `feedback.stats.*`).
 2. **The recipe gives the data to the owner's agents.** When a key matching the recipe's
-   `trigger.keyGlob` is written, the node makes a task for each agent the recipe names.
+   `trigger.keyGlob` is written, by your app or by anyone else the owner lets write it, the node makes
+   a task for each agent the recipe names. The task says who wrote the data. What an agent of the
+   recipe writes while it does the recipe's task starts nobody, and one recipe starts at most 200 tasks
+   an hour: more data is saved, starts no agent, and the owner gets a notice.
 3. **The agent does the work** and writes its advisory back to AIMEAT. It can also route its report
    to an organism and email the owner.
 4. **AIMEAT delivers the advisory** into the app's guidance by invoking the app's `deliver-advisory`

@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 — An app's automation recipe is told who wrote the key, not only where it landed (security
+ *     review portion 54, F-d31214f42f).
  *   2026-12-23 — A write that waits for the owner's answer goes on from the version of a key in the bin, as
  *     every other write does; it started again at version 1 and the history lost the value it replaced
  *     (security review portion 41).
@@ -917,7 +919,7 @@ export async function afterMemoryWrite(
 
     // When a connected app publishes on a key matching an enabled recipe's glob, materialise an
     // agent task for each configured agent.
-    if (!noTriggers) runAutomationRecipesForWrite(storage, config, gaii, key)
+    if (!noTriggers) runAutomationRecipesForWrite(storage, config, gaii, key, writerPrincipal)
         .catch(e => logger.error('ecosystem automation recipe trigger failed', { key, error: String(e) }));
 
     // Activation: the third way an account first produces something durable is its AGENT writing

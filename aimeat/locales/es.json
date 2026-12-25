@@ -17773,6 +17773,8 @@
   "notiftext.agent_standing_work_stopped.body": "{agent} había hecho programaciones ({schedules}) y flujos de trabajo guardados ({workflows}). Se conservan, pero no se ejecutan. Si apruebas un agente nuevo con el nombre {agent}, vuelven a ejecutarse a su nombre. Para detenerlos del todo, elimínalos en la pestaña Programador.",
   "notiftext.agent_standing_work_resumed.title": "El nuevo agente {agent} retomó el trabajo recurrente de un agente anterior",
   "notiftext.agent_standing_work_resumed.body": "Un agente anterior con el nombre {agent} había hecho programaciones ({schedules}) y flujos de trabajo guardados ({workflows}). Ahora vuelven a ejecutarse a nombre de este agente, con los permisos que le diste. Si este agente no debe hacerlos, elimínalos en la pestaña Programador.",
+  "notiftext.eco_recipe_paused.title": "La automatización de {app} inició {max} tareas de agentes en una hora y ahora espera",
+  "notiftext.eco_recipe_paused.body": "Los datos nuevos que encajan en la automatización de {app} se guardan, y no inician ningún agente hasta que pase la hora. Si no esperabas tantos datos, mira la automatización en la página Aplicaciones externas y el programa que escribe los datos.",
   "notiftext.receivers_kept_after_maker.title": "{maker} se eliminó, y los webhooks entrantes que hizo siguen funcionando",
   "notiftext.receivers_kept_after_maker.body": "{maker} hizo webhooks entrantes ({count}): {names}. Son tuyos, así que siguen funcionando: un programa que tiene la clave de API de un webhook todavía puede escribir en tus datos. Si no conoces ese programa, pausa o elimina el webhook en la página Webhooks entrantes.",
   "notiftext.receivers_key_kept_after_holder.title": "{maker} se eliminó, y los webhooks entrantes cuya clave de API cambió siguen funcionando",
@@ -38651,6 +38653,13 @@
         "what": "Aprobaste un agente con el mismo nombre que un agente que eliminaste antes. El trabajo recurrente del agente anterior ahora se ejecuta con el nuevo, con los permisos que le diste al nuevo.",
         "tipLabel": "Recomendación",
         "tip": "Comprueba que el nuevo agente sea el que querías. Si no lo es, elimina las programaciones en la pestaña Programador, o elimina el agente."
+      },
+      "eco_recipe_paused": {
+        "title": "La automatización de una aplicación espera a la próxima hora",
+        "short": "Llegaron tantos datos que la automatización de una aplicación externa alcanzó su límite de tareas de agentes en una hora.",
+        "what": "La automatización de una aplicación externa da cada dato nuevo a tus agentes como una tarea. Una automatización inicia como máximo 200 tareas en una hora, para que un programa que escribe una y otra vez no pueda iniciar tus agentes sin fin. Los datos que llegaron después del límite están guardados, y ningún agente se inició por ellos.",
+        "tipLabel": "Recomendación",
+        "tip": "Abre la página Aplicaciones externas y mira la automatización de la aplicación. Si esperabas tantos datos, pide a tu agente que revise los que no recibió. Si no los esperabas, desactiva la automatización y averigua qué programa escribe los datos."
       },
       "receivers_kept_after_maker": {
         "title": "Webhooks entrantes de un agente o una aplicación eliminados",

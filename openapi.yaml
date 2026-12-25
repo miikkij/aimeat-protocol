@@ -1272,7 +1272,9 @@ components:
       description: |
         A per-(owner, app) automation recipe (feature B4). When the connected app publishes refined
         data on a memory key matching `trigger.keyGlob`, the recipe materialises an agent task for
-        each agent in `agents`. The downstream fields (`organism`, `email`, `require_approval`) are
+        each agent in `agents`. A write by another writer the owner lets write the key does too, and
+        the task names the writer. What an agent of the recipe writes while its task of the recipe is
+        open starts nothing, and a recipe starts at most 200 tasks an hour. The downstream fields (`organism`, `email`, `require_approval`) are
         stored but not yet enforced (B5/B6/B7) — only the agent trigger is wired.
       required: [id, app, trigger, agents, enabled, created_at, updated_at]
       properties:
