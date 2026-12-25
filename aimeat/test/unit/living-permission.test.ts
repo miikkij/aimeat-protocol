@@ -361,6 +361,7 @@ describe('whose document it is', () => {
     const at = String(d.graph.valueOf('one'));
     expect(at).toMatch(/^\d{4}-\d\d-\d\dT/);
     expect(host.textContent).not.toContain(at);
+    // eslint-disable-next-line aimeat/no-raw-locale-format -- the expected string is Intl's own answer, the oracle the row is compared with
     expect(host.textContent).toContain('Sent ' + new Date(at).toLocaleString());
   });
 
