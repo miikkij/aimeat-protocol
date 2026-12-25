@@ -18,6 +18,7 @@
  *   const zone = AIMEAT.atelier.dropzone({ target, upload: { visibility: 'public' }, onUploaded(f, a) {} });
  *   if (zone.pending()) return;  // hold the app's own submit while files are still going up
  * @version-history
+ *   v0.83.0 — 2026-12-25 — dropzone: a limit given in whole mebibytes reads as that number (20, not 21).
  *   v0.63.0 — 2026-10-02 — dropzone: an accept entry ending in '/*' ('image/*') takes every type
  *     with that start, as the browser's accept attribute does; before, it refused every photo
  *     (wish-dropzone-accept-image-and-other-type-wildcards). The same list goes onto the hidden
@@ -253,7 +254,7 @@ export function dropzone(spec) {
     });
     if (bad) {
       err.textContent = s.maxBytes && bad.size > s.maxBytes
-        ? tu('drop.tooBig', { name: bad.name, mb: Math.round(s.maxBytes / 1e6) })
+        ? tu('drop.tooBig', { name: bad.name, mb: Math.round(s.maxBytes / (s.maxBytes % 1048576 ? 1e6 : 1048576)) })
         : tu('drop.wrongKind', { name: bad.name });
       err.hidden = false;
       return;

@@ -16,12 +16,16 @@
  *   the browser resolved them and, when words would not read, keeps the page's paper and gives the
  *   ink that reads on it (--aimeat-pill-fg on the host, marked so the next measure can take it back);
  *   the AI panel's green and red state words the same way (--aimeat-pill-ok, --aimeat-pill-bad).
+ *   The signed-out row has no paper of its own: its words sit on the page's bar. guardGround reads the
+ *   colour behind it and marks the row (data-aimeat-on-paper, drawn in theme.js) when they would not read.
  *   watchInk measures again when the page's light, palette or theme changes.
  * @structure inkVarsCss(roots) — the rules that define both variables on the given root selectors ·
- *   guardInk(at, host) · watchInk(at, host) → stop
+ *   guardGround(at) · guardInk(at, host) · watchInk(at, host) → stop
  * @usage import { inkVarsCss, guardInk, watchInk } from './ink.js';  st.textContent = inkVarsCss(['.aimeat-auth-wrap']) + …
  *        guardInk(pillEl, container);  const stop = watchInk(() => pillEl, container);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — guardGround: signed out on a dark app bar, the language and Sign in controls
+ *     were dark on dark; the row now gets the page's paper behind it.
  *   v1.1.0 — 2026-11-30 — guardInk and watchInk: a page that breaks the ink and paper pair gets the
  *     ink that reads on its paper (contrast below 4.5:1).
  *   v1.0.0 — 2026-08-29 — Initial.
@@ -95,6 +99,27 @@ function contrast(a, b) {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
+/** On the signed-out row while it needs its own paper; theme.js draws it. */
+var ON_PAPER = 'data-aimeat-on-paper';
+/**
+ * The signed-out row's words against the first solid colour behind the row. A picture or a gradient on the
+ * way is left alone: what shows there is not one colour.
+ * @param {Element|null} at
+ */
+export function guardGround(at) {
+  if (!at || !at.isConnected || !at.classList.contains('aimeat-auth-out') || typeof getComputedStyle !== 'function') return;
+  at.removeAttribute(ON_PAPER);
+  var ink = rgbaOf(getComputedStyle(at).color);
+  for (var el = at.parentElement; ink && el; el = el.parentElement) {
+    var seen = getComputedStyle(el);
+    if (seen.backgroundImage && seen.backgroundImage !== 'none') return;
+    var ground = rgbaOf(seen.backgroundColor);
+    if (!ground || ground[3] < 0.6) continue;
+    if (contrast(ink, ground) < MIN_CONTRAST) at.setAttribute(ON_PAPER, '');
+    return;
+  }
+}
+
 /**
  * Measure the words and the AI panel's state words against the paper as they resolve inside `at`,
  * and set each one that would not read (below 4.5:1) on `host` (an ancestor of `at`, or `at` itself)
@@ -133,6 +158,7 @@ export function guardInk(at, host) {
     fixed = true;
   });
   if (fixed) h.setAttribute(MARK, '1');
+  guardGround(at);
 }
 
 /**

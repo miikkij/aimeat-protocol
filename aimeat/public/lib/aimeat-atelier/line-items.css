@@ -10,7 +10,7 @@
  * @structure the part · table · cells · lines and buttons · under the rows · bar · narrow · cards · variants
  * @usage  Imported by ../aimeat-atelier.css; never link this part directly.
  * @version-history
- *   v0.83.0 — 2026-12-25 — `layout: 'cards'`: each row is a block at every width.
+ *   v0.83.0 — 2026-12-25 — `layout: 'cards'`: each row is a block at every width; two medium cells stand side by side from 610 px.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 
@@ -105,7 +105,7 @@
 .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__name { display: block; }
 .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__cell--num :is(.ak-input, .ak-lineitems__value), .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__cell--num .ak-lineitems__value { text-align: start; }
 .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__value { min-height: 0; padding: 4px 0; }
-@container (min-width: 700px) {
+@container (min-width: 610px) {
   .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__cell[data-ak-w='medium'] { grid-column: span 2; }
 }
 

@@ -12,6 +12,7 @@
  * @structure ak-list · ak-listdetail · ak-grid + ak-card · ak-mediacard · ak-timeline
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v1.7.0 — 2026-12-25 — A list beside an open record: badges that do not fit go under the title, which they squeezed to a letter a line.
  *   v1.6.0 — 2026-12-25 — The detail beside a list longer than the window stays in view (`data-ak-long`).
  *   v1.5.0 — 2026-12-25 — Colours for the fifth to the eighth series of a chart. The total in a donut gets smaller type when it is long, and stays in the ring.
  *   v1.4.0 — 2026-12-25 — A dialog's body leaves room for the focus outline of a field as wide as itself.
@@ -110,6 +111,11 @@ ul.ak-list, ol.ak-list { list-style: none; margin: 0; padding: 0; }
 .ak-list__meta { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); font-variant-numeric: tabular-nums; }
 /* The row's own EMPTY parts (extra, aside) and its three shapes live in custom.css, with the
  * rest of the customisation model. */
+
+/* The list beside an open record is narrow on a wide screen too: what does not fit beside the words goes under them. */
+.ak-listdetail__master .ak-list__row { flex-wrap: wrap; }
+.ak-listdetail__master .ak-list__text { flex: 1 1 11rem; }
+.ak-listdetail__master .ak-list__side { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; }
 
 /* ── Master–detail: both panes wide, one at a time narrow ─────────────────────────────────── */
 .ak-listdetail {

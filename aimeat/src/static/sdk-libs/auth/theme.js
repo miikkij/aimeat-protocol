@@ -9,6 +9,8 @@
  *   modeSwitchHtml/wireModeSwitch · ensureAuthPillStyles · pillInitials.
  * @usage import { escHtml, modeSwitchHtml, wireModeSwitch } from './theme.js';
  * @version-history
+ *   v2.4.0 — 2026-12-25 — The signed-out row gets the page's paper behind it where its ink would not read on
+ *     the bar (ink.js guardGround).
  *   v2.3.0 — 2026-12-24 — On a phone the account button, Sign in and every control in the panel they
  *     open are at least 44px high and wide, the size a finger needs and the size of the Atelier
  *     bar's own buttons; they were 26 to 33px. The button's arrow is 11px everywhere.
@@ -322,6 +324,7 @@ export function ensureAuthPillStyles() {
        slab here (a white block in dark mode) was louder than the page's own one loud action
        (usability review 2026-11-28). A page that sets --aimeat-pill-cta-bg still gets its fill. */
     '.aimeat-auth-out{display:inline-flex;align-items:center;gap:10px;color:' + ink + '}',
+    '.aimeat-auth-out[data-aimeat-on-paper]{padding:4px 6px;background:' + paper + ';border-radius:var(--aimeat-pill-radius,0)}',
     '.aimeat-sign-btn{appearance:none;padding:6px 14px;background:var(--aimeat-pill-cta-bg,transparent);',
       'color:var(--aimeat-pill-cta-fg,' + ink + ');border:' + frame + frameInk + ';border-radius:var(--aimeat-pill-radius,0);cursor:pointer;',
       'font-family:' + font + ';font-size:12px;font-weight:800;' + actionCase + ';line-height:1.4;',
