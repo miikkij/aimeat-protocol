@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-25 — An update by the operator's agent keeps the node-wide structure locks of a replaced cortex
+ *     part node-wide (registrar.ts `nodeWideLocks`).
  *   2026-12-21 — A component the dry run finds over an install ceiling answers that ceiling's status
  *     and code (registrar.ts `refusal`) in place of 400 INVALID_COMPONENT (security review portion 29,
  *     F-3a2878c7f4).
@@ -113,6 +115,8 @@ import { purchaseRefusal } from '../sale/package-account-entitlement.js';
 import { packageVisibleTo } from '../compose/package-read.js';
 import type { ExtensionCodeAwaiting } from './package-install.js';
 import { packageLockCaller } from './package-schema-lock.js';
+import { schemaLocksOf } from '../../cortex/activation.js';
+import { operatorNodeWideLocks } from '../../schema-lock/place.js';
 import { installPackage } from './package-install.js';
 import {
     resolveDependencies, shortNameOf, dependencyChoiceOf, nameMapsFrom,
@@ -571,10 +575,15 @@ async function migrateNow(
                 // read before the delete and carried into the replacement.
                 const previousExtension = existing?.type === 'extension' ? await storage.getExtension(registeredAs) : null;
                 const previousConfig = previousExtension?.config;
+                // Nor are the operator's node-wide structure locks there to be read after the delete.
+                const previousCortex = existing?.type === 'cortex' ? await storage.getCortexExtension(registeredAs) : null;
+                const nodeWideLocks = previousCortex
+                    ? await operatorNodeWideLocks(storage, config.nodeId, owner, schemaLocksOf(previousCortex)) : undefined;
                 if (existing) await deleteComponent(storage, existing.type, registeredAs, ownerGhii, pkgRef);
 
                 const result = await registerComponent(storage, {
                     ...(previousConfig ? { previousConfig } : {}),
+                    ...(nodeWideLocks ? { nodeWideLocks } : {}),
                     config,
                     componentId: compId,
                     type,

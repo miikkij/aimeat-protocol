@@ -6,13 +6,19 @@
  *   and GET /v1/memory/:key/schema, aimeat_csm lock_set, lock_remove and lock_get, and the CLI dispatch.
  *   Moved here from routes/schemas.ts, where the handlers held it (security review, item E1.7).
  *
+ *   WHOSE RECORDS IT GOVERNS (services/schema-lock/account.ts). An ordinary account's lock governs that
+ *   account's own records and is that account's own row; a node-wide lock (an organism's, a CSM's, the
+ *   node's, the operator's) governs every account. A caller meets their own account's row and the
+ *   node-wide one, never another account's: that one answers as no lock. The operator reads and removes
+ *   one account's lock by naming the account, and the removal is on that account's own record.
+ *
  *   WHO HOLDS A LOCK that is there (lockHold):
  *   - the principal that set it (DATA-15: the exact principal);
  *   - the owner in person, for a lock one of their agents set;
  *   - since 2026-12-25 (Jouni) an agent of the owner, for a lock its owner or another of the owner's
  *     agents set, when it holds memory:write-as-owner. memory:write alone is not enough: every agent
- *     holds that word from its start, and a lock governs every account's writes to a matching key. A
- *     key in an organism's space needs organism:write too, and a CSM's own key csm:write;
+ *     holds that word from its start, and a lock governs what every agent and app of the owner may write,
+ *     a node-wide one what every account may. A key in an organism's space needs organism:write too, and a CSM's own key csm:write;
  *   - whoever manages the place, for a lock the organism holds on a workspace's keys: the workspace's
  *     creator or a creator or admin of the organism in person, or their agent holding organism:write.
  *   An app, an outside app, a visitor and another account's agent hold nothing they did not set.
@@ -20,11 +26,15 @@
  *
  *   The organism's or workspace's agent policy is asked after that, for every agent, and may hold the
  *   change for a person (services/organism/agent-policy-set.ts agentSchemaLockHold).
- * @structure SchemaLockAnswer · lockHold · writeSchemaLock · removeSchemaLock · readSchemaLock
+ * @structure SchemaLockAnswer · lockHold · namedAccount · writeSchemaLock · removeSchemaLock ·
+ *   readSchemaLock · listSchemaLocks
  * @usage
  *   const out = await writeSchemaLock({ storage, config }, caller, key, { schema, apply_to: 'prefix', schema_mode: 'open' });
  *   if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An ordinary account's lock governs its own records and no other account reads
+ *     or meets it (Core 6.6). The operator names an account to read or remove its lock. listSchemaLocks,
+ *     moved from routes/schemas.ts, answers the node-wide locks and the caller's own.
  *   v1.0.0 — 2026-12-25 — Initial: moved from routes/schemas.ts, and an agent of the owner holds what its
  *     owner and its siblings set (security review, item E1.7).
  */
@@ -46,6 +56,9 @@ import { isOrganismNamespace } from '../organism/own-namespace.js';
 import { csmLockRemovalRefusal, schemaLockRefusal } from '../schema-lock-rule.js';
 import { removeFromCache, validateSchemaItself } from '../schema-validator.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
+import { accountOfNamespace, lockAccountFor } from './account.js';
+import { accountLockLimit, MAX_ACCOUNT_LOCKS } from './limit.js';
+import { lockPlace, storeLocks } from './place.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -99,6 +112,24 @@ async function lockHold(deps: Deps, caller: CallerContext, lockedBy: string, key
 
 export interface SchemaLockSet {
   key: string; apply_to: 'exact' | 'prefix'; schema_mode: string; locked_by: string; set_at: string;
+  /** The account whose records the lock governs; null: every account's. */
+  account: string | null;
+}
+
+/**
+ * The account whose locks the call is about besides the node-wide ones: the caller's own, or the one the
+ * operator names. Undefined for nobody signed in and for a visitor from another node.
+ */
+async function namedAccount(viewer: CallerContext | null, asked: unknown): Promise<{ account: string | undefined; named: boolean } | SchemaLockRefused> {
+  const own = accountOfNamespace(viewer?.owner);
+  if (asked === undefined || asked === null || asked === '') return { account: own, named: false };
+  const name = typeof asked === 'string' ? accountOfNamespace(asked) : undefined;
+  if (name && name === own) return { account: own, named: false };
+  if (!viewer || !(await viewer.operator())) {
+    return refuse(403, 'ACCESS_DENIED', 'You read and change the structure locks of your own account. Only whoever runs the node can name another account.');
+  }
+  return name ? { account: name, named: true }
+    : refuse(400, 'INVALID_INPUT', 'account is the name of an account on this node, such as "alice".');
 }
 
 /** Lock the structure of the records a key pattern reaches, or change the lock that is there. */
@@ -131,11 +162,15 @@ export async function writeSchemaLock(
     });
   }
 
-  const existing = await storage.getSchema(key, apply_to);
+  // The caller meets their own account's lock on the pattern, else the node-wide one.
+  const isOperator = await caller.operator();
+  const account = lockAccountFor(key, caller.owner, isOperator);
+  const existing = (account ? await storage.getSchema(key, apply_to, account) : null) ?? await storage.getSchema(key, apply_to);
   const hold: LockHold = existing
     ? await lockHold(deps, caller, existing.lockedBy, key, 'SCHEMA_LOCKED_BY_OTHER') : { holds: false };
   // An app grant or an ecosystem app changes only a lock it holds and sets no new one: a lock governs
-  // every account's writes to a matching key (auth/schema-lock-caller.ts, decision 13a of 2026-11-05).
+  // everything the account's other apps and agents write too (auth/schema-lock-caller.ts, decision 13a
+  // of 2026-11-05).
   if ((caller.kind === 'app' || caller.kind === 'ecosystem') && !hold.holds) {
     return refuse(403, 'ACCESS_DENIED', `${NEEDS} An app changes or removes only a lock it set itself.`);
   }
@@ -144,7 +179,7 @@ export async function writeSchemaLock(
   // governs its key (services/schema-lock-rule.ts). The same pattern under the same apply_to is
   // lockHold's answer (DATA-15).
   const passes = (ownerOf: string) => operatorOverride(storage, config, caller.auth, { ownerOf, area: 'schema', action: 'update', subject: key });
-  const ruled = await schemaLockRefusal(deps, { ...caller.principalView, isOperator: await caller.operator() }, key, apply_to, passes);
+  const ruled = await schemaLockRefusal(deps, { ...caller.principalView, isOperator }, key, apply_to, passes);
   if (ruled) return refuse(ruled.status, ruled.code, ruled.message, ruled.details);
 
   if (existing && !hold.holds && !(await passes(existing.lockedBy))) {
@@ -164,7 +199,10 @@ export async function writeSchemaLock(
 
   const now = new Date().toISOString();
   const keeps = hold.holds && hold.keep;
-  const record = await storage.setSchema({
+  const place = existing && !existing.account
+    ? await lockPlace(storage, config.nodeId, { keyPattern: key, applyTo: apply_to, owner: caller.owner, isOperator })
+    : { account, replacesNodeWide: false };
+  const record: SchemaRecord = {
     keyPattern: key,
     applyTo: apply_to,
     schemaJson: schema,
@@ -175,29 +213,41 @@ export async function writeSchemaLock(
     semanticContext: semanticContext && typeof semanticContext === 'object'
       ? semanticContext as Record<string, unknown>
       : undefined,
-  });
-  logger.info('schema lock set', { key, apply_to, locked_by: record.lockedBy, replaced: existing?.lockedBy ?? null, by: caller.auth.sub });
+  };
+  // The rule above counted; another request may have taken the last place since.
+  if (!(await storeLocks(storage, [{ record, place }], MAX_ACCOUNT_LOCKS))) {
+    const full = accountLockLimit();
+    return refuse(full.status, full.code, full.message, full.details);
+  }
+  // The operator's node-wide lock takes the place of one on the operator's own records.
+  if (isOperator) await storage.deleteSchema(key, apply_to, caller.owner);
+  logger.info('schema lock set', { key, apply_to, account: place.account ?? null, locked_by: record.lockedBy, replaced: existing?.lockedBy ?? null, by: caller.auth.sub });
   if (keeps) await recordAgentAct(deps, caller, { act: 'lock_set', what: key, subject: key });
   emitChange('schemas');
-  return { ok: true, data: { key: record.keyPattern, apply_to: record.applyTo, schema_mode: record.schemaMode, locked_by: record.lockedBy, set_at: record.setAt } };
+  return { ok: true, data: { key: record.keyPattern, apply_to: record.applyTo, schema_mode: record.schemaMode, locked_by: record.lockedBy, set_at: record.setAt, account: place.account ?? null } };
 }
 
 /**
- * Remove one lock. One row: the table key is (key pattern, apply_to), and an exact lock and a prefix
- * lock on the same pattern can belong to two different principals. Without `asked` the exact row is the
- * one, else the prefix row; only that row is checked and removed (DATA-15).
+ * Remove one lock. One row: an exact lock and a prefix lock on the same pattern can belong to two
+ * different principals. The caller's own account's rows are looked at before the node-wide ones, and the
+ * operator's the other way round; without `asked` the exact row is the one, else the prefix row. Only
+ * that row is checked and removed (DATA-15). `of` is the account the operator names, whose rows alone
+ * are then looked at.
  */
 export async function removeSchemaLock(
-  deps: Deps, caller: CallerContext, key: string, asked: unknown,
-): Promise<SchemaLockAnswer<{ key: string; apply_to: 'exact' | 'prefix' }>> {
+  deps: Deps, caller: CallerContext, key: string, asked: unknown, of?: unknown,
+): Promise<SchemaLockAnswer<{ key: string; apply_to: 'exact' | 'prefix'; account: string | null }>> {
   const { storage, config } = deps;
   if (caller.anonymous || caller.visitor) return refuse(403, 'ACCESS_DENIED', NEEDS);
   if (asked !== undefined && asked !== 'exact' && asked !== 'prefix') {
     return refuse(400, 'INVALID_INPUT', 'apply_to must be "exact" or "prefix". Leave it out to remove the exact lock, or the prefix lock when there is no exact one.');
   }
-  const record: SchemaRecord | null = asked
-    ? await storage.getSchema(key, asked)
-    : await storage.getSchema(key, 'exact') ?? await storage.getSchema(key, 'prefix');
+  const who = await namedAccount(caller, of);
+  if ('ok' in who) return who;
+  const isOperator = await caller.operator();
+  const own = who.account ? () => storage.getSchema(key, asked, who.account) : async () => null;
+  const nodeWide = who.named ? async () => null : () => storage.getSchema(key, asked);
+  const record: SchemaRecord | null = isOperator ? await nodeWide() ?? await own() : await own() ?? await nodeWide();
   if (!record) {
     return refuse(404, 'NO_SCHEMA', `Nothing has a set structure under "${key}" yet. Create one first if you want to lock its shape.`);
   }
@@ -210,29 +260,34 @@ export async function removeSchemaLock(
   // The holder of a CSM's own lock row removes it only as that CSM's registering account, as only that
   // account sets it (rule 5; services/schema-lock-rule.ts csmLockRemovalRefusal).
   if (hold.holds) {
-    const notYours = await csmLockRemovalRefusal(storage, { ...caller.principalView, isOperator: await caller.operator() }, record);
+    const notYours = await csmLockRemovalRefusal(storage, { ...caller.principalView, isOperator }, record);
     if (notYours) return refuse(notYours.status, notYours.code, notYours.message, notYours.details);
   }
 
   const held = await agentSchemaLockHold(deps, caller.principalView, key, record.applyTo, null);
   if (held) return refuse(held.status, held.code, held.message, held.details);
 
-  await storage.deleteSchema(key, record.applyTo);
+  await storage.deleteSchema(key, record.applyTo, record.account);
   removeFromCache(record.schemaJson);
-  logger.info('schema lock removed', { key, apply_to: record.applyTo, locked_by: record.lockedBy, removed_by: caller.auth.sub });
+  logger.info('schema lock removed', { key, apply_to: record.applyTo, account: record.account ?? null, locked_by: record.lockedBy, removed_by: caller.auth.sub });
   if (hold.holds && hold.keep) await recordAgentAct(deps, caller, { act: 'lock_removed', what: key, subject: key });
   emitChange('schemas');
-  return { ok: true, data: { key, apply_to: record.applyTo } };
+  return { ok: true, data: { key, apply_to: record.applyTo, account: record.account ?? null } };
 }
 
 /**
- * The lock that governs a key, whoever asks; `viewer` is null when nobody is signed in. The lock a CSM
- * owns answers as no lock to a caller the CSM's visibility refuses (csmLockShownTo).
+ * The lock that governs a key in the caller's own records, or the node-wide one when nobody is signed in
+ * (`viewer` null). Another account's lock answers as no lock, and so does the lock a CSM owns to a caller
+ * the CSM's visibility refuses (csmLockShownTo). `of` is the account the operator names.
  */
-export async function readSchemaLock(deps: Deps, viewer: CallerContext | null, key: string): Promise<Record<string, unknown>> {
-  const found = await deps.storage.findApplicableSchema(key);
-  if (!found || !(await csmLockShownTo(deps.storage, found.keyPattern, viewer))) return { key, has_schema: false };
-  return {
+export async function readSchemaLock(
+  deps: Deps, viewer: CallerContext | null, key: string, of?: unknown,
+): Promise<SchemaLockAnswer<Record<string, unknown>>> {
+  const who = await namedAccount(viewer, of);
+  if ('ok' in who) return who;
+  const found = await deps.storage.findApplicableSchema(key, who.account);
+  if (!found || !(await csmLockShownTo(deps.storage, found.keyPattern, viewer))) return { ok: true, data: { key, has_schema: false } };
+  return { ok: true, data: {
     key,
     has_schema: true,
     schema: found.schemaJson,
@@ -241,5 +296,21 @@ export async function readSchemaLock(deps: Deps, viewer: CallerContext | null, k
     locked_by: found.lockedBy,
     set_at: found.setAt,
     semantic_context: found.semanticContext ?? null,
-  };
+    account: found.account ?? null,
+  } };
+}
+
+/**
+ * The locks the caller may see: the node-wide ones, less those of CSMs they may not read, and their own
+ * account's. With `of`, the account the operator names in the place of their own.
+ */
+export async function listSchemaLocks(
+  deps: Deps, viewer: CallerContext | null, prefix: string | undefined, of?: unknown,
+): Promise<SchemaLockAnswer<SchemaRecord[]>> {
+  const who = await namedAccount(viewer, of);
+  if ('ok' in who) return who;
+  const locks: SchemaRecord[] = [];
+  for (const s of await deps.storage.listSchemas(prefix)) if (await csmLockShownTo(deps.storage, s.keyPattern, viewer)) locks.push(s);
+  if (who.account) locks.push(...await deps.storage.listAccountSchemas(who.account, prefix));
+  return { ok: true, data: locks };
 }

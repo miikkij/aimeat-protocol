@@ -15,6 +15,8 @@
  *   const checked = checkCsmInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — The lock actions say that a lock holds the owner's own records, and lock_get and
+ *     lock_remove take `account` from the operator (Core 6.6).
  *   2026-12-25 — Actions lock_get, lock_set and lock_remove: the structure lock on a memory key, which
  *     only REST offered (services/schema-lock/write.ts; security review, item E1.7).
  *   2026-11-08 — The delete summary says incoming webhook where it said receiver (secaudit2026nov08b round 15b).
@@ -40,6 +42,7 @@ export const CSM_FIELDS: Record<string, ToolInputField> = {
     description: { type: 'string', description: 'For from_sample: one line on what the data is. Default: a sentence naming the name.', zod: z.string().max(500) },
     type: { type: 'string', description: 'For templates: one template\'s YAML (e.g. "marketplace"). Omit it for the list.', zod: z.string().max(80) },
     key: { type: 'string', description: 'For the lock actions: the memory key, or a pattern of keys, whose records must have the shape, e.g. "recipe.dinner" or "recipe:*".', zod: z.string().max(INPUT_LIMITS.key) },
+    account: { type: 'string', description: 'For lock_get and lock_remove, and only for whoever runs the node: the account whose lock is meant. Leave it out for your owner\'s own.', zod: z.string().max(80) },
     schema: { type: 'object', description: 'For lock_set: the JSON Schema the records must match.' },
     apply_to: { type: 'string', enum: ['exact', 'prefix'], description: 'For lock_set: "exact" locks that one key, "prefix" the keys under it. For lock_remove: which of the two to remove; without it the exact lock, or the prefix lock when there is no exact one.' },
     schema_mode: { type: 'string', enum: ['open', 'strict'], description: 'For lock_set: "open" (the default) allows other fields too, "strict" refuses them.' },
@@ -79,11 +82,11 @@ export const CSM_ACTIONS: Record<string, CsmAction> = {
         summary: 'change who may read a CSM' },
     delete: { fields: F(['name'], []), scope: 'csm:write',
         summary: 'delete a CSM and its versions; refused with IN_USE while your own account still uses it (another account\'s incoming webhook keeps its copy, and its owner is told)' },
-    lock_get: { fields: F(['key'], []), scope: null,
-        summary: 'the structure lock that governs a memory key: its JSON Schema and who set it' },
+    lock_get: { fields: F(['key'], ['account']), scope: null,
+        summary: 'the structure lock that governs a memory key in your owner\'s records: its JSON Schema, who set it, and whether it holds that account or every account (account is null)' },
     lock_set: { fields: F(['key', 'schema', 'apply_to'], ['schema_mode', 'semantic_context']), scope: 'memory:write',
-        summary: 'lock the structure of the records under a key, without a CSM; a lock the owner or another of their agents set is changed with memory:write-as-owner, and one on a workspace\'s records also with organism:write' },
-    lock_remove: { fields: F(['key'], ['apply_to']), scope: 'memory:write',
+        summary: 'lock the structure of your owner\'s records under a key, without a CSM; other accounts are not affected; a lock the owner or another of their agents set is changed with memory:write-as-owner, and one on a workspace\'s records also with organism:write' },
+    lock_remove: { fields: F(['key'], ['apply_to', 'account']), scope: 'memory:write',
         summary: 'remove a structure lock, with the same permissions as lock_set' },
 };
 

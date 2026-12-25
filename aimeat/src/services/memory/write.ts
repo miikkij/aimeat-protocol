@@ -31,6 +31,7 @@
  * @version-history
  *   2026-12-25 — A write with visibility "workspace" that names no workspace keeps the record's own (C10),
  *     and the write over a deleted record is ./first-write.ts (security review portion 59).
+ *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-25 — An app's automation recipe is told who wrote the key, not only where it landed (security
  *     review portion 54, F-d31214f42f).
  *   2026-12-23 — A write that waits for the owner's answer goes on from the version of a key in the bin, as
@@ -447,7 +448,7 @@ async function writeOnVersionRead(
     //    that REST answered with 422 sailed through there.
     //    A CSM's own lock does not govern a writer that CSM's visibility refuses (round 15).
     const validation = await validateMemoryWrite(input.key, input.value, storage, undefined,
-        writerAudienceAuth(caller.principal, caller.targetGaii, caller.federated));
+        writerAudienceAuth(caller.principal, caller.targetGaii, caller.federated), caller.targetGaii);
     if (!validation.valid) {
         return {
             ok: false, status: 422, code: 'SCHEMA_VALIDATION_FAILED',

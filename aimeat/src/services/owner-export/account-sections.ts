@@ -23,6 +23,7 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.5.0 — 2026-12-25 — The `structure_locks` section: the locks on the person's own records (Core 6.6).
  *   v1.4.0 — 2026-12-25 — The `ecosystem_app_data` section: what the person's outside apps stored in their
  *     name (ecosystem-app-data.ts; security review, decisions of portions 53 and 54).
  *   v1.3.2 — 2026-12-23 — The verification history comes out through historyForExport(): without the value
@@ -317,6 +318,11 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   yield ['personal_push_subscriptions', personalPushSubscriptions];
   const pushSub = await storage.getPushSubscription(name);
   yield ['push_subscription', pushSub ? { endpoint: pushSub.endpoint, created_at: pushSub.createdAt, last_used_at: pushSub.lastUsedAt } : null];
+  // The structure locks on the person's own records, which go with the account (Core 6.6).
+  yield ['structure_locks', (await storage.listAccountSchemas(name)).map(l => ({
+    key: l.keyPattern, apply_to: l.applyTo, schema_mode: l.schemaMode, schema: l.schemaJson, semantic_context: l.semanticContext ?? null,
+    locked_by: l.lockedBy, set_at: l.setAt, updated_at: l.updatedAt,
+  }))];
 
   // ── Organism memberships ── Rows are written under the bare owner name and read by GHII too, so both
   // alphabets are read (2026-09-08, e2e-owner-export).

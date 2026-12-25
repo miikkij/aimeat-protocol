@@ -24,7 +24,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial.
  */
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, expectRefusal, BASE, finish, json, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { approveApp } from './helpers/app-grant.js';
 import { callTool, makeAgent, openSession, type McpAgent } from './helpers/mcp-session.js';
@@ -81,7 +81,7 @@ async function install(token: string, name: string): Promise<void> {
 async function publishApp(owner: RegisteredOwner, filename: string): Promise<string> {
   const r = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({
     filename, content: b64('<!DOCTYPE html><html><body>app</body></html>'), name: filename, description: 'An app a test acts as', category: 'utility' }) });
-  assert(r.status === 201 || r.status === 200, `publish ${filename}: ${show(r)}`);
+  assert(r.status === 201, `publish ${filename}: ${show(r)}`);
   return `${owner.name}/${filename}`;
 }
 /** One app per word list, so one approval never widens another. */
@@ -188,7 +188,15 @@ await test('A public file is read without the word, by the app, the agent and th
 await test('Bob in person reads his file through the extension, and carol does not', async () => {
   readOk(await invoke(bob.token, EXT, 'read', { ref: privateRef() }), PRIVATE_TEXT, 'bob');
   const c = await invoke(carol.token, EXT, 'read', { ref: privateRef() });
-  assert(c.status !== 200 && !JSON.stringify(c.body).includes(b64(PRIVATE_TEXT)), `carol: ${show(c)}`);
+  // The script does not catch the refused read, so the call ends as the script's own error, which names it.
+  expectRefusal(c, 500, 'EXTENSION_ERROR');
+  assert(!JSON.stringify(c.body).includes(b64(PRIVATE_TEXT)) && /no_matching_consent/.test(c.body.error?.message ?? ''), `carol: ${show(c)}`);
+  // After the refusal the file is as it was: bob opens it directly, and carol still does not.
+  const file = `/v1/pub/${encodeURIComponent(bob.ghii)}/${PRIVATE_KEY}`;
+  const his = await fetch(`${BASE}${file}`, { headers: { Authorization: `Bearer ${bob.token}` } });
+  assert(his.status === 200 && await his.text() === PRIVATE_TEXT, `bob's file after the refusal: ${his.status}`);
+  const hers = await json(file, { headers: auth(carol.token) });
+  assert(hers.status === 404, `carol on the direct route: ${show(hers)}`);
 });
 
 console.log('\nctx.files.read in the caller\'s own extension');

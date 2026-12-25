@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-25 — The structure locks of all cortex parts together are held to the account's limit before
+ *     anything is written (package-schema-lock.ts packageLockLimitRefusal).
  *   2026-12-22 — A buyer whose purchase was a test payment reads in the 402 why it opens nothing now
  *     (security review portion 34, C4).
  *   2026-12-21 — A part refused by an install ceiling (registrar.ts `refusal`) answers that ceiling's
@@ -141,7 +143,7 @@ import type { Scheduler } from '../../scheduler.js';
 import { logger } from '../../../utils/logger.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
 import { installRoleRefusal } from '../../extension/install-role.js';
-import { packageLockCaller, cortexLockRuleRefusal } from './package-schema-lock.js';
+import { packageLockCaller, cortexLockRuleRefusal, packageLockLimitRefusal } from './package-schema-lock.js';
 import { cortexComponentsOf } from '../compose/package-component-collisions.js';
 import { shelfRefusal } from '../../cortex/library.js';
 import { ownerPrefixed } from '../../csm-service.js';
@@ -503,6 +505,10 @@ export async function installPackage(
             if (shelf) return { ok: false, status: shelf.status, code: shelf.code, message: `Component "${comp.id}": ${shelf.message} Nothing was installed.` };
         }
     }
+    // Nor more structure locks than the account has room for, all the cortex parts together.
+    const cortexParts = plannedComponents.map(p => componentMap.get(p.componentId)!).filter(c => c.type === 'cortex').map(c => c.content);
+    const lockLimit = cortexParts.length > 0 ? await packageLockLimitRefusal({ storage, config }, lockCaller, cortexParts) : null;
+    if (lockLimit) return { ok: false, status: lockLimit.status, code: lockLimit.code, message: `${lockLimit.message} Nothing was installed.` };
     // The config the install was given (package-config.ts): every value checked against what its part
     // declares, and a required app field left empty refused by name, before anything registers. A dry
     // run lists the empty ones instead, so a chat can ask for them and then install.

@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   v1.11.0 — 2026-12-25 — account_schema_locks (migration 0188).
  *   v1.10.0 — 2026-12-24 — push_subscriptions.sessionId (migration 0185; security review, item 32.1).
  *   v1.9.0 — 2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
  *   v1.8.0 — 2026-11-29 — organisms.joinApps (migration 0139).
@@ -395,6 +396,20 @@ export function applySchemaTables1(db: Database.Database): void {
       updatedAt        TEXT NOT NULL,
       semanticContext   TEXT,
       PRIMARY KEY (keyPattern, applyTo)
+    );
+
+    -- The locks ordinary accounts set, each governing its own account's records (Postgres 0188).
+    CREATE TABLE IF NOT EXISTS account_schema_locks (
+      account          TEXT NOT NULL,
+      keyPattern       TEXT NOT NULL,
+      applyTo          TEXT NOT NULL DEFAULT 'exact',
+      schemaJson       TEXT NOT NULL DEFAULT '{}',
+      schemaMode       TEXT NOT NULL DEFAULT 'open',
+      lockedBy         TEXT NOT NULL,
+      setAt            TEXT NOT NULL,
+      updatedAt        TEXT NOT NULL,
+      semanticContext  TEXT,
+      PRIMARY KEY (account, keyPattern, applyTo)
     );
 
     -- ── Consents ──

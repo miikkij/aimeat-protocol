@@ -44,6 +44,8 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-25 — activateCortex answers 413 QUOTA_EXCEEDED when another request took the account's last
+ *     places for structure locks after the first question (services/schema-lock/limit.ts).
  *   2026-12-25 — Activate, deactivate and uninstall answer another account's private cortex as a missing
  *     name (notYoursRefusal, missingCortex), as the detail read does; a public one stays 403.
  *   2026-12-21 — removeCortex frees the place the install reserved (install/quotas.ts
@@ -139,6 +141,7 @@ import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
+import { SchemaLockLimitError } from '../schema-lock/limit.js';
 
 export interface CortexDeps {
     storage: Storage;
@@ -503,7 +506,14 @@ export async function activateCortex(
     const refused = await activationRefusal(ext, config, storage, caller.gaii, caller.isOperator);
     if (refused) return refuse(refused.status, refused.code, refused.message);
 
-    const artifacts = await activateExtension(ext, config, storage, caller, caller.isOperator);
+    let artifacts: CortexActivationArtifacts;
+    try {
+        artifacts = await activateExtension(ext, config, storage, caller, caller.isOperator);
+    } catch (err) {
+        // Another request took the account's last places for locks since the question above; nothing was written.
+        if (err instanceof SchemaLockLimitError) return refuse(err.refusal.status, err.refusal.code, err.refusal.message);
+        throw err;
+    }
     const activatedAt = new Date().toISOString();
     await storage.updateCortexExtension(ext.name, {
         status: 'active',

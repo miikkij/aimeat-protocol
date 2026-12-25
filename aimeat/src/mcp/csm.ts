@@ -12,6 +12,7 @@
  * @structure registerCsmTool(mcp, config, storage, caller)
  * @usage registerCsmTool(mcp, config, storage, caller);   // from registerAllServerTools
  * @version-history
+ *   2026-12-25 — lock_get and lock_remove take `account` from the operator (Core 6.6).
  *   2026-12-25 — Actions lock_get, lock_set and lock_remove (services/schema-lock/write.ts; security
  *     review, item E1.7).
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
@@ -78,12 +79,12 @@ export function registerCsmTool(
             case 'set_visibility': return answer(await setCsmVisibilityAs(deps, who, name, a.visibility));
             case 'delete': return answer(await deleteCsmAs(deps, who, name));
             // The lock on a memory key: the functions PUT, DELETE and GET /v1/memory/{key}/schema call.
-            case 'lock_get': return text(await readSchemaLock(deps, who.anonymous ? null : who, String(a.key)));
+            case 'lock_get': return answer(await readSchemaLock(deps, who.anonymous ? null : who, String(a.key), a.account));
             case 'lock_set': {
                 const { schema, apply_to, schema_mode, semantic_context } = a;
                 return answer(await writeSchemaLock(deps, who, String(a.key), { schema, apply_to, schema_mode, semantic_context }));
             }
-            case 'lock_remove': return answer(await removeSchemaLock(deps, who, String(a.key), a.apply_to));
+            case 'lock_remove': return answer(await removeSchemaLock(deps, who, String(a.key), a.apply_to, a.account));
             default: return toolError('INVALID_INPUT', `action "${action}" is not handled`);
         }
     });

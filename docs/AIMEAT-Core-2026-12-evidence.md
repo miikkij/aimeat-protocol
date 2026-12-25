@@ -180,6 +180,7 @@ The first count, on 2026-10-12 at `9902b6287` (node 3.26.1), was 209 requirement
 | DATA-13 | partial | `aimeat/src/routes/storage-files.ts` (the `GET /v1/pub/:gaii/{*key}` route) | With the consent layer off, a non-public file answers 404 even to a member who could read it. |
 | DATA-14 | met | `aimeat/src/routes/memory/key.ts` (the `PUT /v1/memory/:key` route); `aimeat/src/services/memory/write.ts` (`writeMemoryRecord`) | |
 | DATA-15 | met | `aimeat/src/routes/schemas.ts` (the `PUT /v1/memory/:key/schema` and `DELETE /v1/memory/:key/schema` routes: `SCHEMA_LOCKED_BY_OTHER`) | |
+| DATA-29 | met | `aimeat/src/services/schema-lock/account.ts` (`lockAccountFor`, `accountOfNamespace`); `aimeat/src/storage/schema-lock-match.ts` (`governingLock`); `aimeat/src/services/schema-lock/write.ts` (`readSchemaLock`, `listSchemaLocks`) | Since 2026-12-25. A lock from before that day whose account cannot be told stays as it was and is named on the operator's Security page. |
 | DATA-16 | met | `aimeat/src/routes/spec.ts` (the `GET /v1/specs/:name` and `GET /docs/specs/:name` routes); `aimeat/src/services/contract-docs.ts` (`PUBLIC_CONTRACTS`); `openapi.yaml` `/v1/specs/{name}` | `openapi.yaml` lists three names, the code serves five. |
 | DATA-17 | n/a | Where the node reads its own records it checks `spec`: `aimeat/src/services/data-map/data-map-store.ts` (`readAppDataMap`), `aimeat/src/services/agent/ties.ts` (`asWorkplace`, `readAgentTies`) | |
 | DATA-18 | n/a | Editorial rule | |

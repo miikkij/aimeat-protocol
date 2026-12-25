@@ -15,6 +15,10 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-25 — A package's schema lock governs the installer's own records; the operator's governs
+ *     every account (Core 6.6; services/schema-lock/place.ts). The locks of a cortex part are stored
+ *     together inside the account's limit (413 QUOTA_EXCEEDED), and an update by the operator's agent
+ *     keeps the operator's node-wide (`nodeWideLocks`).
  *   2026-12-22 — Deleting an extension part binds the keys of the AI providers it served to its hosts
  *     (services/ai/key-binding.ts; security review portion 31, F-203609c363).
  *   2026-12-21 — An extension part asks extensionInstallRefusal (node-wide and per-owner, with the
@@ -115,6 +119,10 @@ import { putProgramMap } from '../data-map/data-map-access.js';
 import { installPackageAppTools } from '../packages/install/package-app-tools.js';
 import { forgetDependencies, appRef } from '../dependency-map.js';
 import { removeCortex } from '../cortex/lifecycle.js';
+import { schemaLocksOf } from '../cortex/activation.js';
+import { accountLockLimit } from '../schema-lock/limit.js';
+import { operatorNodeWideLocks } from '../schema-lock/place.js';
+import { storeCortexPartLocks } from './cortex-part-locks.js';
 import { shelfRefusal } from '../cortex/library.js';
 import { holdAppLabels } from '../held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
@@ -123,8 +131,8 @@ import { writeAppConfigValues, type AppConfigValues } from '../app/config.js';
 import { mergeExtensionConfig } from '../packages/compose/package-config.js';
 import { registerSkillComponent, deleteSkillComponent } from '../packages/install/package-skill-component.js';
 import { registerFunctionComponent, deleteFunctionComponent } from '../packages/install/package-function-component.js';
-import { componentCollision, cortexComponentsOf, packageTag, isOwnersLock, schemaOfPart } from '../packages/compose/package-component-collisions.js';
-import { cortexLockRuleRefusal, ownerLockCaller } from '../packages/install/package-schema-lock.js';
+import { componentCollision, cortexComponentsOf, packageTag } from '../packages/compose/package-component-collisions.js';
+import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from '../packages/install/package-schema-lock.js';
 import type { SchemaLockCaller } from '../schema-lock-rule.js';
 import { rewriteComponentRefs } from './ref-rewrite.js';
 import { releaseBareName } from './address.js';
@@ -220,6 +228,12 @@ export interface ComponentRegistrationInput {
   codeWriter?: string;
   /** Who installs, for the schema lock rule on a cortex's schema parts; absent: the owner in person. */
   lockCaller?: SchemaLockCaller;
+  /**
+   * The locks of the cortex this replaces that stay node-wide (services/schema-lock/place.ts
+   * operatorNodeWideLocks), read before that cortex was deleted. On a dry run it is still there, and the
+   * registration reads them itself.
+   */
+  nodeWideLocks?: ReadonlySet<string>;
   /**
    * URL rewrites applied to app HTML content at install time. Built by the
    * installer from already-registered cortex/extension components in the same
@@ -436,22 +450,30 @@ export async function registerComponent(
           schemaKeys: [], promptKeys: [], actionIds: [], boardIds: [], seedDataKeys: [], ontologyKeys: [], libFiles: Object.keys(libs),
         };
 
-        // A schema part may not replace another principal's lock: a lock governs every owner on the
+        // A schema part may not replace another principal's node-wide lock: it governs every owner on the
         // node, and the uninstall deletes what the activation recorded. Asked before the first write.
         const lockRefusal = await componentCollision(storage, {
           type, content, registeredAs, componentId, owner, ownerGaii, groupId: input.packageContext?.groupId,
         });
         if (lockRefusal) return { success: false, componentId, registeredAs, error: lockRefusal.error };
         // And the lock rule the schema route and the activation ask (package-schema-lock.ts).
-        const ruled = await cortexLockRuleRefusal({ storage, config: input.config }, input.lockCaller ?? ownerLockCaller(owner, ownerGaii), content, componentId);
+        const lockCaller = input.lockCaller ?? ownerLockCaller(owner, ownerGaii);
+        const ruled = await cortexLockRuleRefusal({ storage, config: input.config }, lockCaller, content, componentId);
         if (ruled) return { success: false, componentId, registeredAs, error: ruled.error };
+        const replaced = input.dryRun ? await storage.getCortexExtension(registeredAs) : null;
+        const leaves = replaced ? schemaLocksOf(replaced) : [];
+        const stays = input.nodeWideLocks ?? await operatorNodeWideLocks(storage, input.config.nodeId, owner, leaves);
+        const noRoom = (q: { status: number; code: string; message: string }): ComponentRegistrationResult =>
+          ({ success: false, componentId, registeredAs, error: `${q.code}: ${q.message}`, refusal: { status: q.status, code: q.code, message: q.message } });
+        const overLimit = await packageLockLimitRefusal({ storage, config: input.config }, lockCaller, [content], leaves, stays);
+        if (overLimit) return noRoom(overLimit);
         // The node's own shelf of libraries is the operator's to fill (services/cortex/library.ts). This
         // registration stores the manifest as installCortex does, so it asks the same question of the
         // same caller, before the first write and on a dry run: a package part whose manifest says
         // `spec.shelf: node` is refused to anyone but the operator in person or the operator's agent
         // holding operator:admin. Without it an agent refused by POST /v1/cortex put the same manifest
         // on the shelf by installing it as a package (change-prover run of 2026-12-19).
-        const shelf = shelfRefusal(manifestStr, (input.lockCaller ?? ownerLockCaller(owner, ownerGaii)).isOperator);
+        const shelf = shelfRefusal(manifestStr, lockCaller.isOperator);
         if (shelf) return { success: false, componentId, registeredAs, error: `${shelf.code}: ${shelf.message}` };
         // The node's cortex ceiling a direct install asks (install/quotas.ts), for a new name only
         // (security review portion 29, F-3a2878c7f4).
@@ -496,28 +518,20 @@ export async function registerComponent(
           await storage.setCortexLibFile(registeredAs, libName, rewrittenLib);
         }
 
-        // Auto-activate: process components that need native registration
+        // Auto-activate: process components that need native registration. The structure locks first, all
+        // of them or none.
+        const locked = await storeCortexPartLocks(storage, input.config.nodeId, {
+          components: cortexComponents, owner, ownerGaii, isOperator: lockCaller.isOperator, stays, now,
+        });
+        if (!locked) {
+          // Another request took the account's last places since the question above: this part goes too.
+          await deleteComponent(storage, 'cortex', registeredAs, ownerGaii);
+          return noRoom(accountLockLimit());
+        }
+        artifacts.schemaKeys.push(...locked);
         for (const comp of cortexComponents) {
           const compType = comp.type as string;
-          if (compType === 'schema' && comp.key_pattern) {
-            const applyTo = comp.apply_to === 'exact' ? 'exact' : 'prefix';
-            // Another person's lock reaching here is the same structure (componentCollision refused
-            // any other): shared, so it is left as it is and not recorded for this uninstall to remove.
-            const held = await storage.getSchema(comp.key_pattern as string, applyTo);
-            if (held && !isOwnersLock(held.lockedBy, owner, ownerGaii)) continue;
-            // No catch: a failure here is storage failing, and the registration has to say so instead
-            // of reporting a cortex whose structure lock was never set.
-            await storage.setSchema({
-              keyPattern: comp.key_pattern as string,
-              applyTo,
-              schemaJson: schemaOfPart(comp) as Record<string, unknown>,
-              schemaMode: 'strict',
-              lockedBy: ownerGaii,
-              setAt: now,
-              updatedAt: now,
-            });
-            artifacts.schemaKeys.push(comp.key_pattern as string);
-          } else if (compType === 'prompt' && comp.name) {
+          if (compType === 'prompt' && comp.name) {
             const promptKey = `__cortex__/${registeredAs}/prompts/${comp.name}`;
             await storage.setMemory({
               key: promptKey,

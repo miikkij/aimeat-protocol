@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-25 -- Add e2e-schema-lock-own-account.ts: a structure lock holds the account that set it and no other.
  *   2026-12-25 -- Add e2e-ext-caller-scopes.ts: an extension reads files and publishes packages with its caller's permissions.
  *   2026-12-25 -- Add e2e-agent-acts-alone-work.ts: an agent does the owner's acts on the account's work alone (security review, items E1.1 to E1.7).
  *   2026-12-25 -- A green suite is recorded with the change it ran on, so pnpm ready does not run it again.
@@ -2863,6 +2864,8 @@ const ALL_SUITES = [
     'test/e2e-schema-lock-rule.ts',
     // Who holds a lock: a CSM's, a wildcard over a deeper lock, a package's cortex, an erased account's.
     'test/e2e-schema-lock-holders.ts',
+    // An ordinary account's lock holds that account's own records and no other account's (Core 6.6).
+    'test/e2e-schema-lock-own-account.ts',
     'test/e2e-projects.ts',
     'test/e2e-portal.ts',
     'test/e2e-header-nav.ts',

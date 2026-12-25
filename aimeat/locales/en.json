@@ -46222,7 +46222,7 @@
   "refusal.SCHEDULE_LIMIT": "You already have as many schedules as one account may keep on this server. Delete one you no longer need, then make this one again.",
   "refusal.SCHEDULE_TOO_FREQUENT": "This schedule would run more often than this server allows. Choose a time that runs less often.",
   "refusal.SCHEMA_LOCKED_BY_OTHER": "Someone else has locked this structure. Ask them to unlock it, or make your own copy.",
-  "refusal.SCHEMA_PATTERN_NODE_WIDE": "A structure lock on this pattern would cover every account or every shared place on this server, so only the operator can set it. Lock keys of your own, such as notes, or name one shared place and one workspace.",
+  "refusal.SCHEMA_PATTERN_NODE_WIDE": "A structure lock on this pattern would cover every key, including the ones this server keeps for you, or every shared place, so only the operator can set it. Lock one group of your own keys, such as notes, or name one shared place and one workspace.",
   "refusal.SCHEMA_PATTERN_NOT_YOURS": "Only the people who hold these records can lock their structure. Ask one of them to set the lock.",
   "refusal.SCHEMA_VALIDATION": "The description file of this package has an error. The details below say which part.",
   "refusal.SCHEMA_VALIDATION_FAILED": "This value does not match the structure set for it. Correct it and try again.",

@@ -21,6 +21,7 @@
  * @structure recordStays(key, value) · fileStays(file) · movedRecordRefusal(deps, owner, rec) · movedRecordFields(config, rec)
  * @usage const why = await movedRecordRefusal(deps, owner, { key, value, visibility, tags });
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -80,7 +81,7 @@ export async function movedRecordRefusal(deps: { storage: Storage; config: Aimea
     ?? await decisionToolRefusal(storage, owner, key, value)
     ?? await crewModelWriteRefusal(storage, key, owner, value);
   if (refused) return `${refused.code}: ${refused.message}`;
-  const locked = await validateMemoryWrite(key, value, storage, { restoring: true }, person);
+  const locked = await validateMemoryWrite(key, value, storage, { restoring: true }, person, owner);
   return locked.valid ? null : `SCHEMA_VALIDATION_FAILED: the value does not fit the schema that governs ${key}`;
 }
 

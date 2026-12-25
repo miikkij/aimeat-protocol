@@ -5,8 +5,9 @@
  * @description The schema lock rule (services/schema-lock-rule.ts) for a package's cortex schema
  *   parts, asked by the install and the migration before anything is written.
  *
- *   WHY. A lock is found by its key pattern alone and governs every account's writes to a matching
- *   key. PUT /v1/memory/:key/schema and the cortex activation ask the rule; a package install and a
+ *   WHY. A node-wide lock is found by its key pattern alone and governs every account's writes to a
+ *   matching key; since 2026-12-25 an ordinary account's own lock governs that account's records alone
+ *   (services/schema-lock/account.ts). PUT /v1/memory/:key/schema and the cortex activation ask the rule; a package install and a
  *   package migration registered a cortex's locks through services/component/registrar.ts, which
  *   asked only whether the same pattern was already held by somebody else
  *   (package-component-collisions.ts). So an account's own package set a node-wide lock (`**`), a lock
@@ -16,18 +17,25 @@
  *   The caller is the one who installs: the owner in person, the owner's agent, or the owner's own
  *   update job (roles ['owner']). The operator passes as everywhere the rule is asked; an update job
  *   of the operator's own account passes too, since its stored account is the operator.
- * @structure PackageLockActor · packageLockCaller() · ownerLockCaller() · cortexLockRuleRefusal()
+ *
+ *   How many locks the account may hold (rule 6) is asked for every lock of the package together
+ *   (packageLockLimitRefusal), less the ones the replaced version holds.
+ * @structure PackageLockActor · packageLockCaller() · ownerLockCaller() · cortexLockRuleRefusal() ·
+ *   packageLockLimitRefusal()
  * @usage
  *   const lockCaller = await packageLockCaller(storage, caller);
  *   const refusal = await cortexLockRuleRefusal({ storage, config }, lockCaller, comp.content, comp.id);
  *   if (refusal) return { ok: false, status: refusal.status, code: refusal.code, message: refusal.message };
  * @version-history
+ *   2026-12-25 — The account's limit is asked for all the locks together (services/schema-lock/limit.ts).
  *   2026-11-08 — Initial (secaudit2026nov08 round 14).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { schemaLockRefusal, type SchemaLockCaller } from '../../schema-lock-rule.js';
-import { cortexComponentsOf } from '../compose/package-component-collisions.js';
+import { accountLockLimitRefusal, type LockRow } from '../../schema-lock/limit.js';
+import { lockPlace } from '../../schema-lock/place.js';
+import { cortexComponentsOf, isOwnersLock } from '../compose/package-component-collisions.js';
 import { isOperatorCaller } from '../../operator/override.js';
 import { isOperatorAccount } from '../../../utils/operator-account.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
@@ -68,11 +76,36 @@ export async function cortexLockRuleRefusal(
     for (const c of cortexComponentsOf(content).components) {
         if (c.type !== 'schema' || typeof c.key_pattern !== 'string' || !c.key_pattern) continue;
         const applyTo = c.apply_to === 'exact' ? 'exact' : 'prefix';
-        const ruled = await schemaLockRefusal(deps, caller, c.key_pattern, applyTo, async () => caller.isOperator);
+        const ruled = await schemaLockRefusal(deps, caller, c.key_pattern, applyTo, async () => caller.isOperator, true);
         if (ruled) {
             const message = `Component "${componentId}" would lock "${c.key_pattern}". ${ruled.message}`;
             return { status: ruled.status, code: ruled.code, message, error: `${ruled.code}: ${message}` };
         }
     }
     return null;
+}
+
+/**
+ * Rule 6 for every cortex part in `contents` together. `leaves`: the locks of the version they replace;
+ * `stays`: the locks that stay node-wide (services/schema-lock/place.ts). Reads only.
+ */
+export async function packageLockLimitRefusal(
+    deps: { storage: Storage; config: AimeatConfig },
+    caller: SchemaLockCaller,
+    contents: readonly string[],
+    leaves: readonly LockRow[] = [],
+    stays?: ReadonlySet<string>,
+): Promise<{ status: number; code: string; message: string } | null> {
+    if (caller.isOperator) return null;
+    const { storage, config } = deps;
+    const adds: LockRow[] = [];
+    for (const c of contents.flatMap(content => cortexComponentsOf(content).components)) {
+        if (c.type !== 'schema' || typeof c.key_pattern !== 'string' || !c.key_pattern) continue;
+        const row: LockRow = { keyPattern: c.key_pattern, applyTo: c.apply_to === 'exact' ? 'exact' : 'prefix' };
+        // Another holder's node-wide lock of the same structure is shared, not set (registrar.ts).
+        const held = await storage.getSchema(row.keyPattern, row.applyTo);
+        if (held && !isOwnersLock(held.lockedBy, caller.owner, `${caller.owner}@${config.nodeId}`)) continue;
+        if ((await lockPlace(storage, config.nodeId, { ...row, owner: caller.owner, isOperator: false, stays })).account) adds.push(row);
+    }
+    return accountLockLimitRefusal(storage, caller.owner, adds, leaves);
 }

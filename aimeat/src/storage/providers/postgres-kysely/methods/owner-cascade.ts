@@ -36,6 +36,7 @@
  *   - deleteOwnerCascade(db, name) — agents + GHIIs through the cascade, then the owner-level tables
  * @usage Called by identityMethods.deleteOwner inside one db.transaction().
  * @version-history
+ *   2026-12-25 — The schema locks on the account's own records go with it (AccountSchemaLock).
  *   2026-12-25 — deleteOwnerCascade settles the ecosystem apps the person removed earlier as it does the
  *     connected ones, wherever they are named (security review portion 54, change-prover).
  *   2026-12-24 — deleteOwnerCascade takes the owner row first, so a write under an account hold ends
@@ -115,7 +116,7 @@ import { pseudonymiseValueProducerDb } from './value.js';
 import { erasedPartyPseudonym, partyIdentities, erasedAccountParty } from '../../../erased-party.js';
 import { pseudonymiseLedgerPartyDb, settleErasedPartyWorkDb } from './work-ledger-erasure.js';
 import { eraseAccountRecordsDb } from './account-records-erasure.js';
-import { pseudonymiseSchemaLocksDb } from './schema-lock-erasure.js';
+import { deleteAccountSchemaLocksDb, pseudonymiseSchemaLocksDb } from './schema-lock-erasure.js';
 import {
   cascadeDeleteIdentityData, deleteInstalledCortexesDb, deleteEcosystemAppsDb, deleteAccountCredentialsDb,
   removedAppIdentitiesDb,
@@ -262,8 +263,10 @@ export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean>
   // The cortexes this person installed, now that the actions under their own identities are gone:
   // each record, with what its activation made and what is keyed by its name (../../../erased-cortex.ts).
   await deleteInstalledCortexesDb(db, name, ghiis.map(g => g.ghii));
-  // Every other schema lock the person or an agent or app of theirs holds stays in force under the
-  // pseudonym, so the next holder of the name does not hold it (schema-lock-erasure.ts).
+  // The schema locks on the account's own records go with it. A node-wide lock the person or an agent
+  // or app of theirs holds stays in force under the pseudonym, so the next holder of the name does not
+  // hold it (schema-lock-erasure.ts).
+  await deleteAccountSchemaLocksDb(db, name);
   await pseudonymiseSchemaLocksDb(db, name, ghiis.map(g => g.ghii), pseudonym);
 
   // What this person WROTE into somebody else's namespace is that other owner's record of who

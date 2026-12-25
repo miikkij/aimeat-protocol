@@ -10,6 +10,9 @@
  * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers)
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-25 — A redeploy by the operator keeps the cortex's schema locks node-wide (Core 6.6), and so
+ *     does one by the operator's agent for the locks that were. One that finds no room for its locks at
+ *     the last step answers 413 and leaves the cortex inactive with the new version stored.
  *   2026-12-21 — A new cortex reserves its name with the ceiling's count (install/quotas.ts `reserve`;
  *     security review portion 29, F-5b86eef8f8).
  *   2026-12-19 — upsertCortex refuses `spec.shelf: node` from anyone but an operator before its
@@ -69,7 +72,9 @@ import {
   libsWithoutContent, missingLibsMessage, reservedNameRefusal, type CortexCaller,
   type CortexDeps, type CortexOutcome, type CortexRefusal,
 } from './lifecycle.js';
-import { activateExtension, activationRefusal, deactivateExtension } from './activation.js';
+import { activateExtension, activationRefusal, deactivateExtension, schemaLocksOf, type ActivationLocks } from './activation.js';
+import { SchemaLockLimitError } from '../schema-lock/limit.js';
+import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { refreshCortexDependencies } from '../dependency-map.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
@@ -295,8 +300,13 @@ export async function upsertCortex(
   //    served, the new manifest stored and the old activation already torn down, and nothing put
   //    them back. So the same question is asked here first, counting the boards step 3 deletes
   //    before it opens the new ones (activationRefusal's `replacing`). Invariant 14, db8a5635a633.
+  // Read before step 3 removes the old locks: the operator's stay on every account whoever redeploys.
+  const locks: ActivationLocks = {
+    nodeWide: caller.isOperator,
+    stays: wasActive ? await operatorNodeWideLocks(storage, config.nodeId, caller.ownerName, schemaLocksOf(existing)) : undefined,
+  };
   if (wasActive) {
-    const ceiling = await activationRefusal({ name, components: parsed.components, installedBy: existing.installedBy }, config, storage, gaii, false, existing);
+    const ceiling = await activationRefusal({ name, components: parsed.components, installedBy: existing.installedBy }, config, storage, gaii, false, existing, locks);
     if (ceiling) return upsertRefusal(ceiling.status, ceiling.code, ceiling.message);
   }
 
@@ -346,7 +356,16 @@ export async function upsertCortex(
         libFiles: [],  // repopulated from the new lib components
       },
     };
-    const artifacts = await activateExtension(reinitBase, config, storage, caller);
+    let artifacts: CortexExtensionRecord['activationArtifacts'];
+    try {
+      artifacts = await activateExtension(reinitBase, config, storage, caller, false, locks);
+    } catch (err) {
+      if (!(err instanceof SchemaLockLimitError)) throw err;
+      // Another request took the room since step 0 asked. The old activation is gone, so the record says
+      // inactive and activating it is what remains.
+      await storage.updateCortexExtension(name, { status: 'inactive', activatedAt: undefined, activationArtifacts: reinitBase.activationArtifacts });
+      return upsertRefusal(err.refusal.status, err.refusal.code, `${err.refusal.message} The new version is stored but not active: activate the cortex when there is room.`);
+    }
     await storage.updateCortexExtension(name, {
       status: 'active',
       activatedAt: now,

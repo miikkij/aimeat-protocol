@@ -453,13 +453,9 @@
         "count": 1,
         "why": "A `*` in a memory key pattern (a step's key_glob), not a held scope: it says whether the template names one key or many. Moved here from engine-steps.ts on 2026-12-23."
       },
-      "src/storage/providers/postgres-kysely/methods/schema.ts": {
+      "src/storage/schema-lock-match.ts": {
         "count": 1,
-        "why": "UNREVIEWED"
-      },
-      "src/storage/providers/sqlite/methods/schema.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
+        "why": "A `*` in a schema lock's key pattern, not a held scope: it says whether the pattern is compared by segment or as plain text. Moved here from both providers' methods/schema.ts on 2026-12-25."
       }
     },
     "caller-built": {

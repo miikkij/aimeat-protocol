@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-25 -- moveLocksToAccountsOnce, after moveCsmLockHoldersOnce: a schema lock an ordinary account
+ *     set governs that account's own records (services/schema-lock/move-to-accounts.ts).
  *   2026-12-25 -- clearAppsOfErasedAccountsOnce, in the background once the node listens: what removed
  *     ecosystem apps left in accounts erased earlier goes (security review, decisions of portions 53 and 54).
  *   2026-12-25 -- closeMapsOfClosedAppsOnce, last: the data map records of closed apps, stored public before
@@ -215,6 +217,7 @@ import { reportErasureLeftoverSchedulesOnce } from '../services/erasure-leftover
 import { reportLostWorkspacesOnce } from '../services/workspace/lost-workspaces.js';
 import { moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
 import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
+import { moveLocksToAccountsOnce } from '../services/schema-lock/move-to-accounts.js';
 import { clearErasedGroupMembersOnce } from '../services/conversation/erased-members.js';
 import { moveAppPartiesToTablesOnce } from '../services/app-parties/move-to-tables.js';
 import { moveRunsToTable } from '../services/workflow/run-table-move.js';
@@ -457,6 +460,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // (services/csm/csm-lock-holders.ts). After the step above, whose pseudonyms it leaves as they are.
   await moveCsmLockHoldersOnce(storage, config)
     .catch(err => logger.error('Failed to move the older schema locks under csm. to the CSMs\' registering accounts; the next boot tries again', { error: String(err) }));
+  // The schema locks ordinary accounts set before 2026-12-25 govern their own accounts' records from now
+  // on (services/schema-lock/move-to-accounts.ts). After the two steps above, which decide whose an
+  // older lock is, and awaited, so no write meets another account's lock.
+  await moveLocksToAccountsOnce(storage, config)
+    .catch(err => logger.error('Failed to move the schema locks of ordinary accounts to their own records; the next boot tries again', { error: String(err) }));
   // The people registered to apps and what they keep move from memory records to their own tables
   // (services/app-parties/move-to-tables.ts). Awaited: the service reads only the tables, so a request
   // before the move would find nobody registered.

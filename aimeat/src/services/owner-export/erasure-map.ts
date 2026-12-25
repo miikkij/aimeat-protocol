@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-25 — account_schema_locks: the structure locks on the person's own records (Core 6.6).
  *   2026-12-25 — ecosystem_app_data: what the person's outside apps stored in their name (security review,
  *     decisions of portions 53 and 54).
  *   2026-12-25 — team_records: a team's own records only name the person.
@@ -218,6 +219,7 @@ export const CASCADE_TABLES_IN_EXPORT: Readonly<Record<string, ErasureStepInExpo
   component_versions: { out: 'The registry\'s version record of an installed component, which belongs to the component; cortexes_installed names it.' },
   dependency_edges: { out: 'The registry\'s dependency graph of installed components.' },
   schemas: { out: 'The schema locks an installed cortex set on keys; they belong to the component and go with it.' },
+  account_schema_locks: { sections: ['structure_locks'] },
   oauth_approvals: { sections: ['oauth_approvals'] },
   // The personal node, notifications, chats.
   personal_nodes: { sections: ['personal_node'] },

@@ -47164,7 +47164,7 @@
   "refusal.SCHEDULE_LIMIT": "Sinulla on jo niin monta ajastusta kuin yksi tili saa tällä palvelimella pitää. Poista jokin tarpeeton ajastus ja tee tämä sitten uudelleen.",
   "refusal.SCHEDULE_TOO_FREQUENT": "Tämä ajastus toimisi useammin kuin palvelin sallii. Valitse aikataulu, joka toimii harvemmin.",
   "refusal.SCHEMA_LOCKED_BY_OTHER": "Joku muu on lukinnut tämän rakenteen. Pyydä häntä avaamaan lukitus tai tee oma kopio.",
-  "refusal.SCHEMA_PATTERN_NODE_WIDE": "Tämän kuvion rakennelukitus koskisi jokaista tiliä tai jokaista yhteistä paikkaa tällä palvelimella, joten vain palvelun ylläpitäjä voi asettaa sen. Lukitse omia avaimiasi, esimerkiksi notes, tai nimeä yksi yhteinen paikka ja yksi työtila.",
+  "refusal.SCHEMA_PATTERN_NODE_WIDE": "Tämän kuvion rakennelukitus koskisi jokaista avainta, myös niitä, joita palvelin pitää tililläsi, tai jokaista yhteistä paikkaa, joten vain palvelun ylläpitäjä voi asettaa sen. Lukitse yksi ryhmä omia avaimiasi, esimerkiksi notes, tai nimeä yksi yhteinen paikka ja yksi työtila.",
   "refusal.SCHEMA_PATTERN_NOT_YOURS": "Vain näiden tietueiden haltijat voivat lukita niiden rakenteen. Pyydä jotakuta heistä asettamaan lukitus.",
   "refusal.SCHEMA_VALIDATION": "Paketin kuvaustiedostossa on virhe. Alla olevat tiedot kertovat, missä kohdassa.",
   "refusal.SCHEMA_VALIDATION_FAILED": "Arvo ei vastaa sille asetettua rakennetta. Korjaa se ja yritä uudelleen.",

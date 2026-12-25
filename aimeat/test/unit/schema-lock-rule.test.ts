@@ -5,6 +5,7 @@
  * @description The pattern half of the schema lock rule (services/schema-lock-rule.ts) and the
  *   per-kind scope on editing and running a schedule (services/schedule/gate.ts), without a node.
  * @version-history
+ *   2026-12-25 — The storage stub answers listAccountSchemas: the rule counts the account's locks (rule 6).
  *   2026-11-08 — Cases for rule 4 over the keys a wildcard reaches (wildcardTakesOver) and rule 5, the
  *     csm. family (secaudit2026nov08 round 14).
  *   2026-10-20 — The `extension` kind asks ext:invoke, so the "kind with no word" example is `core`,
@@ -37,6 +38,7 @@ function storageWith(locks: SchemaRecord[]): Storage {
             }
             return null;
         },
+        async listAccountSchemas() { return []; },
     } as unknown as Storage;
 }
 const row = (keyPattern: string, applyTo: 'exact' | 'prefix', lockedBy: string): SchemaRecord =>

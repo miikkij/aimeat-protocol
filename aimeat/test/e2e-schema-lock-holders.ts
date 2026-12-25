@@ -7,7 +7,7 @@
  *     - a CSM's lock (`csm.<name>`) could be set by another account before the CSM was registered, and
  *       the registration then kept that account as the holder of the CSM's published schema;
  *     - a wildcard lock (`family.*.*`) passed rule 4 although it outranks another account's deeper
- *       plain prefix lock on every key that lock governs;
+ *       plain node-wide prefix lock on every key that lock governs;
  *     - a package's cortex schema part was installed without the lock rule the schema route and the
  *       cortex activation ask (a node-wide pattern, another organism's records, a key another
  *       account's lock governs);
@@ -16,6 +16,10 @@
  *   Each section proves the refusal and, beside it, the use of the same path that keeps working.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=schema-lock-holders
  * @version-history
+ *   2026-12-25 — A lock an ordinary account sets governs its own records and goes with the account (Core
+ *     6.6; e2e-schema-lock-own-account.ts). The cases here asserted the old rule for plain keys; they
+ *     now use the locks that are still node-wide: the operator's in rule 4 and in a package, and one under
+ *     the account's own `csm.` name for an erasure.
  *   2026-12-15 — Rule 2b: A's write reads back; the operator's and A's removed locks read has_schema false.
  *   2026-11-08 — Initial (secaudit2026nov08 round 14: lockSchema-keeps-foreign-lock-holder,
  *     rule4-literal-key-vs-wildcard-ranking, package-cortex-schema-lock-skips-schema-lock-rule,
@@ -38,8 +42,9 @@ const lock = (token: string, key: string, applyTo: 'exact' | 'prefix', schema: u
     });
 const unlock = (token: string, key: string, applyTo: 'exact' | 'prefix') =>
     json(`/v1/memory/${enc(key)}/schema?apply_to=${applyTo}`, { method: 'DELETE', headers: auth(token) });
-const rowsOf = async (key: string) => {
-    const r = await json(`/v1/schemas?prefix=${enc(key)}`);
+/** The locks on `key` that the token's person sees; without a token, the node-wide ones. */
+const rowsOf = async (key: string, token?: string) => {
+    const r = await json(`/v1/schemas?prefix=${enc(key)}`, token ? { headers: auth(token) } : {});
     return (r.body.data?.schemas ?? []).filter((s: any) => s.key === key) as Array<{ key: string; apply_to: string; locked_by: string }>;
 };
 const writeMemory = (token: string, key: string, value: unknown) =>
@@ -134,18 +139,18 @@ await test('use: A registers and changes a CSM; A in person and A\'s agent lock 
 console.log('\nRule 4: a wildcard pattern over another account\'s deeper lock');
 
 const DEEP = `slhdeep${stamp}`;
-await test('attack: B is refused a wildcard lock that outranks A\'s two-segment plain lock, and A\'s writes keep A\'s shape', async () => {
-    const a = await lock(A.token, `${DEEP}.italian`, 'prefix', { type: 'object', properties: { dish: { type: 'string' } } });
-    assert(a.status === 200, `A's lock: ${show(a)}`);
+await test('attack: B is refused a wildcard lock that outranks the operator\'s two-segment plain lock, and A\'s writes keep its shape', async () => {
+    const o = await lock(op.token, `${DEEP}.italian`, 'prefix', { type: 'object', properties: { dish: { type: 'string' } } });
+    assert(o.status === 200, `the operator's lock: ${show(o)}`);
     for (const key of [`${DEEP}.*.*`, `${DEEP}.**`, `${DEEP}.*.x`]) {
         const r = await lock(B.token, key, 'prefix', { type: 'object', required: ['other'], properties: { other: { type: 'string' } } });
         if (r.status === 200) await unlock(B.token, key, 'prefix');
         assert(r.status === 403 && r.body.error?.code === 'SCHEMA_LOCKED_BY_OTHER', `${key}: ${show(r)}`);
     }
-    const governing = await json(`/v1/memory/${enc(`${DEEP}.italian.x`)}/schema`);
-    assert(governing.body.data?.locked_by === A.name, `the key is governed by ${governing.body.data?.locked_by}`);
+    const governing = await json(`/v1/memory/${enc(`${DEEP}.italian.x`)}/schema`, { headers: auth(B.token) });
+    assert(governing.body.data?.locked_by === op.name, `the key is governed by ${governing.body.data?.locked_by}`);
     const w = await writeMemory(A.token, `${DEEP}.italian.x`, { dish: 'pasta' });
-    assert(w.status === 200 || w.status === 201, `A's write under A's lock: ${show(w)}`);
+    assert(w.status === 200 || w.status === 201, `A's write under the lock: ${show(w)}`);
     const back = await json(`/v1/memory/${enc(`${DEEP}.italian.x`)}`, { headers: auth(A.token) });
     assert(back.status === 200 && back.body.data?.value?.dish === 'pasta', `A reads the write back: ${show(back)}`);
 });
@@ -154,13 +159,15 @@ await test('use: B locks its own family with a wildcard; A locks under A\'s own 
     const own = await lock(B.token, `slhbob${stamp}.*.*`, 'prefix');
     assert(own.status === 200, `B's own wildcard: ${show(own)}`);
     await unlock(B.token, `slhbob${stamp}.*.*`, 'prefix');
-    const under = await lock(A.token, `${DEEP}.italian.*`, 'prefix');
+    await lock(A.token, `slha${stamp}.italian`, 'prefix');
+    const under = await lock(A.token, `slha${stamp}.italian.*`, 'prefix');
     assert(under.status === 200, `A under A's lock: ${show(under)}`);
-    await unlock(A.token, `${DEEP}.italian.*`, 'prefix');
+    await unlock(A.token, `slha${stamp}.italian.*`, 'prefix');
+    await unlock(A.token, `slha${stamp}.italian`, 'prefix');
     const opr = await lock(op.token, `${DEEP}.*.*`, 'prefix');
     assert(opr.status === 200, `the operator: ${show(opr)}`);
     await unlock(op.token, `${DEEP}.*.*`, 'prefix');
-    await unlock(A.token, `${DEEP}.italian`, 'prefix');
+    await unlock(op.token, `${DEEP}.italian`, 'prefix');
 });
 
 // ── A package's cortex asks the lock rule ───────────────────────────────────
@@ -189,13 +196,13 @@ const cortexWithSchema = (name: string, keyPattern: string) => ({
 });
 
 let orgId = '';
-await test('attack: B\'s package is refused a node-wide pattern, A\'s organism and a key A\'s lock governs; nothing is installed', async () => {
+await test('attack: B\'s package is refused a node-wide pattern, A\'s organism and a key the operator\'s lock governs; nothing is installed', async () => {
     const o = await json('/v1/organisms', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: `SLH Org ${stamp}`, description: 'x', type: 'project', join_policy: 'open', visibility: 'public' }) });
     assert(o.status === 201, `organism: ${show(o)}`);
     orgId = o.body.data.organism.id;
     const family = `slhfam${stamp}`;
-    const a = await lock(A.token, family, 'prefix');
-    assert(a.status === 200, `A's family lock: ${show(a)}`);
+    const o2 = await lock(op.token, family, 'prefix');
+    assert(o2.status === 200, `the operator's family lock: ${show(o2)}`);
     const cases: Array<[string, string]> = [
         [`slhwide${stamp}*`, 'SCHEMA_PATTERN_NODE_WIDE'],
         [`organism.${orgId}.shared.slh`, 'SCHEMA_PATTERN_NOT_YOURS'],
@@ -208,16 +215,16 @@ await test('attack: B\'s package is refused a node-wide pattern, A\'s organism a
         if (real.status === 201) await uninstall(B.token, real.body.data.id);
         assert(real.status === 403 && real.body.error?.code === code, `${pattern}: ${show(real)}`);
         assert(dry.status === 403 && dry.body.error?.code === code, `${pattern} dry run: ${show(dry)}`);
-        assert((await rowsOf(pattern)).length === 0, `${pattern}: a lock was stored`);
+        assert((await rowsOf(pattern, B.token)).length === 0, `${pattern}: a lock was stored`);
     }
-    await unlock(A.token, family, 'prefix');
+    await unlock(op.token, family, 'prefix');
 });
 
 await test('use: B\'s package locking B\'s own family installs; the operator\'s package with a node-wide pattern installs', async () => {
     const group = await publish(B.token, `slhpkgown${stamp}`, [cortexWithSchema(`slhcxown${stamp}`, `slhbown${stamp}:*`)]);
     const r = await install(B.token, group);
     assert(r.status === 201, `B's own: ${show(r)}`);
-    assert((await rowsOf(`slhbown${stamp}:*`)).length === 1, 'B\'s package set its lock');
+    assert((await rowsOf(`slhbown${stamp}:*`, B.token)).length === 1, 'B\'s package set its lock');
     await uninstall(B.token, r.body.data.id);
     const og = await publish(op.token, `slhpkgop${stamp}`, [cortexWithSchema(`slhcxop${stamp}`, `slhopwide${stamp}*`)]);
     const or = await install(op.token, og);
@@ -230,8 +237,9 @@ await test('use: B\'s package locking B\'s own family installs; the operator\'s 
 console.log('\nAn erased account\'s locks do not pass to the next holder of the name');
 
 const C_NAME = `slhc${stamp}`;
-const C_OWN = `slhcown${stamp}`;
-const C_AGENT_KEY = `slhcag${stamp}`;
+/** Under C's own CSM name, which nobody registered: node-wide locks that C and C's agent may set. */
+const C_OWN = `csm.${C_NAME}.own`;
+const C_AGENT_KEY = `csm.${C_NAME}.ag`;
 const C_AGENT = `slhcbot${stamp}`;
 await test('attack: C and C\'s agent hold locks; C is erased; the next account named C and its same-named agent hold neither', async () => {
     const c = await registerOwner(BASE, C_NAME);
@@ -257,7 +265,7 @@ await test('attack: C and C\'s agent hold locks; C is erased; the next account n
     for (const key of [C_OWN, C_AGENT_KEY]) {
         const rows = await rowsOf(key);
         assert(rows.length === 1, `${key} is gone: ${JSON.stringify(rows)}`);
-        assert(!rows[0].locked_by.includes(C_NAME), `${key} still names ${C_NAME}: ${rows[0].locked_by}`);
+        assert(!rows[0].locked_by.includes(C_NAME) && rows[0].locked_by.startsWith('erased:'), `${key} still names ${C_NAME}: ${rows[0].locked_by}`);
     }
     await json(`/v1/owners/${again.name}`, { method: 'DELETE', headers: auth(again.token) });
 });
@@ -283,7 +291,7 @@ await test('use: a live owner and the owner\'s agent keep their own locks throug
     assert(r.status === 200, `A changes A's lock: ${show(r)}`);
     const del = await unlock(fresh, `slhalive${stamp}`, 'prefix');
     assert(del.status === 200, `A removes A's lock: ${show(del)}`);
-    const gone = await json(`/v1/memory/${enc(`slhalive${stamp}.x`)}/schema`);
+    const gone = await json(`/v1/memory/${enc(`slhalive${stamp}.x`)}/schema`, { headers: auth(fresh) });
     assert(gone.body.data?.has_schema === false, `A's removed lock still governs: ${show(gone)}`);
 });
 

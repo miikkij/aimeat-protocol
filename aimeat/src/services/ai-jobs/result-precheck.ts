@@ -24,6 +24,7 @@
  *   const refusal = await resultWriteRefusal({ storage, config }, { ownerGhii, key, startedBy, op, json });
  *   if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message);
  * @version-history
+ *   2026-12-25 — The lock asked about is the one that governs the namespace the answer is written to.
  *   2026-12-22 — A result key that holds a record no AI job wrote needs memory:write of an app, and
  *     memory:write-as-owner of an agent in its owner's space (security review portion 33, F-2ab1206f01).
  *   2026-12-22 — The byte quota is asked for a new key only: a write that adds past the quota is refused
@@ -43,6 +44,7 @@ import { checkMemoryQuota } from '../quota.js';
 import { aiRecordReplaceRefusal } from '../ai/use-reach.js';
 import { jobWriter } from './starter.js';
 import { csmLockHiddenFromWriter, writerAudienceAuth } from '../csm/readers.js';
+import { accountOfNamespace } from '../schema-lock/account.js';
 import type { AiJobStartedBy } from './types.js';
 import type { AiOp } from './op.js';
 
@@ -88,7 +90,7 @@ export async function resultWriteRefusal(
         // As the write asks it: a CSM's own lock does not govern a writer that CSM's visibility refuses,
         // so it is neither named nor applied here (round 15).
         const writer = jobWriter({ owner: ownerGhii, started_by: spec.startedBy });
-        const found = await storage.findApplicableSchema(key);
+        const found = await storage.findApplicableSchema(key, accountOfNamespace(writer.targetGaii));
         const hidden = !!found && await csmLockHiddenFromWriter(storage, key, found.keyPattern, writerAudienceAuth(writer.principal, writer.targetGaii, writer.federated));
         const lock = hidden ? null : found;
         const declared = lock?.schemaJson?.type;

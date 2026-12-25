@@ -7,6 +7,7 @@
  *   and the in-use refusal are the node's answer here too. Nothing in this file decides anything.
  * @structure csmCliTools
  * @version-history
+ *   2026-12-25 — lock_get and lock_remove pass `account`, which the operator names (Core 6.6).
  *   2026-12-25 — Actions lock_get, lock_set and lock_remove, over /v1/memory/{key}/schema (security
  *     review, item E1.7).
  *   2026-12-14 — aimeat_csm runs checkCsmInput, the node MCP tool's check, before any request: a field
@@ -46,9 +47,9 @@ export const csmCliTools: ConnectCliToolDefinition[] = [
                 case 'update': return client.put(`/v1/csm/${n()}`, pick(input, ['yaml', 'definition', 'expected_version']));
                 case 'set_visibility': return client.patch(`/v1/csm/${n()}`, pick(input, ['visibility']));
                 case 'delete': return client.delete(`/v1/csm/${n()}`);
-                case 'lock_get': return client.get(lockPath());
+                case 'lock_get': return client.get(`${lockPath()}${query({ account: typeof input.account === 'string' ? input.account : undefined })}`);
                 case 'lock_set': return client.put(lockPath(), pick(input, ['schema', 'apply_to', 'schema_mode', 'semantic_context']));
-                case 'lock_remove': return client.delete(`${lockPath()}${query({ apply_to: typeof input.apply_to === 'string' ? input.apply_to : undefined })}`);
+                case 'lock_remove': return client.delete(`${lockPath()}${query({ apply_to: typeof input.apply_to === 'string' ? input.apply_to : undefined, account: typeof input.account === 'string' ? input.account : undefined })}`);
                 default: throw inputError('action is one of list, get, versions, templates, from_sample, create, update, set_visibility, delete, lock_get, lock_set, lock_remove');
             }
         },

@@ -1,0 +1,153 @@
+/**
+ * @file test/unit/schema-lock-limit-and-redeploy.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Two promises of per-account schema locks (Core 6.6), with the real store (PostgreSQL too
+ *   when DATABASE_URL is set):
+ *
+ *   LIMIT. One account holds at most MAX_ACCOUNT_LOCKS locks on its own records (openapi.yaml, 413
+ *   QUOTA_EXCEEDED): one cortex with more schema components than there is room for is refused before
+ *   anything is written, and simultaneous sets at the last free place store one lock.
+ *
+ *   REDEPLOY. The operator's node-wide lock from the operator's cortex still governs every account after
+ *   the operator's own agent, which is not the operator, redeploys the cortex (services/schema-lock/place.ts).
+ * @usage cd aimeat && pnpm exec vitest run test/unit/schema-lock-limit-and-redeploy.test.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-25 — Initial.
+ */
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { rmSync, existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+vi.mock('../../src/utils/logger.js', async (importOriginal) => {
+    const real = await importOriginal<Record<string, unknown>>();
+    const quiet: unknown = new Proxy({}, { get: () => () => quiet });
+    return { ...real, logger: quiet };
+});
+
+import { createStorage } from '../../src/storage/storage-factory.js';
+import { callerFromAuth } from '../../src/services/caller-context.js';
+import { activationRefusal, activateExtension } from '../../src/services/cortex/activation.js';
+import { activateCortex } from '../../src/services/cortex/lifecycle.js';
+import { upsertCortex } from '../../src/services/cortex/upsert.js';
+import { MAX_ACCOUNT_LOCKS } from '../../src/services/schema-lock/limit.js';
+import { writeSchemaLock } from '../../src/services/schema-lock/write.js';
+import type { CortexExtensionRecord, Storage } from '../../src/storage/interface.js';
+
+requirePostgresWhenAsked('schema-lock-limit-and-redeploy');
+
+const SQLITE_PATH = `./test/.schema-lock-limit-${process.pid}.db`;
+const PG_URL = process.env.DATABASE_URL ?? '';
+const provs: Array<{ name: string; storage: Storage }> = [];
+
+beforeAll(async () => {
+    provs.push({ name: 'sqlite', storage: await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH }) });
+    if (PG_URL) provs.push({ name: 'postgres-kysely', storage: await createStorage({ provider: 'postgres-kysely', dbUrl: PG_URL }) });
+}, 60_000);
+
+afterAll(async () => {
+    for (const { storage } of provs) await (storage as unknown as { close?: () => void | Promise<void> }).close?.();
+    for (const suffix of ['', '-wal', '-shm']) {
+        const p = SQLITE_PATH + suffix;
+        if (existsSync(p)) { try { rmSync(p); } catch { /* the test's own scratch */ } }
+    }
+});
+
+const AT = '2026-02-01T00:00:00.000Z';
+const SHAPE = { type: 'object', required: ['a'], properties: { a: { type: 'string' } } };
+const part = (pattern: string, i = 0) => ({ type: 'schema', name: `s${i}`, key_pattern: pattern, apply_to: 'prefix', schema: SHAPE });
+
+describe.each([['sqlite'], ...(PG_URL ? [['postgres-kysely']] : [])])('per-account schema locks (%s)', (provider) => {
+    const at = () => provs.find(p => p.name === provider)!.storage;
+    const setup = async (roles: string[]) => {
+        const storage = at();
+        const s = randomUUID().slice(0, 8);
+        const name = `lim${s}`;
+        const config = { nodeId: `aimeat-locklim-${s}`, memoryQuotaMb: 10 } as never;
+        await storage.createOwner({ name, displayName: name, publicKey: 'pk', roles, createdAt: '2026-01-01T00:00:00.000Z' } as never);
+        const clean = async () => {
+            for (const l of await storage.listAccountSchemas(name)) await storage.deleteSchema(l.keyPattern, l.applyTo, name);
+        };
+        return { storage, s, name, config, clean };
+    };
+
+    it('refuses a cortex whose schema components would take the account over the limit', async () => {
+        const { storage, s, name, config, clean } = await setup(['owner']);
+        const components = Array.from({ length: MAX_ACCOUNT_LOCKS + 100 }, (_, i) => part(`c${s}.k${i}`, i));
+        const refused = await activationRefusal({ name: `big-${s}`, components, installedBy: name } as never, config, storage, name);
+        await clean();
+        expect(refused).toMatchObject({ status: 413, code: 'QUOTA_EXCEEDED' });
+    });
+
+    it('redeploys a cortex of a full account when its new locks take the places of its old ones, and refuses one lock more', async () => {
+        const { storage, s, name, config, clean } = await setup(['owner']);
+        const { nodeId } = config as { nodeId: string };
+        const cortex = `full-${s}`;
+        const manifest = (version: string, patterns: string[]) => JSON.stringify({ apiVersion: 'cortex.aimeat.org/v1', kind: 'Extension',
+            metadata: { name: cortex, namespace: name }, spec: { version, description: 'fills the account', components: patterns.map(part) } });
+        const caller = { ownerName: name, gaii: name, identity: `${name}@${nodeId}`, isOperator: false };
+        const deploy = (version: string, patterns: string[]) => upsertCortex({ storage, config }, caller, { name: cortex, manifest: manifest(version, patterns), libs: {} } as never);
+        for (let i = 0; i < MAX_ACCOUNT_LOCKS - 2; i++) {
+            await storage.setSchema({ keyPattern: `f${s}.k${i}`, applyTo: 'prefix', schemaJson: SHAPE, schemaMode: 'strict', lockedBy: name, setAt: AT, updatedAt: AT, account: name });
+        }
+        expect((await deploy('1.0.0', [`f${s}.a`, `f${s}.b`])).ok).toBe(true);
+        const on = await activateCortex({ storage, config } as never, caller as never, cortex);
+        expect(on.ok, JSON.stringify(on)).toBe(true);
+
+        const over = await deploy('1.0.1', [`f${s}.a`, `f${s}.b`, `f${s}.c`]);
+        expect(over).toMatchObject({ ok: false, refusal: { status: 413, code: 'QUOTA_EXCEEDED' } });
+        expect((await storage.getCortexExtension(cortex))?.version, 'a refused redeploy changes nothing').toBe('1.0.0');
+        const swapped = await deploy('1.0.2', [`f${s}.c`, `f${s}.d`]);
+        expect(swapped.ok, JSON.stringify(swapped)).toBe(true);
+        const held = (await storage.listAccountSchemas(name)).map(l => l.keyPattern);
+        await clean();
+        await storage.deleteCortexExtension(cortex);
+        expect(held.length).toBe(MAX_ACCOUNT_LOCKS);
+        expect(held).toEqual(expect.arrayContaining([`f${s}.c`, `f${s}.d`]));
+        expect(held).not.toContain(`f${s}.a`);
+    });
+
+    it('stores one lock when several are set at once at the last free place', async () => {
+        const { storage, s, name, config, clean } = await setup(['owner']);
+        for (let i = 0; i < MAX_ACCOUNT_LOCKS - 1; i++) {
+            await storage.setSchema({ keyPattern: `r${s}.k${i}`, applyTo: 'prefix', schemaJson: SHAPE, schemaMode: 'strict', lockedBy: name, setAt: AT, updatedAt: AT, account: name });
+        }
+        const { nodeId } = config as { nodeId: string };
+        const set = (key: string) => writeSchemaLock({ storage, config },
+            callerFromAuth({ sub: name, owner: name, roles: ['owner'], scopes: [] }, nodeId, storage), key, { schema: SHAPE, apply_to: 'prefix' });
+        // Several rounds: on PostgreSQL the first one also opens the pool's connections, which spreads the calls.
+        const rounds: Array<{ held: number; stored: number }> = [];
+        for (let round = 0; round < 5; round++) {
+            const keys = Array.from({ length: 8 }, (_, i) => `r${s}.new${round}x${i}`);
+            const answers = await Promise.all(keys.map(set));
+            rounds.push({ held: (await storage.listAccountSchemas(name)).length, stored: answers.filter(x => x.ok).length });
+            for (const key of keys) await storage.deleteSchema(key, 'prefix', name);
+        }
+        await clean();
+        expect(rounds).toEqual(rounds.map(() => ({ held: MAX_ACCOUNT_LOCKS, stored: 1 })));
+    });
+
+    it('keeps the operator\'s cortex lock node-wide when the operator\'s agent redeploys the cortex', async () => {
+        const { storage, s, name, config, clean } = await setup(['owner', 'operator']);
+        const { nodeId } = config as { nodeId: string };
+        const family = `rd${s}:*`, cortex = `rd-${s}`;
+        const manifest = (version: string) => JSON.stringify({ apiVersion: 'cortex.aimeat.org/v1', kind: 'Extension',
+            metadata: { name: cortex, namespace: name }, spec: { version, description: 'locks a family', components: [part(family)] } });
+        const operator = { ownerName: name, gaii: name, identity: `${name}@${nodeId}`, isOperator: true };
+        const agent = { ownerName: name, gaii: `bot#${name}@${nodeId}`, identity: `bot#${name}@${nodeId}`, isOperator: false };
+        const made = await upsertCortex({ storage, config }, operator, { name: cortex, manifest: manifest('1.0.0'), libs: {} } as never);
+        expect(made.ok, JSON.stringify(made)).toBe(true);
+        const ext = (await storage.getCortexExtension(cortex)) as CortexExtensionRecord;
+        await storage.updateCortexExtension(cortex, { status: 'active', activatedAt: AT, activationArtifacts: await activateExtension(ext, config, storage, operator, true) });
+        expect((await storage.findApplicableSchema(`rd${s}:1`, 'someoneelse'))?.keyPattern).toBe(family);
+
+        const again = await upsertCortex({ storage, config }, agent, { name: cortex, manifest: manifest('1.0.1'), libs: {} } as never);
+        expect(again.ok, JSON.stringify(again)).toBe(true);
+        const governs = await storage.findApplicableSchema(`rd${s}:1`, 'someoneelse');
+        await storage.deleteSchema(family, 'prefix');
+        await clean();
+        await storage.deleteCortexExtension(cortex);
+        expect(governs?.keyPattern, 'the lock that governs another account after the redeploy').toBe(family);
+    });
+});

@@ -5,8 +5,11 @@
  * @description Who may set a schema lock on which key pattern, asked by every code path that sets
  *   one for a caller: PUT /v1/memory/:key/schema and a cortex activation (REST, upsert, MCP).
  *
- *   A lock is found by its key pattern alone (storage.findApplicableSchema), so it governs every
- *   account's writes to a matching key (Core 6.6). Until 2026-10-16 any account holder could set one
+ *   An ordinary account's lock governs that account's own records and stands beside another account's
+ *   lock on the same pattern (Core 6.6; services/schema-lock/account.ts), so rules 3 and 4 read the
+ *   NODE-WIDE locks alone: an organism's, a CSM's, the node's own and the operator's. A node-wide lock is
+ *   found by its key pattern alone, so it governs every account's writes to a matching key. Before
+ *   2026-12-25 every lock was node-wide, and until 2026-10-16 any account holder could set one
  *   on any pattern, which let one account:
  *     - lock every key on the node with a pattern that starts with a wildcard (`**` matches every
  *       key, and a wildcard lock outranks a plain prefix lock);
@@ -25,9 +28,9 @@
  *        organism admin) or the member's own namespace (that member), asked with the same rule the
  *        memory write asks (services/organism/namespace-access.ts). A wildcard organism or
  *        workspace id is the operator's.
- *     3. A lock that another account holds on the same pattern, under the other `apply_to`, is not
- *        shadowed by a lock beside it.
- *     4. A key that another account's lock already governs is not taken over with a more specific
+ *     3. A node-wide lock that another account holds on the same pattern, under the other `apply_to`, is
+ *        not shadowed by a lock beside it.
+ *     4. A key that another account's node-wide lock already governs is not taken over with a more specific
  *        lock. A wildcard pattern also counts as taking over every key it shares with another
  *        account's lock that it outranks: the lookup ranks a wildcard prefix lock above every plain
  *        prefix lock, and above a wildcard lock of fewer segments, so `family.*.*` would govern the
@@ -39,14 +42,24 @@
  *        the registering account, not a later account of an erased author's name (round 15), and the
  *        prefix row at a CSM's own key is removed only by those who may set it (csmLockRemovalRefusal).
  *   The operator passes 3 and 4 through the operator override, which writes the operator trail.
- *   A plain key family (`notes`, `recipes`) stays lockable by any account holder: Core 6.6 says an
- *   owner can lock a key or a key prefix, and the first account to lock a family holds it.
+ *     6. One account holds at most MAX_ACCOUNT_LOCKS locks on its own records. Changing one it has is
+ *        always possible, and the operator's locks and every node-wide one are outside the count. A
+ *        cortex and a package bring several locks, so they ask rules 1 to 5 per lock (`limitAsked`) and
+ *        rule 6 once for all of them (services/schema-lock/limit.ts).
+ *
+ *   A plain key family (`notes`, `recipes`) is lockable by every account holder, each for their own
+ *   records. Rule 1 holds for them too: such a pattern would also reach the key families the node
+ *   itself keeps in an account (its settings, its organism and CSM records).
  * @structure SchemaLockCaller · SchemaLockRefusal · csmsReachedBy() · csmLockRemovalRefusal() ·
  *   schemaPatternRefusal() · schemaLockRefusal() · wildcardTakesOver()
  * @usage
  *   const refusal = await schemaLockRefusal({ storage, config }, caller, key, applyTo, ownerOf => operatorPass(ownerOf));
  *   if (refusal) return res.status(refusal.status).json(error(nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
  * @version-history
+ *   2026-12-25 — Rule 6: one account holds at most MAX_ACCOUNT_LOCKS locks on its own records, because
+ *     every write of the account reads them (413 QUOTA_EXCEEDED; services/schema-lock/limit.ts).
+ *   2026-12-25 — An ordinary account's lock governs its own records (Core 6.6), so rules 3 and 4 meet
+ *     only node-wide locks, and rule 1's refusal says what the pattern reaches.
  *   2026-12-24 — How two key patterns meet moved unchanged to services/schema-lock/reach.ts.
  *   2026-11-08 — Rule 5 asks isRegisteringAccount (services/csm/readers.ts), so a later account of an
  *     erased author's name no longer locks that author's CSM; a CSM the caller may not read gives the
@@ -64,6 +77,8 @@ import type { Storage, SchemaRecord, CsmRecord } from '../storage/interface.js';
 import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from './organism/namespace-access.js';
 import { isOwnersLock } from './packages/compose/package-component-collisions.js';
 import { isRegisteringAccount, csmMayReadAs } from './csm/readers.js';
+import { lockAccountFor } from './schema-lock/account.js';
+import { accountLockLimitRefusal } from './schema-lock/limit.js';
 import { WILDCARD, shapeOf, shapesMeet, type PatternShape } from './schema-lock/reach.js';
 
 /** What rule 5 answers, on PUT and on DELETE alike. */
@@ -77,7 +92,7 @@ export interface SchemaLockCaller extends OrganismAccessCaller {
 
 export interface SchemaLockRefusal {
     status: number;
-    code: 'SCHEMA_PATTERN_NODE_WIDE' | 'SCHEMA_PATTERN_NOT_YOURS' | 'SCHEMA_LOCKED_BY_OTHER';
+    code: 'SCHEMA_PATTERN_NODE_WIDE' | 'SCHEMA_PATTERN_NOT_YOURS' | 'SCHEMA_LOCKED_BY_OTHER' | 'QUOTA_EXCEEDED';
     message: string;
     details?: Record<string, unknown>;
 }
@@ -207,7 +222,7 @@ export async function schemaPatternRefusal(
     if (reachesWholeNode(keyPattern)) {
         return {
             status: 403, code: 'SCHEMA_PATTERN_NODE_WIDE',
-            message: 'A structure lock on this pattern would govern keys of every account on this node, so only whoever runs the node can set it. Lock a key family of your own, such as "notes" or "recipe:*".',
+            message: 'A structure lock on this pattern would reach every key, the ones the node keeps in an account included, so only whoever runs the node can set it. Lock one key family, such as "notes" or "recipe:*".',
             details: { key_pattern: keyPattern },
         };
     }
@@ -233,11 +248,12 @@ export async function schemaPatternRefusal(
 }
 
 /**
- * The whole rule (1 to 4) for setting a lock on (keyPattern, applyTo). The same pattern under the
+ * The whole rule (1 to 6) for setting a lock on (keyPattern, applyTo). The same pattern under the
  * same apply_to is the caller's own check (DATA-15: the principal that set it, or the operator),
  * so it is left to the code path, which knows its principal. `operatorPass` is asked only when
  * rule 3 or 4 would refuse, with the holder of the lock in the way, so the operator trail is
- * written only for an override that was needed.
+ * written only for an override that was needed. `limitAsked`: the caller asks rule 6 itself, for several
+ * locks together.
  */
 export async function schemaLockRefusal(
     deps: { storage: Storage; config: AimeatConfig },
@@ -245,6 +261,7 @@ export async function schemaLockRefusal(
     keyPattern: string,
     applyTo: 'exact' | 'prefix',
     operatorPass: (ownerOf: string) => Promise<boolean>,
+    limitAsked = false,
 ): Promise<SchemaLockRefusal | null> {
     const pattern = await schemaPatternRefusal(deps, caller, keyPattern);
     if (pattern) return pattern;
@@ -276,5 +293,8 @@ export async function schemaLockRefusal(
             if (!(await operatorPass(other.lockedBy))) return lockedByOther(other.lockedBy);
         }
     }
-    return null;
+
+    // Rule 6: a new row beside the ones the account has.
+    const account = limitAsked ? undefined : lockAccountFor(keyPattern, caller.owner, caller.isOperator);
+    return account ? accountLockLimitRefusal(storage, account, [{ keyPattern, applyTo }]) : null;
 }

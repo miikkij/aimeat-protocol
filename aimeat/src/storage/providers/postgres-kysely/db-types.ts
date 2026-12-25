@@ -2592,6 +2592,18 @@ export interface ScheduledJob {
   updatedAt: Timestamp;
 }
 
+export interface AccountSchemaLock {
+  account: string;
+  applyTo: string;
+  keyPattern: string;
+  lockedBy: string;
+  schemaJson: Json;
+  schemaMode: Generated<string>;
+  semanticContext: Json | null;
+  setAt: Generated<Timestamp>;
+  updatedAt: Timestamp;
+}
+
 export interface SchemaLock {
   applyTo: string;
   id: Generated<string>;
@@ -3025,6 +3037,7 @@ export interface DB {
   ReplicationQueue: ReplicationQueue;
   RevokedToken: RevokedToken;
   ScheduledJob: ScheduledJob;
+  AccountSchemaLock: AccountSchemaLock;
   SchemaLock: SchemaLock;
   Session: Session;
   SharingGroup: SharingGroup;

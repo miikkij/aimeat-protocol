@@ -4,21 +4,29 @@
  * SPDX-License-Identifier: MIT
  * @description Memory JSON-schema locks for the Postgres+Kysely backend (SchemaLock table). Backs
  *   validateMemoryWrite (findApplicableSchema runs on EVERY write). Reuses the shared process cache
- *   (schema-lock-cache) + wildcard matcher (pattern-utils) so the resolution logic + 0-DB-after-warmup
+ *   (schema-lock-cache) + matcher (schema-lock-match) so the resolution logic + 0-DB-after-warmup
  *   behaviour match the other backends exactly.
  * @version-history
+ *   2026-12-25 — The locks of one account are in AccountSchemaLock (Core 6.6); the matching moved to
+ *     storage/schema-lock-match.ts. setAccountSchemas counts and stores under one lock per account.
  *   2026-10-16 — deleteSchema(keyPattern, applyTo?): with applyTo it deletes that one row (QA audit S2-04).
  *   v1.0.0 — 2026-07-15 — Phase 5: schema locks on Postgres+Kysely.
  */
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { SchemaRecord } from '../../../interface.js';
-import { matchWildcardPattern } from '../../../pattern-utils.js';
-import { getCachedSchemaLocks, invalidateSchemaLockCache, setCachedSchemaLocks } from '../../../schema-lock-cache.js';
-import type { SchemaLock } from '../db-types.js';
+import { governingLock } from '../../../schema-lock-match.js';
+import {
+  getCachedAccountLocks, getCachedSchemaLocks, invalidateSchemaLockCache, setCachedAccountLocks, setCachedSchemaLocks,
+} from '../../../schema-lock-cache.js';
+import type { AccountSchemaLock, SchemaLock } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
 
-function toSchema(r: Selectable<SchemaLock>): SchemaRecord {
+function toAccountSchema(r: Selectable<AccountSchemaLock>): SchemaRecord {
+  return { ...toSchema(r), account: r.account };
+}
+
+function toSchema(r: Omit<Selectable<SchemaLock>, 'id'>): SchemaRecord {
   return {
     keyPattern: r.keyPattern, applyTo: r.applyTo as SchemaRecord['applyTo'],
     schemaJson: r.schemaJson as Record<string, unknown>, schemaMode: r.schemaMode as SchemaRecord['schemaMode'],
@@ -28,8 +36,41 @@ function toSchema(r: Selectable<SchemaLock>): SchemaRecord {
   };
 }
 
+async function writeAccountLock(db: PostgresKyselyStorage['db'], record: SchemaRecord): Promise<void> {
+  const changed = {
+    schemaJson: jsonb(record.schemaJson), schemaMode: record.schemaMode, lockedBy: record.lockedBy,
+    updatedAt: new Date(record.updatedAt), semanticContext: jsonb(record.semanticContext ?? null),
+  };
+  await db.insertInto('AccountSchemaLock').values({
+    account: record.account, keyPattern: record.keyPattern, applyTo: record.applyTo, setAt: new Date(record.setAt), ...changed,
+  } as any).onConflict(oc => oc.columns(['account', 'keyPattern', 'applyTo']).doUpdateSet(changed as any)).execute(); // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
 export const schemaMethods = {
+  /** The advisory lock holds the account's other calls until this one commits, so each counts the rows before it. */
+  async setAccountSchemas(this: PostgresKyselyStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limit: number): Promise<boolean> {
+    const account = records[0]?.account;
+    if (!account) return true;
+    const stored = await this.transaction(async () => {
+      const db = this.db;
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`account-schema-locks:${account}`}))`.execute(db);
+      const held = new Set((await db.selectFrom('AccountSchemaLock').select(['keyPattern', 'applyTo']).where('account', '=', account).execute())
+        .map(r => `${r.applyTo} ${r.keyPattern}`));
+      const added = new Set(records.map(r => `${r.applyTo} ${r.keyPattern}`).filter(k => !held.has(k)));
+      if (added.size > 0 && held.size + added.size > limit) return false;
+      for (const record of records) await writeAccountLock(db, record);
+      return true;
+    });
+    if (stored) invalidateSchemaLockCache(account);
+    return stored;
+  },
+
   async setSchema(this: PostgresKyselyStorage, record: SchemaRecord): Promise<SchemaRecord> {
+    if (record.account) {
+      await writeAccountLock(this.db, record);
+      invalidateSchemaLockCache(record.account);
+      return record;
+    }
     await this.db.insertInto('SchemaLock').values({
       keyPattern: record.keyPattern, applyTo: record.applyTo, schemaJson: jsonb(record.schemaJson),
       schemaMode: record.schemaMode, lockedBy: record.lockedBy, setAt: new Date(record.setAt),
@@ -44,7 +85,15 @@ export const schemaMethods = {
     return record;
   },
 
-  async getSchema(this: PostgresKyselyStorage, keyPattern: string, applyTo?: 'exact' | 'prefix'): Promise<SchemaRecord | null> {
+  async getSchema(this: PostgresKyselyStorage, keyPattern: string, applyTo?: 'exact' | 'prefix', account?: string): Promise<SchemaRecord | null> {
+    if (account) {
+      // 'exact' sorts before 'prefix', so without applyTo the exact row is the one.
+      const own = await this.db.selectFrom('AccountSchemaLock').selectAll()
+        .where('account', '=', account).where('keyPattern', '=', keyPattern)
+        .$if(applyTo !== undefined, q => q.where('applyTo', '=', applyTo as string))
+        .orderBy('applyTo').limit(1).executeTakeFirst();
+      return own ? toAccountSchema(own) : null;
+    }
     if (applyTo) {
       const r = await this.db.selectFrom('SchemaLock').selectAll().where('keyPattern', '=', keyPattern).where('applyTo', '=', applyTo).executeTakeFirst();
       return r ? toSchema(r) : null;
@@ -55,7 +104,14 @@ export const schemaMethods = {
     return prefix ? toSchema(prefix) : null;
   },
 
-  async deleteSchema(this: PostgresKyselyStorage, keyPattern: string, applyTo?: 'exact' | 'prefix'): Promise<boolean> {
+  async deleteSchema(this: PostgresKyselyStorage, keyPattern: string, applyTo?: 'exact' | 'prefix', account?: string): Promise<boolean> {
+    if (account) {
+      const own = await this.db.deleteFrom('AccountSchemaLock').where('account', '=', account).where('keyPattern', '=', keyPattern)
+        .$if(applyTo !== undefined, q => q.where('applyTo', '=', applyTo as string)).executeTakeFirst();
+      const gone = Number(own.numDeletedRows ?? 0) > 0;
+      if (gone) invalidateSchemaLockCache(account);
+      return gone;
+    }
     let q = this.db.deleteFrom('SchemaLock').where('keyPattern', '=', keyPattern);
     if (applyTo) q = q.where('applyTo', '=', applyTo);
     const r = await q.executeTakeFirst();
@@ -70,32 +126,20 @@ export const schemaMethods = {
     return (await q.execute()).map(toSchema);
   },
 
-  // Runs on EVERY write — resolve against the process-cached lock set (loaded once, invalidated on
-  // set/delete): exact > longest wildcard > longest simple prefix. 0 DB round-trips after warm-up.
-  async findApplicableSchema(this: PostgresKyselyStorage, memoryKey: string): Promise<SchemaRecord | null> {
+  async listAccountSchemas(this: PostgresKyselyStorage, account: string, prefix?: string): Promise<SchemaRecord[]> {
+    let q = this.db.selectFrom('AccountSchemaLock').selectAll().where('account', '=', account);
+    if (prefix) q = q.where('keyPattern', 'like', prefix + '%');
+    return (await q.execute()).map(toAccountSchema);
+  },
+
+  // Runs on EVERY write — resolve against the process-cached locks (loaded once, dropped on
+  // set/delete), node-wide first. 0 DB round-trips after warm-up.
+  async findApplicableSchema(this: PostgresKyselyStorage, memoryKey: string, account?: string): Promise<SchemaRecord | null> {
     let locks = getCachedSchemaLocks();
     if (!locks) { locks = await this.listSchemas(); setCachedSchemaLocks(locks); }
-
-    const exact = locks.find(l => l.applyTo === 'exact' && l.keyPattern === memoryKey);
-    if (exact) return exact;
-
-    const prefixLocks = locks.filter(l => l.applyTo === 'prefix');
-    let bestWildcard: SchemaRecord | null = null, bestSegments = 0;
-    for (const rec of prefixLocks) {
-      if (!rec.keyPattern.includes('*')) continue;
-      if (matchWildcardPattern(rec.keyPattern, memoryKey)) {
-        const segments = rec.keyPattern.split('.').length;
-        if (segments > bestSegments) { bestWildcard = rec; bestSegments = segments; }
-      }
-    }
-    if (bestWildcard) return bestWildcard;
-
-    const parts = memoryKey.split('.');
-    for (let i = parts.length - 1; i >= 1; i--) {
-      const pfx = parts.slice(0, i).join('.');
-      const row = prefixLocks.find(l => l.keyPattern === pfx);
-      if (row) return row;
-    }
-    return null;
+    if (!account) return governingLock(locks, memoryKey);
+    let own = getCachedAccountLocks(account);
+    if (!own) { own = await this.listAccountSchemas(account); setCachedAccountLocks(account, own); }
+    return governingLock(own.length ? [...locks, ...own] : locks, memoryKey);
   },
 };

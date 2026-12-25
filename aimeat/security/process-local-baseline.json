@@ -2199,6 +2199,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/storage/schema-lock-cache.ts :: map :: byAccount": {
+      "count": 1,
+      "reason": "The locks of one account, kept 30 seconds (Core 6.6). A lock a second process set or removed is met here when the 30 seconds end, as with the node-wide locks beside it; a write in between is checked against the lock from before."
+    },
     "src/storage/schema-lock-cache.ts :: let :: cached": {
       "count": 1,
       "reason": "DEBT"

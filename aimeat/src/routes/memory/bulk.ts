@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — The visibility words an import restores are services/memory/key-refusal.ts
  *     restoredVisibility, which a home move asks too (security review portion 53).
  *   2026-12-23 — An import refuses, by entry, a held workspace item sent back without its words
@@ -380,7 +381,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         totalQuotaBytes: config.memoryQuotaMb * 1024 * 1024,
       },
       // A CSM's own lock does not govern a caller that CSM's visibility refuses (round 15).
-      validate: (key, value) => validateMemoryWrite(key, value, storage, undefined, req.auth ?? null),
+      validate: (key, value) => validateMemoryWrite(key, value, storage, undefined, req.auth ?? null, gaii),
     }, 'bulk');
     await fileBatchWriteAsks({ storage, config }, ownerAsks, result);
 
@@ -628,7 +629,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       },
       // An import puts a record's whole history back, so the history-number limit of a single direct
       // write does not apply to it (services/write-guards.ts WriteGuardCtx.restoring).
-      validate: (key, value) => validateMemoryWrite(key, value, storage, { restoring: true }, req.auth ?? null),
+      validate: (key, value) => validateMemoryWrite(key, value, storage, { restoring: true }, req.auth ?? null, gaii),
     }, 'import');
     await fileBatchWriteAsks({ storage, config }, ownerAsks, result);
 

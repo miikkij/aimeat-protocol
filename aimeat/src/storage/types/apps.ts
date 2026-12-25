@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — SchemaRecord.account: a lock an ordinary account set governs that account's records.
  *   2026-12-24 — AppPublish: one publish of one app, for the statistics of all of an owner's apps.
  *   2026-12-23 — AppMarks gains `analytics`: the owner takes their Clarity or Google Analytics off one
  *     app. In the manifest JSON, so no column on either backend.
@@ -831,6 +832,12 @@ export interface SchemaRecord {
   setAt: string;              // ISO timestamp
   updatedAt: string;          // ISO timestamp
   semanticContext?: SemanticContext;  // Phase 0.7 — optional JSON-LD-compatible semantic type
+  /**
+   * The account (bare owner name) whose records the lock governs. Absent on a node-wide lock: an
+   * organism's, a registered CSM's, the node's own and the operator's. It is part of the lock's key
+   * (services/schema-lock/account.ts decides it).
+   */
+  account?: string;
 }
 
 // Node Portal (Site)

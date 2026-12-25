@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — The schema locks on the account's own records go with it (account_schema_locks).
  *   2026-12-25 — updateGHII reads the row it writes with no await between them (security review portion 53).
  *   2026-12-23 — countOpenOwnersByManager: the open accounts per manager, one grouped query (security review portion 46).
  *   2026-12-23 — startAgentStoppedBy (security review portion 49).
@@ -68,7 +69,7 @@ import { eraseAccountRecords } from '../repos/account-records-erasure.js';
 import { settleErasedPartyWork, settleDeletedAgentWork } from '../repos/work-erasure.js';
 import { pseudonymiseLedgerParty } from '../repos/ledger-erasure.js';
 import { deleteInstalledCortexes } from '../repos/cortex-erasure.js';
-import { pseudonymiseSchemaLocks } from '../repos/schema-lock-erasure.js';
+import { deleteAccountSchemaLocks, pseudonymiseSchemaLocks } from '../repos/schema-lock-erasure.js';
 import { deleteEcosystemApps, removedAppIdentities } from '../repos/eco-app-erasure.js';
 import { deleteAccountCredentials } from '../repos/credential-erasure.js';
 import { clearGrantsToIdentity as clearGrantsToIdentityIn } from '../repos/grantee-erasure.js';
@@ -285,8 +286,10 @@ export const identityMethods = {
       // gone: each record, with what its activation made and what is keyed by its name
       // (repos/cortex-erasure.ts, the rule in ../../../erased-cortex.ts).
       deleteInstalledCortexes(this.db, name, ghiiRows.map(r => r.ghii));
-      // Every other schema lock the person or an agent or app of theirs holds stays in force under
-      // the pseudonym, so the next holder of the name does not hold it (repos/schema-lock-erasure.ts).
+      // The schema locks on the account's own records go with it. A node-wide lock the person or an
+      // agent or app of theirs holds stays in force under the pseudonym, so the next holder of the name
+      // does not hold it (repos/schema-lock-erasure.ts).
+      deleteAccountSchemaLocks(this.db, name);
       pseudonymiseSchemaLocks(this.db, name, ghiiRows.map(r => r.ghii), pseudonym);
 
       // What this person WROTE into somebody else's namespace is that other owner's record of who

@@ -25,6 +25,7 @@
  * @version-history
  *   2026-12-25 — A patch over a deleted record goes on from its version and keeps its history, as POST
  *     does (security review portion 59, F-a49a7a1ec5).
+ *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-25 — An app's automation recipe is told who wrote the key (security review portion 54, F-d31214f42f).
  *   2026-12-24 — A patch whose answer carries the person's record is noted for their feed line (security review, item 49.5).
  *   2026-12-23 — A patched crew model choice (crews.llm.*) passes the crew route's check on the merged
@@ -373,7 +374,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
 
         // The MERGED value is what gets stored, so the merged value is what the schema must accept. A
         // CSM's own lock does not govern a caller that CSM's visibility refuses (secaudit2026nov08b round 15).
-        const validation = await validateMemoryWrite(key, merged, storage, undefined, who.auth ?? null);
+        const validation = await validateMemoryWrite(key, merged, storage, undefined, who.auth ?? null, gaii);
         if (!validation.valid) {
             return fail(422, 'SCHEMA_VALIDATION_FAILED', 'Merged value does not match the schema for this key', {
                 key, violations: validation.errors, schema_url: `/v1/memory/${encodeURIComponent(validation.schemaKey!)}/schema`,

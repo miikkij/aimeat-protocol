@@ -47164,7 +47164,7 @@
   "refusal.SCHEDULE_LIMIT": "Ya tienes tantos trabajos programados como una cuenta puede tener en este servidor. Elimina uno que ya no necesites y vuelve a crear este.",
   "refusal.SCHEDULE_TOO_FREQUENT": "Este trabajo programado se ejecutaría más seguido de lo que permite este servidor. Elige un horario que se ejecute con menos frecuencia.",
   "refusal.SCHEMA_LOCKED_BY_OTHER": "Otra persona bloqueó esta estructura. Pídele que la desbloquee o haz tu propia copia.",
-  "refusal.SCHEMA_PATTERN_NODE_WIDE": "Un bloqueo de estructura con este patrón cubriría todas las cuentas o todos los lugares compartidos de este servidor, así que solo quien gestiona este servicio puede ponerlo. Bloquea claves tuyas, por ejemplo notes, o nombra un lugar compartido y un espacio de trabajo.",
+  "refusal.SCHEMA_PATTERN_NODE_WIDE": "Un bloqueo de estructura con este patrón cubriría todas las claves, incluidas las que este servidor guarda en tu cuenta, o todos los lugares compartidos, así que solo quien gestiona este servicio puede ponerlo. Bloquea un grupo de claves tuyas, por ejemplo notes, o nombra un lugar compartido y un espacio de trabajo.",
   "refusal.SCHEMA_PATTERN_NOT_YOURS": "Solo quienes tienen estos registros pueden bloquear su estructura. Pide a una de esas personas que ponga el bloqueo.",
   "refusal.SCHEMA_VALIDATION": "El archivo de descripción de este paquete tiene un error. Los detalles de abajo dicen en qué parte.",
   "refusal.SCHEMA_VALIDATION_FAILED": "Este valor no coincide con la estructura definida para él. Corrígelo y vuelve a intentarlo.",

@@ -3,6 +3,7 @@
   "methods": {
     "listAppFormerNames": "BOUNDED IN SQL: AppMoveRepository.listAppFormerNames(appId) reads the names one app had, with LIMIT 100 in both providers; an app moves to another owner a handful of times in its life (services/app/transfer/).",
     "getAllConfigValues": "DEBT: ConfigRepository.getAllConfigValues() reads the whole table, with no limit or cursor",
+    "listAccountSchemas": "Bounded by its writers: the structure locks of ONE account, and the lock rule refuses a new one at MAX_ACCOUNT_LOCKS, 500 (services/schema-lock-rule.ts, rule 6), on PUT, aimeat_csm, a cortex activation and a package install alike. The enforcement needs every row, because the most specific pattern governs. Written 2026-12-25.",
     "listActions": "DEBT: ActionRepository.listActions(opts) returns every match for its scope, with no limit or cursor",
     "listActionsByProvider": "DEBT: ActionRepository.listActionsByProvider(gaii) returns every match for its scope, with no limit or cursor",
     "listActiveSessions": "DEBT: SessionRepository.listActiveSessions(owner) returns every match for its scope, with no limit or cursor",

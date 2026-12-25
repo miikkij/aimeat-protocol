@@ -61919,7 +61919,13 @@ paths:
       summary: Set schema for a memory key pattern
       description: |
         Lock a memory key (or key prefix) to a JSON Schema. All future writes
-        to matching keys, by every account, are validated against this schema.
+        to matching keys are validated against this schema. The lock an ordinary
+        account sets governs the records in that account's own namespaces (the person's,
+        their agents' and their ecosystem apps'), whoever writes them, and no other
+        account meets or sees it. Four kinds of lock govern every account's records: one
+        under `organism.`, one under `csm.`, the node's own and one the operator sets
+        (AIMEAT Core 6.6; services/schema-lock/account.ts). `account` in the answer says
+        which: the account's name, or null for every account.
         The account holder, an agent of theirs holding memory:write, or the operator
         may set one (auth/schema-lock-caller.ts; PUT and DELETE ask the same). An app
         or a connected outside app changes only a lock it holds and sets no new one,
@@ -61931,7 +61937,8 @@ paths:
         the permission: 403 SCOPE_DENIED, which names it. Within these limits
         (services/schema-lock-rule.ts):
           - a pattern that starts with a wildcard, or a trailing-star pattern that
-            is not a `name:*` key family, reaches every account's keys: operator only
+            is not a `name:*` key family, reaches every key, the ones the node keeps in
+            an account included: operator only
             (403 SCHEMA_PATTERN_NODE_WIDE);
           - a pattern under `organism.<id>.` is set by the organism's admins, the
             workspace's creator, or the member whose namespace it is
@@ -61940,8 +61947,8 @@ paths:
             CSM it reaches (not a later account of an erased author's name) and its
             agents, or, for a name nobody registered, the account the name starts
             with (403 SCHEMA_PATTERN_NOT_YOURS); a pattern over every CSM is operator only;
-          - the same pattern locked by someone else, under either apply_to, or a key
-            another account's lock already governs, is refused
+          - the same pattern under a lock for every account that someone else holds, under
+            either apply_to, or a key such a lock already governs, is refused
             (403 SCHEMA_LOCKED_BY_OTHER) unless the operator overrides it.
         A schema whose `pattern` (or `patternProperties` key) has a shape that can take
         exponential time, such as a repeat inside a repeat, overlapping alternatives under
@@ -61986,10 +61993,16 @@ paths:
                             type: string
                           schema_mode:
                             type: string
+                          account:
+                            type: string
+                            nullable: true
+                            description: The account whose records the lock governs; null when it governs every account's.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          description: 'QUOTA_EXCEEDED: the account holds 500 locks on its own records, the most one account can. Changing one of them is still possible.'
         '422':
           description: Invalid JSON Schema
           content:
@@ -62009,8 +62022,10 @@ paths:
       operationId: getMemorySchema
       summary: Get schema for a memory key
       description: |
-        Retrieve the JSON Schema locked to a specific memory key or prefix. No authentication
-        required. The lock a CSM owns (`csm.<name>`) follows that CSM's visibility: to a caller who
+        Retrieve the JSON Schema that governs a specific memory key. No authentication required:
+        without it, the lock for every account is read. A signed-in caller also meets the locks on
+        their own account's records, and the most specific lock governs. Another account's lock
+        answers `has_schema: false`, as a key with no lock does. The lock a CSM owns (`csm.<name>`) follows that CSM's visibility: to a caller who
         may not read the CSM, the answer is `has_schema: false`, as for a key with no lock.
       tags: [Schema]
       parameters:
@@ -62020,6 +62035,11 @@ paths:
           schema:
             type: string
           description: Memory key to look up
+        - name: account
+          in: query
+          required: false
+          schema: { type: string }
+          description: For the operator only, the account whose locks are meant. Anyone else who names another account gets 403 ACCESS_DENIED.
       responses:
         '200':
           description: Schema for the key
@@ -62043,6 +62063,12 @@ paths:
                             type: object
                           semantic_context:
                             $ref: '#/components/schemas/SemanticAnnotation'
+                          account:
+                            type: string
+                            nullable: true
+                            description: The account whose records the lock governs; null when it governs every account's.
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -62062,6 +62088,10 @@ paths:
         SCHEMA_PATTERN_NOT_YOURS, and the operator may still remove it.
         Without apply_to the exact lock is the row, else the prefix lock; the other
         row of the same pattern, which may be another principal's, is left in place.
+        The lock on the caller's own account's records is the row before one for every
+        account; for the operator it is the other way round. Another account's lock
+        answers 404 NO_SCHEMA. The operator removes one by naming the account in
+        `account`, and the removal is on that account's own record.
       tags: [Schema]
       security:
         - BearerAuth: []
@@ -62079,6 +62109,11 @@ paths:
             type: string
             enum: [exact, prefix]
           description: Which row of the pattern to remove. Leave out for the exact row, or the prefix row when there is no exact one.
+        - name: account
+          in: query
+          required: false
+          schema: { type: string }
+          description: For the operator only, the account whose locks are meant. Anyone else who names another account gets 403 ACCESS_DENIED.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -62094,8 +62129,10 @@ paths:
       operationId: listSchemas
       summary: List all schemas
       description: |
-        List all registered schema locks on this node, or those whose key pattern starts with
-        `prefix`. No authentication required. The list is not paged: every matching lock is in one
+        List the schema locks that govern every account's records and, for a signed-in caller, the
+        locks on their own account's records; with `prefix`, those whose key pattern starts with it.
+        No authentication required. Another account's locks are never listed; the operator lists
+        one account's by naming it in `account`. The list is not paged: every matching lock is in one
         answer, with `total` its length. The schema body and its semantic context are read per lock
         with GET /v1/memory/{key}/schema. The lock a CSM owns (`csm.<name>`) is listed only to a
         caller who may read that CSM (its visibility: public, members, organism or private).
@@ -62106,6 +62143,11 @@ paths:
           required: false
           schema: { type: string }
           description: Only the locks whose key pattern starts with this text.
+        - name: account
+          in: query
+          required: false
+          schema: { type: string }
+          description: For the operator only, the account whose locks are meant. Anyone else who names another account gets 403 ACCESS_DENIED.
       responses:
         '200':
           description: 'The schema locks: { schemas, total }'
@@ -62139,6 +62181,10 @@ paths:
                                 has_semantic:
                                   type: boolean
                                   description: Whether the lock has a semantic context.
+                                account:
+                                  type: string
+                                  nullable: true
+                                  description: The account whose records the lock governs; null when it governs every account's.
                           total:
                             type: integer
 
@@ -78236,6 +78282,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: BOARD_ID_TAKEN, a board-template's board id is a board of another account.
+        '413':
+          description: QUOTA_EXCEEDED, the account would hold more than 500 locks on its own records with the ones this cortex sets; nothing is activated.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -87206,7 +87254,7 @@ paths:
         '409':
           description: LIMIT_EXCEEDED. An extension part would pass the node's extension ceiling (extensions.max_installed), as a direct install would; nothing of the package is kept.
         '413':
-          description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would; nothing of the package is kept.
+          description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would, or the account would hold more than 500 schema locks on its own records with the ones all cortex parts set together; nothing of the package is kept.
         '429':
           description: EXTENSION_LIMIT. An extension part would pass the per-owner extension ceiling (extensions.max_per_owner), as a direct install would; nothing of the package is kept.
         '503':
@@ -88413,6 +88461,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Instance or target version not found
+        '413':
+          description: QUOTA_EXCEEDED, the account would hold more than 500 locks on its own records with the ones the new version sets; nothing is changed.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -88520,6 +88570,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Instance not found, or the package has no published version
+        '413':
+          description: QUOTA_EXCEEDED, the account would hold more than 500 locks on its own records with the ones the new version sets; nothing is changed.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 

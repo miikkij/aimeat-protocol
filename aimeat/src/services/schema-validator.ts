@@ -8,6 +8,8 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-25 — validateMemoryWrite takes the namespace the record is stored in, whose account's own
+ *     locks govern beside the node-wide ones (Core 6.6).
  *   2026-12-20 — strictCloseNote(): the strict-lock sentence on its own, for the row path, which lists
  *     each row's fields and says why once. The memory write path's words are unchanged.
  *   2026-12-18 — validateMemoryWrite asks the first-violation validator first too, and builds the full
@@ -64,6 +66,7 @@ import { logger } from '../utils/logger.js';
 import { registerInputFormats } from './input-formats.js';
 import type { AudienceAuth } from './audience.js';
 import { csmLockHiddenFromWriter } from './csm/readers.js';
+import { accountOfNamespace } from './schema-lock/account.js';
 import { SchemaPatternUndecided, schemaPatternRefusal, schemaRegExp, undecidedPatternRefusal, withPatternBudget } from '../utils/schema-pattern.js';
 
 // CJS-ESM interop: ajv and ajv-formats are CJS packages
@@ -398,6 +401,10 @@ export interface ValidationResult {
  * one (ruling 2 of 2026-11-07), so such a write is answered as a write under no lock, and the answer never
  * names the CSM's lock or lists its fields (secaudit2026nov08b round 15). Without `writer` every lock
  * governs, as before.
+ *
+ * `namespace` is where the record is stored (its ownerGaii): the locks of that account govern beside the
+ * node-wide ones (services/schema-lock/account.ts). A caller leaves it out only for a key under
+ * `organism.`, whose locks are all node-wide.
  */
 export async function validateMemoryWrite(
   memoryKey: string,
@@ -405,6 +412,7 @@ export async function validateMemoryWrite(
   storage: Storage,
   writeCtx?: import('./write-guards.js').WriteGuardCtx,
   writer?: AudienceAuth | null,
+  namespace?: string,
 ): Promise<ValidationResult> {
   // Write guards run first: a conflicting write in a guarded namespace is refused before any
   // schema work, whatever surface it came through (REST memory write, MCP, publish).
@@ -412,7 +420,7 @@ export async function validateMemoryWrite(
   const guard = await checkWriteGuard(memoryKey, value, storage, writeCtx);
   if (!guard.valid) return guard;
 
-  const schemaRecord = await storage.findApplicableSchema(memoryKey);
+  const schemaRecord = await storage.findApplicableSchema(memoryKey, accountOfNamespace(namespace));
 
   if (!schemaRecord) {
     return { valid: true }; // No schema = no validation

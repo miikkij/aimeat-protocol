@@ -19,7 +19,7 @@
 
 ### 0.1 Status of this document
 
-This is the current edition of the Core, published on 2026-12-03. It is Core 2026-11 with two additions: the optional Post-quantum profile (§13), and since 2026-12-13 networks of nodes (§9.8), whose requirements apply only to a node that runs or joins a network. Every requirement of 2026-11 is here with the same id and the same meaning, so a node that conforms to 2026-11 conforms to this edition in every profile it claims. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
+This is the current edition of the Core, published on 2026-12-03. It is Core 2026-11 with three additions: the optional Post-quantum profile (§13), since 2026-12-13 networks of nodes (§9.8), whose requirements apply only to a node that runs or joins a network, and since 2026-12-25 a SHOULD on whose records a schema lock governs (DATA-29). Every requirement of 2026-11 is here with the same id and the same meaning, so a node that conforms to 2026-11 conforms to this edition in every profile it claims. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
 
 ### 0.2 Three version numbers
 
@@ -95,6 +95,7 @@ This edition adds; it does not change or remove a requirement of 2026-11. A node
 | Added 2026-12-15: a message through the hub. A member with no direct link to another member sends it a message, a read receipt or a reaction through their network's hub, sealed for the receiving node; the receiver checks the sender's membership and signature itself. Amended 2026-12-16: for a receiver that does not answer, the hub keeps the envelope for at most seven days and hands it over on the receiver's next sync. Requirement FED-46, which applies only to a hub or member that relays. | §9.8 |
 | Added 2026-12-14: moving a person's home to another node. The new home asks, the person confirms at the old home, the old home appends the move to the log and sends the account; peers follow. Requirement FED-43, which applies only to a node that moves a person in or out. | §9.5 |
 | Changed 2026-12-14: a code may carry the fingerprint of the hub's key (FED-28); two networks that link the same two nodes add up, and two networks of one id are kept apart by hub (FED-29); a hub answers a document request with a signed status (FED-30). | §9.8 |
+| Changed 2026-12-25: an owner's schema lock governs the records in that owner's own namespaces, and no other owner meets or sees it. The new requirement, DATA-29, is a SHOULD, so a node that conforms without it still conforms. | §6.6 |
 
 The reasons for the profile: a large quantum computer could break X25519 and Ed25519, the public-key methods the rest of this edition uses. Traffic recorded today could then be decrypted later, which the transport answers with a hybrid key exchange (PQ-16), with no change to the protocol. And signatures could be forged later, which only the protocol can answer: a node, an agent or a seal that signs with a second, post-quantum key. The two signatures stand side by side rather than as one composite signature, so that a verifier that knows only Ed25519 reads the half it knows.
 
@@ -536,8 +537,11 @@ A file is binary content stored under a key, with a media type and a visibility.
 
 An owner or the operator can lock a key, or a key prefix, to a JSON Schema. Later writes must match it.
 
+An owner's lock governs the records in that owner's own namespaces, whoever writes them. Two owners can lock the same key to different schemas, and neither meets the other's. Four kinds of lock govern a matching key in every namespace: a lock on an organism's records, the lock of a registered service manifest, a lock of the node itself and a lock the operator sets. When more than one lock matches a key, the most specific pattern governs, and of two equal patterns the one that governs every namespace. Before 2026-12-25 every lock governed every namespace.
+
 - **DATA-14** A write that does not match a locked schema MUST be refused with 422 `SCHEMA_VALIDATION_FAILED`, listing the violations and the address of the schema.
 - **DATA-15** A lock MUST be changed or removed only by the principal that set it or by the operator.
+- **DATA-29** The lock an owner sets on keys of their own SHOULD govern only the records in that owner's namespaces, and a node SHOULD NOT show it, or its holder, to another owner (added 2026-12-25).
 
 ### 6.7 Self-describing records
 
@@ -1185,6 +1189,7 @@ One line per requirement. The profile column says which profile the line belongs
 | DATA-13 | 6.5 | Base | Public files readable without authentication; others pass the read decision |
 | DATA-14 | 6.6 | Base | A write against a locked schema fails with 422 and the violations |
 | DATA-15 | 6.6 | Base | Only the locker or the operator changes a lock |
+| DATA-29 | 6.6 | Base | An owner's lock governs and is shown to that owner alone |
 | DATA-16 | 6.7 | Base | Serve every named specification at `/v1/specs/{name}` |
 | DATA-17 | 6.7 | Base | Readers branch on `spec`; unknown means untyped |
 | DATA-18 | 6.7 | Base | A specification change of meaning needs a new address |

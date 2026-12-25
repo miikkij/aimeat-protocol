@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
  *   2026-12-23 — A copied crew model choice (crews.llm.*) passes the crew route's check
@@ -182,7 +183,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // A schema lock holds on the copy as on every other write: the copy lands under the caller's own
     // key, so it is validated against the schema that key falls under (feature-list audit #51). A CSM's
     // own lock does not govern a caller that CSM's visibility refuses (round 15).
-    const copyValidation = await validateMemoryWrite(key, sourceRecord.value, storage, undefined, req.auth ?? null);
+    const copyValidation = await validateMemoryWrite(key, sourceRecord.value, storage, undefined, req.auth ?? null, callerGaii);
     if (!copyValidation.valid) {
       res.status(422).json(error(config.nodeId, 'SCHEMA_VALIDATION_FAILED',
         'The copied value does not match the schema locked on this key. Read the schema at schema_url; the copy is stored only when the value matches it.', 422, {

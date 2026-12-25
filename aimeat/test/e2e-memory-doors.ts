@@ -845,8 +845,8 @@ await test('the bin route is not reached by a caller with no token (401)', async
 console.log('Cleanup');
 
 await test('drop the schema lock and both owners', async () => {
-  // The lock is node-wide, not per-owner, so a suite that leaves one behind changes what the next
-  // one may write.
+  // The first account here is the operator, whose lock is node-wide, so a suite that leaves one
+  // behind changes what the next one may write.
   const unlock = await json(`/v1/memory/${encodeURIComponent(SCHEMA_PREFIX)}/schema`, {
     method: 'DELETE', headers: ownerAuth(),
   });

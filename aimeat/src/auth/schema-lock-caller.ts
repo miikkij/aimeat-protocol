@@ -13,8 +13,8 @@
  *   something acting for the operator account that holds operator:admin), and then requireScope
  *   ('memory:write') decides: the owner in person passes, and anything else must hold the word, with
  *   requireScope's own refusal (the agent's card and its one-press allow address). A visitor from
- *   another node and the anonymous identity are refused first: a lock governs every account's writes
- *   to a matching key. The service then limits an app grant and an ecosystem app to a lock they
+ *   another node and the anonymous identity are refused first: a lock governs the records of an account
+ *   of this node, or node-wide those of every account. The service then limits an app grant and an ecosystem app to a lock they
  *   already hold (services/schema-lock/write.ts), so neither sets a new one.
  * @structure requireSchemaLockCaller(storage)
  * @usage router.put('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), handler)

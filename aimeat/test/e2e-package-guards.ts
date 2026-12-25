@@ -22,6 +22,8 @@
  *   - Phase 6: the skill registry and an organism's namespace in a memory component
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-guards
  * @version-history
+ *   2026-12-25 — An installer's lock is on their own records (Core 6.6), so it is read with their token, and
+ *     another owner's lock on the same pattern is that owner's own; the old case asserted a refusal.
  *   2026-12-15 — Rule 2b: the installed key, the lock after a refused and an allowed removal, the version list after a
  *     refused and an allowed version, and the composed package are read back.
  *   v1.3.0 — 2026-12-03 — Phase 6: a package whose memory component names an organism's workspace skill
@@ -161,7 +163,9 @@ console.log('\nPhase 2 — Structure locks');
 const LOCKED = `guardlock${stamp}.items`;
 const OPEN = `guardopen${stamp}.items`;
 // The lock a write under the prefix meets: a prefix lock applies to the keys below it.
-const lockOf = async (key: string) => (await json(`/v1/memory/${encodeURIComponent(`${key}.probe`)}/schema`)).body;
+// With a token, the lock that holds that person's records; without one, the node-wide lock.
+const lockOf = async (key: string, token?: string) =>
+    (await json(`/v1/memory/${encodeURIComponent(`${key}.probe`)}/schema`, token ? { headers: authed(token) } : {})).body;
 
 await test('A package whose cortex would replace another person\'s structure lock is refused, and the lock is untouched', async () => {
     const lock = await json(`/v1/memory/${encodeURIComponent(LOCKED)}/schema`, {
@@ -182,10 +186,10 @@ await test('A package\'s lock on a free key is set, and the uninstall takes it a
     const group = await publish(bToken, `guardopenpkg${stamp}`, [cortexWithSchema(`guardopencx${stamp}`, OPEN)]);
     const r = await install(bToken, group);
     assert(r.status === 201, `install: ${r.status} ${JSON.stringify(r.body)}`);
-    assert(JSON.stringify(await lockOf(OPEN)).includes('"title"'), 'the package set its lock');
+    assert(JSON.stringify(await lockOf(OPEN, bToken)).includes('"title"'), 'the package set its lock');
     const del = await json(`/v1/instances/${r.body.data.id}`, { method: 'DELETE', headers: authed(bToken), body: JSON.stringify({ removeComponents: true }) });
     assert(del.status === 200, `uninstall: ${del.status} ${JSON.stringify(del.body)}`);
-    assert(!JSON.stringify(await lockOf(OPEN)).includes('"title"'), 'the uninstall removed what the package set');
+    assert(!JSON.stringify(await lockOf(OPEN, bToken)).includes('"title"'), 'the uninstall removed what the package set');
 });
 
 const SHARED = `guardshared${stamp}.items`;
@@ -208,23 +212,26 @@ const OWN = `guardown${stamp}.items`;
 // bare account name. Until 2026-10-20 the schema route compared the two spellings exactly and told
 // the owner the lock was somebody else's (the identity-resolution re-read). B, not A: A is the
 // operator, whose override passes either way.
-await test('The owner changes and removes, by hand, the lock their own package set; another owner still cannot', async () => {
+await test('The owner changes and removes, by hand, the lock their own package set; another owner\'s lock on the pattern does not touch it', async () => {
     const group = await publish(bToken, `guardownpkg${stamp}`, [cortexWithSchema(`guardowncx${stamp}`, OWN)]);
     const r = await install(bToken, group);
     assert(r.status === 201, `B installs: ${r.status} ${JSON.stringify(r.body)}`);
     const cToken = await newOwner(`guardc${stamp}`);
     const shape = { schema: { type: 'object', properties: { title: { type: 'string' }, note: { type: 'string' } } }, apply_to: 'prefix', schema_mode: 'strict' };
     const byC = await json(`/v1/memory/${encodeURIComponent(OWN)}/schema`, { method: 'PUT', headers: authed(cToken), body: JSON.stringify(shape) });
-    assert(byC.status === 403, `C changes B's lock: ${byC.status} ${JSON.stringify(byC.body)}`);
+    // C's lock is C's own (Core 6.6): B's stays as the package set it.
+    assert(byC.status === 200 && !JSON.stringify(await lockOf(OWN, bToken)).includes('"note"'), `C changed B's lock: ${byC.status} ${JSON.stringify(byC.body)}`);
     const byB = await json(`/v1/memory/${encodeURIComponent(OWN)}/schema`, { method: 'PUT', headers: authed(bToken), body: JSON.stringify(shape) });
     assert(byB.status === 200, `B changes the lock B's package set: ${byB.status} ${JSON.stringify(byB.body)}`);
-    assert(JSON.stringify(await lockOf(OWN)).includes('"note"'), 'the lock carries B\'s change');
+    assert(JSON.stringify(await lockOf(OWN, bToken)).includes('"note"'), 'the lock carries B\'s change');
     const delC = await json(`/v1/memory/${encodeURIComponent(OWN)}/schema?apply_to=prefix`, { method: 'DELETE', headers: authed(cToken) });
-    assert(delC.status === 403, `C removes B's lock: ${delC.status} ${JSON.stringify(delC.body)}`);
-    assert(JSON.stringify(await lockOf(OWN)).includes('"note"'), 'the lock is gone after C\'s refused removal');
+    assert(delC.status === 200, `C removes C's own lock: ${delC.status} ${JSON.stringify(delC.body)}`);
+    const again = await json(`/v1/memory/${encodeURIComponent(OWN)}/schema?apply_to=prefix`, { method: 'DELETE', headers: authed(cToken) });
+    assert(again.status === 404, `C and B's lock: ${again.status} ${JSON.stringify(again.body)}`);
+    assert(JSON.stringify(await lockOf(OWN, bToken)).includes('"note"'), 'B\'s lock is gone after C\'s removal');
     const delB = await json(`/v1/memory/${encodeURIComponent(OWN)}/schema?apply_to=prefix`, { method: 'DELETE', headers: authed(bToken) });
     assert(delB.status === 200, `B removes it: ${delB.status} ${JSON.stringify(delB.body)}`);
-    assert(!JSON.stringify(await lockOf(OWN)).includes('"note"'), `the lock is still there after B removed it: ${JSON.stringify(await lockOf(OWN))}`);
+    assert(!JSON.stringify(await lockOf(OWN, bToken)).includes('"note"'), `the lock is still there after B removed it: ${JSON.stringify(await lockOf(OWN, bToken))}`);
 });
 
 console.log('\nPhase 3 — The gallery');

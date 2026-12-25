@@ -470,8 +470,7 @@ Every action can have two values, and they do different jobs:
   binds to the host its script names, whoever calls, until its code is written again (an install,
   a redeploy, a ZIP upload, a package install or a changed action script). So publishing new code
   for an old extension brings it under the rules above: declare \`uses_secrets\` when you do.
-- Through living-hooks, a host on the operator's node-wide allowlist binds by itself; a host only on
-  the person's own allowlist asks the owner once per secret and host.
+- Through living-hooks, a host on the operator's node-wide allowlist binds by itself; a host only on the person's own allowlist asks the owner once per secret and host.
 - **Every refused first use asks the owner.** The \`SECRET_HOST\` text names a page
   (/v1/secret-allow?...) where the owner, signed in, allows that extension to send that secret to
   that host with one press, and the owner gets the same question in the bell. Give that address to
@@ -483,13 +482,7 @@ Every action can have two values, and they do different jobs:
   is private unless the script asks \`visibility: 'public'\`, or \`'owner'\`, which opens it to the
   owner's own agents and apps and nobody else: an agent then names it \`<owner@node>/<key>\`, for
   example as the \`storage_key\` of an icon_upload.
-- **What the calling app or agent needs.** Your extension gets no more than its caller was allowed.
-  \`ctx.files.write\` asks \`storage:write\`. \`ctx.datapackage.publish\` and \`fail\` ask \`storage:write\` and
-  \`memory:write\`. \`ctx.files.read\` of a file that is not public asks \`storage:read\`, except when a
-  person's own agent, or an app that person published, calls that person's own extension. A caller
-  without the permission gets 403 with the reason \`SCOPE_DENIED\`, and the message says who gives it. Name
-  these words in the \`aimeat-scopes\` of every app that calls such an action. A person signed in
-  themselves is never asked.
+- **What the calling app or agent needs.** Your extension gets no more than its caller was allowed. \`ctx.files.write\` asks \`storage:write\`. \`ctx.datapackage.publish\` and \`fail\` ask \`storage:write\` and \`memory:write\`. \`ctx.files.read\` of a file that is not public asks \`storage:read\`, except when a person's own agent, or an app that person published, calls that person's own extension. A caller without the permission gets 403 with the reason \`SCOPE_DENIED\`, and the message says who gives it. Name these words in the \`aimeat-scopes\` of every app that calls such an action. A person signed in themselves is never asked.
 - **A file linked from a workspace record opens to that workspace's members.** When a record that
   contains \`/v1/pub/<owner>/<key>\` is written or published into a workspace, a private file of the
   writer becomes readable by the workspace's members; a file of somebody else stays as it is.

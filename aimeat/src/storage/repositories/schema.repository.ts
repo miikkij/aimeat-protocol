@@ -10,6 +10,9 @@
  *     listSchemas, findApplicableSchema
  *
  * @version-history
+ *   2026-12-25 — A lock of one account: `account` on getSchema, deleteSchema and findApplicableSchema, and
+ *     listAccountSchemas. listSchemas answers the node-wide locks only.
+ *     setAccountSchemas stores an account's locks inside its limit in one step.
  *   2026-10-16 — deleteSchema takes an optional applyTo, so one row of a pattern can go without the
  *     other principal's row beside it (QA audit S2-04).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
@@ -17,10 +20,26 @@
 import type { SchemaRecord } from '../interface.js';
 
 export interface SchemaRepository {
+  /** Stores the lock where it belongs: with `record.account` that account's, without it node-wide. */
   setSchema(record: SchemaRecord): Promise<SchemaRecord>;
-  getSchema(keyPattern: string, applyTo?: 'exact' | 'prefix'): Promise<SchemaRecord | null>;
-  /** Without `applyTo`, every row of the pattern; with it, that one row (the table key is both). */
-  deleteSchema(keyPattern: string, applyTo?: 'exact' | 'prefix'): Promise<boolean>;
+  /**
+   * Stores locks of ONE account (each record names it), all or none: false, and nothing written, when new
+   * rows would leave the account with more than `limit`. Counted and written in one step, so simultaneous
+   * calls never pass the limit together. Changing rows the account has is always stored.
+   */
+  setAccountSchemas(records: ReadonlyArray<SchemaRecord & { account: string }>, limit: number): Promise<boolean>;
+  /** The node-wide lock on a pattern, or with `account` that account's own. Never one for the other. */
+  getSchema(keyPattern: string, applyTo?: 'exact' | 'prefix', account?: string): Promise<SchemaRecord | null>;
+  /** Without `applyTo`, both rows of the pattern; with it, that one row. `account` as in getSchema. */
+  deleteSchema(keyPattern: string, applyTo?: 'exact' | 'prefix', account?: string): Promise<boolean>;
+  /** The node-wide locks. */
   listSchemas(prefix?: string): Promise<SchemaRecord[]>;
-  findApplicableSchema(memoryKey: string): Promise<SchemaRecord | null>;
+  /** The locks of one account. */
+  listAccountSchemas(account: string, prefix?: string): Promise<SchemaRecord[]>;
+  /**
+   * The lock that governs a key in the namespace of `account`: out of the node-wide locks and that
+   * account's own. Without `account` (an extension's, an organism's or a visitor's namespace) out of
+   * the node-wide ones.
+   */
+  findApplicableSchema(memoryKey: string, account?: string): Promise<SchemaRecord | null>;
 }

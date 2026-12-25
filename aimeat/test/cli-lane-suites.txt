@@ -170,6 +170,7 @@ e2e-exchange-mcp
 e2e-exchange-paid-rights
 e2e-exposure-conflicts
 e2e-exposure-report
+e2e-ext-caller-scopes
 e2e-ext-person-decision
 e2e-extension-shared-secret
 e2e-federation-journey
@@ -305,6 +306,7 @@ e2e-schedule-ai-input-reach
 e2e-schedule-edit-checks
 e2e-schedule-sibling-instruction
 e2e-scheduled-ext-files
+e2e-schema-lock-own-account
 e2e-schema-pattern-safety
 e2e-search-visibility
 e2e-secret-shares

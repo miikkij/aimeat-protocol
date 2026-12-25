@@ -549,7 +549,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:57c713ea8c9a283ac0ca7c61"
+      "digest": "sha256:9e19d1fe36a964eb2e8abed6"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-25",
@@ -768,7 +768,7 @@
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:ce2efb3ab42aea43d940927d"
+      "digest": "sha256:d96bc98c4e81b5198c7d6fcf"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-24",
@@ -1072,7 +1072,7 @@
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "abf70204f71bf553",
       ".githooks/pre-commit": "94ec1da55657aa10",
-      "aimeat/src/services/builder/extension-prompt.ts": "b347b17e3b22edd8"
+      "aimeat/src/services/builder/extension-prompt.ts": "4e2bfc2c0706b533"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "cd52658beb9bddf7",
@@ -1143,7 +1143,7 @@
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6"
     },
     "node:aimeat-extension-builder": {
-      "aimeat/src/services/builder/extension-prompt.ts": "b347b17e3b22edd8",
+      "aimeat/src/services/builder/extension-prompt.ts": "4e2bfc2c0706b533",
       "aimeat/src/services/extension/ctx-contract.ts": "d2782b3945230ea1",
       "aimeat/src/services/extension/manifest.ts": "b0cb2b2c458d9be2",
       "aimeat/src/services/extension-access/paywall.ts": "1bf49aa5f2a857ed",
@@ -1152,7 +1152,7 @@
       "aimeat/src/services/extension/schedules.ts": "f0bd6c707f8fbcf9"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "e4d07ea957b79ae8",
+      "aimeat/src/routes/memory/bulk.ts": "95776c40ecb306be",
       "aimeat/src/routes/memory/key.ts": "13ce67b7f9570831",
       "aimeat/src/services/memory/bin.ts": "505b383e4b6327e5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",

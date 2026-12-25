@@ -12,8 +12,9 @@
  *     writing it. So a key that exists is refused unless this same component wrote it before (its
  *     `_pkg:<registered name>` manifest lists it: the update path re-registers under the same name)
  *     or an install of the same package group did (the record carries `package:<groupId>`).
- *   - A CORTEX component's `schema` parts set strict schema locks, and a lock is found by its key
- *     pattern alone (storage.findApplicableSchema), so it governs every owner on the node. The schema
+ *   - A CORTEX component's `schema` parts set strict schema locks. An ordinary account's locks govern its
+ *     own records (services/schema-lock/account.ts), so what a part can take over is a NODE-WIDE lock: an
+ *     organism's, a CSM's, the node's or the operator's, which governs every owner on the node. The schema
  *     route refuses to replace another principal's lock (SCHEMA_LOCKED_BY_OTHER, routes/schemas.ts);
  *     the package path wrote it anyway, and the uninstall then deleted it. The owner's own lock, or
  *     one an agent of theirs set, may be replaced as before. Another person's lock that already is
@@ -25,6 +26,8 @@
  *   const refusal = await componentCollision(storage, { type, content, registeredAs, owner, ownerGaii, groupId });
  *   if (refusal) return refusal;   // before the first write
  * @version-history
+ *   2026-12-25 — Only a node-wide lock is in the way: two owners' locks on one pattern stand side by
+ *     side (Core 6.6).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 1).
  */
 import { createHash } from 'node:crypto';
@@ -142,7 +145,7 @@ export async function componentCollision(
     if (held.length === 0) return null;
     const named = held.map(k => `"${k}"`).join(', ');
     const message = `Component "${input.componentId}" would replace the structure lock on ${named}, which somebody else set. `
-      + 'A lock applies to everyone on this node, so a package cannot replace another person\'s.';
+      + 'That lock applies to everyone on this node, so a package cannot replace it.';
     return { code: 'SCHEMA_LOCKED_BY_OTHER', message, error: `SCHEMA_LOCKED_BY_OTHER: ${message}` };
   }
   return null;

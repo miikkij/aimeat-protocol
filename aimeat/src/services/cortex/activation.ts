@@ -6,6 +6,14 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A schema component locks the activating account's own records; an operator's activation
+ *     locks node-wide, and so does its redeploy (`nodeWideLocks`). A deactivation removes the rows of
+ *     either kind (Core 6.6; services/schema-lock/place.ts). An operator who activates another person's
+ *     cortex locks that person's records, in that person's name, where the person may set the lock.
+ *   2026-12-25 — The schema locks are stored first and together, inside the account's limit, and the limit
+ *     is asked for all of them at once (services/schema-lock/limit.ts): one cortex could take an account
+ *     past it. A redeploy names the operator's node-wide locks that stay so (`ActivationLocks.stays`):
+ *     one by the operator's agent took them off every other account.
  *   2026-11-21 — A board removed on deactivation takes its posts' content risk marks with it.
  *   2026-11-13 — Moved unchanged from src/routes/cortex/activation.ts: it reads no request and every
  *     import is a service, so the cortex lifecycle service no longer imports a route file (structure
@@ -60,7 +68,11 @@ import { cortexOntologyToSkos } from './ontology-skos.js';
 import { accountPrincipals } from '../db/owner-identity.js';
 import { schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
+import { lockAccountFor } from '../schema-lock/account.js';
+import { accountLockLimitRefusal, MAX_ACCOUNT_LOCKS, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
+import { lockPlace, storeLocks } from '../schema-lock/place.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 
 // ── Activation Logic ──
@@ -83,6 +95,24 @@ export interface CortexActor {
   identity: string;
 }
 
+/** Whose records an activation's schema locks govern. */
+export interface ActivationLocks {
+  /**
+   * They govern every account, and the account's limit does not hold them: what an operator sets. A
+   * redeploy asks the stricter ceilings (isOperator false) and still puts an operator's locks back.
+   */
+  nodeWide: boolean;
+  /** Locks that stay node-wide whoever redeploys (services/schema-lock/place.ts operatorNodeWideLocks). */
+  stays?: ReadonlySet<string>;
+}
+
+type SchemaComponent = Extract<CortexExtensionRecord['components'][number], { type: 'schema' }>;
+
+/** The lock each schema component sets. */
+export function schemaLocksOf(ext: Pick<CortexExtensionRecord, 'components'>): LockRow[] {
+  return ext.components.filter((c): c is SchemaComponent => c.type === 'schema').map(c => ({ keyPattern: c.key_pattern, applyTo: c.apply_to }));
+}
+
 /**
  * What activating `ext` would refuse, asked without writing anything: the public-board ceiling,
  * for all of its NEW public boards at once (asking per board would count the same free slot
@@ -90,7 +120,8 @@ export interface CortexActor {
  * it before it swaps a byte (routes/cortex.ts upsertCortex).
  *
  * `replacing` is an activation torn down before this one runs, as a redeploy tears down the old one:
- * its boards are deleted first, so they are neither "already there" nor held against the ceiling.
+ * its boards and schema locks are deleted first, so they are neither "already there" nor held against
+ * the ceiling.
  */
 export async function activationRefusal(
   ext: Pick<CortexExtensionRecord, 'name' | 'components' | 'installedBy'>,
@@ -98,13 +129,14 @@ export async function activationRefusal(
   storage: Storage,
   gaii: string,
   isOperator = false,
-  replacing?: Pick<CortexExtensionRecord, 'activationArtifacts'>,
+  replacing?: Pick<CortexExtensionRecord, 'components' | 'activationArtifacts'>,
+  locks: ActivationLocks = { nodeWide: isOperator },
 ): Promise<BoardWriteRefusal | null> {
   // The schema locks first: who may lock each pattern, and the locks of another account it would
   // replace, shadow or sit under (services/schema-lock-rule.ts, the rule PUT /v1/memory/:key/schema
   // asks). The activation set locks with no check, so a cortex replaced another account's lock and
   // its deactivation deleted it (QA audit S7-01).
-  const schemaRefusal = await activationSchemaRefusal(ext, config, storage, gaii, isOperator);
+  const schemaRefusal = await activationSchemaRefusal(ext, config, storage, gaii, isOperator, replacing, locks);
   if (schemaRefusal) return schemaRefusal;
 
   const boardRefusal = await foreignBoardRefusal(ext, storage, gaii);
@@ -174,8 +206,10 @@ async function activationSchemaRefusal(
   storage: Storage,
   gaii: string,
   isOperator: boolean,
+  replacing: Pick<CortexExtensionRecord, 'components' | 'activationArtifacts'> | undefined,
+  locks: ActivationLocks,
 ): Promise<BoardWriteRefusal | null> {
-  const schemas = ext.components.filter((c): c is Extract<typeof c, { type: 'schema' }> => c.type === 'schema');
+  const schemas = ext.components.filter((c): c is SchemaComponent => c.type === 'schema');
   if (schemas.length === 0) return null;
   const owner = localAccountName(gaii);
   const ownerGhii = `${owner}@${config.nodeId}`;
@@ -184,7 +218,7 @@ async function activationSchemaRefusal(
     principal: isAgent ? gaii : ownerGhii, owner, roles: isAgent ? ['agent'] : ['owner'], isOperator,
   };
   for (const comp of schemas) {
-    const ruled = await schemaLockRefusal({ storage, config }, caller, comp.key_pattern, comp.apply_to, async () => isOperator);
+    const ruled = await schemaLockRefusal({ storage, config }, caller, comp.key_pattern, comp.apply_to, async () => isOperator, true);
     if (ruled) return { ok: false, status: ruled.status, code: ruled.code, message: ruled.message };
     const held = await storage.getSchema(comp.key_pattern, comp.apply_to);
     if (held && !isOperator && !isOwnersLock(held.lockedBy, owner, ownerGhii)) {
@@ -194,7 +228,44 @@ async function activationSchemaRefusal(
       };
     }
   }
-  return null;
+  if (locks.nodeWide) return null;
+  // The account's limit, for all of the locks together, less the ones the redeploy removes.
+  const adds: LockRow[] = [];
+  for (const row of schemaLocksOf(ext)) {
+    if ((await lockPlace(storage, config.nodeId, { ...row, owner, isOperator: false, stays: locks.stays })).account) adds.push(row);
+  }
+  const recorded = new Set(replacing?.activationArtifacts.schemaKeys ?? []);
+  const full = await accountLockLimitRefusal(storage, owner, adds, replacing ? schemaLocksOf(replacing).filter(r => recorded.has(r.keyPattern)) : []);
+  return full ? { ok: false, status: full.status, code: full.code, message: full.message } : null;
+}
+
+/**
+ * In whose name an activation sets a schema component's lock: the activating principal's, or the
+ * installer's when an operator activates another person's cortex. In the operator's name the lock would
+ * hold every account to one person's cortex, and that person could not activate it again. A lock the
+ * installer may not set stays the operator's: a pattern over every key, or a key another account's
+ * node-wide lock governs.
+ */
+async function activationLockHolder(
+  ext: Pick<CortexExtensionRecord, 'installedBy'>,
+  config: AimeatConfig,
+  storage: Storage,
+  gaii: string,
+  nodeWide: boolean,
+  at: { key_pattern: string; apply_to: 'exact' | 'prefix' },
+): Promise<{ lockedBy: string; owner: string; isOperator: boolean }> {
+  const acting = { lockedBy: gaii, owner: localAccountName(gaii), isOperator: nodeWide };
+  const installer = localAccountName(ext.installedBy);
+  if (installer === acting.owner || !lockAccountFor(at.key_pattern, installer, false)) return acting;
+  const account = await storage.getOwner(installer);
+  if (!account || isOperatorAccount(account)) return acting;
+  const ghii = `${installer}@${config.nodeId}`;
+  const held = await storage.getSchema(at.key_pattern, at.apply_to);
+  if (held && !isOwnersLock(held.lockedBy, installer, ghii)) return acting;
+  const refused = await schemaLockRefusal({ storage, config }, { principal: ghii, owner: installer, roles: ['owner'], isOperator: false },
+    at.key_pattern, at.apply_to, async () => false, true);
+  // The installer's own limit is not asked: it is the operator's to pass, as every other one is.
+  return refused ? acting : { lockedBy: installer, owner: installer, isOperator: false };
 }
 
 /** The pattern recorded in `schemaKeys`, and the rows of it this deactivation may remove. */
@@ -203,19 +274,44 @@ async function ownSchemaRows(
   storage: Storage,
   key: string,
   holders: ReadonlySet<string>,
-): Promise<Array<'exact' | 'prefix'>> {
+  accounts: ReadonlySet<string>,
+): Promise<Array<{ applyTo: 'exact' | 'prefix'; account?: string }>> {
   // The apply_to the cortex declared for this pattern, when its components still say; both rows
   // otherwise (a record from before the components were kept beside the artifacts).
   const declared = new Set(ext.components
     .filter((c): c is Extract<typeof c, { type: 'schema' }> => c.type === 'schema' && c.key_pattern === key)
     .map(c => c.apply_to));
-  const rows: Array<'exact' | 'prefix'> = [];
+  const rows: Array<{ applyTo: 'exact' | 'prefix'; account?: string }> = [];
   for (const applyTo of ['exact', 'prefix'] as const) {
     if (declared.size > 0 && !declared.has(applyTo)) continue;
-    const row = await storage.getSchema(key, applyTo);
-    if (row && holders.has(row.lockedBy)) rows.push(applyTo);
+    for (const account of [undefined, ...accounts]) {
+      const row = await storage.getSchema(key, applyTo, account);
+      if (row && holders.has(row.lockedBy)) rows.push(account ? { applyTo, account } : { applyTo });
+    }
   }
   return rows;
+}
+
+/**
+ * Store the schema components' locks, all or none: SchemaLockLimitError when another request took the
+ * account's last places after activationRefusal counted them.
+ */
+async function storeActivationLocks(
+  ext: CortexExtensionRecord, config: AimeatConfig, storage: Storage, gaii: string, locks: ActivationLocks, now: string,
+): Promise<void> {
+  const rows: Parameters<typeof storeLocks>[1][number][] = [];
+  for (const comp of ext.components) {
+    if (comp.type !== 'schema') continue;
+    const holder = await activationLockHolder(ext, config, storage, gaii, locks.nodeWide, comp);
+    const place = await lockPlace(storage, config.nodeId, {
+      keyPattern: comp.key_pattern, applyTo: comp.apply_to, owner: holder.owner, isOperator: holder.isOperator, stays: locks.stays,
+    });
+    rows.push({ place, record: {
+      keyPattern: comp.key_pattern, applyTo: comp.apply_to, schemaJson: comp.schema, schemaMode: 'strict',
+      lockedBy: holder.lockedBy, setAt: now, updatedAt: now,
+    } });
+  }
+  if (!(await storeLocks(storage, rows, locks.nodeWide ? null : MAX_ACCOUNT_LOCKS))) throw new SchemaLockLimitError();
 }
 
 export async function activateExtension(
@@ -226,6 +322,7 @@ export async function activateExtension(
   // Whether the person activating counts as an operator, for the one component type that has a
   // ceiling. Defaults to false, which is the stricter answer: a caller that cannot say is bounded.
   isOperator = false,
+  locks: ActivationLocks = { nodeWide: isOperator },
 ): Promise<CortexActivationArtifacts> {
   const { gaii } = actor;
   const artifacts: CortexActivationArtifacts = {
@@ -250,22 +347,14 @@ export async function activateExtension(
   // upsert now asks activationRefusal() itself before its first write (routes/cortex.ts).
   //
   // Asked once, for ALL the new public boards together (activationRefusal says why).
-  const ceiling = await activationRefusal(ext, config, storage, gaii, isOperator);
+  const ceiling = await activationRefusal(ext, config, storage, gaii, isOperator, undefined, locks);
   if (ceiling) throw new Error(ceiling.message);
+  await storeActivationLocks(ext, config, storage, gaii, locks, now);
 
   for (const comp of ext.components) {
     switch (comp.type) {
-      // 1. schema
+      // 1. schema: stored above, before the first other write
       case 'schema': {
-        await storage.setSchema({
-          keyPattern: comp.key_pattern,
-          applyTo: comp.apply_to,
-          schemaJson: comp.schema,
-          schemaMode: 'strict',
-          lockedBy: gaii,
-          setAt: now,
-          updatedAt: now,
-        });
         artifacts.schemaKeys.push(comp.key_pattern);
         logger.info(`Cortex activated schema: ${comp.key_pattern}`, { extension: ext.name });
         break;
@@ -469,10 +558,11 @@ export async function deactivateExtension(
   // every row of the pattern, so a deactivation took another account's lock with it (QA audit S7-01).
   if (artifacts.schemaKeys.length > 0) {
     const holders = new Set([gaii, ...await installerPrincipals()]);
+    const accounts = new Set([localAccountName(gaii), localAccountName(ext.installedBy)]);
     for (const key of artifacts.schemaKeys) {
-      for (const applyTo of await ownSchemaRows(ext, storage, key, holders)) {
-        await storage.deleteSchema(key, applyTo);
-        logger.info(`Cortex deactivated schema: ${key}`, { extension: ext.name, apply_to: applyTo });
+      for (const { applyTo, account } of await ownSchemaRows(ext, storage, key, holders, accounts)) {
+        await storage.deleteSchema(key, applyTo, account);
+        logger.info(`Cortex deactivated schema: ${key}`, { extension: ext.name, apply_to: applyTo, account: account ?? null });
       }
     }
   }

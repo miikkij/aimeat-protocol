@@ -12,6 +12,9 @@
  *   - PUT /v1/memory/:key/schema: validate the schema, enforce lock ownership, persist + cache-bust
  *
  * @version-history
+ *   2026-12-25 — An ordinary account's lock governs that account's own records and answers as no lock to
+ *     every other caller; GET, DELETE and the list take ?account= from the operator (Core 6.6;
+ *     services/schema-lock/account.ts).
  *   2026-12-25 — The handlers call services/schema-lock/write.ts, where an agent of the owner holding
  *     memory:write-as-owner also changes and removes a lock its owner or a sibling set, and with
  *     organism:write a place's lock its owner manages (security review, item E1.7; Jouni, 2026-12-25).
@@ -54,9 +57,8 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { requireSchemaLockCaller } from '../auth/schema-lock-caller.js';
 import { success, error } from '../middleware/envelope.js';
-import { csmLockShownTo } from '../services/csm-service.js';
 import { callerOf } from '../middleware/caller.js';
-import { readSchemaLock, removeSchemaLock, writeSchemaLock } from '../services/schema-lock/write.js';
+import { listSchemaLocks, readSchemaLock, removeSchemaLock, writeSchemaLock } from '../services/schema-lock/write.js';
 
 export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -79,17 +81,23 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
     ]));
   });
 
-  // GET /v1/memory/:key/schema — read schema for a memory key (Tier 0, no auth). The lock a CSM owns
-  // answers as no lock to a caller the CSM's visibility refuses.
+  // GET /v1/memory/:key/schema — the lock that governs a key in the caller's records (Tier 0, no auth:
+  // the node-wide one). Another account's lock, and the lock a CSM owns to a caller the CSM's
+  // visibility refuses, answer as no lock.
   router.get('/v1/memory/:key/schema', async (req, res) => {
     const key = decodeURIComponent(req.params.key as string);
-    res.json(success(config.nodeId, await readSchemaLock(deps, readerOf(req), key)));
+    const out = await readSchemaLock(deps, readerOf(req), key, req.query.account);
+    if (!out.ok) {
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
+      return;
+    }
+    res.json(success(config.nodeId, out.data));
   });
 
   // DELETE /v1/memory/:key/schema — delete schema for a memory key
   router.delete('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), async (req, res) => {
     const key = decodeURIComponent(req.params.key as string);
-    const out = await removeSchemaLock(deps, callerOf(req, config.nodeId, storage), key, req.query.apply_to);
+    const out = await removeSchemaLock(deps, callerOf(req, config.nodeId, storage), key, req.query.apply_to, req.query.account);
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
       return;
@@ -99,14 +107,15 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
     ]));
   });
 
-  // GET /v1/schemas — list all schemas (Tier 0, no auth), less the lock rows of CSMs this caller may
-  // not read (csmLockShownTo).
+  // GET /v1/schemas — the node-wide locks (Tier 0, no auth), less those of CSMs this caller may not
+  // read, and the caller's own account's.
   router.get('/v1/schemas', async (req, res) => {
-    const prefix = req.query.prefix as string | undefined;
-
-    const viewer = readerOf(req);
-    const schemas = [];
-    for (const s of await storage.listSchemas(prefix)) if (await csmLockShownTo(storage, s.keyPattern, viewer)) schemas.push(s);
+    const out = await listSchemaLocks(deps, readerOf(req), typeof req.query.prefix === 'string' ? req.query.prefix : undefined, req.query.account);
+    if (!out.ok) {
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
+      return;
+    }
+    const schemas = out.data;
 
     res.json(success(config.nodeId, {
       schemas: schemas.map(s => ({
@@ -116,6 +125,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
         locked_by: s.lockedBy,
         set_at: s.setAt,
         has_semantic: !!s.semanticContext,
+        account: s.account ?? null,
       })),
       total: schemas.length,
     }));
