@@ -36,6 +36,7 @@
  * @structure LoopDeps · initLoops · advanceLoops · answerLoopLimit
  * @usage const changed = await advanceLoops(deps, ownerGhii, run, ctx, now);   // engine.ts tick
  * @version-history
+ *   v1.4.0 -- 2026-12-25 -- A next round cancels the child run a branch of the round before still waits for (dropChild).
  *   v1.3.0 -- 2026-12-23 -- Security review portion 39: a condition whose key cannot be built fails the loop's last step with
  *     the reason (F-19cbc959ce), a condition with no verdict leaves the loop undecided (it ended the loop), and the
  *     judge's verdict on a condition is kept for the round (F-d0051034e2). The stop at a loop's question skips the open
@@ -56,6 +57,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { LOOP_MAX_ROUNDS, loopRoundVar, type WorkflowLoop, type WorkflowRunLoop } from '../../models/workflow-loop.js';
 import type { StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
+import type { WorkflowChildRef } from '../../models/workflow-subflow.js';
 import type { SignalEvalCtx } from './signal-eval.js';
 import { evalSignal, keyFailure } from './engine-observe.js';
 import { failDownstream } from './engine-readiness.js';
@@ -74,7 +76,9 @@ import { loc } from './engine-util.js';
 import { logger } from '../../utils/logger.js';
 
 /** What the loop half needs of the engine: its storage, config, a save of the run log before a change, and the word to the owner of a step that failed. */
-export interface LoopDeps { storage: Storage; config: AimeatConfig; flush: () => Promise<void>; onFail?: (stepId: string) => Promise<void> }
+export interface LoopDeps { storage: Storage; config: AimeatConfig; flush: () => Promise<void>; onFail?: (stepId: string) => Promise<void>;
+  /** Cancel a child run that a branch of the round before still waits for: the next round starts its own (engine-child.ts). */
+  dropChild?: (child: WorkflowChildRef) => void }
 
 const ANSWERS = new Set(['accept', 'more', 'stop']);
 
@@ -144,11 +148,12 @@ export function initLoops(def: WorkflowDef, vars: Record<string, string>): { loo
 }
 
 /** Run the block again: each step back to pending with what it wrote kept as previousWrites, the round on, the loops inside from round 1. */
-function nextRound(run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, blocks: Map<string, string[]>): void {
+function nextRound(deps: LoopDeps, run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, blocks: Map<string, string[]>): void {
   const block = blocks.get(l.id) ?? [];
   for (const id of block) {
     const prev = run.steps[id];
     if (!prev) continue;
+    for (const b of prev.branches ?? []) if (b.child?.runId && !b.child.status) deps.dropChild?.({ ...b.child });
     // The round is saved only after its first dispatch, so its calls have ids of their own (step-work.ts).
     const next: WorkflowRunStep = { ...freshStep(prev), callBase: pastEveryCall(prev) };
     if (prev.writes?.length) next.previousWrites = [...prev.writes];
@@ -320,7 +325,7 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
     await deps.flush();
     // The run log was full and the run stopped (run-log.ts): no round starts after that.
     if (!LIVE_RUN_STATES.has(run.status)) return true;
-    nextRound(run, l, st, blocks);
+    nextRound(deps, run, l, st, blocks);
     changed = true;
   }
   return changed;
@@ -368,7 +373,7 @@ export async function answerLoopLimit(deps: LoopDeps, run: WorkflowRun, stepId: 
   if (pick === 'accept') { st.status = 'ended'; st.endReason = 'accepted'; return { ok: true, stopped: false }; }
   if (pick === 'more') {
     st.extra = (st.extra ?? 0) + n; st.status = 'running';
-    nextRound(run, l, st, loopBlocks(run.defSnapshot));
+    nextRound(deps, run, l, st, loopBlocks(run.defSnapshot));
     return { ok: true, stopped: false };
   }
   return stopAtLoop(run, l, st, now, `Stopped at the limit of loop "${l.id}" by the workflow's owner.`);
@@ -398,6 +403,6 @@ async function answerNoProgress(
   await deps.flush();
   if (pick === 'stop') return stopAtLoop(run, l, st, now, `Stopped by the workflow's owner: round ${st.round} of loop "${l.id}" made no progress.`);
   st.status = 'running';
-  nextRound(run, l, st, loopBlocks(run.defSnapshot));
+  nextRound(deps, run, l, st, loopBlocks(run.defSnapshot));
   return { ok: true, stopped: false };
 }

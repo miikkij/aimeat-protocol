@@ -24,6 +24,7 @@
  *   await forgetAskedInOpenRuns(storage, nodeId, ghii, line);         // erasure-sweeps.ts, after the commit
  *   await cancelRunsWithoutParent(storage, nodeId, ghii);             // erasure-sweeps.ts, after the commit
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A run that ended while branches of it go on is reached too (lifecycle.ts readWatchedRuns).
  *   v1.2.0 — 2026-12-23 — endRunsOfGoneHolder (security review portion 40, F-37fd79ebfb).
  *   v1.1.0 — 2026-12-23 — forgetAskedInOpenRuns: a run's next save put the erased name back into the list of
  *     open runs (security review portion 39, change prover round 1).
@@ -34,7 +35,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowScope } from '../../models/workflow-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
-import { forgetAskedInIndex, readActiveRuns } from './lifecycle.js';
+import { forgetAskedInIndex, readActiveRuns, readWatchedRuns } from './lifecycle.js';
 import { readRun } from './run-store.js';
 import { holderReads } from './team-holder.js';
 import { forgetTeamHolder, type TeamEntry } from './team-registry.js';
@@ -76,7 +77,7 @@ export async function endRunsOfGoneHolder(deps: { storage: Storage; config: Aime
   const engine = nodeContext().workflow;
   if (!engine || await holderReads(deps, prior.holderGhii, scope)) return 0;
   let n = 0;
-  for (const open of await readActiveRuns(deps.storage, deps.config.nodeId)) {
+  for (const open of await readWatchedRuns(deps.storage, deps.config.nodeId)) {
     if (open.ownerGhii !== prior.holderGhii || open.workflowId !== prior.installedId) continue;
     if (await engine.cancelRun(open.ownerGhii, open.workflowId, open.runId)) n++;
   }
@@ -93,7 +94,7 @@ export async function cancelRunsWithoutParent(storage: Storage, nodeId: string, 
   const engine = nodeContext().workflow;
   if (!engine) return 0;
   let n = 0;
-  for (const open of await readActiveRuns(storage, nodeId)) {
+  for (const open of await readWatchedRuns(storage, nodeId)) {
     if (open.ownerGhii === ownerGhii) continue;
     const parent = (await readRun(storage, open.ownerGhii, open.workflowId, open.runId))?.parent;
     if (!parent) continue;

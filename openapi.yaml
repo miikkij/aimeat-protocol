@@ -9327,7 +9327,7 @@ components:
       properties:
         mode: { type: string, enum: [all, any, count] }
         count: { type: integer, minimum: 1, description: 'Mode count: how many must produce (1 to the size of the set).' }
-        rest: { type: string, enum: [continue, cancel], description: 'Mode any or count: the ones still open go on (continue, default) or are cancelled (cancel).' }
+        rest: { type: string, enum: [continue, cancel], description: 'Mode any or count: the ones still open go on (continue, default) or are cancelled (cancel). A branch that goes on ends with its own state, also after the run has ended: by its answer, by the end of its child run, or as timed-out at the step''s timeout_min.' }
     WorkflowForEach:
       type: object
       required: [as, max]
@@ -91057,7 +91057,10 @@ paths:
         Aborts a stuck / gone-wrong run: its still-open steps are marked skipped, the run becomes
         `cancelled`, and it leaves the active-run roster so the watchdog stops touching it. Already-
         dispatched agent tasks are left as-is (if one later finishes it no-ops, no resurrection).
-        Requires `workflow:write` (owners bypass). 409 if the run is unknown or already finished.
+        A run that has ended while branches of a fan-out step go on (`rest: continue`) keeps its status:
+        those branches are skipped and their child runs cancelled.
+        Requires `workflow:write` (owners bypass). 409 if the run is unknown, or already finished with
+        nothing going on.
       tags: [Workflows]
       security:
         - BearerAuth: []

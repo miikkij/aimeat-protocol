@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  * @version-history
+ *   v1.2.0 — 2026-12-25 — With rest continue a branch's child run goes on when the parent is done, and a cancel ends it.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-12-14 — aimeat_workflow_fork read back on A's REST read of the copy (the forked version's steps);
@@ -320,6 +321,47 @@ await test('deleting a workflow with its runs cancels a run in flight first, and
     const del = await json(`${BASE}/v1/workflows/${p}?with_runs=true`, { method: 'DELETE', headers: bearer(A.token) });
     assert(del.status === 200, `delete: ${del.status} ${short(del.body)}`);
     await until(() => runOf(A, CHILD, kid.runId), r => r?.status === 'cancelled', 'the child of a deleted run still runs');
+});
+
+const FANKID = `sf-fankid-${STAMP}`;
+/** A parent over two child runs that is done with the first: the second child still asks. */
+async function doneWithOne(p: string): Promise<{ rid: string; kid: string }> {
+    await save(A, FANKID, base([ask('ask', K('goon.{run}'), 'Ok for {item}?')], { vars: [{ name: 'item', type: 'string', description: { en_US: 'i' }, default: 'a' }] }));
+    await save(A, p, base([sub('fan', FANKID, { vars: { item: '{x}' } }, { for_each: { from_var: 'list', as: 'x', max: 5, join: { mode: 'any', rest: 'continue' } } })],
+        { vars: [{ name: 'list', type: 'string', description: { en_US: 'a JSON list' }, default: '["a","b"]' }] }));
+    const rid = await start(A, p);
+    const r = await until(() => runOf(A, p, rid), x => x?.steps?.fan?.branches?.length === 2 && x.steps.fan.branches.every((b: any) => b.child?.runId), 'two children did not start');
+    const [first, kid] = r.steps.fan.branches.map((b: any) => b.child.runId as string);
+    for (const k of [first, kid]) await until(() => runOf(A, FANKID, k), x => x?.steps?.ask?.state === 'waiting-human', 'a child did not ask');
+    assert((await post(A, `/v1/workflows/${FANKID}/runs/${first}/steps/ask/answer`, { picks: ['y'] })).status === 200, 'answer the first child');
+    const end = await until(() => runOf(A, p, rid), ended, 'the parent did not end with its first child');
+    assert(end.status === 'done' && end.steps.fan.branches.map((b: any) => b.state).join(',') === 'green,dispatched', `the parent: ${short(end)}`);
+    return { rid, kid };
+}
+
+await test('with rest continue the other child goes on when the parent is done, and its end reaches the parent', async () => {
+    const p = `sf-goon-${STAMP}`;
+    const { rid, kid } = await doneWithOne(p);
+    const still = await runOf(A, FANKID, kid);
+    assert(still.status === 'waiting-step' && still.steps.ask.state === 'waiting-human', `the other child goes on: ${short(still)}`);
+    assert((await post(A, `/v1/workflows/${FANKID}/runs/${kid}/steps/ask/answer`, { picks: ['y'] })).status === 200, 'answer the other child');
+    const after = await until(() => runOf(A, p, rid), r => r.steps.fan.branches[1].state !== 'dispatched', 'the parent did not see the other child end');
+    assert(after.status === 'done' && after.steps.fan.state === 'green' && after.steps.fan.branches[1].state === 'green' && after.steps.fan.branches[1].child.status === 'done', `the parent: ${short(after)}`);
+    assert((await runOf(A, FANKID, kid)).status === 'done', 'the other child is done');
+});
+
+await test('a cancel of a parent that is done ends the child that goes on; a delete with its runs does too', async () => {
+    const p = `sf-goon-c-${STAMP}`;
+    const { rid, kid } = await doneWithOne(p);
+    assert((await post(A, `/v1/workflows/${p}/runs/${rid}/cancel`)).status === 200, 'cancel what goes on');
+    await until(() => runOf(A, FANKID, kid), r => r?.status === 'cancelled', 'the child was not cancelled');
+    const after = await runOf(A, p, rid);
+    assert(after.status === 'done' && after.steps.fan.branches[1].state === 'skipped', `the parent stays done: ${short(after)}`);
+    expectRefusal(await post(A, `/v1/workflows/${p}/runs/${rid}/cancel`), 409, 'RUN_NOT_CANCELLABLE');
+    const d = `sf-goon-d-${STAMP}`;
+    const second = await doneWithOne(d);
+    assert((await json(`${BASE}/v1/workflows/${d}?with_runs=true`, { method: 'DELETE', headers: bearer(A.token) })).status === 200, 'delete with its runs');
+    await until(() => runOf(A, FANKID, second.kid), r => r?.status === 'cancelled', 'the child of a deleted run still runs');
 });
 
 // ── a workspace parent, a child in another workspace ─────────────────────────

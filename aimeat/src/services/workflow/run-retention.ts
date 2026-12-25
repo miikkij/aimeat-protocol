@@ -23,6 +23,7 @@
  * @usage  void foldRuns(storage, ownerGhii, run.workflowId, { auto: true });   // engine, when a run ends
  *         const r = await foldRuns(storage, ownerGhii, id, { auto: false });    // the owner's own request
  * @version-history
+ *   v1.5.0 — 2026-12-25 — A run whose branches still go on after its end (join-rule.ts branchesGoOn) is kept whole until they end.
  *   v1.4.0 — 2026-12-23 — The automatic step drops the checks past the kept ones whatever else waits, and folds the
  *     three oldest runs however many wait (security review portion 39, F-a5a3dc6dc3; Jouni, 2026-12-23).
  *   v1.3.1 — 2026-12-09 — A summary line's cost is the run's own spend, its sub-workflows' left to their own lines (L5).
@@ -39,6 +40,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { updateRecord } from '../record-cas.js';
 import { ownSpentUsd as spentUsd } from './run-cost.js';
+import { branchesGoOn } from './join-rule.js';
 import { listStoredRuns, deleteRun, keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere } from './run-store.js';
 import { logger } from '../../utils/logger.js';
 
@@ -91,7 +93,7 @@ export function planRetention(runs: WorkflowRun[], nowIso: string, policy: Reten
   const failedSince = Date.parse(nowIso) - policy.keepFailedDays * 86_400_000;
   const real = runs.filter(r => r.mode !== 'signals-only').sort(byNewest);
   real.forEach((r, i) => {
-    if (i < policy.keepRuns || LIVE.has(r.status)) { keep.push(r); return; }
+    if (i < policy.keepRuns || LIVE.has(r.status) || branchesGoOn(r)) { keep.push(r); return; }
     const at = Date.parse(r.endedAt ?? r.startedAt);
     if (FAILED.has(r.status) && Number.isFinite(at) && at >= failedSince) { keep.push(r); return; }
     fold.push(r);

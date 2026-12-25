@@ -11,10 +11,11 @@
  *   and engine-loops.ts. Also the one list of the states a step is open or failed in, the states a run is live in, and
  *   the one function that skips what is still open when a run ends (closeOpenSteps), which every writer of an end by
  *   cancel, cap, refusal, full log or answer calls.
- * @structure OPEN_STEP_STATES · FAILED_STEP_STATES · LIVE_RUN_STATES · closeStep · closeOpenSteps · endedWell ·
+ * @structure OPEN_STEP_STATES · FAILED_STEP_STATES · LIVE_RUN_STATES · RUN_OVER_STATES · branchesGoOn · closeStep · closeOpenSteps · endedWell ·
  *   predecessorJoin · joinTally · joinMet · joinUnreachable
  * @usage if (predecessorJoin(step)) return joinMet(joinTally(step, run.steps));
  * @version-history
+ *   v1.2.0 -- 2026-12-25 -- RUN_OVER_STATES and branchesGoOn: a run that has ended while branches of it go on.
  *   v1.1.1 -- 2026-12-23 -- closeOpenSteps also skips the open branches of a fan-out step whose join already held (change
  *     prover, portion 39 round 2).
  *   v1.1.0 -- 2026-12-23 -- closeOpenSteps and closeStep: six copies of the skip at a run's end, three of which left a
@@ -31,6 +32,13 @@ export const OPEN_STEP_STATES = new Set<WorkflowRunStep['state']>(['pending', 'd
 export const FAILED_STEP_STATES = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
 /** A run that has not ended. */
 export const LIVE_RUN_STATES = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
+/** A run that came to its end by itself. A branch its join let go on (`rest: continue`) still goes on then; a run that was stopped closed its branches. */
+export const RUN_OVER_STATES = new Set<WorkflowRun['status']>(['done', 'partial']);
+
+/** Has the run ended while a branch of a green fan-out step still goes on (`rest: continue`)? The watchdog then still has work on it. */
+export function branchesGoOn(run: Pick<WorkflowRun, 'status' | 'steps'>): boolean {
+  return RUN_OVER_STATES.has(run.status) && Object.values(run.steps ?? {}).some(rs => rs?.state === 'green' && !!rs.branches?.some(b => b.state === 'dispatched'));
+}
 const OPEN_BRANCH_STATES = new Set<WorkflowRunBranch['state']>(['pending', 'dispatched']);
 
 /**

@@ -30,6 +30,7 @@
  *   decideBranches · branchAnswered · waitsForTasks · branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine-pass.ts runPass, then dispatchBranches
  * @version-history
+ *   v1.7.0 -- 2026-12-25 -- sweepBranches also times out a branch that goes on after its step is green.
  *   v1.6.0 -- 2026-12-25 -- A branch that answers after its step is green gets its own end state for an agent's task too,
  *     and also when the run has ended by then (waitsForTasks; judgeBranch asks no judge for an ended run).
  *   v1.5.0 -- 2026-12-24 -- A list held for its content risk marks fails the step CONTENT_HELD, asked for the
@@ -69,6 +70,7 @@ import { markCallOpen, branchCallOpen, callIdOf, staleCall, runCapUsd, admitAiSt
 import { CHILD_STARTS_PER_PASS } from '../../models/workflow-subflow.js';
 import { judgeHeld } from './cost-guards.js';
 import { LIVE_RUN_STATES } from './join-rule.js';
+import { hasLlmLeaf } from './cost-paid.js';
 import { writeResultFailure, type ResultWrite } from './engine-answer.js';
 import { agentStepReport, agentTaskFailure, modelReportMissing } from './agent-step-report.js';
 import { failDownstream } from './engine-readiness.js';
@@ -428,10 +430,16 @@ export async function branchTaskEnded(fd: FanDeps, stepId: string, task: AgentTa
  * The watchdog's pass over a dispatched fan-out step: a branch whose output arrived is green (unless the
  * call of its current attempt is still open, whose answer decides it), and once the step's timeout_min
  * has passed since it was dispatched, the branches still open time out. Returns whether anything changed.
+ *
+ * A branch that goes on after its step is green (`rest: continue`), in a live run or an ended one, is
+ * looked at once, when its time is up: green when its output is there, else timed out. The step and the
+ * run stay as they ended. An ended run asks no judge, so a check a judge decides says nothing here.
  */
 export async function sweepBranches(fd: FanDeps, step: WorkflowStep, nowMs: number): Promise<boolean> {
   const rs = fd.run.steps[step.id];
-  if (!rs || rs.state !== 'dispatched' || !rs.branches) return false;
+  if (!rs?.branches || !waitsForTasks(rs)) return false;
+  const goesOn = rs.state === 'green';
+  const unjudged = goesOn && !LIVE_RUN_STATES.has(fd.run.status) && hasLlmLeaf(fd.resolved.get(step.id)?.success_signal);
   const nowIso = new Date(nowMs).toISOString();
   let changed = false;
   const window = (step.timeout_min ?? 60) * 60_000;
@@ -439,7 +447,7 @@ export async function sweepBranches(fd: FanDeps, step: WorkflowStep, nowMs: numb
   // The branches with their output there and no report of the model their workspace requires.
   const unreported = new Map<number, StepFailureInput>();
   for (const b of rs.branches) {
-    if (b.state !== 'dispatched' || branchCallOpen(rs, b.index)) continue;
+    if (b.state !== 'dispatched' || branchCallOpen(rs, b.index) || (goesOn && (unjudged || !late(b)))) continue;
     // Output alone does not end a branch whose workspace requires the model report: its task's end does (agent-step-report.ts).
     const missing = await modelReportMissing(fd, fd.run, b.taskIds);
     const said = await judgeBranch(fd, step, rs, b, true, () => ({ code: 'OUTPUT_MISSING', message: '' }), missing);

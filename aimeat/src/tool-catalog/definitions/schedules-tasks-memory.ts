@@ -381,7 +381,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_workflow_cancel',
-        description: 'Stop a workflow run that is in flight (running or waiting for a step or a person). Its open steps are marked skipped and nothing after them starts; work already given to an agent is left as it is. RUN_NOT_CANCELLABLE when the run is unknown or already ended. Do not cancel a run only because it waits for the owner: a waiting run is doing what it should. With organism_id and ws it stops a run of that workspace\'s workflow; a member who may write in the workspace may.',
+        description: 'Stop a workflow run that is in flight (running or waiting for a step or a person). Its open steps are marked skipped and nothing after them starts; work already given to an agent is left as it is. A run that has ended while branches of a fan-out step go on (join rest continue) keeps its status, and those branches and their child runs stop. RUN_NOT_CANCELLABLE when the run is unknown, or has ended with nothing going on. Do not cancel a run only because it waits for the owner: a waiting run is doing what it should. With organism_id and ws it stops a run of that workspace\'s workflow; a member who may write in the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Cancel Workflow Run', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

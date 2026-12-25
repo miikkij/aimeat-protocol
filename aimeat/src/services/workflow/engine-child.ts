@@ -21,13 +21,16 @@
  *   output-red, failure CHILD_<STATUS> naming the child run in `childRun`, or a retry when the step has one left. A child stopped
  *   at its tree's cost cap stops the parent too, unless the parent asks at its cap (on_cost_limit ask).
  *
- *   THE TREE. A parent that ends (done, cancelled, stopped, refused) cancels its children that are still open, and
- *   each of them its own; so does a live run whose step no longer waits for its child (orphanChildren). Cost: the
+ *   THE TREE. A parent that is cancelled, stopped or refused cancels its children that are still open, and
+ *   each of them its own; so does a live run whose step no longer waits for its child (orphanChildren). A branch its
+ *   step's join let go on (`rest: continue`) keeps its child, also when the parent is done or partial. Cost: the
  *   tree's spend is one record on the root (tree-ledger.ts), so the root's maxCostUsd covers the whole tree.
- * @structure ChildDeps · startChild · settleChildren · openChildren · orphanChildren · afterPersist
+ * @structure ChildDeps · startChild · settleChildren · openChildren · orphanChildren · cancelChildren · afterPersist
  * @usage await startChild(deps, ownerGhii, run, step);   // engine-steps.ts dispatchStep, engine-fanout.ts per branch
  * @version-history
- *   v1.3.3 -- 2026-12-25 -- A branch still open whose child run is cancelled because its step's join holds is skipped with it (orphanChildren).
+ *   v1.4.0 -- 2026-12-25 -- With `rest: continue` a branch's child run goes on when the step's join holds and when the run
+ *     ends by itself, and its end is settled then (settleChildren, orphanChildren). Before, it was cancelled. A cancelled
+ *     run also cancels what goes on of a child that had ended.
  *   v1.3.2 -- 2026-12-23 -- A run stopped by the sub-workflow run of another account tells its own holder (coherence review
  *     of portion 39, remark 10).
  *   v1.3.1 -- 2026-12-23 -- Security review portion 39, coherence: a branch of a run that was stopped is known by the one
@@ -55,7 +58,8 @@ import { wsKeyRoot } from './team-rules.js';
 import type { StartRunOpts, StartRunResult } from './engine-types.js';
 import type { StepDeps } from './engine-steps.js';
 import { onStepFail } from './engine-steps.js';
-import { branchAnswered, type FanDeps } from './engine-fanout.js';
+import { branchAnswered, waitsForTasks, type FanDeps } from './engine-fanout.js';
+import { branchesGoOn, RUN_OVER_STATES } from './join-rule.js';
 import { evalSignal, keyFailure } from './engine-observe.js';
 import { judgeHeld, tellStoppedAtCap } from './cost-guards.js';
 import { template } from './engine-util.js';
@@ -230,32 +234,34 @@ async function settleStep(fd: FanDeps, step: WorkflowStep, rs: WorkflowRunStep, 
 function notSettled(ref: WorkflowChildRef): void { delete ref.status; delete ref.endedAt; }
 
 /**
- * Settle every sub-workflow step (and branch) of a live run whose child ended, or did not start. Returns whether
+ * Settle every sub-workflow step (and branch) of a run whose child ended, or did not start: of a live run, and of an
+ * ended one the branches that went on. Returns whether
  * the run changed; the caller saves it and runs a pass. Called under the run's lock.
  */
 export async function settleChildren(fd: FanDeps): Promise<boolean> {
   const run = fd.run;
-  if (run.status !== 'running' && run.status !== 'waiting-step') return false;
+  const over = branchesGoOn(run);
+  if (!LIVE.has(run.status) && !over) return false;
   let changed = false;
   const now = new Date().toISOString();
   for (const step of run.defSnapshot.steps) {
     if (step.action?.kind !== 'workflow') continue;
     const rs = run.steps[step.id];
-    if (!rs || rs.state !== 'dispatched') continue;
+    if (!rs || !waitsForTasks(rs)) continue;
     let treeStopped = false;
     /** This run's own account holds a child that stopped, so it was told there. */
     let toldHere = false;
     if (rs.branches) {
       for (const b of rs.branches) {
         // A run stopped by an earlier branch of this pass closed its branches; a child of theirs that ended still says how.
-        if (!b.child || b.child.status || (b.state !== 'dispatched' && LIVE.has(run.status))) continue;
+        if (!b.child || b.child.status || (b.state !== 'dispatched' && (over || LIVE.has(run.status)))) continue;
         const end = await childEnd(fd.storage, b.child, run);
         if (!end) continue;
         b.child.status = end.status; b.child.endedAt = now;
         if (end.status === 'done') rs.writes = [...new Set([...rs.writes, ...end.writes])].slice(0, 200);
         await branchAnswered(fd, step.id, b.index, { ok: end.status === 'done', call: b.child.call, ...(end.failure ? { info: { failure: end.failure } } : {}) },
           `workflow ${run.workflowId} run ${run.runId}: step "${step.id}"`);
-        if ((b.state as string) === 'dispatched' && LIVE.has(run.status)) notSettled(b.child);
+        if ((b.state as string) === 'dispatched' && (over || LIVE.has(run.status))) notSettled(b.child);
         treeStopped ||= end.treeStopped;
         toldHere ||= end.treeStopped && b.child.holderGhii === fd.ownerGhii;
         changed = true;
@@ -293,30 +299,43 @@ export function openChildren(run: WorkflowRun): WorkflowChildRef[] {
 const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
 
 /**
- * The open child runs nothing waits for any more, marked `cancelled` before the run is saved: every one of an ended
- * run, and in a live run the child of a step or a branch that is no longer dispatched (a join with `rest: cancel`,
- * a fan-out's join that held, a rerun's reset). engine.ts persist calls it before the save and hands the list to
- * afterPersist, which cancels them, each with its own descendants (security review of L5, open point).
+ * The open child runs nothing waits for any more, marked `cancelled` before the run is saved: every one of a run that
+ * was stopped, and else the child of a step or a branch that is no longer dispatched (a join with `rest: cancel`, a
+ * rerun's reset). A branch that goes on after its step is green (`rest: continue`) keeps its child, also when the run is
+ * done or partial. A cancelled run names its children that are done as well: one may have branches that go on.
+ * engine.ts persist calls it before the save and hands the list to afterPersist, which cancels them, each with its own
+ * descendants (security review of L5, open point).
  */
 export function orphanChildren(run: WorkflowRun): WorkflowChildRef[] {
   if (run.mode === 'signals-only') return [];
-  const ended = !LIVE.has(run.status);
+  const live = LIVE.has(run.status);
+  const mayGoOn = live || RUN_OVER_STATES.has(run.status);
   const out: WorkflowChildRef[] = [];
   const now = new Date().toISOString();
-  const drop = (ref: WorkflowChildRef | undefined, waited: boolean): boolean => {
-    if (!ref?.runId || ref.status || (waited && !ended)) return false;
+  const drop = (ref: WorkflowChildRef | undefined, waited: boolean): void => {
+    if (!ref?.runId) return;
+    if (ref.status === 'done' && run.status === 'cancelled') { out.push({ ...ref }); return; }
+    if (ref.status || waited) return;
     ref.status = 'cancelled'; ref.endedAt = now; out.push({ ...ref });
-    return true;
   };
   for (const rs of Object.values(run.steps ?? {})) {
-    drop(rs.child, rs.state === 'dispatched' && !rs.branches && rs.child?.call === callIdOf(rs));
-    for (const b of rs.branches ?? []) {
-      // A branch still open whose child is cancelled here gets no answer, so it ends with its child.
-      if (!drop(b.child, rs.state === 'dispatched' && b.state === 'dispatched') || b.state !== 'dispatched') continue;
-      b.state = 'skipped'; b.skipReason = 'join-cancelled'; b.endedAt = now;
-    }
+    drop(rs.child, live && rs.state === 'dispatched' && !rs.branches && rs.child?.call === callIdOf(rs));
+    for (const b of rs.branches ?? []) drop(b.child, b.state === 'dispatched' && ((live && rs.state === 'dispatched') || (mayGoOn && rs.state === 'green')));
   }
   return out;
+}
+
+type CancelRun = (holderGhii: string, workflowId: string, runId: string) => Promise<boolean>;
+
+/** Cancel these child runs after this pass, outside its lock, so that each child's lock is free. */
+export function cancelChildren(cancelRun: CancelRun, children: readonly WorkflowChildRef[]): void {
+  if (!children.length) return;
+  setImmediate(() => {
+    for (const c of children) {
+      cancelRun(c.holderGhii, c.workflowId, c.runId)
+        .catch(err => logger.warn('workflow: a child run nothing waits for was not cancelled', { runId: c.runId, error: String(err) }));
+    }
+  });
 }
 
 /**
@@ -325,19 +344,11 @@ export function orphanChildren(run: WorkflowRun): WorkflowChildRef[] {
  * lock is free.
  */
 export function afterPersist(
-  hooks: { onChildEnded: (p: WorkflowRunParent) => Promise<void>; cancelRun: (holderGhii: string, workflowId: string, runId: string) => Promise<boolean> },
+  hooks: { onChildEnded: (p: WorkflowRunParent) => Promise<void>; cancelRun: CancelRun },
   run: WorkflowRun, orphans: WorkflowChildRef[] = [],
 ): void {
   notifyRunEnded(run); // an AI function's workflow body waits for its run (run-end.ts)
   const parent = run.parent;
   if (parent && !LIVE.has(run.status) && run.mode !== 'signals-only') setImmediate(() => { hooks.onChildEnded(parent).catch(err => logger.warn('workflow: a parent run was not told its child ended', { runId: parent.runId, error: String(err) })); });
-  const open = orphans;
-  if (open.length) {
-    setImmediate(() => {
-      for (const c of open) {
-        hooks.cancelRun(c.holderGhii, c.workflowId, c.runId)
-          .catch(err => logger.warn('workflow: a child run of an ended run was not cancelled', { runId: c.runId, error: String(err) }));
-      }
-    });
-  }
+  cancelChildren(hooks.cancelRun, orphans);
 }

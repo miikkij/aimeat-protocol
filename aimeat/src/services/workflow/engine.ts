@@ -193,6 +193,8 @@
  *     dropEndedRun), and starts what waited for that run. Such an entry stopped a scheduled workflow for good.
  *   2026-12-25 — onTaskTerminal also ends a branch that goes on after its fan-out step is green (engine-fanout.ts
  *     waitsForTasks); a branch of an ended run is saved and starts nothing.
+ *   2026-12-25 — The watchdog and the start after a restart also take the runs that ended while branches of them go on
+ *     (lifecycle.ts readWatchedRuns): such a branch ends by its child run or its time limit, and a cancel ends it.
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -217,7 +219,7 @@ import { readRun } from './run-store.js';
 import { persistRun } from './engine-persist.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
-import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, dropEndedRun, isInFlight } from './lifecycle.js';
+import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, readWatchedRuns, dropEndedRun, isInFlight } from './lifecycle.js';
 import {
   fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaitingIfFree, type TriggerDeps,
 } from './engine-triggers.js';
@@ -238,7 +240,8 @@ import { repeatedStepModels } from './call-model.js';
 import { refuseTriggerStart, clearRefusal } from './trigger-authority.js';
 import { runPrincipalAtStart, dispatchGate, askFirst, type DispatchGate } from './dispatch-authority.js';
 import { resumeRuns } from './engine-resume.js';
-import { sweepSteps } from './engine-sweep.js';
+import { sweepSteps, sweepWhatGoesOn } from './engine-sweep.js';
+import { branchesGoOn } from './join-rule.js';
 import { initLoops, answerLoopLimit, type LoopDeps } from './engine-loops.js';
 import { branchAnswered, branchTaskEnded, waitsForTasks, type FanDeps } from './engine-fanout.js';
 import { RunLock } from './engine-lock.js';
@@ -263,7 +266,7 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 import { failDownstream } from './engine-readiness.js';
 import type { RerunReset } from './engine-rerun.js';
 import { rerunRunStep, cancelOneRun, forgetAskedAccount, saveAlone, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
-import { startChild, settleChildren } from './engine-child.js';
+import { startChild, settleChildren, cancelChildren } from './engine-child.js';
 import { treeAnswered, type RootRef } from './tree-ledger.js';
 import { admitPaid } from './call-bound.js';
 import { sweepExpiredLogs } from './run-retention.js';
@@ -331,7 +334,7 @@ export class WorkflowEngine {
   /** What the loops need (engine-loops.ts): `flush` writes the run's log and event lines so far, before a loop changes the run. */
   private loopDeps(ownerGhii: string, run: WorkflowRun): LoopDeps {
     return { storage: this.storage, config: this.config, flush: async () => { journalRun(run.journaled, run); await appendRunLog(this.stepDeps(), ownerGhii, run); },
-      onFail: stepId => this.onStepFail(ownerGhii, run, stepId, 'output-red') };
+      onFail: stepId => this.onStepFail(ownerGhii, run, stepId, 'output-red'), dropChild: c => cancelChildren(this.childHooks.cancelRun, [c]) };
   }
 
   private costDeps(): { storage: Storage; config: AimeatConfig } { return { storage: this.storage, config: this.config }; }
@@ -609,15 +612,15 @@ export class WorkflowEngine {
   }
 
   // ── watchdog: timeouts + due retries ─────────────────────────────────────────────
-  /** One round over every account's runs in flight; no account's run holds or stops another's (sweep-round.ts). */
+  /** One round over every account's runs in flight, and the ended ones whose branches go on; no account's run holds or stops another's (sweep-round.ts). */
   async sweep(): Promise<void> {
-    await this.round.run(await readActiveRuns(this.storage, this.config.nodeId), e => this.sweepOne(e));
+    await this.round.run(await readWatchedRuns(this.storage, this.config.nodeId), e => this.sweepOne(e));
     await sweepExpiredLogs(this.storage); // at most hourly: kept run logs whose time is up (run-retention.ts)
   }
 
   private async sweepOne(e: { ownerGhii: string; workflowId: string; runId: string }): Promise<void> {
     const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
-    if (run && isInFlight(run)) return this.sweepRun(e.ownerGhii, run);
+    if (run && (isInFlight(run) || branchesGoOn(run))) return this.sweepRun(e.ownerGhii, run);
     // Over or deleted: its entry goes, and an event that waited for it is started.
     const gone = await this.withLock(e.runId, () => dropEndedRun(this.storage, this.config.nodeId, e));
     if (!gone) return;
@@ -629,7 +632,8 @@ export class WorkflowEngine {
     await this.withLock(run.runId, async () => {
       const r = await readRun(this.storage, ownerGhii, run.workflowId, run.runId);
       if (!r) return;
-      if (r.status !== 'running' && r.status !== 'waiting-step') return;
+      if (branchesGoOn(r)) { if (await sweepWhatGoesOn(this.fanDeps(ownerGhii, r, this.asking(ownerGhii, r).ctx))) await this.persist(ownerGhii, r); return; }
+      if (!isInFlight(r)) return;
       // The pass over the steps (a question's timeout, a late output, an offline agent, a stalled step)
       // is engine-sweep.ts sweepSteps, moved there unchanged (max-file-lines).
       const { gate, ctx } = this.asking(ownerGhii, r);
@@ -691,9 +695,9 @@ export class WorkflowEngine {
     return { storage: this.storage, config: this.config, withLock: (id, fn) => this.withLock(id, fn), persist: (o, r) => this.persist(o, r), tick: (o, r) => this.tick(o, r), readActiveRuns };
   }
 
-  /** Cancel every live run of one workflow of this holder, and so the runs they started (store.ts deleteWorkflow with its runs). */
+  /** Cancel every live run of one workflow of this holder, and what goes on of its ended ones, and so the runs they started (store.ts deleteWorkflow with its runs). */
   async cancelOpenRuns(ownerGhii: string, workflowId: string): Promise<void> {
-    for (const e of await readActiveRuns(this.storage, this.config.nodeId)) if (e.ownerGhii === ownerGhii && e.workflowId === workflowId) await this.cancelRun(ownerGhii, workflowId, e.runId);
+    for (const e of await readWatchedRuns(this.storage, this.config.nodeId)) if (e.ownerGhii === ownerGhii && e.workflowId === workflowId) await this.cancelRun(ownerGhii, workflowId, e.runId);
   }
 
   /** A child run of a sub-workflow step ended (engine-child.ts afterPersist): its parent settles it and goes on. */
@@ -703,12 +707,14 @@ export class WorkflowEngine {
     });
   }
 
-  /** Settle the ended children of one run and pass it again; the caller holds the run's lock. */
+  /** Settle the ended children of one run and pass it again, or save it when it has ended itself; the caller holds the run's lock. */
   private async settleRunChildren(ownerGhii: string, workflowId: string, runId: string): Promise<void> {
     const run = await readRun(this.storage, ownerGhii, workflowId, runId);
     if (!run) return;
     const { gate, ctx } = this.asking(ownerGhii, run);
-    if (await settleChildren(this.fanDeps(ownerGhii, run, ctx))) await this.tick(ownerGhii, run, gate);
+    const over = branchesGoOn(run);
+    if (!await settleChildren(this.fanDeps(ownerGhii, run, ctx))) return;
+    if (over) await this.persist(ownerGhii, run); else await this.tick(ownerGhii, run, gate);
   }
 
   /**
@@ -723,7 +729,7 @@ export class WorkflowEngine {
    */
   async resumeInflight(): Promise<void> {
     return resumeRuns({
-      storage: this.storage, nodeId: this.config.nodeId, readActiveRuns, withLock: (id, fn) => this.withLock(id, fn),
+      storage: this.storage, nodeId: this.config.nodeId, readActiveRuns: readWatchedRuns, withLock: (id, fn) => this.withLock(id, fn),
       persist: async (o, r) => { await this.persist(o, r); }, onTaskTerminal: (t, s) => this.onTaskTerminal(t, s),
       // The open calls ended with the stopped process only when no other process runs: another one's are live.
       othersAlive: () => otherProcessAlive(this.storage, this.config),

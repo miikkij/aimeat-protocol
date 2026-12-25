@@ -6,9 +6,11 @@
  *   dispatched step whose output arrived late (green), an agent that is offline, and a step that stalled
  *   past its timeout (a retry or timed-out). Moved out of engine.ts (WorkflowEngine.sweepRun's step loop)
  *   unchanged on 2026-12-08 (max-file-lines); the engine holds the run lock, saves and ticks after it.
- * @structure sweepSteps
+ * @structure sweepSteps · sweepWhatGoesOn
  * @usage const changed = await sweepSteps(this.stepDeps(), ownerGhii, run, this.resolvedMap(run), ctx);
  * @version-history
+ *   v1.5.0 -- 2026-12-25 -- A branch that goes on after its step is green has its time limit too, in a live run and in
+ *     one that has ended (sweepWhatGoesOn).
  *   v1.4.0 -- 2026-12-23 -- Security review portion 39: a check key that cannot be built ends the step with its reason
  *     (F-19cbc959ce); an agent step whose workspace requires the model report is left to its task's end
  *     (F-70a0d9df8a); a record that did not change is not judged again (F-d0051034e2).
@@ -34,9 +36,22 @@ import { doerOwnerOf } from './team-doer.js';
 import { failDownstream } from './engine-readiness.js';
 import { setFailure, checkFailure } from './step-outcome.js';
 import { onStepFail, type StepDeps } from './engine-steps.js';
-import { sweepBranches } from './engine-fanout.js';
+import { sweepBranches, waitsForTasks, type FanDeps } from './engine-fanout.js';
 import { judgeHeld } from './cost-guards.js';
 import { settleChildren } from './engine-child.js';
+
+/**
+ * The watchdog's pass over a run that has ended while branches of it go on (`rest: continue`): a child run that ended
+ * is settled, and a branch whose time is up ends. Nothing starts, and the run keeps its status. The caller saves it.
+ */
+export async function sweepWhatGoesOn(fd: FanDeps): Promise<boolean> {
+  let changed = await settleChildren(fd);
+  for (const step of fd.run.defSnapshot.steps) {
+    // Only the child's end decides a sub-workflow branch, as while the run was live.
+    if (step.action?.kind !== 'workflow' && await sweepBranches(fd, step, Date.now())) changed = true;
+  }
+  return changed;
+}
 
 /** One watchdog pass over a run's steps. Returns whether a step changed; the caller saves and ticks. */
 export async function sweepSteps(
@@ -51,7 +66,7 @@ export async function sweepSteps(
   for (const step of r.defSnapshot.steps) {
     const rs = r.steps[step.id];
     // A sub-workflow step waits for its child run: only the child's end decides it (engine-child.ts).
-    if (step.action?.kind === 'workflow' && rs.state === 'dispatched') continue;
+    if (step.action?.kind === 'workflow' && waitsForTasks(rs)) continue;
 
     // waiting-human: no progress tracking, no offline logic — just the on_timeout policy once
     // timeout_min (default 24h for human steps) has elapsed since the question was asked.
@@ -63,7 +78,7 @@ export async function sweepSteps(
       continue;
     }
 
-    if (rs.state !== 'dispatched' || !rs.startedAt) continue;
+    if (!waitsForTasks(rs) || !rs.startedAt) continue;
     // A fan-out step: each branch's late output and the timeout of the branches still open (engine-fanout.ts).
     if (rs.branches) { if (await sweepBranches({ ...deps, ownerGhii, run: r, resolved, ctx }, step, now)) changed = true; continue; }
 

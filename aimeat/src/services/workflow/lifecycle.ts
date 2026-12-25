@@ -12,11 +12,14 @@
  *   - syncWorkflowTriggers(deps, scheduler, def, ownerGhii, createdBy) → warnings; called by after-save.ts
  *   - removeWorkflowTriggers(storage, scheduler, nodeId, workflowId, ownerGhii)
  *   - readEventTriggers(storage, nodeId) — the engine's roster of event-triggered workflows
+ *   - readActiveRuns(storage, nodeId) · readWatchedRuns(storage, nodeId) — the runs in flight; those and the ended ones whose branches go on
  *   - isInFlight(run) · dropEndedRun(storage, nodeId, entry) — the entry of a run that is over or gone, out of the active-run index
  *   - forgetAskedInIndex(storage, nodeId, ownerGhii) — an erased account's name, out of the open runs others hold
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.10.0 -- 2026-12-25 -- The active-run index also holds a run that ended while branches of it go on (`over`):
+ *     readWatchedRuns answers every entry, and readActiveRuns the runs in flight, as before.
  *   v1.9.0 -- 2026-12-23 -- dropEndedRun: the watchdog removes the active-run entry of a run that is over or gone.
  *   v1.8.0 -- 2026-12-23 -- syncWorkflowTriggers keeps a paused timer paused while its time is the same, counts a new timer
  *     among the owner's schedules, and answers both as warnings (security review portion 40, C2). A timer
@@ -54,6 +57,7 @@ import type { Scheduler } from '../scheduler.js';
 import type { WorkflowDef, WorkflowRun } from '../../models/workflow-schemas.js';
 import { getRun } from './store.js';
 import { readRun } from './run-store.js';
+import { branchesGoOn } from './join-rule.js';
 import { dropWaitingEvents } from './engine-coalesce.js';
 import { memberReadsWorkspace } from './team-groups.js';
 import { inScheduleCountOrder, scheduleCountRefusal } from '../schedule/load-limits.js';
@@ -98,8 +102,11 @@ export interface EcosystemEventTrigger {
  * `asks` is set on a workspace workflow's run only: the account names its waiting questions are put
  * to now. A member's list of waiting questions is then read from the index, with no pass over the
  * runs of every member.
+ *
+ * `over`: the run has ended, and branches of it go on (join-rule.ts branchesGoOn). It is no run in
+ * flight: it holds back no new start and is not counted.
  */
-export interface ActiveRun { ownerGhii: string; workflowId: string; runId: string; asks?: string[] }
+export interface ActiveRun { ownerGhii: string; workflowId: string; runId: string; asks?: string[]; over?: true }
 
 /** Who a workspace workflow's waiting questions are put to; undefined for a personal run. */
 function asksOf(run: WorkflowRun): string[] | undefined {
@@ -109,7 +116,13 @@ function asksOf(run: WorkflowRun): string[] | undefined {
 
 // ── active-run index (system namespace; the cross-owner roster the watchdog + resume + event
 // triggers read — memory is per-owner, so an in-flight roster lives here). ──────────────────────
+/** The runs in flight. */
 export async function readActiveRuns(storage: Storage, nodeId: string): Promise<ActiveRun[]> {
+  return (await readWatchedRuns(storage, nodeId)).filter(e => !e.over);
+}
+
+/** Every run the watchdog has work on: those in flight, and those that ended while branches of them go on. */
+export async function readWatchedRuns(storage: Storage, nodeId: string): Promise<ActiveRun[]> {
   const rec = await storage.getMemory(systemGhiiFor(nodeId), ACTIVE_KEY);
   const arr = rec?.value as ActiveRun[] | undefined;
   return Array.isArray(arr) ? arr : [];
@@ -122,42 +135,43 @@ export async function readActiveRuns(storage: Storage, nodeId: string): Promise<
 const indexTurn = <T>(nodeId: string, key: string, work: () => Promise<T>): Promise<T> => serialByKey(`${nodeId} ${key}`, work);
 
 /**
- * Add/remove a run from the active-run index based on its status (in-flight ⇒ present). Changed on
+ * Add/remove a run from the active-run index based on its status (in flight, or ended with branches that go on ⇒ present). Changed on
  * the index's version, so two runs saved at once (in one process or two) keep each other's entries.
  */
 export async function reconcileActiveRun(storage: Storage, nodeId: string, ownerGhii: string, run: WorkflowRun): Promise<void> {
-  const inFlight = isInFlight(run);
+  const over = branchesGoOn(run);
+  const watched = isInFlight(run) || over;
   await indexTurn(nodeId, ACTIVE_KEY, () => updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
     const cur = entries.find(e => e.runId === run.runId);
     const asks = asksOf(run);
-    const entry: ActiveRun = { ownerGhii, workflowId: run.workflowId, runId: run.runId, ...(asks ? { asks } : {}) };
-    if (inFlight && !cur) return [...entries, entry];
-    if (!inFlight && cur) return entries.filter(e => e.runId !== run.runId);
-    if (inFlight && cur && asks && (cur.asks ?? []).join('\n') !== asks.join('\n')) return entries.map(e => (e.runId === run.runId ? entry : e));
+    const entry: ActiveRun = { ownerGhii, workflowId: run.workflowId, runId: run.runId, ...(asks ? { asks } : {}), ...(over ? { over: true as const } : {}) };
+    if (watched && !cur) return [...entries, entry];
+    if (!watched && cur) return entries.filter(e => e.runId !== run.runId);
+    if (watched && cur && (!!cur.over !== over || (asks && (cur.asks ?? []).join('\n') !== asks.join('\n')))) return entries.map(e => (e.runId === run.runId ? entry : e));
     return UNCHANGED;
   }, { tag: 'workflow-index' }));
 }
 
-/** A run the watchdog has work on: the runs the active-run index holds. */
+/** A run that has not ended. */
 export const isInFlight = (run: Pick<WorkflowRun, 'status'>): boolean => run.status === 'running' || run.status === 'waiting-step';
 
 /**
- * Remove the index entry of a run that is over or no longer there. A stop between the save of a run and the
+ * Remove the index entry of a run that has ended with nothing going on, or is no longer there. A stop between the save of a run and the
  * change of the index leaves such an entry, and the watchdog read it in every round. The run is read again
  * before the removal and after it: one another process took up meanwhile is listed again. Answers whether the
  * entry is gone, so the caller can start an event that waited for the run.
  */
 export async function dropEndedRun(storage: Storage, nodeId: string, e: Pick<ActiveRun, 'ownerGhii' | 'workflowId' | 'runId'>): Promise<boolean> {
-  const inFlight = async (): Promise<WorkflowRun | null> => {
+  const watched = async (): Promise<WorkflowRun | null> => {
     const run = await readRun(storage, e.ownerGhii, e.workflowId, e.runId);
-    return run && isInFlight(run) ? run : null;
+    return run && (isInFlight(run) || branchesGoOn(run)) ? run : null;
   };
-  if (await inFlight()) return false;
+  if (await watched()) return false;
   await editList<ActiveRun>(storage, nodeId, ACTIVE_KEY, entries => {
     const rest = entries.filter(x => !(x.runId === e.runId && x.workflowId === e.workflowId && x.ownerGhii === e.ownerGhii));
     return rest.length === entries.length ? UNCHANGED : rest;
   });
-  const again = await inFlight();
+  const again = await watched();
   if (again) await reconcileActiveRun(storage, nodeId, e.ownerGhii, again);
   return !again;
 }

@@ -11,6 +11,7 @@
  * @structure RerunDenied · RunOpsDeps · saveAlone · rerunRunStep · cancelOneRun · forgetAskedAccount
  * @usage return rerunRunStep(this.opsDeps(), ownerGhii, workflowId, runId, stepId, caller, by);
  * @version-history
+ *   v1.3.0 -- 2026-12-25 -- cancelOneRun also ends the branches that go on after their run has ended (`rest: continue`).
  *   v1.2.0 -- 2026-12-23 -- forgetAskedAccount (security review portion 39, change prover round 1).
  *   v1.1.0 -- 2026-12-23 -- saveAlone: the overlap check and the save are one step per workflow (F-6642d506d3); whoever
  *     reruns a workspace workflow's step is the run's starter from there on (F-cca9ed39f3; security review portion 39);
@@ -25,7 +26,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { readRun } from './run-store.js';
-import { closeOpenSteps, LIVE_RUN_STATES } from './join-rule.js';
+import { closeOpenSteps, LIVE_RUN_STATES, branchesGoOn } from './join-rule.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { runPrincipalAtStart } from './dispatch-authority.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -100,20 +101,21 @@ export async function rerunRunStep(d: RunOpsDeps, ownerGhii: string, workflowId:
  * Cancel an in-flight run: mark its still-open steps skipped, set the run `cancelled`, and drop it
  * from the active-run index so the watchdog stops touching it. Already-dispatched agent tasks are
  * left alone — if one later finishes, onTaskTerminal finds the step no longer `dispatched` and
- * no-ops (no resurrection). Returns false if the run is unknown or already terminal.
+ * no-ops (no resurrection). A run that has ended while branches of it go on keeps its status, and those
+ * branches are skipped. Returns false if the run is unknown, or has ended and nothing of it goes on.
  */
 export async function cancelOneRun(d: RunOpsDeps, ownerGhii: string, workflowId: string, runId: string): Promise<boolean> {
   return d.withLock(runId, async () => {
     const run = await readRun(d.storage, ownerGhii, workflowId, runId);
     if (!run) return false;
-    if (!LIVE_RUN_STATES.has(run.status)) return false;
+    const over = branchesGoOn(run);
+    if (!LIVE_RUN_STATES.has(run.status) && !over) return false;
     const now = new Date().toISOString();
     closeOpenSteps(run, now);
-    run.status = 'cancelled';
-    run.endedAt = now;
+    if (!over) { run.status = 'cancelled'; run.endedAt = now; }
     await d.persist(ownerGhii, run);
     emitChange('workflows');
-    logger.info(`workflow ${workflowId} run ${runId} cancelled by owner`);
+    logger.info(`workflow ${workflowId} run ${runId} ${over ? 'had ended; its branches that went on were cancelled' : 'cancelled'} by owner`);
     return true;
   });
 }
