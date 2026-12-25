@@ -19,6 +19,7 @@
  * @usage const use = modelUse(html, model);
  *        use.components[0]; // { component: 'records', line: 812, kind: 'loan', places: { title: ['thing'] } }
  * @version-history
+ *   v1.1.0 — 2026-12-25 — In a form's list of fields, what `when` names and what a function there reads.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { scriptElements } from '../../utils/html-blocks.js';
@@ -271,7 +272,8 @@ function openedBy(code: string, opts: { name: string; from: number; to: number }
 
 /**
  * What a list of a form's fields names: a bare name is a field of the kind, an object names one with
- * `name` and the second date of a choice of days with `to`. An object whose `name` the kind does not
+ * `name`, the second date of a choice of days with `to` and the fields it depends on with `when`; a
+ * function in it reads the kind's fields too. An object whose `name` the kind does not
  * have may be a control of the app's own, so only its `to` can be wrong.
  */
 function listed(code: string, bare: string, closeOf: Map<number, number>, open: number, close: number, known: Record<string, unknown>, place = 'fields'): Pick<ComponentUse, 'places' | 'unknown'> {
@@ -284,6 +286,14 @@ function listed(code: string, bare: string, closeOf: Map<number, number>, open: 
         const name = own ? said('name') : /^\s{0,400}(['"])([\w$]{1,60})\1\s{0,40}$/.exec(part)?.[2];
         const to = own ? said('to') : undefined;
         for (const n of [name, to]) if (n && Object.hasOwn(known, n)) names.add(n);
+        if (own) {
+            for (const m of bare.slice(a, b).matchAll(/\.([\w$]{1,60})(?![\w$(])/g)) if (Object.hasOwn(known, m[1]!)) names.add(m[1]!);
+            const when = /(?<![\w$])when\s{0,8}:\s{0,40}\{/.exec(bare.slice(a, b));
+            const at = when ? a + when.index + when[0].length - 1 : -1;
+            const end = closeOf.get(at);
+            // A name the kind does not have may be a control the form alone asks, so it is not a problem.
+            if (end !== undefined) for (const o of optionsAt(bare, closeOf, at, end)) if (Object.hasOwn(known, o.name)) names.add(o.name);
+        }
         const wrong = own ? to : name;
         if (wrong && wrong !== 'id' && !Object.hasOwn(known, wrong)) unknown.push({ place, field: wrong });
     }

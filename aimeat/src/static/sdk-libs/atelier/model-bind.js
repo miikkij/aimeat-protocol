@@ -18,6 +18,7 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.79.0 — 2026-12-25 — What an action asks follows `when` with the values the action sets.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { emptyState, skeleton } from './state.js';
@@ -124,7 +125,7 @@ function askingAction(col, a, mine, change, ask) {
       return new Promise(function (resolve) {
         ask(rec, {
           title: own(a.title, rec) || label(rec), text: own(a.text, rec), submitLabel: a.submitLabel || label(rec),
-          fields: own(a.fields, rec), prepare: a.prepare, onClosed: resolve,
+          fields: own(a.fields, rec), prepare: a.prepare, sets: a.set ? Object.assign({}, rec, change(rec)) : {}, onClosed: resolve,
           onSubmit: function (/** @type {any} */ next) {
             const values = Object.assign({}, next);
             delete values.id;

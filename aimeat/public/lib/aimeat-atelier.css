@@ -56,6 +56,7 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.79.0 — 2026-12-25 — parts.css: the toasts stand above the bottom bar while it is shown.
  *   v0.78.0 — 2026-12-24 — records.css joins the imports, with its seven tokens in the contract: the
  *     records component's rows, cards, timeline and table (wish-atelier-taso-2-rivikomponentti).
  *     detail.css too, with two tokens: one record of the data model, and the form's picture field.

@@ -70,7 +70,7 @@ function reachOf(change: ModelChange, use: ModelUse): ModelReach {
         return at.length ? [says(c, at)] : [];
     });
     // A field that is new or only said in other words is read by no line that would now be wrong.
-    const reads = field && !['added', 'label', 'required'].includes(change.change) ? use.readsOf(field) : [];
+    const reads = field && !['added', 'label', 'required', 'when'].includes(change.change) ? use.readsOf(field) : [];
     return { components, code: reads.slice(0, LINES_SHOWN), ...(reads.length > LINES_SHOWN ? { more_code_lines: reads.length - LINES_SHOWN } : {}) };
 }
 

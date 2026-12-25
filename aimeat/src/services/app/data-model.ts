@@ -26,6 +26,7 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — `when` of a field: the values of other fields it applies with.
  *   v1.1.0 — 2026-12-24 — `why` of a kind takes one text per language, as the labels do.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -62,7 +63,11 @@ export interface ModelField {
     currency?: string;
     /** The field's earlier name, so a stored record still reads. */
     was?: string;
+    /** The field applies only while these fields of the kind hold these values: a value, a list of them, true for filled in. */
+    when?: Record<string, ModelWhen>;
 }
+
+export type ModelWhen = string | number | boolean | (string | number)[];
 
 export interface ModelKind {
     label: ModelText;
@@ -145,6 +150,23 @@ function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | str
     return out;
 }
 
+/** The condition of a field, checked against the other fields of its kind; its problem as a text, or null. */
+function whenProblem(at: string, own: string, raw: unknown, fields: Record<string, ModelField>): string | null {
+    if (!isObject(raw) || !Object.keys(raw).length) return `${at}.when names another field and its value, such as { "state": "back" }`;
+    for (const [name, want] of Object.entries(raw)) {
+        const other = Object.hasOwn(fields, name) && name !== own ? fields[name] : undefined;
+        if (!other) return `${at}.when names "${name}", which is not another field of the kind`;
+        const list: unknown[] = Array.isArray(want) ? want : [want];
+        if (typeof want === 'boolean') continue;
+        if (!list.length || list.some((v) => typeof v !== 'string' && typeof v !== 'number') || other.type === 'yesno') {
+            return `${at}.when.${name} is ${other.type === 'yesno' ? 'true or false' : 'a value, a list of values, or true for filled in'}`;
+        }
+        const wrong = other.options ? list.find((v) => !other.options!.includes(String(v))) : undefined;
+        if (wrong !== undefined) return `${at}.when.${name} says "${String(wrong)}", which is not one of ${other.options!.join(', ')}`;
+    }
+    return null;
+}
+
 function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | string {
     const at = `kinds.${name}`;
     if (!isObject(raw)) return `${at} is an object with label, store, why and fields`;
@@ -162,6 +184,13 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
         const field = fieldOf(`${at}.fields.${f}`, raw.fields[f], kinds);
         if (typeof field === 'string') return field;
         fields[f] = field;
+    }
+    for (const f of names) {
+        const when = (raw.fields[f] as Json).when;
+        if (when === undefined) continue;
+        const problem = whenProblem(`${at}.fields.${f}`, f, when, fields);
+        if (problem) return problem;
+        fields[f]!.when = when as Record<string, ModelWhen>;
     }
     for (const [f, d] of Object.entries(fields)) if (d.was && fields[d.was]) return `${at}.fields.${f}.was names "${d.was}", which is still a field`;
     const title = raw.title === undefined ? names[0]! : raw.title;
@@ -211,7 +240,7 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
 export interface ModelChange {
     /** `loan.due`, or `loan` for a whole kind. */
     what: string;
-    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'label' | 'store';
+    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'label' | 'store';
     /** The old and the new value where the change has one. */
     from?: string;
     to?: string;
@@ -223,6 +252,7 @@ function diffField(what: string, a: ModelField, b: ModelField, out: ModelChange[
     if (a.type !== b.type || a.to !== b.to) out.push({ what, change: 'type', from: a.to ? `${a.type} ${a.to}` : a.type, to: b.to ? `${b.type} ${b.to}` : b.type });
     if (!!a.required !== !!b.required) out.push({ what, change: 'required', from: String(!!a.required), to: String(!!b.required) });
     if (!same(a.options, b.options) && a.type === b.type) out.push({ what, change: 'options', from: (a.options ?? []).join(', '), to: (b.options ?? []).join(', ') });
+    if (!same(a.when, b.when)) out.push({ what, change: 'when', from: JSON.stringify(a.when ?? null), to: JSON.stringify(b.when ?? null) });
     if (!same(a.label, b.label)) out.push({ what, change: 'label' });
 }
 

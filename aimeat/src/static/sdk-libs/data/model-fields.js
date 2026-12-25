@@ -14,10 +14,12 @@
  *   const fields = fieldsOf(block.kinds.loan.fields);
  *   plainText(fields.due, '2026-12-24');   // "24.12.2026"
  * @version-history
+ *   v1.1.0 — 2026-12-25 — `when` of a field: while it does not hold, the field is not checked.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { pageLang } from '../_core/lang.js';
 import { calendar, dateTime, money, num } from '../_core/format.js';
+import { holds } from '../_core/condition.js';
 
 /**
  * One field of a kind, in the page's language.
@@ -32,6 +34,7 @@ import { calendar, dateTime, money, num } from '../_core/format.js';
  * @property {string} [to]  the kind a ref points at
  * @property {string} [was]  the field's earlier name
  * @property {string} [currency]  a money field's ISO 4217 code
+ * @property {Record<string, any>} [when]  the field applies only while other fields hold these values (_core/condition.js)
  * @property {string} [hint]
  * @property {number} [min]
  * @property {number} [max]
@@ -79,6 +82,7 @@ function fieldOf(name, f) {
   if (f.type === 'money') out.currency = f.currency || 'EUR';
   if (f.to) out.to = f.to;
   if (f.was) out.was = f.was;
+  if (f.when) out.when = f.when;
   if (f.hint) out.hint = words(f.hint);
   if (f.unit) out.unit = words(f.unit);
   if (typeof f.min === 'number') out.min = f.min;
@@ -180,6 +184,7 @@ export function plainText(f, v) {
 export function problemOf(/** @type {Record<string, ModelField>} */ fields, /** @type {any} */ rec) {
   for (const name of Object.keys(fields)) {
     const f = fields[name];
+    if (!holds(f.when, rec)) continue;
     const v = rec[name];
     /** @type {'required'|'choice'|'number'|'date'|null} */
     let wrong = null;

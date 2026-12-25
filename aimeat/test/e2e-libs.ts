@@ -5,6 +5,7 @@
  *   plus the /v1/libs catalogue and the generated JS sources themselves.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=libs
  * @version-history
+ *   2026-12-25 — withoutComments() reads 'image/*' as a text, so it no longer takes code away with it.
  *   2026-12-15 — Rule 2b: the memory update, stale refusal and delete, the file delete, the chunked
  *     upload, the reaction and the reply are read back after each call.
  *   v1.13.9 — 2026-11-15 — Audit M114: social.subscribe, data.set and work.request run from the served
@@ -835,9 +836,12 @@ await test('GET /v1/libs/aimeat-exchange.js — serves the market client (listin
     assert(!/\b(1000000|1e6)\b/.test(text), 'must not restate the money micro-unit constant (use AIMEAT.commerce.MONEY_UNIT)');
 });
 
-/** Strip comments so a claim about the CODE is not satisfied (or broken) by prose describing it. */
+/**
+ * Strip comments so a claim about the CODE is not satisfied (or broken) by prose describing it. A
+ * comment mark inside a text ('image/*') starts none: read as one, it took the code after it away.
+ */
 function withoutComments(src: string): string {
-    return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    return src.replace(/(?<![\w'"`*])\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
 
 /**

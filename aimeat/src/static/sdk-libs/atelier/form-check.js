@@ -10,10 +10,11 @@
  *   A FIELD'S OWN WORDS WIN. A field's `messages` ({ <rule>: text }) become the property's
  *   x-messages, its `label` the property's title, so a message that names another field names it
  *   the way the person sees it.
- * @structure schemaFromFields(fields, schema) · FIELD_FORMAT
+ * @structure schemaFromFields(fields, schema, hidden) · FIELD_FORMAT
  * @usage import { schemaFromFields } from './form-check.js';
  *        const checker = compile(schemaFromFields(spec.fields, spec.schema));
  * @version-history
+ *   v1.1.0 - 2026-12-25 - A field the form does not show now has no rule (form.js, `when`).
  *   v1.0.0 - 2026-10-05 - Initial (wish-sy-tteiden-validointi-sovelluksiin-yksi-json-schema-ui-lle-a).
  */
 
@@ -28,14 +29,16 @@ const NUMERIC = ['number', 'range'];
  * field adds only what it declares and the host's property does not already say.
  * @param {Array<Record<string, any>>} fields
  * @param {Record<string, any>} [schema]
+ * @param {Set<string>} [hidden]  fields left out for now: neither they nor the host's schema ask for them
  * @returns {Record<string, any>}
  */
-export function schemaFromFields(fields, schema) {
+export function schemaFromFields(fields, schema, hidden) {
   const base = schema && typeof schema === 'object' ? schema : {};
   const props = Object.assign({}, base.properties || {});
-  const required = Array.isArray(base.required) ? base.required.slice() : [];
+  const left = hidden || new Set();
+  const required = Array.isArray(base.required) ? base.required.filter(function (/** @type {string} */ n) { return !left.has(n); }) : [];
   for (const f of fields || []) {
-    if (!f || !f.name) continue;
+    if (!f || !f.name || left.has(f.name)) continue;
     const type = f.type || 'text';
     const p = Object.assign({}, props[f.name] || {});
     if (p.title == null && typeof f.label === 'string') p.title = f.label;
@@ -62,5 +65,6 @@ export function schemaFromFields(fields, schema) {
   }
   const out = Object.assign({}, base, { type: base.type || 'object', properties: props });
   if (required.length) out.required = required;
+  else delete out.required;
   return out;
 }

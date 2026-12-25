@@ -11,6 +11,9 @@
  *   In `fields` it takes `where(rec)` (which records are offered) and `add` (the options of the new
  *   record's form, or false for no button).
  *
+ *   A FIELD WITH `when`, in the model or in `fields`, is asked only while it holds. A field it names that
+ *   this form does not ask is read from the record, and a field left out is stored empty.
+ *
  *   A field the app's code sets (`readonly` in the model) is not asked. `values` gives a new record what
  *   the form does not ask, and `prepare(values)` may change what is stored.
  *
@@ -20,6 +23,7 @@
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.79.0 — 2026-12-25 — `when` of a field, in the model or in `fields`.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { form } from './form.js';
@@ -28,6 +32,7 @@ import { toast } from './parts-ui.js';
 import { splitDays, joinDays } from './days-control.js';
 import { t } from './i18n.js';
 import { tb } from './model-i18n.js';
+import { holds } from '../_core/condition.js';
 
 /** The kit's field type and width for each type of the model. @type {Record<string, { type: string, width?: string }>} */
 const CONTROL = {
@@ -98,6 +103,34 @@ function daysField(col, extra, rec) {
   });
 }
 
+/**
+ * The conditions of one field as one function of the form's values. A field that a condition names and
+ * the form does not ask is read from `rec`. A step of the app's own (`sure` names what is known of the
+ * record after it) may change such a field itself, so there the condition does not hide what the app asked.
+ * @param {any} col @param {any[]} asked @param {any} extra @param {any} rec @param {any} sure
+ */
+function whenOf(col, asked, extra, rec, sure) {
+  const def = col.fields[extra.name];
+  const own = def && def.when;
+  if (!own && !extra.when) return undefined;
+  const days = asked.filter(function (/** @type {any} */ f) { return isDays(col, f); });
+  const names = asked.map(function (/** @type {any} */ f) { return f.name || f; });
+  return function (/** @type {any} */ values) {
+    const all = Object.assign({}, rec, sure);
+    names.forEach(function (/** @type {string} */ n) { all[n] = values[n]; });
+    days.forEach(function (/** @type {any} */ f) {
+      const span = splitDays(values[f.name]);
+      all[f.name] = span.from;
+      all[f.to] = span.to;
+    });
+    const known = {};
+    Object.keys(own || {}).forEach(function (n) {
+      if (!sure || n in sure || names.indexOf(n) >= 0 || days.some(function (/** @type {any} */ f) { return f.to === n; })) known[n] = own[n];
+    });
+    return holds(known, all) && holds(extra.when, all);
+  };
+}
+
 /** One field for form(), from the model and what the app added to it. @param {any} col @param {any} asked @param {any} rec */
 function fieldFor(col, asked, rec) {
   const extra = typeof asked === 'string' ? { name: asked } : asked;
@@ -149,7 +182,8 @@ function fieldFor(col, asked, rec) {
 /**
  * @param {any} spec  form()'s own spec, with `from` (the collection), `rec` or `id` (the record to change),
  *   `fields` (names, or `{ name, …form field }`; without them what `model.<kind>.form([…])` said), `values` (what a new record also gets), `prepare(values, rec)`
- *   and `onSaved(rec)`. `onSubmit(values, rec)` replaces the storing.
+ *   and `onSaved(rec)`. `onSubmit(values, rec)` replaces the storing, and `sets` is what is known of the
+ *   record after a step of the app's own (whenOf).
  */
 export function boundForm(spec) {
   const col = spec.from;
@@ -158,7 +192,14 @@ export function boundForm(spec) {
   const given = function () { return col.dated ? col.dated(spec.values || {}) : spec.values || {}; };
   const held = function () { return (id && col.get(id)) || spec.rec || given(); };
   const asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
-  const fieldsNow = function () { const rec = held(); return asked.map(function (/** @type {any} */ f) { return fieldFor(col, f, rec); }).filter(Boolean); };
+  const fieldsNow = function () {
+    const rec = held();
+    return asked.map(function (/** @type {any} */ f) {
+      const one = fieldFor(col, f, rec);
+      if (one) one.when = whenOf(col, asked, typeof f === 'string' ? { name: f } : f, rec, spec.sets);
+      return one;
+    }).filter(Boolean);
+  };
 
   /** The record as the form was drawn with it: what differs from it at the end is what the person changed. */
   const drawnFrom = function () { const rec = id && col.get(id); return rec ? Object.assign({}, rec) : null; };
@@ -172,9 +213,14 @@ export function boundForm(spec) {
     onSubmit: async function (/** @type {any} */ raw) {
       /** @type {any} */
       let next = {};
-      Object.keys(raw).forEach(function (n) {
+      fields.forEach(function (/** @type {any} */ field) {
+        const n = field.name;
         const given = asked.find(function (/** @type {any} */ f) { return (f.name || f) === n; });
-        if (isDays(col, given)) {
+        if (!(n in raw)) {
+          // Left out by its `when`: the record holds nothing there, whatever it held before.
+          next[n] = null;
+          if (isDays(col, given)) next[given.to] = null;
+        } else if (isDays(col, given)) {
           const days = splitDays(raw[n]);
           next[n] = days.from || null;
           next[given.to] = days.to || null;
@@ -206,7 +252,7 @@ export function boundForm(spec) {
       handle.refresh();
       const next = fieldsNow();
       if (JSON.stringify(next.map(function (f) { return f.options; })) === JSON.stringify(fields.map(function (f) { return f.options; }))) return;
-      const typed = handle.values();
+      const typed = handle.values({ hidden: true });
       fields = next;
       handle.set({ fields: next });
       handle.setValues(typed);
@@ -218,7 +264,7 @@ export function boundForm(spec) {
 /**
  * The form in a dialog: a new record, or a change to one.
  * @param {any} col @param {any} rec  null for a new one
- * @param {{ title?: string, text?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void, onSubmit?: any, submitLabel?: string, onClosed?: (saved: boolean) => void }} [opts]
+ * @param {{ title?: string, text?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void, onSubmit?: any, submitLabel?: string, sets?: any, onClosed?: (saved: boolean) => void }} [opts]
  */
 export function editRecord(col, rec, opts) {
   const o = opts || {};
@@ -230,7 +276,7 @@ export function editRecord(col, rec, opts) {
     text: o.text || undefined, size: 'roomy',
     body: function (host) {
       drawn = boundForm({
-        target: host, from: col, rec: rec || undefined, fields: o.fields, values: o.values, prepare: o.prepare, onSubmit: o.onSubmit, submitLabel: o.submitLabel,
+        target: host, from: col, rec: rec || undefined, fields: o.fields, values: o.values, prepare: o.prepare, onSubmit: o.onSubmit, submitLabel: o.submitLabel, sets: o.sets,
         cancel: { onClick: function () { box.close('cancel'); } },
         onSaved: function (/** @type {any} */ saved) { stored = true; box.close('saved'); if (o.onSaved) o.onSaved(saved); },
       });
@@ -272,7 +318,7 @@ export function formDialog(spec) {
       title: spec.title, text: spec.text || undefined, size: 'roomy',
       body: function (host) {
         const base = { target: host, fields: spec.fields, submitLabel: spec.submitLabel || t('save'), cancel: { onClick: function () { box.close('cancel'); } } };
-        drawn = col ? boundForm(Object.assign(base, { from: col, values: spec.values, onSubmit: step, onSaved: finish }))
+        drawn = col ? boundForm(Object.assign(base, { from: col, values: spec.values, sets: spec.values || {}, onSubmit: step, onSaved: finish }))
           : form(Object.assign(base, { onSubmit: async function (/** @type {any} */ values) { await step(values); finish(); } }));
       },
       onClose: function () { if (drawn) drawn.destroy(); resolve(result); },

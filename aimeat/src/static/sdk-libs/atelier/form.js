@@ -36,6 +36,10 @@
  *   for a button of the host's own, such as Next in a form of several steps, over the named
  *   fields only. `ready(names)` and `missing(names)` answer the same question in code, and
  *   `onValidity` reports it on every change.
+ *
+ *   A FIELD THAT APPLIES ONLY SOMETIMES says when: `when: { kind: 'other' }` shows it while the field
+ *   `kind` holds that value (_core/condition.js). Out of sight it is not required, not checked and not
+ *   handed over, and what was typed into it is there again when it comes back.
  * @structure form(spec) → { el, set, values, setValues, setError, clearErrors, check, ready,
  *   missing, gate, destroy }
  * @usage  AIMEAT.atelier.form({ target: host, fields: [
@@ -50,6 +54,8 @@
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.79.0 — 2026-12-25 — A field's `when`: shown, checked and handed over only while other fields hold
+ *     the values it names.
  *   v0.78.0 — 2026-12-24 — The field types person (the people the caller knows) and picture (stored as it
  *     is chosen, form-controls.js). With `from`, the form asks a record of the app's data model and
  *     stores it (model-form.js).
@@ -83,6 +89,7 @@ import { t, i18n } from './i18n.js';
 import { switchMotion, rangeMotion } from './controls.js';
 import { tai } from './ai-task-i18n.js';
 import { compile } from '../validate/core.js';
+import { hiddenAmong } from '../_core/condition.js';
 import { schemaFromFields } from './form-check.js';
 import { personControl, pictureControl } from './form-controls.js';
 import { daysControl } from './days-control.js';
@@ -101,6 +108,9 @@ import { daysControl } from './days-control.js';
  *   form's values that answers them. The value of a days field is `2026-12-27/2026-12-29`
  * @property {string} [org]  a person field: the organism whose members it lists first
  * @property {boolean} [required]
+ * @property {any} [when]  the field is shown only while this holds: `{ kind: 'other' }` (the value of
+ *   another field, or a list of values), `{ insured: true }` (on or filled in; false is off or empty), all of
+ *   several, or a function of the form's values
  * @property {string} [hint]
  * @property {any} [value]
  * @property {Array<{ value: string, label: string }>} [options]
@@ -213,7 +223,7 @@ function modelControl(field, id, describedBy) {
  *   onValidity?: (state: { valid: boolean, missing: string[] }) => void,
  * }} spec
  * @returns {{
- *   el: HTMLElement, values: () => Record<string, any>,
+ *   el: HTMLElement, values: (opts?: { hidden?: boolean }) => Record<string, any>,
  *   setValues: (values: Record<string, any>) => void,
  *   setError: (name: string, message: string) => void, clearErrors: () => void,
  *   check: () => any, ready: (names?: string[]) => boolean, missing: (names?: string[]) => string[],
@@ -230,6 +240,8 @@ export function form(spec) {
   /** The fields drawn now, and their rules as one compiled schema (form-check.js). */
   let drawn = spec.fields || [];
   let checker = compile(schemaFromFields(drawn, spec.schema));
+  /** The fields whose `when` does not hold now. @type {Set<string>} */
+  let hidden = new Set();
   /** Fields the person has left at least once: only these show a problem before a submit. */
   const touched = new Set();
   /** The gates over buttons, each re-read after every change. @type {Array<(r: any) => void>} */
@@ -326,8 +338,24 @@ export function form(spec) {
     note.hidden = !held;
   }
 
-  /** After any change: a control that depends on the others and every gate re-read the form, and the host hears the state. */
+  /** Show the fields whose `when` holds and leave the others out, with their rules. */
+  function applyWhen() {
+    const next = hiddenAmong(drawn, valuesWithout);
+    if (next.size === hidden.size && Array.from(next).every(function (n) { return hidden.has(n); })) return;
+    hidden = next;
+    checker = compile(schemaFromFields(drawn, spec.schema, hidden));
+    for (const [name, c] of controls) {
+      const out = hidden.has(name);
+      if (c.wrap.hidden === out) continue;
+      c.wrap.hidden = out;
+      // It comes back as a field nobody has left yet, so it does not open on a complaint.
+      if (out) { touched.delete(name); unmark(name); }
+    }
+  }
+
+  /** After any change: the fields that apply, a control that depends on the others and every gate re-read the form, and the host hears the state. */
   function refreshGates() {
+    applyWhen();
     for (const [, c] of controls) if (c.own && c.own.sync) c.own.sync();
     if (!gates.length && !spec.onValidity) return;
     const r = checkNow();
@@ -345,7 +373,7 @@ export function form(spec) {
     /** @type {string|null} */
     let firstBad = null;
     for (const [name, c] of controls) {
-      if (names && names.indexOf(name) < 0) continue;
+      if (hidden.has(name) || (names && names.indexOf(name) < 0)) continue;
       touched.add(name);
       const issue = issueOf(r, name);
       if (issue) {
@@ -545,12 +573,16 @@ export function form(spec) {
     formAlert.textContent = '';
   }
 
-  /** @returns {Record<string, any>} */
-  function values() {
+  /** What the fields hold, without the ones named. @param {Set<string>} left @returns {Record<string, any>} */
+  function valuesWithout(left) {
+    /** @type {Record<string, any>} */
     const out = {};
-    for (const [name] of controls) out[name] = valueOf(name);
+    for (const [name] of controls) if (!left.has(name)) out[name] = valueOf(name);
     return out;
   }
+
+  /** What the form holds: the fields that are shown, or with `hidden` what was typed into the others too. @param {{ hidden?: boolean }} [opts] */
+  function values(opts) { return valuesWithout(opts && opts.hidden ? new Set() : hidden); }
 
   const wantsBar = spec.submit !== false;
   const submitBtn = el('button', {
@@ -568,6 +600,7 @@ export function form(spec) {
   /** @param {FormField[]} fields */
   function render(fields) {
     drawn = fields;
+    hidden = new Set();
     checker = compile(schemaFromFields(fields, spec.schema));
     touched.clear();
     controls.clear();
@@ -576,6 +609,7 @@ export function form(spec) {
     root.appendChild(formAlert);
     if (gateNote) root.appendChild(gateNote);
     if (bar) root.appendChild(bar);
+    applyWhen();
     enter(root);
   }
   render(spec.fields || []);
@@ -590,7 +624,7 @@ export function form(spec) {
     const settled = Array.from(controls.values()).map(function (c) { return c.own && c.own.settled ? c.own.settled() : null; });
     whileBusy(submitBtn, Promise.all(settled).then(function () { return spec.onSubmit(values()); }))
       .catch(function (e) {
-        const named = e && e.field && controls.has(e.field);
+        const named = e && e.field && controls.has(e.field) && !hidden.has(e.field);
         if (named) {
           setError(e.field, e.message || String(e));
           const c = controls.get(e.field);

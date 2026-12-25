@@ -18,6 +18,7 @@
  *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
  * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `patterns` (atelier-layers.ts)
  * @version-history
+ *   v1.1.0 — 2026-12-25 — `when` of a field.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 
@@ -59,6 +60,7 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '`public` (everybody reads all, each person changes their own) or `app` (your own extension keeps the records, because a rule must hold for everyone). `why` is one sentence on that choice; the owner reads it on the app\'s page, so write it in every language of the app.\n'
   + '- **A field has a type**, and the type decides its control, its format and its check: `text`, `longtext`, `number`, `money` (with `currency`), `date`, `datetime`, `yesno`, `choice` (with `options`), '
   + '`person`, `picture` (load aimeat-storage.js), `email`, `url`, `phone`, `list`, `ref` (with `to`, another kind; it is shown by that record\'s name and asked as a choice of them). `required` and `readonly` (only code or an action sets it) are the two flags. '
+  + '**A field that applies only sometimes** says `"when": { "state": "back" }`: the value of another field, a list of values, or `true` for filled in. The forms then show it only while that holds, ask it only then even when it is `required`, and store it empty otherwise, so write no code that shows and hides fields. '
   + 'Every record has an `id`; do not declare one. A label is one text, or one per language.\n'
   + '- **`personal`** says whether the records are about people, and `domains` which regulated area they are in (`employment`, `health`, `children`, or `[]`).\n\n'
   + '**The page then has almost no code:**\n\n'

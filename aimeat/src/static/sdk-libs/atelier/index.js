@@ -57,6 +57,8 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.79.0 — 2026-12-25 — A form field's `when` (form.js, model-form.js), also in the data model; the
+ *     toasts stand above the bottom bar.
  *   v0.78.0 — 2026-12-24 — records (records.js): the app's own records with their actions in the row,
  *     as rows, cards, a timeline or a table; fields bound by name, Undo or a question in the row, and
  *     uses(), the fields each place reads (wish-atelier-taso-2-rivikomponentti). records and form take
@@ -575,7 +577,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.78.0',
+  version: '0.79.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's

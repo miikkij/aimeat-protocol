@@ -6492,7 +6492,7 @@ components:
             type: object
             properties:
               what: { type: string, description: 'The kind, or kind.field.', example: loan.due }
-              change: { type: string, enum: [added, removed, renamed, type, required, options, label, store] }
+              change: { type: string, enum: [added, removed, renamed, type, required, options, when, label, store] }
               from: { type: string }
               to: { type: string }
               reaches:

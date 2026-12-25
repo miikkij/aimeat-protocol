@@ -10,6 +10,7 @@
  * @structure .ak-toasts/.ak-toast · .ak-palette · .ak-compare · .ak-ring · .ak-crew ·
  *   .ak-dropzone · .ak-poll · .ak-keys/.ak-kbd
  * @version-history
+ *   v0.79.0 — 2026-12-25 — The toasts stand above the kit's bottom bar while it is shown.
  *   v0.72.0 — 2026-11-22 — The tour's rules moved to tour.css, where the tour grew its card,
  *     spotlight, sheet, invitation and button.
  *   v0.62.0 — 2026-10-01 — The dropzone's upload rows (dropzone({ upload })): one line per file with
@@ -22,7 +23,7 @@
 
 /* ── The toast stack: confirmations with an undo, bottom right, above the node's chrome ───── */
 .ak-toasts {
-  position: fixed; right: var(--ak-pad); bottom: calc(var(--ak-chrome-bottom) + var(--ak-pad));
+  position: fixed; right: var(--ak-pad); bottom: calc(var(--ak-chrome-bottom) + var(--ak-toast-lift, 0px) + var(--ak-pad));
   display: flex; flex-direction: column; gap: 8px; z-index: 90;
   width: min(360px, calc(100vw - 2 * var(--ak-pad)));
 }

@@ -13,6 +13,7 @@
  *   AIMEAT.atelier.toast({ title: 'Part adopted', sub: 'shop.html', action: { label: 'Undo', onPick } });
  *   AIMEAT.atelier.palette({ items: [{ id: 'adopt', label: 'Adopt…', run() {} }], hotkey: 'k' });
  * @version-history
+ *   v0.79.0 — 2026-12-25 — The toasts stand above the kit's bottom bar; on a phone they covered it.
  *   v0.72.4 — 2026-11-25 — compare() leaves a press on a control in a layer (the app's own button
  *     or link) uncaptured until it moves into a drag, so a real mouse click reaches it. The handle
  *     still drags at once.
@@ -47,6 +48,18 @@ import { t } from './i18n.js';
 
 let toastHost = null;
 
+let toastResize = false;
+
+/** Keep the toasts above the kit's bottom bar: it is measured, because it is shown only at some widths and in some states. */
+function clearBottomBar() {
+  if (!toastHost || !toastHost.isConnected) return;
+  let lift = 0;
+  for (const bar of document.querySelectorAll('.ak-bottomnav')) {
+    if (getComputedStyle(bar).position === 'fixed') lift = Math.max(lift, bar.getBoundingClientRect().height);
+  }
+  toastHost.style.setProperty('--ak-toast-lift', Math.ceil(lift) + 'px');
+}
+
 /**
  * A toast on the stack, bottom right. Leaves on its own after `ttl` ms (0 keeps it until
  * dismissed), or when the action is taken.
@@ -58,7 +71,9 @@ export function toast(spec) {
   if (!toastHost || !toastHost.isConnected) {
     toastHost = el('div', { class: 'ak-root ak-toasts', role: 'status', 'aria-live': 'polite' });
     document.body.appendChild(toastHost);
+    if (!toastResize) { toastResize = true; window.addEventListener('resize', clearBottomBar); }
   }
+  clearBottomBar();
   // Asked on every toast, not once: the host can be made before the page's app is.
   wearLook(toastHost);
   let timer = null;

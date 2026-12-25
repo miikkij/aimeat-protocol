@@ -153,6 +153,24 @@ describe('the views a list opens', () => {
     });
 });
 
+describe('a field that applies only sometimes', () => {
+    const withWhen = (when: unknown) => ({ loan: { ...loan, fields: { ...loan.fields, note: { type: 'text', label: 'Note', when } } } });
+    it('is read when it names another field and a value it can hold', () => {
+        expect(modelOf(block(withWhen({ state: 'back', due: true }))).kinds.loan!.fields.note!.when).toEqual({ state: 'back', due: true });
+        expect(modelOf(block(withWhen({ state: ['out', 'back'] }))).kinds.loan!.fields.note!.when).toEqual({ state: ['out', 'back'] });
+    });
+    it.each([[{ status: 'back' }, 'names "status"'], [{ note: 'x' }, 'names "note"'], [{ state: 'gone' }, 'not one of out, back'], [{}, 'names another field'], [{ state: null }, 'a value, a list of values'], ['state', 'names another field']])('is refused as %j', (when, says) => {
+        const out = parseAppModel(page(block(withWhen(when))));
+        expect(out && 'error' in out ? out.error : '').toContain(says);
+    });
+    it('is a change that says what it reaches, and a form of the page counts the field it depends on', () => {
+        const code = "var model = AIMEAT.data.model();\nA.form({ from: model.loan, fields: ['note', { name: 'why', label: 'Why', when: { state: 'back' } }, { name: 'who', when: function (v) { return v.due; } }] });";
+        const out = modelReport(page(block(withWhen({ state: 'back' })), code), page(block(withWhen({ state: 'out' })), code))!;
+        expect(out.changes.map((c) => [c.what, c.change, c.reaches.components.length])).toEqual([['loan.note', 'when', 1]]);
+        expect(modelUse(page(block(withWhen({ state: 'back' })), code), modelOf(block(withWhen({ state: 'back' })))).components[0]!.places.fields!.sort()).toEqual(['due', 'note', 'state', 'who']);
+    });
+});
+
 describe('the answer of a draft write', () => {
     it('says which component and which line a change reaches', () => {
         const { due: _due, ...rest } = loan.fields;
