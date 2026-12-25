@@ -50,7 +50,7 @@ async function operators(s: TestStorage): Promise<[ModerationAuth, ModerationAut
 async function flagOf(s: TestStorage): Promise<string> {
   const id = `flag-${randomUUID()}`;
   await s.createFlag({ id, targetType: 'board_post', targetId: `post-${randomUUID()}`, flaggedBy: `bob${randomUUID().slice(0, 6)}`,
-    reason: 'spam', status: 'pending', createdAt: new Date().toISOString() });
+    reason: 'spam', status: 'active', createdAt: new Date().toISOString() });
   return id;
 }
 
@@ -79,7 +79,7 @@ describe.each(names)('%s', (which) => {
     expect(uphold.ok).toBe(true);
     expect(late).toMatchObject({ ok: false, status: 409, code: 'ALREADY_REVIEWED' });
     expect((await s.getAppeal(appealId))?.status).toBe('upheld');
-    expect((await s.getFlag(flagId))?.status, 'the upheld flag still hides the content').toBe('pending');
+    expect((await s.getFlag(flagId))?.status, 'the upheld flag still hides the content').toBe('active');
   });
 
   it('two decisions of one flag at the same moment: one holds, the other is refused', async () => {

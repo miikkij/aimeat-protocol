@@ -172,7 +172,7 @@
       "digest": "sha256:92d1f70027fb5f8851c93908"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:a9c935a267ffc7847cd6e338"
+      "digest": "sha256:99a044c1b895c35bc608897d"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-25",
@@ -256,7 +256,7 @@
       "digest": "sha256:282e465ab06d846023a09bd2"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:ca7a8398328cae8ff2dd90aa"
+      "digest": "sha256:8538c60be9f0935da01a54df"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-25",
@@ -1126,13 +1126,13 @@
       "aimeat/src/routes/ai.ts": "005be372f50bbd12",
       "aimeat/src/routes/llm-proxy.ts": "b07b437dcdb6e831",
       "aimeat/src/routes/ai-providers.ts": "14a8817635877801",
-      "aimeat/src/routes/ai-decide.ts": "f46a0eec22b7e87b",
+      "aimeat/src/routes/ai-decide.ts": "c17cf2b4877d4785",
       "aimeat/src/routes/ai-decide-rules.ts": "7b7ec9c3ddb27e04",
       "aimeat/src/routes/ai-jobs.ts": "c61235a204dcaa4d",
       "aimeat/src/routes/calibrator.ts": "32cddc001776de08",
       "aimeat/src/routes/living.ts": "4f2279b6abaa5375",
       "aimeat/src/tool-catalog/definitions/ai-models.ts": "d4b3c06bf0b8a07e",
-      "aimeat/src/tool-catalog/definitions/decide.ts": "c1bce2d2b4e75d3e"
+      "aimeat/src/tool-catalog/definitions/decide.ts": "bb9c959a364bd054"
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
@@ -1255,10 +1255,10 @@
       "aimeat/src/services/push.ts": "43e664ded8d5ef6f",
       "aimeat/src/routes/presence.ts": "392e73e3f49e1c74",
       "aimeat/src/routes/realtime.ts": "cadc75b1d7e910a6",
-      "aimeat/src/services/moderation-flags.ts": "a980133ff2cdb4af",
+      "aimeat/src/services/moderation-flags.ts": "a2c8b40dc43479d2",
       "aimeat/src/routes/flags.ts": "2ca2b2eb6fa311b9",
       "aimeat/src/routes/appeals.ts": "7bcd674e560cc7c7",
-      "aimeat/src/services/moderation/review.ts": "742ddf411924a91e",
+      "aimeat/src/services/moderation/review.ts": "fe04936e6b75ea7a",
       "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
     },
     "14. Economy, marketplace and payments": {

@@ -552,7 +552,7 @@
       "digest": "sha256:15369de4f238a85b6b22c345"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -561,7 +561,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:3571e52b8ef1769f7c4fcc5e"
+      "digest": "sha256:cf6153fdd2311a549cbc0e8c"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-24",
@@ -677,7 +677,7 @@
       "digest": "sha256:8156c64f2abb9ca9e3d39307"
     },
     "node:diagnose-a-workflow": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -687,7 +687,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:40b6e0d3d0e9fe4ad70c9886"
+      "digest": "sha256:18f621704a9922b46e4710a9"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-24",
@@ -1028,7 +1028,7 @@
     "node:diagnose-a-workflow": {
       "aimeat/src/models/workflow-schemas.ts": "d4c1fdf205fd9150",
       "aimeat/src/mcp/agent-schedules.ts": "fdd966615aa5c11e",
-      "aimeat/src/services/scheduler.ts": "a926e891d73b65c4",
+      "aimeat/src/services/scheduler.ts": "5c722110985477d9",
       "aimeat/src/services/ai/route-plan.ts": "44118ab2e0295c4a",
       "aimeat/src/services/workflow/team-doer.ts": "27e81202e42b0f64",
       "aimeat/src/services/workflow/team-run.ts": "6295139c21d49551",
@@ -1138,7 +1138,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/cli/connect/mcp/local-server.ts": "6ecc3c695ff520c8",
       "aimeat/src/routes/organisms/workspace-ops.ts": "4a9cc23e70f3d02b",
-      "aimeat/src/routes/organisms/workspace-access.ts": "8aab87e91be3c6d2",
+      "aimeat/src/routes/organisms/workspace-access.ts": "847a7327b0a1ba55",
       "aimeat/src/services/agent/profile-write.ts": "f9fb84c2d374ef82",
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6"
     },
