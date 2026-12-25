@@ -119,7 +119,8 @@ describe('aimeat_team_tools on the CLI dispatch', () => {
   const post = (body: unknown) => [{ method: 'POST', path: '/v1/teams/t%201/tools', body }];
 
   it('each action reaches its route with its own fields', async () => {
-    expect(await tools({})).toEqual([{ method: 'GET', path: '/v1/teams/t%201/tools', body: undefined }]);
+    expect(await tools({})).toEqual([{ method: 'GET', path: '/v1/teams/t%201/tools?limit=20', body: undefined }]);
+    expect(await tools({ q: 'crane & hook' })).toEqual([{ method: 'GET', path: '/v1/teams/t%201/tools?limit=20&q=crane%20%26%20hook', body: undefined }]);
     expect(await tools({ action: 'add' })).toEqual(post({ action: 'add', app: 'bob/a.html', note: 'N' }));
     expect(await tools({ action: 'remove' })).toEqual(post({ action: 'remove', app: 'bob/a.html' }));
     expect(await tools({ action: 'everyone' })).toEqual(post({ action: 'everyone', app: 'bob/a.html', on: false }));

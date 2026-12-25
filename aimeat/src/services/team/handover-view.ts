@@ -15,6 +15,7 @@
  *   was taken without a return, from three on, and the term that was missing most often.
  * @structure HandoverRow · HandoverView · readHandovers · readIntake · readHandover · handoverWaiting
  * @version-history
+ *   v1.0.2 — 2026-12-25 — What waits names the team in the caller's language, as every other read does.
  *   v1.0.1 — 2026-12-24 — The work of a team is read by the caller's right to its shared knowledge, and an
  *     agent the organism does not admit gets nothing of the team.
  *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
@@ -236,6 +237,7 @@ export interface HandoverWaiting { organism_id: string; team: string; needs: 'ta
 export async function handoverWaiting(deps: Deps, caller: CallerContext, only?: string): Promise<HandoverWaiting[]> {
   const { storage } = deps;
   const reader = readerFor(deps, caller.auth);
+  const locale = (await storage.getGHIIByOwner(caller.owner))?.locale ?? null;
   const out: HandoverWaiting[] = [];
   for (const { organism, team } of await listTeamsOf(storage, caller.owner, MAX_TEAMS_LISTED, caller.principal)) {
     if (only && organism.id !== only) continue;
@@ -243,7 +245,7 @@ export async function handoverWaiting(deps: Deps, caller: CallerContext, only?: 
       const oldest = [...list].sort((a, b) => a.entry.changed_at.localeCompare(b.entry.changed_at))[0];
       if (!oldest) return;
       const item = await mayReadWork(deps, caller, organism.id, team) ? await readItem(deps, reader, oldest.from, oldest.team, oldest.entry.item) : null;
-      out.push({ organism_id: organism.id, team: teamDisplayName(team, null, organism.name), needs, count: list.length, first: str(item?.value.title), at: oldest.entry.changed_at });
+      out.push({ organism_id: organism.id, team: teamDisplayName(team, locale, organism.name), needs, count: list.length, first: str(item?.value.title), at: oldest.entry.changed_at });
     };
     const waits = (team.incoming ?? []).filter(e => e.state === 'sent');
     if (waits.length && (await receiversOf(storage, organism, team)).includes(caller.owner)) {

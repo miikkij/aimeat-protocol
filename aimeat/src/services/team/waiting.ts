@@ -2,11 +2,11 @@
  * @file src/services/team/waiting.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Everything that waits for one person across their teams, in one read (team setup T6):
+ * @description What waits for one person in the workspaces of their teams, in one read (team setup T6):
  *   the open records of each team's "Waiting for you" workspace that name the person, or name nobody
- *   and the person leads the team, and the team's pending approvals the person may decide. The one
- *   implementation behind GET /v1/teams/waiting and the MCP tool aimeat_team_waiting, so a person asks
- *   their own AI "what waits for me" and gets the same list the team page shows.
+ *   and the person leads the team, and the team's pending approvals the person may decide. GET
+ *   /v1/teams/waiting and the MCP tool aimeat_team_waiting answer this and what waits outside these
+ *   workspaces (to-decide.ts), so a person asks their own AI "what waits for me" and gets all of it.
  *
  *   A waiting record is decided by writing its status (approved, rejected, done), which a member's AI
  *   does with the workspace tools as with any record. An organism approval is decided by the person

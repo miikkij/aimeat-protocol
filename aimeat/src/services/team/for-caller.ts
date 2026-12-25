@@ -6,11 +6,12 @@
  *   with which permission. POST /v1/teams/setup, GET /v1/teams/status and the MCP tools
  *   aimeat_team_setup and aimeat_team_status call these two functions and only translate the answer,
  *   so the two surfaces cannot decide differently.
- * @structure TeamDoorRefusal · teamSetupForCaller · teamStatusForCaller
+ * @structure TeamDoorRefusal · teamSetupForCaller · teamWaitingForCaller · teamStatusForCaller
  * @usage
  *   const out = await teamSetupForCaller({ storage, config }, caller, req.body);
  *   if (!out.ok) → out.status, out.code, out.message
  * @version-history
+ *   v1.2.1 — 2026-12-25 — What waits also names work between teams, a unit's matters and proposals (to-decide.ts).
  *   v1.2.0 — 2026-12-24 — The read of one team carries the apps it uses (tools.ts).
  *   v1.1.1 — 2026-12-11 — The setup learns whether the caller is the person in person, which decides
  *     whether turning the approval gate off waits for a lead (changes.ts).
@@ -29,6 +30,7 @@ import { readUnitView } from './unit-view.js';
 import { waitingIn } from './unit-waiting.js';
 import { handoverWaiting } from './handover-view.js';
 import { toolsInShort } from './tools.js';
+import { teamToDecide, type TeamToDecide } from './to-decide.js';
 
 export interface TeamDoorRefusal { ok: false; status: number; code: string; message: string }
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -52,10 +54,11 @@ export async function teamSetupForCaller(deps: Deps, caller: CallerContext, body
     return { ok: true, dryRun, teams };
 }
 
-/** What waits for the caller across their teams (waiting.ts). */
-export async function teamWaitingForCaller(deps: Deps, caller: CallerContext): Promise<TeamDoorRefusal | ({ ok: true } & Awaited<ReturnType<typeof teamWaitingFor>>)> {
+/** What waits for the caller across their teams (waiting.ts, to-decide.ts). */
+export async function teamWaitingForCaller(deps: Deps, caller: CallerContext): Promise<TeamDoorRefusal | ({ ok: true; to_decide: TeamToDecide[] } & Awaited<ReturnType<typeof teamWaitingFor>>)> {
     if (!caller.owner || caller.visitor) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Teams belong to an account of this node' };
-    return { ok: true, ...(await teamWaitingFor(deps, caller)) };
+    const [waiting, toDecide] = await Promise.all([teamWaitingFor(deps, caller), teamToDecide(deps, caller)]);
+    return { ok: true, ...waiting, to_decide: toDecide };
 }
 
 /** The caller's teams, or the one named. */

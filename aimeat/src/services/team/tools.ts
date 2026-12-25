@@ -10,6 +10,8 @@
  *   that answers "not for you". A later change of who opens the app hides it from those it leaves out.
  * @structure TeamTool · TeamToolsView · readTeamTools · toolsInShort · useTool · stopTool · useForEveryone · teamToolsPath
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The candidates take a search and a length, and the answer says when there are more:
+ *     an AI got up to 200 of them in one answer, and an app past the 200 newest was never offered.
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
  */
 import type { AppSummaryRecord, Storage } from '../../storage/interface.js';
@@ -69,6 +71,8 @@ export interface TeamToolsView {
    * unit, the ones its teams use), then the ones opened to the team and your own. `teams` counts the users.
    */
   candidates: { app: string; name: string; made_by: string; teams: number }[];
+  /** There are more candidates than listed: a search finds them. */
+  more_candidates: boolean;
   url: string;
 }
 
@@ -83,13 +87,16 @@ function opensForTeam(app: AppSummaryRecord, orgId: string): boolean {
   return !app.operatorHidden && (access === 'anyone' || access === 'signed-in' || access === `organism:${orgId}`);
 }
 
+/** Which candidates to list: those whose name, file name or description holds `q`, at most `limit` of them. */
+export interface CandidateAsk { q?: string; limit?: number }
+
 /** What the team uses, its unit's tools included. */
-export async function readTeamTools(deps: Deps, caller: CallerContext, orgId: string): Promise<TeamToolsView> {
+export async function readTeamTools(deps: Deps, caller: CallerContext, orgId: string, ask: CandidateAsk = {}): Promise<TeamToolsView> {
   const { inUse, near, ...view } = await listTools(deps, caller, orgId);
-  return { ...view, candidates: await candidatesFor(deps, caller, orgId, inUse, near) };
+  return { ...view, ...(await candidatesFor(deps, caller, orgId, inUse, near, ask)) };
 }
 
-async function listTools(deps: Deps, caller: CallerContext, orgId: string): Promise<Omit<TeamToolsView, 'candidates'> & { inUse: Set<string>; near: Map<string, AppUse> }> {
+async function listTools(deps: Deps, caller: CallerContext, orgId: string): Promise<Omit<TeamToolsView, 'candidates' | 'more_candidates'> & { inUse: Set<string>; near: Map<string, AppUse> }> {
   const { storage, config } = deps;
   const { organism, team, name } = await teamOfCaller(deps, caller, orgId);
   const youLead = isOrganismOwner(organism, caller.owner);
@@ -143,19 +150,26 @@ export async function toolsInShort(deps: Deps, caller: CallerContext, orgId: str
     .map(t => ({ app: t.app, name: t.name, description: t.description.slice(0, 300), url: t.url, made_by: t.made_by, used_for: t.used?.note ?? '' }));
 }
 
-async function candidatesFor(deps: Deps, caller: CallerContext, orgId: string, inUse: Set<string>, near: Map<string, AppUse>): Promise<TeamToolsView['candidates']> {
+async function candidatesFor(deps: Deps, caller: CallerContext, orgId: string, inUse: Set<string>, near: Map<string, AppUse>, ask: CandidateAsk): Promise<Pick<TeamToolsView, 'candidates' | 'more_candidates'>> {
   const { storage } = deps;
+  const q = oneLine(ask.q, 200).toLowerCase();
+  const limit = Math.min(Math.max(Math.trunc(ask.limit ?? MAX_CANDIDATES) || MAX_CANDIDATES, 1), MAX_CANDIDATES);
+  const search = q ? { q } : {};
   const [opened, mine, bound] = await Promise.all([
-    storage.listApps({ access: `organism:${orgId}`, viewerGhii: caller.ownerGhii, includeCommunity: true, limit: MAX_CANDIDATES }),
-    storage.listApps({ ownerGaii: caller.ownerGhii, viewerGhii: caller.ownerGhii, limit: MAX_CANDIDATES }),
+    storage.listApps({ access: `organism:${orgId}`, viewerGhii: caller.ownerGhii, includeCommunity: true, limit: MAX_CANDIDATES, ...search }),
+    storage.listApps({ ownerGaii: caller.ownerGhii, viewerGhii: caller.ownerGhii, limit: MAX_CANDIDATES, ...search }),
     storage.listAppsOfOrganism(orgId, { limit: MAX_CANDIDATES }),
   ]);
   const named = await appSummaries(storage, [...[...near.values()].map(u => u.app), ...bound]);
-  const rows = new Map([...named.values(), ...opened.apps, ...mine.apps].filter(a => opensForTeam(a, orgId)).map(a => [refOf(a), a]));
+  // The same three fields the storage search reads, for the rows that come by their id.
+  const matches = (a: AppSummaryRecord) => !q || [a.filename, a.manifest.name, a.manifest.description].some(v => typeof v === 'string' && v.toLowerCase().includes(q));
+  const rows = new Map([...[...named.values()].filter(matches), ...opened.apps, ...mine.apps].filter(a => opensForTeam(a, orgId)).map(a => [refOf(a), a]));
   const used = await Promise.all([...inUse].map(id => storage.getAppIdentity(id)));
   for (const u of used) if (u) rows.delete(refOf(u));
-  return [...rows].map(([app, a]) => ({ app, name: nameOf(a), made_by: a.ownerName, teams: near.get(useKey(a.ownerGaii, a.filename))?.teams.length ?? 0 }))
-    .sort((a, b) => b.teams - a.teams).slice(0, MAX_CANDIDATES);
+  const all = [...rows].map(([app, a]) => ({ app, name: nameOf(a), made_by: a.ownerName, teams: near.get(useKey(a.ownerGaii, a.filename))?.teams.length ?? 0 }))
+    .sort((a, b) => b.teams - a.teams);
+  const cut = opened.total > opened.apps.length || mine.total > mine.apps.length || bound.length >= MAX_CANDIDATES;
+  return { candidates: all.slice(0, limit), more_candidates: cut || all.length > limit };
 }
 
 /** The app the caller named, when they may open it. */

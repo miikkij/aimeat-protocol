@@ -448,6 +448,7 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         adopt: "Conditional, not dropped: it rides only on 'adopt', in the body of POST /v1/teams/:id/unit/decisions/:decision. The same test.",
     },
     aimeat_team_tools: {
+        q: "Conditional, not dropped: it rides only on action='read', in the query of GET /v1/teams/:id/tools, and the probe holds `action` at 'add'. Measured in test/unit/shared-work-dispatch.test.ts.",
         on: "Conditional, not dropped: it rides only on 'everyone', in the body of POST /v1/teams/:id/tools, and the probe holds `action` at 'add'. Measured in test/unit/shared-work-dispatch.test.ts.",
     },
     aimeat_team_handover: {

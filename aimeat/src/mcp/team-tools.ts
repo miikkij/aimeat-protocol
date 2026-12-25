@@ -8,6 +8,7 @@
  * @structure registerTeamToolsTool(mcp, storage, config, caller)
  * @usage registerTeamToolsTool(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A read lists at most TEAM_TOOLS_CANDIDATES candidates and takes `q`.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -17,6 +18,7 @@ import type { CallerContext } from '../services/caller-context.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { TEAM_TOOLS_CANDIDATES } from '../tool-catalog/definitions/team-tools.js';
 import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
 import { toolError } from './tool-error.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
@@ -43,7 +45,7 @@ export function registerTeamToolsTool(mcp: McpServer, storage: Storage, config: 
       if (action === 'add') return useTool(deps, c, org, { app: a.app, note: a.note });
       if (action === 'remove') return stopTool(deps, c, org, { app: a.app });
       if (action === 'everyone') return useForEveryone(deps, c, org, { app: a.app, on: a.on !== false });
-      return readTeamTools(deps, c, org);
+      return readTeamTools(deps, c, org, { limit: TEAM_TOOLS_CANDIDATES, ...(typeof a.q === 'string' ? { q: a.q } : {}) });
     });
     return r.ok ? { content: [{ type: 'text' as const, text: JSON.stringify(r.data) }] } : toolError(r.code, r.message);
   });

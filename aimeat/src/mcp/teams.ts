@@ -13,6 +13,7 @@
  *   v1.4.0 — 2026-12-05 — aimeat_team_onboarding_done takes `ai_tools`, the AI tools the person uses at work.
  *   v1.3.0 — 2026-11-15 — aimeat_team_onboarding_done (T11, services/team/onboarding.ts).
  *   v1.2.0 — 2026-11-15 — aimeat_team_decision_share (T19, services/team/share-decision.ts).
+ *   v1.1.1 — 2026-12-25 — aimeat_team_waiting answers `to_decide` too.
  *   v1.1.0 — 2026-11-14 — aimeat_team_waiting (T6).
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n).
  */
@@ -46,7 +47,7 @@ export function registerTeamTools(mcp: McpServer, storage: Storage, config: Aime
         { description: descriptionFor('aimeat_team_waiting'), inputSchema: zodShapeFor('aimeat_team_waiting'), annotations: annotationsFor('aimeat_team_waiting') },
         async () => {
             const out = await teamWaitingForCaller({ storage, config }, caller());
-            return out.ok ? text({ items: out.items, approvals: out.approvals }) : toolError(out.code, out.message);
+            return out.ok ? text({ items: out.items, approvals: out.approvals, to_decide: out.to_decide }) : toolError(out.code, out.message);
         },
     );
 

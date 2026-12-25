@@ -24,7 +24,7 @@
       "digest": "sha256:57ec63ddedeb50dd1f3f40a4"
     },
     "node:aimeat-ai-onboarding": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/ai-literacy/personal.ts",
         "aimeat/src/services/team/onboarding.ts",
@@ -32,7 +32,7 @@
         "aimeat/src/tool-catalog/definitions/teams.ts",
         "aimeat/src/routes/organisms/teams.ts"
       ],
-      "digest": "sha256:974509a073ca0cb28c27b9da"
+      "digest": "sha256:a16a9f71fe796129a9890982"
     },
     "node:aimeat-quote-to-payment": {
       "reviewedOn": "2026-12-24",
@@ -1339,8 +1339,8 @@
       "aimeat/src/services/ai-literacy/personal.ts": "0722c57cc4b07559",
       "aimeat/src/services/team/onboarding.ts": "8a60e9669b2d1624",
       "aimeat/src/services/team/status.ts": "5757105f6ac91c70",
-      "aimeat/src/tool-catalog/definitions/teams.ts": "0e9442ec85c5c7d1",
-      "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
+      "aimeat/src/tool-catalog/definitions/teams.ts": "9c189f16a3c52d6b",
+      "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d"
     },
     "node:aimeat-quote-to-payment": {
       "aimeat/src/tool-catalog/definitions/finance.ts": "8f94317bf61d342e",

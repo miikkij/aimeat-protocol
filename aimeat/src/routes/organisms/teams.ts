@@ -58,7 +58,7 @@ export function teamsRouter(config: AimeatConfig, storage: Storage): Router {
     router.get('/v1/teams/waiting', requireAuth(), requireScope('organism:read'), async (req, res) => {
         const out = await teamWaitingForCaller({ storage, config }, callerOf(req, config.nodeId, storage));
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
-        res.json(success(config.nodeId, { items: out.items, approvals: out.approvals }));
+        res.json(success(config.nodeId, { items: out.items, approvals: out.approvals, to_decide: out.to_decide }));
     });
 
     router.get('/v1/teams/:id/prompt', requireAuth(), requireScope('organism:read'), async (req, res) => {

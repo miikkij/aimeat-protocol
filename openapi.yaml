@@ -78780,7 +78780,11 @@ paths:
         The open records of each team's "Waiting for you" workspace that name the caller, or name
         nobody when the caller leads the team, and the team approvals the caller may decide. A record
         held from an AI caller for its content risk marks has `held` true, its id as `title` and an
-        empty `detail`.
+        empty `detail`. `to_decide` is what waits outside those workspaces, one row per team and need,
+        the oldest first: `{ organism_id, team, kind, needs, count, first, at, act_with, decide_url }`.
+        `kind` `handover` is work from another team to `take`, or the caller's own that came back, to
+        `fix`; `unit` is what a lead decides between a unit and its teams (`ask`, `blocker`,
+        `decision`); `proposal` is what the caller's AI proposed to the team (`review`).
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -79067,12 +79071,15 @@ paths:
         team uses the app, `team` from the first one on, `everyone` when a unit took it into use for all its teams) and
         `teams`, how many use it. An app the caller cannot open is not named, only counted in `not_open_to_you`.
         `candidates` are apps the whole team can open and does not use yet, the ones used by the most teams of the
-        same unit first. The MCP twin is aimeat_team_tools.
+        same unit first; `more_candidates` is true when there are more than listed, and `q` finds them. The MCP
+        twin is aimeat_team_tools, which lists 20.
       tags: [Organisms]
       security:
         - BearerAuth: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: q, in: query, description: 'Only candidates whose name, file name or description contains this text.', schema: { type: string, maxLength: 200 } }
+        - { name: limit, in: query, description: How many candidates to list., schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '403': { $ref: '#/components/responses/Forbidden' }

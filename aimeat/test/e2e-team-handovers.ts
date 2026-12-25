@@ -15,6 +15,7 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
@@ -35,6 +36,14 @@ const view = async (org: string, who: { token: string }, tail = '') => (await re
 const post = (org: string, tail: string, who: { token: string }, body: unknown) => json(`${base(org)}${tail}`, { method: 'POST', headers: auth(who.token), body: JSON.stringify(body) });
 const code = (r: { status: number; body: any }) => `${r.status} ${r.body.error?.code}`;
 const homeOf = async (who: { token: string }) => ((await json('/v1/home/waiting', { headers: auth(who.token) })).body.data.items as any[]).filter(i => i.kind === 'team_handover');
+/** What the person's AI answers to "what waits for me": over the node's MCP, and through the CLI handler. */
+const waitsFor = async (token: string) => {
+    const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_team_waiting')!;
+    const viaCli = await tool.handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' }, {} as never) as any;
+    const viaMcp = await callTool(await openSession(BASE, token, 'waits'), 'aimeat_team_waiting', {});
+    assert(!viaMcp.isError && sameJson(viaCli.data.to_decide, viaMcp.data.to_decide), `the two answers differ: ${JSON.stringify(viaCli).slice(0, 300)} / ${viaMcp.text.slice(0, 300)}`);
+    return viaMcp.data.to_decide as any[];
+};
 const promptOf = async (org: string, who: { token: string }) => String((await json(`/v1/teams/${org}/prompt`, { headers: auth(who.token) })).body.data.prompt);
 const told = async (who: { token: string }, kind: string) => JSON.stringify((await json('/v1/notifications', { headers: auth(who.token) })).body.data).includes(kind);
 const cli = async (token: string, input: Record<string, unknown>) => {
@@ -101,6 +110,8 @@ await test('h04 Alice\'s AI sends the matter; Carol is told, reads it whole, and
 });
 
 await test('h05 Carol returns it with the CLI, and Alice reads why', async () => {
+    const asked = await waitsFor(carolAgent.token);
+    assert(asked.length === 1 && asked[0].kind === 'handover' && asked[0].needs === 'take' && asked[0].organism_id === delivery && asked[0].first === 'Web shop for the harbour', `Carol's AI: ${JSON.stringify(asked)}`);
     const bare = await post(delivery, `/${work}`, carol, { action: 'return' });
     assert(code(bare) === '400 INVALID_INPUT', `a return without a reason: ${code(bare)}`);
     const r = await cli(carolAgent.token, { action: 'return', organism_id: delivery, id: work, reason: 'We cannot start before the budget is agreed', checks: [{ term: budget, state: 'missing' }] });
@@ -110,6 +121,7 @@ await test('h05 Carol returns it with the CLI, and Alice reads why', async () =>
     const home = await homeOf(alice);
     assert(home.length === 1 && home[0].needs === 'fix' && home[0].id === `${sales}:fix`, `Alice's Home: ${JSON.stringify(home)}`);
     assert(await told(alice, 'team_work_returned') && (await homeOf(carol)).length === 0, 'Alice is told, and nothing waits for Carol');
+    assert((await waitsFor(carolAgent.token)).length === 0, 'Carol\'s AI still names it');
     assert(code(await post(delivery, `/${work}`, carol, { action: 'take' })) === '409 RETURNED', 'a returned work is taken');
 });
 

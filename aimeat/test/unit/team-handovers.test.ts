@@ -15,7 +15,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
-import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
+import { teamSetupForCaller, teamStatusForCaller, teamWaitingForCaller } from '../../src/services/team/for-caller.js';
 import { proposeToTeam } from '../../src/services/team/proposals.js';
 import { readTeamRecord, updateTeamRecord } from '../../src/services/team/record.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
@@ -199,7 +199,13 @@ describe('what waits, and the figures', () => {
     await setIntake(deps, as('bob'), delivery, { on: true, receivers: ['dave'] });
     expect(await handoverWaiting(deps, as('dave'))).toMatchObject([{ needs: 'take' }]);
     expect(await handoverWaiting(deps, as('bob'))).toEqual([]);
+    // "What waits for me?" in a chat names the same work, and nothing to somebody it does not wait for.
+    const asked = async (who: string) => { const r = await teamWaitingForCaller(deps, as(who)); return r.ok ? r.to_decide : null; };
+    expect(await asked('dave')).toMatchObject([{ organism_id: delivery, team: 'Delivery', kind: 'handover', needs: 'take', count: 1, first: 'Harbour delivery', act_with: 'aimeat_team_handover' }]);
+    expect(await asked('bob')).toEqual([]);
     await returnWork(deps, as('dave'), delivery, id, { reason: 'x' });
+    expect(await asked('dave')).toEqual([]);
+    expect(await asked('alice')).toMatchObject([{ organism_id: sales, kind: 'handover', needs: 'fix' }]);
     expect(await handoverWaiting(deps, as('alice'))).toMatchObject([{ organism_id: sales, needs: 'fix', first: 'Harbour delivery' }]);
     expect(await handoverWaiting(deps, as('carol'))).toEqual([]);
     const status = await teamStatusForCaller(deps, as('alice'), sales);

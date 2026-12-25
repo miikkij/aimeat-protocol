@@ -15,6 +15,7 @@
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
@@ -120,6 +121,18 @@ await test('w06 the App Catalog and the operator\'s sums say how widely it is us
     assert(((anon.body.data.apps ?? anon.body.data.items) as any[]).every(a => a.team_use === undefined), 'a visitor who is not signed in gets no team_use');
     const admin = await json('/v1/admin/teams', { headers: auth(operator.token) });
     assert(admin.status === 200 && admin.body.data.apps.used >= 1 && admin.body.data.apps.by_many >= 1, `the operator reads: ${JSON.stringify(admin.body.data?.apps)}`);
+});
+
+await test('w06b an AI looks for one of the maker\'s apps by a word, over MCP and the CLI handler', async () => {
+    await publish(carol, `crane${stamp}.html`, `Crane booking ${stamp}`, 'Who has the crane');
+    await publish(carol, `other${stamp}.html`, `Lunch list ${stamp}`, 'Who eats what');
+    const names = (d: any) => d.candidates.map((c: any) => c.name);
+    const carolAi = await openSession(BASE, carolAgent.token, 'carol-ai');
+    const r = await callTool(carolAi, 'aimeat_team_tools', { organism_id: project, q: 'crane' });
+    assert(!r.isError && JSON.stringify(names(r.data)) === JSON.stringify([`Crane booking ${stamp}`]) && r.data.more_candidates === false, `MCP: ${r.text.slice(0, 300)}`);
+    const viaCli = (await cli({ organism_id: project, q: 'crane' })).data;
+    assert(sameJson(names(viaCli), names(r.data)), `CLI: ${JSON.stringify(viaCli).slice(0, 300)}`);
+    assert(names(await view(project, carol)).includes(`Lunch list ${stamp}`), 'without a word the page gets them all');
 });
 
 await test('w07 refusals: an outsider, a member for everyone, an app that is not open, an agent without the word, no token', async () => {

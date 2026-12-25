@@ -41,7 +41,7 @@ export const teamTools = [
     },
     {
         name: 'aimeat_team_waiting',
-        description: 'Everything that waits for the person across their teams, in one read: the open records of each team\'s "Waiting for you" workspace that name them, or name nobody when they lead the team, and the team approvals they may decide. Use it when the person asks "what waits for me". To decide a waiting record, write its status (approved, rejected or done) with aimeat_workspace_write in that workspace\'s `waiting` space; a team approval is decided by the person signed in, at its `decide_url`.',
+        description: 'Everything that waits for the person across their teams, in one read: the open records of each team\'s "Waiting for you" workspace that name them, or name nobody when they lead the team, the team approvals they may decide, and under `to_decide` what another tool decides: work that came from another team or came back to them, what a lead decides between a unit and its teams, and what you proposed to a team. Use it when the person asks "what waits for me". To decide a waiting record, write its status (approved, rejected or done) with aimeat_workspace_write in that workspace\'s `waiting` space; a team approval is decided by the person signed in, at its `decide_url`. A row of `to_decide` has how many (`count`), the title of the oldest (`first`) and the tool that reads and decides them (`act_with`).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'What Waits for You', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

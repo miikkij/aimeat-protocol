@@ -149,6 +149,16 @@ describe('a team takes an app into use', () => {
     await useTool(deps, as('carol'), project, { app: 'erin/team.html' });
     expect((await readTeamTools(deps, as('carol'), project)).candidates.map(c => c.name)).toEqual(['Open list']);
   });
+
+  it('a maker of more apps than one answer holds gets a short list that says so, and finds any of them by a word', async () => {
+    for (let i = 0; i < 230; i++) await app('carol', `n${i}.html`, { name: i === 0 ? 'Crane booking' : `Trial ${i}` });
+    const short = await readTeamTools(deps, as('carol'), project, { limit: 20 });
+    expect([short.candidates.length, short.more_candidates]).toEqual([20, true]);
+    expect((await readTeamTools(deps, as('carol'), project)).more_candidates).toBe(true);
+    const found = await readTeamTools(deps, as('carol'), project, { limit: 20, q: 'crane' });
+    expect([found.candidates.map(c => c.name), found.more_candidates]).toEqual([['Crane booking'], false]);
+    expect((await readTeamTools(deps, as('carol'), project, { limit: Number('x') })).candidates.length).toBeGreaterThan(20);
+  });
 });
 
 describe('a unit takes an app into use for all its teams', () => {
