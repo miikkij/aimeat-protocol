@@ -65,8 +65,8 @@ export function extensionPermissionsRouter(config: AimeatConfig, storage: Storag
     });
 
     router.put('/v1/extension-permissions/:extension', requireAuth(), requireOwnerPrincipal(IN_PERSON), validateBody(AllowSchema, config.nodeId), async (req, res) => {
-        const { areas, asked } = (req as Request & { validated: z.infer<typeof AllowSchema> }).validated;
-        answer(res, changed(req, await allowPersonAreas(deps, caller(req), req.params.extension as string, { areas, asked })));
+        const b = req.body as z.infer<typeof AllowSchema>;
+        answer(res, changed(req, await allowPersonAreas(deps, caller(req), req.params.extension as string, { areas: b.areas, asked: b.asked })));
     });
 
     router.delete('/v1/extension-permissions/:extension', requireAuth(), requireOwnerPrincipal(IN_PERSON), async (req, res) => {
