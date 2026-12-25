@@ -17,6 +17,8 @@
  *       share their group, and prompts/get returns a body with the node values already filled.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-mcp-orientation.ts
  * @version-history
+ *   2026-12-25 — 17l: the index of the setting explanations is read part by part, on MCP and REST;
+ *     a new concept moved the `ai` area to the second part.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-11-28 — 17r: the library reference, sections `lib` and `lib-<name>`, the same over MCP and REST.
  *   2026-11-28 — 17q: the kit reference, sections `kit` and `kit-<name>`, the same over MCP and REST.
@@ -689,9 +691,16 @@ async function main() {
         // The setting explanations the pages show behind a question mark (explain.<term>.* in the
         // locales): an AI reads the same words, in all three languages, to answer what a setting does.
         await test('17l. tier "settings" lists the terms by area; one term arrives in English, Finnish and Spanish and equals its REST part', async () => {
-            const start = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'settings' } }, 423)).body);
-            const rest = await fetch(`${BASE}/v1/prompts/settings/sections/start?format=txt`).then(r => r.text());
-            assert(start === rest && start.includes('`settings/ai.temperature`') && start.includes('**Temperature**'), `the index names the terms and equals REST: ${start.slice(0, 200)}`);
+            // A long index is split between areas and each part names the next: follow them, as an AI does.
+            let index = '';
+            for (let tier = 'settings', i = 0; tier && i < 20; i++) {
+                const text = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier } }, 430 + i)).body);
+                const rest = await fetch(`${BASE}/v1/prompts/settings/sections/${tier.split('/')[1] ?? 'start'}?format=txt`).then(r => r.text());
+                assert(text === rest, `${tier} equals REST: ${text.slice(0, 200)}`);
+                index += `\n${text}`;
+                tier = /The list continues in `(settings\/start\.\d+)`/.exec(text)?.[1] ?? '';
+            }
+            assert(index.includes('`settings/ai.temperature`') && index.includes('**Temperature**'), `the index parts name the terms: ${index.length} characters read`);
             const list = await json('/v1/prompts/settings/sections');
             const parts = list.body.data.parts as Array<{ id: string; chars: number }>;
             assert(parts.length > 50 && parts[0].id === 'start' && parts.some(p => p.id === 'ai.temperature'), `the parts: ${parts.length}`);
