@@ -82,6 +82,7 @@
   .ak-steps__step--done .ak-steps__dot { background: var(--color-base-300, #d7dce4) }
   .ak-table[data-ak-variant='lined'] td { border-inline-end: var(--ak-line-w) solid var(--ak-line) }
   :where(.ak-records[data-ak-look], [data-ak-look] .ak-records) { --ak-ok-text: var(--ak-ink); --ak-warn-text: var(--ak-ink); --ak-err-text: var(--ak-ink) }
+  .ak-records__row[data-ak-chosen] { background-color: var(--ak-surface) }
   .ak-meter__bar { background: var(--color-base-300, #d7dce4) }
   .ak-schedule__whole, .ak-week__piece { background: var(--color-base-300, #d7dce4) }
   :is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--ok { background: var(--color-base-300, #d7dce4) }

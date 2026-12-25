@@ -6,6 +6,7 @@
  *   the chosen record that several components share, and what a lost connection or a lost right does to
  *   the records shown (sdk-libs/data/model-origin.js, model-trouble.js, model-view.js).
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The Finnish date is the person's region's, not the test machine's.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -79,6 +80,9 @@ describe('who wrote a record', () => {
     it('says who checked what an AI wrote', async () => {
         const ai = await m.cost.save({ what: 'Fuel', price: 40 }, { by: 'ai' });
         lang = 'fi';
+        // A date follows the person's region, never the language, so the person has one here; without it
+        // the date would follow the machine that runs the test.
+        (globalThis as any).window.AIMEAT.auth.displayPrefs = () => ({ region: 'fi-FI', timezone: 'Europe/Helsinki' });
         expect(m.cost.origin(await m.cost.checked(ai)).text).toBe('Tekijä: tekoäly · Tarkistanut: sinä 25.12.2026');
         expect((await m.cost.checked(ai, false)).origin.checked).toBeUndefined();
     });
