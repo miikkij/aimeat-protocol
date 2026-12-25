@@ -190,6 +190,8 @@ There is no repository barrel file; `interface.ts` is the one place repositories
 
 If the table holds data that belongs to one person, add it to both cascades: `providers/sqlite/methods/owner-cascade.ts` and the Postgres `owner-cascade.ts` or `identity-erasure.ts`. If a row must outlive its owner, record why in `aimeat/security/storage-parity-exemptions.json`. `pnpm check:storage-parity` fails until one of the two is done, but only for the owner columns on its `OWNER_COLUMNS` list. `ownerGhii` is not on that list yet (the script says why), so for an `ownerGhii` table nothing fails and the cascade is your job. Extend `test/unit/storage-conformance.test.ts` when the table has behaviour both providers must agree on.
 
+A row that gives somebody a right or stores a credential is written through `accountsNow()` in `src/services/account/late-write.ts`, which names every account the row gives something to or takes something from: the giver and the receiver. Without it a write that lands beside an account erasure stays under the freed name, and the next person to register that name gets it.
+
 ### Step 7: Type-check and test both backends
 
 The same commands as Step 6 of the field procedure: `pnpm typecheck`, the suites that exercise the new table with `--test=<suite>` on both `.env.test.*` files, and the finishing order (`pnpm check:fast`, then `pnpm ready`) when the work is finished. A new table usually comes with a new route and a new E2E suite; [testing-requirements.md](testing-requirements.md) says how to register one.
