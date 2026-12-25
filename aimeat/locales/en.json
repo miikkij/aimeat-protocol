@@ -26240,6 +26240,7 @@
   "markdown.embed.empty": "(empty)",
   "markdown.embed.error": "Could not load",
   "markdown.embed.loading": "Loading…",
+  "markdown.embed.waiting": "Not loaded yet. Press Refresh to load it.",
   "markdown.embed.missingKey": "The block declares no key",
   "markdown.embed.moreRows": "more rows",
   "markdown.embed.noAccess": "No permission to read this key",

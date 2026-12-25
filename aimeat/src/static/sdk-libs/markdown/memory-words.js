@@ -5,6 +5,7 @@
  * @structure WORDS (en, fi, es) · memoryWords(lang)
  * @usage import { memoryWords } from './memory-words.js';  memoryWords(pageLang()).loading;
  * @version-history
+ *   v1.1.0 — 2026-12-25 — waiting: a block that loads only on the refresh button (security review portion 57).
  *   v1.0.0 — 2026-12-23 — Initial: the English words moved here from index.js, with Finnish and Spanish.
  */
 
@@ -12,6 +13,7 @@
 const WORDS = {
   en: {
     loading: 'Loading…',
+    waiting: 'Not loaded yet. Press Refresh to load it.',
     refresh: 'Refresh',
     signIn: 'Sign in to view this data',
     notFound: 'Memory key not found',
@@ -23,6 +25,7 @@ const WORDS = {
   },
   fi: {
     loading: 'Ladataan…',
+    waiting: 'Ei vielä ladattu. Lataa painamalla Päivitä.',
     refresh: 'Päivitä',
     signIn: 'Kirjaudu sisään, niin näet tiedot',
     notFound: 'Muistiavainta ei löydy',
@@ -34,6 +37,7 @@ const WORDS = {
   },
   es: {
     loading: 'Cargando…',
+    waiting: 'Aún no se ha cargado. Presiona Actualizar para cargarlo.',
     refresh: 'Actualizar',
     signIn: 'Inicia sesión para ver estos datos',
     notFound: 'No se encontró la clave de memoria',

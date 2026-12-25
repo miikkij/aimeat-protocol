@@ -22,13 +22,16 @@
  *     ```
  *   Optional `owner: <gaii>` reads another identity's PUBLIC key via /v1/memory/:gaii/:key.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Blocks read four at a time on the page, and one past the document's first 50
+ *     waits for its refresh button: a text somebody else wrote could ask for thousands of reads in the
+ *     reader's name at once (security review portion 57).
  *   v1.0.2 — 2026-12-23 — The stored value's block takes the keyboard focus, to scroll it.
  *   v1.0.1 — 2026-11-27 — The error note drops its lock emoji; the message stands alone. The refresh
  *     button draws the refresh Glyph instead of ↻ and has an accessible name.
  *   v1.0.0 — 2026-07-02 — Initial: live data embeds for organism/workspace documents.
  */
 import { h } from 'preact';
-import { useEffect, useState, useCallback } from 'preact/hooks';
+import { useEffect, useState, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { apiGet } from '/js/api.js';
 import { tOr } from '/js/i18n.js';
@@ -39,6 +42,17 @@ const html = htm.bind(h);
 const MAX_ROWS = 200;
 const MAX_COLS = 10;
 const MAX_CELL = 160;
+
+/** How many blocks read at once on the page; the others wait for their turn. */
+const READ_AT_ONCE = 4;
+const waiting = [];
+let reading = 0;
+function nextRead() {
+  while (reading < READ_AT_ONCE && waiting.length) {
+    reading++;
+    waiting.shift()().finally(() => { reading--; nextRead(); });
+  }
+}
 
 /** Parse the fence body: `key: value` (or `key=value`) lines; fields is a comma list. */
 export function parseEmbedSpec(text) {
@@ -106,12 +120,13 @@ function renderJson(value) {
 }
 
 /** MemoryEmbed — fetch a memory key at render time and show it as live data. */
-export function MemoryEmbed({ spec: rawSpec }) {
-  const [state, setState] = useState({ status: 'loading' });
-  const load = useCallback(async () => {
+export function MemoryEmbed({ spec: rawSpec, auto = true }) {
+  const [state, setState] = useState({ status: auto ? 'loading' : 'waiting' });
+  const shown = useRef(true);
+  const read = useCallback(async () => {
+    if (!shown.current) return;   // the document was closed before this block's turn came
     const spec = parseEmbedSpec(rawSpec);
     if (!spec.key) { setState({ status: 'error', msg: tOr('markdown.embed.missingKey', 'The block declares no key') }); return; }
-    setState({ status: 'loading' });
     try {
       // owner_scope: read across the owner's identities (GHII + agents), so keys an MCP
       // agent wrote resolve too — mirrors the Memory tab's owner-scope reads.
@@ -130,11 +145,17 @@ export function MemoryEmbed({ spec: rawSpec }) {
       setState({ status: 'error', msg });
     }
   }, [rawSpec]);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => {
+    setState({ status: 'loading' });
+    waiting.push(read);
+    nextRead();
+  }, [read]);
+  useEffect(() => { shown.current = true; if (auto) load(); return () => { shown.current = false; }; }, [load, auto]);
 
   const spec = parseEmbedSpec(rawSpec);
   let body;
   if (state.status === 'loading') body = html`<div class="md-mem-note">${tOr('markdown.embed.loading', 'Loading…')}</div>`;
+  else if (state.status === 'waiting') body = html`<div class="md-mem-note">${tOr('markdown.embed.waiting', 'Not loaded yet. Press Refresh to load it.')}</div>`;
   else if (state.status === 'error') body = html`<div class="md-mem-note md-mem-err">${state.msg}</div>`;
   else if (state.value == null) body = html`<div class="md-mem-note">${tOr('markdown.embed.empty', '(empty)')}</div>`;
   else {

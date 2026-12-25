@@ -19,6 +19,12 @@
  *   v1.4.1 — 2026-12-22 — The rich pipeline loads DOMPurify 3.5.2, highlight.js 11.13.0 (backtracking
  *     regular expressions bounded in more grammars) and markdown-it-footnote 4.1.0 (no content lost
  *     around a nested footnote definition).
+ *   v1.5.0 — 2026-12-25 — SECURITY REVIEW PORTION 57. A line separator (U+2028, U+2029) ends a line, and the
+ *     paragraph branch always takes one: a heading with such a character was read for ever. The cost of
+ *     a table line, of marks that never close, of citations() and of quotes inside quotes follows the
+ *     text's length, and marks and quotes nest to a depth. Live blocks load four at a time and the
+ *     first 50 by themselves; when another person signs in, or the person signs out, each is read again.
+ *     A code block goes on over an empty line, as renderRich() and the node's own pages draw it.
  *   v1.4.0 — 2026-12-20 — render(text, target, opts), renderToString(text, opts) and
  *     renderRich(text, target, opts) take { wikiLinks: resolve }: each [[Page]] and [[Page|Label]]
  *     becomes a link to the href the app's synchronous resolver gives, or stays as its label when the
@@ -59,6 +65,7 @@ import { NODE_URL } from '../_core/config.js';
 import { publicFetch } from '../_core/public-fetch.js';
 import { attach } from '../_core/namespace.js';
 import { pageLang } from '../_core/lang.js';
+import { onPersonChange } from '../_core/account-change.js';
 import { memoryWords } from './memory-words.js';
 import { wikiLinks } from './wiki-links.js';
 
@@ -106,17 +113,38 @@ function el(tag, attrs, kids) {
   return n;
 }
 
+/** How deep marks and quotes go inside each other. Deeper ones are shown as they were written. */
+var MAX_NEST = 50;
+
+/**
+ * indexOf() that remembers its last answer. The inline parser asks for the next closing mark at every
+ * opening one, always further on, so a text of many openers and no closer was read again from each.
+ */
+function nextIn(text) {
+  var found = Object.create(null);
+  return function (mark, from) {
+    var last = found[mark];
+    if (last && last.from <= from && (last.at < 0 || last.at >= from)) return last.at;
+    var at = text.indexOf(mark, from);
+    found[mark] = { from: from, at: at };
+    return at;
+  };
+}
+
 // ── Inline parsing: image, code, link, bold, italic. Returns an array of (string | Node).
-function parseInline(text) {
+function parseInline(text, depth) {
+  depth = depth || 0;
+  if (depth > MAX_NEST) return [text];
+  var next = nextIn(text), noUnderscore = false;
   var out = [], i = 0, buf = '';
   function flush() { if (buf) { out.push(buf); buf = ''; } }
   while (i < text.length) {
     var c = text[i];
     // Image ![alt](url)
     if (c === '!' && text[i + 1] === '[') {
-      var close = text.indexOf(']', i + 2);
+      var close = next(']', i + 2);
       if (close > i && text[close + 1] === '(') {
-        var paren = text.indexOf(')', close + 2);
+        var paren = next(')', close + 2);
         if (paren > close) {
           var src = sanitizeImgSrc(text.slice(close + 2, paren));
           flush();
@@ -127,17 +155,17 @@ function parseInline(text) {
     }
     // Inline code
     if (c === BT) {
-      var endc = text.indexOf(BT, i + 1);
+      var endc = next(BT, i + 1);
       if (endc > i) { flush(); out.push(el('code', { 'class': 'md-code' }, text.slice(i + 1, endc))); i = endc + 1; continue; }
     }
     // Link [label](url)
     if (c === '[') {
-      var lc = text.indexOf(']', i + 1);
+      var lc = next(']', i + 1);
       if (lc > i && text[lc + 1] === '(') {
-        var lp = text.indexOf(')', lc + 2);
+        var lp = next(')', lc + 2);
         if (lp > lc) {
           var href = sanitizeHref(text.slice(lc + 2, lp));
-          var label = parseInline(text.slice(i + 1, lc));
+          var label = parseInline(text.slice(i + 1, lc), depth + 1);
           flush();
           out.push(href
             ? el('a', { href: href, target: '_blank', rel: 'noopener noreferrer nofollow' }, label)
@@ -148,23 +176,24 @@ function parseInline(text) {
     }
     // Bold **...**
     if (c === '*' && text[i + 1] === '*') {
-      var be = text.indexOf('**', i + 2);
-      if (be > i) { flush(); out.push(el('strong', null, parseInline(text.slice(i + 2, be)))); i = be + 2; continue; }
+      var be = next('**', i + 2);
+      if (be > i) { flush(); out.push(el('strong', null, parseInline(text.slice(i + 2, be), depth + 1))); i = be + 2; continue; }
     }
     // Italic *...*
     if (c === '*') {
-      var ie = text.indexOf('*', i + 1);
-      if (ie > i) { flush(); out.push(el('em', null, parseInline(text.slice(i + 1, ie)))); i = ie + 1; continue; }
+      var ie = next('*', i + 1);
+      if (ie > i) { flush(); out.push(el('em', null, parseInline(text.slice(i + 1, ie), depth + 1))); i = ie + 1; continue; }
     }
     // Italic _..._ at word boundaries (so snake_case stays literal)
-    if (c === '_' && (i === 0 || !/\w/.test(text[i - 1])) && text[i + 1] && text[i + 1] !== ' ') {
+    if (c === '_' && !noUnderscore && (i === 0 || !/\w/.test(text[i - 1])) && text[i + 1] && text[i + 1] !== ' ') {
       var j = i + 1;
       while ((j = text.indexOf('_', j)) >= 0) {
         var after = text[j + 1];
         if (text[j - 1] !== ' ' && (after === undefined || !/\w/.test(after))) break;
         j++;
       }
-      if (j >= 0) { flush(); out.push(el('em', null, parseInline(text.slice(i + 1, j)))); i = j + 1; continue; }
+      if (j >= 0) { flush(); out.push(el('em', null, parseInline(text.slice(i + 1, j), depth + 1))); i = j + 1; continue; }
+      noUnderscore = true;   // no underscore from here on closes one, so later openers do not look again
     }
     buf += c; i++;
   }
@@ -178,7 +207,10 @@ function tableRow(line) {
   if (cells.length && cells[cells.length - 1] === '') cells = cells.slice(0, -1);
   return cells.map(function (c) { return c.trim(); });
 }
-function isDivider(line) { return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line); }
+function isDivider(line) {
+  // One cell at a time: one expression for the whole row reads a long run of spaces again and again.
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').every(function (cell) { return /^:?-{3,}:?$/.test(cell.trim()); });
+}
 function fenceInfo(line) {
   var t = line.replace(/^\s+/, ''), ch = t.charAt(0);
   if ((ch === BT || ch === '~') && t.slice(0, 3) === ch + ch + ch) return { marker: ch, lang: t.slice(3).trim().toLowerCase() };
@@ -192,8 +224,10 @@ function isUl(line) { return /^(\s*)([-*+])\s+/.test(line); }
 function isOl(line) { return /^(\s*)(\d+)\.\s+/.test(line); }
 function isBlockStart(line) { return isFenceLine(line) || isHeading(line) || isQuote(line) || isUl(line) || isOl(line); }
 
-function parseBlocks(src) {
-  var lines = src.replace(/\r\n?/g, '\n').split('\n');
+// U+2028 and U+2029 end a line in the expressions below, so they end one here too.
+function parseBlocks(src, depth) {
+  depth = depth || 0;
+  var lines = src.replace(/\r\n?|[\u2028\u2029]/g, '\n').split('\n');
   var blocks = [], i = 0;
   while (i < lines.length) {
     var line = lines[i];
@@ -202,7 +236,7 @@ function parseBlocks(src) {
     var fence = fenceInfo(line);
     if (fence) {
       var code = []; i++;
-      while (i < lines.length && lines[i].trim().split('').join('') !== '' &&
+      while (i < lines.length &&
              !(lines[i].trim().length >= 3 && lines[i].trim().split('').every(function (x) { return x === fence.marker; }))) {
         code.push(lines[i]); i++;
       }
@@ -220,10 +254,10 @@ function parseBlocks(src) {
     var h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) { blocks.push(el('h' + h[1].length, null, parseInline(h[2].trim()))); i++; continue; }
 
-    if (isQuote(line)) {
+    if (isQuote(line) && depth < MAX_NEST) {
       var quoted = [];
       while (i < lines.length && isQuote(lines[i])) { quoted.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
-      blocks.push(el('blockquote', null, parseBlocks(quoted.join('\n'))));
+      blocks.push(el('blockquote', null, parseBlocks(quoted.join('\n'), depth + 1)));
       continue;
     }
 
@@ -256,7 +290,8 @@ function parseBlocks(src) {
       continue;
     }
 
-    var para = [];
+    // The first line always goes in: whatever no branch above took is text, and the reading moves on.
+    var para = [lines[i]]; i++;
     while (i < lines.length && lines[i].trim() !== '' && !isBlockStart(lines[i])) { para.push(lines[i]); i++; }
     blocks.push(el('p', null, parseInline(para.join(' '))));
   }
@@ -477,7 +512,34 @@ function buildMemBody(spec, value) {
   }
   return el('div', { 'class': 'md-mem-value' }, memCellText(value));
 }
-function renderOneEmbed(preEl) {
+/** Live blocks of one document that load by themselves, and how many read at once on the page. */
+var LIVE_AUTO = 50, LIVE_AT_ONCE = 4;
+var liveWaiting = [], liveReading = 0;
+/** @type {WeakMap<Element, () => void>} what reads a live block again */
+var liveReload = new WeakMap();
+
+/** Read a live block when its turn comes. */
+function liveTurn(read) {
+  liveWaiting.push(read);
+  liveNext();
+}
+function liveNext() {
+  while (liveReading < LIVE_AT_ONCE && liveWaiting.length) {
+    liveReading++;
+    liveWaiting.shift()().then(liveDone, liveDone);
+  }
+}
+function liveDone() { liveReading--; liveNext(); }
+
+// WHAT ONE PERSON READ LEAVES THE PAGE WITH THEM. A live block holds the reader's own memory.
+onPersonChange(function () {
+  document.querySelectorAll('.md-mem').forEach(function (box) {
+    var again = liveReload.get(box);
+    if (again) again();
+  });
+});
+
+function renderOneEmbed(preEl, auto) {
   var spec = parseEmbedSpec(preEl.textContent || '');
   var w = memoryWords(pageLang());
   var box = el('div', { 'class': 'md-mem' });
@@ -488,13 +550,16 @@ function renderOneEmbed(preEl) {
   box.appendChild(body);
   function setBody(node) { box.replaceChild(node, body); body = node; }
   function note(msg, err) { setBody(el('div', { 'class': 'md-mem-note' + (err ? ' md-mem-err' : '') }, msg)); }
+  var round = 0;
   async function load() {
     if (!spec.key) { note(w.noKey, true); return; }
+    var mine = ++round;   // an answer for the person before is not shown
     try {
       var envl;
       if (spec.owner) {
         var r = await publicFetch(NODE_URL + '/v1/memory/' + encodeURIComponent(spec.owner) + '/' + encodeURIComponent(spec.key));
         envl = await r.json();
+        if (mine !== round) return;
       } else {
         var auth = window.AIMEAT && window.AIMEAT.auth;
         var s = auth && auth.getSession && auth.getSession();
@@ -502,6 +567,7 @@ function renderOneEmbed(preEl) {
         // owner_scope: resolve keys across the owner's identities (agents included)
         envl = await s.fetch('/v1/memory/' + encodeURIComponent(spec.key) + '?owner_scope=true');
         if (envl && typeof envl.json === 'function') envl = await envl.json();
+        if (mine !== round) return;
       }
       if (!envl || envl.ok === false) {
         var code = (envl && envl.error && envl.error.code) || '';
@@ -514,14 +580,16 @@ function renderOneEmbed(preEl) {
       var value = envl.data ? envl.data.value : undefined;
       if (value == null) { note(w.empty); return; }
       setBody(buildMemBody(spec, value));
-    } catch (e) { note(w.failed + ' (' + ((e && e.message) || '?') + ')', true); }
+    } catch (e) { if (mine === round) note(w.failed + ' (' + ((e && e.message) || '?') + ')', true); }
   }
-  refresh.addEventListener('click', function () { note(w.loading); load(); });
+  function again() { round++; note(w.loading); liveTurn(load); }
+  refresh.addEventListener('click', again);
+  liveReload.set(box, again);
   preEl.replaceWith(box);
-  load();
+  if (auto) liveTurn(load); else note(w.waiting);
 }
 function renderMemoryEmbeds(container) {
-  container.querySelectorAll('pre.md-mem-src').forEach(function (p) { renderOneEmbed(p); });
+  container.querySelectorAll('pre.md-mem-src').forEach(function (p, n) { renderOneEmbed(p, n < LIVE_AUTO); });
 }
 
 var _mdit = null;
@@ -649,20 +717,20 @@ function citations(text, opts) {
   var seen = Object.create(null);
   var out = [];
   function push(u) {
-    u = String(u).replace(/[.,;:]+$/, '');
+    u = String(u).replace(/([^.,;:])[.,;:]+$/, '$1');
     if (!u || seen[u]) return;
     seen[u] = 1;
     var host;
     try { host = new URL(u).hostname.replace(/^www\./, ''); } catch { host = ''; }
     out.push({ url: u, host: host, shortened: SHORTENERS.indexOf(host) >= 0 });
   }
-  body = body.replace(/【\s*(https?:\/\/[^】\s]+)\s*】/g, function (m, u) { push(u); return strip ? '' : m; });
+  body = body.replace(/【\s*(https?:\/\/[^【】\s]+)\s*】/g, function (m, u) { push(u); return strip ? '' : m; });
   body = body.replace(/^[ \t]*Sources?[ \t]*:[ \t]*(.*)$/gim, function (m, rest) {
     (String(rest).match(CITE_URL_RE) || []).forEach(push);
     return strip ? '' : m;
   });
   (body.match(CITE_URL_RE) || []).forEach(push);
-  if (strip) body = body.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  if (strip) body = body.replace(/(^|[^ \t])[ \t]+$/gm, '$1').replace(/\n{3,}/g, '\n\n').trim();
   return { body: body, sources: out };
 }
 

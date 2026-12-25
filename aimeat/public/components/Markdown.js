@@ -23,6 +23,10 @@
  *   import { Markdown } from '/components/Markdown.js';
  *   html`<${Markdown} text=${someMarkdownString} />`
  * @version-history
+ *   v1.9.0 -- 2026-12-25 -- A line separator (U+2028, U+2029) ends a line, and the paragraph branch always
+ *     takes one: a heading with such a character was read for ever and ended the reader's tab. The cost
+ *     of marks that never close, of a table line and of a URL's closing brackets follows the text's
+ *     length, and marks and quotes nest to a depth (security review portion 57).
  *   v1.0.0 -- 2026-05-31 -- Initial creation for the agent README tab
  *   v1.1.0 -- 2026-06-08 -- Image src sanitized separately, allowing blob: (auth'd object URLs)
  *     so callers can swap a private /v1/storage URL to a fetched blob in the markdown text.
@@ -98,14 +102,15 @@ export function sanitizeImgSrc(url) {
 function matchAutolinkUrl(text, i) {
   const m = /^https?:\/\/[^\s<]+/i.exec(text.slice(i));
   if (!m) return null;
-  let url = m[0];
-  for (let trimming = true; trimming && url;) {
-    trimming = false;
-    const last = url[url.length - 1];
-    if ('.,;:!?\'"'.includes(last)) { url = url.slice(0, -1); trimming = true; }
-    else if (last === ')' && (url.split(')').length - 1) > (url.split('(').length - 1)) { url = url.slice(0, -1); trimming = true; }
+  const url = m[0];
+  let end = url.length;
+  let extra = url.split(')').length - url.split('(').length;   // closing brackets with no opening one
+  for (; end > 0; end--) {
+    const last = url[end - 1];
+    if (last === ')' && extra > 0) { extra--; continue; }
+    if (!'.,;:!?\'"'.includes(last)) break;
   }
-  return url || null;
+  return url.slice(0, end) || null;
 }
 
 /**
@@ -131,11 +136,36 @@ function matchBareHost(text, i) {
     return host;
 }
 
+// How deep marks and quotes go inside each other. Deeper ones are shown as they were written.
+const MAX_NEST = 50;
+
+// Live memory blocks of one text that load by themselves; the count starts again with each text.
+const LIVE_AUTO = 50;
+let liveBlocks = 0;
+
+/**
+ * indexOf() that remembers its last answer. The inline parser asks for the next closing mark at every
+ * opening one, always further on, so a text of many openers and no closer was read again from each.
+ */
+function nextIn(text) {
+  const found = Object.create(null);
+  return function (mark, from) {
+    const last = found[mark];
+    if (last && last.from <= from && (last.at < 0 || last.at >= from)) return last.at;
+    const at = text.indexOf(mark, from);
+    found[mark] = { from: from, at: at };
+    return at;
+  };
+}
+
 // ── Inline parsing: code, bold, italic, links. Returns an array of vnodes/strings.
 // Order matters: inline code is extracted first so markup inside it is literal.
 // `inLink` is set while parsing a link's label: a bare URL or host there is the label's text, and
 // autolinking it nested a second <a> inside the first ([modelcontextprotocol.io](https://…)).
-function parseInline(text, onWikiLink, inLink = false) {
+function parseInline(text, onWikiLink, inLink = false, depth = 0) {
+  if (depth > MAX_NEST) return [text];
+  const next = nextIn(text);
+  let noUnderscore = false;
   const out = [];
   let i = 0;
   let buf = '';
@@ -146,9 +176,9 @@ function parseInline(text, onWikiLink, inLink = false) {
 
     // Image ![alt](url) — checked before links so the leading ! is consumed.
     if (c === '!' && text[i + 1] === '[') {
-      const close = text.indexOf(']', i + 2);
+      const close = next(']', i + 2);
       if (close > i && text[close + 1] === '(') {
-        const paren = text.indexOf(')', close + 2);
+        const paren = next(')', close + 2);
         if (paren > close) {
           const alt = text.slice(i + 2, close);
           const src = sanitizeImgSrc(text.slice(close + 2, paren));
@@ -162,7 +192,7 @@ function parseInline(text, onWikiLink, inLink = false) {
 
     // Wiki link [[Document Title]] — resolves to another document when a resolver is supplied.
     if (c === '[' && text[i + 1] === '[') {
-      const end = text.indexOf(']]', i + 2);
+      const end = next(']]', i + 2);
       if (end > i) {
         flush();
         const title = text.slice(i + 2, end).trim();
@@ -176,7 +206,7 @@ function parseInline(text, onWikiLink, inLink = false) {
 
     // Inline code `...` — contents are literal (no further parsing).
     if (c === '`') {
-      const end = text.indexOf('`', i + 1);
+      const end = next('`', i + 1);
       if (end > i) {
         flush();
         out.push(h('code', { class: 'md-code' }, text.slice(i + 1, end)));
@@ -187,9 +217,9 @@ function parseInline(text, onWikiLink, inLink = false) {
 
     // Link [label](url)
     if (c === '[') {
-      const close = text.indexOf(']', i + 1);
+      const close = next(']', i + 1);
       if (close > i && text[close + 1] === '(') {
-        const paren = text.indexOf(')', close + 2);
+        const paren = next(')', close + 2);
         if (paren > close) {
           const label = text.slice(i + 1, close);
           const url = text.slice(close + 2, paren);
@@ -197,8 +227,8 @@ function parseInline(text, onWikiLink, inLink = false) {
           flush();
           out.push(
             href
-              ? h('a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, parseInline(label, onWikiLink, true))
-              : h('span', null, parseInline(label, onWikiLink, inLink)),
+              ? h('a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, parseInline(label, onWikiLink, true, depth + 1))
+              : h('span', null, parseInline(label, onWikiLink, inLink, depth + 1)),
           );
           i = paren + 1;
           continue;
@@ -208,10 +238,10 @@ function parseInline(text, onWikiLink, inLink = false) {
 
     // Bold **...**
     if (c === '*' && text[i + 1] === '*') {
-      const end = text.indexOf('**', i + 2);
+      const end = next('**', i + 2);
       if (end > i) {
         flush();
-        out.push(h('strong', null, parseInline(text.slice(i + 2, end), onWikiLink, inLink)));
+        out.push(h('strong', null, parseInline(text.slice(i + 2, end), onWikiLink, inLink, depth + 1)));
         i = end + 2;
         continue;
       }
@@ -219,17 +249,17 @@ function parseInline(text, onWikiLink, inLink = false) {
 
     // Italic *...* (single asterisk, not part of **)
     if (c === '*') {
-      const end = text.indexOf('*', i + 1);
+      const end = next('*', i + 1);
       if (end > i) {
         flush();
-        out.push(h('em', null, parseInline(text.slice(i + 1, end), onWikiLink, inLink)));
+        out.push(h('em', null, parseInline(text.slice(i + 1, end), onWikiLink, inLink, depth + 1)));
         i = end + 1;
         continue;
       }
     }
 
     // Italic _..._ (underscore) — only at word boundaries, so snake_case identifiers stay literal.
-    if (c === '_' && (i === 0 || !/\w/.test(text[i - 1])) && text[i + 1] && text[i + 1] !== ' ') {
+    if (c === '_' && !noUnderscore && (i === 0 || !/\w/.test(text[i - 1])) && text[i + 1] && text[i + 1] !== ' ') {
       let j = i + 1;
       while ((j = text.indexOf('_', j)) >= 0) {
         const after = text[j + 1];
@@ -238,10 +268,11 @@ function parseInline(text, onWikiLink, inLink = false) {
       }
       if (j >= 0) {
         flush();
-        out.push(h('em', null, parseInline(text.slice(i + 1, j), onWikiLink, inLink)));
+        out.push(h('em', null, parseInline(text.slice(i + 1, j), onWikiLink, inLink, depth + 1)));
         i = j + 1;
         continue;
       }
+      noUnderscore = true;   // no underscore from here on closes one, so later openers do not look again
     }
 
     // Bare URL autolink (http/https only) — turn a raw https://… into a clickable link. Only at a
@@ -289,12 +320,14 @@ function parseTableRow(line) {
 
 function isTableDivider(line) {
   // e.g. | --- | :--: | ---: |
-  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line);
+  // One cell at a time: one expression for the whole row reads a long run of spaces again and again.
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').every(function (cell) { return /^:?-{3,}:?$/.test(cell.trim()); });
 }
 
 // ── Block parsing. Walks lines, emits block-level vnodes.
-function parseBlocks(src, onWikiLink) {
-  const lines = src.replace(/\r\n?/g, '\n').split('\n');
+// U+2028 and U+2029 end a line in the expressions below, so they end one here too.
+function parseBlocks(src, onWikiLink, depth = 0) {
+  const lines = src.replace(/\r\n?|[\u2028\u2029]/g, '\n').split('\n');
   const blocks = [];
   let i = 0;
 
@@ -323,7 +356,7 @@ function parseBlocks(src, onWikiLink) {
         // ```aimeat-memory → live data embed: the named memory key is fetched at render time and
         // shown as a table/props/list/value, so the document is fresh on every open. Access is the
         // server's memory read (workspace rules + entry visibility) — denials render a placeholder.
-        blocks.push(h(MemoryEmbed, { spec: codeLines.join('\n') }));
+        blocks.push(h(MemoryEmbed, { spec: codeLines.join('\n'), auto: liveBlocks++ < LIVE_AUTO }));
       } else {
         blocks.push(h('pre', { class: 'md-pre', tabindex: 0 }, h('code', { class: 'md-code' }, codeLines.join('\n'))));
       }
@@ -340,13 +373,13 @@ function parseBlocks(src, onWikiLink) {
     }
 
     // Blockquote (collect consecutive > lines)
-    if (/^\s*>/.test(line)) {
+    if (depth < MAX_NEST && /^\s*>/.test(line)) {
       const quoted = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) {
         quoted.push(lines[i].replace(/^\s*>\s?/, ''));
         i++;
       }
-      blocks.push(h('blockquote', null, parseBlocks(quoted.join('\n'), onWikiLink)));
+      blocks.push(h('blockquote', null, parseBlocks(quoted.join('\n'), onWikiLink, depth + 1)));
       continue;
     }
 
@@ -408,7 +441,9 @@ function parseBlocks(src, onWikiLink) {
     }
 
     // Paragraph: collect consecutive non-blank, non-block lines.
-    const para = [];
+    // The first line always goes in: whatever no branch above took is text, and the reading moves on.
+    const para = [lines[i]];
+    i++;
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
@@ -435,6 +470,7 @@ function parseBlocks(src, onWikiLink) {
  */
 export function Markdown({ text, onWikiLink, small = false, scroll = false }) {
   const src = typeof text === 'string' ? text : '';
+  liveBlocks = 0;
   const cls = ['md-body', small && 'md-body--small', scroll && 'md-body--scroll'].filter(Boolean).join(' ');
   return h('div', { class: cls }, parseBlocks(src, onWikiLink));
 }

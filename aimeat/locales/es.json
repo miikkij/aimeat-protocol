@@ -27175,6 +27175,7 @@
   "markdown.embed.empty": "(vacío)",
   "markdown.embed.error": "No se pudo cargar",
   "markdown.embed.loading": "Cargando…",
+  "markdown.embed.waiting": "Aún no se ha cargado. Presiona Actualizar para cargarlo.",
   "markdown.embed.missingKey": "El bloque no declara ninguna clave",
   "markdown.embed.moreRows": "filas más",
   "markdown.embed.noAccess": "No tienes permiso para leer esta clave",
