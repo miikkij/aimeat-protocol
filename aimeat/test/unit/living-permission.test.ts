@@ -355,6 +355,15 @@ describe('whose document it is', () => {
     expect(host.textContent).not.toContain('Sign in');
   });
 
+  it('a row says when its message was sent, as a person writes a time', async () => {
+    const { d, host } = await show(record({ phase, one: toHelper }), { author: ALICE });
+    d.send('GO'); await settle();
+    const at = String(d.graph.valueOf('one'));
+    expect(at).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(host.textContent).not.toContain(at);
+    expect(host.textContent).toContain('Sent ' + new Date(at).toLocaleString());
+  });
+
   it('a guest gets no question, and an app that sends itself answers for it', async () => {
     who = null;
     expect(await quiet(record({ phase, one: toHelper }), { author: BOB })).toEqual({ asked: 0, sent: 0 });

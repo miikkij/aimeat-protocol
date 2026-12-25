@@ -35,7 +35,8 @@
  * @structure controlRow · textView · machineView · valueRow · triggerRow · statesOf · renderNodeInto
  * @usage  import { renderNodeInto } from './render.js';
  * @version-history
- *   v0.9.0 — 2026-12-25 — A trigger the reader has not allowed says so and has a button that asks again
+ *   v0.9.0 — 2026-12-25 — A trigger's row says "Sent" and the time as the reader writes it, not as ISO text.
+ *     A trigger the reader has not allowed says so and has a button that asks again
  *     (security review portion 57, decisions).
  *   v0.8.0 — 2026-09-19 — A decide node is drawn (render-decide.js): its state, its answers, what it
  *     gates, and the person's buttons when the model was not sure enough. A control of kind `area`
@@ -72,7 +73,8 @@ import { formatNumber, formatParts } from './format.js';
 import { textOf } from './i18n.js';
 import { gearButton } from './gear.js';
 import { decideRow } from './render-decide.js';
-import { say } from './hooks-words.js';
+import { say, fill } from './hooks-words.js';
+import { dateTime } from '../_core/format.js';
 
 let seq = 0;
 function uid() { seq += 1; return 'ak-living-' + seq; }
@@ -381,10 +383,13 @@ export function triggerRow(host, spec) {
     const target = (node && node.target) || {};
     return String(target.kind) === 'agent' ? '@' + String(target.agent || '') : String(target.url || '');
   }
+  /** The time of the last message as the node gives it: ISO text, '' before the first. */
+  let sentAt = '';
   function update(at, reason, node) {
     const def = node || spec.node || {};
     whereEl.textContent = where(def);
-    whenEl.textContent = String(at || '');
+    sentAt = String(at || '');
+    whenEl.textContent = sentAt ? fill(say('trigger.sent', spec.langs ? spec.langs() : []), { at: dateTime(sentAt) }) : '';
     const words = String(reason || '');
     reasonEl.textContent = words;
     reasonEl.hidden = !words;
@@ -398,7 +403,7 @@ export function triggerRow(host, spec) {
     update: update,
     relabel(label, reason) {
       if (label != null && labelEl.textContent !== label) labelEl.textContent = String(label);
-      if (reason !== undefined) update(whenEl.textContent, reason, null);
+      if (reason !== undefined) update(sentAt, reason, null);
     },
   };
 }
