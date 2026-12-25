@@ -48,7 +48,8 @@ describe('which program a bare runner name runs', () => {
   it('unchanged without AIMEAT_HOME, off Windows, for a path, and when the system already skips the working directory', () => {
     writeFileSync(join(pathDir, 'python.exe'), '');
     writeFileSync(join(workDir, 'python.exe'), '');
-    const { AIMEAT_HOME: _h, ...noHome } = winEnv();
+    const noHome: NodeJS.ProcessEnv = winEnv();
+    delete noHome.AIMEAT_HOME;
     expect(pathPreferredProgram('python', { env: noHome, cwd: workDir, platform: 'win32' })).toBeNull();
     expect(pathPreferredProgram('python', { env: winEnv(), cwd: workDir, platform: 'linux' })).toBeNull();
     expect(pathPreferredProgram('.\\python', { env: winEnv(), cwd: workDir, platform: 'win32' })).toBeNull();

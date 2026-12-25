@@ -29,12 +29,13 @@ function node(kind: string): FakeNode {
     nodes.push(n);
     return n;
 }
+const rememberCtx = (ctx: any): void => { ctxRef = ctx; };
 class FakeAudioContext {
     state = 'running';
     currentTime = 10;
     sampleRate = 44100;
     destination: FakeNode;
-    constructor() { ctxRef = this; this.destination = node('destination'); }
+    constructor() { rememberCtx(this); this.destination = node('destination'); }
     createOscillator() { return node('oscillator'); }
     createGain() { return node('gain'); }
     createBiquadFilter() { return node('filter'); }

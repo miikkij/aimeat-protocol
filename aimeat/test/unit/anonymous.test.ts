@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { enableAnonymousAuth } from '../../src/auth/middleware.js';
 
 // These tests validate the anonymous mode config integration

@@ -43,7 +43,7 @@ const DOC = '<!doctype html><html><head><title>t</title></head><body><p>hi</p></
 /** Every byte outside printable ASCII, with a little context so a failure is readable. */
 function nonAscii(html: string): string[] {
   const out: string[] = [];
-  for (const m of html.matchAll(/[^\x09\x0A\x0D\x20-\x7E]/g)) {
+  for (const m of html.matchAll(/[^\t\n\r\x20-\x7E]/g)) {
     out.push(`${JSON.stringify(m[0])} at …${html.slice(Math.max(0, m.index - 30), m.index + 10)}…`);
   }
   return out;

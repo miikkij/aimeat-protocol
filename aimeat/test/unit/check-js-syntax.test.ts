@@ -58,7 +58,7 @@ describe('the false pass we are replacing', () => {
     // The reproduction, kept as a test rather than a claim. `node --check` reads stdin when given
     // no path; empty stdin is valid JavaScript; the shell prints a clean exit. An unset variable in
     // a build script therefore turns the gate into a no-op that looks exactly like a pass.
-    let code = 1;
+    let code: number;
     let out = '';
     try {
       out = execFileSync(process.execPath, ['--check'], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], input: '' });

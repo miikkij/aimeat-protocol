@@ -15,7 +15,7 @@
 
 import { it as test } from 'vitest';
 import assert from 'node:assert/strict';
-import { writeFileSync, unlinkSync, existsSync, mkdirSync } from 'node:fs';
+import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 

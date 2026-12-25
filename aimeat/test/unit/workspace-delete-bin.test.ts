@@ -101,7 +101,7 @@ async function mcpPost(token: string, message: Record<string, unknown>, sessionI
     });
     const text = await res.text();
     const dataLine = text.split('\n').find(l => l.startsWith('data: '));
-    let parsed: any = null;
+    let parsed: any;
     try { parsed = JSON.parse(dataLine ? dataLine.slice(6) : text); } catch { parsed = text; }
     return { sessionId: res.headers.get('mcp-session-id'), result: parsed };
 }

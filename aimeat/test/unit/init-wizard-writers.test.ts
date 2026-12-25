@@ -38,7 +38,7 @@ vi.mock('@clack/prompts', () => ({
     multiselect: async (opts: { initialValues?: unknown[] }) => opts.initialValues ?? [],
 }));
 
-const { createT } = await import('../../src/i18n.js');
+type CreateT = typeof import('../../src/i18n.js').createT;
 const { loadConfig } = await import('../../src/config.js');
 const { buildPresets } = await import('../../src/cli/init-wizard/presets.js');
 const { askCoreSettings } = await import('../../src/cli/init-wizard/steps-core.js');
@@ -62,7 +62,7 @@ afterEach(() => {
 /** The answers of a public node set up with "all advanced settings", every yes/no answered `answer`. */
 async function publicAnswers(answer: boolean): Promise<Record<string, string>> {
     confirmAnswer = answer;
-    const t = ((key: string) => key) as ReturnType<typeof createT>;
+    const t = ((key: string) => key) as ReturnType<CreateT>;
     const cfg = loadConfig({ checkSettings: false }).config;
     const preset = buildPresets(cfg).public;
     const settings = await askCoreSettings(t, preset, 'public', {});

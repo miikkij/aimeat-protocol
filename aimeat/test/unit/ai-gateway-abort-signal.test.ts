@@ -41,8 +41,7 @@ beforeAll(async () => {
     // The stub is on loopback, which safeFetch admits only when private egress is allowed.
     process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
     server = createServer((req, res) => {
-        let body = '';
-        req.on('data', c => { body += c; });
+        req.resume();
         req.on('end', () => {
             // `/hold/...` never answers, so the caller's signal is the only way out.
             if ((req.url ?? '').startsWith('/hold')) { held.push(res); return; }

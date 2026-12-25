@@ -79,7 +79,8 @@ describe('a wallet signature whose revocation status is not known', () => {
     const pub = await publicView(ctx, rec);
     expect(pub.signatures[0]!.caveats.map(c => c.code)).toEqual(['REVOCATION_UNKNOWN']);
     // The seal covers the caveat: the statement without it does not verify.
-    const { caveats: _gone, ...without } = st;
+    const without = { ...st };
+    delete without.caveats;
     expect(await verifySeal(without, rec.signatures[ALICE]!.seal)).toBe(false);
   });
 

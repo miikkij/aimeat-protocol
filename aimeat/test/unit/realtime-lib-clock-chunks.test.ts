@@ -107,14 +107,16 @@ describe('realtime.js: pace() queues a burst instead of losing it', () => {
     });
 });
 
+type Handler = (msg: unknown) => void;
+
 /** Two SharedClocks whose machines disagree by `skew` ms, joined by a fake room that delivers signals. */
 function pair(SC: any, skew: number) {
     let now = 1_000_000;
-    const handlers: Record<string, Record<string, Function[]>> = { a: {}, b: {} };
+    const handlers: Record<string, Record<string, Handler[]>> = { a: {}, b: {} };
     const room = (me: 'a' | 'b', other: 'a' | 'b') => ({
         peers: new Map([[other, { nick: other }]]),
-        on(ev: string, h: Function) { (handlers[me][ev] ||= []).push(h); },
-        off(ev: string, h: Function) { handlers[me][ev] = (handlers[me][ev] || []).filter(x => x !== h); },
+        on(ev: string, h: Handler) { (handlers[me][ev] ||= []).push(h); },
+        off(ev: string, h: Handler) { handlers[me][ev] = (handlers[me][ev] || []).filter(x => x !== h); },
         signal(to: string, payload: unknown) { for (const h of handlers[to][ 'signal'] || []) h({ type: 'signal', from: me, payload }); },
     });
     const a = new SC({ bpm: 120, now: () => now });
@@ -173,7 +175,7 @@ describe('SharedClock: offsets, adopting a peer\'s t0, steps placed ahead', () =
 
     it('with an AudioContext the callback gets the step on its clock', () => {
         const { SC } = load();
-        let now = 1_000;
+        const now = 1_000;
         const audio = { currentTime: 42 };
         const c = new SC({ bpm: 120, now: () => now });
         const got: number[] = [];

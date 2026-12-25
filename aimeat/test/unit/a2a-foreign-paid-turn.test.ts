@@ -197,7 +197,7 @@ describe('the A2A paid turn for a caller from another node', () => {
   it('a collected payment whose paid-work write fails is recorded for the seller, and the caller is told not to pay again', async () => {
     const id = await quoted();
     ctl.state.failPaidWrite = true;
-    let answer: unknown = null;
+    let answer: unknown;
     try {
       answer = await handlerFor(proof('n-lost')).sendMessage(userMessage(id), ctx);
     } catch (err) {

@@ -154,7 +154,7 @@ async function preview(page: Page, markdown: string, fn: string) {
     const prev = el.querySelector('.toastui-editor-md-preview .toastui-editor-contents')!;
     const KEEP = new Set(['a','abbr','b','bdi','bdo','blockquote','br','caption','center','cite','code','col','colgroup','dd','del','details','dfn','div','dl','dt','em','figcaption','figure','h1','h2','h3','h4','h5','h6','hr','i','img','ins','kbd','li','mark','ol','p','pre','q','rp','rt','ruby','s','samp','small','span','strike','strong','sub','summary','sup','table','tbody','td','tfoot','th','thead','time','tr','u','ul','var','wbr']);
     const all = Array.from(prev.querySelectorAll('*'));
-    const bad = (v: string) => /^(javascript|vbscript|data:text)/i.test(v.replace(/[\x00-\x20\x7f-\xa0]/g, ''));
+    const bad = (v: string) => /^(javascript|vbscript|data:text)/i.test(v.replace(/[\p{Cc}\x20\xa0]/gu, ''));
     const out = {
       html: prev.innerHTML,
       foreign: prev.querySelectorAll('svg, math').length,

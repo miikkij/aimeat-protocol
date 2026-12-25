@@ -10,6 +10,7 @@ import { configure } from '../../src/static/sdk-libs/voice/config.js';
 afterEach(() => vi.unstubAllGlobals());
 async function harness(turn: Record<string, unknown> = {}) {
   let processor: any;
+  const rememberProcessor = (node: unknown) => { processor = node; };
   const connect = () => ({ connect: vi.fn(), disconnect: vi.fn() });
   const track = { stop: vi.fn() };
   vi.stubGlobal('AudioContext', class {
@@ -21,7 +22,7 @@ async function harness(turn: Record<string, unknown> = {}) {
   });
   vi.stubGlobal('AudioWorkletNode', class {
     port = { onmessage: null, close: vi.fn() }; connect = vi.fn(); disconnect = vi.fn();
-    constructor() { processor = this; }
+    constructor() { rememberProcessor(this); }
   });
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) } });
   let busy = false;

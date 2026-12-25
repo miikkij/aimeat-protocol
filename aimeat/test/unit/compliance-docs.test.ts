@@ -95,7 +95,8 @@ describe('TL, EU and NATO markings', () => {
 
 describe('externalAi', () => {
     const tl = CLASSIFICATION_PACKS[0]!.labels[0]!;
-    const { top: _t, ...label } = tl;
+    const label: Omit<typeof tl, 'top'> & { top?: unknown } = { ...tl };
+    delete label.top;
 
     it('a lower level cannot allow what the node refuses, and allowing it is a weaker field', () => {
         const node = defaultPolicy();

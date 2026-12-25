@@ -206,7 +206,8 @@ describe('CSM documentation examples pass the parser', () => {
     const schema = csmToJsonSchema(parseCsm(yaml));
     const value = (JSON.parse(write[1]) as { value: Record<string, unknown> }).value;
     expect(validateValueAgainstSchema(value, schema)).toEqual({ ok: true });
-    const { category: _category, ...withoutCategory } = value;
+    const withoutCategory = { ...value };
+    delete withoutCategory.category;
     expect(validateValueAgainstSchema(withoutCategory, schema).ok).toBe(false);
     expect(validateValueAgainstSchema({ ...value, title: 'No' }, schema).ok).toBe(false);
   });

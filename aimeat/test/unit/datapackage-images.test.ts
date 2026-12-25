@@ -156,7 +156,7 @@ describe('what it refuses, before anything is written', () => {
     });
 
     it('never looks up another owner file at all, so the refusal leaks nothing about it', async () => {
-        let asked: string[] = [];
+        const asked: string[] = [];
         const storage = {
             getStorageFileMeta: async (owner: string, key: string) => { asked.push(`${owner}:${key}`); return null; },
         } as unknown as Storage;

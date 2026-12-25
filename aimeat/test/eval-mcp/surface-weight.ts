@@ -64,7 +64,7 @@ function main(): void {
 
     console.log('# MCP Tool-Surface Weight (context cost of tools/list)\n');
     console.log(`Total tools:            ${defs.length}`);
-    console.log(`Total approx tokens:    ~${totalTokens.toLocaleString()} (${totalChars.toLocaleString()} chars)`);
+    console.log(`Total approx tokens:    ~${totalTokens} (${totalChars} chars)`);
     console.log(`Avg tokens/tool:        ~${Math.round(totalTokens / defs.length)}`);
     console.log('\n## By domain (consolidation targets — domains with many tools cost the most)\n');
     console.log('domain'.padEnd(16) + 'tools'.padStart(6) + 'tokens'.padStart(10));

@@ -45,7 +45,7 @@ function stubViewport() {
           host, world,
           cam: () => ({ ...cam }),
           scale: () => cam.k,
-          setCamera: (c: any, animated: boolean) => { vpCalls.push({ op: 'setCamera', args: { c, animated } }); cam = { ...c }; opts.onCameraChange && opts.onCameraChange(cam); },
+          setCamera: (c: any, animated: boolean) => { vpCalls.push({ op: 'setCamera', args: { c, animated } }); cam = { ...c }; opts.onCameraChange?.(cam); },
           fit: (animated: boolean) => { vpCalls.push({ op: 'fit', args: animated }); },
           centerOn: (rect: any, animated: boolean) => { vpCalls.push({ op: 'centerOn', args: { rect, animated } }); },
           clientToWorld: (x: number, y: number) => ({ x, y }),

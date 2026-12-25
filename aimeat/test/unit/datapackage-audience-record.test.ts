@@ -63,7 +63,7 @@ const CASES = [
     `pkg:${OWNER}/untagged@sha256:${H('6')}`,               // ... members tier
     `pkg:${OWNER}/untagged@sha256:${H('7')}`,               // ... public tier
 ];
-let before: boolean[][] = [];
+const before: boolean[][] = [];
 
 beforeAll(async () => {
     setThisNodeId(NODE);

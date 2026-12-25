@@ -9,6 +9,8 @@
  * @version-history
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
+import console from 'node:console';
+import process from 'node:process';
 import { calendar } from '../../../src/static/sdk-libs/calendar/core.js';
 
 const [rrule, start = '2026-01-01T00:00:00', from = '2026-01-01T00:00:00Z', to = '2026-02-01T00:00:00Z'] = process.argv.slice(2);
