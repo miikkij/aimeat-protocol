@@ -27,6 +27,7 @@
  *   shardOf() · planLanesBalanced() · parseShard()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite.
  * @version-history
+ *   2026-12-25 -- READS_RUNNER also reads the harness's BASE and json(): suites take the runner's address from there.
  *   2026-12-23 -- e2e-chat-turn-limits joins RUNNER_NODE_FREE: it starts its own node with a stand-in for goose.
  *   2026-12-21 -- suiteSeconds() reads the `coverage` table of e2e-suite-times.json in a coverage run (coverageRun()).
  *   2026-12-13 -- e2e-ai-functions-federation joins RUNNER_NODE_FREE: it boots its own two nodes and a fake AI provider.
@@ -148,8 +149,11 @@ export const RUNNER_NODE_FREE: readonly string[] = [
     'e2e-workspace-transfer-gates',
 ];
 
-/** Source text that means a suite talks to the runner's node or opens its database. */
-const READS_RUNNER = /E2E_BASE|\b40251\b|helpers\/(server-db|connect-cli|purpose-kit|oauth-round|verified-email)\.js/;
+/**
+ * Source text that means a suite talks to the runner's node or opens its database. From the harness that is
+ * BASE and json(); jsonAt() takes the suite's own address.
+ */
+const READS_RUNNER = /E2E_BASE|\b40251\b|helpers\/(server-db|connect-cli|purpose-kit|oauth-round|verified-email)\.js|import \{[^}]*\b(?:BASE|json)\b[^}]*\} from '\.\/helpers\/harness\.js'/;
 
 /** The listed suites whose source reads the runner's node: each one is a list entry gone wrong. */
 export function checkRunnerNodeFree(suitePaths: string[]): string[] {

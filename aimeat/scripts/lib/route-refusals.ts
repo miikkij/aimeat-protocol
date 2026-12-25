@@ -21,10 +21,12 @@
  *   WHICH ROUTES. Every operation in openapi.yaml whose `security` list is non-empty and does not
  *   offer the empty alternative `{}`: a route a caller must be signed in for. A public route, or one
  *   that answers an anonymous caller differently rather than refusing, has no refusal to test.
- * @structure authenticatedOperations · routeMatchers · testBlocks · refusalIn · namedRoutes · helperRoutes · refusedRoutes
+ * @structure authenticatedOperations · routeMatchers · testBlocks · preamble · refusalIn · namedRoutes · helperRoutes · refusedRoutes
  * @version-history
  *   v1.0.6 -- 2026-12-25 -- A method word is `'DELETE'` or `.delete(`: a key that ends in `.delete` is none, and the
  *     word of the call beside this one in a `Promise.all` is not this path's. A GET was read as that write.
+ *   v1.0.6 -- 2026-12-25 -- What a suite writes above its first test (a table of calls, the helper that asserts their
+ *     refusal) is a block of its own. It was one only because the suite's own `async function test(` opened it.
  *   v1.0.5 -- 2026-12-21 -- A block's refusal is also the harness's `expectRefusal(res, 401|403, …)`, as the
  *     suite half reads it: a route refused only through the helper the harness asks for was not credited.
  *   v1.0.4 -- 2026-12-15 -- A path under /acp and /ucp (the two agent checkout protocols) is read as a
@@ -82,6 +84,17 @@ export function testBlocks(source: string): string[] {
     const starts = [...source.matchAll(/(?<![\w$.])(?:await\s+)?test\s*\(/g)].map(m => m.index);
     if (starts.length === 0) return [source];
     return starts.map((start, i) => source.slice(start, starts[i + 1] ?? source.length));
+}
+
+/**
+ * What stands between the imports and the first `test(` call: a suite's table of calls and the helper that asserts
+ * each one refused. Empty when the suite has no `test(`, because then the whole file is one block already.
+ */
+export function preamble(source: string): string {
+    const first = source.search(/(?<![\w$.])(?:await\s+)?test\s*\(/);
+    if (first < 0) return '';
+    const imports = [...source.slice(0, first).matchAll(/^(?:import\b[^;]*;|\} from [^;]*;)/gm)].at(-1);
+    return source.slice(imports ? imports.index + imports[0].length : 0, first);
 }
 
 /**
@@ -230,7 +243,7 @@ export function refusedRoutes(sources: string[], matchers: Matcher[]): Set<Route
     const covered = new Set<RouteKey>();
     for (const source of sources) {
         const helpers = helperRoutes(source, matchers);
-        for (const block of testBlocks(source)) {
+        for (const block of [preamble(source), ...testBlocks(source)]) {
             const r = refusalIn(block);
             if (!r.s401 && !r.s403) continue;
             for (const key of namedRoutes(block, matchers)) covered.add(key);

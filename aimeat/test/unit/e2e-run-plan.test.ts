@@ -116,7 +116,9 @@ describe('RUNNER_NODE_FREE', () => {
         const file = join(dir, `${name}.ts`);
         writeFileSync(file, "const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';\n");
         expect(checkRunnerNodeFree([file])).toEqual([name]);
-        writeFileSync(file, "const BASE = 'http://127.0.0.1:28123';\n");
+        writeFileSync(file, "import { finish, json, test } from './helpers/harness.js';\n");
+        expect(checkRunnerNodeFree([file])).toEqual([name]);
+        writeFileSync(file, "import { finish, jsonAt, test } from './helpers/harness.js';\nconst BASE = 'http://127.0.0.1:28123';\n");
         expect(checkRunnerNodeFree([file])).toEqual([]);
     });
 

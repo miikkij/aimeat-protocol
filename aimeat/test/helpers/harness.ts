@@ -8,7 +8,7 @@
  *   WHY (report of 2026-11-15, 2.5 and 5.2). 685 of 710 suites carried their own test() function,
  *   452 of them character for character the same, and 47 carried their own retry on 429. A rule
  *   that should hold for every suite (a skip is not a pass, a refusal names its code) then had 685
- *   places to be written in, and was written in few. scripts/check-suite-harness.ts counts the
+ *   places to be written in, and was written in few. scripts/check-suite-hygiene.ts counts the
  *   suites that still define their own test(), and the count may only fall.
  *
  *   OUTPUT. The runner reads the last `N passed, M failed, K skipped` line (scripts/lib/e2e-results.ts
@@ -17,7 +17,9 @@
  *   A REFUSAL NAMES ITS CODE (5.4). `expectRefusal(res, 403, 'FORBIDDEN')` holds the status AND the
  *   error code. A check on the status alone also passes on the 403 of an unrelated rule, and a check
  *   on the code alone (`body.error?.code !== 'X'`) passes on a 500.
- * @structure BASE · test() · skip (re-export) · assert() · json() · expectRefusal() · nowClearOfCronMark() · finish()
+ * @structure BASE · test() · limitEachTest() · onTestFailure() · countFailure() · countSkip() · counts() ·
+ *   skip (re-export) · assert() · json() · jsonAt() · expectRefusal() · nowClearOfCronMark() ·
+ *   finishWhenIdle() · finish()
  * @usage
  *   import { assert, expectRefusal, finish, json, test } from './helpers/harness.js';
  *   await test('a stranger is refused', async () => {
@@ -26,6 +28,8 @@
  *   });
  *   finish();
  * @version-history
+ *   v1.3.0 -- 2026-12-25 -- What the suites with a test() of their own still needed: a time limit per test, a hook after a
+ *     failure, counts from outside a test, json() for a node of the suite's own, and an empty answer that is not null.
  *   v1.2.0 -- 2026-12-15 -- nowClearOfCronMark: a timed wait starts clear of a server job's cron mark.
  *   v1.1.0 -- 2026-12-13 -- expectHiddenFromOther: a second principal's refused read answered as missing.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 5.2 and 5.4).
@@ -40,11 +44,45 @@ export const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 let passed = 0;
 let failed = 0;
 let skipped = 0;
+let limitMs = 0;
+const failureHooks: Array<() => void> = [];
 
-/** Run one test: a thrown error fails it, skip() skips it, anything else passes it. */
+/** Fail each test of this suite that runs longer than `ms`. Call it once, before the first test. */
+export function limitEachTest(ms: number): void {
+    limitMs = ms;
+}
+
+/** Run `hook` after each failed test: a suite prints there what its own node logged. */
+export function onTestFailure(hook: () => void): void {
+    failureHooks.push(hook);
+}
+
+async function withinLimit(fn: () => Promise<void> | void): Promise<void> {
+    if (!limitMs) return fn();
+    let timer: NodeJS.Timeout | undefined;
+    try {
+        await Promise.race([fn(), new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`TIMEOUT after ${limitMs / 1000}s`)), limitMs);
+        })]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** What went wrong, with the cause fetch() hides behind "fetch failed". */
+function reason(err: unknown): string {
+    const e = err as (Error & { cause?: { code?: string; message?: string } }) | undefined;
+    const cause = e?.cause ? ` (${e.cause.code ?? e.cause.message ?? String(e.cause)})` : '';
+    return `${e?.message ?? String(err)}${cause}`;
+}
+
+/**
+ * Run one test: a thrown error fails it, skip() skips it, anything else passes it. E2E_STACKS=1
+ * prints the stack of a failure too.
+ */
 export async function test(name: string, fn: () => Promise<void> | void): Promise<void> {
     try {
-        await fn();
+        await withinLimit(fn);
         passed++;
         console.log(`  ✅ ${name}`);
     } catch (err) {
@@ -54,15 +92,34 @@ export async function test(name: string, fn: () => Promise<void> | void): Promis
             return;
         }
         failed++;
-        console.error(`  ❌ ${name}: ${(err as Error)?.message ?? String(err)}`);
+        console.error(`  ❌ ${name}: ${reason(err)}`);
+        if (process.env.E2E_STACKS === '1') console.error((err as Error)?.stack);
+        for (const hook of failureHooks) hook();
     }
+}
+
+/** Count a failure outside a test: the setup threw, or the suite stopped. The caller prints what. */
+export function countFailure(): void {
+    failed++;
+}
+
+/** Count a skip outside a test: a whole part of the suite that cannot run here. The caller prints why. */
+export function countSkip(): void {
+    skipped++;
+}
+
+/** The numbers so far, for a suite that prints its node's log when something failed. */
+export function counts(): { passed: number; failed: number; skipped: number } {
+    return { passed, failed, skipped };
 }
 
 export function assert(cond: unknown, msg: string): asserts cond {
     if (!cond) throw new Error(msg);
 }
 
-export interface JsonResponse<T = any> { status: number; body: T; headers: Headers }
+export interface JsonResponse<T = any> { status: number; body: T; headers: Headers; /** The answer as it came. */ text: string }
+
+export type JsonOptions = RequestInit & { retry429?: boolean };
 
 /** How many times a 429 is waited out before it is returned to the test. */
 const MAX_429_RETRIES = 5;
@@ -71,11 +128,20 @@ const MAX_429_RETRIES = 5;
  * A request to the node under test, with a JSON body read back when there is one. A 429 is waited
  * out by its Retry-After (at most five times, at most 10 s each), because a rate limit a suite trips
  * by running fast is not what the suite is asking about; a suite that asks about the limit passes
- * `{ retry429: false }`.
+ * `{ retry429: false }`. An empty answer reads as `{ _raw: '' }`, so a check on `body.error` never throws.
  */
-export async function json<T = any>(path: string, opts: RequestInit & { retry429?: boolean } = {}): Promise<JsonResponse<T>> {
+export function json<T = any>(path: string, opts: JsonOptions = {}): Promise<JsonResponse<T>> {
+    return request<T>(BASE, path, opts);
+}
+
+/** json() for a node the suite started itself: `const json = jsonAt(BASE);`. */
+export function jsonAt(base: string): typeof json {
+    return (path, opts = {}) => request(base, path, opts);
+}
+
+async function request<T>(base: string, path: string, opts: JsonOptions): Promise<JsonResponse<T>> {
     const { retry429 = true, ...init } = opts;
-    const url = /^https?:\/\//.test(path) ? path : `${BASE}${path}`;
+    const url = /^https?:\/\//.test(path) ? path : `${base}${path}`;
     for (let attempt = 0; ; attempt++) {
         const res = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) } });
         if (res.status === 429 && retry429 && attempt < MAX_429_RETRIES) {
@@ -86,8 +152,8 @@ export async function json<T = any>(path: string, opts: RequestInit & { retry429
         }
         const text = await res.text();
         let body: any;
-        try { body = text ? JSON.parse(text) : null; } catch { body = { _raw: text }; }
-        return { status: res.status, body: body as T, headers: res.headers };
+        try { body = text ? JSON.parse(text) : { _raw: '' }; } catch { body = { _raw: text }; }
+        return { status: res.status, body: body as T, headers: res.headers, text };
     }
 }
 
@@ -122,6 +188,15 @@ export async function nowClearOfCronMark(everyMs: number, marginMs = 8000): Prom
     const toMark = everyMs - (Date.now() % everyMs);
     if (toMark < marginMs) await new Promise(r => setTimeout(r, toMark + 3000));
     return Date.now();
+}
+
+/**
+ * finish() for a suite that started processes of its own and only signalled them: a red run exits at once, a green
+ * one ends when the last of them has, so its port and its database are free for the next suite.
+ */
+export function finishWhenIdle(): void {
+    if (failed > 0) finish();
+    console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
 }
 
 /** Print the line the runner reads and exit: 1 when a test failed. */

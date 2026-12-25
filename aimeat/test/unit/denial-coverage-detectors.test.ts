@@ -16,7 +16,7 @@
 import { describe, expect, it } from 'vitest';
 import { denialKinds } from '../../scripts/check-denial-coverage.js';
 import { namedTools } from '../../scripts/check-mcp-test-calls.js';
-import { isNegatedStatus, namedRoutes, refusalIn, refusedRoutes, routeMatchers, testBlocks } from '../../scripts/lib/route-refusals.js';
+import { isNegatedStatus, namedRoutes, preamble, refusalIn, refusedRoutes, routeMatchers, testBlocks } from '../../scripts/lib/route-refusals.js';
 
 describe('denialKinds (suite level)', () => {
     it('a 403 comparison is a refusal of a second principal', () => {
@@ -103,6 +103,14 @@ describe('route refusals', () => {
     it('cuts a suite at its test( calls', () => {
         expect(testBlocks("setup; await test('a', f); await test('b', g);")).toHaveLength(2);
         expect(testBlocks('no tests here')).toEqual(['no tests here']);
+    });
+    it('a table of calls above the first test is read with the helper that refuses them', () => {
+        const source = "import { test } from './helpers/harness.js';\nconst CALLS = [{ method: 'DELETE', path: '/v1/widgets/x' }];\n"
+            + "const refused = (r) => assert(r.status === 403, 'refused');\nawait test('all', async () => { for (const c of CALLS) refused(await call(c)); });";
+        expect(preamble(source)).not.toContain('harness.js');
+        const matchers = routeMatchers(['DELETE /v1/widgets/{id}', 'GET /v1/widgets/{id}']);
+        expect([...refusedRoutes([source], matchers)]).toEqual(['DELETE /v1/widgets/{id}']);
+        expect([...refusedRoutes([source.replace('=== 403', '!== 403')], matchers)]).toEqual([]);
     });
     it('a regex .test( call inside a block does not cut it', () => {
         const blocks = testBlocks("await test('a', async () => { assert(/x/.test(s), 'm'); assert(r.status === 403, 'r'); });");
