@@ -16,6 +16,8 @@
  *   binnedRisk · isInMemoryBin · binWorkspaceRiskEntries · pruneRowRiskEntries
  * @usage await dropWorkspaceRiskEntry(storage, nodeId, org, ws, `row:${namespace}:${id}`);
  * @version-history
+ *   2026-12-25 — isInMemoryBin finds the record also when another one is restored between two pages; the
+ *     entry of a deleted record was dropped for good (security review portion 59, F-bc9dc1a667).
  *   2026-12-23 — The entries of a document's copy and of a comment stay with the record in the bin:
  *     binWorkspaceRiskEntries, binnedRisk and isInMemoryBin. dropDocumentCopyRiskEntries became
  *     risk-holder.ts binGoneRiskEntries, by the holder of each record (security review portion 41).
@@ -26,6 +28,7 @@
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
 import type { Storage } from '../../storage/interface.js';
+import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import type { RiskMarks } from './risk-types.js';
 
@@ -86,11 +89,10 @@ export function binnedRisk(entry: unknown): RiskMarks | null {
 /** Whether a record of this key is in the deleted-memory bin, under `owner` or, without it, under anyone. */
 export async function isInMemoryBin(storage: Storage, key: string, owner?: string): Promise<boolean> {
   // The prefix read also answers longer keys, newest first, so every page is read until the key is found.
-  for (let offset = 0; ; offset += BIN_PAGE) {
-    const { items } = await storage.listAllDeletedMemory({ prefix: key, limit: BIN_PAGE, offset, ...(owner ? { ownerPrefix: owner } : {}) });
+  for await (const items of deletedMemoryPages(storage, { prefix: key, ...(owner ? { ownerPrefix: owner } : {}) }, BIN_PAGE)) {
     if (items.some((r) => r.key === key && (!owner || r.ownerGaii === owner))) return true;
-    if (items.length < BIN_PAGE) return false;
   }
+  return false;
 }
 
 /**

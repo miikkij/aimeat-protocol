@@ -12,7 +12,7 @@
  *     row and a write over an expired one start a new record with its own history (F-a49a7a1ec5,
  *     F-84321fcdfc); every hard delete and the expiry take the kept versions (F-dcd75c545e,
  *     F-20a94978d1); a write over a deleted record is not archived (C2); the bin has one order
- *     (F-410155ff1f); the cross-owner listings take `after` (F-bc9dc1a667).
+ *     (F-410155ff1f); the cross-owner listings, the bin's too, take `after` (F-bc9dc1a667).
  *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo (rows last written at or before it only).
  *   2026-12-17 — deleteMemoryIfVersion: deleteMemory on the version that was read (security review
  *     portion 24, F-055e57a776).
@@ -54,7 +54,7 @@
  */
 import type { MemoryRecord, ArchiveFilter } from '../../../interface.js';
 import type {
-  MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow,
+  BinPosition, MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow,
 } from '../../../repositories/memory.repository.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { searchValueText } from '../../../search-text.js';
@@ -433,13 +433,17 @@ export const memoryMethods = {
 
   /** The whole bin, across every owner — the operator's read. Names `deletedAt` itself rather than
    *  going through archivedSql, which hides the bin on every branch and must keep doing so. */
-  async listAllDeletedMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number }): Promise<{ items: MemoryRecord[]; total: number }> {
+  async listAllDeletedMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition }): Promise<{ items: MemoryRecord[]; total: number }> {
     let where = ' WHERE deletedAt IS NOT NULL';
     const params: unknown[] = [];
     if (opts?.ownerPrefix) { where += ' AND ownerGaii GLOB ?'; params.push(globPrefix(opts.ownerPrefix)); }
     if (opts?.prefix) { where += ' AND key GLOB ?'; params.push(globPrefix(opts.prefix)); }
 
     const { cnt } = this.db.prepare('SELECT COUNT(*) AS cnt FROM memory' + where).get(...params) as { cnt: number };
+    if (opts?.after) {
+      where += ' AND (deletedAt < ? OR (deletedAt = ? AND (ownerGaii, key) > (?, ?)))';
+      params.push(opts.after.deletedAt, opts.after.deletedAt, opts.after.ownerGaii, opts.after.key);
+    }
     // One bulk delete stamps one time on every row, so owner and key decide the order inside it.
     const read = `SELECT * FROM memory${where} ORDER BY deletedAt DESC, ownerGaii, key`;
     const rows = (opts?.limit

@@ -25,12 +25,14 @@
  * @structure forgetPersonInIncidents (with forgetInStepRecords) · forgetDecidedName · decidedNameAnswer
  * @usage const n = await forgetPersonInIncidents(storage, { nodeId }, { name, ghii }, pseudonym);
  * @version-history
+ *   2026-12-25 — dropBinned pages by the last record read (security review portion 59, F-bc9dc1a667).
  *   v1.1.1 — 2026-12-23 — The finding a usage watch incident holds loses the person too (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — The start steps' records and the held spaces (security review portion 45, round 3).
  *   v1.0.1 — 2026-12-23 — decidedNameAnswer (change-prover, security review portion 45, round 2).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, F-d3eeebaa40).
  */
 import type { Storage } from '../../storage/interface.js';
+import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
 import type { HeldNameOutcome, HeldNameResolution } from '../../storage/types/held-names.js';
 import { oneTimeStore } from '../ephemeral-claims.js';
@@ -132,14 +134,12 @@ export async function decidedNameAnswer(incidentId: string, name: string): Promi
 async function dropBinned(storage: Storage, config: { nodeId: string }, rename: ReturnType<typeof renamer>, opts: ForgetOptions): Promise<number> {
   const owner = securityOwner(config.nodeId);
   const keys: string[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const { items } = await storage.listAllDeletedMemory({ prefix: SECURITY_INCIDENT_PREFIX, ownerPrefix: owner, limit: PAGE, offset });
+  for await (const items of deletedMemoryPages(storage, { prefix: SECURITY_INCIDENT_PREFIX, ownerPrefix: owner }, PAGE)) {
     for (const r of items) {
       const value = r.value as SecurityIncidentValue | null;
       if (r.ownerGaii !== owner || !value || (opts.line && value.createdAt > opts.line)) continue;
       if (JSON.stringify(rename.incident(value)) !== JSON.stringify(value)) keys.push(r.key);
     }
-    if (items.length < PAGE) break;
   }
   for (const key of keys) await storage.deleteMemorySubtree(owner, key);
   return keys.length;

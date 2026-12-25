@@ -22,6 +22,7 @@
  * @structure CREDENTIAL_SEARCH_REINDEX_KEY · reindexCredentialSearchTextOnce(storage, config)
  * @usage await reindexCredentialSearchTextOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-25 — The records are read in pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import type { AimeatConfig } from '../config.js';
@@ -52,14 +53,15 @@ export async function reindexCredentialSearchTextOnce(
   try {
     let written = 0;
     for (const prefix of PREFIXES) {
-      for (let offset = 0; ; offset += PAGE) {
-        const { items } = await storage.listAllMemory({ prefix, limit: PAGE, offset, archived: 'include', excludeVersionRows: true });
+      for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+        const { items } = await storage.listAllMemory({ prefix, limit: PAGE, after, archived: 'include', excludeVersionRows: true });
         for (const rec of items) {
           if (!isIndexedCredentialKey(rec.key)) continue;
           await storage.setMemory(rec);
           written++;
         }
         if (items.length < PAGE) break;
+        after = items.at(-1);
       }
     }
     await claim.finish({ at: new Date().toISOString(), written });

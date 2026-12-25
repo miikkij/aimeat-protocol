@@ -22,12 +22,15 @@
  *   await dropThreadsOfPurgedDocuments(storage, config, docs);
  * @version-history
  *   2026-12-25 — removeDocumentThread is imported from organism/comment-thread.ts, where it moved; no change in behaviour.
+ *   v1.0.2 — 2026-12-25 — A restore or a delete between two pages of the bin hides no copy: a document with
+ *     a restorable draft lost its comments (security review portion 59, F-bc9dc1a667).
  *   v1.0.1 — 2026-12-16 — Two removals of a live document's thread closed (change-prover): a purged key
  *     with a dotted tail no longer names the id before it, and the bin is read past its first 100 rows
  *     under the document's prefix before a copy there is taken as gone.
  *   v1.0.0 — 2026-12-16 — Initial (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  */
 import type { Storage } from '../../storage/interface.js';
+import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import type { AimeatConfig } from '../../config.js';
 import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
 import { removeDocumentThread } from '../organism/comment-thread.js';
@@ -46,17 +49,14 @@ const PAGE = 500;
  */
 export async function binnedDocumentsBefore(storage: Storage, cutoffIso: string): Promise<PurgedDocument[]> {
   const out = new Map<string, PurgedDocument>();
-  for (let offset = 0; ; offset += PAGE) {
-    const { items } = await storage.listAllDeletedMemory({ prefix: 'organism.', limit: PAGE, offset });
+  for await (const items of deletedMemoryPages(storage, { prefix: 'organism.', deletedUpTo: cutoffIso }, PAGE)) {
     for (const r of items) {
-      const deletedAt = (r as { deletedAt?: string | Date | null }).deletedAt;
-      if (!deletedAt || new Date(deletedAt).toISOString() >= cutoffIso) continue;
+      if (!r.deletedAt || r.deletedAt >= cutoffIso) continue;
       const at = workspaceDocCopyOfKey(r.key);
       if (!at) continue;
       const base = `organism.${at.organismId}.w.${at.ws}.${at.rest}`;
       if (!out.has(base)) out.set(base, { organismId: at.organismId, ws: at.ws, base, key: r.key });
     }
-    if (items.length < PAGE) break;
   }
   return [...out.values()];
 }
@@ -68,11 +68,10 @@ async function anyCopyLeft(storage: Storage, base: string): Promise<boolean> {
   // A draft a publish consumed is in the bin too, and counts: it can still be restored. Every page is
   // read: the bin under the prefix also holds the document's history rows and a sibling id's rows
   // (`doc-1` is a prefix of `doc-10`), newest first, so one page could hide a restorable copy.
-  for (let offset = 0; ; offset += PAGE) {
-    const { items } = await storage.listAllDeletedMemory({ prefix: base, limit: PAGE, offset });
+  for await (const items of deletedMemoryPages(storage, { prefix: base }, PAGE)) {
     if (items.some((r) => copies.includes(r.key))) return true;
-    if (items.length < PAGE) return false;
   }
+  return false;
 }
 
 /**

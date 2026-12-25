@@ -19,6 +19,8 @@
  * @structure runCompanyBookingRetention
  * @usage const done = await runCompanyBookingRetention({ storage, config });
  * @version-history
+ *   2026-12-25 — The contact records are read in pages by the last row read (security review portion 59,
+ *     F-bc9dc1a667).
  *   2026-12-23 — A booking held for its content risk marks is settled by its own state: its body was read as
  *     empty, so a declined one stayed and one that took place lost its service and times. The check of the
  *     archived words ends the hold (security review portion 41).
@@ -75,15 +77,16 @@ export async function runCompanyBookingRetention(deps: CompanyPublicDeps, now: D
   const result: BookingRetentionResult = { contacts: 0, archived: 0, removed: 0 };
   const at = now.toISOString();
   const records: Array<{ ownerGhii: string; companyId: string; month: string }> = [];
-  for (let offset = 0; ; offset += 500) {
-    const page = await deps.storage.listAllMemoryMeta({ prefix: CONTACTS_PREFIX, ownerPrefix: SERVICE_NAMESPACE_PREFIX, limit: 500, offset, excludeVersionRows: true });
-    for (const row of page.items) {
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await deps.storage.listAllMemoryMeta({ prefix: CONTACTS_PREFIX, ownerPrefix: SERVICE_NAMESPACE_PREFIX, limit: 500, after, excludeVersionRows: true });
+    for (const row of items) {
       const ownerGhii = ownerOfServiceNamespace(row.ownerGaii);
       const rest = row.key.startsWith(CONTACTS_PREFIX) ? row.key.slice(CONTACTS_PREFIX.length) : '';
       const dot = rest.lastIndexOf('.');
       if (ownerGhii && dot > 0) records.push({ ownerGhii, companyId: rest.slice(0, dot), month: rest.slice(dot + 1) });
     }
-    if (page.items.length < 500) break;
+    if (items.length < 500) break;
+    after = items.at(-1);
   }
   for (const rec of records) {
     const gone = await pruneContacts(deps.storage, rec.ownerGhii, rec.companyId, rec.month, at);

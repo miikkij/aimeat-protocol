@@ -41,6 +41,8 @@
  *   filesSharedPlacesUse(storage, who)
  * @usage await keepPlaceFiles({ storage, config }, who, orgId, { ownRowKeys, pseudonym });   // from place-held.ts, after the rows moved
  * @version-history
+ *   2026-12-25 — Both scans page by the last row read, so a record another writer deletes between two pages
+ *     hides no other record (security review portion 59, F-bc9dc1a667).
  *   2026-12-24 — filesSharedPlacesUse: which of a person's files shared places show, for a home move, which
  *     removes the person's files and leaves the places (security review portion 53).
  *   2026-12-23 — A rewritten address does not end a release of the record's content risk marks
@@ -72,6 +74,9 @@ interface Who { name: string; ghii: string; identities: string[] }
  *  quote, a bracket, or the query or fragment of a versioned address. */
 const PUB_URL_RE = /\/v1\/pub\/([^/\s"'<>()[\]?#]+)\/([^\s"'<>()[\]?#]+)/g;
 
+/** Records of an organism's key space read in one page. */
+const SCAN_PAGE = 200;
+
 /** A path with each part decoded; a part that is not valid percent-encoding stays as written (utils/uri-decode.ts answers null for it). */
 const decodePath = (path: string): string => path.split('/').map(s => decodeUriSegment(s) ?? s).join('/');
 const encodePath = (key: string): string => key.split('/').map(encodeURIComponent).join('/');
@@ -95,9 +100,10 @@ export async function filesSharedPlacesUse(storage: Storage, who: Who): Promise<
   const mine = new Set(who.identities);
   const used = new Set<string>();
   for (const orgId of orgs) {
-    for (let offset = 0; ;) {
-      const page = await storage.listAllMemory({ prefix: `organism.${orgId}.`, limit: 200, offset, archived: 'include' });
-      for (const rec of page.items) {
+    // Each page begins after the last row of the one before it, so a record deleted meanwhile hides no other.
+    for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+      const { items } = await storage.listAllMemory({ prefix: `organism.${orgId}.`, limit: SCAN_PAGE, after, archived: 'include' });
+      for (const rec of items) {
         for (const m of JSON.stringify(rec.value ?? null).matchAll(PUB_URL_RE)) {
           const holder = decodePath(m[1]!);
           if (mine.has(holder) || holder === who.name) used.add(fileId(holder === who.name ? who.ghii : holder, decodePath(m[2]!.replace(/\\+$/, ''))));
@@ -110,8 +116,8 @@ export async function filesSharedPlacesUse(storage: Storage, who: Who): Promise<
           for (const identity of mine) used.add(fileId(identity, ref.split(/[?#]/)[0]!.replace(/^\/+/, '')));
         }
       }
-      offset += page.items.length;
-      if (!page.items.length || offset >= page.total) break;
+      if (items.length < SCAN_PAGE) break;
+      after = items.at(-1);
     }
   }
   return (holder, key) => used.has(fileId(holder, key));
@@ -220,9 +226,9 @@ export async function keepPlaceFiles(
     if (own && ws) r.own.add(`${orgId}/${ws}`);
     refs.set(id, r);
   };
-  for (let offset = 0; ;) {
-    const page = await storage.listAllMemory({ prefix: `organism.${orgId}.`, limit: 200, offset, archived: 'include' });
-    for (const rec of page.items) {
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemory({ prefix: `organism.${orgId}.`, limit: SCAN_PAGE, after, archived: 'include' });
+    for (const rec of items) {
       const value = rec.value as { files?: unknown } | null;
       const map = value && typeof value === 'object' && !Array.isArray(value) && value.files && typeof value.files === 'object' ? value.files as Record<string, unknown> : null;
       const text = JSON.stringify(rec.value ?? null);
@@ -247,8 +253,8 @@ export async function keepPlaceFiles(
       }
       if (hit) touched.push(rec);
     }
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
+    if (items.length < SCAN_PAGE) break;
+    after = items.at(-1);
   }
   if (!refs.size) return 0;
 

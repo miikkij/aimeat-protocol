@@ -16,7 +16,7 @@
  * @version-history
  *   2026-12-25 — Security review portion 59: a hard delete and the expiry take the kept versions with the
  *     row, a create over a deleted or expired record starts a history of its own, restoreMemory takes
- *     `unarchive`, listAllMemory and listAllMemoryMeta take `after`, and the bin has one order.
+ *     `unarchive`, listAllMemory, listAllMemoryMeta and listAllDeletedMemory take `after`, and the bin has one order.
  *   2026-12-22 — binnedMemoryBytes and memoryTotalsOver, for the quota (services/quota.ts, services/quota/over-quota.ts).
  *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo: only the rows last written
  *     at or before that time (the erasure's sweep after the commit spares the name's next holder).
@@ -159,6 +159,11 @@ export interface MemoryTextSearchOpts {
 export interface MemoryPosition {
   key: string;
   ownerGaii: string;
+}
+
+/** A place in the order of the bin: the last row of the page before, or a time with an empty owner and key for every row deleted up to it. */
+export interface BinPosition extends MemoryPosition {
+  deletedAt: string;
 }
 
 /**
@@ -364,9 +369,13 @@ export interface MemoryRepository {
    * failing. So this names `deletedAt` explicitly and stands beside {@link listDeletedMemory},
    * {@link restoreMemory} and {@link purgeDeletedMemory}, which already do the same.
    *
+   * `after` is the last row of the page before: the next page begins at the row that follows it, also
+   * when a row was restored, purged or deleted between the two reads, which an `offset` does not.
+   * `total` counts every match, also those before `after`.
+   *
    * Gate it on the operator role at the door. A bin holds other people's records.
    */
-  listAllDeletedMemory(opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number }): Promise<{ items: MemoryRecord[]; total: number }>;
+  listAllDeletedMemory(opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition }): Promise<{ items: MemoryRecord[]; total: number }>;
   /** The sweeper's hand — everything deleted before `cutoffIso` goes for good. The one call in the
    *  memory path that destroys anything, and what makes "delete" mean delete. The archived versions
    *  of each purged key (memory_history) go in the same call, so a deleted record leaves no copy. */

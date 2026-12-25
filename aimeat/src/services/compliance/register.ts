@@ -39,6 +39,7 @@
  *   const q = await readQuestionnaire(storage, config.nodeId);
  *   const verdict = classifyUseCase(useCase, q);
  * @version-history
+ *   2026-12-25 — listStoredReports pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.6.0 — 2026-12-24 — Security review portion 52: the register, the question set and a stored report
  *     are written on the version of their record, and a caller may name the one it read (F-83690b617c;
  *     effectiveQuestionnaireVersioned answers the question set and its version from one read);
@@ -611,12 +612,13 @@ export async function listStoredReports(
   storage: Storage, nodeId: string,
 ): Promise<StoredReportEntry[]> {
   const items: MemoryMetaRow[] = [];
-  for (let offset = 0; ; offset += REPORT_PAGE) {
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
     const page = await storage.listAllMemoryMeta({
-      ownerPrefix: systemGhiiFor(nodeId), prefix: REPORT_PREFIX, limit: REPORT_PAGE, offset, excludeVersionRows: true,
+      ownerPrefix: systemGhiiFor(nodeId), prefix: REPORT_PREFIX, limit: REPORT_PAGE, after, excludeVersionRows: true,
     });
     items.push(...page.items);
     if (page.items.length < REPORT_PAGE) break;
+    after = page.items.at(-1);
   }
   return items
     .map(r => {

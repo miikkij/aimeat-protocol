@@ -28,6 +28,8 @@
  *   cd aimeat && pnpm check:classification-reach --shrink   # lower counts that fell; nothing else
  *   cd aimeat && pnpm check:classification-reach --seed     # rewrite from the tree, keeping reasons
  * @version-history
+ *   v1.4.0 — 2026-12-25 — deletedMemoryPages (storage/memory-pages.ts) counts as a content read, as
+ *     listAllMemoryPages does: it is listAllDeletedMemory read to the end page by page (security review portion 59).
  *   v1.3.0 — 2026-11-04 — listInboxRows and listAllMemoryByKeyShape count as content reads: they load
  *     memory values as listMemory and listAllMemory do (codebase analysis 2026-11-03, item C7).
  *   v1.2.0 — 2026-10-16 — listAllMemoryPages (storage/memory-pages.ts) counts as a content read: it is
@@ -72,7 +74,7 @@ export const CONTENT_READS = new Set([
  * `generateDownloadToken` is here because a minted download token hands a file's bytes to whoever
  * holds it, later and without asking again: the mint is the read, so the file passes the reader first.
  */
-export const WRAPPER_READS = new Set(['getOwnerScopeMemory', 'listOwnerScopeMemory', 'generateDownloadToken', 'listAllMemoryPages']);
+export const WRAPPER_READS = new Set(['getOwnerScopeMemory', 'listOwnerScopeMemory', 'generateDownloadToken', 'listAllMemoryPages', 'deletedMemoryPages']);
 export const MEMORY_DB_READS = new Set(['getOwnerScope', 'listOwnerScope', 'listOwnerScopeMeta', 'searchOwnerScope']);
 
 const SKIP_DIRS = new Set([path.join(SRC, 'storage'), path.join(SRC, 'static'), path.join(SRC, 'generated')]);

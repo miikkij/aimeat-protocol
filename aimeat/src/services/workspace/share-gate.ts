@@ -19,6 +19,7 @@
  *   const opened = newlyOpened(prev, next, Date.now());
  *   if (opened.length && ask) { const held = withholdOpening(prev, next, opened, untilIn); ... }
  * @version-history
+ *   2026-12-25 — publishedPageIds pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   2026-12-22 — sharedPagesRefusal reads a page's space from the manifest (share-target.ts), so a page
  *     of a space with a slash in its name is held to its own label, and a target that fits two spaces
  *     to the label of each page it opens; both were skipped.
@@ -198,13 +199,15 @@ export async function shareCapRefusal(
  */
 async function publishedPageIds(storage: Storage, prefix: string, prefixes: readonly string[]): Promise<string[]> {
   const ids = new Set<string>();
-  for (let offset = 0; offset < 20_000; offset += 1000) {
-    const { items } = await storage.listAllMemoryMeta({ prefix, limit: 1000, offset, excludeVersionRows: true });
+  let after: { key: string; ownerGaii: string } | undefined;
+  for (let read = 0; read < 20_000; read += 1000) {
+    const { items } = await storage.listAllMemoryMeta({ prefix, limit: 1000, after, excludeVersionRows: true });
     for (const row of items) {
       const at = spaceRowAt(row.key, prefix, prefixes);
       if (at?.copy === 'latest') ids.add(at.id);
     }
     if (items.length < 1000) break;
+    after = items.at(-1);
   }
   return [...ids];
 }

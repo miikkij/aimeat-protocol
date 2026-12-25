@@ -23,6 +23,7 @@
  *   takeBackEntries · forgetIndexes
  * @usage await changeRequest(ctx, id, (rec) => { rec.state = 'cancelled'; return rec; });
  * @version-history
+ *   2026-12-25 — binnedRequestsBy pages by the last record read (security review portion 59, F-bc9dc1a667).
  *   v1.2.0 — 2026-12-23 — takeBackEntries: a request stored after the erasure of a person it names leaves
  *     no list of theirs behind (security review portion 51, change-prover).
  *   v1.1.0 — 2026-12-23 — accountRequests finds an account's requests from the requests themselves, not
@@ -32,6 +33,7 @@
  *     are counted per account (F-a04381efb3). Security review portion 51.
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { sha256Hex } from './statement.js';
@@ -199,11 +201,10 @@ const BIN_PAGE = 200;
 /** The requests in the deleted-memory bin that the account or an agent of it made (deleteRequest puts them there for the grace period). */
 export async function binnedRequestsBy(storage: Storage, ownerGhii: string): Promise<DocSignRecord[]> {
   const out: DocSignRecord[] = [];
-  for (let offset = 0; ; offset += BIN_PAGE) {
-    const { items } = await storage.listAllDeletedMemory({ prefix: reqKey(''), ownerPrefix: NS, limit: BIN_PAGE, offset });
+  for await (const items of deletedMemoryPages(storage, { prefix: reqKey(''), ownerPrefix: NS }, BIN_PAGE)) {
     out.push(...items.filter((r) => r.ownerGaii === NS).map((r) => r.value as DocSignRecord).filter((rec) => ownerGhiiOf(rec.createdBy) === ownerGhii));
-    if (items.length < BIN_PAGE) return out;
   }
+  return out;
 }
 
 /** Delete a request's record for good, from the deleted-memory bin too. */

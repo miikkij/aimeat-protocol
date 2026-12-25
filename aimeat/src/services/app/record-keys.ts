@@ -2,6 +2,7 @@
  * @file src/services/app/record-keys.ts
  * @description Collision-free app record identities and verified legacy migration.
  * @version-history
+ *   2026-12-25 - A record another writer removes while the pages are read leaves none out (security review portion 59, F-bc9dc1a667).
  *   2026-12-22 - listAppRecordsOfAuthor: one app owner's records by the start of their keys, not a scan of the node's (security review portion 34, F-a095120cdf).
  *   2026-11-19 - eraseAppRecordsOfAuthor: an erasure deletes the author's records for good, not to the bin.
  *   2026-11-19 - legacyAppSegment: the app delete reaches a record still under the lossy segment.
@@ -11,6 +12,7 @@
  *   v1.0.0 - 2026-09-08 - Keep owner boundaries and filename case.
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 
 export function canonicalAppId(appId: string): string {
@@ -113,12 +115,7 @@ export async function listAppRecords(storage: Storage, ns: string, prefix: strin
 async function scanAppRecords(storage: Storage, ns: string, prefixes: string[], appId?: string): Promise<{ items: MemoryRecord[] }> {
   const rows: MemoryRecord[] = [];
   for (const scanPrefix of prefixes) {
-    for (let offset = 0; ; ) {
-      const page = await storage.listAllMemory({ ownerPrefix: ns, prefix: scanPrefix, limit: 1000, offset });
-      rows.push(...page.items.filter(r => r.ownerGaii === ns));
-      offset += page.items.length;
-      if (!page.items.length || offset >= page.total) break;
-    }
+    rows.push(...(await listAllMemoryPages(storage, { ownerPrefix: ns, prefix: scanPrefix })).items.filter(r => r.ownerGaii === ns));
   }
   const unique = new Map<string, MemoryRecord>();
   for (const row of rows.sort((a, b) => Number(a.key.includes('.v2-')) - Number(b.key.includes('.v2-')))) {

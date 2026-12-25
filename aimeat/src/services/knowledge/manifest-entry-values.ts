@@ -40,6 +40,7 @@
  *   await moveManifestEntryValuesOnce(storage, config);              // once-only-keep-steps.ts
  *   await moveManifestEntryValues(storage, ownerGaii, manifestKey);   // after a restore from the bin
  * @version-history
+ *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26 F4, the records stored before the fix).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -177,12 +178,13 @@ export async function moveManifestEntryValuesOnce(
         // Every manifest first, by a value-free key scan, so the entry records this step writes under
         // packages/ do not move the scan's window.
         const found: Array<{ ownerGaii: string; key: string }> = [];
-        for (let offset = 0; ; offset += SCAN_PAGE) {
-            const page = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, offset, excludeVersionRows: true, archived: 'include' });
-            for (const r of page.items) {
+        for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+            const { items } = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, after, excludeVersionRows: true, archived: 'include' });
+            for (const r of items) {
                 if (MANIFEST_KEY.test(r.key) && !(r.tags ?? []).includes('data-package')) found.push({ ownerGaii: r.ownerGaii, key: r.key });
             }
-            if (page.items.length < SCAN_PAGE) break;
+            if (items.length < SCAN_PAGE) break;
+            after = items.at(-1);
         }
         const total: ManifestEntryValuesOutcome = { moved: 0, filled: 0, created: 0, unplaced: 0 };
         let manifests = 0;

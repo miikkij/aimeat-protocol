@@ -31,6 +31,8 @@
  * @version-history
  *   2026-12-25 — The reviewed decisions are paged on (createdAt, id), so a page boundary inside one
  *     millisecond skips no review (security review portion 61a, F-3ab503a057).
+ *   2026-12-25 — The workflow definitions are read in pages by the last row read (security review portion 59,
+ *     F-bc9dc1a667).
  *   v1.2.2 — 2026-12-23 — Every verdict on an AI decision is a row, not only the one in force (security review
  *     portion 42, F-fab52585d1).
  *   v1.2.1 — 2026-12-23 — An account's own export holds no decision of an earlier, erased holder of its name (change
@@ -185,8 +187,8 @@ async function decisionLogRows(deps: Deps, organismId: string, span: Span, out: 
  */
 async function allWorkflowAnswerRows(deps: Deps, span: Span, out: Collected, between: () => void): Promise<void> {
   const holders = new Set<string>();
-  for (let offset = 0; ; offset += WORKFLOW_PAGE) {
-    const { items } = await deps.storage.listAllMemory({ prefix: DEF_LIST_PREFIX, limit: WORKFLOW_PAGE, offset, excludeVersionRows: true });
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await deps.storage.listAllMemory({ prefix: DEF_LIST_PREFIX, limit: WORKFLOW_PAGE, after, excludeVersionRows: true });
     for (const rec of items) {
       const id = rec.key.slice(DEF_LIST_PREFIX.length);
       // A definition is `workflows.def.<id>` under the account that owns it; anything deeper is not one.
@@ -196,6 +198,7 @@ async function allWorkflowAnswerRows(deps: Deps, span: Span, out: Collected, bet
       await holderAnswerRows(deps, rec.ownerGaii, { span, between }, out);
     }
     if (items.length < WORKFLOW_PAGE) return;
+    after = items.at(-1);
   }
 }
 

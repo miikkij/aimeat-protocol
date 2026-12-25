@@ -23,6 +23,7 @@
  * @structure RESTRICT_AUDIENCE_STEP_KEY · narrowRestrictedAudiencesOnce(storage, config)
  * @usage await narrowRestrictedAudiencesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.1.0 — 2026-12-13 — The step writes the record's visibility private as well, exactly what a
  *     restrict writes now (decision 10 of 2026-12-13).
  *   v1.0.0 — 2026-12-13 — Initial (decision 10 of 2026-12-13).
@@ -55,14 +56,15 @@ export async function narrowRestrictedAudiencesOnce(
   try {
     // Every manifest by a value-free key scan; the writes below change no key, so the scan's window holds.
     const holders = new Map<string, string[]>();
-    for (let offset = 0; ; offset += SCAN_PAGE) {
-      const page = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, offset, excludeVersionRows: true, archived: 'include' });
-      for (const r of page.items) {
+    for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+      const { items } = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, after, excludeVersionRows: true, archived: 'include' });
+      for (const r of items) {
         if (!MANIFEST_KEY.test(r.key) || (r.tags ?? []).includes('data-package')) continue;
         const list = holders.get(r.key);
         if (list) list.push(r.ownerGaii); else holders.set(r.key, [r.ownerGaii]);
       }
-      if (page.items.length < SCAN_PAGE) break;
+      if (items.length < SCAN_PAGE) break;
+      after = items.at(-1);
     }
     let narrowed = 0;
     for (const [key, owners] of holders) {

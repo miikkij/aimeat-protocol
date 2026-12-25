@@ -17,6 +17,7 @@
  *   listRequests · readSettings · writeSettings · removeSettings
  * @usage const req = await readRequest(storage, appId);
  * @version-history
+ *   2026-12-25 — indexStoredRequests pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.1.0 — 2026-12-17 — The open requests are listed by an organism's and an owner's own keys
  *     (`appbindreq-org.`, `appbindreq-own.`), written with the request; the requests stored before are
  *     indexed once on the first list. A list read the first 500 request keys of the node and filtered
@@ -142,15 +143,15 @@ async function listIndexed(
  */
 async function indexStoredRequests(storage: Storage): Promise<void> {
   if (await storage.getMemory(BINDING_NS, INDEXED_KEY)) return;
-  for (let offset = 0; ; ) {
-    const page = await storage.listAllMemory({ ownerPrefix: BINDING_NS, prefix: REQ_PREFIX, limit: 1000, offset });
-    for (const row of page.items) {
+  for (let after: { key: string; ownerGaii: string } | undefined; ; ) {
+    const { items } = await storage.listAllMemory({ ownerPrefix: BINDING_NS, prefix: REQ_PREFIX, limit: 1000, after });
+    for (const row of items) {
       if (row.ownerGaii !== BINDING_NS) continue;
       const req = asValue<BindingRequest>(row);
       if (req && typeof req.organismId === 'string' && typeof req.ownerGhii === 'string') await indexRequest(storage, req);
     }
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
+    if (items.length < 1000) break;
+    after = items.at(-1);
   }
   // Written once: of two processes that indexed at once, the first marks it and the second's write is not needed.
   const now = new Date().toISOString();

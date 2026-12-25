@@ -19,6 +19,7 @@
  * @structure APP_PARTIES_MOVED_KEY · APP_PARTY_MOVE_INCIDENT_TYPE · moveAppPartiesToTablesOnce
  * @usage await moveAppPartiesToTablesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-25 — The records are read in pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-11-15 — Initial.
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
@@ -44,10 +45,11 @@ const PAGE = 500;
 
 async function allUnder(storage: Storage, prefix: string): Promise<MemoryRecord[]> {
     const out: MemoryRecord[] = [];
-    for (let offset = 0; ; offset += PAGE) {
-        const { items } = await storage.listAllMemory({ prefix, limit: PAGE, offset, archived: 'include', excludeVersionRows: true });
+    for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+        const { items } = await storage.listAllMemory({ prefix, limit: PAGE, after, archived: 'include', excludeVersionRows: true });
         out.push(...items);
         if (items.length < PAGE) return out;
+        after = items.at(-1);
     }
 }
 

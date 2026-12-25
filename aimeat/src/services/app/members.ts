@@ -22,6 +22,8 @@
  *   writePrivateRecord
  * @usage const roster = await listMembers(storage, 'alice/app.html');
  * @version-history
+ *   2026-12-25 — forgetVisitsLastSeenBefore reads every visit, also when another writer removes one
+ *     between two pages (security review portion 59, F-bc9dc1a667).
  *   2026-12-23 — holdMemberRow: a row read in a transaction stays as it was read (security review portion 43).
  *   2026-12-22 — asItCounts: a term bought with a test payment runs only while the owner takes test money,
  *     for getMember, the seat count and the sweep; removeMember takes the paid term off a builder's row
@@ -60,6 +62,7 @@
  */
 import { appKeySegment, equalAppId, readAppRecord, listAppRecords, listAppRecordsOfAuthor } from './record-keys.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED, CAS_ATTEMPTS } from '../record-cas.js';
 import { countedEnd, testPaymentsCount } from '../../commerce/test-payment.js';
@@ -246,19 +249,14 @@ export async function forgetVisit(storage: Storage, appId: string, principal: st
  * they came and when. Somebody not seen for that long is no longer there to say yes to.
  *
  * Reads the namespace itself rather than through listAppRecords, so a record under the older key
- * form goes as well, and deletes after the scan so no page is skipped. Returns how many it forgot.
+ * form goes as well. Returns how many it forgot.
  */
 export async function forgetVisitsLastSeenBefore(storage: Storage, beforeDay: string): Promise<number> {
   const stale: string[] = [];
-  for (let offset = 0; ; ) {
-    const page = await storage.listAllMemory({ ownerPrefix: NS_SEEN, prefix: 'appmemseen.', limit: 1000, offset });
-    for (const r of page.items) {
-      if (r.ownerGaii !== NS_SEEN) continue;
-      const lastSeen = (r.value as Partial<AppMemberVisit> | null)?.lastSeen;
-      if (typeof lastSeen === 'string' && lastSeen < beforeDay) stale.push(r.key);
-    }
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
+  for (const r of (await listAllMemoryPages(storage, { ownerPrefix: NS_SEEN, prefix: 'appmemseen.' })).items) {
+    if (r.ownerGaii !== NS_SEEN) continue;
+    const lastSeen = (r.value as Partial<AppMemberVisit> | null)?.lastSeen;
+    if (typeof lastSeen === 'string' && lastSeen < beforeDay) stale.push(r.key);
   }
   let forgotten = 0;
   for (const key of stale) if (await storage.deleteMemory(NS_SEEN, key)) forgotten++;

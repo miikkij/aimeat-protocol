@@ -50,6 +50,7 @@
  * @usage await moveRunsToTable(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  *        await forgetRunMoveCasesOf(storage, config, ghii, pseudonym);   // services/owner/erasure.ts
  * @version-history
+ *   2026-12-25 — The holders are read in pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.1.1 — 2026-12-08 — The incident's "delete" no longer says the account can take the key back: `workflows.`
  *     is service-owned, so no memory route restores it (security review of L2).
  *   v1.1.0 — 2026-12-08 — Security review of L1: only a person's keys move or are named (finding 1); ids
@@ -194,10 +195,11 @@ export async function moveRunsOfOwner(storage: Storage, nodeId: string, owner: s
 /** Every person that holds a key under the prefix, from the value-free listing; other holders are left out. */
 async function holders(storage: Storage): Promise<string[]> {
   const out = new Set<string>();
-  for (let offset = 0; ; offset += PAGE) {
-    const { items } = await storage.listAllMemoryMeta({ prefix: RUN_KEY_PREFIX, archived: 'include', excludeVersionRows: true, limit: PAGE, offset });
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemoryMeta({ prefix: RUN_KEY_PREFIX, archived: 'include', excludeVersionRows: true, limit: PAGE, after });
     for (const r of items) if (isPersonHolder(r.ownerGaii)) out.add(r.ownerGaii);
     if (items.length < PAGE) return [...out];
+    after = items.at(-1);
   }
 }
 

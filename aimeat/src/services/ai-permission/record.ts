@@ -18,6 +18,7 @@
  *   forgetWorkspacePermission · renameInAiPermissions
  * @usage const live = ruleAt(await readAiPermission(storage, orgId), ws);
  * @version-history
+ *   2026-12-25 — allAiPermissions pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -119,11 +120,11 @@ export function ruleAt(record: AiPermissionRecord, ws: string | null, now?: numb
 /** Every organism that has a record, a page at a time (the hourly sweep, the operator's count, erasure). */
 export async function allAiPermissions(storage: Storage): Promise<{ orgId: string; record: AiPermissionRecord }[]> {
   const out: { orgId: string; record: AiPermissionRecord }[] = [];
-  for (let offset = 0; ;) {
-    const page = await storage.listAllMemory({ ownerPrefix: NS, prefix: PREFIX, limit: PAGE, offset });
-    for (const row of page.items) if (row.ownerGaii === NS) out.push({ orgId: row.key.slice(PREFIX.length), record: parse(row.value) });
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) return out;
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemory({ ownerPrefix: NS, prefix: PREFIX, limit: PAGE, after });
+    for (const row of items) if (row.ownerGaii === NS) out.push({ orgId: row.key.slice(PREFIX.length), record: parse(row.value) });
+    if (items.length < PAGE) return out;
+    after = items.at(-1);
   }
 }
 

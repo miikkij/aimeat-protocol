@@ -20,6 +20,8 @@
  *   archiveRoleOf (the creator-or-admin rule); archiveRecordsBatchOp (many records of one space)
  * @usage import { archiveTarget, unarchiveTarget, isKeyArchived } from '../services/archive.js';
  * @version-history
+ *   2026-12-25 — ownersUnder names every principal, also when another writer changes a row between two
+ *     pages (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — archivedRecords: which records are archived, whoever holds the copies, for every write of
  *     a workspace record (security review portion 59, coherence C1).
  *   2026-12-13 — setRegistryWorkspaceArchived writes the registry on the version it read, and reads it
@@ -188,12 +190,15 @@ async function ownersUnder(storage: Storage, t: ArchiveTarget, archived: 'only' 
   const { base } = keyScopeFor(t);
   const owners = new Set<string>();
   const page = 1000;
-  for (let offset = 0; ; offset += page) {
-    const { items } = await storage.listAllMemoryMeta({ prefix: base, archived, limit: page, offset });
+  // Each page begins after the last row of the one before it: a delete or an archive between two pages
+  // left out a principal whose limits are asked by this list.
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemoryMeta({ prefix: base, archived, limit: page, ...(after ? { after } : {}) });
     for (const r of items) owners.add(r.ownerGaii);
-    if (items.length < page) break;
+    if (items.length < page) return [...owners];
+    const last = items[items.length - 1];
+    after = { key: last.key, ownerGaii: last.ownerGaii };
   }
-  return [...owners];
 }
 
 export interface ArchivedState { archived: boolean; level?: ArchiveLevel; root?: string }

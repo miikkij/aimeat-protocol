@@ -31,6 +31,7 @@
  * @usage
  *   const facts = (await allDatasetFacts(storage)).filter(f => f.audience === 'public');
  * @version-history
+ *   2026-12-25 — manifestFactsOf pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   2026-12-14 — No listing takes an address from the manifest any more: an older record gets the
  *     address and the tables from the once-only start step ./catalogue-address-keep.ts, and a record
  *     without them leaves its package out of the listing; the manifest fallback is removed
@@ -268,10 +269,11 @@ export async function allDatasetFacts(storage: Storage): Promise<DatasetFacts[]>
  */
 export async function manifestFactsOf(storage: Storage): Promise<DatasetFacts[]> {
   const found: Array<{ ownerGaii: string; key: string }> = [];
-  for (let offset = 0; ; offset += SCAN_PAGE) {
-    const page = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, offset, excludeVersionRows: true });
-    for (const row of page.items) if (isDataPackageManifest(row)) found.push({ ownerGaii: row.ownerGaii, key: row.key });
-    if (page.items.length < SCAN_PAGE) break;
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, after, excludeVersionRows: true });
+    for (const row of items) if (isDataPackageManifest(row)) found.push({ ownerGaii: row.ownerGaii, key: row.key });
+    if (items.length < SCAN_PAGE) break;
+    after = items.at(-1);
   }
   const records: MemoryRecord[] = [];
   const keys = [...new Set(found.map(f => f.key))];

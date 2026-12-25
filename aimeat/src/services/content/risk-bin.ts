@@ -22,6 +22,8 @@
  * @usage const rows = await binnedRowsBefore(storage, cutoff); // before the purge
  *   await settleRiskOfPurged({ storage, config }, rows);       // after it
  * @version-history
+ *   v1.1.2 — 2026-12-25 — binnedRowsBefore names every record, also when another one is deleted between two
+ *     pages (security review portion 59, F-bc9dc1a667).
  *   v1.1.1 — 2026-12-23 — The daily run settles an entry whose record went without its delete saying so: it
  *     stayed in the list of what waits for good (security review portion 41).
  *   v1.1.0 — 2026-12-23 — An entry is settled by its own holder's record: a clean write at a deleted, held
@@ -33,6 +35,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import type { Storage } from '../../storage/interface.js';
+import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -110,17 +113,9 @@ export interface BinnedRow { ownerGaii: string; key: string }
 /** The records in the bin deleted before `cutoffIso`. Read BEFORE the purge, which answers a count only. */
 export async function binnedRowsBefore(storage: Storage, cutoffIso: string): Promise<BinnedRow[]> {
   const out: BinnedRow[] = [];
-  // Newest first, so the ones about to go are at the end: only the pages that hold them are read.
-  const { total } = await storage.listAllDeletedMemory({ limit: 1 });
-  for (let end = total; end > 0; end -= PAGE) {
-    const offset = Math.max(0, end - PAGE);
-    const { items } = await storage.listAllDeletedMemory({ limit: end - offset, offset });
-    const old = items.filter((r) => {
-      const at = (r as { deletedAt?: string | Date | null }).deletedAt;
-      return !!at && new Date(at).toISOString() < cutoffIso;
-    });
-    for (const r of old) out.push({ ownerGaii: r.ownerGaii, key: r.key });
-    if (old.length < items.length) break;
+  // Read from the cutoff on: only the pages of the ones about to go.
+  for await (const items of deletedMemoryPages(storage, { deletedUpTo: cutoffIso }, PAGE)) {
+    for (const r of items) if (r.deletedAt && r.deletedAt < cutoffIso) out.push({ ownerGaii: r.ownerGaii, key: r.key });
   }
   return out;
 }

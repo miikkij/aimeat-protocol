@@ -30,6 +30,8 @@
  * @structure eraseAppMembership(storage, account) → AppMembershipErasure · appMembershipOf(storage, account)
  * @usage const counts = await eraseAppMembership(storage, 'bob');
  * @version-history
+ *   2026-12-25 — A record another writer removes while the pages are read leaves none out of the erasure
+ *     (security review portion 59, F-bc9dc1a667).
  *   2026-12-23 — The invitations go before the member rows, so one that becomes a membership at that moment
  *     leaves no row of the erased person (security review portion 43).
  *   2026-12-13 — appMembershipOf: the live records that are the account's own, read by the erasure's
@@ -42,6 +44,7 @@
  *   v1.0.0 — 2026-10-01 — Initial: account erasure left app-membership records behind for a reused name.
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { MEMORY_PAGE_SIZE, deletedMemoryPages, listAllMemoryPages } from '../../storage/memory-pages.js';
 import { accountOf, bareOwner, NS_MEMBER, NS_REQUEST, NS_PLAN, NS_SEEN } from './members.js';
 import { NS_INVITE, INVITE_PREFIX } from './member-invites.js';
 
@@ -80,20 +83,9 @@ type Ref = { ownerGaii: string; key: string };
  * others.
  */
 async function scan(storage: Storage, ns: string, prefix: string, withBin = true): Promise<MemoryRecord[]> {
-  const rows: MemoryRecord[] = [];
-  const readers = [
-    (offset: number) => storage.listAllMemory({ ownerPrefix: ns, prefix, limit: 1000, offset }),
-    ...(withBin ? [(offset: number) => storage.listAllDeletedMemory({ ownerPrefix: ns, prefix, limit: 1000, offset })] : []),
-  ];
-  for (const read of readers) {
-    for (let offset = 0; ; ) {
-      const page = await read(offset);
-      rows.push(...page.items.filter(r => r.ownerGaii === ns));
-      offset += page.items.length;
-      if (!page.items.length || offset >= page.total) break;
-    }
-  }
-  return rows;
+  const { items: rows } = await listAllMemoryPages(storage, { ownerPrefix: ns, prefix });
+  if (withBin) for await (const page of deletedMemoryPages(storage, { ownerPrefix: ns, prefix }, MEMORY_PAGE_SIZE)) rows.push(...page);
+  return rows.filter(r => r.ownerGaii === ns);
 }
 
 /**

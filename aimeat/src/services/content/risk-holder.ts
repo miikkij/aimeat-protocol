@@ -31,6 +31,8 @@
  *   entryOfWords · changeEntries · HolderChange · carryRiskEntries · copyRiskEntry · binGoneRiskEntries
  * @usage await bindOld(storage, items, [key]); const entry = items[memoryIdOf(holder, key)];
  * @version-history
+ *   2026-12-25 — inBin finds every record of the key, also when another one is restored between two pages
+ *     (security review portion 59, F-bc9dc1a667).
  *   2026-12-24 — memoryPartsOf finds the key with a plain search; the answers are the same (code scanning #1928).
  *   2026-12-24 — updateRiskRecord waits a random moment between more attempts: a workspace has one risk record,
  *     and ten publishes at once made some of them give up (security review portion 41).
@@ -42,6 +44,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import type { Storage } from '../../storage/interface.js';
+import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { madeFrom } from './risk-entry.js';
@@ -127,12 +130,9 @@ async function storedAt(storage: Storage, keys: Iterable<string>): Promise<Array
 /** Every record at one key in the deleted-memory bin. */
 async function inBin(storage: Storage, key: string): Promise<Row[]> {
   const out: Row[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    // The prefix read also answers longer keys.
-    const { items } = await storage.listAllDeletedMemory({ prefix: key, limit: PAGE, offset });
-    out.push(...items.filter((r) => r.key === key));
-    if (items.length < PAGE) return out;
-  }
+  // The prefix read also answers longer keys.
+  for await (const items of deletedMemoryPages(storage, { prefix: key }, PAGE)) out.push(...items.filter((r) => r.key === key));
+  return out;
 }
 
 /**

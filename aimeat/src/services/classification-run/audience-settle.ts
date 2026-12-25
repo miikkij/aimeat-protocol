@@ -44,6 +44,7 @@
  * @structure LoweredItem · settleAudienceAfterRise() · registerAudienceSettle()
  * @usage registerAudienceSettle(storage, config);   // once, at boot (server-bootstrap/routes-loader.ts)
  * @version-history
+ *   2026-12-25 — memoryUnder pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.2.5 — 2026-12-14 — An exception made for a label with a wider cap than the item's new label no
  *     longer keeps the item over its cap: the cap's test now also compares the caps (coherence review
  *     2026-12, C3).
@@ -206,13 +207,15 @@ async function shareCandidate(ctx: Ctx, orgId: string, ws: string): Promise<Cand
 /** Every memory record under a key prefix, any holder, at a level wider than private. */
 async function memoryUnder(ctx: Ctx, prefix: string): Promise<Candidate[]> {
   const out: Candidate[] = [];
-  for (let offset = 0; offset < 20_000; offset += 1000) {
-    const { items } = await ctx.storage.listAllMemoryMeta({ prefix, limit: 1000, offset, excludeVersionRows: true });
+  let after: { key: string; ownerGaii: string } | undefined;
+  for (let read = 0; read < 20_000; read += 1000) {
+    const { items } = await ctx.storage.listAllMemoryMeta({ prefix, limit: 1000, after, excludeVersionRows: true });
     for (const row of items) {
       const c = memoryCandidate(ctx, row);
       if (c) out.push(c);
     }
     if (items.length < 1000) break;
+    after = items.at(-1);
   }
   return out;
 }

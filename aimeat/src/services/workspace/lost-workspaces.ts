@@ -34,6 +34,7 @@
  *   reportLostWorkspacesOnce · rebuildLostWorkspace (EntryActor)
  * @usage const lost = await findLostWorkspaces({ storage, config });
  * @version-history
+ *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
@@ -92,9 +93,9 @@ export async function findLostWorkspaces(deps: Deps): Promise<LostWorkspace[]> {
   const { storage, config } = deps;
   interface Seen { org: string; ws: string; rows: Array<{ rel: string; owner: string; key: string }>; holders: Set<string>; newest: string }
   const seen = new Map<string, Seen>();
-  for (let offset = 0; ;) {
-    const page = await storage.listAllMemoryMeta({ prefix: 'organism.', archived: 'include', excludeVersionRows: true, limit: PAGE, offset });
-    for (const m of page.items) {
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemoryMeta({ prefix: 'organism.', archived: 'include', excludeVersionRows: true, limit: PAGE, after });
+    for (const m of items) {
       const at = /^organism\.([^.]+)\.w\.([^.]+)\.(.+)$/.exec(m.key);
       if (!at) continue;
       const [, org, ws, rel] = at as unknown as [string, string, string, string];
@@ -107,8 +108,8 @@ export async function findLostWorkspaces(deps: Deps): Promise<LostWorkspace[]> {
       if (String(m.updatedAt) > s.newest) s.newest = String(m.updatedAt);
       seen.set(id, s);
     }
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
+    if (items.length < PAGE) break;
+    after = items.at(-1);
   }
 
   const out: LostWorkspace[] = [];

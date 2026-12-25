@@ -26,6 +26,8 @@
  *   await registerThreadForm(storage, nodeId, { org, ws, formId, namespace, replyNamespace, signalNamespace, ttlDays });
  *   const removed = await runIntakeThreadRetention(storage, nodeId);
  * @version-history
+ *   2026-12-25 — A form's thread space is read in pages by the last row read (security review portion 59,
+ *     F-bc9dc1a667).
  *   2026-12-14 — The job reads a form's thread space to its end, a page at a time, and counts what
  *     remains from the whole space (F-3b0f8cf264). Expiry reads the stored row's own time beside the
  *     value's (thread.ts threadIsExpired; F-538779d18d). A conversation's delete also removes the shared
@@ -169,8 +171,8 @@ export async function deleteExpiredThreads(
   const ofForm = new Set<string>();
   // One conversation can have a .latest copy under more than one owner: one id, one deletion.
   const expired = new Set<string>();
-  for (let offset = 0; ; offset += SCAN_PAGE) {
-    const { items } = await storage.listAllMemory({ prefix, limit: SCAN_PAGE, offset, excludeVersionRows: true });
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemory({ prefix, limit: SCAN_PAGE, after, excludeVersionRows: true });
     for (const r of items) {
       if (!r.key.endsWith('.latest') || (r.value as { form_id?: unknown } | null)?.form_id !== entry.formId) continue;
       const id = r.key.slice(prefix.length, -'.latest'.length);
@@ -178,6 +180,7 @@ export async function deleteExpiredThreads(
       if (expired.size < DELETE_MAX_PER_ENTRY && threadIsExpired(r.value, nowMs, entry.ttlDays, r.updatedAt)) expired.add(id);
     }
     if (items.length < SCAN_PAGE) break;
+    after = items.at(-1);
   }
   for (const id of expired) await forgetThreadRecords(storage, nodeId, entry, id, holder);
   for (const id of expired) ofForm.delete(id);

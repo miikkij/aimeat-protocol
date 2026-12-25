@@ -13,6 +13,7 @@
  * @structure ToolUse · ToolState · AppUse · usesOfTeam · writeUse · dropUse · appUse · stateOf ·
  *   forgetTeamTools · forgetAppUse · renameInUses
  * @version-history
+ *   2026-12-25 — readUses pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -49,14 +50,14 @@ function asUse(v: unknown): ToolUse | null {
 
 async function readUses(storage: Storage, prefix: string): Promise<ToolUse[]> {
   const out: ToolUse[] = [];
-  for (let offset = 0; ;) {
-    const page = await storage.listAllMemory({ ownerPrefix: NS, prefix, limit: PAGE, offset });
-    for (const row of page.items) {
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemory({ ownerPrefix: NS, prefix, limit: PAGE, after });
+    for (const row of items) {
       const use = row.ownerGaii === NS ? asUse(row.value) : null;
       if (use) out.push(use);
     }
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) return out;
+    if (items.length < PAGE) return out;
+    after = items.at(-1);
   }
 }
 

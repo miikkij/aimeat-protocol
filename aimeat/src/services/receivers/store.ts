@@ -12,6 +12,7 @@
  *   deleteReceiverRecord · listAllReceivers
  * @usage const r = await getReceiver(storage, 'alice@node', 'ruuvi');
  * @version-history
+ *   2026-12-25 — listAllReceivers pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — oneAtATime: the count of an owner's webhooks and the new one are one step (security review
  *     portion 54, F-4891b9c607).
  *   v1.0.1 — 2026-11-08 — The refusal messages say incoming webhook; every code stays
@@ -111,18 +112,19 @@ export async function deleteReceiverRecord(storage: Storage, ownerGhii: string, 
 /** Every receiver on this node with its owner's GHII, for the operator. Read page by page. */
 export async function listAllReceivers(storage: Storage): Promise<Array<{ ownerGhii: string; receiver: ReceiverRecord }>> {
     const out: Array<{ ownerGhii: string; receiver: ReceiverRecord }> = [];
-    for (let offset = 0; ; offset += 500) {
-        const page = await storage.listAllMemoryMeta({
-            prefix: RECEIVER_RECORD_PREFIX, ownerPrefix: SERVICE_NAMESPACE_PREFIX, limit: 500, offset, excludeVersionRows: true,
+    for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+        const { items } = await storage.listAllMemoryMeta({
+            prefix: RECEIVER_RECORD_PREFIX, ownerPrefix: SERVICE_NAMESPACE_PREFIX, limit: 500, after, excludeVersionRows: true,
         });
-        for (const row of page.items) {
+        for (const row of items) {
             const ownerGhii = ownerOfServiceNamespace(row.ownerGaii);
             if (!ownerGhii || !row.key.startsWith(RECEIVER_RECORD_PREFIX)) continue;
             const rec = await storage.getMemory(row.ownerGaii, row.key);
             const receiver = parseReceiver(rec?.value);
             if (receiver) out.push({ ownerGhii, receiver });
         }
-        if (page.items.length < 500) break;
+        if (items.length < 500) break;
+        after = items.at(-1);
     }
     return out;
 }

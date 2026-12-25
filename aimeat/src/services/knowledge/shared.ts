@@ -16,6 +16,7 @@
  * @structure SharedKnowledgeManifest · sharedKnowledgeManifests · sharedKnowledgeFor
  * @usage const rows = await sharedKnowledgeFor({ storage, config }, req.auth, ownerName);
  * @version-history
+ *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   2026-12-13 — The cached scan is dropped only by a memory change under `packages/` or one that names
  *     no keys, not by every memory write on the node (decision 7 of 2026-12-13).
  *   2026-12-13 — A manifest is listed only when it is the first copy of its key on this node, so another
@@ -50,12 +51,13 @@ const SCAN_PAGE = 1000;
 export async function sharedKnowledgeManifests(storage: Storage, nodeId: string): Promise<SharedKnowledgeManifest[]> {
     return cached(`cat:knowledge:shared-manifests:${nodeId}`, TTL.catalogue, async () => {
         const keys = new Set<string>();
-        for (let offset = 0; ; offset += SCAN_PAGE) {
-            const page = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, offset, excludeVersionRows: true });
-            for (const r of page.items) {
+        for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+            const { items } = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, after, excludeVersionRows: true });
+            for (const r of items) {
                 if (r.key.endsWith('/manifest') && r.visibility !== 'public' && r.tags?.includes('knowledge-package') && !r.tags.includes('data-package')) keys.add(r.key);
             }
-            if (page.items.length < SCAN_PAGE) break;
+            if (items.length < SCAN_PAGE) break;
+            after = items.at(-1);
         }
         const out: SharedKnowledgeManifest[] = [];
         for (const rec of (await firstPackageCopies(storage, nodeId, [...keys])).values()) {

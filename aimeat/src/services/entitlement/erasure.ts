@@ -40,6 +40,8 @@
  * @structure revokeEntitlementsOfAccount(storage, account, nodeId?) → EntitlementErasure
  * @usage const { asConsumer, asProvider } = await revokeEntitlementsOfAccount(storage, 'bob', config.nodeId);
  * @version-history
+ *   2026-12-25 — A record another writer removes while the pages are read leaves no contract out
+ *     (security review portion 59, F-bc9dc1a667).
  *   2026-12-22 — The other party of a contract that ends with the account gets the event (coherence C5).
  *   2026-12-22 — The erasure ends what was paid for and marks the contract (endedByErasure), one ended before
  *     included, so the next holder of the name gets nothing of it (change-prover, portion 36).
@@ -51,6 +53,7 @@
  *     reused account name.
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { localAccountOf, runAsNode } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { NS_ENTITLEMENT, NS_GRANT_PUBLIC, noteContractEnded, type MeteredEntitlement } from '../metered/entitlements.js';
@@ -74,17 +77,11 @@ const SPACES: ReadonlyArray<readonly [string, string]> = [
 /**
  * Every live record of one namespace under one key prefix, all pages. Pinned to the exact namespace,
  * because `ownerPrefix: 'metered-entitlement'` also matches `metered-entitlement-history`. Collected
- * in full before anything is written, so a write cannot move a row across a page boundary.
+ * in full before anything is written, and each page begins after the last row of the one before it, so
+ * neither this erasure's writes nor another writer's move a row across a page boundary.
  */
 async function scan(storage: Storage, ns: string, prefix: string): Promise<MemoryRecord[]> {
-  const rows: MemoryRecord[] = [];
-  for (let offset = 0; ; ) {
-    const page = await storage.listAllMemory({ ownerPrefix: ns, prefix, limit: 1000, offset });
-    rows.push(...page.items.filter(r => r.ownerGaii === ns));
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
-  }
-  return rows;
+  return (await listAllMemoryPages(storage, { ownerPrefix: ns, prefix })).items.filter(r => r.ownerGaii === ns);
 }
 
 /** The local account a principal names, lowercased (owner names are lowercase), or null for another node's. */

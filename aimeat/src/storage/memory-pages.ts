@@ -11,13 +11,17 @@
  *   helper reads page after page until one comes back short. Each page begins after the last row of the
  *   one before it (key, then owner), so a record written or deleted while the pages are read moves no
  *   other record out of the answer or into it twice, as a row offset did.
- * @structure listAllMemoryPages · MEMORY_PAGE_SIZE
+ *   deletedMemoryPages does the same for the deleted-memory bin.
+ * @structure listAllMemoryPages · deletedMemoryPages · MEMORY_PAGE_SIZE
  * @usage const fees = await listAllMemoryPages(storage, { prefix: 'commerce.platform-fee.' });
+ *   for await (const page of deletedMemoryPages(storage, { prefix }, 100)) if (page.some(isIt)) return true;
  * @version-history
+ *   2026-12-25 — deletedMemoryPages (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — Pages by the last row read instead of an offset (F-bc9dc1a667).
  *   2026-10-16 — Initial (QA audit S8-10, F06c-01).
  */
 import type { MemoryRecord, Storage } from './interface.js';
+import type { BinPosition } from './repositories/memory.repository.js';
 
 /** Rows per page. Large enough that a page costs one round trip, small enough to bound one answer. */
 export const MEMORY_PAGE_SIZE = 1000;
@@ -40,5 +44,25 @@ export async function listAllMemoryPages(
     if (last) after = { key: last.key, ownerGaii: last.ownerGaii };
     if (page.items.length < pageSize) return { items, total: page.total, complete: true };
     if (items.length >= ceiling) return { items, total: page.total, complete: items.length >= page.total };
+  }
+}
+
+/**
+ * The records in the deleted-memory bin, page by page, last deleted first. Each page begins after the
+ * last record of the one before it, so a restore, a purge or another delete between two pages leaves no
+ * record out. `deletedUpTo` starts at that time and skips what was deleted later. Pages and not one list,
+ * so a caller that looks for one record can stop.
+ */
+export async function* deletedMemoryPages(
+  storage: Storage, opts: { prefix?: string; ownerPrefix?: string; deletedUpTo?: string }, pageSize: number,
+): AsyncGenerator<MemoryRecord[]> {
+  const { deletedUpTo, ...match } = opts;
+  let after: BinPosition | undefined = deletedUpTo ? { deletedAt: deletedUpTo, ownerGaii: '', key: '' } : undefined;
+  for (;;) {
+    const { items } = await storage.listAllDeletedMemory({ ...match, limit: pageSize, ...(after ? { after } : {}) });
+    if (items.length) yield items;
+    const last = items.at(-1);
+    if (!last?.deletedAt || items.length < pageSize) return;
+    after = { deletedAt: last.deletedAt, ownerGaii: last.ownerGaii, key: last.key };
   }
 }
