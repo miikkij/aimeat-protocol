@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-25 — sign_in_records stays out of the export: sealed credentials, and the count of wrong
+ *     passwords and codes (F-b5668af62a).
  *   2026-12-24 — chat_tool_copy says until when the chat tool keeps its copy.
  *   2026-12-23 — publication_notices, the messages an erasure writes to other servers (security review portion 47).
  *   2026-12-23 — signing_requests, the document signing requests of the person and their agents
@@ -129,6 +131,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   code_invitation: { out: 'The organism\'s list of the keys it gave out is the organism\'s history.' },
   sent_invitations: { out: 'An invitation nobody has answered names the invited person and their address; it ends with the account that sent it.' },
   passkeys: { out: CREDENTIAL },
+  sign_in_records: { out: 'A code key\'s sealed first password and agent keys are credentials, which never leave the node; the wrong passwords and codes are the node\'s own count for its sign-in lock.' },
   extensions: { sections: ['extensions_installed'] },
   install_reservations: { out: 'A reservation holds an install place for 120 seconds while an install runs; it is the node\'s count, and the installed extensions and cortexes are in their own sections.' },
   ext_instances: { sections: ['extension_instances'] },

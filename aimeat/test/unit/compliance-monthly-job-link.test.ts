@@ -8,6 +8,8 @@
  *   if either side moves without the other.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-monthly-job-link.test.ts
  * @version-history
+ *   2026-12-25 — The register mock keeps the module's other exports, and the storage answers getMemory:
+ *     the job reads the count of erasures around each build.
  *   2026-10-16 — The register mock answers listStoredReports (no month stored yet): the job now reads
  *     the stored months to decide what it owes (QA audit E4-07).
  *   v1.0.0 — 2026-10-02 — Initial.
@@ -26,7 +28,8 @@ vi.mock('../../src/services/notify.js', () => ({
 vi.mock('../../src/services/compliance/report.js', () => ({
   buildComplianceReport: vi.fn(async () => ({ gaps: [{}], register: { usecases: [] } })),
 }));
-vi.mock('../../src/services/compliance/register.js', () => ({
+vi.mock('../../src/services/compliance/register.js', async (importOriginal) => ({
+  ...await importOriginal<Record<string, unknown>>(),
   writeStoredReport: vi.fn(async () => {}),
   snapshotIdFor: vi.fn(() => 'x'),
   listStoredReports: vi.fn(async () => []),
@@ -42,7 +45,7 @@ function spaRoutes(): Set<string> {
 
 describe('compliance monthly notification link', () => {
   it('points at a page the SPA serves, on the Compliance tab, for the reported month', async () => {
-    const storage = { listOwners: async () => [{ name: 'op', roles: ['owner', 'operator'] }] } as unknown as Storage;
+    const storage = { listOwners: async () => [{ name: 'op', roles: ['owner', 'operator'] }], getMemory: async () => null } as unknown as Storage;
     const config = { nodeId: 'node-test' } as AimeatConfig;
     const result = await runComplianceMonthlyReport(config, storage);
 

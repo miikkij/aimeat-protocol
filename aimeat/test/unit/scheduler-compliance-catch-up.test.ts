@@ -11,6 +11,8 @@
  *   again and told the operators twice.
  * @usage cd aimeat && pnpm exec vitest run test/unit/scheduler-compliance-catch-up.test.ts
  * @version-history
+ *   2026-12-25 — The register mock keeps the module's other exports, and the storage answers getMemory:
+ *     the job reads the count of erasures around each build.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit E4-07).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -32,7 +34,8 @@ vi.mock('../../src/services/notify.js', () => ({
 vi.mock('../../src/services/compliance/report.js', () => ({
     buildComplianceReport: vi.fn(async () => ({ gaps: [], register: { usecases: [] } })),
 }));
-vi.mock('../../src/services/compliance/register.js', () => ({
+vi.mock('../../src/services/compliance/register.js', async (importOriginal) => ({
+    ...await importOriginal<Record<string, unknown>>(),
     writeStoredReport: vi.fn(async (_s: unknown, _n: string, id: string) => { written.push(id); }),
     snapshotIdFor: vi.fn(() => 'x'),
     listStoredReports: vi.fn(async () => storedReports),
@@ -40,7 +43,7 @@ vi.mock('../../src/services/compliance/register.js', () => ({
 
 const { runComplianceMonthlyReport, monthsOwed } = await import('../../src/services/compliance/monthly-job.js');
 
-const storage = { listOwners: async () => [{ name: 'op', roles: ['owner', 'operator'] }] } as unknown as Storage;
+const storage = { listOwners: async () => [{ name: 'op', roles: ['owner', 'operator'] }], getMemory: async () => null } as unknown as Storage;
 const config = { nodeId: 'node-test' } as AimeatConfig;
 const at = (iso: string) => ({ id: iso, kind: 'monthly' as const, generated_at: '2026-01-01T00:00:00Z' });
 
