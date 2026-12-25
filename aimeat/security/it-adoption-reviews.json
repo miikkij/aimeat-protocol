@@ -292,7 +292,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:3d6070c46a97a961a86e5304"
+      "digest": "sha256:82647d84177842e1b2ff00bb"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-25",
@@ -336,7 +336,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:ea41d6b61af434cc3c0c78f3"
+      "digest": "sha256:8597767898ae086fda954321"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -442,7 +442,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "4a0c5782dde61ea8",
+      "aimeat/src/services/job-seeding.ts": "b638a5f514084e6c",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
       "aimeat/src/services/agent/identities.ts": "20324c72a2caef36",
       "aimeat/src/services/federation/network/agreement-hub.ts": "786231816ee8fa04",
@@ -653,7 +653,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "4a0c5782dde61ea8"
+      "aimeat/src/services/job-seeding.ts": "b638a5f514084e6c"
     },
     "17-exit-plan.md": {
       "docs/data-ownership.md": "bffd7807b4c1ccc3",
