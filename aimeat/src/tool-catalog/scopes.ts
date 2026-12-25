@@ -10,9 +10,8 @@
  *   A tool appears in TOOL_SCOPES when its REST route asks a word. Since 2026-10-12 every authenticated
  *   REST route asks one or carries a recorded reason why none applies (security/route-scope-exemptions.json,
  *   held by check:route-scopes): the routes that asked none before ask theirs through requireRestScope
- *   (auth/rest-scope-gate.ts), and their MCP twins name the same word with scopeEnforcedFrom, so both
- *   surfaces allow a call without it and count it until 4.0.0 and refuse it from then. Tools still
- *   without a word act on the caller's own record (its tasks, messages, onboarding, self-report), read
+ *   (auth/rest-scope-gate.ts), and their MCP twins name the same word, so both surfaces refuse a call
+ *   without it. Tools still without a word act on the caller's own record (its tasks, messages, onboarding, self-report), read
  *   what anyone may read (public catalogue, boards, apps, extensions), or ask the word in the handler.
  *   The operator's tools ride words no wildcard carries (operator:admin and its siblings), because
  *   every tool session is an agent and the account role alone armed every agent an operator connected.
@@ -25,6 +24,8 @@
  *   import { scopeAllowsTool } from './scopes.js';
  *   if (scopeAllowsTool(agentScopes, 'aimeat_memory_write')) mcp.tool(...)
  * @version-history
+ *   2026-12-25 -- Every word a tool names decides whether it is offered: TOOL_SCOPE_ENFORCED_FROM,
+ *     deferredScopesForTool and the `version` parameters are gone with the catalog's `scopeEnforcedFrom`.
  *   v1.53.0 -- 2026-12-25 -- TOOL_SCOPE_ALTERNATIVES and missingScopesForTool: a tool whose actions ask
  *     different words is offered to the holder of either (aimeat_compliance_snapshot).
  *   v1.52.0 -- 2026-10-13 -- `scopeEnforcedFrom` may name the release per word: deferredScopesForTool and
@@ -165,9 +166,8 @@
  *   v1.0.0 -- 2026-05-30 -- MCP audit Phase 3 (F1): tool->scope map + wildcard check + scope profiles
  */
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { getSoftwareVersion, versionAtLeast } from '../utils/version.js';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
-import type { AimeatToolDefinition, ToolScope, ToolScopeEnforcedFrom } from './definitions/types.js';
+import type { AimeatToolDefinition, ToolScope } from './definitions/types.js';
 
 /**
  * Tool -> required scope, mirroring the REST requireScope() gate for the SAME operation.
@@ -211,39 +211,6 @@ export function requiredScopesForTool(toolName: string): string[] {
 }
 
 /**
- * Tool -> the release from which its words decide whether it is offered (catalog `scopeEnforcedFrom`):
- * one release for every word, or word -> release for the words it names.
- */
-export const TOOL_SCOPE_ENFORCED_FROM: Record<string, ToolScopeEnforcedFrom> = Object.fromEntries(
-    CLI_FALLBACK_TOOL_DEFINITIONS.filter(d => d.scope !== undefined && d.scopeEnforcedFrom !== undefined)
-        .map(d => [d.name, d.scopeEnforcedFrom!]),
-);
-
-/** The release from which one word of a tool is enforced; undefined when it is enforced on every release. */
-function wordEnforcedFrom(toolName: string, word: string): string | undefined {
-    const from = TOOL_SCOPE_ENFORCED_FROM[toolName];
-    return from === undefined || typeof from === 'string' ? from : from[word];
-}
-
-/**
- * The words a tool names but does not yet enforce on the running version: each word whose
- * `scopeEnforcedFrom` release is later than the running one. The MCP surface counts a call made without
- * one of these (mcp/deferred-scope-notice.ts), the way its REST twin counts it (auth/rest-scope-gate.ts).
- */
-export function deferredScopesForTool(toolName: string, version: string = getSoftwareVersion()): string[] {
-    return requiredScopesForTool(toolName).filter((word) => {
-        const from = wordEnforcedFrom(toolName, word);
-        return from !== undefined && !versionAtLeast(version, from);
-    });
-}
-
-/** The words that decide whether the tool is offered on the running version. */
-export function enforcedScopesForTool(toolName: string, version: string = getSoftwareVersion()): string[] {
-    const deferred = new Set(deferredScopesForTool(toolName, version));
-    return requiredScopesForTool(toolName).filter((word) => !deferred.has(word));
-}
-
-/**
  * Tool -> the words that also offer it, each on its own (catalog `scopeAlternatives`). Such a tool's
  * handler asks the word of the action it was called with.
  */
@@ -253,12 +220,12 @@ export const TOOL_SCOPE_ALTERNATIVES: Record<string, readonly string[]> = Object
 );
 
 /**
- * The enforced words `scopes` does not cover; empty when the tool is offered. A tool with alternatives
+ * The required words `scopes` does not cover; empty when the tool is offered. A tool with alternatives
  * misses none as soon as one alternative is covered.
  */
-export function missingScopesForTool(scopes: readonly string[], toolName: string, version?: string): string[] {
+export function missingScopesForTool(scopes: readonly string[], toolName: string): string[] {
     if (TOOL_SCOPE_ALTERNATIVES[toolName]?.some((word) => scopeIsCovered(scopes, word))) return [];
-    return enforcedScopesForTool(toolName, version).filter((word) => !scopeIsCovered(scopes, word));
+    return requiredScopesForTool(toolName).filter((word) => !scopeIsCovered(scopes, word));
 }
 
 /**
@@ -273,8 +240,8 @@ export function missingScopesForTool(scopes: readonly string[], toolName: string
  * raise the owner's daily AI budget, while the same agent posting the same key to /v1/memory was
  * refused RESERVED_KEY. One rule, one place, so the exception cannot be lost again.
  */
-export function scopeAllowsTool(scopes: string[], toolName: string, version?: string): boolean {
-    return missingScopesForTool(scopes, toolName, version).length === 0;
+export function scopeAllowsTool(scopes: string[], toolName: string): boolean {
+    return missingScopesForTool(scopes, toolName).length === 0;
 }
 
 // The role-based scope bundles for provisioning agents live in ./scope-profiles.ts.

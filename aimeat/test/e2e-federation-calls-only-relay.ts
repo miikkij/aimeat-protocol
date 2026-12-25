@@ -3,10 +3,10 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A person of a calls-only node (federation phase D.2, network/role-calls.ts) gets no session on
- *   the company node by the password relay either: POST /v1/ghii/login with `name@<project node>` inside the
- *   relay window (config/federation.ts passwordRelayAllowed, a peer on a release before 4.7.0) answers
- *   CALLS_ONLY, as POST /v1/ghii/login/federated does. Two in-process nodes: C is the company node and the
- *   network's hub, P a project node in a role that names its calls, which reports release 4.6.0.
+ *   the company node by the password sign-in either: POST /v1/ghii/login with `name@<project node>` answers
+ *   CALLS_ONLY, not FEDERATED_SIGN_IN_AT_HOME, as POST /v1/ghii/login/federated does. Two in-process
+ *   nodes: C is the company node and the network's hub, P a project node in a role that names its calls,
+ *   which reports release 4.6.0.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-calls-only-relay
  * @version-history
  *   v1.0.0 — 2026-12-16 — Initial (change-prover run on federation phase D).

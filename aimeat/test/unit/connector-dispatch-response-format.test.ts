@@ -6,6 +6,7 @@
  *   handler ran, so an mp3 request came back as pcm (secaudit 2026-10 follow-up, Part B).
  * @usage pnpm test -- connector-dispatch-response-format
  * @version-history
+ *   2026-12-25 — The price_morsels case tests the refusal only; its branch for a node older than 4.0.0 is gone.
  *   2026-10-20 — The McpServer fake takes registerTool(name, config, handler), the form every tool registers with since the MCP SDK v2 migration step 3.
  *   v1.1.0 — 2026-10-13 — The agent_name routing is proven with toll_morsels on every version. The 3.x
  *     name price_morsels is routed the same way below MORSEL_PRICE_FIELDS_REMOVED_IN, as before, and
@@ -14,7 +15,6 @@
  */
 import { describe, it, expect } from 'vitest';
 import { registerAllTools } from '../../src/cli/connect/mcp/tools/index.js';
-import { legacyMorselFieldsLive } from '../../src/config/pacing.js';
 
 type Sent = { method: string; path: string; body?: unknown };
 
@@ -50,16 +50,10 @@ describe('the connector dispatch path and response_format', () => {
         expect(sent[0]).toEqual({ method: 'GET', path: '/v1/agents/seller/offers' });
     });
 
-    // The 3.x name price_morsels: read the same way until MORSEL_PRICE_FIELDS_REMOVED_IN, refused from it
-    // before anything is sent.
-    it('aimeat_offer_price_set with the 3.x price_morsels: routed until its removal, refused from it', async () => {
+    it('aimeat_offer_price_set refuses the 3.x price_morsels before anything is sent', async () => {
         const sent: Sent[] = [];
         const out = await connector(sent).get('aimeat_offer_price_set')!({ agent_name: 'seller', offer_id: 'o1', price_morsels: 3 });
-        if (legacyMorselFieldsLive()) {
-            expect(sent[0]).toEqual({ method: 'GET', path: '/v1/agents/seller/offers' });
-        } else {
-            expect(sent).toEqual([]);
-            expect(JSON.stringify(out)).toContain('MORSEL_PRICE_REMOVED');
-        }
+        expect(sent).toEqual([]);
+        expect(JSON.stringify(out)).toContain('MORSEL_PRICE_REMOVED');
     });
 });

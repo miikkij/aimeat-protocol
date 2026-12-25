@@ -5,11 +5,9 @@
  * @description The PKCE (S256) and RFC 8707 resource parameters a suite adds to the MCP OAuth flow
  *   (GET /v1/mcp/authorize, POST /v1/mcp/authorize-consent, POST /v1/mcp/token).
  *
- *   WHY. From MCP_OAUTH_LAX_REMOVED_IN (4.0.0, src/mcp/oauth-binding.ts) an authorization request
- *   without `code_challenge` (S256) or without a `resource` that names the node's MCP endpoint is
- *   refused, and a code issued without PKCE is not redeemed. A suite that signs in over MCP OAuth
- *   sends both, so it keeps working on 4.0.0 and does not count as a 3.x client (`mcp_oauth_legacy`)
- *   on the nodes before it.
+ *   WHY. An authorization request without `code_challenge` (S256), or with a `resource` that is not
+ *   the node's MCP endpoint, is refused, and a code issued without PKCE is not redeemed
+ *   (src/mcp/oauth-binding.ts). A suite that signs in over MCP OAuth sends both.
  *
  *   `base` is the origin of the node the flow runs against (the suite's BASE, or the second node's
  *   origin), because the resource must name that node's own MCP endpoint.

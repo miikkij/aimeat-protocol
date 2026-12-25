@@ -9,6 +9,7 @@
  * @structure listOffers / getAgentOffers / publishOffers · ask(agentEntry, offer, inputs) · buildAskPrompt
  * @usage import * as offers from '/js/services/offers.js';
  * @version-history
+ *   2026-12-25 -- publishOffers' comment says the node refuses the old `price` field. No behaviour changed.
  *   v1.3.1 -- 2026-12-23 -- aiAvailable() asks GET /v1/ai/available only; the removed settings route is no
  *     longer asked first (security review portion 31, D2).
  *   v1.3.0 -- 2026-12-12 -- setOfferBilling takes buyersWithoutAccount and perBuyerDailyLimit.
@@ -53,8 +54,8 @@ export async function getAgentOffers(name) {
 
 /**
  * Publish/replace an agent's offers (agent self or owner). The old `price` field is dropped from
- * every offer: a GET returns it as a deprecated mirror of `tollMorsels` (until 4.0.0), and the node
- * adds a written `price.morsels` to the toll, so sending the mirror back would double the pacing.
+ * every offer: the node refuses a write that has it (MORSEL_PRICE_REMOVED), and its pacing amount is
+ * `tollMorsels`.
  */
 export async function publishOffers(name, doc) {
   const offers = Array.isArray(doc?.offers) ? doc.offers.map(({ price: _mirror, ...o }) => o) : doc?.offers;

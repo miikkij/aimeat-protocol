@@ -32,6 +32,7 @@
  *   heartbeat timeout.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-personal-tunnel
  * @version-history
+ *   2026-12-25 — ?token= has one expected answer, the refusal; the suite no longer reads the node's version.
  *   2026-12-15 — Rule 2b: after the refused anchors, the operator's GET /v1/personal/nodes lists no node under that id.
  *   2026-12-14 — Phase 7: a tunnel opened with a session that is then signed out closes with 4401
  *     credential_revoked, and another session of the owner still opens it (C-4).
@@ -118,7 +119,7 @@ class HomeNodeSocket {
         return HomeNodeSocket.connectWith(base, { ticket: await mintTunnelTicket(base, token) });
     }
 
-    /** Open the tunnel with one named credential: a ticket, the deprecated ?token=, or a bearer header. */
+    /** Open the tunnel with one named credential: a ticket, the removed ?token=, or a bearer header. */
     static connectWith(base: string, cred: { ticket: string } | { queryToken: string } | { header: string }): Promise<HomeNodeSocket> {
         const c = new HomeNodeSocket();
         const root = `${base.replace(/^http/, 'ws').replace(/\/+$/, '')}/v1/personal/tunnel`;
@@ -609,25 +610,13 @@ async function sharedNodePhases() {
         await second.close();
     });
 
-    await test('the deprecated ?token= still opens the tunnel while AIMEAT_WS_QUERY_TOKEN is on (the 3.x default); off, or from 4.0.0, it is refused', async () => {
-        // The runner's node takes the setting from the environment this suite runs in, and from
-        // 4.0.0 (WS_QUERY_TOKEN_REMOVED_IN) the form is gone whatever it says.
-        const build = await (await fetch(`${BASE}/v1/build`)).json() as { version?: string };
-        const gone = process.env.AIMEAT_WS_QUERY_TOKEN === 'false' || parseInt(String(build.version ?? '0'), 10) >= 4;
-        if (gone) {
-            let refusal = 'opened';
-            try {
-                const s = await HomeNodeSocket.connectWith(BASE, { queryToken: ownerToken });
-                openSockets.push(s);
-            } catch (err) { refusal = (err as Error).message; }
-            assert(refusal === 'HTTP 401 WS_QUERY_TOKEN_DISABLED', `a query token on a node with it off or removed: "${refusal}"`);
-            return;
-        }
-        const s = await HomeNodeSocket.connectWith(BASE, { queryToken: ownerToken });
-        openSockets.push(s);
-        await s.waitFor('mailbox_sync');
-        assert(s.isOpen, 'a query token must still open the tunnel on a node with the default setting');
-        await s.close();
+    await test('a session token in the upgrade URL (?token=, removed in 4.0.0) is refused', async () => {
+        let refusal = 'opened';
+        try {
+            const s = await HomeNodeSocket.connectWith(BASE, { queryToken: ownerToken });
+            openSockets.push(s);
+        } catch (err) { refusal = (err as Error).message; }
+        assert(refusal === 'HTTP 401 WS_QUERY_TOKEN_DISABLED', `a session token in the upgrade URL: "${refusal}"`);
     });
 
     await test('a tunnel opened with a session that is then signed out closes with 4401 credential_revoked; another session still opens it (C-4)', async () => {
@@ -714,8 +703,6 @@ async function startHeartbeatNode(): Promise<void> {
             // threshold that still gives a degraded tick before the timeout tick.
             AIMEAT_PERSONAL_HEARTBEAT_MS: '10000',
             AIMEAT_PERSONAL_OFFLINE_MS: '12000',
-            // The 4.0.0 behaviour, read at start: this node refuses a session token in the upgrade URL.
-            AIMEAT_WS_QUERY_TOKEN: 'false',
             AIMEAT_RL_GLOBAL: '10000', AIMEAT_RL_AUTH: '1000', AIMEAT_RL_WORK: '1000', AIMEAT_RL_MEMORY: '1000',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -766,10 +753,9 @@ async function heartbeatMonitorPhase() {
             }),
         });
         assert(anchor.status === 201, `anchor ${anchor.status}: ${JSON.stringify(anchor.body)}`);
-        // Started with AIMEAT_WS_QUERY_TOKEN=false: the token in the URL is refused by name, and the
-        // ticket below is what opens the socket.
+        // The token in the URL is refused by name, and the ticket below is what opens the socket.
         const refusal = await refusalOf(() => HomeNodeSocket.connectWith(HB_BASE, { queryToken: hbToken }));
-        assert(refusal === 'HTTP 401 WS_QUERY_TOKEN_DISABLED', `a query token on a node with it switched off: "${refusal}"`);
+        assert(refusal === 'HTTP 401 WS_QUERY_TOKEN_DISABLED', `a session token in the upgrade URL: "${refusal}"`);
         silent = await HomeNodeSocket.connect(HB_BASE, hbToken);
         openSockets.push(silent);
         const welcome = JSON.parse(silent.frames.find(f => f.type === 'welcome')!.payload!);

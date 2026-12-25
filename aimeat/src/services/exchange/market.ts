@@ -20,6 +20,8 @@
  *   matchOfferings · filterOfferings · enrichNeeds · resolveOfferingPricing
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
+ *   2026-12-25 — presentOffering and presentContractTerms no longer hold the code for the 3.x mirrors
+ *     (`unit`, `basePrice`, `price_per_call`) of a morsel-rail listing or contract.
  *   2026-12-24 — A listing no longer stores `freshness`; the browse and the detail read it (./listing-freshness.ts).
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-12-23 — listOfferingsOf: one account's listings from its own rows, for a data space dataset
@@ -88,7 +90,6 @@ import type { Provenance, OdpsExtras } from '../../models/odps-schemas.js';
 import type { FreshnessBrief } from '../datapackage/freshness.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { resolvePacingToll } from '../metered/settlement.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/pacing.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { mayOpenApp } from '../app/access.js';
@@ -255,48 +256,35 @@ export type PresentedOffering = Omit<Offering, 'unit' | 'basePrice' | 'currency'
    * listing is shown (./listing-freshness.ts), never stored. Absent on other kinds.
    */
   freshness?: FreshnessBrief | null;
-  /** The deprecated mirrors of a morsel-rail offering, each with the note on what to read instead. */
-  deprecated?: Record<string, string>;
 };
 
 /**
  * Present an offering. A money offering keeps `unit`, `basePrice` (micro-units) and `currency`, which
- * are its money price. A morsel-rail offering is free with pacing: until MORSEL_PRICE_FIELDS_REMOVED_IN
- * its `unit: 'morsels'` and `basePrice` stay as mirrors of the pacing amount, named in `deprecated`;
- * from that release they are left out and `toll_morsels` is the only figure.
+ * are its money price. A morsel-rail offering is free with pacing: those three are left out and
+ * `toll_morsels` is the only figure.
  */
 export function presentOffering(
-  config: AimeatConfig, o: Offering, opts: { declaredToll?: number | null; mirror?: boolean } = {},
+  config: AimeatConfig, o: Offering, opts: { declaredToll?: number | null } = {},
 ): PresentedOffering {
   const toll = offeringTollMorsels(config, o, opts.declaredToll !== undefined ? opts.declaredToll : o.tollMorsels);
   if (o.unit !== 'morsels') return { ...o, toll_morsels: toll };
   const rest: Omit<Offering, 'unit' | 'basePrice' | 'currency'> & Partial<Offering> = { ...o };
   delete rest.unit; delete rest.basePrice; delete rest.currency;
-  if (!(opts.mirror ?? legacyMorselFieldsLive())) return { ...rest, toll_morsels: toll };
-  return {
-    ...rest, unit: 'morsels', basePrice: toll, currency: null, toll_morsels: toll,
-    deprecated: { unit: MORSEL_PRICE_DEPRECATION, basePrice: MORSEL_PRICE_DEPRECATION },
-  };
+  return { ...rest, toll_morsels: toll };
 }
 
 /**
  * A contract's money price and pacing as a response shows them, for the REST and MCP contract views.
  * A money contract keeps `unit`, `currency` and `price_per_call` (micro-units) and adds `toll_morsels`.
  * A morsel-rail contract is free: its per-call amount is pacing charged beside the toll
- * (services/metered/settlement.ts settleMorsels), so `toll_morsels` counts both, and `unit`, `currency`
- * and `price_per_call` are deprecated mirrors of it until MORSEL_PRICE_FIELDS_REMOVED_IN, gone from it.
+ * (services/metered/settlement.ts settleMorsels), so `toll_morsels` counts both and is the only field.
  */
 export function presentContractTerms(
   config: AimeatConfig, e: { unit: EntitlementUnit; currency?: string | null; pricePerCall: number; tollMorsels?: number | null },
 ): Record<string, unknown> {
   const toll = resolvePacingToll(config, e.tollMorsels);
   if (e.unit === 'money') return { unit: e.unit, currency: e.currency ?? null, price_per_call: e.pricePerCall, toll_morsels: toll };
-  const pacing = Math.max(0, e.pricePerCall) + toll;
-  if (!legacyMorselFieldsLive()) return { toll_morsels: pacing };
-  return {
-    unit: e.unit, currency: e.currency ?? null, price_per_call: pacing, toll_morsels: pacing,
-    deprecated: { unit: MORSEL_PRICE_DEPRECATION, price_per_call: MORSEL_PRICE_DEPRECATION },
-  };
+  return { toll_morsels: Math.max(0, e.pricePerCall) + toll };
 }
 
 /**

@@ -6,6 +6,7 @@
  * @version-history
  *   2026-12-25 — An imported agent is stored while its account stands (services/account/late-write.ts;
  *     security review portion 58, F-041e263869).
+ *   2026-12-25 — The export's code for the 3.x `baseMorsels` mirror of an action's pacing is gone.
  *   2026-12-24 — A comment only: agent:permissions-add may be handed on (security review, item 50.5e).
  *   2026-12-23 — A change of one agent's scopes is noted in the owner's "Allow always" record
  *     (services/ai-standing/settings.ts changeAgentScopesByHand; security review portion 38).
@@ -160,7 +161,6 @@ import { presentMemories } from '../../services/classification/present-memory.js
 import { readerFor } from '../../services/classification/reader.js';
 import { leaveMemories } from '../../services/classification-exits.js';
 import { actionPricingFromRecord } from '../../services/action-pacing.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/pacing.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
@@ -235,10 +235,8 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
         category: a.category,
         input_schema: a.inputSchema,
         output_schema: a.outputSchema,
-        // tollMorsels is the pacing amount; until 4.0.0 baseMorsels mirrors it for a 3.x importer.
-        pricing: legacyMorselFieldsLive()
-          ? { ...a.pricing, baseMorsels: a.pricing.tollMorsels, deprecated: { baseMorsels: MORSEL_PRICE_DEPRECATION } }
-          : a.pricing,
+        // tollMorsels is the pacing amount.
+        pricing: a.pricing,
         tags: a.tags,
       })),
       trust_history: {

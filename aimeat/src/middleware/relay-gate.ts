@@ -19,21 +19,12 @@
  *   credentials it carried, and every route's own auth still runs. This answers one question only:
  *   is this node willing to be relayed to by that peer.
  *
- *   THE MISSING-CLAIM CASE IS A SETTING, AND THE SETTING'S OWN WORDS SAY WHAT IT IS WORTH.
- *   `optional` (an explicit setting; the default is `required` from 3.20.0) lets a request through
- *   when it carries no claim at all, because a peer running older software sends none and refusing
- *   would break its relays. That is a migration position and not protection: a peer that does not
- *   want to be refused can simply omit the header. `required` is the protection. Between them sits the one
- *   thing `optional` CAN promise honestly — a peer that has ever presented a valid claim is
- *   remembered as able to sign one, and an unclaimed relay from that peer is refused from then on.
- *   So the downgrade is closed for every peer that has updated, and only genuinely old peers pass.
- *   `optional` goes in 4.0.0 (RELAY_CLAIM_OPTIONAL_REMOVED_IN): from that release effectiveRelayClaim
- *   answers `required` whatever the node or the peer says. Until then a peer can carry its own answer,
- *   read here before the node's (services/relay-claim-policy.ts), and an unclaimed relay let through
- *   answers with the Deprecation headers (services/deprecation.ts).
+ *   A RELAYED REQUEST WITHOUT A CLAIM IS REFUSED, 403 RELAY_CLAIM_REQUIRED, whatever
+ *   `federation.relay_claim` or the named peer's own setting holds (Core 2026-11 FED-10).
  * @structure relayGate(config, storage, peers) -> express.RequestHandler
  * @usage app.use(relayGate(config, storage, services.peers));
  * @version-history
+ *   v1.5.0 — 2026-12-25 — The branch that let an unclaimed relay through on an older node is gone.
  *   v1.4.0 — 2026-12-23 — A relay from a peer whose ML-DSA-65 key is pinned needs that signature too, and the claim's
  *     body and hop count are held to the request (security review portion 46, F-490f491028, F-374d6dbdd9).
  *   v1.3.0 — 2026-10-12 — An unclaimed relay let through by `optional` is counted and named on the
@@ -57,8 +48,7 @@ import { logger } from '../utils/logger.js';
 import {
   RELAY_HEADERS, claimsToBeRelayed, hasRelayClaim, verifyRelayClaim,
 } from '../services/relay-claim.js';
-import { effectiveRelayClaim, noteRelay, RELAY_CLAIM_OPTIONAL_REMOVED_IN } from '../services/relay-claim-policy.js';
-import { noteDeprecatedUse } from '../services/deprecation.js';
+import { noteRelay } from '../services/relay-claim-policy.js';
 import { pqPeerRefusal } from '../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../auth/pq-request.js';
 
@@ -94,7 +84,7 @@ declare global {
 }
 
 /**
- * Refuse, accept, or decide by policy — for every inbound request that says it was relayed.
+ * Refuse or accept every inbound request that says it was relayed.
  *
  * A request carrying neither header is not a relay and is not this gate's business; it is passed on
  * untouched, which is nearly all traffic and costs one property read.
@@ -113,49 +103,20 @@ export function relayGate(
     if (!claimed) {
       const from = req.headers[RELAY_HEADERS.forwardedFrom];
       const fromNode = (Array.isArray(from) ? from[0] : from) ?? '';
-      // The name is unauthenticated, so it decides nothing on its own. It is used for four things:
-      // telling the operator who still has to update, writing that down on the peer it names (at most
-      // every ten minutes, see services/relay-claim-policy.ts), reading that peer's own setting, and
-      // looking up whether that peer has ALREADY proved it can sign — which it cannot have faked,
-      // because the pin was written from a verified claim.
+      // The name is unauthenticated, so it decides nothing. It tells the operator who still has to
+      // update: in the log, and on the peer it names (at most every ten minutes, see
+      // services/relay-claim-policy.ts).
       const named = [...peers.values()].find(p => p.nodeId === fromNode);
       if (named) noteRelay(storage, named, false);
-      const knownSigner = !!named?.relayClaimAt;
-      // Read per request, not once at construction: `federation.relay_claim` is a MUTABLE setting,
-      // and PUT /v1/admin/config writes it straight into this object; a peer's own answer is read
-      // from the live peer the same way. An operator who turns the gate up means now.
-      const mode = effectiveRelayClaim(config, named);
-      const required = mode === 'required';
-      if (required || knownSigner) {
-        logger.warn('relay: refused a relayed request that carried no claim', {
-          from: fromNode || '(unnamed)', path: req.originalUrl, mode, peerSetting: named?.relayClaim ?? null, knownSigner,
-        });
-        res.status(403).json(error(config.nodeId, 'RELAY_CLAIM_REQUIRED',
-          knownSigner && !required
-            ? `${fromNode} has relayed to this node with a signed claim before, so a relayed request from it without one is refused. This is about the link between our two nodes, not about the caller you are relaying for.`
-            : `This node accepts relayed requests only with a signed relay claim in ${RELAY_HEADERS.claim} and ${RELAY_HEADERS.signature}. This is about the link between our two nodes, not about the caller you are relaying for.`));
-        return;
-      }
-      // Let through, and say so once per request, so an operator can see who still needs to update
-      // before they turn the setting up.
-      logger.warn('relay: a relayed request carried no claim and was allowed by policy', {
-        from: fromNode || '(unnamed)', path: req.originalUrl,
-        setting: named?.relayClaim === 'optional' ? 'peer relay_claim=optional' : 'federation.relay_claim=optional',
+      logger.warn('relay: refused a relayed request that carried no claim', {
+        from: fromNode || '(unnamed)', path: req.originalUrl, peerSetting: named?.relayClaim ?? null, knownSigner: !!named?.relayClaimAt,
       });
-      // The removal named on the response and in the deprecation counter (Core 2026-11 HTTP-07).
-      noteDeprecatedUse({
-        kind: 'relay_claim_optional', removedIn: RELAY_CLAIM_OPTIONAL_REMOVED_IN,
-        notice: 'A relayed request without a signed relay claim was let through because relay_claim is optional.',
-      }, { from: fromNode || '(unnamed)' });
-      next();
+      res.status(403).json(error(config.nodeId, 'RELAY_CLAIM_REQUIRED',
+        `This node accepts relayed requests only with a signed relay claim in ${RELAY_HEADERS.claim} and ${RELAY_HEADERS.signature}. This is about the link between our two nodes, not about the caller you are relaying for.`));
       return;
     }
 
-    // ── A relay with a claim: it is checked, whatever the setting says ──
-    //
-    // `optional` never means "unchecked". A claim that is present and wrong is a refusal in both
-    // modes: the caller is telling us who it is, and a node that shrugged at a bad proof would be
-    // teaching relays that signing badly is as good as signing.
+    // ── A relay with a claim: a claim that is present and wrong is a refusal ──
     void (async () => {
       try {
         const check = await verifyRelayClaim({ storage, config, peers }, headers, req.method, req.originalUrl, {

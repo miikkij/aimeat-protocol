@@ -8,6 +8,7 @@
  *   evidence file, written against 3.26.1, still counted 31 gaps.
  * @usage pnpm exec vitest run test/unit/core-open-requirements.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-25 — coreDiscoveryFields takes no version; the case for a 3.x node is gone.
  *   v1.1.0 — 2026-12-03 — Reads the evidence of Core 2026-12, the edition discovery states.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D3-06).
  */
@@ -57,16 +58,10 @@ describe('the Core claim and its evidence', () => {
         for (const id of CORE_OPEN_REQUIREMENTS.Federation ?? []) expect(id).toMatch(/^FED-/);
     });
 
-    it('a 4.0 node publishes the open requirements beside the profiles it claims', () => {
-        const fields = coreDiscoveryFields({ nodeType: 'full', personalNodesEnabled: false, commerceEnabled: false, x402Enabled: false }, '4.0.3');
+    it('the node publishes the open requirements beside the profiles it claims', () => {
+        const fields = coreDiscoveryFields({ nodeType: 'full', personalNodesEnabled: false, commerceEnabled: false, x402Enabled: false });
         expect(fields.profiles).toContain('Base');
-        expect(fields.profile_gaps?.Base).toEqual([...(CORE_OPEN_REQUIREMENTS.Base ?? [])]);
-        for (const p of Object.keys(fields.profile_gaps ?? {})) expect(fields.profiles).toContain(p);
-    });
-
-    it('a 3.x node states neither', () => {
-        const fields = coreDiscoveryFields({ nodeType: 'full', personalNodesEnabled: false, commerceEnabled: false, x402Enabled: false }, '3.26.1');
-        expect(fields.profiles).toBeUndefined();
-        expect(fields.profile_gaps).toBeUndefined();
+        expect(fields.profile_gaps.Base).toEqual([...(CORE_OPEN_REQUIREMENTS.Base ?? [])]);
+        for (const p of Object.keys(fields.profile_gaps)) expect(fields.profiles).toContain(p);
     });
 });

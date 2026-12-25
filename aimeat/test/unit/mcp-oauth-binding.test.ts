@@ -2,17 +2,15 @@
  * @file test/unit/mcp-oauth-binding.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description MCP OAuth from 4.0.0 requires PKCE (S256), refuses a resource indicator (RFC 8707) that
- *   names another resource, and binds the access token to this node's MCP endpoint as its audience. A
- *   request that names no resource asks for that endpoint in every version and is not counted. Before
- *   4.0.0 a request without PKCE, a foreign resource or a token without an audience is accepted and
- *   counted (GET /v1/stats, `mcp_oauth_legacy`). A token whose audience names another resource is
- *   refused in every version.
+ * @description MCP OAuth requires PKCE (S256), refuses a resource indicator (RFC 8707) that names
+ *   another resource, and binds the access token to this node's MCP endpoint as its audience. A
+ *   request that names no resource asks for that endpoint. The MCP endpoint refuses an MCP OAuth
+ *   token without an audience and a token whose audience names another resource.
  *
- *   Drives the real OAuth routes and the real MCP endpoint (mcpRouter) against in-memory SQLite, with
- *   the running version switched per test: a 4.0.0 run and a 3.x run of the same code.
+ *   Drives the real OAuth routes and the real MCP endpoint (mcpRouter) against in-memory SQLite.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-oauth-binding.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The cases that ran the code as a 3.x node are gone with the version comparison.
  *   v1.2.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
  *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.2.0 — 2026-12-08 — A 4.0.0 flow without `resource` (a plain OAuth 2.0 client) gets a code and a
@@ -22,18 +20,12 @@
  *     long slash run that made its regex trim quadratic (code scanning alert 1733).
  *   v1.0.0 — 2026-10-12 — Initial (wish-mcp-oauth-vaatii-pkce-n-ja-sitoo-tokenin-mcp-osoitteeseen).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { SignJWT } from 'jose';
-
-const v = vi.hoisted(() => ({ version: '4.0.0' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -41,7 +33,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { getNodeCryptoKeys, initNodeKeys, initRevocationStorage, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
-import { getStats, initStats } from '../../src/services/stats.js';
+import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { mcpRouter } from '../../src/mcp/index.js';
 import { namesMcpResource } from '../../src/mcp/oauth-binding.js';
@@ -116,11 +108,6 @@ async function mcpToken(aud?: string): Promise<string> {
     return builder.sign(getNodeCryptoKeys().privateKey);
 }
 
-function legacyCount(kind: string): number {
-    const snap = getStats()!.snapshot() as unknown as Record<string, Record<string, number> | undefined>;
-    return Number(snap.mcp_oauth_legacy_by_type?.[kind] ?? 0);
-}
-
 beforeAll(async () => {
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
@@ -162,20 +149,16 @@ afterAll(async () => {
     setThisNodeId(null);
 });
 
-describe('MCP OAuth on a 4.0.0 node', () => {
-    beforeEach(() => { v.version = '4.0.0'; });
-
+describe('MCP OAuth', () => {
     it('refuses an authorization request without code_challenge', async () => {
         const r = await authorize({ resource: MCP_RESOURCE });
         expect(r.status).toBe(400);
         expect(r.body.error).toBe('invalid_request');
     });
 
-    it('takes a PKCE flow that names no resource as a request for the MCP endpoint, binds the token to it, and counts nothing', async () => {
+    it('takes a PKCE flow that names no resource as a request for the MCP endpoint and binds the token to it', async () => {
         // A client running a plain OAuth 2.0 code flow sends no `resource` on any step (RFC 8707 §2:
         // the authorization server may use a default). The token is bound all the same.
-        const noPkce = legacyCount('no_pkce');
-        const unknown = legacyCount('unknown_resource');
         const { verifier, challenge } = pkcePair();
         const a = await authorize({ code_challenge: challenge, code_challenge_method: 'S256' });
         expect(a.status).toBe(200);
@@ -188,8 +171,6 @@ describe('MCP OAuth on a 4.0.0 node', () => {
         const r = await token({ grant_type: 'refresh_token', refresh_token: t.body.refresh_token });
         expect(r.status).toBe(200);
         expect(claimsOf(r.body.access_token).aud).toBe(MCP_RESOURCE);
-        expect(legacyCount('no_pkce')).toBe(noPkce);
-        expect(legacyCount('unknown_resource')).toBe(unknown);
     });
 
     it('still refuses a token request that names another resource for a code issued without one', async () => {
@@ -238,37 +219,10 @@ describe('MCP OAuth on a 4.0.0 node', () => {
     it('refuses at the MCP endpoint an MCP OAuth token without an audience', async () => {
         expect(await initialize(await mcpToken())).toBe(401);
     });
-});
 
-describe('MCP OAuth on a 3.x node', () => {
-    beforeEach(() => { v.version = '3.26.1'; });
-
-    it('accepts a flow without PKCE or resource, binds the token anyway, and counts only the missing PKCE', async () => {
-        const noPkce = legacyCount('no_pkce');
-        const a = await authorize({});
-        expect(a.status).toBe(200);
-        const t = await token({ grant_type: 'authorization_code', code: a.body.code });
-        expect(t.status).toBe(200);
-        expect(claimsOf(t.body.access_token).aud).toBe(MCP_RESOURCE);
-        expect(legacyCount('no_pkce')).toBe(noPkce + 1);
-        expect(legacyCount('no_resource')).toBe(0);
-    });
-
-    it('accepts an MCP OAuth token without an audience and counts it', async () => {
-        const before = legacyCount('no_audience');
-        expect(await initialize(await mcpToken())).toBe(200);
-        expect(legacyCount('no_audience')).toBe(before + 1);
-    });
-
-    it('still refuses a token whose audience names another resource', async () => {
-        expect(await initialize(await mcpToken('https://other.example/v1/mcp'))).toBe(401);
-    });
-
-    it('does not count an agent token that was never an MCP OAuth token', async () => {
-        const before = legacyCount('no_audience');
+    it('takes an agent token without an audience that was never an MCP OAuth token', async () => {
         const agentJwt = await issueJWT({ sub: GAII, owner: OWNER, node: NODE_ID, roles: ['agent'], scopes: ['memory:read'] }, 600);
         expect(await initialize(agentJwt)).toBe(200);
-        expect(legacyCount('no_audience')).toBe(before);
     });
 
     it('advertises S256 and resource indicators in the authorization server metadata', async () => {

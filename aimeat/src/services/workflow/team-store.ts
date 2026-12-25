@@ -14,6 +14,7 @@
  *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   2026-12-25 — A publish's warnings no longer read SaveResult.warnings, which is gone (store.ts).
  *   2026-12-24 -- A publish hands the consent request the step as it was installed until now (team-consent-details.ts).
  *   v1.5.1 -- 2026-12-23 -- A published version whose named owner no longer reads the workspace can be taken over as it is:
  *     the member who publishes it is its owner. It was refused, so the page's "take into use" did nothing.
@@ -433,7 +434,7 @@ export async function publishTeamWorkflow(
   }
   const warnings = [
     ...(goneOwner ? [`${goneOwner}, the owner this version names, no longer reads the workspace, so ${who.owner} is its owner now.`] : []),
-    ...(saved.warnings ?? []), ...(await hooks.afterInstall(saved.def, who.ownerGhii, saved.version) ?? []),
+    ...(await hooks.afterInstall(saved.def, who.ownerGhii, saved.version) ?? []),
   ];
   return { ok: true, data: { id, version, installedId, holderGhii: who.ownerGhii, def: saved.def, consents, ...(movedFrom ? { movedFrom } : {}), ...(warnings.length ? { warnings } : {}) } };
 }

@@ -34,6 +34,8 @@
  *   test is what crosses the wire, and the storage of both is the same code either way.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-two-real-nodes
  * @version-history
+ *   2026-12-25 — The service summary request is signed to every peer and refused unsigned from every
+ *     peer; the cases of the window before 4.2.0 are gone.
  *   2026-12-24 — The aged replica is aged by its arrival (createdAt) too: a replica lives 168 hours from its
  *     arrival (set-up change approved by the developer on 2026-12-24).
  *   2026-12-23 — Two nodes that hold each other as offline are both active after one cycle of one of them.
@@ -65,9 +67,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ServiceSummary } from '../src/utils/service-summary.js';
-import { serviceSummaryForm, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../src/config/federation.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
-import { getSoftwareVersion, versionAtLeast } from '../src/utils/version.js';
 import { sign, generateKeyPair } from '../src/auth/keypair.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import type { PeerInfo } from '../src/services/federation.js';
@@ -384,13 +384,8 @@ try {
         assert(after > before, `B did not stamp A as seen: ${before} → ${after}`);
     });
 
-    // THE ONE-RELEASE WINDOW FOR THE SIGNED SERVICE SUMMARY (decision 2026-10-16). Node 4.0.4 sends the
-    // older form (x-source-node alone) to a peer whose signed heartbeat named 4.0.2 or older and to a
-    // peer of unknown version, and the signed form to a newer one; from 4.0.5 every peer gets the signed
-    // form. The expectation follows the version this node runs, so the test stays true past the window.
-    const windowOpen = !versionAtLeast(getSoftwareVersion(), UNSIGNED_SERVICE_SUMMARY_REMOVED_IN);
-
-    await test('the service summary request: unsigned to a peer on 4.0.2 and to one of unknown version, signed to a peer on 4.0.3', async () => {
+    // THE SERVICE SUMMARY REQUEST IS SIGNED (decision 2026-10-16), whatever version the peer reported.
+    await test('the service summary request is signed, for a peer on 4.0.2, one of unknown version and one on 4.0.3', async () => {
         const seen = new Map<string, IncomingHttpHeaders>();
         const fake = createServer((req, res) => {
             const [, tag, ...rest] = (req.url ?? '').split('/');
@@ -413,24 +408,17 @@ try {
         const peers = new Map<string, PeerInfo>(cases.map(([tag, v]) => [`aimeat-${tag}-${stamp}`, peerAt(tag, v)]));
         const directory = new Map<string, ServiceSummary>();
         await runHeartbeatCycle(A.config, A.storage, peers, directory, { everyPeer: true });
-        for (const [tag, v] of cases) {
+        for (const [tag] of cases) {
             const h = seen.get(tag);
             assert(!!h, `no service summary request reached the ${tag} peer`);
             assert(h!['x-source-node'] === A_ID, `the ${tag} peer is told the sending node: ${JSON.stringify(h)}`);
-            const expectSigned = windowOpen ? tag === 'new' : true;
-            assert(serviceSummaryForm(v).form === (expectSigned ? 'signed' : 'unsigned'), `serviceSummaryForm disagrees for the ${tag} peer`);
-            if (expectSigned) {
-                assert(typeof h!['x-signature'] === 'string' && h!['x-audience'] === `aimeat-${tag}-${stamp}`,
-                    `the ${tag} peer gets the signed form, for it: ${JSON.stringify(h)}`);
-            } else {
-                assert(h!['x-signature'] === undefined && h!['x-timestamp'] === undefined && h!['x-audience'] === undefined,
-                    `the ${tag} peer gets the unsigned form: ${JSON.stringify(h)}`);
-            }
+            assert(typeof h!['x-signature'] === 'string' && h!['x-audience'] === `aimeat-${tag}-${stamp}`,
+                `the ${tag} peer gets the signed form, for it: ${JSON.stringify(h)}`);
             assert(directory.has(`aimeat-${tag}-${stamp}`), `the ${tag} peer's summary is in the network directory`);
         }
     });
 
-    await test('a peer of unknown version that refuses the unsigned request is asked again signed, and gets the signed form from then on', async () => {
+    await test('a peer of unknown version that refuses the unsigned request is asked once a round, signed', async () => {
         const asked: Array<'signed' | 'unsigned'> = [];
         let round = 0;
         const strict = createServer((req, res) => {
@@ -451,22 +439,20 @@ try {
         const peers = new Map<string, PeerInfo>([[id, { ...peerInfo(B), nodeId: id, url: `http://127.0.0.1:${(strict.address() as AddressInfo).port}`, softwareVersion: null }]]);
         const directory = new Map<string, ServiceSummary>();
         await runHeartbeatCycle(A.config, A.storage, peers, directory, { everyPeer: true });
-        const first = windowOpen ? ['unsigned', 'signed'] : ['signed'];
-        assert(sameJson(asked, first), `first round: ${JSON.stringify(asked)}, expected ${JSON.stringify(first)}`);
-        assert(directory.has(id), 'the summary taken on the signed retry is in the directory');
+        assert(sameJson(asked, ['signed']), `first round: ${JSON.stringify(asked)}`);
+        assert(directory.has(id), 'the summary is in the directory');
         await runHeartbeatCycle(A.config, A.storage, peers, directory, { everyPeer: true });
-        assert(JSON.stringify(asked.slice(first.length)) === JSON.stringify(['signed']),
-            `the next round goes signed at once: ${JSON.stringify(asked)}`);
+        assert(sameJson(asked, ['signed', 'signed']), `the next round: ${JSON.stringify(asked)}`);
     });
 
-    await test('B, a node on this code, takes A\'s request when A does not know B\'s version (the signed retry)', async () => {
+    await test('B, a node on this code, takes A\'s request when A does not know B\'s version', async () => {
         const directory = new Map<string, ServiceSummary>();
         await runHeartbeatCycle(A.config, A.storage, new Map([[B_ID, peerInfo(B, { softwareVersion: null })]]), directory, { everyPeer: true });
         assert(directory.has(B_ID), 'B is not in A\'s directory after one round');
     });
 
-    // THE RECEIVING SIDE OF THE WINDOW. The version B goes by is the one A names in its own signed
-    // heartbeat, sent here by hand so it can name 4.0.2; never anything the summary request says.
+    // THE RECEIVING SIDE. B refuses an unsigned request whatever version A names in its own signed
+    // heartbeat, sent here by hand so it can name 4.0.2.
     const pingBAs = async (softwareVersion: string): Promise<void> => {
         const payload = { node_id: A_ID, timestamp: new Date().toISOString(), version: 'v1', software_version: softwareVersion, stats: { uptime_hours: 1 } };
         const signed = JSON.stringify(payload);
@@ -480,11 +466,10 @@ try {
     const unsignedFrom = (nodeId: string, extra: Record<string, string> = {}) =>
         B.json('/v1/federation/service-summary', { headers: { 'x-source-node': nodeId, ...extra } });
 
-    await test('B answers A\'s unsigned service summary request while A\'s signed heartbeat names 4.0.2, and refuses it once A names 4.0.3', async () => {
+    await test('B refuses A\'s unsigned service summary request, whether A\'s signed heartbeat names 4.0.2 or 4.0.3', async () => {
         await pingBAs('4.0.2');
         const old = await unsignedFrom(A_ID);
-        if (windowOpen) assert(old.status === 200 && old.body.ok === true, `an old peer is answered unsigned in the window: ${old.status} ${JSON.stringify(old.body)}`);
-        else assert(old.status === 401, `after the window an old peer is refused unsigned: ${old.status}`);
+        assert(old.status === 401, `a peer on 4.0.2 is refused unsigned: ${old.status}`);
         await pingBAs('4.0.3');
         const fresh = await unsignedFrom(A_ID);
         assert(fresh.status === 401 && fresh.body.error?.code === 'UNAUTHORIZED', `a peer on 4.0.3 is refused unsigned: ${fresh.status} ${JSON.stringify(fresh.body)}`);

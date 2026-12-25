@@ -2,24 +2,19 @@
  * @file federation-auth.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Federation authentication endpoint -- allows remote nodes to verify
- *   credentials for users who have their home identity on this node. A requesting
- *   node sends the username + password, and this node verifies them locally, checks
- *   for an auth consent granting the requesting node access, and returns a signed
- *   attestation that the remote node can use to issue a federated JWT.
+ * @description Federated sign-in, the home node's half.
  *
- *   The requesting node must be an active peer whose link can carry a sign-in, and it signs the
- *   request with its node key. The person's auth consent for that node is checked before the password,
- *   and a missing consent, a missing account and a wrong password get one answer. The password goes
- *   through services/password-check.ts, with the same per-account lock as the sign-in route, and an
- *   account with two-step sign-in needs its code here too.
- *
- *   POST /v1/federation/auth/attest is the way that carries no password: a person signed in on this
- *   node asks it to vouch for them to a peer, and gets an attestation signed for that peer alone
+ *   POST /v1/federation/auth/attest: a person signed in on this node asks it to vouch for them to a
+ *   peer, and gets an attestation signed for that peer alone
  *   (services/federation/home-attestation.ts), which the peer takes at POST /v1/ghii/login/federated.
- *   The verify endpoint answers only a peer inside the password-relay window (config/federation.ts
- *   passwordRelayAllowed); every other peer gets 403 PASSWORD_RELAY_CLOSED before a password is read.
+ *   No password leaves this node.
+ *
+ *   POST /v1/federation/auth/verify: a node on an older release sends the person's password here. The
+ *   requesting node must be an active peer whose link can carry a sign-in, and it signs the request
+ *   with its node key; such a peer gets 403 PASSWORD_RELAY_CLOSED, and the password is not read.
  * @version-history
+ *   2026-12-25 — The verify endpoint has no code left that checks a password: it answered 403
+ *     PASSWORD_RELAY_CLOSED to every peer already, by the node's version. The answers are unchanged.
  *   2026-12-25 — The attest route's `back` is checked with isSameOriginPath, the one rule for a return
  *     path (security review portion 55).
  *   2026-12-20 — A comment only: the verify endpoint closes to every peer from 4.9.0, not 4.8.0
@@ -70,21 +65,16 @@ import { badInput, bodyOf } from '../auth/credential-strategies-node.js';
 import { hasNodeAuthConsent, linkCarriesSignIn, accountDisabledRefusal, signInConsentRefusal } from '../services/federation/auth-consent.js';
 import { signHomeAttestation } from '../services/federation/home-attestation.js';
 import { homeLogOf } from '../services/identity/person-store.js';
-import { passwordRelayAllowed } from '../config/federation.js';
 import { requireAuth } from '../auth/middleware.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
 import { callerOf } from '../middleware/caller.js';
 import { validateBody } from '../models/schemas.js';
 import { z } from 'zod';
 import { federationAuthPayload } from '../services/federation/auth-payload.js';
-import { checkPassword, checkSecondFactor } from '../services/password-check.js';
-import { sign } from '../auth/keypair.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../services/signed-node-request.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { logger } from '../utils/logger.js';
 import { isSameOriginPath } from '../utils/same-origin-path.js';
-import { passwordSignInRefusal, passwordWayInRefusal, twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../services/sign-in-policy.js';
-import { twoStepArmed } from '../services/passkeys.js';
 
 /** POST /v1/federation/auth/attest: the node to sign in on, and a path on it to return to. */
 const AttestBody = z.object({
@@ -101,12 +91,12 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
     /**
      * POST /v1/federation/auth/verify
      *
-     * Called by a remote node when a user tries to log in as username@thisNode
-     * on that remote node. Verifies the password locally and checks that the
-     * user has granted an auth consent to the requesting node.
+     * Called by a node on an older release when a person signs in there as username@thisNode. This
+     * node checks no password another node sends: an active peer that signs the request is told to
+     * send the person here instead (403 PASSWORD_RELAY_CLOSED), and any other caller is refused by
+     * the checks before that.
      *
-     * Body: { username, password, requesting_node, timestamp, signature, totp_code?, backup_code? }
-     * Returns: signed attestation on success
+     * Body: { username, password, requesting_node, timestamp, signature }
      */
     router.post('/v1/federation/auth/verify',
         rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs })),
@@ -139,133 +129,21 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
             forged: 'The request is not signed by the requesting node',
         }),
         async (req, res) => {
-            const { username, password, requesting_node, timestamp, totp_code, backup_code } = req.body ?? {};
+            const { requesting_node, timestamp } = req.body ?? {};
             const { peer, signed: payload, signature } = credentialOf(req, 'federation-peer');
-            // The password is not part of what is signed, so one captured signature could carry other
-            // passwords for this person for five minutes: a signature carries one try (secaudit 2026-10
-            // follow-up, A7). The window is checked again here, after the signature.
-            // And it names this node as its audience, so a sign-in asked of another node does not pass here (A7).
+            // A signature carries one try, inside the window checked again here after the signature, and
+            // the request names this node as its audience (secaudit 2026-10 follow-up, A7).
             // A peer that has once sent the proof is held to it (pinnedRefusal; secaudit 2026-10-10 I21).
             const replayed = await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body ?? {}, provenSince => audienceRefusal({
                 signed: payload, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-                publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+                publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
             })) ?? await signedMessageRefusalOnNode(requesting_node, timestamp, signature);
             if (replayed) { res.status(replayed.status).json(error(config.nodeId, replayed.code, replayed.message)); return; }
 
-            // The password relay holds only inside its window: a peer that signs attestations itself,
-            // and every peer once the window closes, sends the person here to sign in instead. Refused
-            // before the consent or the password is read (decision 2026-12-13, P5).
-            if (!passwordRelayAllowed(peer.softwareVersion).allowed) {
-                res.status(403).json(error(config.nodeId, 'PASSWORD_RELAY_CLOSED',
-                    `${config.nodeId} no longer checks passwords another node sends. Send the person to sign in on ${config.nodeId}; it gives them an attestation signed for you (POST /v1/federation/auth/attest).`));
-                return;
-            }
-
-            // Password sign-in policy (services/sign-in-policy.ts): with it off, this node vouches for
-            // no password, before the person's consent or password is read.
-            const passwordOff = passwordSignInRefusal(config);
-            if (passwordOff) { res.status(passwordOff.status).json(error(config.nodeId, passwordOff.code, passwordOff.message)); return; }
-
-            // One answer for a missing consent, a missing account and a wrong password: the caller
-            // learns whether the password is right only together with a consent that lets it ask.
-            const failed = () => res.status(401).json(error(config.nodeId, 'FEDERATION_AUTH_FAILED',
-                'Sign-in failed. Check the password, and that your home server lets this server sign you in.'));
-
-            // --- Check for auth consent, before the password ---
-            // The user must have an active consent granting auth access to the requesting node.
-            // Consent recipient format: "node:requesting-node-id", scope field: any (we check purpose).
-            // Since findMatchingConsents uses memory key patterns (dataPattern) and accessor GAII,
-            // and we need to check by node ID (not a real GAII), we query consents directly
-            // and filter for auth-related consents targeting this node.
-            const ghii = `${username.toLowerCase().trim()}@${config.nodeId}`;
-            // A consent with an end time stops granting at that time. listConsents filters by status
-            // only, and a row stays 'active' until the consent-expiry job runs (every ten minutes, and
-            // not at all when the consent layer is off), so the end time is compared too, as
-            // services/consent.ts does for its readers (secaudit 2026-10,
-            // federation-auth.ts:verify:auth-consent-expiry-unchecked). An end time that does not
-            // parse is honoured, as before (authConsentEnded). The predicate lives in
-            // services/federation/auth-consent.ts, which the memory list and the replicate read too.
-            const hasAuthConsent = await hasNodeAuthConsent(storage, ghii, requesting_node, new Date());
-            if (!hasAuthConsent) {
-                logger.info(`Federation auth denied: ${ghii} has no auth consent for node ${requesting_node}`);
-                failed();
-                return;
-            }
-
-            // --- Look up the GHII record, and the password with the account's lock ---
-            const ghiiRecord = await storage.getGHII(ghii);
-            if (!ghiiRecord) {
-                logger.warn(`Federation auth: GHII not found: ${ghii} (requested by ${requesting_node})`);
-                failed();
-                return;
-            }
-            const pw = await checkPassword(storage, config, ghiiRecord, password);
-            if (!pw.ok) {
-                logger.warn(`Federation auth: ${pw.code} for ${ghii} (requested by ${requesting_node})`);
-                // The lock is the account's own state and is said as such, as the sign-in route says it.
-                if (pw.code === 'PASSWORD_LOCKED') res.status(pw.status).json(error(config.nodeId, pw.code, pw.message));
-                else failed();
-                return;
-            }
-
-            // Deactivated account (BR-04): this attestation is how the person signs in ELSEWHERE in
-            // the federation, and the home node is the only place that knows they were switched off.
-            // The remote-side middleware deliberately skips federated principals, so refusing here is
-            // what makes deactivation hold across nodes. After the password check (no disclosure).
-            const ownerRecord = await storage.getOwner(ghiiRecord.ownerName);
-            if (ownerRecord?.disabledAt) {
-                res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
-                return;
-            }
-            // `operators`: the role is read only after the password was right, and a non-operator gets
-            // the answer `off` gives.
-            const notForThisAccount = passwordWayInRefusal(config, ownerRecord);
-            if (notForThisAccount) { res.status(notForThisAccount.status).json(error(config.nodeId, notForThisAccount.code, notForThisAccount.message)); return; }
-
-            // --- The second factor, for an account with two-step sign-in ---
-            // The requesting node passes on the code the person typed there. Without one the answer is
-            // TOTP_REQUIRED, which that node hands back so its sign-in form asks for the code.
-            const second = await checkSecondFactor(storage, config, ghiiRecord, { totp_code, backup_code });
-            if (!second.ok) {
-                res.status(second.status).json(error(config.nodeId, second.code, second.message));
-                return;
-            }
-            // Required two-step sign-in: a covered account with no code app gets no attestation on
-            // its password alone. The enrolment happens here, on the home node, at its own sign-in.
-            if (!twoStepArmed(ghiiRecord) && twoStepCovers(config, ownerRecord)) {
-                res.status(403).json(error(config.nodeId, TWO_STEP_SETUP_REQUIRED,
-                    'Your home server requires two-step sign-in for this account. Sign in there once to set it up, then sign in here again.'));
-                return;
-            }
-
-            // --- Build and sign the attestation ---
-            const nodeKey = await storage.getNodeKey();
-            if (!nodeKey) {
-                res.status(500).json(error(config.nodeId, 'INTERNAL', 'Node keys not available'));
-                return;
-            }
-
-            const now = new Date().toISOString();
-            const attestation = {
-                verified: true,
-                ghii,
-                display_name: ghiiRecord.displayName,
-                home_node: config.nodeId,
-                home_url: config.baseUrl,
-                owner: ghiiRecord.ownerName,
-                scopes: [],
-                requesting_node,
-                issued_at: now,
-                expires_at: new Date(Date.now() + 3600 * 1000).toISOString(), // 1 hour
-            };
-
-            // Sign the attestation payload with the node's Ed25519 private key
-            const attestationJson = JSON.stringify(attestation);
-            const attestationSignature = await sign(nodeKey.privateKey, attestationJson);
-
-            logger.info(`Federation auth success: ${ghii} verified for node ${requesting_node}`);
-
-            res.json(success(config.nodeId, { ...attestation, signature: attestationSignature }));
+            // No peer of any version has a password checked here: the person signs in on this node, and
+            // their consent and their password are not read (decision 2026-12-13, P5).
+            res.status(403).json(error(config.nodeId, 'PASSWORD_RELAY_CLOSED',
+                `${config.nodeId} no longer checks passwords another node sends. Send the person to sign in on ${config.nodeId}; it gives them an attestation signed for you (POST /v1/federation/auth/attest).`));
         },
     );
 

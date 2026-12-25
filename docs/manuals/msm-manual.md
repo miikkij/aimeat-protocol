@@ -249,8 +249,8 @@ A morsel paces how much a person's agents do. It is never a price, a fee or a cu
 - Each use of such an item also takes its pacing amount from the user's morsels. Part of that burns
   (the operator's burn rate), the operator may keep a share, and the rest goes to the provider.
 
-The 3.x field `base_morsels` meant a morsel price. The action catalogue reads it as the pacing amount
-until node 4.0.0 and refuses it from 4.0.0, so a manifest uses `toll_morsels`.
+The 3.x field `base_morsels` meant a morsel price. The action catalogue refuses it since 4.0.0, so
+a manifest uses `toll_morsels`.
 
 ```yaml
 pricing:

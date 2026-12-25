@@ -56,7 +56,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { RELAY_CLAIM_OPTIONAL_REMOVED_IN } from '../src/config/federation.js';
+import { RELAY_CLAIM_OPTIONAL_REMOVED_IN } from '../src/services/relay-claim-policy.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function signMsg(privB64: string, message: string): Promise<string> {

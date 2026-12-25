@@ -11,30 +11,29 @@
  *        leaves the handler as it is. Not on the chat surface (`declareAnswerSize: false`).
  *     0b. AI permission notice (mcp/ai-permission-notice.ts) adds to the finished answer what was left
  *        out of it because of the permission written down for the material.
- *     1. deferred-scope notice (mcp/deferred-scope-notice.ts) counts a call made without a word the
- *        tool names for a later release; outside every check, so it sees the call itself.
- *     2. next step (mcp/error-next-step.ts) appends what to do next to every failing result.
- *     2b. area rate limit (mcp/area-rate-limit.ts) counts a tool of a limited area (memory, work,
+ *     1. next step (mcp/error-next-step.ts) appends what to do next to every failing result.
+ *     1b. area rate limit (mcp/area-rate-limit.ts) counts a tool of a limited area (memory, work,
  *        boards, flags, appeals, catalogue) against the same limit as its REST path, and answers
  *        RATE_LIMITED over it without running the tool. Inside the next step, so the refusal says
  *        what to do next.
- *     3. fault (mcp/tool-fault.ts) logs, reports and answers a throw or a caught internal error.
+ *     2. fault (mcp/tool-fault.ts) logs, reports and answers a throw or a caught internal error.
  *        Inside the next step, so the fault answer also says what to do next.
- *     4. usage (mcp/tool-usage-wrap.ts) records the call; it sees a throw before the fault wrapper
+ *     3. usage (mcp/tool-usage-wrap.ts) records the call; it sees a throw before the fault wrapper
  *        answers it, so the usage row keeps the error class.
- *     5. organism agent gate (mcp/organism-agent-gate.ts) refuses an agent an organism does not admit,
+ *     4. organism agent gate (mcp/organism-agent-gate.ts) refuses an agent an organism does not admit,
  *        so the refusal is measured and carries a next step.
- *     5b. member node forward (mcp/member-node-forward.ts) sends a call for another node where the
+ *     4b. member node forward (mcp/member-node-forward.ts) sends a call for another node where the
  *        person has a member account there, and adds the other nodes' findings to aimeat_discover.
  *        Inside the gate, which passes an organism this node does not hold, and outside the app
  *        reference, so the other node reads an app name as it was sent.
- *     6. app reference (mcp/app-ref-input.ts) turns an app named without `.html` into its stored
+ *     5. app reference (mcp/app-ref-input.ts) turns an app named without `.html` into its stored
  *        filename in the input; innermost, so the gates see the call as sent and only the handler
  *        sees the rewritten value.
  *   A registrar wrapper applied first is the one nearest the handler, so the calls below read inside out.
  * @structure toolRegistrar(register, deps)
  * @usage const measuredTool = toolRegistrar(originalTool, { scopes: () => scopes, principal: () => agentGaii, storage, config });
  * @version-history
+ *   2026-12-25 — The deferred-scope notice is gone: every word a tool names is enforced.
  *   2026-12-24 — The AI permission notice (mcp/ai-permission-notice.ts), nearest the SDK.
  *   2026-12-14 — The area rate limit (mcp/area-rate-limit.ts), inside the next step (coherence C-7).
  *   2026-12-13 — The member node forward (mcp/member-node-forward.ts), between the organism agent gate and
@@ -48,7 +47,6 @@ import type { Storage } from '../storage/interface.js';
 import { wrapToolHandler } from './tool-usage-wrap.js';
 import { withOrganismAgentGate } from './organism-agent-gate.js';
 import { withErrorNextStep } from './error-next-step.js';
-import { withDeferredScopeNotice } from './deferred-scope-notice.js';
 import { withToolFault } from './tool-fault.js';
 import { withAppRefInput } from './app-ref-input.js';
 import { withMemberNodeForward } from './member-node-forward.js';
@@ -78,7 +76,7 @@ export function toolRegistrar(register: AnyFn, deps: ToolRegistrarDeps): AnyFn {
   const declared = deps.declareAnswerSize === false
     ? register
     : withDeclaredAnswerSize(register, () => declaredResultChars(deps.config));
-  const noticed = withDeferredScopeNotice(withPermissionNotice(declared), deps.scopes);
+  const noticed = withPermissionNotice(declared);
   const stepped = withErrorNextStep(noticed);
   const limited = withAreaRateLimit(stepped, { principal: deps.principal, roles: deps.roles });
   const faulted = withToolFault(limited, { storage: deps.storage, config: deps.config, principal: deps.principal });

@@ -5,6 +5,8 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — commercial.payMorsels above 0 is refused without asking the node's version, and its
+ *     ceiling check, which no value could reach after that refusal, is gone.
  *   2026-12-21 — metadata.version past EXT_VERSION_MAX_LENGTH (256) characters is one of the shape
  *     problems (security review portion 29, F-9bccd9df15).
  *   2026-12-21 — A script path has one spelling on both install routes (script-paths.ts: no leading ./
@@ -95,7 +97,7 @@ import { actionsBoundRefusal, manifestSchedulesRefusal, EXT_VERSION_MAX_LENGTH }
 import { normalizeScriptPaths } from './script-paths.js';
 import { PERSON_DECISION, actionDecisionRefusal } from './decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { TRIAL_MAX_CALLS, TRIAL_MAX_PER_DAY } from '../extension-access/trial.js';
 import {
   AI_PROVIDER_DECLARATION_KEY, AI_OP_ACTION_PREFIX, EXTENSION_AI_OPS,
@@ -376,11 +378,10 @@ function validateProvides(
  * Validate a raw action's two values (design: notes doc-r6tyr3o; ruling decision-morseli-on-tahdistus-
  * ei-hinta-tarjouksen-kaksi-arvoa, 2026-10-11). `tollMorsels` is the pacing amount per call
  * (non-negative integer, within the node's per-call ceiling). `commercial` (optional) carries the money
- * price: `payMoney` (optional) is `{amount>0, currency ∈ MONEY_CURRENCIES}`. `payMorsels` is a
- * deprecated 3.x morsel figure: a non-negative integer, read as pacing and added to the toll where the
- * call is charged, accepted until MORSEL_PRICE_FIELDS_REMOVED_IN and refused with MORSEL_PRICE_REMOVED
- * from it. A morsel is never a price. C1 requires the block to say something: a money price, or a
- * pacing amount (`payMorsels>0` while it is accepted, or `tollMorsels>0`) for a free, paced action.
+ * price: `payMoney` (optional) is `{amount>0, currency ∈ MONEY_CURRENCIES}`. `payMorsels` is the 3.x
+ * morsel price: anything but a non-negative integer is a shape error, and a value above 0 is refused
+ * with MORSEL_PRICE_REMOVED. A morsel is never a price. C1 requires the block to say something: a money
+ * price, or a pacing amount (`tollMorsels>0`) for a free, paced action.
  * Returns an error result on any violation, or `null` when valid.
  */
 export function validateActionPricing(action: Record<string, unknown>, actionId: string, config: AimeatConfig): ExtBuildResult | null {
@@ -401,14 +402,9 @@ export function validateActionPricing(action: Record<string, unknown>, actionId:
   if (!isNonNegInt(payMorsels)) {
     return fail(`Action "${actionId}": commercial.payMorsels must be a non-negative integer`);
   }
-  if (payMorsels > 0 && !legacyMorselFieldsLive()) {
+  if (payMorsels > 0) {
     return { ok: false, status: 400, code: 'MORSEL_PRICE_REMOVED',
       message: `Action "${actionId}": commercial.payMorsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: a morsel is pacing, not a price. Set tollMorsels (the pacing amount per call) and commercial.payMoney.` };
-  }
-  // A sanity bound on the deprecated figure. It exists because an agent invoking a capability does
-  // not necessarily read the action first, and "non-negative integer" admitted 2^31.
-  if (payMorsels > config.extensionMaxPayMorsels) {
-    return fail(`Action "${actionId}": commercial.payMorsels ${payMorsels} exceeds this node's ceiling of ${config.extensionMaxPayMorsels}`);
   }
   const payMoney = commercial.payMoney as Record<string, unknown> | undefined;
   if (payMoney !== undefined) {
@@ -433,7 +429,7 @@ export function validateActionPricing(action: Record<string, unknown>, actionId:
     }
   }
   // C1: the block states a money price or a pacing amount; an empty one says nothing.
-  if (Number(payMorsels) <= 0 && payMoney === undefined && !(isNonNegInt(action.tollMorsels) && action.tollMorsels > 0)) {
+  if (payMoney === undefined && !(isNonNegInt(action.tollMorsels) && action.tollMorsels > 0)) {
     return fail(`Action "${actionId}": commercial must set a money price (payMoney), or the action a pacing amount (tollMorsels>0) for a free, paced call`);
   }
   // Optional EXCHANGE pricing plans (bundle / subscription) — amounts in the action's unit (TARGET-045 Phase B).

@@ -235,9 +235,8 @@ function startHomeNode(): Promise<{ server: Server; url: string }> {
 
 /**
  * Sign in as the visitor whose account lives on the fake home node, as production does from 4.9.0:
- * the home node's signed attestation goes to POST /v1/ghii/login/federated (the password relay is
- * closed, config/federation.ts PASSWORD_RELAY_REMOVED_IN). `verifyMode` shapes the attestation the
- * way it shaped the relay's answer: unsigned, signed by the wrong key, naming nobody, saying
+ * the home node's signed attestation goes to POST /v1/ghii/login/federated.
+ * `verifyMode` shapes the attestation: unsigned, signed by the wrong key, naming nobody, saying
  * verified:false, or naming another home node.
  */
 async function federatedLogin(suffix: string): Promise<{ status: number; body: any }> {

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — An upgrade is authenticated without the wsQueryToken setting, and the Deprecation headers
+ *     on the 101 answer are gone: a session token in the URL is always refused (auth/ws-upgrade.ts).
  *   2026-12-24 — A realtime and an echat socket join with who opened them (services/realtime/removal.ts whoJoins),
  *     so a room can show account names and keep a removed participant out (security review, items 32.3 and 32.4).
  *   2026-12-24 — The start removes the folders an earlier run's chat agent processes left (goose/process-store.ts).
@@ -382,7 +384,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
   const homeHub = homeHubOf(config.nodeId);
   if (tunnelManager || realtimeManager || connectTunnelManager || homeHub) {
     const { WebSocketServer } = await import('ws');
-    const { authenticateUpgrade, refuseUpgrade, upgradeDeprecationHeaderLines } = await import('./auth/ws-upgrade.js');
+    const { authenticateUpgrade, refuseUpgrade } = await import('./auth/ws-upgrade.js');
     const { watchSocketCredential, SOCKET_REVOKED_CLOSE } = await import('./auth/socket-credential-watch.js');
     const { isAnonymousMode, isOwnerPrincipal } = await import('./auth/middleware.js');
     const { isNodeAccount } = await import('./services/audience.js');
@@ -404,10 +406,6 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const realtimeWss = realtimeManager ? new WebSocketServer({ noServer: true, maxPayload: realtimeMaxPayload(config.realtimeMaxMessageSizeBytes) }) : null;
     const echatDoor = realtimeManager ? new EchatDoor(realtimeManager, config) : null;
     const connectWss = connectTunnelManager ? new WebSocketServer({ noServer: true, maxPayload: connectMaxPayload }) : null;
-    // An upgrade let in on the deprecated ?token= says so in its 101 answer (Core 2026-11 HTTP-07).
-    for (const wss of [tunnelWss, realtimeWss, connectWss]) {
-      wss?.on('headers', (headers: string[], request: IncomingMessage) => { headers.push(...upgradeDeprecationHeaderLines(request)); });
-    }
 
     // Echat anonymous connection rate limiter (10 connections per IP per minute). The counting is
     // services/rate-buckets.ts, which every limiter shares: the hand copy here never pruned its map,
@@ -429,8 +427,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       // ── Personal tunnel upgrade ──
       if (url.pathname === '/v1/personal/tunnel' && tunnelManager && tunnelWss) {
         try {
-          // Header, single-use ticket, or the deprecated ?token= (auth/ws-upgrade.ts).
-          const auth = await authenticateUpgrade(request, url, 'personal-tunnel', config.wsQueryToken);
+          // Header or single-use ticket (auth/ws-upgrade.ts).
+          const auth = await authenticateUpgrade(request, url, 'personal-tunnel');
           if (auth.outcome === 'refused') { refuseUpgrade(socket, auth.status, auth.code, auth.message); return; }
           if (auth.outcome === 'none') { refuseUpgrade(socket, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
           const { payload } = auth;
@@ -477,9 +475,9 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       // personal tunnel above.
       if (url.pathname === CONNECT_TUNNEL_PATH && connectTunnelManager && connectWss) {
         try {
-          // Header, single-use ticket, or the deprecated ?token= (auth/ws-upgrade.ts). A ticket
-          // resolves to the token it was minted with, which is reused as the forward bearer.
-          const auth = await authenticateUpgrade(request, url, 'connect-tunnel', config.wsQueryToken);
+          // Header or single-use ticket (auth/ws-upgrade.ts). A ticket resolves to the token it was
+          // minted with, which is reused as the forward bearer.
+          const auth = await authenticateUpgrade(request, url, 'connect-tunnel');
           if (auth.outcome === 'refused') { refuseUpgrade(socket, auth.status, auth.code, auth.message); return; }
           if (auth.outcome === 'none') { refuseUpgrade(socket, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
           const { payload, token } = auth;
@@ -537,7 +535,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           // the node is not signed-in-only. A credential that fails is refused; it never falls back.
           let auth: Awaited<ReturnType<typeof authenticateUpgrade>>;
           try {
-            auth = await authenticateUpgrade(request, url, 'realtime', config.wsQueryToken);
+            auth = await authenticateUpgrade(request, url, 'realtime');
           } catch (err) {
             logger.warn('index-start: echat credential check failed', { error: String(err) });
             refuseUpgrade(socket, 401, 'AUTH_REQUIRED', 'The sign-in could not be checked. Sign in again.');
@@ -603,10 +601,9 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
         }
 
         try {
-          // Authenticate: Authorization header, single-use ticket, or the deprecated ?token=
-          // (auth/ws-upgrade.ts). A credential that fails is refused; only NO credential falls back
-          // to anonymous mode.
-          const auth = await authenticateUpgrade(request, url, 'realtime', config.wsQueryToken);
+          // Authenticate: Authorization header or single-use ticket (auth/ws-upgrade.ts). A credential
+          // that fails is refused; only NO credential falls back to anonymous mode.
+          const auth = await authenticateUpgrade(request, url, 'realtime');
           if (auth.outcome === 'refused') { refuseUpgrade(socket, auth.status, auth.code, auth.message); return; }
           // No credential and no anonymous mode: the one room that admits this connection is a room
           // its creator opened to visitors, on a node whose operator allows that

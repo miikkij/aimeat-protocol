@@ -736,7 +736,7 @@ const READONLY_SCOPES = ['memory:read', 'wallet:read', 'work:read'];
  * because the app and board tests below need them -- not to make anything pass, but because
  * `standard` has to mean an agent that can still do what this suite goes on to ask of it.
  * agent:read is here for the same reason: the Chat Sessions tab lists agents as this agent, and
- * GET /v1/agents asks that word from 4.0.0 (x-aimeat-scope, REST_SCOPE_GATES_ENFORCED_IN).
+ * GET /v1/agents asks that word (x-aimeat-scope).
  */
 const STANDARD_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'wallet:read', 'work:read', 'work:request', 'work:accept', 'consent:manage', 'app:write', 'app:manage', 'social:read', 'social:write', 'catalogue:read', 'storage:write', 'agent:read'];
 

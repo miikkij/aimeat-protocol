@@ -19,7 +19,7 @@ import { packageCapabilities, widenedItems } from '../../src/services/packages/i
 const config = {
     nodeId: 'node-1', encryptionKey: null, totpSecretEncryptionKey: null,
     extensionMaxCodeSizeKb: 512, extensionMaxMemoryMb: 64, extensionTimeoutMs: 10_000,
-    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100, extensionMaxPayMorsels: 1000,
+    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100,
 } as unknown as AimeatConfig;
 
 const SCRIPTS = { 'setup.js': 'export default async function (ctx, input) { return ctx.workspace.createWorkspace(input.org, { name: "CRM" }); }' };

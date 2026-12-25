@@ -276,7 +276,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
             return null;
         }
         // The resource server's half of RFC 8707: a token issued for another resource is not a
-        // credential here, and from 4.0.0 an MCP OAuth token must name this endpoint at all.
+        // credential here, and an MCP OAuth token must name this endpoint.
         const audienceRefusal = mcpAudienceRefusal(verified, config);
         if (audienceRefusal) {
             const resourceMetadataUrl = mcpResourceMetadataUrl(config, mcpPathOf(req));
@@ -385,8 +385,6 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // measurement, so what is measured is what the tool itself returned.
         // An organism that admits only listed agents refuses the others on every tool that names it
         // (mcp/organism-agent-gate.ts). Innermost, so the refusal is measured and carries a next step.
-        // A call without a word the tool names for 4.0.0 is counted, as its REST twin counts it
-        // (mcp/deferred-scope-notice.ts, auth/rest-scope-gate.ts). Innermost, so it sees the call itself.
         // A tool that throws, or returns a caught internal error, is logged, reported to the operator
         // and answered with a sentence (mcp/tool-fault.ts). The whole chain and its order: mcp/tool-registrar.ts.
         // The chat surface lists its tools on every model call inside a size it must stay under, so

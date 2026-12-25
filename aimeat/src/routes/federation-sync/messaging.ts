@@ -183,7 +183,7 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         // A peer that has once sent the proof is held to it (pinnedRefusal; secaudit 2026-10-10 I21).
         const refusal = await pinnedRefusal(await federationPeerProofPin(storage, audience.peer), audience.body, provenSince => audienceRefusal({
             signed: audience.signed, audience: audience.body.audience, audienceSignature: audience.body.audience_signature,
-            publicKey: audience.peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            publicKey: audience.peer.publicKey, thisNodeId: config.nodeId, provenSince,
         })) ?? await signedMessageRefusalOnNode(sourceNode, timestamp, signature);
         if (refusal) res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));
         return !!refusal;
@@ -199,7 +199,7 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         res: Response, sourceNode: string, signed: string, body: Record<string, unknown>, peer: PeerInfo,
     ): Promise<boolean> => {
         const refusal = await pinnedRefusal(await federationPeerProofPin(storage, peer), body, provenSince => deliveryRefusal({
-            sourceNode, signed, body, publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            sourceNode, signed, body, publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
         }));
         if (refusal) res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));
         return !!refusal;

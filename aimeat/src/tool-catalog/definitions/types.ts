@@ -6,6 +6,7 @@
  *   ToolInputField, AimeatToolDefinition) plus the shared `agentEverywhere` visibility constant.
  *   Consumed by definitions.ts and every extracted definitions/*.ts tool-group module.
  * @version-history
+ *   2026-12-25 — scopeEnforcedFrom and ToolScopeEnforcedFrom are gone: every word of `scope` applies.
  *   v1.4.0 — 2026-12-25 — scopeAlternatives: a tool whose actions ask different words is offered to the
  *     holder of any of them.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -25,12 +26,6 @@ export type ToolCallerType = 'agent' | 'owner' | 'operator' | 'public';
 
 /** One word, or every word of a list: a tool whose route asks for several asks for all of them. */
 export type ToolScope = string | readonly string[];
-
-/**
- * When a tool's words start to decide whether it is offered: one release for every word of `scope`,
- * or word -> release for only the words it names (the other words of `scope` apply on every release).
- */
-export type ToolScopeEnforcedFrom = string | Readonly<Record<string, string>>;
 
 /** The v2 MCP surfaces (../surfaces.ts). */
 export type SurfaceRole = 'appdev' | 'agent' | 'service' | 'admin' | 'commerce' | 'primitives' | 'chat' | 'full';
@@ -91,15 +86,6 @@ export interface AimeatToolDefinition {
      * then asks the word of the action it was called with. Read by missingScopesForTool (../scopes.ts).
      */
     scopeAlternatives?: readonly string[];
-    /**
-     * The release from which `scope` decides whether the tool is offered. Before it the tool is offered
-     * without the word and a call without it is counted (GET /v1/stats deprecated_use), as its REST twin
-     * behind requireRestScope is (auth/rest-scope-gate.ts). For the words added on 2026-10-12, which
-     * these tools had never asked: REST_SCOPE_GATES_ENFORCED_IN (utils/rest-scope-release.ts).
-     * A map names the release per word, for a tool that adds a deferred word to one it already
-     * enforces: `{ 'ext:invoke': REST_SCOPE_GATES_ENFORCED_IN }` defers only ext:invoke.
-     */
-    scopeEnforcedFrom?: ToolScopeEnforcedFrom;
     /**
      * The v2 surfaces that carry the tool, besides `full` (../surfaces.ts MCP_SURFACES). `full`
      * carries every catalog tool not in V2_EXCLUDED.

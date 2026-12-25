@@ -535,7 +535,7 @@ await test('APP GRANT · an app the consumer connected cannot spend a contract i
     assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 
     // A grant with nothing about money. It holds ext:invoke, the word POST /v1/ext/:name/:action asks
-    // from 4.0.0 (REST_SCOPE_GATES_ENFORCED_IN), so the refusal below is the missing spend permission
+    // since 4.0.0, so the refusal below is the missing spend permission
     // and not the missing extension word.
     const verifier = randomBytes(32).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');

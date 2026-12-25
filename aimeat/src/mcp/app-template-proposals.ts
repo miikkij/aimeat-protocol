@@ -10,6 +10,7 @@
  * @structure registerAppTemplateProposalTools()
  * @usage registerAppTemplateProposalTools(mcp, storage, config, () => agentGaii, caller);
  * @version-history
+ *   2026-12-25 — _get's code for the 3.x `price_morsels` mirror in source_app is gone.
  *   2026-12-22 — A proposal names the session that writes it (services/quota/room.ts RoomWriter).
  *   2026-11-27 — _list carries each template's `recipe`; _get's how_to_start comes from
  *     services/appdev/template-start.ts, which GET /v1/appdev/templates/:id answers too, and names how
@@ -48,7 +49,6 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { appToll } from '../services/app/pacing.js';
 import { templateSourceApp } from '../services/appdev/template-source.js';
 import { templateHowToStart } from '../services/appdev/template-start.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/pacing.js';
 
 const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
 const errText = (msg: string) => ({ content: [{ type: 'text' as const, text: msg }], isError: true as const });
@@ -136,9 +136,6 @@ export function registerAppTemplateProposalTools(
                 exists: true,
                 forkable: app.forkable ?? false,
                 toll_morsels: tollMorsels,
-                ...(legacyMorselFieldsLive()
-                    ? { price_morsels: tollMorsels, deprecated: { price_morsels: MORSEL_PRICE_DEPRECATION } }
-                    : {}),
                 license_type: (app.manifest as { licenseType?: string } | undefined)?.licenseType ?? null,
                 version: app.versionNumber,
                 download_url: `/v1/apps/${encodeURIComponent(m.derivedFrom.owner)}/${encodeURIComponent(m.derivedFrom.filename)}`,

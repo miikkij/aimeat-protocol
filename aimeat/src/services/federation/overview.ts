@@ -32,9 +32,8 @@
  *   called Resources, so nobody could tell it from a broken counter. The totals ride along, so the
  *   page can say nought of fifty-seven rather than nought.
  *
- *   WHO IS NOT READY FOR REQUIRED RELAY CLAIMS. The default is `required` from 3.20.0, so an
- *   operator needs to know which peers still relay without a claim: the node refuses them unless it
- *   or the peer is kept on `optional`. Each roster row
+ *   WHO SENDS NO RELAY CLAIM. The node refuses a relayed request without a signed claim, so an
+ *   operator needs to know which peers still relay without one. Each roster row
  *   carries the peer's own setting and when it last relayed with and without one, and
  *   `relay_claims` sorts the peers by it (services/relay-claim-policy.ts).
  * @structure
@@ -480,7 +479,7 @@ export async function buildFederationOverview(
     last_seen: p.lastSeen,
     added_at: p.addedAt,
     allow_federated_auth: p.allowFederatedAuth === true,
-    relay_claim: peerRelayClaimView(config, p),
+    relay_claim: peerRelayClaimView(p),
     origin: origins.byNode.get(p.nodeId) ?? { kind: 'operator_or_federation' },
     member_accounts: memberAccounts.get(p.nodeId) ?? 0,
   }));

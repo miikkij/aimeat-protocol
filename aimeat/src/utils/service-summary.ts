@@ -17,6 +17,7 @@
  * @usage
  *   import { computeServiceSummary, computeSummaryHash } from '../utils/service-summary.js';
  * @version-history
+ *   2026-12-25 — The code that added the 3.x `price` mirror to this node's own summary is gone.
  *   2026-12-23 — readServiceSummary: a peer's summary with a wrong shape loses its own entries only
  *     (security review portion 48).
  *   2026-11-08 — A federable CSM is in the summary only when it is public (secaudit2026nov08 round 14).
@@ -28,7 +29,6 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/pacing.js';
 
 export interface ServiceSummaryAction {
     id: string;
@@ -37,9 +37,8 @@ export interface ServiceSummaryAction {
     providerGaii: string;
     /** The action's pacing amount per use, in morsels. A morsel is pacing, not a price. */
     tollMorsels: number;
-    /** Deprecated mirror of tollMorsels for a 3.x peer, sent until MORSEL_PRICE_FIELDS_REMOVED_IN. */
+    /** The same amount as a 3.x peer names it, kept as that peer sent it. This node sends none. */
     price?: number;
-    deprecated?: { price: string };
 }
 
 export interface ServiceSummaryAgent {
@@ -93,7 +92,6 @@ export async function computeServiceSummary(
         storage.listCsms(),
     ]);
 
-    const mirror = legacyMorselFieldsLive();
     const actions: ServiceSummaryAction[] = allActions
         .filter(a => a.federate === true)
         .map(a => ({
@@ -102,7 +100,6 @@ export async function computeServiceSummary(
             category: a.category,
             providerGaii: a.providerGaii,
             tollMorsels: a.pricing.tollMorsels,
-            ...(mirror ? { price: a.pricing.tollMorsels, deprecated: { price: MORSEL_PRICE_DEPRECATION } } : {}),
         }));
 
     const agents: ServiceSummaryAgent[] = allAgents

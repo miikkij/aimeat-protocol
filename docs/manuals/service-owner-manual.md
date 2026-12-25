@@ -266,9 +266,9 @@ extension outlives the grant that created it and can charge money in the owner's
 which the node charges the caller and credits to the installer less the burn rate's share. The
 `commercial` block's `payMoney` is its money price in six-decimal micro-units (`50000` is 0.05 EUR),
 paid through the node's checkout, and `exchange: true` lists it. A morsel is never a price:
-`commercial.payMorsels`, the 3.x name of the pacing amount, is read as pacing until 4.0.0 and refused
-from 4.0.0. The manifest is the listing; there is no separate call. Both input and output schemas are
-required, or the listing is skipped.
+`commercial.payMorsels`, the 3.x name of the pacing amount, is refused since 4.0.0. The manifest is
+the listing; there is no separate call. Both input and output schemas are required, or the listing is
+skipped.
 
 Before writing any of it, fetch the canonical spec, which is always current and does change:
 

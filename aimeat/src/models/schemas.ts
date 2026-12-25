@@ -203,9 +203,8 @@ export const MemoryUpdateSchema = z.object({
 // An action carries a PACING amount, never a morsel price (ruling
 // decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa, 2026-10-11). `toll_morsels` is the
 // pacing amount per use, within the 100 every pacing amount shares (TOLL_MORSELS_MAX) and the node
-// ceiling the route applies. `base_morsels` is the 3.x morsel price: the route reads it as the pacing
-// amount (clamped to the node ceiling, so no max here) until MORSEL_PRICE_FIELDS_REMOVED_IN and
-// refuses it after (services/action-pacing.ts). Neither sent: the node default on publish, the
+// ceiling the route applies. `base_morsels` is the 3.x morsel price, parsed so that the route can
+// refuse it by name (services/action-pacing.ts). No amount sent: the node default on publish, the
 // stored amount on update. `per_unit` is pacing per 1000 units, declared and not charged anywhere.
 export const ActionPricingSchema = z.object({
     toll_morsels: z.number().int().nonnegative().max(100).optional(),
@@ -486,7 +485,7 @@ export const ConsentCreateSchema = z.object({
     data_pattern: z.string().min(1).max(256),
     recipient: z.string().min(1).max(256),
     purpose: z.string().min(1).max(512),
-    // The reach. Absent: the service picks the default for the running version (defaultConsentReach).
+    // The reach. Absent: the service stores the default, `local` (DEFAULT_CONSENT_REACH).
     scope: z.enum(CONSENT_REACH_INPUTS).optional(),
     expires: z.string().datetime().nullable().optional().default(null),
     metadata: z.record(z.string(), z.unknown()).optional(),

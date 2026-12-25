@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description The value checks that several config-schema.ts rows share. A pure move out of
  *   config-schema.ts (max-file-lines); the rows import them from here and behave as before.
- * @structure isJsonObject · isEmptyOrHttpUrl · oneOf · refusedFrom · relayClaimSetting · isBoolean ·
+ * @structure isJsonObject · isEmptyOrHttpUrl · oneOf · relayClaimSetting · isBoolean ·
  *   REMOVAL_SWITCHES · readSwitch · numericRangeOf · withinStatedRange · acceptsWrite · rangeKindOf · listFromText · isStringList · asList · isContactList
  * @version-history
+ *   v1.9.0 — 2026-12-25 — refusedFrom() is gone: relayClaimSetting() and REMOVAL_SWITCHES refuse the
+ *     removed value without asking which release this node runs.
  *   v1.8.0 — 2026-12-23 — acceptsWrite() asks the row's writeRefusalFor (security review portion 49,
  *     F-2c8241e70d).
  *   v1.5.1 — 2026-12-23 — REMOVAL_SWITCHES has no aiLegacySettingsRoutes; its setting is gone (security review portion 31, D2).
@@ -25,9 +27,6 @@
  *   v1.1.0 — 2026-09-29 — oneOf(): a fixed-set string row's check and its `choices` from one list.
  *   v1.0.0 — 2026-09-28 — Moved from config-schema.ts, unchanged.
  */
-import { getSoftwareVersion, versionAtLeast } from '../../utils/version.js';
-import { RELAY_CLAIM_OPTIONAL_REMOVED_IN, UNPROVEN_FORMAT_REMOVED_IN } from '../../config/federation.js';
-import { OWNER_KEY_LOGIN_REMOVED_IN, WS_QUERY_TOKEN_REMOVED_IN } from '../../config/security.js';
 
 /** A JSON text whose value is an object. Anything else is simply not a valid value: the answer is the report. */
 export function isJsonObject(v: string): boolean {
@@ -54,31 +53,24 @@ export function oneOf(...values: string[]): { validate: (v: unknown) => boolean;
 }
 
 /**
- * A live config change may not bring back what a release removed (Core 2026-11 HTTP-08): from
- * `release` on, the row refuses `refused`, the value that kept the old form alive. The environment
- * cannot either: the code path asks the version again (config/security.ts, config/federation.ts).
- * Before the release the row's own check decides.
+ * federation.relay_claim: a config write takes `required` alone (Core 2026-11 HTTP-08). `optional`
+ * stays in `choices`: the start check (config/start-check.ts) reads the list, so a node that still
+ * has it in its environment starts without an incident, and the loader reads it as `required`.
  */
-export function refusedFrom(release: string, refused: unknown, validate: (v: unknown) => boolean): (v: unknown) => boolean {
-  return (v: unknown) => validate(v) && !(v === refused && versionAtLeast(getSoftwareVersion(), release));
-}
-
-/** federation.relay_claim: `optional` or `required`, and `required` alone from RELAY_CLAIM_OPTIONAL_REMOVED_IN. */
 export function relayClaimSetting(): { validate: (v: unknown) => boolean; choices: readonly string[] } {
-  const row = oneOf('optional', 'required');
-  return { ...row, validate: refusedFrom(RELAY_CLAIM_OPTIONAL_REMOVED_IN, 'optional', row.validate) };
+  return { validate: (v: unknown) => v === 'required', choices: oneOf('optional', 'required').choices };
 }
 
 export const isBoolean = (v: unknown): boolean => typeof v === 'boolean';
 
-/** The boolean rows that kept a removed form alive, each refusing that value from its own release. */
+/** The boolean rows that kept a removed form alive: a config write takes only the value without it (Core 2026-11 HTTP-08). */
 export const REMOVAL_SWITCHES = {
   /** federation.audience_required: `false` let a message without the proof in. */
-  audienceRequired: refusedFrom(UNPROVEN_FORMAT_REMOVED_IN, false, isBoolean),
+  audienceRequired: (v: unknown): boolean => v === true,
   /** security.ws_query_token: `true` took a session token in a WebSocket URL. */
-  wsQueryToken: refusedFrom(WS_QUERY_TOKEN_REMOVED_IN, true, isBoolean),
+  wsQueryToken: (v: unknown): boolean => v === false,
   /** security.owner_key_login: `true` signed an owner in with the account key. */
-  ownerKeyLogin: refusedFrom(OWNER_KEY_LOGIN_REMOVED_IN, true, isBoolean),
+  ownerKeyLogin: (v: unknown): boolean => v === false,
 } as const;
 
 const SWITCH_ON: ReadonlySet<string> = new Set(['true', '1', 'yes', 'on']);

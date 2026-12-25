@@ -128,7 +128,7 @@ describe.each(names)('%s: once-only boot steps beside a second node process', na
     expect(ran(await Promise.all([migrateAgentReadGrantOnce(s, w.nodeId), migrateAgentReadGrantOnce(s, w.nodeId)]))).toBe(1);
     expect(ran(await Promise.all([migrateToolScopeWordsOnce(s, w.nodeId), migrateToolScopeWordsOnce(s, w.nodeId)]))).toBe(1);
     expect(ran(await Promise.all([migrateOperatorAdminOnce(s, w.config), migrateOperatorAdminOnce(s, w.config)]))).toBe(1);
-    const keep = { version: '4.0.3', existedBefore: new Date().toISOString() };
+    const keep = { existedBefore: new Date().toISOString() };
     // Two halves, each claimed on its own record: each runs once, in either process.
     const kept = await Promise.all([
       migrateRestScopeKeepWorkingOnce(s, w.config, keep), migrateRestScopeKeepWorkingOnce(s, w.config, keep),

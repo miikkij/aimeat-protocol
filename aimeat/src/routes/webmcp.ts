@@ -17,6 +17,7 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-25 — The listing's code for the 3.x `payment.price` mirror is gone; the answer is unchanged.
  *   2026-12-16 — The audience gate builds its reader with read-gate.ts readerOfCaller, so an operator's look at a
  *     gated app's listing writes the operator trail as the app read does (security review portion 23, remark 10).
  *   2026-12-16 — GET .../webmcp describes an app opened to signed-in people or to one organism only to
@@ -105,7 +106,7 @@ import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { appToolBindingRefusal } from '../services/capabilities/invoke.js';
 import { resolveIdentity, callerPrincipal, localAccountName } from '../utils/gaii.js';
-import { appToolsKey, isToolPriced, toolMoneyPrices, presentToolPacing, applyLockedInput, type AppTool } from '../models/app-tool-schemas.js';
+import { appToolsKey, isToolPriced, toolMoneyPrices, applyLockedInput, type AppTool } from '../models/app-tool-schemas.js';
 import { loadPublicToolManifest } from '../services/app-tools/manifest-read.js';
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { paymentChallenge } from '../commerce/x402.js';
@@ -148,8 +149,7 @@ function toolEntry(config: AimeatConfig, ownerName: string, filename: string, to
   const appRef = `${ownerName}/${filename}`;
   const priced = isToolPriced(tool);
   const money = toolMoneyPrices(tool).map((m) => ({ amount: m.amount, currency: m.currency, scale: 6 }));
-  // The pacing amount (toll_morsels) and, until 4.0.0, its deprecated `price` mirror. Never a price.
-  const pacing = presentToolPacing(tool);
+  // The pacing amount (toll_morsels). Never a price.
   const toll = toolPacing(config, tool);
   return {
     // WebMCP descriptor fields (document.modelContext.registerTool) — execute lives in the page.
@@ -165,7 +165,6 @@ function toolEntry(config: AimeatConfig, ownerName: string, filename: string, to
           // Every money price, so a tool sold only in `pricesMoney` does not answer 402 with no price.
           ...(money.length ? { priceMoney: money[0], pricesMoney: money } : {}),
           toll_morsels: toll,
-          ...(pacing.price ? { price: pacing.price } : {}),
           note: 'Payment IS the invocation: open + complete a checkout session with the item below. A callable tool returns its result on session.fulfillment.results; a task tool queues the order for the seller. Self-purchase by the app owner is free.',
           checkout: {
             create: { method: 'POST', url: `${b}/v1/commerce/checkout-sessions` },
@@ -176,7 +175,6 @@ function toolEntry(config: AimeatConfig, ownerName: string, filename: string, to
       : {
           required: false,
           toll_morsels: toll,
-          ...(pacing.price ? { price: pacing.price } : {}),
           ...(toll > 0 ? {
             note: `Free: no money price. POST your input to invoke with your own token. Each use carries ${toll} morsels of pacing, which bound how fast it can be used; the app owner's own use is free.`,
           } : {}),

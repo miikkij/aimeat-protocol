@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
  *   2026-12-24 — An empty variable that the start drops no longer counts as set, so a limit it names follows
  *     rate_limits.global (security review, item 50.2; Jouni, 2026-12-24).
  *   2026-12-24 — homeComputersFolders (AIMEAT_HOME_COMPUTERS_FOLDERS, default on), homeComputersTransferDailyMb (AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB, default 2048) and sharedFoldersDir (AIMEAT_SHARED_FOLDERS_DIR, set by the Desktop app).
@@ -780,11 +781,6 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     extensionTimeoutMs: parseInt(process.env.AIMEAT_EXT_TIMEOUT_MS ?? '5000', 10),
     extensionMaxApiCalls: parseInt(process.env.AIMEAT_EXT_MAX_API_CALLS ?? '500', 10),
     extensionMaxDebitPerCall: parseInt(process.env.AIMEAT_EXT_MAX_DEBIT ?? '100', 10),
-    // Ceiling on the deprecated 3.x `commercial.payMorsels` an extension manifest may declare. That
-    // field is read as pacing since 2026-10-11 (a morsel is never a price), and the pacing charged
-    // per use is clamped by extensionMaxDebitPerCall (resolvePacingToll); this stays a sanity bound
-    // on what a manifest may write, so it refuses a number nobody meant to type.
-    extensionMaxPayMorsels: parseInt(process.env.AIMEAT_EXT_MAX_PAY_MORSELS ?? '10000', 10),
     // Morsels burned per metered call when the capability declares no toll of its own. Morsels
     // replenish daily with a hard ceiling, so a non-zero value puts an absolute rate floor under
     // every capability — including money-priced ones, whose only other brake is the buyer's budget.

@@ -19,6 +19,8 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-25 — costCapMorsels is refused without asking the node's version; the warning an older node
+ *     answered is gone, and with it SaveResult.warnings, which nothing else filled.
  *   2026-12-23 — saveWorkflow is prepareWorkflowSave (every check, nothing written) and writePreparedSave, so a workspace
  *     publish asks every check before it publishes; a new scheduled trigger is read by cronProblem and counts among the
  *     owner's schedules (security review portion 40, C3).
@@ -128,7 +130,6 @@ import { findExtension } from '../component/address.js';
 import { triggerErrors, eventVarNames } from './workflow-event.js';
 import { missingStepScopes, stepScopeRefusal, saverFromCaller, WORKFLOW_AUTHORITY_VERSION, type WorkflowCaller } from './step-authority.js';
 import { servedRun, withheldFor } from './run-served.js';
-import { noteDeprecatedUse, removedFrom } from '../deprecation.js';
 import type { ContentReader } from '../classification/reader.js';
 import { scheduleCountRefusal, scheduleIntervalRefusal } from '../schedule/load-limits.js';
 import { cronProblem } from '../schedule/cron-check.js';
@@ -624,8 +625,6 @@ export interface SaveResult {
   ok: boolean; def?: WorkflowDef; errors?: string[];
   /** Set when the saver lacks a word a step needs (step-authority.ts): the door answers 403. */
   denied?: { needed: string[]; message: string };
-  /** Saved, and something in the body did nothing. Every door passes these on to the caller. */
-  warnings?: string[];
   /** The version this save wrote (the definition record's version). */
   version?: number;
   /** Not saved: the caller named the version it had read, and the definition is at another one now. */
@@ -644,23 +643,12 @@ export interface SaveResult {
   integrity?: IntegrityFinding[];
 }
 
-/**
- * What a save says about costCapMorsels. The field was never read, and it could not have capped a
- * spend if it had been: a morsel paces what agents store and is not money. A caller that set it is
- * told, where they will read it, rather than left believing a cap is in force.
- */
-export const COST_CAP_MORSELS_WARNING = 'costCapMorsels does nothing and was not saved, and it is removed in 4.0.0: a morsel paces what '
-  + 'agents may store and is not money, so it cannot cap what a run spends. To cap what one run may spend on AI, set maxCostUsd (US dollars per run).';
-
-/** The release from which a save that sets costCapMorsels is refused rather than warned (Core 2026-11 HTTP-08). */
-export const COST_CAP_MORSELS_REMOVED_IN = '4.0.0';
-
 /** `mayRead`: the saver's workspace read rule for the integrity check; absent, no workspace's child is read (a personal workflow has none). */
 export interface SaveOptions { scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun']; mayRead?: MayRead }
 
 /** A save that passed every check and is not written yet (prepareWorkflowSave). */
 export interface PreparedSave {
-  ok: true; input: WorkflowDefInput; existing: MemoryRecord | null; warnings: string[];
+  ok: true; input: WorkflowDefInput; existing: MemoryRecord | null;
   guard: Extract<Awaited<ReturnType<typeof costGuardAtSave>>, { ok: true }>;
   sub: Extract<Awaited<ReturnType<typeof checkSubflowsAtSave>>, { ok: true }> | null; integrity: IntegrityFinding[];
 }
@@ -696,17 +684,9 @@ export async function prepareWorkflowSave(
   }
   const input = parsed.data;
 
-  // costCapMorsels: refused from its removal, before anything is read or written; before it, saved
-  // without the field, with a warning, and named on the response (HTTP-07, HTTP-08).
-  const setsCostCapMorsels = typeof input.costCapMorsels === 'number';
-  if (setsCostCapMorsels && removedFrom(COST_CAP_MORSELS_REMOVED_IN)) {
-    return { ok: false, errors: [`costCapMorsels: removed in ${COST_CAP_MORSELS_REMOVED_IN}. A morsel is not money and cannot cap what a run spends; set maxCostUsd (US dollars per run).`] };
-  }
-  if (setsCostCapMorsels) {
-    noteDeprecatedUse({
-      kind: 'workflow_cost_cap_morsels', removedIn: COST_CAP_MORSELS_REMOVED_IN, successor: 'maxCostUsd',
-      notice: 'A workflow save set costCapMorsels, which does nothing and was not saved.',
-    });
+  // costCapMorsels is refused before anything is read or written (HTTP-08).
+  if (typeof input.costCapMorsels === 'number') {
+    return { ok: false, errors: ['costCapMorsels: removed in 4.0.0. A morsel is not money and cannot cap what a run spends; set maxCostUsd (US dollars per run).'] };
   }
 
   // Each step costs the word its own door costs, and the saver answers for it before anything is
@@ -768,7 +748,7 @@ export async function prepareWorkflowSave(
     const tooMany = priorTrigger?.kind === 'schedule' ? null : await scheduleCountRefusal(storage, ownerGhii, config);
     if (tooMany) return { ok: false, errors: [tooMany.message], refusal: { ok: false, ...tooMany } };
   }
-  return { ok: true, input, existing, guard, sub, integrity: integ.findings, warnings: setsCostCapMorsels ? [COST_CAP_MORSELS_WARNING] : [] };
+  return { ok: true, input, existing, guard, sub, integrity: integ.findings };
 }
 
 /** Write a prepared save: the definition record, on the version the caller names when it names one. */
@@ -776,7 +756,7 @@ export async function writePreparedSave(
   storage: Storage, ownerGhii: string, id: string, prepared: PreparedSave, createdBy: string, caller: WorkflowCaller | undefined,
   opts: { expectedVersion?: number; scope?: WorkflowScope } = {},
 ): Promise<SaveResult> {
-  const { input, existing, guard, sub, integrity, warnings } = prepared;
+  const { input, existing, guard, sub, integrity } = prepared;
   const prior = existing?.value as WorkflowDef | undefined;
   const now = new Date().toISOString();
   const def: WorkflowDef = {
@@ -846,7 +826,7 @@ export async function writePreparedSave(
   }
 
   return {
-    ok: true, def, version: record.version, ...(warnings.length ? { warnings } : {}),
+    ok: true, def, version: record.version,
     ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
     ...(sub ? { subflows: sub.subflows, tree: sub.tree } : {}), ...(integrity.length ? { integrity } : {}),
   };

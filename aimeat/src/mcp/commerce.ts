@@ -21,6 +21,8 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-25 — aimeat_offer_price_set refuses price_morsels and clear_morsels without asking the node's
+ *     version, and its code for the `price` mirror is gone.
  *   2026-12-25 — aimeat_checkout_open takes the price the buyer read on a line item, and a refusal carries its
  *     details (security review portion 56).
  *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside: a share paid outside this node, marked by the
@@ -147,8 +149,8 @@ import { descriptionFor, shapeResponse } from '../tool-catalog/shape.js';
 import { readAppTools } from '../services/app-tools/read.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
 import { loadAgentOffers, publishAgentOffers } from '../services/agent/offers-write.js';
-import { normalizeOfferPacing, presentOfferPacing, TOLL_MORSELS_MAX, type Offer } from '../models/offer-schemas.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
+import { normalizeOfferPacing, TOLL_MORSELS_MAX, type Offer } from '../models/offer-schemas.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
 import { createSession, getSession, completeSession, listSessions, removeSession, CommerceError } from '../commerce/session-service.js';
 import { PaymentError } from '../commerce/payment-handlers.js';
@@ -333,10 +335,9 @@ export function registerCommerceTools(
             annotations: annotationsFor('aimeat_offer_price_set'),
         },
         async ({ agent_name, offer_id, toll_morsels, price_morsels, money_amount_micros, money_currency, clear_toll, clear_morsels, clear_money, visibility, buyers_without_account, per_buyer_daily_limit }) => {
-            // The 3.x morsel-price names are read as the pacing amount until MORSEL_PRICE_FIELDS_REMOVED_IN,
-            // and refused after it (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
-            const legacyLive = legacyMorselFieldsLive();
-            if (!legacyLive && (price_morsels !== undefined || clear_morsels)) {
+            // The 3.x morsel-price names are refused (ruling decision-morseli-on-tahdistus-ei-hinta-
+            // tarjouksen-kaksi-arvoa).
+            if (price_morsels !== undefined || clear_morsels) {
                 return fail(`MORSEL_PRICE_REMOVED: price_morsels and clear_morsels were removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}; a morsel is pacing, not a price. Set toll_morsels (the pacing amount per use) or clear_toll, and money_amount_micros for a money price.`);
             }
             // Read, change one offer, write the whole document back ON THE VERSION READ. Another
@@ -362,11 +363,11 @@ export function registerCommerceTools(
                 offer = offers.find((o) => o.id === offer_id);
                 if (!offer) return fail(`OFFER_NOT_FOUND: ${offer_id} (agent ${agent_name} has ${offers.length} offer(s))`);
 
-                if (toll_morsels !== undefined || price_morsels !== undefined) {
-                    const toll = Math.min((toll_morsels ?? 0) + (price_morsels ?? 0), TOLL_MORSELS_MAX);
+                if (toll_morsels !== undefined) {
+                    const toll = Math.min(toll_morsels, TOLL_MORSELS_MAX);
                     if (toll > 0) offer.tollMorsels = toll; else delete offer.tollMorsels;
                 }
-                if (clear_toll || clear_morsels) delete offer.tollMorsels;
+                if (clear_toll) delete offer.tollMorsels;
                 if (money_amount_micros !== undefined) {
                     if (!money_currency || !isSupportedMoneyCurrency(money_currency)) {
                         return fail('CURRENCY_REQUIRED: money_amount_micros needs money_currency (EUR or USD)');
@@ -393,12 +394,9 @@ export function registerCommerceTools(
             }
             if (!published || !offer) return fail('VERSION_CONFLICT: the offers document kept changing; read it again and retry.');
             if (!published.ok) return fail(`${published.code}: ${published.message}${published.details ? `\n${JSON.stringify(published.details)}` : ''}`);
-            // The 3.x `price` field mirrors the pacing amount, marked deprecated, until 4.0.0.
-            const shown = presentOfferPacing(offer, legacyLive, MORSEL_PRICE_DEPRECATION);
             return ok({
                 agent: published.agentName, offer: offer_id,
                 tollMorsels: offer.tollMorsels ?? 0, priceMoney: offer.priceMoney ?? null,
-                ...(shown.price ? { price: shown.price } : {}),
                 visibility: offer.visibility ?? 'private',
                 buyersWithoutAccount: offer.buyersWithoutAccount !== false,
                 perBuyerDailyLimit: offer.perBuyerDailyLimit ?? 20,

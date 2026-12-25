@@ -3,22 +3,21 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A package attestation that carries no signature over the component metadata (an
- *   app's tools and what each binds, the data map, names, icons, labels, dependencies) is decided by
- *   a versioned window, not taken as checked (secaudit 2026-10-31 inv-26, decision Jouni 2026-10-31).
+ *   app's tools and what each binds, the data map, names, icons, labels, dependencies) is not taken
+ *   as checked (secaudit 2026-10-31 inv-26, decision Jouni 2026-10-31).
  *
- *   Pull: refused from a peer whose signed heartbeat named PACKAGE_METADATA_SIGNATURE_PEER_FROM
- *   (4.2.1) or newer; from this node's own UNSIGNED_PACKAGE_METADATA_REMOVED_IN (4.3.0) refused from
- *   every peer; before 4.3.0 a peer of older or unknown version pulls as before.
+ *   Pull: refused from every peer, whatever version its heartbeat named; the refusal names 4.3.0 and
+ *   PACKAGE_METADATA_SIGNATURE_PEER_FROM (4.2.1).
  *   ZIP import: a known peer's attestation without the metadata signature lands UNVERIFIED (no
  *   verifiedAt, no pinned key); a fully signed one lands verified as before.
  *
  *   An unverified copy (stored upstream with no pinned key) keeps its way to updates: a pull from
  *   the same peer verifies against that peer's federation key and pins it, and the refresh of such a
  *   copy pulls from the peer the stored upstream names when this node knows it.
- *
- *   The version is mocked as test/unit/agent-read-scope.test.ts mocks it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-metadata-signature-window.test.ts
  * @version-history
+ *   v1.2.0 -- 2026-12-25 -- The window before 4.3.0 is gone from the source, and its cases and the
+ *     version mock with it; the pull that pins an unpinned copy is of a fully signed package.
  *   v1.1.0 -- 2026-10-31 -- An unpinned copy pulls and refreshes from its known peer and gets pinned;
  *     a pinned copy under another key is still KEY_CHANGED, another node still CONFLICT (inv-26).
  *   v1.0.0 -- 2026-10-31 -- Initial (secaudit 2026-10-31 inv-26).
@@ -32,12 +31,6 @@ import {
     buildDescriptor, signAttestation, attestationSignString, type AttestationDoc,
 } from '../../src/services/packages/peer/package-attestation.js';
 import { buildZip, parseZip } from '../../src/services/packages/compose/package-zip.js';
-
-const v = vi.hoisted(() => ({ version: '4.2.0' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
 
 let served: Buffer = Buffer.alloc(0);
 const written: Array<{ name: string; meta: unknown[]; upstream?: UpstreamRef }> = [];
@@ -69,9 +62,7 @@ vi.mock('../../src/services/packages/compose/package-import.js', async (importOr
 
 const { pullPackage } = await import('../../src/services/packages/peer/package-pull.js');
 const { upstreamFromZip } = await import('../../src/services/packages/compose/package-import.js');
-const {
-    PACKAGE_METADATA_SIGNATURE_PEER_FROM, UNSIGNED_PACKAGE_METADATA_REMOVED_IN, unsignedPackageMetadataAccepted,
-} = await import('../../src/config/federation.js');
+const { PACKAGE_METADATA_SIGNATURE_PEER_FROM } = await import('../../src/config/federation.js');
 
 const config = { packageFederationEnabled: true, packageMaxSizeMb: 5, packageMaxComponents: 50, federationTimeoutMs: 5000 } as unknown as AimeatConfig;
 /** alice's own copy of shop, when a case gives her one (getPackageFor reads it through getLatestPublished). */
@@ -119,21 +110,7 @@ beforeAll(async () => {
     privateKey = key.privateKey;
     publicKey = key.publicKey;
 });
-beforeEach(() => { written.length = 0; fetched.length = 0; localCopy = null; v.version = '4.2.0'; });
-
-describe('the window constants and their answer', () => {
-    it('names 4.2.1 and 4.3.0', () => {
-        expect(PACKAGE_METADATA_SIGNATURE_PEER_FROM).toBe('4.2.1');
-        expect(UNSIGNED_PACKAGE_METADATA_REMOVED_IN).toBe('4.3.0');
-    });
-    it('accepts an unsigned metadata only from an older or unknown peer, and only before 4.3.0', () => {
-        expect(unsignedPackageMetadataAccepted('4.2.0', '4.2.0').accepted).toBe(true);
-        expect(unsignedPackageMetadataAccepted(null, '4.2.9').accepted).toBe(true);
-        expect(unsignedPackageMetadataAccepted('4.2.1', '4.2.0')).toEqual({ accepted: false, reason: 'peer-new' });
-        expect(unsignedPackageMetadataAccepted('4.2.0', '4.3.0')).toEqual({ accepted: false, reason: 'window-closed' });
-        expect(unsignedPackageMetadataAccepted(undefined, '4.3.0')).toEqual({ accepted: false, reason: 'window-closed' });
-    });
-});
+beforeEach(() => { written.length = 0; fetched.length = 0; localCopy = null; });
 
 describe('a pull of an attestation without the metadata signature', () => {
     it('is refused from a peer that reported 4.2.1, with tampered metadata, and writes nothing', async () => {
@@ -147,8 +124,8 @@ describe('a pull of an attestation without the metadata signature', () => {
         }
     });
 
-    it('is refused from any peer once this node runs 4.3.0, of older or of unknown version', async () => {
-        v.version = '4.3.0';
+    it('is refused from a peer of older or of unknown version too, and the refusal names 4.3.0', async () => {
+        expect(PACKAGE_METADATA_SIGNATURE_PEER_FROM).toBe('4.2.1');
         served = await buildZip(pkg('ext:shop-ext:lookup'), await strippedAttestation());
         for (const peerVersion of ['4.2.0', null]) {
             const out = await pull(peerVersion);
@@ -160,18 +137,9 @@ describe('a pull of an attestation without the metadata signature', () => {
         }
         expect(written).toEqual([]);
     });
-
-    it('still pulls from a peer of older or unknown version before 4.3.0', async () => {
-        served = await buildZip(pkg('ext:shop-ext:lookup'), await strippedAttestation());
-        for (const peerVersion of ['4.2.0', null]) {
-            const out = await pull(peerVersion);
-            expect(out.ok, `${peerVersion}: ${JSON.stringify(out)}`).toBe(true);
-        }
-        expect(written.length).toBe(2);
-    });
 });
 
-describe('a fully signed pull is unchanged', () => {
+describe('a fully signed pull applies', () => {
     it('applies from a peer that reported 4.2.1', async () => {
         served = await buildZip(pkg('ext:shop-ext:lookup'), await fullAttestation());
         const out = await pull('4.2.1');
@@ -179,8 +147,7 @@ describe('a fully signed pull is unchanged', () => {
         expect(written.length).toBe(1);
     });
 
-    it('applies from a peer of unknown version when this node runs 4.3.0', async () => {
-        v.version = '4.3.0';
+    it('applies from a peer of unknown version', async () => {
         served = await buildZip(pkg('ext:shop-ext:lookup'), await fullAttestation());
         const out = await pull(null);
         expect(out.ok, JSON.stringify(out)).toBe(true);
@@ -247,7 +214,7 @@ describe('an unverified copy keeps its way to updates from its peer', () => {
 
     it('a pull from that peer verifies against its federation key, pins the key and sets verifiedAt', async () => {
         localCopy = copyWith(await unverifiedCopyFromZip('4.2.0'));
-        served = await buildZip(pkg('ext:shop-ext:lookup'), await strippedAttestation());
+        served = await buildZip(pkg('ext:shop-ext:lookup'), await fullAttestation());
         const out = await pull('4.2.0');
         expect(out.ok, JSON.stringify(out)).toBe(true);
         expect(written.length).toBe(1);
@@ -266,7 +233,7 @@ describe('an unverified copy keeps its way to updates from its peer', () => {
         expect(fetched[0]).toMatch(/^https:\/\/peer\.example\//);
     });
 
-    it('the metadata window still holds on that pull: a 4.2.1 peer must send the metadata signature', async () => {
+    it('that pull too needs the metadata signature', async () => {
         localCopy = copyWith(await unverifiedCopyFromZip('4.2.1'));
         served = await buildZip(pkg('ext:victim:drain'), await strippedAttestation());
         const out = await pull('4.2.1');

@@ -18,17 +18,12 @@
  *     they wrote on it, only where their run records name it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-scope-allowance.test.ts
  * @version-history
+ *   2026-12-25 — The step asks no version, so none is mocked or passed.
  *   2026-12-21 — A removed scope the published version declares stays on the grants
  *     (wish-scope-allowance-remove-vie-sanan-kirjautumisluvista-vaikka-s).
  *   v1.0.0 — 2026-10-13 — Initial.
  */
-import { describe, it, expect, beforeAll, vi } from 'vitest';
-
-const v = vi.hoisted(() => ({ version: '4.0.0' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
+import { describe, it, expect, beforeAll } from 'vitest';
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -77,7 +72,6 @@ const signsIn = (code: string, meta = '') =>
 const caller = { sub: GHII, owner: OWNER, roles: ['owner'], scopes: [] as string[] };
 
 beforeAll(async () => {
-    v.version = '4.0.0';
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test' };
@@ -118,7 +112,7 @@ describe('the published apps half, on the first start as 4.0.x', () => {
         const startedAt = new Date().toISOString();
         await publish('fresh.html', signsIn("session.fetch('/v1/ext/x/y')"), new Date(Date.now() + 1000).toISOString());
 
-        const r = await migrateRestScopeKeepWorkingOnce(storage, config, { version: '4.0.0', existedBefore: startedAt });
+        const r = await migrateRestScopeKeepWorkingOnce(storage, config, { existedBefore: startedAt });
         expect(r.ran).toBe(true);
         expect(r.apps.map(a => [a.appId, a.words])).toEqual([[`${OWNER}/guestbook.html`, ['ext:invoke']]]);
 
@@ -168,7 +162,7 @@ describe('the published apps half, on the first start as 4.0.x', () => {
         expect(again.ok).toBe(false);
         expect(!again.ok && again.code).toBe('NOT_FOUND');
 
-        const rerun = await migrateRestScopeKeepWorkingOnce(storage, config, { version: '4.0.1' });
+        const rerun = await migrateRestScopeKeepWorkingOnce(storage, config);
         expect(rerun.ran).toBe(false);
         expect((await readAppScopeAllowance(storage, `${OWNER}/guestbook.html`))!.words).toEqual([]);
         expect(await storage.getMemory(`system@${NODE_ID}`, APP_SCOPE_KEEP_WORKING_KEY)).not.toBeNull();

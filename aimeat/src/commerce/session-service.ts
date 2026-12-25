@@ -196,7 +196,7 @@ export async function createSession(
     items: SellableRef[];
     note?: string;
     /**
-     * A money code. Absent, or the 'morsel' a 3.x client may still send (deprecated until 4.0.0):
+     * A money code. Absent, or the 'morsel' a 3.x client may still send, which is read as absent:
      * the first money currency every line can be priced in; a cart of free items is priced at 0 EUR.
      */
     currency?: string;

@@ -14,6 +14,8 @@
  * @version-history
  *   2026-12-25 — The record of an approval is stored only while the account stands (security review
  *     portion 58, C1).
+ *   2026-12-25 — PKCE and the resource are checked without asking the version; the counting of requests
+ *     a node before 4.0.0 accepted without them is gone (mcp/oauth-binding.ts v1.2.0).
  *   2026-12-25 — The agent signature path of authorize refuses an agent whose ML-DSA-65 key is pinned
  *     and one that moved with its person, through agentKeySignIn (services/agent/key-sign-in.ts), the
  *     rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
@@ -136,9 +138,7 @@ import { clientAuthFails, tokenClientCredentials, refuseClientCredentials, refus
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore } from '../services/ephemeral-claims.js';
 import { serviceKeyRefusal } from '../services/operator-services/service-key.js';
-import {
-    hasUnknownResource, mcpOAuthLaxLive, mcpResourceOf, noteLaxUse, pkceRefusal, resourceRefusal, resourceValues,
-} from './oauth-binding.js';
+import { mcpResourceOf, pkceRefusal, resourceRefusal, resourceValues } from './oauth-binding.js';
 import { approvingPat, patStillLive, PAT_GONE } from '../services/owner/pat-approvals.js';
 import { registerOAuthTokenRevokeRoute } from './oauth-token-revoke.js';
 import { registerOAuthRegisterRoute } from './oauth-register.js';
@@ -168,16 +168,6 @@ interface AuthorizationCode {
     keyProof?: boolean;
     /** The personal access token whose session gave the consent, if one did (services/owner/pat-approvals.ts). */
     viaPat?: string | null;
-}
-
-/**
- * Count what a 3.x client left out or got wrong at the moment a code is issued, once per code. A
- * missing resource is not counted: it asks for the default resource in every release.
- */
-function noteIssuedCode(config: AimeatConfig, codeChallenge: string | undefined, resources: string[]): void {
-    if (!mcpOAuthLaxLive()) return;
-    if (!codeChallenge) noteLaxUse('no_pkce');
-    if (hasUnknownResource(config, resources)) noteLaxUse('unknown_resource');
 }
 
 /** Register the OAuth 2.1 endpoints on the MCP router. */
@@ -214,9 +204,9 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         }
 
         // PKCE (OAuth 2.1 requires S256) and the resource indicator (RFC 8707): a method other than
-        // S256 is refused in every release; a missing challenge, or a resource that is not this
-        // node's MCP endpoint, from 4.0.0 (mcp/oauth-binding.ts). A missing resource defaults to the
-        // MCP endpoint. Before any lookup, so a refused request learns nothing about which clients exist.
+        // S256, a missing challenge and a resource that is not this node's MCP endpoint are refused
+        // (mcp/oauth-binding.ts). A missing resource defaults to the MCP endpoint. Before any lookup, so
+        // a refused request learns nothing about which clients exist.
         const refusal = pkceRefusal(codeChallenge, codeChallengeMethod) ?? resourceRefusal(config, resources);
         if (refusal) {
             res.status(400).json(refusal);
@@ -348,7 +338,6 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 keyProof: true,
             };
             await authCodes.put(code, authCode, authCode.expiresAt + CODE_ROW_KEPT_MS);
-            noteIssuedCode(config, codeChallenge, resources);
 
             if (redirectUri) {
                 const url = new URL(redirectUri);
@@ -564,7 +553,6 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             res.status(401).json({ error: 'access_denied', error_description: PAT_GONE });
             return;
         }
-        noteIssuedCode(config, code_challenge, consentResources);
 
         // The record of what the owner approved: this client, as this agent, with the agent's own
         // scopes, which are what the token minted from this code carries. It said 'aimeat:full'
@@ -606,15 +594,13 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         res.setHeader('Pragma', 'no-cache');
         const { grant_type, code, redirect_uri, refresh_token, code_verifier } = req.body ?? {};
         // RFC 8707 §2.2: the token request may name the resource too. Each value must name this node's
-        // MCP endpoint (refused from 4.0.0, counted before it), and every token issued here names that
-        // endpoint as its audience.
+        // MCP endpoint, and every token issued here names that endpoint as its audience.
         const tokenResources = resourceValues(req.body?.resource);
         const tokenRefusal = resourceRefusal(config, tokenResources);
         if (tokenRefusal) {
             res.status(400).json(tokenRefusal);
             return;
         }
-        if (mcpOAuthLaxLive() && hasUnknownResource(config, tokenResources)) noteLaxUse('unknown_resource');
         const audience = mcpResourceOf(config);
         // The client's credentials come from the body or from an HTTP Basic header (client_secret_basic).
         const creds = tokenClientCredentials(req.headers.authorization, req.body);
@@ -662,22 +648,20 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             const codeProgram = statedClient(authCode.clientName || client?.clientName);
             if (await refuseUnapprovedClient({ storage, config }, res, codeProgram, 'token')) return;
 
-            // PKCE validation (OAuth 2.1 §4.4.3). From 4.0.0 a code issued without a challenge is not
-            // redeemed either; the authorize step already refuses to issue one, so this is the backstop.
-            if (!authCode.codeChallenge && !mcpOAuthLaxLive()) {
+            // PKCE validation (OAuth 2.1 §4.4.3). A code issued without a challenge is not redeemed
+            // either; the authorize step already refuses to issue one, so this is the backstop.
+            if (!authCode.codeChallenge) {
                 res.status(400).json({ error: 'invalid_grant', error_description: 'This code was issued without PKCE. Authorize again with code_challenge (S256).' });
                 return;
             }
-            if (authCode.codeChallenge) {
-                if (!code_verifier) {
-                    res.status(400).json({ error: 'invalid_request', error_description: 'code_verifier is required (PKCE)' });
-                    return;
-                }
-                const computed = createHash('sha256').update(code_verifier).digest('base64url');
-                if (computed !== authCode.codeChallenge) {
-                    res.status(400).json({ error: 'invalid_grant', error_description: 'PKCE code_verifier does not match code_challenge' });
-                    return;
-                }
+            if (!code_verifier) {
+                res.status(400).json({ error: 'invalid_request', error_description: 'code_verifier is required (PKCE)' });
+                return;
+            }
+            const computed = createHash('sha256').update(code_verifier).digest('base64url');
+            if (computed !== authCode.codeChallenge) {
+                res.status(400).json({ error: 'invalid_grant', error_description: 'PKCE code_verifier does not match code_challenge' });
+                return;
             }
 
             // redirect_uri must match if it was provided during authorization (OAuth 2.1 §4.1.3)

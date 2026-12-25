@@ -399,10 +399,6 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/auth/ws-upgrade.ts :: let :: lastQueryTokenNoticeDay": {
-      "count": 1,
-      "reason": "DEBT"
-    },
     "src/commerce/payment-handlers.ts :: map :: registry": {
       "count": 1,
       "reason": "DEBT"
@@ -467,10 +463,6 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/mcp/oauth-binding.ts :: map :: lastNoticeDay": {
-      "count": 1,
-      "reason": "DEBT"
-    },
     "src/mcp/public-catalogue.ts :: let :: cached": {
       "count": 1,
       "reason": "DEBT"
@@ -524,10 +516,6 @@
       "reason": "The field names of AgentTaskCreateSchema, from the code; every process builds the same set, so nothing breaks with a second process."
     },
     "src/services/extension-access/internal-pass.ts :: map :: passes": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/routes/federation-peer/introduce.ts :: set :: unsignedSummaryPeersLogged": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1388,10 +1376,6 @@
       "reason": "DEBT"
     },
     "src/services/federation.ts :: map :: peerSummaryHashes": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/services/federation.ts :: set :: signedSummaryPeers": {
       "count": 1,
       "reason": "DEBT"
     },

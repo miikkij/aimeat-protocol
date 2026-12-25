@@ -7,30 +7,26 @@
  *   Q2). GET /.well-known/aimeat and the bootstrap document's `this_node` read the same function, so
  *   the two cannot disagree.
  *
- *   THE EDITION FOLLOWS THE RELEASE. Core 2026-11 became normative with node 4.0.0
- *   (CORE_PROTOCOL_FROM), and from that release discovery states the edition this code is written to
- *   (CORE_PROTOCOL_VERSION, `2026-12` since 2026-12-03) and the profiles the node claims. Before it the
- *   fields are left out: a 3.x node meets most of the edition but not its removals (they are what
- *   4.0.0 turns on), so stating an edition would be a claim the node does not keep. A reader that
- *   finds no `protocol_version` reads the node as one that states none, which is what every node
- *   before this field was.
+ *   Discovery states the edition this code is written to (CORE_PROTOCOL_VERSION, `2026-12` since
+ *   2026-12-03) and the profiles the node claims. A node older than 4.0.0 states neither, so a reader
+ *   that finds no `protocol_version` reads that node as one that states none.
  *
  *   `protocol_versions_accepted` (DISC-02) lists the earlier editions whose peers this node hears:
  *   `2026-11`, because 2026-12 only adds the optional Post-quantum profile and a peer that never
- *   signed with ML-DSA-65 is still heard on Ed25519 (PQ-07). It goes out with `protocol_version`.
+ *   signed with ML-DSA-65 is still heard on Ed25519 (PQ-07).
  *
- *   The payment bindings (PACE-21) and the MCP endpoint (DISC-01) are stated in every release: they
- *   describe what this node serves now.
+ *   The payment bindings (PACE-21) describe what this node serves now.
  *   A CLAIM CARRIES ITS OPEN REQUIREMENTS. Core §0.3 lets a node claim a profile while one of its
  *   MUSTs is open only when the node lists that requirement in discovery (`profile_gaps`) and in its
  *   evidence file; a client reads a listed requirement as not met. CORE_OPEN_REQUIREMENTS is that
  *   list, and test/unit/core-open-requirements.test.ts holds it to the open rows of
  *   docs/AIMEAT-Core-2026-12-evidence.md, so the claim and the evidence cannot say two things.
- * @structure CORE_PROTOCOL_FROM · CORE_PROFILES · CORE_OPEN_REQUIREMENTS · claimedProfiles(config) ·
- *   profileGaps(profiles) · paymentBindings(config) · coreDiscoveryFields(config, version?)
+ * @structure CORE_PROFILES · CORE_OPEN_REQUIREMENTS · claimedProfiles(config) ·
+ *   profileGaps(profiles) · paymentBindings(config) · coreDiscoveryFields(config)
  * @usage
  *   res.json(success(config.nodeId, { node_id, ..., ...coreDiscoveryFields(config) }));
  * @version-history
+ *   v1.3.0 — 2026-12-25 — coreDiscoveryFields states the edition and the profiles without asking the version.
  *   v1.2.1 — 2026-12-25 — AUTH-06 leaves CORE_OPEN_REQUIREMENTS: a sign-in answers an unknown name and an account with no password as a wrong password (password-check.ts checkSignInPassword).
  *   v1.2.0 — 2026-12-03 — Core 2026-12: the edition stated is CORE_PROTOCOL_VERSION (2026-12), the
  *     Post-quantum profile is claimed, and `protocol_versions_accepted` lists 2026-11 (DISC-02).
@@ -41,11 +37,7 @@
  *   v1.0.0 — 2026-10-12 — Initial (wish-core-2026-11-gaps-with-no-wish-consent-reach-local-discovery).
  */
 import type { AimeatConfig } from '../config.js';
-import { getSoftwareVersion, versionAtLeast } from '../utils/version.js';
 import { CORE_PROTOCOL_VERSION, CORE_PROTOCOL_VERSIONS_ACCEPTED } from '../utils/protocol-version.js';
-
-/** The release from which this node states a Core edition in discovery. */
-export const CORE_PROTOCOL_FROM = '4.0.0';
 
 /** The profiles of Core 2026-12 §0.3, by the names the edition gives them. */
 export const CORE_PROFILES = [
@@ -98,20 +90,16 @@ export function paymentBindings(config: Pick<AimeatConfig, 'commerceEnabled' | '
 /** The fields discovery and the bootstrap document's `this_node` carry about the protocol. */
 export function coreDiscoveryFields(
   config: Pick<AimeatConfig, 'nodeType' | 'personalNodesEnabled' | 'commerceEnabled' | 'x402Enabled'>,
-  version: string = getSoftwareVersion(),
 ): {
-  protocol_version?: string; protocol_versions_accepted?: string[]; profiles?: CoreProfile[];
-  profile_gaps?: Partial<Record<CoreProfile, string[]>>; payment_bindings: string[];
+  protocol_version: string; protocol_versions_accepted: string[]; profiles: CoreProfile[];
+  profile_gaps: Partial<Record<CoreProfile, string[]>>; payment_bindings: string[];
 } {
-  const states = versionAtLeast(version, CORE_PROTOCOL_FROM);
   const profiles = claimedProfiles(config);
   return {
-    ...(states ? {
-      protocol_version: CORE_PROTOCOL_VERSION,
-      protocol_versions_accepted: [...CORE_PROTOCOL_VERSIONS_ACCEPTED],
-      profiles,
-      profile_gaps: profileGaps(profiles),
-    } : {}),
+    protocol_version: CORE_PROTOCOL_VERSION,
+    protocol_versions_accepted: [...CORE_PROTOCOL_VERSIONS_ACCEPTED],
+    profiles,
+    profile_gaps: profileGaps(profiles),
     payment_bindings: paymentBindings(config),
   };
 }

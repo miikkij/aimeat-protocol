@@ -236,8 +236,8 @@ const commerce = {
 
   /**
    * The pacing amount of an offer, app-tool entry or action: whole morsels per use, 0 when none.
-   * Reads tollMorsels / toll_morsels first, then the deprecated 3.x morsel price fields (price.morsels,
-   * priceMorsels, price_morsels, base_morsels), which the node reads as pacing until 4.0.0.
+   * Reads tollMorsels / toll_morsels first, then the 3.x morsel price fields (price.morsels, priceMorsels,
+   * price_morsels, base_morsels), which a record stored before 4.0.0 may hold. The node refuses a write of them.
    * @param {any} item
    * @returns {number}
    */

@@ -32,6 +32,7 @@
  *   res.type('text/yaml').send(odpsToYaml(doc));
  *   const tooLong = odpsLengthOverruns(doc);   // listing warnings; the write refusal is exchange-odps-write.ts
  * @version-history
+ *   2026-12-25 — The economics block's code for the 3.x morsel price mirrors is gone. No change of the document.
  *   2026-12-24 — The licence restrictions say when publication, commercial use or AI training is refused (content reuse).
  *   v1.6.1 — 2026-12-22 — OfferingStats is read from ./offering-stats.ts, where it moved. No change of the document.
  *   v1.6.0 — 2026-11-18 — ODPS v4.2 (released 2026-10-26). The SLA and data-quality `declarative` blocks
@@ -71,7 +72,6 @@ import type { Offering } from './market.js';
 import type { OfferingStats } from './offering-stats.js';
 import type { OdpsExtras, OdpsSlaDimension, OdpsQualityDimension, Provenance } from '../../models/odps-schemas.js';
 import { AiProvenanceSchema } from '../../models/ai-provenance-schemas.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/pacing.js';
 
 /** The ODPS version this node speaks. Pinned per the TARGET-045 addendum (Q2: pin ODPS v4.x, the current one). */
 export const ODPS_VERSION = '4.2';
@@ -498,11 +498,6 @@ function aimeatExtension(input: OdpsProjectionInput): Json {
         }
       : {
           toll_morsels: tollOf(input), rake_percent: rakePercent,
-          // 3.x readers find the figure where they read it, marked; gone from MORSEL_PRICE_FIELDS_REMOVED_IN.
-          ...(legacyMorselFieldsLive() ? {
-            unit: 'morsels', base_price: tollOf(input), currency: null,
-            deprecated: { unit: MORSEL_PRICE_DEPRECATION, base_price: MORSEL_PRICE_DEPRECATION },
-          } : {}),
           note: 'Free: no money price. toll_morsels is the pacing each call carries, which is not a price.',
         },
     ...(stats ? {

@@ -2,29 +2,30 @@
  * @file e2e-rest-scope-keep-working.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An agent that worked on a 3.x node keeps working when the same node starts as 4.0.x
- *   (services/rest-scope-keep-working-migration.ts; ruling decision-4-0-x-olemassa-olevat-agentit-
- *   saavat-rest-porttien-uudet-san). Proven across three real boots of one database.
+ * @description An agent that worked on a 3.x node keeps working when that node's database is started
+ *   by a current node (services/rest-scope-keep-working-migration.ts; ruling decision-4-0-x-olemassa-
+ *   olevat-agentit-saavat-rest-porttien-uudet-san). Proven across three real boots of one database.
  *
- *   WHY IT OWNS ITS SERVER. The step runs at start, only on a node at 4.0.0 or later, and records that
- *   it ran, so the only honest test is one database started as 3.27.0 and then as 4.0.0
- *   (AIMEAT_TEST_SOFTWARE_VERSION, src/utils/version.ts testVersionOverride). It follows the runner's
- *   backend: Postgres when the env file names it, a temporary SQLite file otherwise. On Postgres the
- *   runner's own node started on the same database as 4.0.0 and recorded the step over an empty
- *   database, so that record is removed before the 3.x boot: a 3.x node never writes it.
+ *   WHY IT OWNS ITS SERVER. The step runs at start and records that it ran, so the test needs a
+ *   database without that record and a node started on it. A 3.x node never wrote the record; this
+ *   suite removes it between the first and the second boot, which gives the state of a database that
+ *   comes from 3.x: an agent without the words, and no record of the step. It follows the runner's
+ *   backend: Postgres when the env file names it, a temporary SQLite file otherwise.
  *
  *   THE THREE BOOTS.
- *   1. As 3.27.0: an owner and an agent holding memory:read and memory:write, without ext:invoke and
- *      agent:write. It reaches GET /v1/extensions/:name/instances (ext:invoke) and
- *      DELETE /v1/chat-instances/:id (agent:write) with the Deprecation headers.
- *   2. As 4.0.0: the same agent holds both words, keeps what it held, and reaches both routes with a
- *      fresh token; the owner's feed says so in one line. An agent made now does not get the words and
- *      is refused with 403 SCOPE_DENIED. The owner takes ext:invoke away from the old agent.
- *   3. As 4.0.0 again: the word the owner took away stays away, the new agent still lacks the words,
- *      and the Security page holds one incident about the step.
+ *   1. An owner and an agent holding memory:read and memory:write, without ext:invoke and agent:write.
+ *      GET /v1/extensions/:name/instances (ext:invoke) and DELETE /v1/chat-instances/:id (agent:write)
+ *      refuse it with 403 SCOPE_DENIED. Then the node stops and the step's record is removed.
+ *   2. The same agent holds both words, keeps what it held, and reaches both routes with a fresh
+ *      token; the owner's feed says so in one line. An agent made now does not get the words and is
+ *      refused with 403 SCOPE_DENIED. The owner takes ext:invoke away from the old agent.
+ *   3. With the record in place: the word the owner took away stays away, the new agent still lacks
+ *      the words, and the Security page holds one incident about the step.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-rest-scope-keep-working
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-rest-scope-keep-working
  * @version-history
+ *   2026-12-25 — Every boot is today's node: boot 1 asserts the refusal, and the step's record is
+ *     removed before boot 2 in place of a first boot as 3.27.0.
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import * as ed from '@noble/ed25519';
@@ -51,8 +52,8 @@ const SYSTEM = `system@${NODE_ID}`;
  *  out rather than imported, so the suite runs on code without the step and fails there on the
  *  assertions, and a rename there fails 2f here rather than passing hollow. */
 const REST_SCOPE_KEEP_WORKING_KEY = 'migrations.rest-scope-gates-4-0-x.keep-working';
-const OLD_RELEASE = '3.27.0';
-const NEW_RELEASE = '4.0.0';
+/** The record beside it while the step is unfinished (services/once-only-step.ts ruleSinceKey). */
+const STEP_RECORDS = [REST_SCOPE_KEEP_WORKING_KEY, `${REST_SCOPE_KEEP_WORKING_KEY}.first-seen`];
 /** The two words this suite reads; the rest of the list is proven by test/unit/rest-scope-keep-working.test.ts. */
 const BEFORE = ['memory:read', 'memory:write'];
 
@@ -70,7 +71,7 @@ const dbDir = mkdtempSync(join(tmpdir(), 'aimeat-keepworking-'));
 const DB_PATH = join(dbDir, 'keepworking.db');
 const PG_URL = process.env.AIMEAT_DB === 'postgres-kysely' ? (process.env.DATABASE_URL ?? '') : '';
 
-async function startServer(release: string): Promise<ChildProcess> {
+async function startServer(boot: number): Promise<ChildProcess> {
     const target = PG_URL
         ? { port: PORT, baseUrl: BASE, dbType: 'postgres-kysely', dbPath: '', dbUrl: PG_URL, external: false }
         : { port: PORT, baseUrl: BASE, dbType: 'sqlite', dbPath: DB_PATH, dbUrl: '', external: false };
@@ -79,17 +80,13 @@ async function startServer(release: string): Promise<ChildProcess> {
         ...pinnedEnv(target),
         AIMEAT_DEV_MODE: 'true',
         AIMEAT_TEST_MODE: 'true',
-        AIMEAT_TEST_SOFTWARE_VERSION: release,
         AIMEAT_RL_GLOBAL: '10000', AIMEAT_RL_AUTH: '1000', AIMEAT_RL_MEMORY: '1000',
         AIMEAT_REGISTRATION_RATE_LIMIT_MAX: '1000',
     };
     const dbArgs = PG_URL ? ['--db', 'postgres-kysely', '--db-url', PG_URL] : ['--db', 'sqlite', '--db-path', DB_PATH];
     const child = spawn('node', [...nodeEntryArgs(), 'start', ...dbArgs],
         { env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
-    const ready = await waitForServer(child, BASE, { label: `the keep-working node as ${release}` });
-    const build = await json('/v1/build');
-    assert(build.body?.version === release, `the node runs ${build.body?.version}, not ${release}: the boot proves nothing`);
-    return ready;
+    return waitForServer(child, BASE, { label: `the keep-working node, boot ${boot}` });
 }
 
 async function stopServer(child: ChildProcess): Promise<void> {
@@ -164,31 +161,28 @@ async function keptEvents(token: string): Promise<any[]> {
     return (r.body.data.events as any[]).filter(e => e.kind === 'scope_words_kept');
 }
 
-const deprecated = (r: Reply) => r.headers.get('deprecation') === 'true' && r.headers.get('x-aimeat-removed-in') === '4.0.0';
+const refused = (r: Reply) => r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED';
+/** Past the gate: the route looked for a thing that does not exist, and the answer has no Deprecation header. */
+const pastGate = (r: Reply) => r.status === 404 && r.body?.error?.code === 'NOT_FOUND' && r.headers.get('deprecation') === null;
 
-/** The two probes: each passes the gate and then answers 404 for a thing that does not exist. */
+/** The two probes: with the word each passes the gate and then answers 404. */
 const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> = [
     { word: 'ext:invoke', call: (t) => json('/v1/extensions/no-such-extension/instances', { headers: auth(t) }) },
     { word: 'agent:write', call: (t) => json('/v1/chat-instances/no-such-instance', { method: 'DELETE', headers: auth(t) }) },
 ];
 
 (async () => {
-    const suiteBegan = new Date().toISOString();
-    console.log('\n=== Existing agents keep working from 3.x to 4.0.x ===');
+    console.log('\n=== Agents of a 3.x database keep working on a current node ===');
     console.log(`  backend: ${PG_URL ? 'postgres-kysely (the runner\'s database)' : `sqlite (${DB_PATH})`}\n`);
 
-    // On Postgres the runner's node, started as this package's 4.0.0, ran the step over the empty
-    // database and recorded it. A node that ran 3.x before this release has no such record.
-    if (PG_URL) await withStorage(s => s.deleteMemory(SYSTEM, REST_SCOPE_KEEP_WORKING_KEY));
-
-    let server = await startServer(OLD_RELEASE);
+    let server = await startServer(1);
     const stamp = Date.now() % 1_000_000;
     const owner = await registerOwner(BASE, `keepwork${stamp}`);
     let token = owner.token;
     let veteran!: Agent;
     let newcomer!: Agent;
 
-    console.log(`Phase 1: the node as ${OLD_RELEASE}`);
+    console.log('Phase 1: an agent without the words');
 
     await test('1a. an agent without ext:invoke and agent:write', async () => {
         veteran = await createAgent(owner.name, token, 'veteran', BEFORE);
@@ -196,23 +190,28 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
         assert(!held.includes('ext:invoke') && !held.includes('agent:write'), `veteran holds [${held.join(', ')}]`);
     });
 
-    await test('1b. on 3.x it reaches both routes, with the Deprecation headers', async () => {
+    await test('1b. both routes refuse it with 403 SCOPE_DENIED', async () => {
         const t = await agentToken(veteran);
         for (const p of probes) {
             const r = await p.call(t);
-            assert(r.status === 404 && deprecated(r), `${p.word}: ${r.status} ${r.headers.get('deprecation')} ${JSON.stringify(r.body?.error)}`);
+            assert(refused(r), `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
         }
     });
 
     await stopServer(server);
 
-    await test('1c. a 3.x node does not run the step', async () => {
-        const marker = await withStorage(s => s.getMemory(SYSTEM, REST_SCOPE_KEEP_WORKING_KEY));
-        assert(marker === null, `a 3.x boot wrote ${JSON.stringify(marker?.value)}`);
+    await test('1c. the database has no record of the step, as one that comes from 3.x', async () => {
+        const left = await withStorage(async s => {
+            for (const k of STEP_RECORDS) await s.deleteMemory(SYSTEM, k);
+            return Promise.all(STEP_RECORDS.map(k => s.getMemory(SYSTEM, k)));
+        });
+        assert(left.every(r => r === null), `still there: ${JSON.stringify(left.map(r => r?.key))}`);
     });
 
-    console.log(`\nPhase 2: the same database as ${NEW_RELEASE}`);
-    server = await startServer(NEW_RELEASE);
+    console.log('\nPhase 2: a node started on that database');
+    // Boot 1 may have written an incident of its own for what a fresh node seeds; only boot 2's counts.
+    const secondBootBegan = new Date().toISOString();
+    server = await startServer(2);
     token = await ownerToken(BASE, owner.name);
 
     await test('2a. the agent holds both words and keeps every word it held', async () => {
@@ -220,11 +219,11 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
         for (const w of [...BEFORE, ...probes.map(p => p.word)]) assert(held.includes(w), `veteran holds [${held.join(', ')}], not ${w}`);
     });
 
-    await test('2b. with a fresh token it reaches both routes on 4.0.0, without the Deprecation headers', async () => {
+    await test('2b. with a fresh token it reaches both routes, without a Deprecation header', async () => {
         const t = await agentToken(veteran);
         for (const p of probes) {
             const r = await p.call(t);
-            assert(r.status === 404 && r.body?.error?.code === 'NOT_FOUND' && !deprecated(r), `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert(pastGate(r), `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
         }
     });
 
@@ -236,14 +235,14 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
         assert(events[0].link === '/v1/profile?tab=agents', `link: ${events[0].link}`);
     });
 
-    await test('2d. an agent made after the step does not get the words, and is refused on 4.0.0', async () => {
+    await test('2d. an agent made after the step does not get the words, and is refused', async () => {
         newcomer = await createAgent(owner.name, token, 'newcomer', BEFORE);
         const held = await scopesOf(token, owner.name, 'newcomer');
         for (const p of probes) assert(!held.includes(p.word), `newcomer holds [${held.join(', ')}]`);
         const t = await agentToken(newcomer);
         for (const p of probes) {
             const r = await p.call(t);
-            assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert(refused(r), `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
         }
     });
 
@@ -251,8 +250,8 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
         const narrowed = (await scopesOf(token, owner.name, 'veteran')).filter(w => w !== 'ext:invoke');
         const r = await json('/v1/agents/veteran/scopes', { method: 'PATCH', headers: auth(token), body: JSON.stringify({ scopes: narrowed }) });
         assert(r.status === 200, `narrow ${r.status}: ${JSON.stringify(r.body.error)}`);
-        const refused = await probes[0].call(await agentToken(veteran));
-        assert(refused.status === 403 && refused.body?.error?.code === 'SCOPE_DENIED', `after narrowing: ${refused.status}`);
+        const after = await probes[0].call(await agentToken(veteran));
+        assert(refused(after), `after narrowing: ${after.status}`);
     });
 
     await stopServer(server);
@@ -264,8 +263,8 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
             `the record under ${SYSTEM} ${REST_SCOPE_KEEP_WORKING_KEY} reads ${JSON.stringify(marker?.value ?? null)}`);
     });
 
-    console.log(`\nPhase 3: ${NEW_RELEASE} again`);
-    server = await startServer(NEW_RELEASE);
+    console.log('\nPhase 3: the same database again, the step recorded');
+    server = await startServer(3);
     token = await ownerToken(BASE, owner.name);
     // Give the boot's steps the time phase 2 needed before reading what they did not do.
     await new Promise(r => setTimeout(r, 3000));
@@ -288,11 +287,10 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
     await stopServer(server);
 
     await test('3d. the Security page holds one incident about the step, naming the words', async () => {
-        // Only this suite's: the runner empties the database between suites but not before the first,
-        // and on Postgres its own node starts on that database before this suite does.
+        // Only those since boot 2: boot 1 and, on Postgres, the runner's own node ran the step before it.
         const incidents = await withStorage(async (s) => (await s.listAllMemory({ prefix: 'security.incident.', limit: 1000 })).items
             .map(r => r.value as { type?: string; detail?: string; createdAt?: string })
-            .filter(v => v?.type === 'scope_words_kept' && String(v.createdAt) >= suiteBegan));
+            .filter(v => v?.type === 'scope_words_kept' && String(v.createdAt) >= secondBootBegan));
         assert(incidents.length === 1, `found ${incidents.length} scope_words_kept incidents`);
         assert(String(incidents[0].detail).includes('ext:invoke'), `detail: ${incidents[0].detail}`);
     });

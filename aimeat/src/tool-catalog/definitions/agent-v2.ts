@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./agent-messaging.ts
  * @version-history
+ *   2026-12-25 — aimeat_v2_task_list and aimeat_v2_task_get drop scopeEnforcedFrom: task:read applies.
  *   v1.2.0 — 2026-12-12 — aimeat_v2_push_set says the target hears task news too (task.assigned); the
  *     push tools say an agent holding agent:write manages another agent's targets of the same owner.
  *   v1.1.0 — 2026-10-12 — aimeat_v2_task_list and aimeat_v2_task_get name task:read, the word their REST
@@ -17,7 +18,6 @@
 import { partsSchema } from '../input-schemas.js';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere } from './types.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 
 export const agentV2Tools = [
     // -- Agent v2 messaging: a turn between two principals of one account --
@@ -152,9 +152,8 @@ export const agentV2Tools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Tasks', readOnlyHint: true },
-        // The word GET /v1/agents/v2/tasks asks from 4.0.0 (auth/rest-scope-gate.ts).
+        // The word GET /v1/agents/v2/tasks asks (auth/rest-scope-gate.ts).
         scope: 'task:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         surfaces: ['agent'],
         supportsResponseFormat: true,
         conciseFields: ['taskId', 'status', 'assignedTo', 'createdBy', 'lastUpdatedAt'],
@@ -173,9 +172,8 @@ export const agentV2Tools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read One Task', readOnlyHint: true },
-        // The word GET /v1/agents/v2/tasks/:taskId asks from 4.0.0 (auth/rest-scope-gate.ts).
+        // The word GET /v1/agents/v2/tasks/:taskId asks (auth/rest-scope-gate.ts).
         scope: 'task:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         surfaces: ['agent'],
         input: {
             task_id: { type: 'string', required: true, description: 'The task id.' },

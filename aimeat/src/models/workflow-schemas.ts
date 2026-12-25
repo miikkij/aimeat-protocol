@@ -16,6 +16,7 @@
  *     (Zod validation for the descriptor is added in Phase 3 with the CRUD routes)
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-25 — The costCapMorsels comments say what a save does now: it refuses the field.
  *   2026-12-24 -- WorkflowRunStep.heldInputs: the inputs left out because they are held for their content risk marks.
  *   2026-12-23 -- WorkflowRunStep.waitingDoer takes the reasons not-reader and holder-left, and human.notAsked names the
  *     members a question could not be put to (security review portion 40, F-c0afb3d73c and F-37fd79ebfb).
@@ -516,9 +517,9 @@ export interface WorkflowDef {
    */
   maxCostUsd?: number | null;
   /**
-   * Deprecated 2026-09-25 and removed in 4.0.0; nothing ever read it: a morsel paces what agents store,
-   * is not money and cannot cap a spend. Until 4.0.0 a save that sets it succeeds, does not keep it and
-   * answers with a warning naming maxCostUsd. Definitions saved before 2026-09-25 may still carry it.
+   * Removed in 4.0.0: a save that sets it is refused, naming maxCostUsd (services/workflow/store.ts).
+   * Nothing reads it: a morsel paces what agents store, is not money and cannot cap a spend.
+   * Definitions saved before 2026-09-25 may still carry it.
    */
   costCapMorsels?: number | null;
   /** The confirmation of the worst case, needed when a paid step may run more than 20 times (models/workflow-cost.ts). */
@@ -881,7 +882,7 @@ export const WorkflowDefInputSchema = z.object({
   loops: z.array(WorkflowLoopSchema).max(20).optional(),
   /** A workspace workflow's owner (an account name); the publisher when left out. See WorkflowScope.owner. */
   owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
-  /** Accepted and ignored until its removal in 4.0.0; the save warns. See WorkflowDef.costCapMorsels. */
+  /** Parsed so that the save can refuse it by name. See WorkflowDef.costCapMorsels. */
   costCapMorsels: z.number().int().nonnegative().nullable().optional(),
   /**
    * Save the definition although a sub-workflow step moved to a version whose contract breaks a step of it

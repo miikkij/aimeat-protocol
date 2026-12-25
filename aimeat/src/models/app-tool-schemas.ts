@@ -11,12 +11,14 @@
  *   morsel is never a price.
  * @structure AppToolSchema · AppToolPlanSchema · AppToolsDocSchema · appToolsKey · AppTool · AppToolsDoc ·
  *   isToolPriced · toolTollMorsels · isToolOffered · normalizeToolPacing · legacyToolPriceRefusal ·
- *   presentToolPacing · toolMoneyPrices · applyLockedInput
+ *   toolMoneyPrices · applyLockedInput
  * @usage
  *   const rec = await storage.getMemory(sellerGhii, appToolsKey(appId));
  *   const doc = AppToolsDocSchema.parse(rec.value);
  *   const pacing = toolTollMorsels(tool);   // tollMorsels + a deprecated price.morsels
  * @version-history
+ *   2026-12-25 — legacyToolPriceRefusal no longer asks the node's version, and presentToolPacing is gone:
+ *     a response shows a tool's pacing as `toll_morsels` alone.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.8.0 — 2026-11-01 — A tool takes `deliversData`, the provider's statement for its EXCHANGE listing (plan D5.5).
  *   v1.7.0 — 2026-10-11 — A morsel is pacing, never a price. isToolPriced is money only; a tool's
@@ -56,7 +58,7 @@ import { z } from 'zod';
 import { MONEY_CURRENCIES, moneyPricesOf } from '../commerce/money.js';
 import { ProvenanceSchema, OdpsExtrasSchema } from './odps-schemas.js';
 import { TOLL_MORSELS_MAX } from './offer-schemas.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 
 /** A provider pricing plan on a sellable tool — mirrors exchange-market OfferingPlan so a tool can carry
  *  per-call / volume-bundle / subscription pricing surfaced on its EXCHANGE offering. */
@@ -116,14 +118,15 @@ export const AppToolSchema = z.object({
    */
   tollMorsels: z.number().int().min(0).max(100).optional(),
   /**
-   * Deprecated (3.x): an old morsel "price", read as pacing and added to `tollMorsels`
-   * (toolTollMorsels). Accepted until MORSEL_PRICE_FIELDS_REMOVED_IN (legacyToolPriceRefusal).
+   * The 3.x morsel "price". A write that sends it is refused with MORSEL_PRICE_REMOVED
+   * (legacyToolPriceRefusal). In a manifest stored before 4.0.0 it is read as pacing and added to
+   * `tollMorsels` (toolTollMorsels).
    */
   price: z.object({
     morsels: z.number().int().nonnegative(),
     unit: z.string().max(40).optional(),
-    // Present on the mirror a read answers with (presentToolPacing). A client that sends the mirror
-    // back has sent the pacing amount it already holds, so a marked price is not added again.
+    // Present on the mirror a 3.x node answered a read with. In a manifest stored with it, the price
+    // repeats the pacing amount beside it, so a marked price is not added again.
     deprecated: z.string().max(400).optional(),
   }).optional(),
   /** Money price per call: amount in 6-decimal MICRO-UNITS (1 EUR = 1_000_000) + ISO code. */
@@ -278,13 +281,11 @@ export function normalizeToolPacing<T extends { tollMorsels?: number; price?: { 
 }
 
 /**
- * The write-side refusal for a manifest from MORSEL_PRICE_FIELDS_REMOVED_IN on: null while the old
- * field is accepted (it is read as pacing), else the 400 MORSEL_PRICE_REMOVED to answer when any tool
- * still sends `price.morsels`.
+ * The write-side refusal for a manifest: the 400 MORSEL_PRICE_REMOVED to answer when any tool sends
+ * `price.morsels`, else null.
  */
 export function legacyToolPriceRefusal(doc: { tools?: Array<{ name?: string; price?: { morsels?: number } | null }> }):
   { status: 400; code: 'MORSEL_PRICE_REMOVED'; message: string } | null {
-  if (legacyMorselFieldsLive()) return null;
   const named = (doc.tools ?? []).filter(t => t.price && typeof t.price.morsels === 'number').map(t => t.name ?? '?');
   if (!named.length) return null;
   return {
@@ -292,14 +293,6 @@ export function legacyToolPriceRefusal(doc: { tools?: Array<{ name?: string; pri
     message: `price.morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: a morsel is pacing, not a price. `
       + `Set tollMorsels (the pacing amount per use) and priceMoney on: ${named.join(', ')}.`,
   };
-}
-
-/** A tool's pacing as a response shows it: `toll_morsels`, and the deprecated `price` mirror until 4.0.0. */
-export function presentToolPacing(t: Parameters<typeof toolTollMorsels>[0] & { price?: { unit?: string } | null }):
-  { toll_morsels: number; price?: { morsels: number; unit: string; deprecated: string } } {
-  const toll = toolTollMorsels(t);
-  if (toll <= 0 || !legacyMorselFieldsLive()) return { toll_morsels: toll };
-  return { toll_morsels: toll, price: { morsels: toll, unit: t.price?.unit ?? 'per-call', deprecated: MORSEL_PRICE_DEPRECATION } };
 }
 
 /**

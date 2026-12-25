@@ -11,18 +11,13 @@
  *     has keeps its words, and only storage:read is given.
  *   - Nothing for: an app on the default set (it has storage:read), an app that declares it, an app
  *     whose owner removed it, an app that only mentions the path in prose, an app published after.
- *   - Once per node, never before 4.0.0; the owner's feed and the operator's Security page say so.
+ *   - Once per node; the owner's feed and the operator's Security page say so.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-storage-read-keep.test.ts
  * @version-history
+ *   2026-12-25 — The step asks no version, so the test of a 3.x node is removed.
  *   v1.0.0 — 2026-10-20 — Initial.
  */
-import { describe, it, expect, beforeAll, vi } from 'vitest';
-
-const v = vi.hoisted(() => ({ version: '4.1.1' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
+import { describe, it, expect, beforeAll } from 'vitest';
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -65,7 +60,6 @@ const signsIn = (code: string, meta = DECLARED) =>
 const allowance = (app: string) => readAppScopeAllowance(storage, `${OWNER}/${app}`);
 
 beforeAll(async () => {
-    v.version = '4.1.1';
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test' };
@@ -91,18 +85,14 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('storage:read for apps that read /v1/pub', () => {
-    it('does nothing on a 3.x node and leaves no record', async () => {
-        const r = await keepStorageReadForAppsOnce(storage, config, { version: '3.27.0' });
-        expect(r.ran).toBe(false);
-        expect(await storage.getMemory(`system@${NODE_ID}`, APP_STORAGE_READ_KEEP_KEY)).toBeNull();
-    });
-
     it('gives the word to the apps whose code reads /v1/pub and whose sign-in does not ask for it, and to nothing else', async () => {
         const startedAt = new Date().toISOString();
         await publish('fresh.html', signsIn("session.fetch('/v1/pub/' + key)"), new Date(Date.now() + 1000).toISOString());
+        expect(await storage.getMemory(`system@${NODE_ID}`, APP_STORAGE_READ_KEEP_KEY)).toBeNull();
 
         const r = await keepStorageReadForAppsOnce(storage, config, { existedBefore: startedAt });
         expect(r.ran).toBe(true);
+        expect(await storage.getMemory(`system@${NODE_ID}`, APP_STORAGE_READ_KEEP_KEY)).not.toBeNull();
         expect(r.apps.map(a => [a.appId, a.words]).sort()).toEqual([
             [`${OWNER}/literal.html`, ['storage:read']],
             [`${OWNER}/photos.html`, ['storage:read']],

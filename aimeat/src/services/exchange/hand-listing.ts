@@ -21,6 +21,7 @@
  *   const out = await listByHand({ storage, config }, { owner, principal }, body);
  *   if (!out.ok) → out.status, out.code, out.message, out.details
  * @version-history
+ *   2026-12-25 — writtenPacing refuses price_morsels without asking the node's version.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.0.0 — 2026-12-22 — Moved out of routes/exchange-market.ts, with the four rules above (security review
  *     portion 36: C7, C11, F-be69762e83, F-53a5663534, F-48e59af98a).
@@ -28,7 +29,7 @@
 import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { AppToolsDocSchema, appToolsKey, toolMoneyPrices } from '../../models/app-tool-schemas.js';
 import { ProvenanceSchema, OdpsExtrasSchema, type Provenance, type OdpsExtras } from '../../models/odps-schemas.js';
 import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
@@ -112,14 +113,12 @@ function odpsIn(v: unknown): Parsed<OdpsExtras> {
 
 /**
  * The pacing amount a listing write states (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-
- * arvoa): `toll_morsels`, plus a 3.x `price_morsels`, which is pacing and is accepted until
- * MORSEL_PRICE_FIELDS_REMOVED_IN and refused with MORSEL_PRICE_REMOVED from it. The sum is capped at
- * TOLL_MORSELS_MAX; the node's per-use ceiling still applies when it is charged. `amount` is null when
- * the write states neither.
+ * arvoa): `toll_morsels`, capped at TOLL_MORSELS_MAX; the node's per-use ceiling still applies when it
+ * is charged. A 3.x `price_morsels` above 0 is refused with MORSEL_PRICE_REMOVED. `amount` is null when
+ * the write states no pacing amount.
  */
 function writtenPacing(b: Body): { ok: true; amount: number | null } | { ok: false; code: string; message: string } {
-  const legacy = typeof b.price_morsels === 'number' && b.price_morsels > 0 ? Math.floor(b.price_morsels) : 0;
-  if (legacy > 0 && !legacyMorselFieldsLive()) {
+  if (typeof b.price_morsels === 'number' && Math.floor(b.price_morsels) > 0) {
     return { ok: false, code: 'MORSEL_PRICE_REMOVED',
       message: `price_morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: a morsel is pacing, not a price. Send toll_morsels (the pacing amount per use) and price_money.` };
   }
@@ -127,9 +126,7 @@ function writtenPacing(b: Body): { ok: true; amount: number | null } | { ok: fal
   if (raw !== undefined && raw !== null && !(typeof raw === 'number' && Number.isInteger(raw) && raw >= 0)) {
     return { ok: false, code: 'INVALID_TOLL', message: 'toll_morsels must be a whole number of morsels, 0 or more' };
   }
-  const declared = typeof raw === 'number' ? raw : null;
-  if (declared === null && legacy === 0) return { ok: true, amount: null };
-  return { ok: true, amount: Math.min((declared ?? 0) + legacy, TOLL_MORSELS_MAX) };
+  return { ok: true, amount: typeof raw === 'number' ? Math.min(raw, TOLL_MORSELS_MAX) : null };
 }
 
 /** What a source gives for its listing: the product, its terms and its own texts. */

@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — POST /v1/ghii/login has no code left that sends a password to another node: a person of
+ *     a peer got 409 FEDERATED_SIGN_IN_AT_HOME already, by the node's version. The answers are unchanged.
  *   2026-12-25 — POST /v1/ghii/login answers an unknown name, an unknown address and an account with no
  *     password as a wrong password: 401 in the same time, no NO_PASSWORD (checkSignInPassword).
  *   2026-12-25 — The required two-step answer refuses an account whose home is another node before it makes
@@ -109,19 +111,14 @@ import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../../services/email.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { coerceTier, tierCeiling } from '../../services/federation/tiers.js';
-import { generateKeyPair, sign } from '../../auth/keypair.js';
+import { generateKeyPair } from '../../auth/keypair.js';
 import { fromNodeMachine } from '../../auth/loopback-pass.js';
-import { audienceProof } from '../../services/signed-node-request.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import { validateOwnerName } from '../../utils/gaii.js';
 import { issueJWT } from '../../auth/jwt.js';
 import { hashPassword } from '../../services/password.js';
 import { checkSignInPassword, checkSecondFactor } from '../../services/password-check.js';
-import { federationAuthPayload } from '../../services/federation/auth-payload.js';
-import { visitorSession } from '../../services/federation/home-attestation.js';
-import { passwordRelayAllowed } from '../../config/federation.js';
-import { peerFetch } from '../../utils/peer-fetch.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
@@ -445,7 +442,7 @@ export function registerRegisterLoginRoutes(
 
         // Password sign-in policy (services/sign-in-policy.ts), before any password is read: `off`
         // refuses every account. A visitor from another node holds no operator role here, so
-        // `operators` refuses it too, before its password is sent to the home node.
+        // `operators` refuses it too.
         const passwordOff = federatedNodeId ? passwordWayInRefusal(config, null) : passwordSignInRefusal(config);
         if (passwordOff) {
             res.status(passwordOff.status).json(error(config.nodeId, passwordOff.code, passwordOff.message));
@@ -458,7 +455,7 @@ export function registerRegisterLoginRoutes(
             loginName = resolved.ok ? resolved.ownerName : '';
         }
 
-        // --- Federated login: route auth request to the home node ---
+        // --- A person of another node: they sign in on their home node ---
         if (federatedNodeId) {
             if (!peers || peers.size === 0) {
                 res.status(400).json(error(config.nodeId, 'FEDERATION_UNREACHABLE',
@@ -499,178 +496,15 @@ export function registerRegisterLoginRoutes(
                 return;
             }
 
-            // The password stays with the person and their home node: a home peer that signs
-            // attestations itself, and every peer once the window closes, gets the person sent to it
-            // instead (decision 2026-12-13, P5). The password is not read or sent on.
-            if (!passwordRelayAllowed(homePeer.softwareVersion).allowed) {
-                res.status(409).json(error(config.nodeId, 'FEDERATED_SIGN_IN_AT_HOME',
-                    `Sign in on your home node, ${homePeer.nodeId}. It vouches for you to this node, and your password stays there.`,
-                    409, {
-                        home_node: homePeer.nodeId,
-                        start_url: `/v1/ghii/login/federated/start?home=${encodeURIComponent(homePeer.nodeId)}`,
-                    }));
-                return;
-            }
-
-            // Send verification request to the home node, signed with this node's key (the home node
-            // verifies it, secaudit 2026-10 D1). The address is the peer record's, which the operator
-            // approved; peerFetch refuses a redirect, so the password does not follow one anywhere else.
-            try {
-                const nodeKey = await storage.getNodeKey();
-                if (!nodeKey) {
-                    res.status(500).json(error(config.nodeId, 'INTERNAL', 'Node keys not available'));
-                    return;
-                }
-                const timestamp = new Date().toISOString();
-                const signedAuth = federationAuthPayload({ username: loginName, requesting_node: config.nodeId, timestamp });
-                const signature = await sign(nodeKey.privateKey, signedAuth);
-                // The node it is for, with a second signature a node on an older version ignores (A7).
-                const audience = await audienceProof(nodeKey.privateKey, signedAuth, homePeer.nodeId);
-                const verifyResp = await peerFetch(`${homePeer.url}/v1/federation/auth/verify`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        username: loginName,
-                        password,
-                        requesting_node: config.nodeId,
-                        timestamp,
-                        signature,
-                        ...audience,
-                        // The person's second factor, typed here, checked at home.
-                        ...(typeof totp_code === 'string' && totp_code ? { totp_code } : {}),
-                        ...(typeof backup_code === 'string' && backup_code ? { backup_code } : {}),
-                    }),
-                // The home node's answer is read up to 64 kB: an attestation is a few hundred bytes.
-                }, { timeoutMs: 10_000, maxBytes: 64 * 1024 });
-                if (!verifyResp.ok) {
-                    if (verifyResp.reason === 'timeout') {
-                        res.status(504).json(error(config.nodeId, 'FEDERATION_UNREACHABLE',
-                            `Home node ${federatedNodeId} did not respond in time`));
-                        return;
-                    }
-                    // Unreachable, a redirect or an answer over 64 kB.
-                    logger.warn('Federation auth error', { node: federatedNodeId, error: verifyResp.message });
-                    res.status(502).json(error(config.nodeId, 'FEDERATION_UNREACHABLE',
-                        `Failed to reach home node ${federatedNodeId}`));
-                    return;
-                }
-                // A body that is not JSON is null here, and refused just below.
-                const parsed: unknown = verifyResp.json ?? null;
-                if (verifyResp.status < 200 || verifyResp.status >= 300) {
-                    const body = (parsed ?? {}) as Record<string, unknown>;
-                    const errCode = (body as { error?: { code?: string } }).error?.code ?? 'FEDERATION_AUTH_FAILED';
-                    const errMsg = (body as { error?: { message?: string } }).error?.message ?? 'Remote authentication failed';
-                    // A lock (429) is said as a lock; everything else as a refused sign-in.
-                    const status = verifyResp.status === 403 || verifyResp.status === 429 ? verifyResp.status : 401;
-                    res.status(status).json(error(config.nodeId, errCode as string, errMsg as string));
-                    return;
-                }
-
-                const result = (parsed ?? {}) as {
-                    data?: {
-                        verified?: boolean;
-                        ghii?: string;
-                        display_name?: string;
-                        home_node?: string;
-                        home_url?: string;
-                        scopes?: string[];
-                        signature?: string;
-                    };
-                };
-                const attestation = result.data;
-                if (!attestation?.ghii) {
-                    res.status(502).json(error(config.nodeId, 'FEDERATION_AUTH_FAILED',
-                        'Invalid attestation received from home node'));
-                    return;
-                }
-
-                // ── The attestation's signature, verified UNCONDITIONALLY ──
-                //
-                // This used to read `if (homePeer.publicKey && attestation.signature)`, so the two
-                // ways of having nothing to check were the two ways of skipping the check: a peer
-                // with no stored key, or a reply with no signature field, signed the caller in on
-                // the strength of an HTTP 200 from a URL. On the LOGIN path. Rule 10's federation
-                // invariant says these are verified unconditionally, and a conditional verification
-                // is not a weaker version of that — it is its absence, arranged so that the party
-                // who benefits picks which one applies.
-                //
-                // FAIL CLOSED, AND SAY WHICH. The two causes need different people to act: a
-                // missing pinned key is this node's operator running key exchange with that peer, a
-                // missing signature is the other node's operator upgrading. Answering "invalid"
-                // for both would send each of them looking at the wrong end.
-                const { verify: verifySignature } = await import('../../auth/keypair.js');
-                if (!homePeer.publicKey) {
-                    logger.warn('Federated login refused: no key is pinned for the home node', {
-                        peer: homePeer.nodeId, peerUrl: homePeer.url, ghii: attestation.ghii,
-                    });
-                    res.status(401).json(error(config.nodeId, 'PEER_KEY_MISSING',
-                        'This node holds no verification key for your home node, so it cannot check that the reply came from it. Your operator can run key exchange with that node.'));
-                    return;
-                }
-                if (!attestation.signature) {
-                    logger.warn('Federated login refused: the home node sent an unsigned attestation', {
-                        peer: homePeer.nodeId, peerUrl: homePeer.url, ghii: attestation.ghii,
-                    });
-                    res.status(401).json(error(config.nodeId, 'ATTESTATION_UNSIGNED',
-                        'Your home node did not sign its reply, so this node cannot tell it is really from them. Sign in on your home node instead.'));
-                    return;
-                }
-                const attestationPayload = Object.fromEntries(
-                    Object.entries(attestation).filter(([k]) => k !== 'signature'),
-                );
-                const payloadJson = JSON.stringify(attestationPayload);
-                const sigValid = await verifySignature(homePeer.publicKey, payloadJson, attestation.signature);
-                if (!sigValid) {
-                    logger.warn('Federated login refused: the attestation signature did not verify', {
-                        peer: homePeer.nodeId, peerUrl: homePeer.url, ghii: attestation.ghii,
-                    });
-                    res.status(401).json(error(config.nodeId, 'INVALID_ATTESTATION',
-                        'The reply from your home node is not signed by the key this node holds for it.'));
-                    return;
-                }
-                // The signature proves who answered; `verified` is what they answered. A home node
-                // says "wrong password" with a signed { verified: false }, and until 2026-09-08 that
-                // still minted a session because only `ghii` was read (e2e-federated-session).
-                if (attestation.verified !== true) {
-                    res.status(401).json(error(config.nodeId, 'FEDERATION_AUTH_FAILED',
-                        'Your home node did not verify these credentials.'));
-                    return;
-                }
-
-                // Scopes come from the RECEIVING node's policy, not the home node's attestation, and
-                // the session is a VISITOR, named by its home GHII and holding no local role. `loginName`
-                // alone is the local part, which a LOCAL account can share; a role of 'owner' made every
-                // endpoint that asks the role take the visitor for that account (secaudit 2026-09, F-1).
-                // Both are visitorSession's (services/federation/home-attestation.ts).
-                // The node that signed is the visitor's home. An attestation naming another home node
-                // is a peer vouching for users that are not its own.
-                if (attestation.home_node !== undefined && attestation.home_node !== homePeer.nodeId) {
-                    logger.warn('Federated login refused: the attestation names another home node', {
-                        peer: homePeer.nodeId, named: attestation.home_node, ghii: attestation.ghii,
-                    });
-                    res.status(401).json(error(config.nodeId, 'INVALID_ATTESTATION',
-                        'The reply names another home node than the one it came from.'));
-                    return;
-                }
-                const session = await visitorSession(config, homePeer, {
-                    owner: loginName, ghii: attestation.ghii,
-                    display_name: attestation.display_name, home_url: attestation.home_url,
-                });
-                res.set('Cache-Control', 'no-store');
-                res.set('Pragma', 'no-cache');
-                res.json(success(config.nodeId, session));
-                return;
-            } catch (err) {
-                if (err instanceof Error && err.name === 'TimeoutError') {
-                    res.status(504).json(error(config.nodeId, 'FEDERATION_UNREACHABLE',
-                        `Home node ${federatedNodeId} did not respond in time`));
-                    return;
-                }
-                logger.warn('Federation auth error', { node: federatedNodeId, error: String(err) });
-                res.status(502).json(error(config.nodeId, 'FEDERATION_UNREACHABLE',
-                    `Failed to reach home node ${federatedNodeId}`));
-                return;
-            }
+            // The password stays with the person and their home node, which vouches for them here
+            // (routes/ghii/login-federated.ts; decision 2026-12-13, P5). It is not read or sent on.
+            res.status(409).json(error(config.nodeId, 'FEDERATED_SIGN_IN_AT_HOME',
+                `Sign in on your home node, ${homePeer.nodeId}. It vouches for you to this node, and your password stays there.`,
+                409, {
+                    home_node: homePeer.nodeId,
+                    start_url: `/v1/ghii/login/federated/start?home=${encodeURIComponent(homePeer.nodeId)}`,
+                }));
+            return;
         }
 
         const ghii = `${loginName}@${config.nodeId}`;

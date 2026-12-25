@@ -12,18 +12,19 @@
  *   change away from the 800-line ceiling. Splitting by pure extraction keeps the diff to the thing
  *   being added instead of reflowing a file two sessions are working in.
  *
- *   Two of the settings keep a deprecated sign-in alive, and each names the release that removes it
- *   (OWNER_KEY_LOGIN_REMOVED_IN, WS_QUERY_TOKEN_REMOVED_IN). From that release the setting has no
- *   effect: the default is off, and the code path that reads it asks the version again
- *   (ownerKeyLoginAllowed, wsQueryTokenAllowed), so a live config change cannot turn it back on
- *   (Core 2026-11 AUTH-05, AUTH-24, HTTP-08).
+ *   Two of the settings, ownerKeyLogin and wsQueryToken, change nothing: the sign-ins they switched
+ *   were removed in 4.0.0, and the routes refuse them without reading the setting (Core 2026-11
+ *   AUTH-05, AUTH-24, HTTP-08). They stay, always off, so a node that has one in its environment or
+ *   its stored configuration still starts, and the Config page still answers with it. The refusals
+ *   name the release from OWNER_KEY_LOGIN_REMOVED_IN and WS_QUERY_TOKEN_REMOVED_IN.
  * @structure SecurityDoorConfig · securityDoorDefaults() · OWNER_KEY_LOGIN_REMOVED_IN ·
- *   WS_QUERY_TOKEN_REMOVED_IN · ownerKeyLoginAllowed(config, version?) · wsQueryTokenAllowed(config, version?)
+ *   WS_QUERY_TOKEN_REMOVED_IN
  * @usage
  *   interface AimeatConfig extends SecurityDoorConfig { … }
  *   return { ...securityDoorDefaults(), … };
- *   if (!ownerKeyLoginAllowed(config)) refuse();
  * @version-history
+ *   v1.8.0 — 2026-12-25 — ownerKeyLogin and wsQueryToken are always off, with no version comparison;
+ *     ownerKeyLoginAllowed and wsQueryTokenAllowed are gone.
  *   v1.7.1 — 2026-11-15 — requestBodyCheck's comment: the refusal comes after the route's own middleware.
  *   v1.7.0 — 2026-11-14 — requestBodyCheck (AIMEAT_REQUEST_BODY_CHECK: observe, enforce; default
  *     enforce): whether a request body that does not match openapi.yaml is refused (structure
@@ -46,23 +47,12 @@
  *     799 lines.
  *   v1.0.0 — 2026-08-17 — Initial: the refusal log and the credential-door tarpit.
  */
-import { getSoftwareVersion, versionAtLeast } from '../utils/version.js';
 import { bodyCheckModeFrom, type BodyCheckMode } from '../data/openapi-body-modes.js';
 
-/** The release in which the owner-key sign-in on POST /v1/auth/token is gone (Core 2026-11 AUTH-05). */
+/** The release that removed the owner-key sign-in on POST /v1/auth/token, named in its refusals (Core 2026-11 AUTH-05). */
 export const OWNER_KEY_LOGIN_REMOVED_IN = '4.0.0';
-/** The release in which a session token in a WebSocket upgrade URL (`?token=`) is gone (Core 2026-11 AUTH-24). */
+/** The release that removed a session token in a WebSocket upgrade URL (`?token=`), named in its refusal (Core 2026-11 AUTH-24). */
 export const WS_QUERY_TOKEN_REMOVED_IN = '4.0.0';
-
-/** Whether this node signs an owner in with the account key: the setting, and only before the removal. */
-export function ownerKeyLoginAllowed(config: Pick<SecurityDoorConfig, 'ownerKeyLogin'>, version: string = getSoftwareVersion()): boolean {
-  return config.ownerKeyLogin && !versionAtLeast(version, OWNER_KEY_LOGIN_REMOVED_IN);
-}
-
-/** Whether a WebSocket upgrade may carry `?token=`: the setting, and only before the removal. */
-export function wsQueryTokenAllowed(config: Pick<SecurityDoorConfig, 'wsQueryToken'>, version: string = getSoftwareVersion()): boolean {
-  return config.wsQueryToken && !versionAtLeast(version, WS_QUERY_TOKEN_REMOVED_IN);
-}
 
 export interface SecurityDoorConfig {
   /**
@@ -113,21 +103,16 @@ export interface SecurityDoorConfig {
   adminSetupOpenAfterFirstOperator: boolean;
 
   /**
-   * Whether POST /v1/auth/token still signs an owner in with the account's Ed25519 signing key (the
-   * legacy owner-key sign-in RFC v4.0 deprecates). DEPRECATED: default on in 3.x, because the auth
-   * SDK's password-less registration and existing scripts use it; removed in 4.0.0. Even when on, an
-   * account with two-step sign-in armed is refused on this route, and the key is replaced when the
-   * password is reset. AIMEAT_OWNER_KEY_LOGIN, default true.
+   * The setting of the owner-key sign-in on POST /v1/auth/token, removed in 4.0.0. Always off, and no
+   * code reads it: the route answers 410 OWNER_KEY_LOGIN_OFF. AIMEAT_OWNER_KEY_LOGIN has no effect.
    */
   ownerKeyLogin: boolean;
 
   /**
-   * Whether a WebSocket upgrade (/v1/realtime/ws, /v1/personal/tunnel, /v1/connect/tunnel) still takes
-   * the session token in its URL as `?token=`. A reverse proxy writes URLs to its access log, so that
-   * log held live session tokens (secrets audit 2026-10-09, d3); current clients use a single-use
-   * ticket (POST /v1/ws/ticket) or an Authorization header. DEPRECATED: default on in 3.x for older
-   * clients, removed in 4.0.0. Off: the upgrade answers 401 WS_QUERY_TOKEN_DISABLED. Read on every
-   * upgrade, so a live change applies at once. AIMEAT_WS_QUERY_TOKEN, default true.
+   * The setting of the session token in a WebSocket upgrade URL (`?token=` on /v1/realtime/ws,
+   * /v1/personal/tunnel and /v1/connect/tunnel), removed in 4.0.0 because a reverse proxy writes URLs
+   * to its access log (secrets audit 2026-10-09, d3). Always off, and no code reads it: the upgrade
+   * answers 401 WS_QUERY_TOKEN_DISABLED. AIMEAT_WS_QUERY_TOKEN has no effect.
    */
   wsQueryToken: boolean;
 
@@ -200,8 +185,8 @@ export function securityDoorDefaults(): SecurityDoorConfig {
     loginTarpitWindowMs: parseInt(process.env.AIMEAT_LOGIN_TARPIT_WINDOW_MS ?? '900000', 10),
     loginTarpitMaxConcurrent: parseInt(process.env.AIMEAT_LOGIN_TARPIT_MAX_CONCURRENT ?? '50', 10),
     adminSetupOpenAfterFirstOperator: process.env.AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR === 'true',
-    ownerKeyLogin: process.env.AIMEAT_OWNER_KEY_LOGIN !== 'false' && !versionAtLeast(getSoftwareVersion(), OWNER_KEY_LOGIN_REMOVED_IN),
-    wsQueryToken: process.env.AIMEAT_WS_QUERY_TOKEN !== 'false' && !versionAtLeast(getSoftwareVersion(), WS_QUERY_TOKEN_REMOVED_IN),
+    ownerKeyLogin: false,
+    wsQueryToken: false,
     secretHostAskDefault: process.env.AIMEAT_SECRET_HOST_ASK_DEFAULT !== 'false',
     secretShareMaxBytes: parseInt(process.env.AIMEAT_SECRET_SHARE_MAX_BYTES ?? '1048576', 10),
     secretShareCheck: process.env.AIMEAT_SECRET_SHARE_CHECK !== 'false',

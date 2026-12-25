@@ -13,7 +13,7 @@
  *
  *   POST /v1/ghii/login/federated { attestation, signature } declares the credential kind
  *   'home-attestation' (auth/credential-strategies-node.ts), which checks the attestation, and
- *   answers with the same visitor session the password relay answered with. An API client that
+ *   answers with a visitor session (or a member account's session). An API client that
  *   signed in on its home node posts here directly with what POST /v1/federation/auth/attest gave it.
  *   A browser's POST also says that this browser started the sign-in (`state`) or that the person
  *   pressed to go on (`confirmed`); without either it is refused 409 SIGN_IN_NOT_CONFIRMED
@@ -21,6 +21,8 @@
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
  * @usage registerFederatedLoginRoutes(router, config, storage, peers) from routes/ghii.ts
  * @version-history
+ *   v1.4.1 — 2026-12-25 — The start route's branch for a home node inside the password-relay window
+ *     (HOME_SIGN_IN_UNAVAILABLE) is gone: the window is closed on every node of this release.
  *   v1.4.0 — 2026-12-25 — A browser's sign-in needs this browser's own start or the person's press; the
  *     return path is checked with the one shared rule, and a refusal's code is written before the
  *     path's fragment (security review portion 55).
@@ -50,7 +52,6 @@ import { vouchedPerson } from '../../services/identity/person-vouch.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { noticeDepsOf, sendMembershipNotice } from '../../services/federation/member-act/memberships.js';
 import { visitorSession } from '../../services/federation/home-attestation.js';
-import { passwordRelayAllowed } from '../../config/federation.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { validateBody } from '../../models/schemas.js';
 import { signInStartedHere, withSignInState } from '../../middleware/federated-sign-in-state.js';
@@ -95,10 +96,6 @@ export function registerFederatedLoginRoutes(
       refuse('FEDERATION_AUTH_NOT_ALLOWED');
       return;
     }
-    // A home node on an older release has no sign-in step for this; inside the window its people
-    // still type their home password in this node's dialog (config/federation.ts passwordRelayAllowed).
-    const relay = passwordRelayAllowed(peer.softwareVersion);
-    if (relay.allowed && relay.reason !== 'peer-unknown') { refuse('HOME_SIGN_IN_UNAVAILABLE'); return; }
     const target = new URL('/', peer.url.replace(/\/+$/, '') + '/');
     target.searchParams.set('auth_step', 'federated_start');
     target.searchParams.set('audience', config.nodeId);

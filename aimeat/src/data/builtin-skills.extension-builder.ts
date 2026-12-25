@@ -28,6 +28,7 @@
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
  *   2026-12-25 — Section 9: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
+ *   2026-12-25 — commercial.payMorsels is named as refused.
  *   2026-12-25 — A named refusal's status: QUOTA_EXCEEDED answers 413.
  *   2026-12-25 — An agent holding secrets:manage changes a secret's address and answers an extension's question,
  *     except one its own call or its own extension asked (security review, items E2.1 and E2.2).
@@ -402,8 +403,8 @@ Every action can have two values, and they do different jobs:
   the trial. Trial calls are not paced and move no money; the count is your memory record
   \`ext.trial.<extension>.<action>\`, callers kept as digests. A visitor with no account gets none.
 - A \`commercial\` block needs a money price, or the action a pacing amount above 0 for a free, paced
-  action. \`commercial.payMorsels\` is the 3.x name of the pacing amount: read as pacing until node
-  4.0.0, refused from 4.0.0 with \`MORSEL_PRICE_REMOVED\`. Write \`tollMorsels\`.
+  action. \`commercial.payMorsels\`, the 3.x name of the pacing amount, is refused with
+  \`MORSEL_PRICE_REMOVED\`. Write \`tollMorsels\`.
 - **One action, several products.** App tools that bind the same action are separate products, and a
   tool's \`lockedInput\` fixes the fields that tell them apart (a tier, a dataset). A direct call to the
   action (\`POST /v1/ext/{name}/{action}\`) settles the contract the caller holds on one of those

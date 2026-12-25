@@ -30,7 +30,7 @@ const { logger } = await import('../../src/utils/logger.js');
 const { toolRegistrar } = await import('../../src/mcp/tool-registrar.js');
 const { withCaughtError } = await import('../../src/mcp/tool-fault.js');
 const { answerScopeDeniedTools } = await import('../../src/mcp/scope-denied-answer.js');
-const { enforcedScopesForTool } = await import('../../src/tool-catalog/scopes.js');
+const { requiredScopesForTool } = await import('../../src/tool-catalog/scopes.js');
 const { scopeIsCovered } = await import('../../src/utils/scope-coverage.js');
 
 const lines: Array<Record<string, unknown>> = [];
@@ -79,7 +79,7 @@ beforeAll(async () => {
   // The permission answer: aimeat_memory_write needs memory:write, which this session lacks, so it
   // is not registered (mcp/index.ts gate) and a call by name reaches the wrapped tools/call handler.
   answerScopeDeniedTools(mcp, {
-    missingWords: (name) => enforcedScopesForTool(name).filter((w) => !scopeIsCovered(deps.scopes(), w)),
+    missingWords: (name) => requiredScopesForTool(name).filter((w) => !scopeIsCovered(deps.scopes(), w)),
     principal: deps.principal,
     baseUrl: 'https://probe.example',
   });

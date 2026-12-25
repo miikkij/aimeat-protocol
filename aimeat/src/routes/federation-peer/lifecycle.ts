@@ -171,7 +171,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
             // A peer that has once sent the proof is held to it (pinnedRefusal; secaudit 2026-10-10 I21).
             const stale = await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body ?? {}, provenSince => audienceRefusal({
                 signed: pingPayload, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-                publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+                publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
             })) ?? await signedMessageRefusalOnNode(fromId, timestamp, signature as string);
             if (stale) { res.status(stale.status).json(error(config.nodeId, stale.code, stale.message)); return; }
             // The checks above waited for storage and for the peer, and an operator may have removed or
@@ -410,7 +410,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
             const named = req.body?.audience !== undefined || req.body?.audience_signature !== undefined;
             const spent = (named ? await audienceRefusal({
                 signed: rotationPayload, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-                publicKey: peer.publicKey, thisNodeId: config.nodeId, required: false,
+                publicKey: peer.publicKey, thisNodeId: config.nodeId,
             }) : null) ?? await signedMessageRefusalOnNode(node_id, timestamp, sig);
             if (spent) { res.status(spent.status).json(error(config.nodeId, spent.code, spent.message)); return; }
         }

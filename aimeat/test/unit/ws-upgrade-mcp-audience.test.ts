@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A WebSocket upgrade (auth/ws-upgrade.ts authenticateUpgrade) refuses a token issued for
- *   this node's MCP endpoint, as a REST route does from 4.0.0 (auth/mcp-token-on-rest.ts; C-6). Such a
+ *   this node's MCP endpoint, as a REST route does (auth/mcp-token-on-rest.ts; C-6). Such a
  *   token opened the realtime socket and the two tunnels.
  *   - Red before the fix: the MCP-bound token was `verified` on all three socket kinds.
  *   - The use kept: a session token without an audience opens each socket as before.
@@ -41,14 +41,14 @@ describe('an upgrade with a token issued for the MCP endpoint', () => {
   it('is refused on every socket kind', async () => {
     for (const kind of SOCKET_KINDS) {
       const { request, url } = upgrade('mcp');
-      expect(await authenticateUpgrade(request, url, kind, false)).toMatchObject({ outcome: 'refused', status: 401, code: 'INVALID_TOKEN' });
+      expect(await authenticateUpgrade(request, url, kind)).toMatchObject({ outcome: 'refused', status: 401, code: 'INVALID_TOKEN' });
     }
   });
 
   it('a session token without an audience still opens each socket', async () => {
     for (const kind of SOCKET_KINDS) {
       const { request, url } = upgrade('session');
-      expect(await authenticateUpgrade(request, url, kind, false)).toMatchObject({ outcome: 'verified', token: 'session', via: 'header' });
+      expect(await authenticateUpgrade(request, url, kind)).toMatchObject({ outcome: 'verified', token: 'session', via: 'header' });
     }
   });
 });

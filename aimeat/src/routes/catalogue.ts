@@ -11,6 +11,7 @@
  * @version-history
  *   2026-12-25 — `category` given twice to GET /v1/catalogue and /v1/catalogue/actions answers 400 too. It
  *     answered 500 on PostgreSQL and an empty list on SQLite (security review portion 58).
+ *   2026-12-25 — POST /v1/catalogue refuses price_morsels without asking the node's version.
  *   2026-12-24 — A text parameter given twice (`search`, the library's `tags`, the directory's place and
  *     interests) answers 400 INVALID_INPUT and names it; it answered 500 (singleQuery; Jouni, 2026-12-24).
  *   2026-12-23 — A copy of an action of a peer in its de-peering grace is listed as that peer's, not as
@@ -74,7 +75,7 @@ import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
 import { cached, TTL, MEMORY_PACKAGES_TAG } from '../services/cache.js';
 import type { DirectoryService } from '../services/directory.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemories } from '../services/classification/present-memory.js';
@@ -449,9 +450,9 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'display_name and description are required'));
       return;
     }
-    // The pacing amount per use: toll_morsels, or the 3.x price_morsels read as pacing until 4.0.0.
-    // A morsel is pacing, not a price (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
-    if (price_morsels !== undefined && !legacyMorselFieldsLive()) {
+    // The pacing amount per use is toll_morsels; the 3.x price_morsels is refused. A morsel is pacing,
+    // not a price (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
+    if (price_morsels !== undefined) {
       res.status(400).json(error(config.nodeId, 'MORSEL_PRICE_REMOVED',
         'This server no longer takes a price in morsels. Morsels set the pace of use and are not a price: send the pacing amount per use instead.',
         400, { field: 'price_morsels', use_instead: 'toll_morsels', removed_in: MORSEL_PRICE_FIELDS_REMOVED_IN }));
@@ -461,7 +462,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       const n = Number(v);
       return v !== undefined && v !== null && v !== '' && Number.isInteger(n) && n >= 0 ? n : undefined;
     };
-    const priced = actionPricingFromRequest(config, { toll_morsels: asWhole(toll_morsels), base_morsels: asWhole(price_morsels) });
+    const priced = actionPricingFromRequest(config, { toll_morsels: asWhole(toll_morsels) });
     if ('code' in priced) { res.status(400).json(error(config.nodeId, priced.code, priced.message)); return; }
 
     const id = randomUUID();

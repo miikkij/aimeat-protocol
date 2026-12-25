@@ -71,7 +71,7 @@ describe('the relay picture marks a record written without proof', () => {
     it('an unclaimed relay naming a peer is recorded, and the answer says the name is not verified', async () => {
         noteRelay(storage, peer('named-peer'), false);
         const stored = await readBack('named-peer', 'lastUnclaimedRelayAt');
-        const view = peerRelayClaimView(config, stored);
+        const view = peerRelayClaimView(stored);
         expect(view.last_unclaimed_at).toBe(stored.lastUnclaimedRelayAt);
         expect(view.state).toBe('sends_none');
         expect(view.last_unclaimed_name_verified).toBe(false);
@@ -84,7 +84,7 @@ describe('the relay picture marks a record written without proof', () => {
     it('kept: a relay with a verified claim shows as verified, with no note', async () => {
         noteRelay(storage, peer('signing-peer'), true);
         const stored = await readBack('signing-peer', 'lastClaimedRelayAt');
-        const view = peerRelayClaimView(config, stored);
+        const view = peerRelayClaimView(stored);
         expect(view.state).toBe('signs');
         expect(typeof view.first_signed_at).toBe('string');
         expect(view.last_claimed_name_verified).toBe(true);
@@ -97,7 +97,7 @@ describe('the relay picture marks a record written without proof', () => {
 
     it('kept: a peer with no relay has neither mark', async () => {
         const stored = (await storage.getFederationPeer('quiet-peer')) as unknown as PeerInfo;
-        const view = peerRelayClaimView(config, stored);
+        const view = peerRelayClaimView(stored);
         expect(view.state).toBe('unseen');
         expect([view.last_claimed_name_verified, view.last_unclaimed_name_verified, view.last_unclaimed_note]).toEqual([null, null, null]);
     });

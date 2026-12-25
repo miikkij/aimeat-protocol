@@ -114,8 +114,8 @@ def build_offer(
     burned and the rest credited to yours. A morsel paces use and is never a
     price.
 
-    ``price`` is the deprecated 3.x morsel price (``{"morsels": n}``). The node
-    reads it as pacing until 4.0.0 and refuses it after; here it is turned into
+    ``price`` is the deprecated 3.x morsel price (``{"morsels": n}``). A node
+    from 4.0.0 refuses it, and a 3.x node read it as pacing; here it is turned into
     ``tollMorsels`` (added to ``toll_morsels``) with a DeprecationWarning, so the
     document never carries it.
 
@@ -137,7 +137,7 @@ def build_offer(
         warnings.warn(
             "build_offer(price={'morsels': n}) is deprecated: a morsel is pacing, not a price. "
             "Pass toll_morsels=n (the pacing amount per use) and price_money for a money price. "
-            "The old field is removed from the node in 4.0.0.",
+            "The node refuses the old field since 4.0.0.",
             DeprecationWarning,
             stacklevel=2,
         )

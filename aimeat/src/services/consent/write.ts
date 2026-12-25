@@ -32,6 +32,7 @@
  * @version-history
  *   2026-12-25 — A consent is stored only while its giver's and its recipient's accounts are the ones they
  *     were when it was asked for (security review portion 58, C1): 410 ACCOUNT_GONE otherwise.
+ *   2026-12-25 — An absent reach is DEFAULT_CONSENT_REACH (`local`); the default no longer asks the version.
  *   2026-12-25 — The notices of a grant and a withdrawal open the Data Wallet; the link named no page.
  *   2026-12-23 — `deps.after`: a grant made inside a storage transaction leaves its audit row, event and
  *     refresh for after the commit (security review portion 48).
@@ -109,7 +110,7 @@ import { accountsNow } from '../account/late-write.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isSameOwner, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import {
-    CONSENT_REACH_ALIAS_REMOVED_IN, CONSENT_REACH_INPUTS, consentReachOf, defaultConsentReach, isConsentReachAlias,
+    CONSENT_REACH_ALIAS_REMOVED_IN, CONSENT_REACH_INPUTS, consentReachOf, DEFAULT_CONSENT_REACH, isConsentReachAlias,
 } from '../../utils/consent-reach.js';
 import { noteDeprecatedUse, removedFrom } from '../deprecation.js';
 import { COLLECTION_METHOD_KEY } from '../mydata-receipt.js';
@@ -257,7 +258,7 @@ export interface ConsentGrantInput {
     purpose: string;
     /**
      * The reach as the caller sent it: `local`, `federation`, `auth`, or the deprecated `private` and
-     * `dmz`, which are stored as `local`. Absent: defaultConsentReach() for the running version.
+     * `dmz`, which are stored as `local`. Absent: `local` (DEFAULT_CONSENT_REACH).
      */
     scope?: string;
     /** Absolute ISO expiry, or null for indefinite. */
@@ -430,8 +431,7 @@ export async function grantConsent(
         input = { ...input, scope: share.scope, expires: share.expires, metadata: share.metadata };
     }
     // The reach (Core 2026-11 AUTHZ-18): one of three, the two older names stored as `local`, and the
-    // default decided by the running version, so a consent made without a reach never makes a record
-    // replicable from 4.0.0.
+    // default `local`, so a consent made without a reach never makes a record replicable.
     if (input.scope !== undefined && !(CONSENT_REACH_INPUTS as readonly string[]).includes(input.scope)) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'scope (the reach) is "local", "federation" or "auth".' };
     }
@@ -444,7 +444,7 @@ export async function grantConsent(
             notice: `A consent was granted with the reach "${input.scope}", an older name for "local"; it is stored as "local".`,
         });
     }
-    const reach = input.scope === undefined ? defaultConsentReach() : consentReachOf(input.scope);
+    const reach = input.scope === undefined ? DEFAULT_CONSENT_REACH : consentReachOf(input.scope);
 
     // What the recipient may do, from the explicit `role` and never from the purpose text, decided
     // before anything is stored: a `write` that no write check would read is refused with the reason.

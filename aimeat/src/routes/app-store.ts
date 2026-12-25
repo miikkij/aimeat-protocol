@@ -19,6 +19,7 @@
  *   - Apps (apps.ts): app storage, versioning, manifest, search
  *
  * @version-history
+ *   2026-12-25 — The code for the 3.x receipt mirrors (`price_morsels`, `transaction_fee_morsels`) is gone.
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The purchase's access code is counted against the request's address
  *     (services/app/access-code.ts; security review portion 22, F-b23b94a075).
@@ -75,29 +76,10 @@ import { chargePacing, pacingReceipt, resolvePacingToll } from '../services/mete
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { paymentChallenge } from '../commerce/x402.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
-import { appToll, presentAppManifest } from '../services/app/pacing.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/pacing.js';
+import { appToll } from '../services/app/pacing.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { appPurchaseGate } from '../services/app/purchase-gate.js';
 import { hasLicenseUnderAnyName } from '../services/app/transfer/former-names.js';
-
-/**
- * The 3.x receipt fields, while legacyMorselFieldsLive(): `price_morsels` (and, with `withShare`,
- * `transaction_fee_morsels`) carrying the same morsels as `toll_morsels` / the operator share, with a
- * `deprecated` object naming each one. Empty from MORSEL_PRICE_FIELDS_REMOVED_IN.
- */
-function receiptMirror(
-    p: Pick<AppPurchaseRecord, 'tollMorsels' | 'operatorShareMorsels'>,
-    withShare = true,
-): { price_morsels?: number; transaction_fee_morsels?: number; deprecated?: Record<string, string> } {
-    if (!legacyMorselFieldsLive()) return {};
-    return withShare
-        ? {
-            price_morsels: p.tollMorsels, transaction_fee_morsels: p.operatorShareMorsels,
-            deprecated: { price_morsels: MORSEL_PRICE_DEPRECATION, transaction_fee_morsels: MORSEL_PRICE_DEPRECATION },
-        }
-        : { price_morsels: p.tollMorsels, deprecated: { price_morsels: MORSEL_PRICE_DEPRECATION } };
-}
 
 export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -280,7 +262,6 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
             license_type: purchase.licenseType,
             toll_morsels: purchase.tollMorsels,
             pacing: pacingReceipt(charge),
-            ...receiptMirror(purchase),
             purchased_at: purchase.purchasedAt,
             buyer_balance: (await storage.getGHIIByOwner(buyerOwner))?.morselBalance ?? 0,
             note: `Took "${purchase.appName}" (${licenseType} license) with ${purchase.tollMorsels} morsels of pacing. `
@@ -307,7 +288,6 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
                 app_version_number: p.appVersionNumber,
                 license_type: p.licenseType,
                 toll_morsels: p.tollMorsels,
-                ...receiptMirror(p, false),
                 seller_owner: p.sellerOwner,
                 purchased_at: p.purchasedAt,
             })),
@@ -342,10 +322,9 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
             license_type: purchase.licenseType,
             toll_morsels: purchase.tollMorsels,
             operator_share_morsels: purchase.operatorShareMorsels,
-            ...receiptMirror(purchase),
             purchased_at: purchase.purchasedAt,
             app_content: purchase.appContent,
-            app_manifest: presentAppManifest(purchase.appManifest),
+            app_manifest: purchase.appManifest,
             app_screenshot: purchase.appScreenshot ?? null,
             signature: purchase.signature,
             node_id: purchase.nodeId,
@@ -367,7 +346,6 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
                 license_type: s.licenseType,
                 toll_morsels: s.tollMorsels,
                 operator_share_morsels: s.operatorShareMorsels,
-                ...receiptMirror(s),
                 buyer_owner: s.buyerOwner,
                 purchased_at: s.purchasedAt,
             })),

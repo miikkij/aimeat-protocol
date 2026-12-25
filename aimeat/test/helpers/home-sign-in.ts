@@ -6,7 +6,7 @@
  *   attestation for the visited node, and the visited node's POST /v1/ghii/login/federated mints the
  *   visitor session (routes/ghii/login-federated.ts, services/federation/home-attestation.ts). A suite
  *   that runs a stand-in home node holds that node's key, so it signs the attestation here and needs
- *   no password relay, which closes in 4.9.0 (config/federation.ts PASSWORD_RELAY_REMOVED_IN).
+ *   no password.
  * @structure homeAttestation(input) · homeSignIn(base, input) → { status, body }
  * @usage const r = await homeSignIn(BASE, { name: 'alice', homeNodeId, homeUrl, privateKey: homeKeys.privateKey, audience: NODE_ID });
  * @version-history

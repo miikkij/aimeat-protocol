@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_organism_invitations, aimeat_organism_invitation_respond and aimeat_workspace_list
+ *     drop scopeEnforcedFrom: their words apply.
  *   2026-12-25 — aimeat_organism_invitation_respond: accepting is the agent's to do for its owner
  *     (security review, item E2.7).
  *   2026-12-17 — aimeat_organism_invite_email: external_days marks only an account made for the invitation.
@@ -136,7 +138,6 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 import { ANSWER_PAGE_DEFAULT, ANSWER_PAGE_MAX } from '../../models/answer-budget.js';
 import { AGENT_POLICY_ZOD, AGENT_POLICY_FIELD_DESCRIPTION } from './agent-policy-input.js';
 
@@ -340,9 +341,8 @@ export const organismsWorkspacesAppsTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List My Invitations', readOnlyHint: true },
-        // The word GET /v1/organisms/invitations/mine asks from 4.0.0 (auth/rest-scope-gate.ts).
+        // The word GET /v1/organisms/invitations/mine asks (auth/rest-scope-gate.ts).
         scope: 'organism:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         surfaces: ['appdev', 'agent', 'service'],
         input: {},
     },
@@ -353,9 +353,8 @@ export const organismsWorkspacesAppsTools = [
         visibility: agentEverywhere,
         annotations: { title: 'Respond to Invitation', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Accepting puts the owner's account into an organism, as POST /v1/organisms/:id/invitations/accept
-        // does: the same word from 4.0.0 (auth/rest-scope-gate.ts). It left scope-exempt-tools.ts.
+        // does: the same word (auth/rest-scope-gate.ts).
         scope: 'organism:write',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         surfaces: ['appdev', 'agent', 'service'],
         input: {
             organism_id: { type: 'string', required: true, description: 'Organism identifier you were invited to.' },
@@ -487,9 +486,8 @@ export const organismsWorkspacesAppsTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Workspaces', readOnlyHint: true },
-        // The word GET /v1/organisms/:id/workspaces asks from 4.0.0 (auth/rest-scope-gate.ts).
+        // The word GET /v1/organisms/:id/workspaces asks (auth/rest-scope-gate.ts).
         scope: 'organism:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         surfaces: ['appdev', 'agent', 'service', 'chat'],
         input: { organism_id: { type: 'string', required: true, description: 'Organism identifier.' } },
     },

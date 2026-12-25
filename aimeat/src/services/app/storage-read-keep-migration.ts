@@ -24,21 +24,19 @@
  *   app, and the app's change log says why. The owner gets the same feed line as the 4.0.x step, the
  *   operator one incident on the Security page.
  *
- *   WHEN. Once, recorded under `system@<nodeId>` (APP_STORAGE_READ_KEEP_KEY), on a node at
- *   REST_SCOPE_GATES_ENFORCED_IN or later. On a node that moves from 3.x now, the keep-working step
+ *   WHEN. Once, recorded under `system@<nodeId>` (APP_STORAGE_READ_KEEP_KEY). On a node that moves from 3.x now, the keep-working step
  *   before it already gives the word (storage:read is in its list), and this step finds nothing.
  * @structure APP_STORAGE_READ_KEEP_KEY · keepStorageReadForAppsOnce(storage, config, opts?)
  * @usage
  *   await keepStorageReadForAppsOnce(storage, config, { existedBefore: before });
  * @version-history
+ *   2026-12-25 — The step no longer asks which release runs; its own record alone decides whether it runs.
  *   2026-10-27 — secaudit2026oct26: the cutoff is never later than the rule's first try (keptBefore).
  *   v1.0.0 — 2026-10-20 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { getSoftwareVersion, versionAtLeast } from '../../utils/version.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { keepWorkingAppsOnce, type KeptApp } from './scope-allowance.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
@@ -50,7 +48,7 @@ export const APP_STORAGE_READ_KEEP_KEY = 'migrations.rest-scope-gates-4-0-x.app-
 const WORD = 'storage:read';
 
 export interface StorageReadKeepResult {
-  /** False before 4.0.0 and on a node that ran it before: nothing was read or written. */
+  /** False on a node that ran it before: nothing was given. */
   ran: boolean;
   apps: KeptApp[];
 }
@@ -63,10 +61,9 @@ export interface StorageReadKeepResult {
 export async function keepStorageReadForAppsOnce(
   storage: Storage,
   config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>,
-  opts: { version?: string; existedBefore?: string } = {},
+  opts: { existedBefore?: string } = {},
 ): Promise<StorageReadKeepResult> {
   const result: StorageReadKeepResult = { ran: false, apps: [] };
-  if (!versionAtLeast(opts.version ?? getSoftwareVersion(), REST_SCOPE_GATES_ENFORCED_IN)) return result;
   const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, APP_STORAGE_READ_KEEP_KEY);
   if (!claim) return result;
   const cutoff = keptBefore(claim, opts.existedBefore);   // never later than the rule's first try (secaudit2026oct26)

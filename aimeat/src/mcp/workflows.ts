@@ -11,6 +11,7 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-25 — A save's `warnings` are those of after-save.ts alone; the costCapMorsels warning is gone.
  *   2026-12-24 — A run served with its observed values to an operator service's agent is one line on the
  *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — Security review portion 40: a call without a workspace on an installed copy asks that its holder still
@@ -166,9 +167,9 @@ export function registerWorkflowTools(
     return { ghii: t.holderGhii, name: t.holderName, id: t.installedId, team: t };
   };
 
-  /** What follows a save, as on the REST route (after-save.ts). Answers the save's warnings with its own. */
+  /** What follows a save, as on the REST route (after-save.ts), and its warnings. */
   const afterSave = async (saved: SaveResult): Promise<{ warnings?: string[] }> => {
-    const warnings = [...(saved.warnings ?? []), ...await afterWorkflowSave({ storage, config }, { def: saved.def!, version: saved.version, holderGhii: ownerGhii, by: agentGaii })];
+    const warnings = await afterWorkflowSave({ storage, config }, { def: saved.def!, version: saved.version, holderGhii: ownerGhii, by: agentGaii });
     return warnings.length ? { warnings } : {};
   };
 
@@ -237,8 +238,7 @@ export function registerWorkflowTools(
       // A sub-workflow step refused (subflow-validation.ts): its code, and CONTRACT_BROKEN's diff.
       if (result.refusal) return toolError(result.refusal.code, `${result.refusal.message}${result.refusal.details ? `\ndetails: ${JSON.stringify(result.refusal.details)}` : ''}`);
       if (!result.ok) return err(`Validation failed:\n- ${(result.errors ?? []).join('\n- ')}`);
-      // `warnings`: saved, and something in the definition did nothing (costCapMorsels), or its timer stays
-      // paused, said where the AI that saved it reads the answer.
+      // `warnings`: saved, and its timer stays paused, said where the AI that saved it reads the answer.
       const warned = await afterSave(result);
       return text({
         saved: true, id: a.id, version: result.version, trigger: result.def!.trigger.kind, steps: result.def!.steps.length, ...warned,

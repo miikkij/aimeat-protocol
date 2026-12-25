@@ -17,9 +17,9 @@
  *   route answers 403 to every grant issued before the word existed, and the owner learns of it from
  *   an app that stops mid-use. Both are consent already given, and a new rule cannot be applied to it.
  *
- *   WHAT IT READS. The scope words each catalog MCP tool names (`scope` on its definition, every word
- *   whether or not `scopeEnforcedFrom` defers it), and the words each route under src/routes names
- *   literally in requireScope('…') or requireRestScope('…') between its path and its handler.
+ *   WHAT IT READS. The scope words each catalog MCP tool names (`scope` on its definition), and the
+ *   words each route under src/routes names literally in requireScope('…') or requireRestScope('…')
+ *   between its path and its handler.
  *   security/scope-word-snapshot.json holds both as they were when it was last written. A tool or
  *   route the snapshot does not have is new and passes; a word that left passes.
  *
@@ -47,6 +47,7 @@
  *   cd aimeat && pnpm check:scope-words            # the gate (check:fast)
  *   cd aimeat && pnpm check:scope-words --update   # write the snapshot; refused while an addition is unanswered
  * @version-history
+ *   2026-12-25 -- The header no longer names scopeEnforcedFrom, which left the tool catalog.
  *   v1.0.0 -- 2026-11-21 -- Initial (docs/pitfalls.md §119 and §6, third bullet, now deleted).
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';

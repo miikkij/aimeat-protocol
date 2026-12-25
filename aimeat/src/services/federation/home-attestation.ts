@@ -8,20 +8,17 @@
  *   visited node as its audience and holds for five minutes (signHomeAttestation, POST
  *   /v1/federation/auth/attest). The person's browser or client hands it to the visited node, which
  *   checks it against the key it pinned for the home node and spends it once
- *   (homeAttestationRefusal, POST /v1/ghii/login/federated), then mints the same visitor session the
- *   password relay minted (visitorSession).
+ *   (homeAttestationRefusal, POST /v1/ghii/login/federated), then mints the visitor session
+ *   (visitorSession).
  *
- *   WHY. Until 2026-12-13 the visited node took the person's home password and second-factor code
- *   and sent them to the home node (routes/ghii/register-login.ts, POST /v1/federation/auth/verify).
- *   The person typed the home node's password into another node's form, and that node held it. The
- *   relay stays only with peers on older releases, inside the window config/federation.ts names
- *   (passwordRelayAllowed), so their people keep signing in while their operators upgrade
- *   (decision 2026-12-13, P5).
+ *   WHY. The person would otherwise type the home node's password into another node's form, and that
+ *   node would hold it. POST /v1/ghii/login sends such a person home, and POST
+ *   /v1/federation/auth/verify checks no password (decision 2026-12-13, P5).
  *
  *   WHAT IS SIGNED. The exact JSON text the home node wrote: the visited node verifies the text as
  *   received and only then parses it, so no re-serialisation can change what the signature covers.
- *   `kind` separates it from the attestation the password relay answers with, so the one cannot be
- *   presented as the other.
+ *   `kind` separates it from every other attestation a node signs, the one a home node on an older
+ *   release answers a password check with included, so the one cannot be presented as the other.
  * @structure HOME_ATTESTATION_KIND · HOME_ATTESTATION_TTL_MS · HomeAttestation · signHomeAttestation()
  *   · homeAttestationRefusal() · visitorSession()
  * @usage
@@ -30,6 +27,7 @@
  *   if (!checked.ok) return res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
  *   res.json(success(config.nodeId, await visitorSession(config, checked.peer, checked.attestation)));
  * @version-history
+ *   2026-12-25 — Comments only: the password relay is gone, so this is the one way a visitor signs in.
  *   v1.2.0 — 2026-12-14 — `person_id`: the person's persistent identifier, which the visited node finds
  *     their member account by (federation phase 4, 4.1).
  *   v1.1.0 — 2026-12-13 — `ghii_created_at`: when the person's account on the home node was made. A
@@ -196,8 +194,7 @@ export async function homeAttestationRefusal(
 
 /**
  * The visitor session for a person another node vouched for: role `federated`, the home GHII as
- * `sub` and `owner`, the scopes THIS node's policy gives that peer, at most one hour. One shape for
- * the password relay and the home attestation, so the two cannot mint different visitors.
+ * `sub` and `owner`, the scopes THIS node's policy gives that peer, at most one hour.
  */
 export async function visitorSession(
   config: Pick<AimeatConfig, 'nodeId' | 'jwtTtlSeconds' | 'federationDefaultScopes'>,

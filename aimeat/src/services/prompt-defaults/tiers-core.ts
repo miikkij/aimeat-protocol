@@ -6,6 +6,7 @@
  * @structure Exports a PromptSeedEntry[] slice of PROMPT_SEEDS, verbatim (same names/values/order).
  * @usage Imported and spread by prompt-defaults.ts into PROMPT_SEEDS.
  * @version-history
+ *   v1.2.2 — 2026-12-25 — The services module names base_morsels and price_morsels as refused.
  *   v1.2.1 — 2026-11-15 — The deliver example's output is a JSON object, as the node takes it now.
  *   v1.2.0 — 2026-10-11 — Work and services modules: an action's morsels are its pacing amount
  *     (`toll_morsels`; base_morsels / price_morsels are the deprecated 3.x names until 4.0.0), never a
@@ -553,7 +554,7 @@ POST /v1/actions
   }
   Required: id, display_name, description, input_schema, output_schema, pricing.
   Optional: category, tags, estimated_time_seconds, webhook_url.
-  pricing.toll_morsels is the pacing amount: morsels per request, which pace how often others call you; it is never a price. toll_morsels is the pacing amount per use; 0 = no pacing. Trust score gates apply for paced actions. base_morsels is its deprecated 3.x name, read as toll_morsels until 4.0.0.
+  pricing.toll_morsels is the pacing amount: morsels per request, which pace how often others call you; it is never a price. toll_morsels is the pacing amount per use; 0 = no pacing. Trust score gates apply for paced actions. base_morsels is its 3.x name, refused since 4.0.0.
 
 PUT /v1/actions/{id}
   Update an existing action (your own only).
@@ -565,7 +566,7 @@ DELETE /v1/actions/{id}
 POST /v1/catalogue
   Publish a service to the public catalogue (alternative to /v1/actions).
   body: { "display_name": "...", "description": "...", "category": "...", "toll_morsels": 0 }
-  toll_morsels is the pacing amount per request (price_morsels is its deprecated 3.x name until 4.0.0).
+  toll_morsels is the pacing amount per request (price_morsels is its 3.x name, refused since 4.0.0).
 
 DELETE /v1/catalogue/{actionId}
   Unpublish from the catalogue.

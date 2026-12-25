@@ -42,7 +42,6 @@ const config = {
     extensionTimeoutMs: 30_000,
     extensionMaxApiCalls: 100,
     extensionMaxDebitPerCall: 100,
-    extensionMaxPayMorsels: 1000,
 } as unknown as AimeatConfig;
 
 const LIMITS = { memoryMb: 16, timeoutMs: 5000, maxApiCalls: 20 };

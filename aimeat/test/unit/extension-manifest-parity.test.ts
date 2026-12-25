@@ -14,6 +14,7 @@
  *      became a free one purely by being installed as a ZIP. One builder, asserted here on both.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-manifest-parity.test.ts
  * @version-history
+ *   2026-12-25 — The branches for a node older than 4.0.0 are gone.
  *   v1.1.0 — 2026-10-13 — Version-aware on MORSEL_PRICE_FIELDS_REMOVED_IN: below it the parity runs on
  *     the fixture with commercial.payMorsels, as before; from it that fixture is refused with
  *     MORSEL_PRICE_REMOVED on both paths, and the parity runs on the same fixture without it.
@@ -24,7 +25,7 @@ import { deflateRawSync, crc32 } from 'node:zlib';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import { parseExtensionZip } from '../../src/services/upload/zip.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../src/config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../src/config/pacing.js';
 
 const config = {
     extensionMaxCodeSizeKb: 512,
@@ -102,7 +103,7 @@ actions:
 `;
 
 /** A priced EXCHANGE provider — every one of these fields used to vanish on the ZIP path. */
-const PRICED_MANIFEST = `metadata:
+const MORSEL_PRICED_MANIFEST = `metadata:
   name: pricedext
   version: "1.0.0"
   description: "Priced fixture"
@@ -123,13 +124,8 @@ actions:
       payMoney: { amount: 500000, currency: EUR }
 `;
 
-/**
- * The same provider without the 3.x morsel price (commercial.payMorsels), which is refused from
- * MORSEL_PRICE_FIELDS_REMOVED_IN. From that release the parity assertions run on this one.
- */
-const PRICED_MANIFEST_NO_MORSEL_PRICE = PRICED_MANIFEST.replace('      payMorsels: 10\n', '');
-/** The priced fixture this release accepts. */
-const priced = () => (legacyMorselFieldsLive() ? PRICED_MANIFEST : PRICED_MANIFEST_NO_MORSEL_PRICE);
+/** The same provider without the 3.x morsel price (commercial.payMorsels), which the node refuses. */
+const PRICED_MANIFEST = MORSEL_PRICED_MANIFEST.replace('      payMorsels: 10\n', '');
 
 describe('manifest shape validation', () => {
     it('refuses a mis-typed action field with a 400 naming the field, instead of throwing', () => {
@@ -178,24 +174,18 @@ describe('manifest shape validation', () => {
 
 describe('ZIP install builds the same record as the inline install', () => {
     it('carries per-action pricing (tollMorsels, commercial, payMoney, exchange)', async () => {
-        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': priced(), 'scripts/ping.js': SCRIPT }), config, 'parityowner');
+        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': PRICED_MANIFEST, 'scripts/ping.js': SCRIPT }), config, 'parityowner');
         expect(parsed.ok).toBe(true);
         const action = parsed.record!.actions[0];
         expect(action.tollMorsels).toBe(3);
-        if (legacyMorselFieldsLive()) expect(action.commercial?.payMorsels).toBe(10);
-        else expect(action.commercial?.payMorsels ?? 0).toBe(0);
+        expect(action.commercial?.payMorsels ?? 0).toBe(0);
         expect(action.commercial?.exchange).toBe(true);
         expect(action.commercial?.payMoney).toEqual({ amount: 500_000, currency: 'EUR' });
     });
 
-    it('refuses the 3.x morsel price on both paths from MORSEL_PRICE_FIELDS_REMOVED_IN, and takes it before', async () => {
-        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': PRICED_MANIFEST, 'scripts/ping.js': SCRIPT }), config, 'parityowner');
-        const inline = buildExtensionRecordFromManifest(PRICED_MANIFEST, SCRIPTS, config, 'parityowner', 'FIXED');
-        if (legacyMorselFieldsLive()) {
-            expect(parsed.ok).toBe(true);
-            expect(inline.ok).toBe(true);
-            return;
-        }
+    it('refuses the 3.x morsel price on both paths', async () => {
+        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': MORSEL_PRICED_MANIFEST, 'scripts/ping.js': SCRIPT }), config, 'parityowner');
+        const inline = buildExtensionRecordFromManifest(MORSEL_PRICED_MANIFEST, SCRIPTS, config, 'parityowner', 'FIXED');
         expect(parsed.ok).toBe(false);
         expect(parsed.code).toBe('MORSEL_PRICE_REMOVED');
         expect(parsed.error).toContain(`removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}`);
@@ -206,14 +196,14 @@ describe('ZIP install builds the same record as the inline install', () => {
     });
 
     it('marks `type: secret` config so the value is encrypted at rest', async () => {
-        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': priced(), 'scripts/ping.js': SCRIPT }), config, 'parityowner');
+        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': PRICED_MANIFEST, 'scripts/ping.js': SCRIPT }), config, 'parityowner');
         expect(parsed.ok).toBe(true);
         expect(parsed.record!.config.__secretKeys).toEqual(['apiKey']);
     });
 
     it('produces a record identical to the inline builder, field for field', async () => {
-        const inline = buildExtensionRecordFromManifest(priced(), SCRIPTS, config, 'parityowner', 'FIXED');
-        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': priced(), 'scripts/ping.js': SCRIPT }), config, 'parityowner');
+        const inline = buildExtensionRecordFromManifest(PRICED_MANIFEST, SCRIPTS, config, 'parityowner', 'FIXED');
+        const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': PRICED_MANIFEST, 'scripts/ping.js': SCRIPT }), config, 'parityowner');
         expect(inline.ok).toBe(true);
         expect(parsed.ok).toBe(true);
         if (!inline.ok) return;
@@ -222,7 +212,7 @@ describe('ZIP install builds the same record as the inline install', () => {
     });
 
     it('rejects invalid pricing on the ZIP path too (it used to skip the validator entirely)', async () => {
-        const manifest = PRICED_MANIFEST.replace('payMorsels: 10', 'payMorsels: -5');
+        const manifest = MORSEL_PRICED_MANIFEST.replace('payMorsels: 10', 'payMorsels: -5');
         const parsed = await parseExtensionZip(makeZip({ 'manifest.yaml': manifest, 'scripts/ping.js': SCRIPT }), config, 'parityowner');
         expect(parsed.ok).toBe(false);
         expect(parsed.error).toContain('payMorsels');

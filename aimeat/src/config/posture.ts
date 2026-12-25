@@ -15,6 +15,7 @@
  *   import { securityPostureWarnings } from './posture.js';
  *   for (const w of securityPostureWarnings(config)) logger.warn(w);
  * @version-history
+ *   2026-12-25 — AIMEAT_AI_PROVENANCE=false on a public node has one warning, the refusal.
  *   2026-12-23 — A public node is told that agents' tool permissions are not enforced, and that its base
  *     address is incomplete (security review portion 50, F-68dce62546 and F-b6f09e1f2b).
  *   2026-12-23 — Names x402 payments on a test network of a public node, and a trusted-issuer list that is
@@ -49,7 +50,6 @@ import { testMoneyHandlerOnPublicNode } from '../utils/test-money-guard.js';
 import { testSwitchesOnPublicNode, x402TestNetworkOnPublicNode } from '../utils/test-switches.js';
 import { isHttpUrl } from '../utils/blocked-ip.js';
 import { trustedIssuersProblem } from './dataspace.js';
-import { PROVENANCE_SWITCH_LOCAL_ONLY_IN } from './ai-label.js';
 
 /**
  * The scopes invariant 8 calls powerful: explicit and separately consented, never part of the
@@ -117,12 +117,10 @@ export function securityPostureWarnings(config: AimeatConfig): string[] {
   if (process.env.AIMEAT_AI_LABEL_PUBLIC?.trim().toLowerCase() === 'off') {
     w.push('AIMEAT_AI_LABEL_PUBLIC=off was REFUSED and reset to `strict` — a publicly reachable node may not hide the visible AI label (EU AI Act Art. 50). Use `light` to label only what the law requires.');
   }
-  // The same kind from 4.0.0, and a notice before it: a public node records provenance whatever
-  // AIMEAT_AI_PROVENANCE says (config/ai-label.ts aiProvenanceFromEnv, Core 2026-11 PROV-07).
+  // The same kind: a public node records provenance whatever AIMEAT_AI_PROVENANCE says
+  // (config/ai-label.ts aiProvenanceFromEnv, Core 2026-11 PROV-07).
   if (process.env.AIMEAT_AI_PROVENANCE === 'false') {
-    w.push(config.aiProvenance
-      ? `AIMEAT_AI_PROVENANCE=false was REFUSED — from ${PROVENANCE_SWITCH_LOCAL_ONLY_IN} a publicly reachable node records how its AI-generated content was made. Only a local node may switch it off.`
-      : `AIMEAT_AI_PROVENANCE=false switches provenance recording off on a public node. This is deprecated: from ${PROVENANCE_SWITCH_LOCAL_ONLY_IN} a public node records it whatever the setting says.`);
+    w.push('AIMEAT_AI_PROVENANCE=false was REFUSED — from 4.0.0 a publicly reachable node records how its AI-generated content was made. Only a local node may switch it off.');
   }
   // The same kind: a coercion. A fixed provider type's address is why a key sent to it cannot leak,
   // so a public node ignores the override (services/ai/providers.ts fixedBaseUrlOf).

@@ -33,6 +33,8 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2026-12-25 — audienceRefusal, deliveryRefusal and signedGetRefusal refuse a message without the
+ *     proof with no setting and no version to ask: their `required` and `version` options are gone.
  *   2026-12-23 — The delivery-proof pin writes its own field of a peer row that is still there (security
  *     review portion 46, F-14f2e8edd6).
  *   2026-12-16 — signRequestWithKey: the same headers signed with a key that is not this node's, for the
@@ -78,26 +80,12 @@ import type { Storage, GenesisPeerRecord, FederationPeerRecord } from '../storag
 import { sign, verify } from '../auth/keypair.js';
 import { createHash } from 'node:crypto';
 import { newNonce, nonceAccepted, nonceAcceptedHere, NONCE_WINDOW_MS } from './request/nonce.js';
-import { AUDIENCE_REQUIRED_BY_DEFAULT_IN, UNPROVEN_FORMAT_REMOVED_IN, unprovenFormatLive } from '../config/federation.js';
-import { noteDeprecatedUse } from './deprecation.js';
 import { logger } from '../utils/logger.js';
 import { requestContext } from '../utils/request-context.js';
 import { checkPqRequest, spendPqSignature } from '../auth/pq-request.js';
 
-/**
- * The two versions that end the unproven format: from AUDIENCE_REQUIRED_BY_DEFAULT_IN a node refuses
- * a message without its audience or delivery proof unless its operator turns that off, and from
- * UNPROVEN_FORMAT_REMOVED_IN no node takes one (config/federation.ts; secaudit 2026-10-10 I22).
- */
-const UNPROVEN_NOTE = `Nodes refuse a message without the proof by default from ${AUDIENCE_REQUIRED_BY_DEFAULT_IN}, and none takes one from ${UNPROVEN_FORMAT_REMOVED_IN}.`;
-
-/** A message without the proof passed because the operator turned the requirement off: counted and named (HTTP-07). */
-function noteUnprovenAccepted(): void {
-  noteDeprecatedUse({
-    kind: 'federation_unproven_format', removedIn: UNPROVEN_FORMAT_REMOVED_IN,
-    notice: 'A message from another node without the audience or delivery proof was accepted because AIMEAT_FEDERATION_AUDIENCE_REQUIRED is off.',
-  });
-}
+/** What the refusal of a message without its audience or delivery proof tells the operator of the older node. */
+const UNPROVEN_NOTE = 'Nodes refuse a message without the proof by default from 3.27.0, and none takes one from 4.0.0.';
 
 export type NodeRequestCheck =
   | { ok: true; nodeId: string }
@@ -224,29 +212,21 @@ export async function audienceProof(privateKey: string, signed: string, audience
 }
 
 /**
- * The receiving side: a message that names an audience must name this node and prove it with the
- * second signature. A message that names none comes from a peer on an older version: it passes while
- * the node does not require an audience (AIMEAT_FEDERATION_AUDIENCE_REQUIRED, off by default before
- * AUDIENCE_REQUIRED_BY_DEFAULT_IN) and the peer has never sent one (`provenSince`, see pinnedRefusal),
- * and is refused otherwise. Call it after the message's own signature verified. Null when the message
- * may pass.
+ * The receiving side: a message must name this node as its audience and prove it with the second
+ * signature. A message that names none comes from a node on an older version and is refused; when the
+ * peer has sent the proof before (`provenSince`, see pinnedRefusal) the refusal says so. Call it after
+ * the message's own signature verified. Null when the message may pass.
  */
 export async function audienceRefusal(opts: {
-  signed: string; audience: unknown; audienceSignature: unknown; publicKey: string; thisNodeId: string; required: boolean;
-  /** The sending peer's pin (ProofPin.at): once set, a message without the proof is refused whatever `required` says. */
+  signed: string; audience: unknown; audienceSignature: unknown; publicKey: string; thisNodeId: string;
+  /** The sending peer's pin (ProofPin.at), for the wording of the refusal. */
   provenSince?: string | null;
-  /** The running version; tests set it. From UNPROVEN_FORMAT_REMOVED_IN `required` is true whatever is passed. */
-  version?: string;
 }): Promise<Refusal | null> {
   const audience = typeof opts.audience === 'string' ? opts.audience : '';
   const proof = typeof opts.audienceSignature === 'string' ? opts.audienceSignature : '';
   if (!audience && !proof) {
     if (opts.provenSince) return downgradeRefusal(opts.provenSince);
-    if (opts.required || !unprovenFormatLive(opts.version)) {
-      return { ok: false, status: 401, code: 'AUDIENCE_REQUIRED', message: `This node takes a signed message only when it names the node it is for (audience: ${opts.thisNodeId}). The sending node runs an older version. ${UNPROVEN_NOTE}` };
-    }
-    noteUnprovenAccepted();
-    return null;
+    return { ok: false, status: 401, code: 'AUDIENCE_REQUIRED', message: `This node takes a signed message only when it names the node it is for (audience: ${opts.thisNodeId}). The sending node runs an older version. ${UNPROVEN_NOTE}` };
   }
   if (audience !== opts.thisNodeId) {
     return { ok: false, status: 401, code: 'WRONG_AUDIENCE', message: `This message was signed for ${audience || 'another node'}, not for ${opts.thisNodeId}.` };
@@ -294,13 +274,13 @@ export async function signedGetHeaders(
  */
 export async function signedGetRefusal(opts: {
   pin: ProofPin; headers: Record<string, string | string[] | undefined>; signed: string;
-  sourceNode: string; timestamp: string; signature: string; publicKey: string; thisNodeId: string; required: boolean;
+  sourceNode: string; timestamp: string; signature: string; publicKey: string; thisNodeId: string;
 }): Promise<Refusal | null> {
   const pick = (h: string): string | undefined => { const v = opts.headers[h]; return Array.isArray(v) ? v[0] : v; };
   const body: Record<string, unknown> = { audience: pick('x-audience'), audience_signature: pick('x-audience-signature') };
   return await pinnedRefusal(opts.pin, body, provenSince => audienceRefusal({
     signed: opts.signed, audience: body.audience, audienceSignature: body.audience_signature,
-    publicKey: opts.publicKey, thisNodeId: opts.thisNodeId, required: opts.required, provenSince,
+    publicKey: opts.publicKey, thisNodeId: opts.thisNodeId, provenSince,
   })) ?? await signedMessageRefusalOnNode(opts.sourceNode, opts.timestamp, opts.signature);
 }
 
@@ -376,26 +356,19 @@ export async function deliveryProof(
  * The receiving side, after the message's own signature verified: a delivery names this node, its
  * proof is the sending node's, and it passes inside five minutes of its send time and once
  * (signedMessageRefusal, keyed on the proof). A delivery that carries none of the three fields comes
- * from a peer on an older version and passes while AIMEAT_FEDERATION_AUDIENCE_REQUIRED is off, as an
- * older message without an audience does, unless the peer has sent a proof before (`provenSince`,
- * see pinnedRefusal). Null when the message may pass.
+ * from a node on an older version and is refused, as a message without an audience is. Null when the
+ * message may pass.
  */
 export async function deliveryRefusal(opts: {
-  sourceNode: string; signed: string; body: Record<string, unknown>; publicKey: string; thisNodeId: string; required: boolean; now?: number;
-  /** The sending peer's pin (ProofPin.at): once set, a delivery without the proof is refused whatever `required` says. */
+  sourceNode: string; signed: string; body: Record<string, unknown>; publicKey: string; thisNodeId: string; now?: number;
+  /** The sending peer's pin (ProofPin.at), for the wording of the refusal. */
   provenSince?: string | null;
-  /** The running version; tests set it. From UNPROVEN_FORMAT_REMOVED_IN `required` is true whatever is passed. */
-  version?: string;
 }): Promise<Refusal | null> {
   const field = (name: string): string => (typeof opts.body[name] === 'string' ? opts.body[name] as string : '');
   const audience = field('audience'), proof = field('audience_signature'), sentAt = field('sent_at');
   if (!audience && !proof && !sentAt) {
     if (opts.provenSince) return downgradeRefusal(opts.provenSince);
-    if (opts.required || !unprovenFormatLive(opts.version)) {
-      return { ok: false, status: 401, code: 'AUDIENCE_REQUIRED', message: `This node takes a signed message only when it names the node it is for (audience: ${opts.thisNodeId}) and when it was sent (sent_at). The sending node runs an older version. ${UNPROVEN_NOTE}` };
-    }
-    noteUnprovenAccepted();
-    return null;
+    return { ok: false, status: 401, code: 'AUDIENCE_REQUIRED', message: `This node takes a signed message only when it names the node it is for (audience: ${opts.thisNodeId}) and when it was sent (sent_at). The sending node runs an older version. ${UNPROVEN_NOTE}` };
   }
   if (audience !== opts.thisNodeId) {
     return { ok: false, status: 401, code: 'WRONG_AUDIENCE', message: `This message was signed for ${audience || 'another node'}, not for ${opts.thisNodeId}.` };
@@ -407,13 +380,9 @@ export async function deliveryRefusal(opts: {
 }
 
 /**
- * THE PIN (secaudit 2026-10-10 I21). The audience and delivery proofs are a second signature beside
- * the message's own, so stripping them leaves a message that still verifies, and with
- * AIMEAT_FEDERATION_AUDIENCE_REQUIRED off it passed: a captured replicate could be sent again without
- * its proof and bring back a deleted record, or go to a third node. A peer that has once sent a proof
- * this node verified runs a version that always sends one, so from then on a message from it without
- * the proof is a downgrade and is refused whatever the setting says. The first verified proof is
- * recorded on the peer (deliveryProofAt), as relay-gate.ts records relayClaimAt for the relay claim.
+ * THE PIN (secaudit 2026-10-10 I21). When the peer first sent a proof this node verified, recorded on
+ * the peer (deliveryProofAt), as relay-gate.ts records relayClaimAt for the relay claim. A message
+ * without the proof is refused from every peer; from a pinned peer the refusal names that moment.
  */
 export interface ProofPin {
   /** When the peer first sent a verified proof, or null. */

@@ -12,6 +12,7 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2026-12-25 — aimeat_package_instances drops scopeEnforcedFrom: packages:read applies.
  *   2026-12-17 — aimeat_package_install names an AI function among the parts that are code (security review portion 28, F-4e2821abe0).
  *   2026-12-20 — aimeat_package_repository names the languages of each package's own screens.
  *   2026-12-14 — aimeat_package_install names approve_url in its awaiting_owner answer (third walk, 14.12).
@@ -92,7 +93,6 @@ import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere, connectorOnly } from './types.js';
 import { COMPONENT_PACKAGE_KIND } from './package-kinds.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 import { INPUT_LIMITS, documentText } from '../../models/input-limits.js';
 
 /** A package's visibility on every interface: the words, or organism:<id> (services/audience.ts parseAudience). */
@@ -359,10 +359,9 @@ export const packagesTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Installed Packages', readOnlyHint: true },
-        // The word GET /v1/instances asks from 4.0.0 (auth/rest-scope-gate.ts). New on 2026-10-12, and
+        // The word GET /v1/instances asks (auth/rest-scope-gate.ts). New on 2026-10-12, and
         // given once to every existing agent (services/rest-scope-gates-migration.ts).
         scope: 'packages:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         surfaces: ['appdev', 'agent'],
         input: {
             group_id: { type: 'string', description: 'Only the copies of this package.' },

@@ -3,19 +3,17 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A token issued for this node's MCP endpoint (`aud = <base>/v1/mcp`, RFC 8707) on the REST
- *   routes: refused from 4.0.0 with 401 `invalid_token`, accepted before 4.0.0 with the Deprecation
- *   headers and counted (`deprecated_use_by_type.mcp_token_on_rest`). The MCP endpoint takes it in
- *   both. The three MCP tools that reach REST routes over loopback with the session's bearer
- *   (aimeat_invoke, aimeat_capabilities_invoke, aimeat_app_tool_invoke) keep working at 4.0.0 for a
- *   session signed in with such a token, and still refuse a session that lacks the scope the route
- *   asks for: the loopback request carries the node's own pass (src/auth/loopback-pass.ts) and the
- *   caller's own token.
+ *   routes: refused with 401 `invalid_token`. The MCP endpoint takes it. The three MCP tools that
+ *   reach REST routes over loopback with the session's bearer (aimeat_invoke,
+ *   aimeat_capabilities_invoke, aimeat_app_tool_invoke) work for a session signed in with such a
+ *   token, and still refuse a session that lacks the scope the route asks for: the loopback request
+ *   carries the node's own pass (src/auth/loopback-pass.ts) and the caller's own token.
  *
  *   Drives the real global auth middleware, the real MCP endpoint (mcpRouter), the memory routes and
- *   the extension routes against in-memory SQLite, listening on the port the loopback calls go to,
- *   with the running version switched per test: a 4.0.0 run and a 3.26.1 run of the same code.
+ *   the extension routes against in-memory SQLite, listening on the port the loopback calls go to.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-token-on-rest.test.ts
  * @version-history
+ *   2026-12-25 — The cases that ran the code as a 3.x node are gone with the version comparison.
  *   2026-11-04 — The setup registers the app and its server with services/request-injector.ts, as
  *     server.ts and index-start.ts do for the node, because the three tools now reach the routes in
  *     process (codebase analysis 2026-11-03, item D-j). No assertion changes.
@@ -26,17 +24,11 @@
  *     refusal is still asserted through aimeat_capabilities_invoke.
  *   v1.0.0 — 2026-10-12 — Initial (wish-mcp-tokeni-ei-kelpaa-rest-reiteill-4-0-0-sta-ensin-kolme-mcp).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
-
-const v = vi.hoisted(() => ({ version: '4.0.0' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -44,7 +36,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, initRevocationStorage, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth, optionalAuth } from '../../src/auth/middleware.js';
-import { getStats, initStats } from '../../src/services/stats.js';
+import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { mcpRouter } from '../../src/mcp/index.js';
@@ -127,11 +119,6 @@ async function callTool(token: string, name: string, args: Record<string, unknow
     return { isError: out.message?.result?.isError === true || !!out.message?.error, text, data };
 }
 
-function restUses(): number {
-    const snap = getStats()!.snapshot() as unknown as Record<string, Record<string, number> | undefined>;
-    return Number(snap.deprecated_use_by_type?.mcp_token_on_rest ?? 0);
-}
-
 async function seedOwner(name: string): Promise<void> {
     const now = new Date().toISOString();
     const keys = await generateKeyPair();
@@ -197,7 +184,6 @@ beforeAll(async () => {
     noteListeningServer(port, server);
 
     // The seller's extension, its capability, and a public app-tool manifest over it.
-    v.version = '4.0.0';
     const manifest = JSON.stringify({
         metadata: { name: EXT, version: '1.0.0', description: 'Token echo fixture', author: 'unit' },
         actions: [{ id: 'echo', method: 'POST', path: '/echo', script: 'echo' }],
@@ -228,9 +214,7 @@ afterAll(async () => {
     setThisNodeId(null);
 });
 
-describe('an MCP-bound token on a REST route, on a 4.0.0 node', () => {
-    beforeEach(() => { v.version = '4.0.0'; });
-
+describe('an MCP-bound token on a REST route', () => {
     it('is refused with 401 invalid_token', async () => {
         const r = await call('GET', '/v1/memory?limit=1', undefined, bearer(actorMcp));
         expect(r.status).toBe(401);
@@ -273,42 +257,7 @@ describe('an MCP-bound token on a REST route, on a 4.0.0 node', () => {
     });
 });
 
-describe('an MCP-bound token on a REST route, on a 3.x node', () => {
-    beforeEach(() => { v.version = '3.26.1'; });
-
-    it('is accepted, answers with the Deprecation headers, and is counted', async () => {
-        const before = restUses();
-        const r = await call('GET', '/v1/memory?limit=1', undefined, bearer(actorMcp));
-        expect(r.status, JSON.stringify(r.body?.error)).toBe(200);
-        expect(r.headers.get('deprecation')).toBe('true');
-        expect(r.headers.get('x-aimeat-removed-in')).toBe('4.0.0');
-        expect(restUses()).toBe(before + 1);
-    });
-
-    it('is taken by the MCP endpoint, and the MCP endpoint does not count it', async () => {
-        const before = restUses();
-        const init = await rpc(actorMcp, null, 'initialize', {
-            protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'mcp-token-rest-test', version: '1.0.0' },
-        }, 1);
-        expect(init.status).toBe(200);
-        expect(restUses()).toBe(before);
-    });
-
-    it('the three tools reach their REST routes with the pass, so nothing is counted', async () => {
-        const before = restUses();
-        const invoked = await callTool(actorMcp, 'aimeat_invoke', { capability: 'aimeat_memory_write', input: { key: 'notes.counted', value: { n: 1 } } });
-        expect(invoked.isError, invoked.text).toBe(false);
-        const cap = await callTool(actorMcp, 'aimeat_capabilities_invoke', { id: CAPABILITY, input: { query: 'x' } });
-        expect(cap.isError, cap.text).toBe(false);
-        const tool = await callTool(actorMcp, 'aimeat_app_tool_invoke', { owner: SELLER, app: APP_FILE, tool: 'echo', input: { query: 'x' } });
-        expect(tool.isError, tool.text).toBe(false);
-        expect(restUses()).toBe(before);
-    });
-});
-
-describe('the three MCP tools that reach REST routes, with an MCP OAuth token on a 4.0.0 node', () => {
-    beforeEach(() => { v.version = '4.0.0'; });
-
+describe('the three MCP tools that reach REST routes, with an MCP OAuth token', () => {
     it('aimeat_invoke runs a capability as the caller', async () => {
         const out = await callTool(actorMcp, 'aimeat_invoke', { capability: 'aimeat_memory_write', input: { key: 'notes.from-invoke', value: { ok: true } } });
         expect(out.isError, out.text).toBe(false);

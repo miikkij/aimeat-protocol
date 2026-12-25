@@ -172,7 +172,7 @@ const other = await makeOwner('tkother');
 // memory:write: aimeat_app_tools_publish asks it beside commerce:sell since the secaudit 2026-10
 // follow-up (A4), the word the route it runs on asks.
 // ext:invoke: test 5 runs the owner's own extension action through aimeat_app_tool_invoke, and node
-// 4.0.0 asks that word on POST /v1/ext/:name/:action (REST_SCOPE_GATES_ENFORCED_IN).
+// 4.0.0 asks that word on POST /v1/ext/:name/:action.
 const sellerAgent = await makeAgent(seller, ['commerce:sell', 'exchange:read', 'exchange:write', 'memory:read', 'memory:write', 'ext:invoke']);
 const session = await openSession(sellerAgent);
 

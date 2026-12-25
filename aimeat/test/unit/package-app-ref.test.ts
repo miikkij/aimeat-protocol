@@ -16,7 +16,7 @@ import { planPackageConfig, appRefOf } from '../../src/services/packages/compose
 const config = {
     nodeId: 'node-1', encryptionKey: null, totpSecretEncryptionKey: null,
     extensionMaxCodeSizeKb: 512, extensionMaxMemoryMb: 64, extensionTimeoutMs: 10_000,
-    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100, extensionMaxPayMorsels: 1000,
+    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100,
 } as unknown as AimeatConfig;
 
 const SCRIPTS = { 'run.js': 'export default async function (ctx) { return { ok: true }; }' };

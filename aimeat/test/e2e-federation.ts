@@ -56,7 +56,6 @@ const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { audienceProof, deliveryProof } from '../src/services/signed-node-request.js';
-import { UNPROVEN_FORMAT_REMOVED_IN } from '../src/config/federation.js';
 import { genesisReadHeaders } from './helpers/genesis-read-headers.js';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
@@ -607,11 +606,9 @@ await test('14c. Catalogue sync from an active peer is refused unsigned and tamp
 
 // ─── Phase 3c: the delivery-proof pin (secaudit 2026-10-10 I21) ───
 // A replicate signs the record's own update time, so a send time and the node it is for travel in a
-// second signature (the delivery proof). With AIMEAT_FEDERATION_AUDIENCE_REQUIRED off, a replicate
-// without the proof still passed, so a captured one could be sent again with the proof stripped and
-// bring a deleted record back. The peer's first verified proof now pins it to sending one. The direct
-// peer has sent the proof since test 11, as a node of this version does; the compatibility side, a
-// replicate from a peer that has never sent one, is the older peer's replicate in 12h.
+// second signature (the delivery proof), and a replicate without the proof is refused. The direct peer
+// has sent the proof since test 11, as a node of this version does, which pins it to sending one; a
+// replicate from a peer that has never sent one is the older peer's replicate in 12h.
 console.log('\nPhase 3c — A peer that has sent the delivery proof is held to it');
 
 const replicateBody = (key: string) => ({
@@ -672,9 +669,8 @@ await test('12g. The pin holds after the operator saves the peer again, and cove
 
 // ─── Phase 3d: the pin on the older-format messages (secaudit 2026-10-10 I21, second half) ───
 // The ping, heartbeat, presence push, memory-list request, federated sign-in verification and the
-// introduction carry the A7 audience proof. The direct peer is pinned since 12e, so each of them
-// without the proof is refused from it; a peer that has never sent a proof is still heard while
-// AIMEAT_FEDERATION_AUDIENCE_REQUIRED is off. On the old code every "pinned" case below passed.
+// introduction carry the A7 audience proof. Each of them without the proof is refused, from the direct
+// peer, which is pinned since 12e, and from a peer that has never sent a proof.
 console.log('\nPhase 3d — The pin covers the ping, heartbeat, presence, memory list, sign-in and introduction');
 
 const legacyPeerNodeId = `aimeat-legacy-peer-${Date.now()}`;
@@ -758,9 +754,9 @@ for (const [kind, send] of Object.entries(unproven)) {
             `pinned peer: expected 401 AUDIENCE_REQUIRED, got ${pinned.status} ${JSON.stringify(pinned.body.error ?? pinned.body.data)}`);
         const before = await olderPeerRow();
         const older = await send(olderSender);
-        // A message without the proof is no format at all, from any peer (UNPROVEN_FORMAT_REMOVED_IN).
+        // A message without the proof is no format at all, from any peer.
         assert(older.status === 401 && older.body.error?.code === 'AUDIENCE_REQUIRED',
-            `older peer: expected 401 AUDIENCE_REQUIRED from ${UNPROVEN_FORMAT_REMOVED_IN}, got ${older.status} ${JSON.stringify(older.body.error ?? older.body.data)}`);
+            `older peer: expected 401 AUDIENCE_REQUIRED, got ${older.status} ${JSON.stringify(older.body.error ?? older.body.data)}`);
         const after = await olderPeerRow();
         assert(after?.last_seen === before?.last_seen && after?.status === before?.status,
             `a refused message must not move the peer: ${JSON.stringify({ before: before?.last_seen, after: after?.last_seen })}`);

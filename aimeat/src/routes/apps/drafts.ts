@@ -6,6 +6,7 @@
  *   preview-token, DELETE .../draft, POST .../publish-draft. Edit + test the next version without
  *   touching the live one. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 -- The step that added the 3.x `priceMorsels` mirror to the publish-draft answer is gone; the answer is unchanged.
  *   v2.13.1 -- 2026-12-16 -- The publish-draft answer carries `listing` beside the older `parked`.
  *   v2.13.0 -- 2026-11-27 -- POST .../draft/seed takes `template`: a shipped genre or shell as the source.
  *   v2.12.0 -- 2026-11-20 -- A new draft named without an extension is stored as `name.html`, and
@@ -91,7 +92,6 @@ import {
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { appOriginUrl, appTargetOr, type AppTargetFor } from './helpers.js';
 import { draftToPublish } from '../../services/app/draft-to-publish.js';
-import { presentAppManifest } from '../../services/app/pacing.js';
 import { callerOf } from '../../middleware/caller.js';
 import { publishAskOf } from '../../services/publish-requests/ask.js';
 import { publishAskedFields, askedStatus } from '../../services/app/publish-gate.js';
@@ -588,7 +588,7 @@ export function registerDraftRoutes(
             ... (out.roadmapHint ? { roadmap_hint: out.roadmapHint } : {}),
             ...(out.designSpecHint ? { design_spec_hint: out.designSpecHint } : {}),
             version_number: out.versionNumber,
-            manifest: presentAppManifest(out.manifest),
+            manifest: out.manifest,
             size: out.size,
             listing: out.listing,
             parked: out.parked,

@@ -17,6 +17,8 @@
  *   v1.40.0 — 2026-12-25 — opts.federatedReturn opens the press of a sign-in from the person's home node
  *     that this browser did not start (modal-federated-return.js), and the emailed link's press is told
  *     who is signed in now; a refused link opens the form for a new one (security review portion 55).
+ *   v1.39.2 — 2026-12-25 — A federated address always goes to its home node's sign-in: no node of this
+ *     release takes the home password here, so the path that sent it is gone.
  *   v1.39.1 — 2026-12-25 — A refusal on the screen (a wrong password, a name that is too short) stays when
  *     the dictionary arrives after it; the redraw wiped the words and the press looked unanswered.
  *   v1.39.0 — 2026-12-22 — opts.notice: a sentence that stays on every step of the dialog. The window an app
@@ -168,7 +170,7 @@ import { passkeyButtonHtml, wirePasskeyButton } from './modal-passkey.js';
 import { loginLinkAskHtml, loginLinkViewHtml, wireLoginLinkStep } from './modal-login-link.js';
 import { showAuthErrorIn } from './auth-error.js';
 import { signupInProgress } from './signup-state.js';
-import { EMAIL_RE, OWNER_NAME_RE, passwordRefusalText, foreignAddressText, operatorsOnlyNoteHtml, usageWatchNoteHtml } from './modal-constants.js';
+import { EMAIL_RE, OWNER_NAME_RE, passwordRefusalText, operatorsOnlyNoteHtml, usageWatchNoteHtml } from './modal-constants.js';
 import { captureInputs, restoreInputs, wireUsernameRules, wireEnterSubmits } from './modal-fields.js';
 import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
 import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
@@ -792,15 +794,13 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         return;
       }
       // A federated address signs in on its home node, where the password stays, and the dialog goes
-      // there before any password is sent (GET /v1/ghii/login/federated/start). Only a home node on an
-      // older release, which that route answers with HOME_SIGN_IN_UNAVAILABLE, still has its people
-      // type the home password here, inside the window config/federation.ts names.
-      var homeNode = isFederated ? raw.substring(raw.indexOf('@') + 1) : '';
-      function signInAtHome() {
+      // there before any password is sent (GET /v1/ghii/login/federated/start).
+      if (isFederated) {
+        var homeNode = raw.substring(raw.indexOf('@') + 1);
         var back = encodeURIComponent(location.pathname + location.search + location.hash);
         location.href = NODE_URL + '/v1/ghii/login/federated/start?home=' + encodeURIComponent(homeNode) + '&back=' + back;
+        return;
       }
-      if (isFederated && !(password && opts.authError === 'HOME_SIGN_IN_UNAVAILABLE')) { signInAtHome(); return; }
       if (!password) {
         errEl.textContent = i.errPassRequired || 'Enter your password.';
         errEl.style.display = 'block';
@@ -808,17 +808,15 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       }
 
       const btn = /** @type {any} */ (document.getElementById('aimeat-go-btn'));
-      btn.textContent = isFederated ? (i.connectingHome || 'Connecting to your AIMEAT...') : (i.working || 'Working...');
+      btn.textContent = i.working || 'Working...';
       btn.disabled = true;
       try {
-        // Email and federated GHII go over as typed; a local GHII goes as the bare name.
-        await auth.loginWithPassword(isEmail || isFederated ? raw : localName, password);
+        // An email goes over as typed; a GHII of this node goes as the bare name.
+        await auth.loginWithPassword(isEmail ? raw : localName, password);
         finishLogin();
       } catch (e) {
-        // The home node vouches for its people itself, and this node did not send the password on.
-        if (isFederated && e.code === 'FEDERATED_SIGN_IN_AT_HOME') { signInAtHome(); return; }
         // Password correct but the account still needs a verified email — finish that here.
-        if (e.code === 'EMAIL_NOT_VERIFIED' && !isFederated) {
+        if (e.code === 'EMAIL_NOT_VERIFIED') {
           releaseBtn('aimeat-go-btn', signInLabel);
           openEmailCompletion(localName, password, !!(e.details && e.details.has_email));
           return;
@@ -827,7 +825,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         // identifier goes on as it was typed, so the second call resolves the same account.
         if (e.code === 'TOTP_REQUIRED') {
           releaseBtn('aimeat-go-btn', signInLabel);
-          totpStep.openTotpStep(isEmail || isFederated ? raw : localName, password);
+          totpStep.openTotpStep(isEmail ? raw : localName, password);
           return;
         }
         // Password correct, and the operator requires two-step sign-in that the account has not set up.
@@ -839,9 +837,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
           releaseBtn('aimeat-go-btn', signInLabel);
           return;
         }
-        const foreign = isFederated ? foreignAddressText(i, raw, e) : null;
-        errEl.textContent = foreign ? foreign
-          : e.message.includes('Invalid username or password')
+        errEl.textContent = e.message.includes('Invalid username or password')
           ? (i.errWrongCredentials || 'That username or email and password do not match an account here.')
           : e.code === 'PASSWORD_SIGN_IN_OFF' ? passwordRefusalText(i, e.message) : e.message;
         errEl.style.display = 'block';

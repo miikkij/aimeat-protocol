@@ -30,7 +30,7 @@
  *   WHAT IS CHECKED.
  *   - A schema row with a fixed set of values (`choices`): the value is one of them. Membership in the
  *     list and not the row's whole `validate`, because a few rows also refuse a value a release
- *     removed (config-schema-validators.ts refusedFrom), and for the environment the code path that
+ *     removed (config/schema-validators.ts), and for the environment the code path that
  *     reads the setting decides that and logs it; refusing the start over it is not this check's job.
  *   - A number row: the row's `validate` on the parsed value (a whole number, its lower bound, and an
  *     upper bound only where the row makes it a limit).

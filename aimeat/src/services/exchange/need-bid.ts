@@ -21,6 +21,7 @@
  *   const out = await postNeed({ storage, config }, { requesterGaii, requesterOwner, description, appId, ... });
  *   const bid = await placeBid({ storage }, { needId, bidderGhii, bidderOwner, ext, action, ... });
  * @version-history
+ *   v1.2.1 — 2026-12-25 — postNeed refuses a budget in morsels without asking the node's version.
  *   v1.2.0 — 2026-12-24 — A need may name no app: a search for material that found nothing becomes one
  *     (services/reuse/, content reuse).
  *   v1.1.0 — 2026-12-22 — The app of a need is the requester's, a bid keeps its price, a need is closed on its
@@ -35,7 +36,7 @@ import {
   type Need, type Bid, newNeedId, newBidId, putNeed, getNeed, needRow, parseNeedSpec, putBid, listBids, listNeeds,
   matchOfferings, presentOffering, resolveExtActionPricing,
 } from './market.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { findExtension } from '../component/address.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { moneyPriceOf } from './accept.js';
@@ -68,9 +69,9 @@ const capOf = (v: unknown): number | null => (typeof v === 'number' && Number.is
 export async function postNeed(deps: { storage: Storage; config: AimeatConfig }, i: NeedInput): Promise<NeedOutcome> {
   const { storage, config } = deps;
   if (!i.description) return { ok: false, status: 400, code: 'BAD_REQUEST', message: 'description is required' };
-  // A morsel budget caps the pacing a morsel-rail contract may take. It is a 3.x unit name, accepted
-  // until MORSEL_PRICE_FIELDS_REMOVED_IN (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
-  if (i.budgetUnit === 'morsels' && !legacyMorselFieldsLive()) {
+  // A budget in morsels is a 3.x unit name and is refused: a morsel is pacing, never a price (ruling
+  // decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
+  if (i.budgetUnit === 'morsels') {
     return { ok: false, status: 400, code: 'MORSEL_PRICE_REMOVED',
       message: 'A budget in morsels is no longer accepted. Morsels set the pace of use and are not a price: set the budget in money. Each offering states its own pacing amount.',
       details: { field: 'budget_unit', value: 'morsels', removed_in: MORSEL_PRICE_FIELDS_REMOVED_IN } };
@@ -111,7 +112,7 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
     description: i.description,
     spec,
     usageIntent: i.usageIntent || null,
-    budgetUnit: i.budgetUnit === 'money' || i.budgetUnit === 'morsels' ? i.budgetUnit : null,
+    budgetUnit: i.budgetUnit === 'money' ? i.budgetUnit : null,
     budgetCap: capOf(i.budgetCap),
     autonomy: i.autonomy === 'auto' ? 'auto' : 'supervised',
     state: 'open', createdAt: now, updatedAt: now,

@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
  *   2026-12-25 — complianceReportRetentionDays (security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — ftnProviderLevels and ftnTestProvider (Jouni, 2026-12-24).
  *   2026-12-24 — disputeOpenDays (Jouni, 2026-12-24).
@@ -361,16 +362,9 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   extendedFeaturesEnabled: boolean;
   maxRelayHops: number;
   /**
-   * Does an inbound RELAYED request have to carry a signed relay claim?
-   *
-   * `required` is the protection: a relayed request with no claim is refused, so this node
-   * decides which peers may relay to it; it is the default from 3.20.0. `optional`, set explicitly,
-   * lets an unclaimed relay through, because a peer running older software sends none — a migration
-   * position, not protection, since a peer that does not want to be refused can simply omit the
-   * header. In BOTH modes a claim that is present is fully checked, and a peer that has ever
-   * presented a valid one may not go back to sending none. See src/middleware/relay-gate.ts.
-   * `optional` is removed in 4.0.0; until then one peer can keep its own answer (`relay_claim`,
-   * services/relay-claim-policy.ts).
+   * An inbound relayed request carries a signed relay claim, and one without is refused, so this node
+   * decides which peers may relay to it (src/middleware/relay-gate.ts). Always `required`: 4.0.0
+   * removed `optional`, and the gate reads no setting. The field stays for the Config page.
    */
   federationRelayClaim: 'optional' | 'required';
   depeeringGracePeriodHours: number;
@@ -808,7 +802,6 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   extensionTimeoutMs: number;
   extensionMaxApiCalls: number;
   extensionMaxDebitPerCall: number;
-  extensionMaxPayMorsels: number;
   /**
    * Morsels burned per METERED call when the capability declares no toll of its own — the node-wide
    * pacing floor. Applies on every metered path (app tools, exchange runs, agent work, raw extension

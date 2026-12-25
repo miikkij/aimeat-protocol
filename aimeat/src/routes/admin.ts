@@ -12,6 +12,9 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-25 -- POST /v1/admin/setup/token holds only its 410 answer: the account-key sign-in behind it,
+ *     which no setting reached since node 4.0.0, is deleted.
+ *   2026-12-25 -- The economy answer's code for the 3.x `sales_volume_*` mirrors of the pacing volume is gone.
  *   2026-12-25 -- DELETE /v1/admin/owners/:name answers `provider_access_left`, the providers that did not end
  *     the node's access to a connected account (security review, decisions of portions 53 and 54).
  *   2026-12-23 -- DELETE /v1/admin/owners/:name says when goose keeps its copy of the account's conversations (security review portion 42).
@@ -107,9 +110,7 @@ import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { randomBytes } from 'node:crypto';
 import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../services/node-admin/password.js';
-import { sign } from '../auth/keypair.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { issueJWT, generateSessionId } from '../auth/jwt.js';
 // admin-dashboard.ts SSR removed — admin UI is now a SPA at /v1/admin
 import type { ConfigProvenance } from '../services/config/provenance.js';
 import type { ConsulConfigService } from '../services/consul-config.js';
@@ -144,13 +145,10 @@ import { resolveLocale } from '../i18n.js';
 import { registerSetupRegisterRoute } from './admin/setup-register.js';
 import { logger } from '../utils/logger.js';
 import { isOperatorCaller } from '../services/operator/override.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/pacing.js';
-import { OWNER_KEY_LOGIN_REMOVED_IN, ownerKeyLoginAllowed } from '../config/security.js';
-import { noteDeprecatedUse, removedFrom } from '../services/deprecation.js';
+import { OWNER_KEY_LOGIN_REMOVED_IN } from '../config/security.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { sumCheckoutSales, sumOperatorFees, type MoneySales } from '../commerce/money-totals.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
-import { twoStepArmed } from '../services/passkeys.js';
 
 /** The body of POST /v1/admin/owners/:name/disable: none, or the choice about its paid contracts. */
 const OwnerDisableSchema = z.object({ stop_paid_contracts: z.boolean().optional() }).optional();
@@ -278,87 +276,15 @@ export function adminRouter(
         admitAdmin: (req, res) => admitAdmin(req, res, invalidAdminPassword(res)),
     });
 
-    // POST /v1/admin/setup/token — sign + get JWT for an owner (password-protected)
+    // POST /v1/admin/setup/token — removed: 410 after the admin password is checked
     router.post('/v1/admin/setup/token', adminAuthLimit, async (req, res) => {
         if (!await admitAdmin(req, res, invalidAdminPassword(res))) return;
 
-        // The account-key sign-in, under the same version gate as POST /v1/auth/token's owner branch:
-        // removed in OWNER_KEY_LOGIN_REMOVED_IN (4.0.0) whatever the setting says. This route had kept
-        // signing owners in with the key after the removal (secaudit2026oct22; Jouni, 2026-10-23).
-        if (!ownerKeyLoginAllowed(config)) {
-            const removed = removedFrom(OWNER_KEY_LOGIN_REMOVED_IN);
-            res.status(410).json(error(config.nodeId, 'OWNER_KEY_LOGIN_OFF',
-                removed
-                    ? `Signing in with your account key was removed in ${OWNER_KEY_LOGIN_REMOVED_IN}. Sign in with your password instead.`
-                    : 'This service no longer signs you in with your account key. Sign in with your password instead.',
-                undefined, { sign_in: 'POST /v1/ghii/login', successor: '/v1/ghii/login', ...(removed ? { removed_in: OWNER_KEY_LOGIN_REMOVED_IN } : {}) }));
-            return;
-        }
-        noteDeprecatedUse({
-            kind: 'owner_key_login', removedIn: OWNER_KEY_LOGIN_REMOVED_IN, successor: '/v1/ghii/login',
-            notice: 'POST /v1/admin/setup/token was called with an owner name and an account key (the owner-key sign-in).',
-        });
-
-        const { owner: ownerName, private_key } = req.body ?? {};
-        if (!ownerName || !private_key) {
-            res.status(400).json({ ok: false, error: 'owner and private_key are required' });
-            return;
-        }
-
-        const ownerRecord = await storage.getOwner(ownerName);
-        if (!ownerRecord) {
-            res.status(404).json({ ok: false, error: `Owner not found: ${ownerName}` });
-            return;
-        }
-
-        const timestamp = new Date().toISOString();
-        const message = ownerName + config.nodeId + timestamp;
-        const signature = await sign(private_key, message);
-
-        // Verify signature matches stored public key (sanity check)
-        const { verify: ed25519Verify } = await import('../auth/keypair.js');
-        const valid = await ed25519Verify(ownerRecord.publicKey, message, signature);
-        if (!valid) {
-            res.status(401).json({ ok: false, error: 'Private key does not match the owner\'s public key' });
-            return;
-        }
-
-        // THE SAME RULES AS POST /v1/auth/token's owner branch, which signs in with the same key: a
-        // deactivated account is refused before the mint, an account with two-step sign-in armed does
-        // not sign in with the key alone, and the token is bound to a session row so signing out
-        // everywhere ends it. Without them the admin secret and a copied account key opened an
-        // owner (and operator) session past the account's own second factor (secaudit2026oct22).
-        if (ownerRecord.disabledAt) {
-            res.status(403).json({ ok: false, error: 'This account has been deactivated' });
-            return;
-        }
-        const ownerGhiiRecord = await storage.getGHII(`${ownerName}@${config.nodeId}`);
-        if (twoStepArmed(ownerGhiiRecord)) {
-            res.status(401).json({ ok: false, code: 'SECOND_FACTOR_REQUIRED', sign_in: 'POST /v1/ghii/login',
-                error: 'This account uses two-step sign-in, so the account key alone does not sign you in. Sign in on the front page with your password and the code from your app, then open /v1/admin.' });
-            return;
-        }
-        const setupSessionId = generateSessionId();
-        const issuedAt = new Date();
-        const expiresAt = new Date(issuedAt.getTime() + config.jwtTtlSeconds * 1000);
-        const token = await issueJWT({
-            sub: ownerName,
-            owner: ownerName,
-            node: config.nodeId,
-            roles: [...ownerRecord.roles],
-        }, config.jwtTtlSeconds, setupSessionId);
-        await storage.createSession({
-            sessionId: setupSessionId, gaii: ownerName, owner: ownerName,
-            issuedAt: issuedAt.toISOString(), expiresAt: expiresAt.toISOString(),
-        });
-
-        res.json({
-            ok: true,
-            token,
-            expires_at: expiresAt.toISOString(),
-            roles: ownerRecord.roles,
-            dashboard_url: '/v1/admin',
-        });
+        // The account-key sign-in was removed in OWNER_KEY_LOGIN_REMOVED_IN whatever the setting says,
+        // here as on POST /v1/auth/token's owner branch.
+        res.status(410).json(error(config.nodeId, 'OWNER_KEY_LOGIN_OFF',
+            `Signing in with your account key was removed in ${OWNER_KEY_LOGIN_REMOVED_IN}. Sign in with your password instead.`,
+            undefined, { sign_in: 'POST /v1/ghii/login', successor: '/v1/ghii/login', removed_in: OWNER_KEY_LOGIN_REMOVED_IN }));
     });
 
     // GET /v1/admin/dashboard — node overview (operator only)
@@ -553,12 +479,6 @@ export function adminRouter(
                     checkout_sessions: sessionCounts,
                     pacing_volume_all_time: pacingVolumeAllTime,
                     pacing_volume_today: pacingVolumeToday,
-                    // The 3.x names, mirroring the pacing volume until 4.0.0: morsels are not sales.
-                    ...(legacyMorselFieldsLive() ? {
-                        sales_volume_all_time: pacingVolumeAllTime,
-                        sales_volume_today: pacingVolumeToday,
-                        deprecated: { sales_volume_all_time: MORSEL_PRICE_DEPRECATION, sales_volume_today: MORSEL_PRICE_DEPRECATION },
-                    } : {}),
                     operator_fees_all_time: operatorFeesAllTime,
                     operator_fees_today: operatorFeesToday,
                     // Real-money commerce (minor units per ISO currency), separate from morsels.

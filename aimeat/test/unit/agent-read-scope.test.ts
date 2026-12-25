@@ -8,22 +8,19 @@
  *
  *   - GET /v1/agents, GET /v1/agents/v2/basic-agents and GET /v1/agents/v2/migrate declare
  *     requireRestScope('agent:read'), read from the source;
- *   - run as 4.0.0, an agent without the word is refused 403 SCOPE_DENIED; run as 3.26.1 it is let
- *     through with the Deprecation headers and counted under rest_scope_missing:agent:read; an agent
- *     with the word and the owner in person pass on both. Through the real agents and agents-v2
- *     routers, with real tokens;
- *   - the MCP twins (aimeat_agents_list, aimeat_agent_basics_get) name the same word from 4.0.0;
+ *   - an agent without the word is refused 403 SCOPE_DENIED; an agent with the word and the owner in
+ *     person pass. Through the real agents and agents-v2 routers, with real tokens;
+ *   - the MCP twins (aimeat_agents_list, aimeat_agent_basics_get) name the same word;
  *   - agent:read is in the node's default agent scopes, on the agent permission screen and askable by
  *     an app;
  *   - the one-time grant gives agent:read to every existing agent and approved ecosystem app with a
  *     recorded scope list, once, also on a node that already ran the packages:read grant.
- *
- *   The version is mocked as test/unit/rest-scope-gates.test.ts mocks it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-read-scope.test.ts
  * @version-history
+ *   2026-12-25 — The tests of a node older than 4.0.0 are removed with that code path.
  *   v1.0.0 — 2026-10-12 — Initial.
  */
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import ts from 'typescript';
@@ -32,25 +29,18 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 
-const v = vi.hoisted(() => ({ version: '4.0.0' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
-
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, SHIPPED_DEFAULT_AGENT_SCOPES, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, initRevocationStorage, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
-import { getStats, initStats } from '../../src/services/stats.js';
+import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
-import { restScopeKind } from '../../src/auth/rest-scope-gate.js';
 import { agentsRouter } from '../../src/routes/agents.js';
 import { agentsV2Router } from '../../src/routes/agents-v2.js';
-import { deferredScopesForTool, enforcedScopesForTool, scopeAllowsTool } from '../../src/tool-catalog/scopes.js';
+import { requiredScopesForTool, scopeAllowsTool } from '../../src/tool-catalog/scopes.js';
 import { APP_GRANTABLE_SCOPES } from '../../src/services/app/grant-vocabulary.js';
 import { SCOPE_DOMAINS } from '../../public/views/profile/agents/scope-model.js';
 import * as migration from '../../src/services/rest-scope-gates-migration.js';
@@ -58,8 +48,6 @@ import * as migration from '../../src/services/rest-scope-gates-migration.js';
 const AIMEAT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const NODE_ID = 'aimeat-agent-read-test';
 const OWNER = 'fleetowner';
-const OLD = '3.26.1';
-const NEW = '4.0.0';
 const WORD = 'agent:read';
 const gaii = (name: string): string => `${name}#${OWNER}@${NODE_ID}`;
 
@@ -87,11 +75,6 @@ function declaredWord(file: string, path: string): string | null {
     };
     visit(sf);
     return found;
-}
-
-function deprecatedCount(): number {
-    const snap = getStats()!.snapshot() as unknown as Record<string, Record<string, number> | undefined>;
-    return Number(snap.deprecated_use_by_type?.[restScopeKind(WORD)] ?? 0);
 }
 
 let storage: Storage;
@@ -123,7 +106,6 @@ async function call(path: string, token: string): Promise<{ status: number; body
 }
 
 beforeAll(async () => {
-    v.version = NEW;
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test' };
@@ -161,41 +143,27 @@ describe('the fleet list routes ask agent:read', () => {
         expect(declaredWord(row.file, row.path)).toBe(WORD);
     });
 
-    it.each(ROUTES.map(r => [r.path] as const))('GET %s: 4.0.0 refuses an agent without agent:read, 3.26.1 lets it through with the Deprecation header and counts it', async (path) => {
-        v.version = NEW;
+    it.each(ROUTES.map(r => [r.path] as const))('GET %s: refuses an agent without agent:read', async (path) => {
         const refused = await call(path, without);
         expect(refused.status).toBe(403);
         expect(refused.body.error.code).toBe('SCOPE_DENIED');
         expect(refused.headers.get('www-authenticate') ?? '').toContain(WORD);
-
-        v.version = OLD;
-        const before = deprecatedCount();
-        const allowed = await call(path, without);
-        expect(allowed.status, JSON.stringify(allowed.body?.error)).not.toBe(403);
-        expect(allowed.headers.get('deprecation')).toBe('true');
-        expect(allowed.headers.get('x-aimeat-removed-in')).toBe(NEW);
-        expect(deprecatedCount()).toBe(before + 1);
+        expect(refused.headers.get('deprecation')).toBeNull();
     });
 
-    it.each(ROUTES.map(r => [r.path] as const))('GET %s: an agent with agent:read and the owner in person pass on both versions', async (path) => {
-        for (const version of [OLD, NEW]) {
-            v.version = version;
-            const agent = await call(path, withWord);
-            expect(agent.status, `${version}: ${JSON.stringify(agent.body?.error)}`).toBe(200);
-            expect(agent.headers.get('deprecation')).toBeNull();
-            expect((await call(path, owner)).status).toBe(200);
-        }
+    it.each(ROUTES.map(r => [r.path] as const))('GET %s: an agent with agent:read and the owner in person pass', async (path) => {
+        const agent = await call(path, withWord);
+        expect(agent.status, JSON.stringify(agent.body?.error)).toBe(200);
+        expect(agent.headers.get('deprecation')).toBeNull();
+        expect((await call(path, owner)).status).toBe(200);
     });
 });
 
 describe('the MCP twins name the same word', () => {
-    it.each([['aimeat_agents_list'], ['aimeat_agent_basics_get']])('%s: offered without agent:read before 4.0.0, not from it', (tool) => {
-        expect(deferredScopesForTool(tool, OLD)).toEqual([WORD]);
-        expect(enforcedScopesForTool(tool, OLD)).toEqual([]);
-        expect(enforcedScopesForTool(tool, NEW)).toEqual([WORD]);
-        expect(scopeAllowsTool(['memory:read'], tool, OLD)).toBe(true);
-        expect(scopeAllowsTool(['memory:read'], tool, NEW)).toBe(false);
-        expect(scopeAllowsTool([WORD], tool, NEW)).toBe(true);
+    it.each([['aimeat_agents_list'], ['aimeat_agent_basics_get']])('%s: offered with agent:read, not without it', (tool) => {
+        expect(requiredScopesForTool(tool)).toEqual([WORD]);
+        expect(scopeAllowsTool(['memory:read'], tool)).toBe(false);
+        expect(scopeAllowsTool([WORD], tool)).toBe(true);
     });
 });
 

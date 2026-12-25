@@ -422,8 +422,8 @@ export function optionalAuth(opts: OptionalAuthOptions = {}) {
         // revoking caller writes its own entry; here the revocation happens in storage, and an owner
         // pressing Delete means now. One keyed read per authenticated request that carries a jti.
         if (verified && !(await credentialRevoked(token, verified))) {
-          // A token issued for the MCP endpoint is refused on REST routes from 4.0.0 and counted
-          // before it (./mcp-token-on-rest.ts). Refused here, where the token is read, so a public
+          // A token issued for the MCP endpoint is refused on REST routes
+          // (./mcp-token-on-rest.ts). Refused here, where the token is read, so a public
           // route does not quietly treat it as no credential.
           if (mcpTokenOnRestVerdict(req, token, verified, sessionConfig()) === 'refuse') {
             denyInvalidToken(req, res, MCP_TOKEN_ON_REST_MESSAGE);

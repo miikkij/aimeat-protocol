@@ -8,6 +8,7 @@
  *   own business: validating the payload, decoding the base64, the optional screenshot, and this
  *   route's response document.
  * @version-history
+ *   2026-12-25 -- The step that added the 3.x `priceMorsels` mirror to the answer is gone; the answer is unchanged.
  *   2026-12-16 -- The POST /v1/apps answer carries `listing` beside the older `parked`.
  *   2026-11-20 -- POST /v1/apps takes the app's name without `.html`: it updates the owner's
  *     `name.html`, and a new HTML app named without an extension is stored as `name.html`.
@@ -90,7 +91,7 @@ import { decodeStrictBase64 } from '../../utils/base64.js';
 import { imageUploadType } from '../../utils/raster-image.js';
 import { sanitizeProtection } from '../../utils/app-protect.js';
 import { appTargetOr, type AppTargetFor } from './helpers.js';
-import { readAppTollInput, presentAppManifest } from '../../services/app/pacing.js';
+import { readAppTollInput } from '../../services/app/pacing.js';
 import { callerOf } from '../../middleware/caller.js';
 import { publishAskOf } from '../../services/publish-requests/ask.js';
 import { publishAskedFields, askedStatus } from '../../services/app/publish-gate.js';
@@ -134,8 +135,8 @@ export function registerPublishRoutes(
                 `You may build ${owner}'s app, but its pacing amount and licence are theirs to set.`));
             return;
         }
-        // `toll_morsels`, plus the 3.x `price_morsels` / `priceMorsels` read as pacing while they are
-        // live (services/app/pacing.ts); from 4.0.0 an old field is 400 MORSEL_PRICE_REMOVED.
+        // `toll_morsels` (services/app/pacing.ts); the 3.x `price_morsels` / `priceMorsels` are 400
+        // MORSEL_PRICE_REMOVED.
         const tollIn = readAppTollInput(req.body);
         if (!tollIn.ok) {
             res.status(400).json(error(config.nodeId, tollIn.code, tollIn.message));
@@ -366,7 +367,7 @@ export function registerPublishRoutes(
             ...('warning' in road ? { roadmap_hint: road.warning } : {}),
             ...(out.designSpecHint ? { design_spec_hint: out.designSpecHint } : {}),
             version_number: out.versionNumber,
-            manifest: presentAppManifest(out.manifest),
+            manifest: out.manifest,
             size: out.size,
             mime_type: out.mimeType,
             protected: !!out.accessCode,

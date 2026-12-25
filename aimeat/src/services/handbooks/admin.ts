@@ -269,11 +269,10 @@ half-finished state is the commonest thing waiting here. Two more to say out lou
 true: \`signin.reaches_nobody\` means the sign-in policy is on and admits nobody, and
 \`offer.gives_nothing\` means this node reads the federation and puts nothing into it, which is
 usually nobody's decision. \`book.age_days\` says whether the directory is worth mirroring again.
-\`relay_claims.not_ready\` names the peers still relaying here without a signed claim: the default
-is required from 3.20.0, so this node refuses those relays unless it is set to optional. Tell the
+\`relay_claims.not_ready\` names the peers still relaying here without a signed claim: this node
+refuses those relays, and no setting lets them through. Their operators update them. Tell the
 operator, and say that the name is not verified: such a relay is named by its sender, so the list
-is a sign and not proof (\`not_ready_note\`, and \`last_unclaimed_note\` on the peer's row). \`aimeat_admin_federation_relay_claim_set\` keeps one such peer on optional until it
-updates, or holds one to required while the node is on optional. Each row of the peer list says how the peer
+is a sign and not proof (\`not_ready_note\`, and \`last_unclaimed_note\` on the peer's row). Each row of the peer list says how the peer
 arrived (\`origin\`): a peer a package grant or an install set added without the operator is
 \`recorded\` with who asked. To join another node, ask the operator for its address and the tier this
 node gives it (contact: messages only; visiting: a trial; member: full work together) and call

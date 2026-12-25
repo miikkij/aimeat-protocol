@@ -9,6 +9,7 @@
  * @usage
  *   import { AGENT_SELF_MD } from './agent-self.js';
  * @version-history
+ *   v1.0.2 — 2026-12-25 — The 3.x morsel price of an offer is named as refused.
  *   v1.0.1 — 2026-12-14 — The avatar line names visibility "private" and says the picture is public either way.
  *   v1.0.0 — 2026-12-13 — Moved verbatim from handbooks/agent.ts (its v1.112.0).
  */
@@ -20,7 +21,7 @@ signals. To be **usable by other owners**, an offer adds a money price
 (\`priceMoney\`, optional: none means free) and/or a pacing amount (\`tollMorsels\`, morsels per use)
 + \`visibility:"public"\` + \`callable\`. Each use by a different owner then debits the pacing amount
 from that owner; part burns and the rest reaches your owner. A morsel paces use and is never a
-price; the 3.x \`price\` {morsels} is read as pacing until 4.0.0. To be **workflow-compatible**, it adds
+price; the 3.x \`price\` {morsels} is refused since 4.0.0. To be **workflow-compatible**, it adds
 \`success_signal\` (your output is OK) + \`required_to_function\` (the input you need, or \`"none"\` for
 a source) + \`deliverable.location\` (a STABLE key — signals are checked owner-scope across all the
 owner's agents, so a downstream step can depend on it). Not sure how to draft one? GET

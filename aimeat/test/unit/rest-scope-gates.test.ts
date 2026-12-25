@@ -8,24 +8,22 @@
  *   Table-driven over the inventory GATED below, one row per route. For each row:
  *     - the route's own declaration carries requireRestScope with that word (read from the source, so
  *       the table and the code cannot drift apart, and the test fails on a tree without the gates);
- *     - run as 3.26.1, an agent and an app grant without the word are let through with the Deprecation
- *       headers and the call is counted per word in the stats (`deprecated_use_by_type`);
- *     - run as 4.0.0, both are refused 403 SCOPE_DENIED naming the word;
- *     - an agent holding the word, and the owner in person, pass on both versions;
+ *     - an agent and an app grant without the word are refused 403 SCOPE_DENIED naming the word, with
+ *       no Deprecation header;
+ *     - an agent holding the word, and the owner in person, pass;
  *     - a row with `self` lets the agent named by `:name` act on its own record without the word.
  *   Then the same through three real routers with real tokens (skills, chat instances, installs), the
  *   MCP twins of the gated routes, and the check that refuses a new route without a gate.
- *
- *   The version is mocked as test/unit/removals-4-0-0.test.ts mocks it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/rest-scope-gates.test.ts
  * @version-history
+ *   2026-12-25 — The tests of a node older than 4.0.0 are removed with that code path.
  *   2026-12-21 — POST /v1/agents/v2/enrol takes agent:enrol beside agent:write (a connector's anchor).
  *   2026-11-25 — The inventory reads a gate passed to checkoutGate (routes/commerce.ts) as declared on the route.
  *   2026-11-06 — PATCH and DELETE /v1/schedules/:id each keep their word and name the other as orScope
  *     (decision 13a of 2026-11-05, verb parity).
  *   v1.0.0 — 2026-10-12 — Initial (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  */
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import ts from 'typescript';
@@ -35,33 +33,25 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 
-const v = vi.hoisted(() => ({ version: '4.0.0' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
-
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, initRevocationStorage, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
-import { getStats, initStats } from '../../src/services/stats.js';
+import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
-import { requireRestScope, restScopeKind, REST_SCOPE_GATES_ENFORCED_IN } from '../../src/auth/rest-scope-gate.js';
+import { requireRestScope } from '../../src/auth/rest-scope-gate.js';
 import { skillsRouter } from '../../src/routes/skills.js';
 import { chatInstancesRouter } from '../../src/routes/chat-instances.js';
 import { instancesRouter } from '../../src/routes/instances.js';
-import { deferredScopesForTool, enforcedScopesForTool, scopeAllowsTool, SCOPE_EXEMPT_TOOLS } from '../../src/tool-catalog/scopes.js';
+import { requiredScopesForTool, scopeAllowsTool, SCOPE_EXEMPT_TOOLS } from '../../src/tool-catalog/scopes.js';
 import { collectRoutes, stopsUnscopedPrincipal } from '../../scripts/check-route-scopes.js';
 
 const AIMEAT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const NODE_ID = 'aimeat-rest-scope-test';
 const OWNER = 'scopeowner';
-const OLD = '3.26.1';
-const NEW = '4.0.0';
 /** A word no row asks: the agent and the app grant below hold it and nothing that covers a row's word. */
 const UNRELATED = 'notifications:send';
 
@@ -187,11 +177,6 @@ function declaredGate(row: Row): { word: string; orScope?: string; self: boolean
     return found;
 }
 
-function deprecatedCount(kind: string): number {
-    const snap = getStats()!.snapshot() as unknown as Record<string, Record<string, number> | undefined>;
-    return Number(snap.deprecated_use_by_type?.[kind] ?? 0);
-}
-
 /** A concrete URL for a route pattern; `:name` is the agent called `helper`. */
 function urlFor(path: string): string {
     return path.replace(/:name\b/g, 'helper').replace(/:(\w+)/g, 'x1');
@@ -209,7 +194,6 @@ let routeServer: http.Server;
 let routeBase = '';
 
 beforeAll(async () => {
-    v.version = OLD;
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test' };
@@ -291,44 +275,28 @@ describe('the inventory: each route declares its word', () => {
 });
 
 describe.each(GATED.map((r, i) => [`${r.method} ${r.path} (${r.word})`, r, i] as const))('%s', (_name, row, i) => {
-    it('4.0.0 refuses an agent and an app grant without the word: 403 SCOPE_DENIED naming it', async () => {
-        v.version = NEW;
+    it('refuses an agent and an app grant without the word: 403 SCOPE_DENIED naming it', async () => {
         for (const who of ['agent', 'app'] as const) {
             const r = await callGate(i, row, who);
             expect(r.status, who).toBe(403);
             expect(r.body.error.code).toBe('SCOPE_DENIED');
             expect(r.headers.get('www-authenticate') ?? '').toContain(row.word);
+            expect(r.headers.get('deprecation')).toBeNull();
         }
     });
 
-    it('3.26.1 lets them through with the Deprecation headers, counted per word', async () => {
-        v.version = OLD;
-        const before = deprecatedCount(restScopeKind(row.word));
-        for (const who of ['agent', 'app'] as const) {
-            const r = await callGate(i, row, who);
-            expect(r.status, who).toBe(200);
-            expect(r.headers.get('deprecation')).toBe('true');
-            expect(r.headers.get('x-aimeat-removed-in')).toBe(REST_SCOPE_GATES_ENFORCED_IN);
-        }
-        expect(deprecatedCount(restScopeKind(row.word))).toBe(before + 2);
-    });
-
-    it('an agent holding the word, and the owner in person, pass on both versions', async () => {
-        for (const version of [OLD, NEW]) {
-            v.version = version;
-            const withWord = await callGate(i, row, 'agent-with');
-            expect(withWord.status, `agent with ${row.word} on ${version}`).toBe(200);
-            expect(withWord.headers.get('deprecation')).toBeNull();
-            if (row.orScope) expect((await callGate(i, row, 'agent-or', row.orScope)).status).toBe(200);
-            const owner = await callGate(i, row, 'owner');
-            expect(owner.status, `owner on ${version}`).toBe(200);
-            expect(owner.headers.get('deprecation')).toBeNull();
-        }
+    it('an agent holding the word, and the owner in person, pass', async () => {
+        const withWord = await callGate(i, row, 'agent-with');
+        expect(withWord.status, `agent with ${row.word}`).toBe(200);
+        expect(withWord.headers.get('deprecation')).toBeNull();
+        if (row.orScope) expect((await callGate(i, row, 'agent-or', row.orScope)).status).toBe(200);
+        const owner = await callGate(i, row, 'owner');
+        expect(owner.status, 'owner').toBe(200);
+        expect(owner.headers.get('deprecation')).toBeNull();
     });
 
     if (row.self) {
-        it('4.0.0 lets the agent named by :name act on its own record without the word', async () => {
-            v.version = NEW;
+        it('lets the agent named by :name act on its own record without the word', async () => {
             expect((await callGate(i, row, 'self')).status).toBe(200);
         });
     }
@@ -374,19 +342,14 @@ describe('through the real routers, with real tokens', () => {
         ['GET', '/v1/instances', 'packages:read'],
         ['DELETE', '/v1/chat-instances/none', 'agent:write'],
     ] as const) {
-        it(`${method} ${path}: 4.0.0 refuses an agent without ${word}, 3.26.1 lets it through with the Deprecation header`, async () => {
-            v.version = NEW;
+        it(`${method} ${path}: refuses an agent without ${word}`, async () => {
             const refused = await call(method, path, narrow);
             expect(refused.status).toBe(403);
             expect(refused.body.error.code).toBe('SCOPE_DENIED');
-            v.version = OLD;
-            const allowed = await call(method, path, narrow);
-            expect(allowed.status).not.toBe(403);
-            expect(allowed.headers.get('deprecation')).toBe('true');
+            expect(refused.headers.get('deprecation')).toBeNull();
         });
 
-        it(`${method} ${path}: an agent with ${word} and the owner pass at 4.0.0`, async () => {
-            v.version = NEW;
+        it(`${method} ${path}: an agent with ${word} and the owner pass`, async () => {
             const withWord = await call(method, path, reader);
             expect(withWord.status).not.toBe(403);
             expect(withWord.headers.get('deprecation')).toBeNull();
@@ -396,14 +359,11 @@ describe('through the real routers, with real tokens', () => {
 });
 
 describe('the MCP twins name the same word', () => {
-    it.each(MCP_TWINS)('%s: %s offered without the word before 4.0.0, not from it', (tool, word) => {
-        expect(deferredScopesForTool(tool, OLD)).toEqual([word]);
-        expect(enforcedScopesForTool(tool, OLD)).toEqual([]);
-        expect(enforcedScopesForTool(tool, NEW)).toEqual([word]);
-        expect(scopeAllowsTool([UNRELATED], tool, OLD)).toBe(true);
-        expect(scopeAllowsTool([UNRELATED], tool, NEW)).toBe(false);
-        expect(scopeAllowsTool([word], tool, NEW)).toBe(true);
-        expect(scopeAllowsTool(['*'], tool, NEW)).toBe(true);
+    it.each(MCP_TWINS)('%s: offered with %s, not without it', (tool, word) => {
+        expect(requiredScopesForTool(tool)).toEqual([word]);
+        expect(scopeAllowsTool([UNRELATED], tool)).toBe(false);
+        expect(scopeAllowsTool([word], tool)).toBe(true);
+        expect(scopeAllowsTool(['*'], tool)).toBe(true);
     });
 
     it('aimeat_organism_invitation_respond is no longer a recorded exemption', () => {

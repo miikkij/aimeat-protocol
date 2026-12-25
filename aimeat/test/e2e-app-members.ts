@@ -13,7 +13,7 @@
  *   v1.2.3 — 2026-10-13 — The priced capabilities' manifests carry tollMorsels: from 4.0.0 POST
  *     /v1/memory refuses price.morsels on a tool manifest (MORSEL_PRICE_REMOVED).
  *   v1.2.2 — 2026-10-12 — The member's agent is approved with ext:invoke beside memory:read: it calls an
- *     extension action, which node 4.0.0 gates on that word (REST_SCOPE_GATES_ENFORCED_IN).
+ *     extension action, which node 4.0.0 gates on that word.
  *   v1.2.1 — 2026-10-06 — provisionWithEmail marks the code key's address verified with
  *     helpers/verified-email.ts: a key's account starts unverified (secaudit 2026-10 follow-up, A1).
  *   v1.2.0 — 2026-10-01 — IAM round 2: display names on every row and on /me, approve by email

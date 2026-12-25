@@ -54,7 +54,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { createServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
-import { RELAY_CLAIM_OPTIONAL_REMOVED_IN } from '../src/config/federation.js';
+import { RELAY_CLAIM_OPTIONAL_REMOVED_IN } from '../src/services/relay-claim-policy.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';

@@ -105,7 +105,7 @@ export function registerOAuthMetadataRoutes(router: Router, config: AimeatConfig
             // "none" is a public client: it registered with it, holds no secret and proves itself with PKCE.
             token_endpoint_auth_methods_supported: [...TOKEN_ENDPOINT_AUTH_METHODS],
             // PKCE with S256, which the MCP authorization spec has a client check for before it starts.
-            // Required from 4.0.0, accepted without until then (mcp/oauth-binding.ts).
+            // Required (mcp/oauth-binding.ts).
             code_challenge_methods_supported: ['S256'],
             // RFC 8707: a client names the resource it wants a token for, and the token names it back
             // as its audience. Not a registered RFC 8414 field; read by clients that look for it, and

@@ -10,6 +10,8 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-25 — The owner branch of POST /v1/auth/token holds only its 410 answer: the owner-key sign-in
+ *     behind it, which no setting reached since node 4.0.0, is deleted.
  *   2026-12-25 — POST /v1/auth/revoke takes `for_app` from the sign-out bridge: an app ends the browser's
  *     session only when the same person is signed in to it, else the answer is `revoked: false` with
  *     `reason: app_not_signed_in` (services/app/sign-out-proof.ts; security review portion 55).
@@ -124,8 +126,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { verify } from '../auth/keypair.js';
 import { signatureTimestampFresh, spendSignature } from '../auth/signed-request.js';
-import { OWNER_KEY_LOGIN_REMOVED_IN, ownerKeyLoginAllowed } from '../config/security.js';
-import { noteDeprecatedUse, removedFrom } from '../services/deprecation.js';
+import { OWNER_KEY_LOGIN_REMOVED_IN } from '../config/security.js';
 import { ANONYMOUS_SCOPES } from '../auth/anonymous-scopes.js';
 import { issueJWT, revokeToken, generateSessionId, verifyJWT } from '../auth/jwt.js';
 import { requireAuth, requireRole, requireOwnerPrincipal, optionalAuth, isAnonymousMode, getAnonymousCredentials } from '../auth/middleware.js';
@@ -133,7 +134,6 @@ import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { loginTarpit } from '../middleware/login-tarpit.js';
 import { readRefreshCookie, refreshOwnerSession, hashToken, clearRefreshCookie, endPersonSessions } from '../services/owner/session.js';
-import { twoStepArmed } from '../services/passkeys.js';
 import { tellOwnerTokensKept } from '../services/owner/tokens-kept-notice.js';
 import { forgetAllComputers } from '../services/backup-computers/ops.js';
 import { resolvePat, PAT_PREFIX } from '../services/access-token.js';
@@ -142,7 +142,6 @@ import { createSecurityTabService } from '../services/db/security-tab-db-service
 import { ecosystemRefreshDecision, ECO_REAPPROVAL_SECONDS } from '../services/ecosystem/refresh.js';
 import { randomBytes } from 'node:crypto';
 import { AuthTokenRequestSchema, validateBody } from '../models/schemas.js';
-import { getStats } from '../services/stats.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
 import { agentKeySignIn } from '../services/agent/key-sign-in.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
@@ -375,105 +374,12 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    // Owner auth (owner name provided instead of gaii). DEPRECATED (RFC v4.0), removed in
-    // OWNER_KEY_LOGIN_REMOVED_IN whatever the setting says, and off before that on a node that set
-    // AIMEAT_OWNER_KEY_LOGIN=false (Core 2026-11 AUTH-05, HTTP-08).
+    // An owner name instead of a gaii asks for the owner-key sign-in, removed in
+    // OWNER_KEY_LOGIN_REMOVED_IN whatever the setting says (Core 2026-11 AUTH-05, HTTP-08).
     if (ownerName) {
-      if (!ownerKeyLoginAllowed(config)) {
-        const removed = removedFrom(OWNER_KEY_LOGIN_REMOVED_IN);
-        res.status(410).json(error(config.nodeId, 'OWNER_KEY_LOGIN_OFF',
-          removed
-            ? `Signing in with your account key was removed in ${OWNER_KEY_LOGIN_REMOVED_IN}. Sign in with your password instead.`
-            : 'This service no longer signs you in with your account key. Sign in with your password instead.',
-          undefined, { sign_in: 'POST /v1/ghii/login', successor: '/v1/ghii/login', ...(removed ? { removed_in: OWNER_KEY_LOGIN_REMOVED_IN } : {}) }));
-        return;
-      }
-      // Still on: every answer of this branch names the removal (Core 2026-11 HTTP-07).
-      noteDeprecatedUse({
-        kind: 'owner_key_login', removedIn: OWNER_KEY_LOGIN_REMOVED_IN, successor: '/v1/ghii/login',
-        notice: 'POST /v1/auth/token was called with an owner name and an account-key signature (the owner-key sign-in).',
-      });
-      const ownerRecord = await storage.getOwner(ownerName);
-      if (!ownerRecord) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${ownerName}`));
-        return;
-      }
-
-      const message = ownerName + config.nodeId + timestamp;
-      const valid = await verify(ownerRecord.publicKey, message, signature);
-      if (!valid) {
-        res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid signature'));
-        return;
-      }
-
-      if (!signatureTimestampFresh(timestamp)) {
-        res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Timestamp too old or too far in the future'));
-        return;
-      }
-      // Spent on first use, as the agent branch above does (AUTH-11): within the window, a captured
-      // owner request body otherwise minted an owner session every time it was sent again.
-      if (!await spendSignature(signature)) {
-        res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'That signature has already been used. Sign a new timestamp.'));
-        return;
-      }
-
-      // Deactivated account (BR-04): refused after the signature proves the caller holds the key,
-      // before the session row and the mint.
-      if (ownerRecord.disabledAt) {
-        res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
-        return;
-      }
-
-      // TWO FACTORS WHERE THE OWNER ASKED FOR TWO. The key is one factor and this route has no code
-      // step, so an account with two-step sign-in armed does not sign in here at all: before
-      // 2026-10-09 the key opened an owner and operator session past the account's own second
-      // factor (secrets audit 2026-10-09, S2). Asked after the signature, as the deactivated refusal
-      // above is, so the answer says nothing about an account to someone without its key.
-      const ownerGhiiRecord = await storage.getGHII(`${ownerName}@${config.nodeId}`);
-      if (twoStepArmed(ownerGhiiRecord)) {
-        res.status(401).json(error(config.nodeId, 'SECOND_FACTOR_REQUIRED',
-          'This account uses two-step sign-in, so the account key alone does not sign you in. Sign in with your password and the code from your app.',
-          undefined, { sign_in: 'POST /v1/ghii/login' }));
-        return;
-      }
-      // How many sign-ins still use the deprecated key: the number that says when it can go.
-      getStats()?.increment('auth_owner_key_login_total');
-
-      const roles = [...ownerRecord.roles];
-
-      // P3-7: Create session record for JWT tracking
-      const ownerSessionId = generateSessionId();
-      const ownerNow = new Date();
-      const ownerExpiresAt = new Date(ownerNow.getTime() + config.jwtTtlSeconds * 1000);
-
-      const token = await issueJWT({
-        sub: ownerName,
-        owner: ownerName,
-        node: config.nodeId,
-        roles,
-      }, config.jwtTtlSeconds, ownerSessionId);
-
-      await storage.createSession({
-        sessionId: ownerSessionId,
-        gaii: ownerName,
-        owner: ownerName,
-        issuedAt: ownerNow.toISOString(),
-        expiresAt: ownerExpiresAt.toISOString(),
-      });
-
-      res.json(success(config.nodeId, {
-        token,
-        expires_at: ownerExpiresAt.toISOString(),
-        ttl_seconds: config.jwtTtlSeconds,
-        identity: {
-          owner: ownerName,
-          node: config.nodeId,
-        },
-        roles,
-      }, [
-        { description: 'Register a new agent', method: 'POST', url: '/v1/agents' },
-        { description: 'List your agents', method: 'GET', url: '/v1/agents' },
-      ]));
+      res.status(410).json(error(config.nodeId, 'OWNER_KEY_LOGIN_OFF',
+        `Signing in with your account key was removed in ${OWNER_KEY_LOGIN_REMOVED_IN}. Sign in with your password instead.`,
+        undefined, { sign_in: 'POST /v1/ghii/login', successor: '/v1/ghii/login', removed_in: OWNER_KEY_LOGIN_REMOVED_IN }));
       return;
     }
 

@@ -96,8 +96,8 @@ async function mcpRpc(method: string, params: Record<string, any> = {}, id: numb
 let ownerToken = '';
 let agentPrivKey = '';
 let agentGaii = '';
-// The agent's own REST token. The MCP OAuth token stays on /v1/mcp: node 4.0.0 refuses it on a
-// REST route (401 INVALID_TOKEN, MCP_TOKEN_ON_REST_REMOVED_IN).
+// The agent's own REST token. The MCP OAuth token stays on /v1/mcp: the node refuses it on a
+// REST route (401 INVALID_TOKEN, src/auth/mcp-token-on-rest.ts).
 let agentRestToken = '';
 const ownerName = `mcpkwl${Date.now()}`;
 const agentName = 'mcpkwlagent';

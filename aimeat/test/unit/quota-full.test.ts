@@ -8,6 +8,7 @@
  *   morsels changes nothing and is never touched. The operator's count of the accounts over a quota.
  * @usage cd aimeat && pnpm exec vitest run test/unit/quota-full.test.ts
  * @version-history
+ *   v2.0.1 — 2026-12-25 — The removed ceiling on payMorsels, beside the two settings of the overage.
  *   v2.0.0 — 2026-12-22 — The refusal, in place of the charge in morsels (Jouni, 2026-12-22); it was
  *     overage-charges.test.ts.
  *   v1.0.0 — 2026-12-22 — Initial.
@@ -241,19 +242,21 @@ describe('the accounts over a quota, for the operator', () => {
   });
 });
 
-describe('the two settings of the removed overage', () => {
+describe('the removed morsel settings: the two of the overage and the ceiling on payMorsels', () => {
   // Built from their parts, so the list of the names the node knows does not learn them from this file.
-  const names = ['MEMORY', 'STORAGE'].map(kind => ['AIMEAT', kind, 'OVERAGE', 'MORSELS'].join('_'));
+  const names = [...['MEMORY', 'STORAGE'].map(kind => ['AIMEAT', kind, 'OVERAGE', 'MORSELS'].join('_')), ['AIMEAT', 'EXT', 'MAX', 'PAY', 'MORSELS'].join('_')];
 
   it('an environment that still names one gets the ordinary warning and no more', () => {
-    const said = envWarnings({ [names[0]!]: '10', [names[1]!]: '100' }, { storageProvider: 'sqlite', sqlitePath: ':memory:' });
-    expect(said).toEqual([expect.stringContaining(`${names[0]}, ${names[1]} are set, and nothing in this node reads them`)]);
+    for (const name of names) {
+      const said = envWarnings({ [name]: '10' }, { storageProvider: 'sqlite', sqlitePath: ':memory:' });
+      expect(said).toEqual([expect.stringMatching(new RegExp(`${name} .*nothing in this node reads`))]);
+    }
   });
 
   it('a value saved in the database is ignored, and a setting saved beside it counts', async () => {
     const { storage, config } = await appSpaceFixture();
     storage.supportsConfigPersistence = () => true;   // an in-memory database says no, a node's own says yes
-    const paths = ['memory', 'storage'].map(kind => `morsel_policy.${kind}_overage_morsels`);
+    const paths = [...['memory', 'storage'].map(kind => `morsel_policy.${kind}_overage_morsels`), 'extensions.max_pay_morsels'];
     for (const path of paths) {
       expect(CONFIG_FIELDS.some(f => f.dotPath === path)).toBe(false);
       await storage.setConfigValue(path, '5');

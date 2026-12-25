@@ -6,9 +6,10 @@
  *   passed 800 lines (max-file-lines), a pure extraction; its two marks live in modal-styles.js.
  *   Since 2026-11-02 also the two pieces of the password sign-in policy the dialog shows: the refusal
  *   text and the operators-only line (auth.password_sign_in).
- * @structure EMAIL_RE · OWNER_NAME_RE · passwordRefusalText(i, fallback) · foreignAddressText(i, address, e) · operatorsOnlyNoteHtml(i, passkeyShown) · usageWatchNoteHtml(i, lang)
+ * @structure EMAIL_RE · OWNER_NAME_RE · passwordRefusalText(i, fallback) · operatorsOnlyNoteHtml(i, passkeyShown) · usageWatchNoteHtml(i, lang)
  * @usage import { EMAIL_RE, OWNER_NAME_RE } from './modal-constants.js';
  * @version-history
+ *   v1.4.0 — 2026-12-25 — foreignAddressText is gone: another node's address never reaches the password form.
  *   v1.3.1 — 2026-12-23 — The usage watch line's link opens the Spanish privacy notice for a Spanish reader.
  *   v1.3.0 — 2026-12-17 — usageWatchNoteHtml: the line where an account is made while the node runs the
  *     usage watch, with the link to the privacy notice's section 10.1.
@@ -47,25 +48,6 @@ export function passwordRefusalText(i, fallback) {
  * line has a field's spacing to the username below.
  * @param {Record<string, string>} i @param {boolean} passkeyShown
  */
-/**
- * The answer to a full AIMEAT address (`name@node-id`) of ANOTHER node that this node cannot sign in
- * with: it has no route to that node, or takes no sign-in from it. A password manager fills such an
- * address in from the person's own node on the parent domain, and the node's own sentence ("Cannot
- * reach home node …") gave the person nothing to do. Returns null for every other refusal, so a home
- * node that did not answer (502/504) keeps its own words.
- * @param {Record<string, string>} i Modal strings.
- * @param {string} address The address as typed.
- * @param {{ code?: string, status?: number }} e The refused sign-in.
- * @returns {string | null}
- */
-export function foreignAddressText(i, address, e) {
-  var noRoute = e.code === 'FEDERATION_UNREACHABLE' && e.status === 400;
-  if (!noRoute && e.code !== 'FEDERATION_AUTH_DISABLED' && e.code !== 'FEDERATION_AUTH_NOT_ALLOWED') return null;
-  var name = address.substring(0, address.indexOf('@'));
-  return String(i.errForeignAddress || '{address} is an account on another AIMEAT. This server has its own accounts, so you cannot sign in here with it. Write your username on this server (perhaps {name}) or your email address.')
-    .replace('{address}', address).replace('{name}', name);
-}
-
 /**
  * The line the dialog shows where an account is made while the node runs the usage watch: what it
  * does, in one sentence, and the link to the privacy notice's section about it (G1). Empty otherwise.

@@ -4,10 +4,12 @@
  *   federation messages that carry no send time of their own (memory replicate, catalogue sync,
  *   genesis catalogue ingest, the read receipt) name the node they are for and the moment they were
  *   sent, under a second signature. A delivery passes on the node it names, inside five minutes of
- *   its send time, and once. One that carries none passes only while the node does not require an
- *   audience (secaudit 2026-10 last items, D3; Jouni 2026-10-06: all four).
+ *   its send time, and once. One that carries none is refused (secaudit 2026-10 last items, D3;
+ *   Jouni 2026-10-06: all four).
  * @usage pnpm test -- signed-delivery-proof
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The proof is required on every message, with no version, setting or argument
+ *     that says otherwise; the cases of the older node are gone.
  *   v1.2.0 — 2026-10-13 — Version-aware in both directions on unprovenFormatLive(): below
  *     UNPROVEN_FORMAT_REMOVED_IN a delivery without the proof passes while not required and `false` in
  *     the environment turns the requirement off, as before; from it the same delivery is refused with
@@ -27,10 +29,7 @@ import {
     audienceProof, audienceRefusal, deliveryProof, deliveryRefusal, pinnedRefusal, carriesProof, nodeRequestSignedBy,
     signNodeRequest, checkNodeRequest, type ProofPin,
 } from '../../src/services/signed-node-request.js';
-import {
-    AUDIENCE_REQUIRED_BY_DEFAULT_IN, UNPROVEN_FORMAT_REMOVED_IN, audienceRequiredByDefault, federationDefaults, unprovenFormatLive,
-} from '../../src/config/federation.js';
-import { getSoftwareVersion, versionAtLeast } from '../../src/utils/version.js';
+import { federationDefaults } from '../../src/config/federation.js';
 
 describe('a delivery names its node and its moment', () => {
     let keys: { publicKey: string; privateKey: string };
@@ -38,10 +37,10 @@ describe('a delivery names its node and its moment', () => {
     // A replicate: its signed timestamp is the RECORD's update time, months old, so the window
     // cannot be asked of it. The send time travels in the proof.
     const signed = (n: number) => JSON.stringify({ source_node: 'node-a', key: `k${n}`, value: n, version: 1, timestamp: '2026-01-01T00:00:00.000Z' });
-    const check = (sig: string, body: Record<string, unknown>, opts: { required?: boolean; publicKey?: string; now?: number } = {}) =>
+    const check = (sig: string, body: Record<string, unknown>, opts: { publicKey?: string; now?: number } = {}) =>
         deliveryRefusal({
             sourceNode: 'node-a', signed: sig, body, publicKey: opts.publicKey ?? keys.publicKey,
-            thisNodeId: 'node-b', required: opts.required ?? false, now: opts.now,
+            thisNodeId: 'node-b', now: opts.now,
         });
 
     beforeAll(async () => { keys = await generateKeyPair(); other = await generateKeyPair(); });
@@ -60,11 +59,10 @@ describe('a delivery names its node and its moment', () => {
         expect((await check(s, p))?.code).toBe('STALE_TIMESTAMP');
     });
 
-    it('is refused on a node it does not name, whatever the setting', async () => {
+    it('is refused on a node it does not name', async () => {
         const s = signed(3);
         const p = await deliveryProof(keys.privateKey, s, 'node-c');
         expect((await check(s, p))?.code).toBe('WRONG_AUDIENCE');
-        expect((await check(s, p, { required: true }))?.code).toBe('WRONG_AUDIENCE');
     });
 
     it('is refused when the proof is not the sending node\'s, covers another message, or moves the send time', async () => {
@@ -82,21 +80,15 @@ describe('a delivery names its node and its moment', () => {
         expect((await check(s, { ...a7, sent_at: new Date().toISOString() }))?.code).toBe('UNAUTHORIZED');
     });
 
-    it('a delivery that carries none passes while not required (until UNPROVEN_FORMAT_REMOVED_IN, refused from it), and is AUDIENCE_REQUIRED when required', async () => {
-        if (unprovenFormatLive()) {
-            expect(await check(signed(6), {})).toBeNull();
-        } else {
-            const r = await check(signed(6), {});
-            expect(r?.code).toBe('AUDIENCE_REQUIRED');
-            expect(r?.status).toBe(401);
-        }
-        expect((await check(signed(6), {}, { required: true }))?.code).toBe('AUDIENCE_REQUIRED');
+    it('a delivery that carries none is AUDIENCE_REQUIRED', async () => {
+        const r = await check(signed(6), {});
+        expect(r?.code).toBe('AUDIENCE_REQUIRED');
+        expect(r?.status).toBe(401);
     });
 });
 
-// secaudit 2026-10-10 I21: the proof is a second signature beside the message's own, so stripping it
-// left a message that still verified and passed while the setting was off. A peer that has once sent a
-// verified proof is pinned, and from then on one without the proof is refused whatever the setting.
+// secaudit 2026-10-10 I21: the proof is a second signature beside the message's own. A peer that has
+// once sent a verified proof is pinned; one without the proof is refused, pinned or not.
 describe('the pin: a peer that has sent the proof is held to it', () => {
     let keys: { publicKey: string; privateKey: string };
     const signed = (n: number) => JSON.stringify({ source_node: 'node-p', key: `pin${n}`, value: n, version: 1, timestamp: '2026-01-01T00:00:00.000Z' });
@@ -106,20 +98,16 @@ describe('the pin: a peer that has sent the proof is held to it', () => {
     };
     const run = (pin: ProofPin, s: string, body: Record<string, unknown>) =>
         pinnedRefusal(pin, body, provenSince => deliveryRefusal({
-            sourceNode: 'node-p', signed: s, body, publicKey: keys.publicKey, thisNodeId: 'node-b', required: false, provenSince,
+            sourceNode: 'node-p', signed: s, body, publicKey: keys.publicKey, thisNodeId: 'node-b', provenSince,
         }));
 
     beforeAll(async () => { keys = await generateKeyPair(); });
 
-    it('a peer that never sent a proof is heard without one (refused from UNPROVEN_FORMAT_REMOVED_IN), and is not pinned', async () => {
+    it('a peer that never sent a proof is refused without one, and is not pinned', async () => {
         const pin = memoryPin();
-        if (unprovenFormatLive()) {
-            expect(await run(pin, signed(1), {})).toBeNull();
-        } else {
-            const r = await run(pin, signed(1), {});
-            expect(r?.code).toBe('AUDIENCE_REQUIRED');
-            expect(r?.status).toBe(401);
-        }
+        const r = await run(pin, signed(1), {});
+        expect(r?.code).toBe('AUDIENCE_REQUIRED');
+        expect(r?.status).toBe(401);
         expect(pin.at).toBeNull();
         expect(pin.writes).toHaveLength(0);
     });
@@ -147,15 +135,14 @@ describe('the pin: a peer that has sent the proof is held to it', () => {
         const s = signed(5);
         const refusal = await audienceRefusal({
             signed: s, audience: undefined, audienceSignature: undefined, publicKey: keys.publicKey,
-            thisNodeId: 'node-b', required: false, provenSince: '2026-10-10T00:00:00.000Z',
+            thisNodeId: 'node-b', provenSince: '2026-10-10T00:00:00.000Z',
         });
         expect(refusal?.code).toBe('AUDIENCE_REQUIRED');
-        // Without the pin the unproven message passes while the format is live, and is refused from its removal.
+        // Without the pin the unproven message is refused too.
         const unpinned = await audienceRefusal({
-            signed: s, audience: undefined, audienceSignature: undefined, publicKey: keys.publicKey, thisNodeId: 'node-b', required: false,
+            signed: s, audience: undefined, audienceSignature: undefined, publicKey: keys.publicKey, thisNodeId: 'node-b',
         });
-        if (unprovenFormatLive()) expect(unpinned).toBeNull();
-        else expect(unpinned?.code).toBe('AUDIENCE_REQUIRED');
+        expect(unpinned?.code).toBe('AUDIENCE_REQUIRED');
     });
 
     it('carriesProof sees any one of the three fields', () => {
@@ -167,45 +154,23 @@ describe('the pin: a peer that has sent the proof is held to it', () => {
 
     it('the refusal of an unproven message names both versions', async () => {
         const r = await deliveryRefusal({
-            sourceNode: 'node-p', signed: signed(6), body: {}, publicKey: keys.publicKey, thisNodeId: 'node-b', required: true,
+            sourceNode: 'node-p', signed: signed(6), body: {}, publicKey: keys.publicKey, thisNodeId: 'node-b',
         });
-        expect(r?.message).toContain(AUDIENCE_REQUIRED_BY_DEFAULT_IN);
-        expect(r?.message).toContain(UNPROVEN_FORMAT_REMOVED_IN);
+        expect(r?.message).toContain('3.27.0');
+        expect(r?.message).toContain('4.0.0');
     });
 });
 
 // secaudit 2026-10-10 I22: the 3.27.0 default was a comment only.
-describe('the audience default follows the version', () => {
-    it('names 3.27.0 and 4.0.0', () => {
-        expect(AUDIENCE_REQUIRED_BY_DEFAULT_IN).toBe('3.27.0');
-        expect(UNPROVEN_FORMAT_REMOVED_IN).toBe('4.0.0');
-    });
-
-    it('is off before 3.27.0 and on from it', () => {
-        expect(audienceRequiredByDefault('3.25.0')).toBe(false);
-        expect(audienceRequiredByDefault('3.26.9')).toBe(false);
-        expect(audienceRequiredByDefault('3.27.0')).toBe(true);
-        expect(audienceRequiredByDefault('3.28.1')).toBe(true);
-        expect(audienceRequiredByDefault('4.0.0')).toBe(true);
-        expect(audienceRequiredByDefault('unknown')).toBe(false);
-    });
-
-    it('follows the running version (on from AUDIENCE_REQUIRED_BY_DEFAULT_IN, off below it), and the environment wins either way until UNPROVEN_FORMAT_REMOVED_IN, only towards on from it', () => {
+describe('the audience is required whatever the environment says', () => {
+    it.each([undefined, 'true', 'false'])('AIMEAT_FEDERATION_AUDIENCE_REQUIRED=%s', (value) => {
         const saved = process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED;
         try {
-            delete process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED;
-            expect(federationDefaults().federationAudienceRequired).toBe(audienceRequiredByDefault());
-            expect(audienceRequiredByDefault()).toBe(versionAtLeast(getSoftwareVersion(), AUDIENCE_REQUIRED_BY_DEFAULT_IN));
-            process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED = 'true';
+            if (value === undefined) delete process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED;
+            else process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED = value;
             expect(federationDefaults().federationAudienceRequired).toBe(true);
-            process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED = 'false';
-            // From UNPROVEN_FORMAT_REMOVED_IN the environment can no longer turn the requirement off.
-            expect(federationDefaults().federationAudienceRequired).toBe(!unprovenFormatLive());
-            // And loadConfig() carries it: config.ts no longer reads the variable itself.
+            // And loadConfig() carries it.
             const noFile = join(tmpdir(), `aimeat-no-config-${process.pid}.ini`);
-            delete process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED;
-            expect(loadConfig({ configPath: noFile }).config.federationAudienceRequired).toBe(audienceRequiredByDefault());
-            process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED = 'true';
             expect(loadConfig({ configPath: noFile }).config.federationAudienceRequired).toBe(true);
         } finally {
             if (saved === undefined) delete process.env.AIMEAT_FEDERATION_AUDIENCE_REQUIRED;

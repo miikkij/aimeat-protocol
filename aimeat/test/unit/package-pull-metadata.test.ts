@@ -10,10 +10,11 @@
  *   packages/peer/package-pull:pullPackage:unsigned-manifest-metadata-installed).
  *
  *   Usage kept: the same package signed and served pulls. An attestation from a node that signs no
- *   metadata is refused from node 4.3.0 (UNSIGNED_PACKAGE_METADATA_REMOVED_IN); the window before it
- *   is proven with a set version in package-metadata-signature-window.test.ts.
+ *   metadata is refused; package-metadata-signature-window.test.ts holds that per peer version.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-pull-metadata.test.ts
  * @version-history
+ *   v1.1.2 -- 2026-12-25 -- The last case expects the refusal whatever version the file runs as: the
+ *     window before 4.3.0 is gone from the source.
  *   v1.1.1 -- 2026-11-10 -- The last case reads the running version, so the nightly's 4.0.0 run
  *     (AIMEAT_TEST_SOFTWARE_VERSION) expects the pull and 4.3.0 the refusal.
  *   v1.1.0 -- 2026-11-10 -- Node 4.3.0 closes the unsigned-metadata window: the last case expects
@@ -27,11 +28,6 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { buildDescriptor, signAttestation, attestationSignString } from '../../src/services/packages/peer/package-attestation.js';
 import { buildZip } from '../../src/services/packages/compose/package-zip.js';
-import { UNSIGNED_PACKAGE_METADATA_REMOVED_IN } from '../../src/config/federation.js';
-import { getSoftwareVersion, versionAtLeast } from '../../src/utils/version.js';
-
-/** The nightly also runs this file as node 4.0.0 (AIMEAT_TEST_SOFTWARE_VERSION), inside the window. */
-const windowOpen = !versionAtLeast(getSoftwareVersion(), UNSIGNED_PACKAGE_METADATA_REMOVED_IN);
 
 let served: Buffer = Buffer.alloc(0);
 const written: Array<{ name: string; meta: unknown[] }> = [];
@@ -105,18 +101,12 @@ describe('a pull checks the signed component metadata', () => {
         expect(written.length).toBe(1);
     });
 
-    it(windowOpen
-        ? 'pulls as before from a node that signs no metadata yet, while the window is open'
-        : 'refuses a node that signs no metadata yet, from UNSIGNED_PACKAGE_METADATA_REMOVED_IN on, and writes nothing', async () => {
+    it('refuses a package from a node that signs no metadata, and writes nothing', async () => {
         const honest = pkg('ext:shop-ext:lookup');
         const descriptor = buildDescriptor(honest, NODE);
         delete descriptor.metadata_sha256;
         served = await buildZip(honest, { descriptor, signature: await sign(privateKey, attestationSignString(descriptor)) });
         const out = await pull();
-        if (windowOpen) {
-            expect(out.ok, JSON.stringify(out)).toBe(true);
-            return;
-        }
         expect(out.ok, JSON.stringify(out)).toBe(false);
         expect((out as { code?: string }).code).toBe('METADATA_UNSIGNED');
         expect(written).toEqual([]);

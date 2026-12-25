@@ -11,6 +11,8 @@
  *   - gaiiCache/peerFailures: in-memory resolution cache and consecutive-failure counters
  *
  * @version-history
+ *   2026-12-25 — The service summary request is signed for every peer with no version to ask; the
+ *     unsigned form and its retry are gone.
  *   2026-12-24 — A home computer is asked only for an agent whose GAII names it (resolveGaii step 4).
  *   2026-12-23 — The end of a de-peering grace ends everything the node holds of the peer and survives a
  *     restart (federation/peer-end.ts); each cycle first drops the directory entries of peers that are
@@ -73,7 +75,6 @@ import { audienceProof, signedGetHeaders, SERVICE_SUMMARY_PURPOSE } from './sign
 import { computeCatalogueHash } from '../utils/catalogue-hash.js';
 import { recordHeartbeatOutcome } from './federation/availability.js';
 import { getSoftwareVersion } from '../utils/version.js';
-import { serviceSummaryForm, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../config/federation.js';
 import { readServiceSummary, type ServiceSummary } from '../utils/service-summary.js';
 import { logger } from '../utils/logger.js';
 import { endFinishedPeerings } from './federation/peer-end.js';
@@ -341,26 +342,12 @@ const peerSummaryHashes = new Map<string, string>();
 const HEARTBEAT_BASE_INTERVAL_MS = 5 * 60_000;
 
 /**
- * The headers of the service summary request to `peer`. Signed as this node for that peer
- * (signedGetHeaders) unless serviceSummaryForm says the peer gets the older form, `x-source-node`
- * alone: before UNSIGNED_SERVICE_SUMMARY_REMOVED_IN (4.2.0) a peer on 4.0.2 or older, or one whose
- * version this node has not heard in a signed heartbeat, gets that form; from it no peer does
- * (decisions 2026-10-16 and 2026-10-19). `signed` asks for the signed form whatever the window says (the retry
- * and a peer known to take it). Throws when the signed form is due and this node has no key.
+ * The headers of the service summary request to `peer`, signed as this node for that peer
+ * (signedGetHeaders). Throws when this node has no key.
  */
 export async function serviceSummaryRequestHeaders(
-    config: AimeatConfig, peer: Pick<PeerInfo, 'nodeId' | 'softwareVersion'>, nodeKey: { privateKey: string } | null,
-    signed = false,
+    config: AimeatConfig, peer: Pick<PeerInfo, 'nodeId'>, nodeKey: { privateKey: string } | null,
 ): Promise<Record<string, string>> {
-    const chosen = serviceSummaryForm(peer.softwareVersion);
-    if (!signed && chosen.form === 'unsigned') {
-        if (chosen.reason === 'peer-unknown') {
-            logger.info('Service summary request sent unsigned: the peer\'s software version is not known yet', {
-                peer: peer.nodeId, signed_only_from: UNSIGNED_SERVICE_SUMMARY_REMOVED_IN,
-            });
-        }
-        return { 'Accept': 'application/json', 'x-source-node': config.nodeId };
-    }
     if (!nodeKey) throw new Error('This node has no signing key');
     return {
         'Accept': 'application/json',
@@ -368,30 +355,12 @@ export async function serviceSummaryRequestHeaders(
     };
 }
 
-/** Peers of unknown version that refused the unsigned service summary request and took the signed one, since this process started. */
-const signedSummaryPeers = new Set<string>();
-
-/**
- * GET the peer's service summary in the form the window gives it (serviceSummaryRequestHeaders).
- * A peer of unknown version that answers the unsigned request with 401 runs the signed-only receiver
- * (4.0.3 or newer), so it is asked once more with the signed request, and a 2xx to that puts it in
- * signedSummaryPeers: it gets the signed form from then on. Without the retry, two nodes on the new
- * code that had not yet heard each other's heartbeat lost one round of the directory (decision 2026-10-16).
- */
+/** GET the peer's service summary with the signed request (serviceSummaryRequestHeaders). */
 export async function fetchServiceSummary(
-    config: AimeatConfig, peer: Pick<PeerInfo, 'nodeId' | 'softwareVersion' | 'url'>, nodeKey: { privateKey: string } | null, timeoutMs: number,
+    config: AimeatConfig, peer: Pick<PeerInfo, 'nodeId' | 'url'>, nodeKey: { privateKey: string } | null, timeoutMs: number,
 ): Promise<PeerAnswer> {
-    const url = `${peer.url}/v1/federation/service-summary`;
-    const known = signedSummaryPeers.has(peer.nodeId);
-    const first = await peerFetch(url, { headers: await serviceSummaryRequestHeaders(config, peer, nodeKey, known) }, { timeoutMs });
-    const sentUnsigned = !known && serviceSummaryForm(peer.softwareVersion).reason === 'peer-unknown';
-    if (!(sentUnsigned && first.ok && first.status === 401)) return first;
-    const retry = await peerFetch(url, { headers: await serviceSummaryRequestHeaders(config, peer, nodeKey, true) }, { timeoutMs });
-    if (retry.ok && retry.status >= 200 && retry.status < 300) {
-        signedSummaryPeers.add(peer.nodeId);
-        logger.info('Service summary: the peer refused the unsigned request and took the signed one; it gets the signed form from now on', { peer: peer.nodeId });
-    }
-    return retry;
+    return peerFetch(`${peer.url}/v1/federation/service-summary`,
+        { headers: await serviceSummaryRequestHeaders(config, peer, nodeKey) }, { timeoutMs });
 }
 
 /**
@@ -568,8 +537,7 @@ export async function runHeartbeatCycle(
                                     // Hash changed or first time -- fetch full summary
                                     logger.info(`Service summary hash changed for peer ${peer.nodeId}, fetching summary`);
                                     try {
-                                        // Signed as this node, for that peer, once (QA audit S6-09), or the
-                                        // older form to an older peer through 4.0.4 (decision 2026-10-16).
+                                        // Signed as this node, for that peer, once (QA audit S6-09).
                                         const summaryResp = await fetchServiceSummary(config, peer, nodeKey, TIMEOUT_MS);
                                         if (!summaryResp.ok) throw new Error(summaryResp.message);
 

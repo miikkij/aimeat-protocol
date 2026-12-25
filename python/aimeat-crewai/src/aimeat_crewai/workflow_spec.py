@@ -264,8 +264,8 @@ def assess_offer(offer: dict[str, Any]) -> dict[str, Any]:
         missing["workflow_compatible"] = wf_missing
 
     # Level 2 -- priced (offered to other owners): a money price and/or a pacing amount. A morsel
-    # is pacing, never a price; the 3.x morsel price (`price.morsels`) still counts as pacing,
-    # because the node reads it so until 4.0.0.
+    # is pacing, never a price; the 3.x morsel price (`price.morsels`) still counts as pacing
+    # here, because a 3.x node read it so.
     priced_missing: list[str] = []
     if not _offers_a_value(offer):
         priced_missing.append(

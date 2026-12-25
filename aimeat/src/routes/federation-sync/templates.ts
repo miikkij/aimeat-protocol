@@ -135,7 +135,6 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
         const listRefusal = await signedGetRefusal({
             pin: await federationPeerProofPin(storage, peer), headers: req.headers, signed: listSigned,
             sourceNode, timestamp, signature, publicKey: peer.publicKey, thisNodeId: config.nodeId,
-            required: config.federationAudienceRequired,
         });
         if (listRefusal) { res.status(listRefusal.status).json(error(config.nodeId, listRefusal.code, listRefusal.message)); return; }
 
@@ -253,7 +252,7 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
         // A peer that has once sent the proof is held to it (pinnedRefusal; secaudit 2026-10-10 I21).
         const replayed = await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body ?? {}, provenSince => audienceRefusal({
             signed: listPayload, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-            publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
         })) ?? await signedMessageRefusalOnNode(String(requesting_node), timestamp, String(signature));
         if (replayed) { res.status(replayed.status).json(error(config.nodeId, replayed.code, replayed.message)); return; }
 

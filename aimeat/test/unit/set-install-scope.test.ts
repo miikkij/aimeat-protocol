@@ -42,7 +42,7 @@ const config = {
     nodeId: 'test-node', baseUrl: 'http://localhost:40050', federationTimeoutMs: 200,
     packageRepositoryUrl: '', packageRepositoryNodeId: '', packageRepositoryPublicKey: '',
     extensionMaxCodeSizeKb: 512, extensionMaxMemoryMb: 64, extensionTimeoutMs: 10_000,
-    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100, extensionMaxPayMorsels: 1000,
+    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100,
 } as unknown as AimeatConfig;
 
 const NODE_X = 'node-x';

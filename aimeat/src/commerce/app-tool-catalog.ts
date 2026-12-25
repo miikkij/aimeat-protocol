@@ -17,6 +17,7 @@
  *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-25 — PricedAppTool has no `price` field: no 4.x node sends that mirror of `toll_morsels`.
  *   2026-12-17 — paceFreeToolUse records an unpaced call of a free tool in the usage stream, as a paced or a paid
  *     call is recorded, so the provider's Overview counts it: a free tool's calls showed 0 there, from this node
  *     and from other servers alike.
@@ -72,7 +73,7 @@ import type { Storage, MemoryRecord } from '../storage/interface.js';
 import type { ContentAccess } from '../config/visibility.js';
 import { publicLevelsServed, servedAsPublic } from '../services/closed-node-level.js';
 import { cached, TTL } from '../services/cache.js';
-import { AppToolsDocSchema, appIdFromToolsKey, isToolOffered, presentToolPacing, toolMoneyPrices, toolTollMorsels, type AppTool } from '../models/app-tool-schemas.js';
+import { AppToolsDocSchema, appIdFromToolsKey, isToolOffered, toolMoneyPrices, toolTollMorsels, type AppTool } from '../models/app-tool-schemas.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { chargePacing, resolvePacingToll, type PacingCharge } from '../services/metered/settlement.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
@@ -99,8 +100,6 @@ export interface PricedAppTool {
   fulfillment: 'call' | 'task';
   /** The pacing amount per call, in morsels (toolTollMorsels). Not a price; 0 = unpaced. */
   toll_morsels: number;
-  /** Deprecated mirror of `toll_morsels` for 3.x readers, present while it is above 0, gone from 4.0.0. */
-  price?: { morsels: number; unit: string; deprecated: string };
   /** Money price in 6-decimal micro-units: the first of `pricesMoney`. */
   priceMoney?: { amount: number; currency: string; scale: 6 };
   /** Every money price, one per currency, `priceMoney` first. Buy in another one with the session `currency`. */
@@ -242,7 +241,7 @@ export async function listPublicAppTools(
         description: tool.description ?? '',
         inputSchema: tool.inputSchema ?? { type: 'object', properties: {} },
         fulfillment: tool.action_id ? 'call' : 'task',
-        ...presentToolPacing(tool),
+        toll_morsels: toolTollMorsels(tool),
         ...(money.length ? { priceMoney: money[0], pricesMoney: money } : {}),
         webmcp: webmcpUrls(config, ownerName, appId, tool.name),
         checkout_item: { kind: 'app-tool', app: appRef, tool: tool.name },

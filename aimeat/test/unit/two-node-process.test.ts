@@ -24,6 +24,8 @@
  *   tunnel and the realtime rooms, each reached through a real WebSocket.
  * @usage cd aimeat && pnpm exec vitest run test/unit/two-node-process.test.ts
  * @version-history
+ *   v1.1.2 — 2026-12-25 — ?token= is refused without asking the version, so the peer always joins with
+ *     the Authorization header.
  *   v1.1.1 — 2026-11-07 — answersOf waits up to ten seconds: under pnpm gate the cron probe was first
  *     heard after three (a loaded machine, not a wrong answer).
  *   v1.1.0 — 2026-10-13 — The realtime peer joins with ?token= below WS_QUERY_TOKEN_REMOVED_IN, as
@@ -39,8 +41,6 @@ import http from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import { WS_QUERY_TOKEN_REMOVED_IN } from '../../src/config/security.js';
-import { removedFrom } from '../../src/services/deprecation.js';
 
 type Pass = (req: unknown, res: unknown, next: () => void) => void;
 
@@ -585,15 +585,10 @@ describe('an event on an open socket of node A, while node B booted last', () =>
         const joined = async (what: string) => {
             const room = await mgr.createRoom({ appType: 'probe', name: what.replace(/\W+/g, '-'), createdBy: `alice@${NODE_A}` });
             h.roomProbes.set(room.id, what);
-            // The session token rides in ?token= until WS_QUERY_TOKEN_REMOVED_IN; from it that form is
-            // refused (401) and the peer joins with the Authorization header.
+            // A session token in the URL is refused (401); the peer joins with the Authorization header.
             const path = `/v1/realtime/ws?room=${room.id}&nick=probe`;
-            if (removedFrom(WS_QUERY_TOKEN_REMOVED_IN)) {
-                await expect(socketTo(portA, `${path}&token=alice-owner`)).rejects.toThrow('upgrade answered 401');
-            }
-            const peer = removedFrom(WS_QUERY_TOKEN_REMOVED_IN)
-                ? await socketTo(portA, path, { Authorization: 'Bearer alice-owner' })
-                : await socketTo(portA, `${path}&token=alice-owner`);
+            await expect(socketTo(portA, `${path}&token=alice-owner`)).rejects.toThrow('upgrade answered 401');
+            const peer = await socketTo(portA, path, { Authorization: 'Bearer alice-owner' });
             await until(() => peer.frames.some((f) => f.type === 'joined'));
             h.answers.delete(`${NODE_A} ${what}`);
             return peer.ws;

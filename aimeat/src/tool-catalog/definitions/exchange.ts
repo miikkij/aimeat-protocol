@@ -13,6 +13,7 @@
  *   Money is 6-decimal micro-units; morsels are whole units of pacing, never a price. The two never mix.
  * @usage import { exchangeTools } from './definitions/exchange.js';
  * @version-history
+ *   2026-12-25 — aimeat_app_tool_invoke drops scopeEnforcedFrom: both its words apply.
  *   2026-12-24 — aimeat_exchange_need_post: app_id is optional (content reuse).
  *   2026-12-22 — aimeat_exchange_contract_end (the seller ends a contract in which nothing paid is left);
  *     aimeat_exchange_accept takes the price the buyer read; the two browses take limit and offset, and the
@@ -50,7 +51,6 @@
 import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere } from './types.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 
 /**
@@ -203,7 +203,7 @@ export const exchangeTools = [
             spec: { type: 'object', required: false, description: 'Minimum output shape: { requiredFields: string[], format?, sample?, notes? }.' },
             // POST /v1/exchange/needs and the node's MCP read it; the catalog left it out (secaudit 2026-10 follow-up, Part B).
             usage_intent: { type: 'string', required: false, description: 'What you will do with the data, so a provider can judge whether its terms allow it.', zod: z.string().max(2000) },
-            budget_unit: { type: 'string', required: false, description: 'Budget unit for `budget_cap`.', enum: ['morsels', 'money'] },
+            budget_unit: { type: 'string', required: false, description: 'Budget unit for `budget_cap`: money. "morsels" is refused since 4.0.0, because a morsel paces use and is no price.', enum: ['morsels', 'money'] },
             budget_cap: { type: 'number', required: false, description: 'Budget ceiling (integer; money micro-units, or whole morsels of pacing).', zod: z.number().int().nonnegative() },
             app_id: { type: 'string', required: false, description: 'The app of yours this need belongs to ("owner/filename"). Leave it out when you or the person ask; the public list then shows the account.', zod: z.string().min(1).max(300) },
             autonomy: { type: 'string', required: false, description: 'supervised (default) or auto.', enum: ['supervised', 'auto'] },
@@ -261,11 +261,9 @@ export const exchangeTools = [
         visibility: agentEverywhere,
         annotations: { title: 'Invoke App Tool', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         // ext:invoke: the call runs the backing extension action with the caller's token, and
-        // POST /v1/ext/... asks that word from 4.0.0 (routes/extensions/actions.ts). Before 4.0.0 a
-        // call without it is allowed and counted, as on that route; exchange:invoke applies on every
-        // release. It calls under what is already accepted; exchange:write, which covers it, opens a contract.
+        // POST /v1/ext/... asks that word (routes/extensions/actions.ts). exchange:invoke calls under
+        // what is already accepted; exchange:write, which covers it, opens a contract.
         scope: ['exchange:invoke', 'ext:invoke'],
-        scopeEnforcedFrom: { 'ext:invoke': REST_SCOPE_GATES_ENFORCED_IN },
         // On `service`: Act on EXCHANGE (generic, any MCP client): call an app-tool, run agent-work, renegotiate.
         // On `agent`: Act on EXCHANGE (generic, any MCP client): call an app-tool, run agent-work, renegotiate.
         // On `appdev`: try the app's own published tools while building it.

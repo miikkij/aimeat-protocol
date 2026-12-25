@@ -3,8 +3,9 @@
  * @description The TURN entry GET /v1/realtime/ice-servers hands a caller (services/turn-credentials.ts):
  *   the TURN REST API credential checked against an HMAC computed here with node:crypto, its expiry,
  *   the opaque id that keeps the account name out of TURN logs, who gets no TURN entry, the
- *   deprecated static pair, and the boot warning.
+ *   static pair that is not served, and the boot warning.
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The static pair has one answer, the address alone, and one warning.
  *   v1.1.1 — 2026-11-28 — The caller fixtures carry `anonymous`, the field turnEntryFor reads since it
  *     also covers the minted anonymous token (secaudit2026nov26).
  *   v1.1.0 — 2026-10-13 — The static-pair assertions are version-aware on TURN_STATIC_PAIR_REMOVED_IN:
@@ -17,8 +18,7 @@ import { createHmac } from 'node:crypto';
 import {
   deriveTurnCredential, turnOpaqueId, turnEntryFor, turnDeprecationWarning, type TurnSettings,
 } from '../../src/services/turn-credentials.js';
-import { TURN_STATIC_PAIR_REMOVED_IN, turnTtlFrom } from '../../src/config/turn.js';
-import { removedFrom } from '../../src/services/deprecation.js';
+import { turnTtlFrom } from '../../src/config/turn.js';
 
 const SECRET = 'unit-turn-secret';
 const OWNER = { kind: 'owner', visitor: false, anonymous: false, principal: 'alice@aimeat-local-001-dev' };
@@ -92,10 +92,9 @@ describe('turnEntryFor', () => {
   it('gives nothing when no TURN server is set', () => {
     expect(turnEntryFor(settings({ turnServer: null }), OWNER, NOW_MS)).toBeNull();
   });
-  it('serves the deprecated static pair when no secret is set, until TURN_STATIC_PAIR_REMOVED_IN; from it the address alone', () => {
+  it('serves the address alone when no secret is set, although a static pair is set', () => {
     const entry = turnEntryFor(settings({ turnSecret: null, turnUsername: 'u', turnCredential: 'c' }), OWNER, NOW_MS);
-    if (removedFrom(TURN_STATIC_PAIR_REMOVED_IN)) expect(entry).toEqual({ urls: 'turn:127.0.0.1:3478' });
-    else expect(entry).toEqual({ urls: 'turn:127.0.0.1:3478', username: 'u', credential: 'c' });
+    expect(entry).toEqual({ urls: 'turn:127.0.0.1:3478' });
   });
   it('prefers the secret over a static pair that is also set', () => {
     const entry = turnEntryFor(settings({ turnUsername: 'u', turnCredential: 'c' }), OWNER, NOW_MS)!;
@@ -105,15 +104,10 @@ describe('turnEntryFor', () => {
 });
 
 describe('turnDeprecationWarning', () => {
-  it('names AIMEAT_TURN_SECRET when only the static pair is set: deprecated before TURN_STATIC_PAIR_REMOVED_IN, removed and not served from it', () => {
+  it('says the pair was removed and is not served, and names AIMEAT_TURN_SECRET, when only the static pair is set', () => {
     const w = turnDeprecationWarning(settings({ turnSecret: null, turnUsername: 'u', turnCredential: 'c' }));
-    if (removedFrom(TURN_STATIC_PAIR_REMOVED_IN)) {
-      expect(w).toContain(`removed in ${TURN_STATIC_PAIR_REMOVED_IN}`);
-      expect(w).toContain('not served');
-      expect(w).not.toContain('deprecated');
-    } else {
-      expect(w).toContain('deprecated');
-    }
+    expect(w).toContain('removed in 4.0.0');
+    expect(w).toContain('not served');
     expect(w).toContain('AIMEAT_TURN_SECRET');
   });
   it('says the pair is ignored when the secret is set too', () => {

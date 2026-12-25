@@ -5,6 +5,7 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_agents_list and aimeat_agent_basics_get drop scopeEnforcedFrom: agent:read applies.
  *   2026-12-25 — aimeat_agent_identities takes "remove", and aimeat_agent_description_set writes another
  *     agent's directives (security review, items E1.1 and E1.2).
  *   2026-12-24 — aimeat_message_send's linked_task_id says what it does for a question about a task.
@@ -127,7 +128,6 @@ import { agentEverywhere, connectorOnly } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 import { agentV2Tools } from './agent-v2.js';
 import { agentHelloTools } from './agent-hello.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 
 /** The address shapes a message tool takes, and what the node part is. An agent wrote this node's web
  *  host where the node id goes (`heidileskinen@aimeat.io`) because "owner@node" did not say which. */
@@ -433,9 +433,8 @@ export const agentMessagingTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Basic Agents: What and Whether', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        // The word GET /v1/agents/v2/basic-agents asks from 4.0.0, the fleet list's word.
+        // The word GET /v1/agents/v2/basic-agents asks, the fleet list's word.
         scope: 'agent:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         // On `admin`: What the one-press basic agents would give this account, and a proposal for a new one.
         // On `agent` too, because their usual caller is one of the owner's own agents telling the
         // person where to press; here for the owner-side agent management this surface carries.
@@ -873,10 +872,9 @@ export const agentMessagingTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List My Agents', readOnlyHint: true },
-        // The word GET /v1/agents asks from 4.0.0 (auth/rest-scope-gate.ts). New on 2026-10-12, in the
+        // The word GET /v1/agents asks (auth/rest-scope-gate.ts). New on 2026-10-12, in the
         // default agent scopes, and given once to every existing agent (services/rest-scope-gates-migration.ts).
         scope: 'agent:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         // On `chat`: Their agents, a new one, and work for them. A schedule is found when it is needed.
         surfaces: ['agent', 'service', 'chat'],
         // As GET /v1/agents reads it on agent:read (unit 3b).

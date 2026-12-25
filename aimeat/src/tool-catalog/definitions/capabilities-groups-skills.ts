@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_skill_list drops scopeEnforcedFrom: memory:read applies.
  *   2026-12-24 — aimeat_capabilities_update and _delete name whose capabilities an agent manages: every one of
  *     its owner's account.
  *   2026-12-24 — aimeat_appdev_overview names similar_apps, which it answers with needs (services/app/similar.ts).
@@ -106,7 +107,6 @@ import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 import { organismAudienceInput } from '../input-schemas.js';
 import { CAPABILITY_RECORD_INPUT } from './capability-record-input.js';
 import { knowledgeTools } from './knowledge.js';
@@ -750,9 +750,8 @@ export const capabilitiesGroupsSkillsTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Browse Skills Registry', readOnlyHint: true },
-        // The word GET /v1/skills asks from 4.0.0 (auth/rest-scope-gate.ts); view=linked asked it already.
+        // The word GET /v1/skills asks for every view (auth/rest-scope-gate.ts).
         scope: 'memory:read',
-        scopeEnforcedFrom: REST_SCOPE_GATES_ENFORCED_IN,
         surfaces: ['appdev', 'agent', 'service', 'chat'],
         input: {
             view: { type: 'string', enum: ['library', 'linked', 'mine', 'workspace'], description: 'Which listing (default library).' },

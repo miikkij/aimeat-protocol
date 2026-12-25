@@ -110,8 +110,8 @@ async function provision(tag: string) {
     });
     assert(tok.status === 200, `mcp token ${tok.status}`);
     // The agent's own token, the one `aimeat connect` holds and sends to REST routes. The MCP OAuth
-    // token is for the MCP endpoint only, and node 4.0.0 refuses it on a REST route
-    // (MCP_TOKEN_ON_REST_REMOVED_IN, src/auth/mcp-token-on-rest.ts).
+    // token is for the MCP endpoint only, and the node refuses it on a REST route
+    // (src/auth/mcp-token-on-rest.ts).
     const ats = new Date().toISOString();
     const agentTok = await json('/v1/auth/token', {
         method: 'POST', body: JSON.stringify({ gaii: agentGaii, timestamp: ats, signature: await signMsg(agentPriv, agentGaii + ats) }),

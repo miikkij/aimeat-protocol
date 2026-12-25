@@ -18,6 +18,7 @@
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  *   res.json(success(config.nodeId, r.view, r.links));
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The code for the 3.x `price_per_call` mirror on a morsel contract is gone.
  *   v1.1.0 — 2026-10-11 — A morsel contract's per-call amount is `toll_morsels` (a morsel is pacing,
  *     not a price); `price_per_call` stays on it as a deprecated mirror until 4.0.0. Money rows unchanged.
  *   v1.0.0 — 2026-09-27 — Moved unchanged out of routes/apps-cost.ts (toContractView, spendTotals,
@@ -29,7 +30,6 @@ import { localAccountName } from '../../utils/gaii.js';
 import { commerceFeePercent } from '../marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';
 import { listEntitlementsByApp, type MeteredEntitlement } from '../metered/entitlements.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/pacing.js';
 
 /** A refusal the caller renders: REST as the envelope error, MCP as `CODE: message`. */
 export interface AppCostRefusal {
@@ -56,9 +56,8 @@ function toContractView(config: AimeatConfig, e: MeteredEntitlement) {
   const rakePct = e.rakePercent ?? commerceFeePercent(config);
   const remaining = e.budget.capUnits === null ? null : Math.max(0, e.budget.capUnits - e.budget.spentUnits);
   // A morsel contract's per-call amount is pacing, never a price (ruling 2026-10-11): it is
-  // `toll_morsels`, and `price_per_call` stays beside it only as a deprecated mirror until 4.0.0.
+  // `toll_morsels`, and only a money contract has `price_per_call`.
   const morsels = e.unit === 'morsels';
-  const mirror = legacyMorselFieldsLive();
   return {
     entitlement_id: e.entitlementId,
     capability: e.capabilityLabel,
@@ -67,9 +66,7 @@ function toContractView(config: AimeatConfig, e: MeteredEntitlement) {
     state: e.state,
     unit: e.unit,
     currency: e.currency,
-    ...(morsels ? { toll_morsels: e.pricePerCall } : {}),
-    ...(!morsels || mirror ? { price_per_call: e.pricePerCall } : {}),
-    ...(morsels && mirror ? { deprecated: { price_per_call: MORSEL_PRICE_DEPRECATION } } : {}),
+    ...(morsels ? { toll_morsels: e.pricePerCall } : { price_per_call: e.pricePerCall }),
     pricing: e.pricing ?? { model: 'per_call' },
     rake_percent: rakePct,
     rake_per_call: percentFee(e.pricePerCall, rakePct),

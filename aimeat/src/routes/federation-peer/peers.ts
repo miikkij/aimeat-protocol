@@ -286,7 +286,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             // A peer that has once sent the proof is held to it (pinnedRefusal; secaudit 2026-10-10 I21).
             const stale = await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body ?? {}, provenSince => audienceRefusal({
                 signed: messageToVerify, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-                publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+                publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
             })) ?? await signedMessageRefusalOnNode(from_node_id, timestamp, signature);
             if (stale) { res.status(stale.status).json(error(config.nodeId, stale.code, stale.message)); return; }
 
@@ -357,7 +357,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         const replayed = (peer.publicKey ? await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body ?? {}, provenSince => audienceRefusal({
             signed: presenceSignString(from_node_id, timestamp, updates as PresenceUpdate[]),
             audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-            publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
         })) : null) ?? await signedMessageRefusalOnNode(from_node_id, timestamp, String(signature));
         if (replayed) { res.status(replayed.status).json(error(config.nodeId, replayed.code, replayed.message)); return; }
 
@@ -687,7 +687,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;
         }
-        res.json(success(config.nodeId, { node_id: out.peer.nodeId, relay_claim: peerRelayClaimView(config, out.peer) }, [
+        res.json(success(config.nodeId, { node_id: out.peer.nodeId, relay_claim: peerRelayClaimView(out.peer) }, [
             { description: 'Which peers still relay without a claim', method: 'GET', url: '/v1/admin/federation/overview' },
         ]));
         emitChange('federation');

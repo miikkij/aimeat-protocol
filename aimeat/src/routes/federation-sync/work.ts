@@ -61,7 +61,7 @@ export function registerWorkFederationRoute(router: Router, config: AimeatConfig
         // Names this node, inside five minutes of its signed time, and once (signed-node-request.ts).
         const refusal = await pinnedRefusal(await federationPeerProofPin(storage, peer), body, provenSince => audienceRefusal({
             signed, audience: body.audience, audienceSignature: body.audience_signature,
-            publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
         })) ?? await signedMessageRefusalOnNode(peer.nodeId, body.timestamp, signature);
         if (refusal) {
             res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));

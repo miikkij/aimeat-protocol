@@ -11,6 +11,7 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-25 — aimeat_app_get's step that added the 3.x `priceMorsels` mirror is gone; the answer is unchanged.
  *   2026-12-16 — aimeat_app_list lists an app opened to signed-in people or to one organism only to the
  *     readers that audience admits, as GET /v1/apps does (services/app/catalogue-page.ts; decision 2026-12-17).
  *   2026-12-16 — aimeat_app_delete takes `owner`: the operator's agent deletes another account's app whole,
@@ -177,7 +178,7 @@ import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { loadServedProvenance } from '../services/ai/provenance-marks.js';
 import { registerAppForkTool } from './apps-fork.js';
-import { presentAppManifest, readAppTollInput } from '../services/app/pacing.js';
+import { readAppTollInput } from '../services/app/pacing.js';
 import { toolError } from './tool-error.js';
 import { OPERATOR_AGENT_REFUSAL } from '../services/operator/principal.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -736,7 +737,7 @@ export function registerAppsTools(
             // build-spec state, the reviewer log), and this tool reads any owner's app. They come off
             // in one place for every door that shows a manifest to somebody else.
             const isOwn = localAccountName(getAgentGaii()) === app.ownerName;
-            const manifest = presentAppManifest(isOwn ? app.manifest : publicAppManifest(app.manifest));
+            const manifest = isOwn ? app.manifest : publicAppManifest(app.manifest);
             // What changed lately and, for the people who build it, the draft under way: the same
             // answer as GET /v1/apps/:owner/:filename/news (services/app/news.ts).
             const standing = await appViewerStanding(storage, config, session?.auth ?? null, app);

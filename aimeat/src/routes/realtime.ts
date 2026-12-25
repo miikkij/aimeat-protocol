@@ -317,8 +317,8 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       iceServers.push({ urls: config.stunServers });
     }
 
-    // TURN server: an expiring credential derived per caller from AIMEAT_TURN_SECRET, or the
-    // deprecated static pair. requireAuth() already refuses the anonymous identity; the null caller
+    // TURN server: an expiring credential derived per caller from AIMEAT_TURN_SECRET, or the address
+    // alone when no secret is set. requireAuth() already refuses the anonymous identity; the null caller
     // keeps the TURN entry out if this route is ever mounted without it. A visitor gets none either.
     const caller = req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
     const turn = turnEntryFor(config, caller, Date.now());

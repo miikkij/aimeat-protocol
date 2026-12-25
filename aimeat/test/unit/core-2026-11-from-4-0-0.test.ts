@@ -2,23 +2,22 @@
  * @file test/unit/core-2026-11-from-4-0-0.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The AIMEAT Core 2026-11 changes that take effect with node 4.0.0, each run as 4.0.0
- *   and as 3.26.1 (utils/version.ts getSoftwareVersion mocked per test, as in
- *   test/unit/mcp-oauth-binding.test.ts), on the real routers and services over in-memory SQLite:
+ * @description The AIMEAT Core 2026-11 changes that took effect with node 4.0.0, on the real routers
+ *   and services over in-memory SQLite:
  *
  *   - AUTHZ-18: a consent's reach is `local`, `federation` or `auth`; `private` and `dmz` are stored
- *     and answered as `local`; a consent made without a reach is `federation` before 4.0.0 and
- *     `local` from it.
- *   - FED-13: a public node refuses a plain-http peer address from 4.0.0; a local node takes it.
- *   - PROV-07: a public node records provenance from 4.0.0 whatever AIMEAT_AI_PROVENANCE says; a
- *     local node keeps the switch.
+ *     and answered as `local`; a consent made without a reach is `local`.
+ *   - FED-13: a public node refuses a plain-http peer address; a local node takes it.
+ *   - PROV-07: a public node records provenance whatever AIMEAT_AI_PROVENANCE says; a local node
+ *     keeps the switch.
  *   - DISC-01, DISC-02: /.well-known/aimeat and the bootstrap document's this_node state
  *     protocol_version 2026-12 (the edition since 2026-12-03), protocol_versions_accepted [2026-11]
- *     and the claimed profiles from 4.0.0, and leave them out before it; endpoints.auth names
- *     the current ways in, not /v1/auth/token alone; the payment bindings are listed (DISC-05).
- *   - The MCP serverInfo.version is the node's software version.
+ *     and the claimed profiles; endpoints.auth names the current ways in, not /v1/auth/token alone;
+ *     the payment bindings are listed (DISC-05).
+ *   - The MCP serverInfo.version is the node's software version (the mocked getSoftwareVersion).
  * @usage cd aimeat && pnpm exec vitest run test/unit/core-2026-11-from-4-0-0.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The cases that ran the code as 3.26.1 are gone with the version comparisons.
  *   v1.1.0 — 2026-12-03 — Discovery states Core 2026-12, accepts 2026-11 and claims Post-quantum.
  *   v1.0.0 — 2026-10-12 — Initial (wish-core-2026-11-gaps-with-no-wish-consent-reach-local-discovery,
  *     wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-, wish-discovery-ei-mainosta-vanhaa-kirjautumista-well-known-aimeat).
@@ -28,10 +27,10 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-const v = vi.hoisted(() => ({ version: '4.0.0' }));
+const SOFTWARE_VERSION = '4.77.1';
 vi.mock('../../src/utils/version.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
+    getSoftwareVersion: () => '4.77.1',
 }));
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
@@ -53,8 +52,6 @@ import { securityPostureWarnings } from '../../src/config/posture.js';
 const NODE_ID = 'aimeat-core-2026-11-test';
 const OWNER = 'coreowner';
 const GHII = `${OWNER}@${NODE_ID}`;
-const OLD = '3.26.1';
-const NEW = '4.0.0';
 
 let storage: Storage;
 let config: AimeatConfig;
@@ -88,7 +85,6 @@ function withEnv<T>(vars: Record<string, string | undefined>, fn: () => T): T {
 }
 
 beforeAll(async () => {
-    v.version = OLD;
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test', securityProfile: 'public' };
@@ -135,25 +131,15 @@ afterAll(async () => {
 });
 
 describe('consent reach (AUTHZ-18)', () => {
-    it('4.0.0 gives a consent made without a reach `local`', async () => {
-        v.version = NEW;
+    it('gives a consent made without a reach `local`', async () => {
         const r = await grantConsent({ storage, config }, caller, consentInput());
         expect(r.ok && r.value.scope).toBe('local');
     });
 
-    it('3.26.1 still gives it `federation`', async () => {
-        v.version = OLD;
-        const r = await grantConsent({ storage, config }, caller, consentInput());
-        expect(r.ok && r.value.scope).toBe('federation');
-    });
-
-    it('takes `local` and stores `private` and `dmz` as `local`, with the Deprecation headers on REST', async () => {
-        for (const version of [OLD, NEW]) {
-            v.version = version;
-            for (const scope of ['local', 'private', 'dmz']) {
-                const r = await grantConsent({ storage, config }, caller, consentInput(scope));
-                expect(r.ok && r.value.scope, `${scope} on ${version}`).toBe('local');
-            }
+    it('takes `local` and stores `private` and `dmz` as `local`', async () => {
+        for (const scope of ['local', 'private', 'dmz']) {
+            const r = await grantConsent({ storage, config }, caller, consentInput(scope));
+            expect(r.ok && r.value.scope, scope).toBe('local');
         }
     });
 
@@ -178,35 +164,25 @@ describe('peer addresses on a public node (FED-13)', () => {
         { node_id: nodeId, url, public_key: 'MCowBQYDK2VwAyEAo4y5GmJ8ehxJ6rD1u8eBuOqGQ0Vs1RO8kfxeDqhnYrM=' },
         { Authorization: `Bearer ${operatorToken}` });
 
-    it('4.0.0 refuses a plain-http peer address', async () => {
-        v.version = NEW;
+    it('refuses a plain-http peer address', async () => {
         const r = await addPeer('http://peer-a.example', 'peer-a');
         expect(r.status).toBe(400);
         expect(r.body.error.code).toBe('PEER_HTTPS_REQUIRED');
     });
 
-    it('3.26.1 takes it, with the Deprecation headers', async () => {
-        v.version = OLD;
-        const r = await addPeer('http://peer-b.example', 'peer-b');
-        expect(r.body.error?.code).not.toBe('PEER_HTTPS_REQUIRED');
-        expect(r.headers.get('deprecation')).toBe('true');
-    });
-
-    it('4.0.0 takes an https peer address, and a local node takes plain http', async () => {
-        v.version = NEW;
+    it('takes an https peer address, and a local node takes plain http', async () => {
         const r = await addPeer('https://peer-c.example', 'peer-c');
         expect(r.body.error?.code).not.toBe('PEER_HTTPS_REQUIRED');
         const { peerUrlRefusal } = await import('../../src/services/peer/url-policy.js');
-        expect(peerUrlRefusal({ securityProfile: 'local' }, 'http://localhost:40050', NEW)).toBeNull();
-        expect(peerUrlRefusal({ securityProfile: 'public' }, 'http://peer.example', NEW)?.code).toBe('PEER_HTTPS_REQUIRED');
+        expect(peerUrlRefusal({ securityProfile: 'local' }, 'http://localhost:40050')).toBeNull();
+        expect(peerUrlRefusal({ securityProfile: 'public' }, 'http://peer.example')?.code).toBe('PEER_HTTPS_REQUIRED');
     });
 });
 
 describe('provenance recording on a public node (PROV-07)', () => {
     const load = (profile: string) => withEnv({ AIMEAT_SECURITY_PROFILE: profile, AIMEAT_AI_PROVENANCE: 'false' }, () => loadConfig().config);
 
-    it('4.0.0: a public node records whatever AIMEAT_AI_PROVENANCE says, and says the setting was refused', () => {
-        v.version = NEW;
+    it('a public node records whatever AIMEAT_AI_PROVENANCE says, and says the setting was refused', () => {
         const c = load('public');
         expect(c.aiProvenance).toBe(true);
         withEnv({ AIMEAT_AI_PROVENANCE: 'false' }, () => {
@@ -214,24 +190,13 @@ describe('provenance recording on a public node (PROV-07)', () => {
         });
     });
 
-    it('3.26.1: the switch still turns recording off on a public node, with a deprecation warning', () => {
-        v.version = OLD;
-        const c = load('public');
-        expect(c.aiProvenance).toBe(false);
-        withEnv({ AIMEAT_AI_PROVENANCE: 'false' }, () => {
-            expect(securityPostureWarnings(c).join(' ')).toContain('from 4.0.0 a public node records it');
-        });
-    });
-
-    it('4.0.0: a local node keeps the switch', () => {
-        v.version = NEW;
+    it('a local node keeps the switch', () => {
         expect(load('local').aiProvenance).toBe(false);
     });
 });
 
 describe('discovery (DISC-01, DISC-05)', () => {
-    it('4.0.0 states protocol_version 2026-12, accepts 2026-11, and states the profiles, in /.well-known/aimeat and in GET / this_node', async () => {
-        v.version = NEW;
+    it('states protocol_version 2026-12, accepts 2026-11, and states the profiles, in /.well-known/aimeat and in GET / this_node', async () => {
         const wk = (await call('GET', '/.well-known/aimeat')).body.data;
         expect(wk.protocol_version).toBe('2026-12');
         expect(wk.protocol_versions_accepted).toEqual(['2026-11']);
@@ -241,16 +206,6 @@ describe('discovery (DISC-01, DISC-05)', () => {
         expect(root.protocol_versions_accepted).toEqual(wk.protocol_versions_accepted);
         expect(root.profiles).toEqual(wk.profiles);
         expect(root.payment_bindings).toEqual(wk.payment_bindings);
-    });
-
-    it('3.26.1 leaves protocol_version and profiles out of both', async () => {
-        v.version = OLD;
-        const wk = (await call('GET', '/.well-known/aimeat')).body.data;
-        expect(wk).not.toHaveProperty('protocol_version');
-        expect(wk).not.toHaveProperty('protocol_versions_accepted');
-        expect(wk).not.toHaveProperty('profiles');
-        const root = (await call('GET', '/', undefined, { Accept: 'application/json' })).body.data.this_node;
-        expect(root).not.toHaveProperty('protocol_version');
     });
 
     it('names the current ways in, the MCP endpoint and the payment bindings, not /v1/auth/token alone', async () => {
@@ -280,9 +235,6 @@ describe('MCP serverInfo.version', () => {
     }
 
     it('is the node software version', async () => {
-        v.version = NEW;
-        expect(await serverVersion()).toBe(NEW);
-        v.version = OLD;
-        expect(await serverVersion()).toBe(OLD);
+        expect(await serverVersion()).toBe(SOFTWARE_VERSION);
     });
 });

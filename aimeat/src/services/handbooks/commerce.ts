@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-25 — The 3.x morsel price fields are named as refused.
  *   2026-12-25 — A checkout line states the price the owner agreed to (security review portion 56).
  *   2026-12-25 — The daily purchase limit: an agent sets another agent's, up to its own (security review, item E2.4).
  *   2026-12-23 — A send of an invoice or a quote names the draft the owner saw (content_hash).
@@ -47,8 +48,8 @@ it is free. (2) A pacing amount in whole morsels per use (\`toll_morsels\` in to
 by another owner debits the pacing amount from that user's owner: part burns, and the rest is
 credited to the provider's owner. Morsels pace how fast things are used; a morsel is never a price
 and never a currency, so say "5 morsels of pacing per use" to people, never "costs 5 morsels". The
-3.x morsel-price fields (\`price.morsels\`, \`price_morsels\`) are accepted and read as pacing until
-4.0.0; write the new names.
+3.x morsel-price fields (\`price.morsels\`, \`price_morsels\`) are refused since 4.0.0; write the new
+names.
 
 ## Your tools
 

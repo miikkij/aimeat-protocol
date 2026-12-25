@@ -8,7 +8,7 @@
  *
  * @structure
  *   - wellknownRouter(config, storage): mounts the well-known GET endpoints
- *   - GET /.well-known/aimeat: node id/type, protocol edition and profiles (from 4.0.0), payment
+ *   - GET /.well-known/aimeat: node id/type, protocol edition and profiles, payment
  *     bindings, public key, capability set, federation settings, key endpoints
  *   - GET /.well-known/mcp.json: the node's extended MCP card (registry server.json shape) describing the
  *     /v1/mcp server + the WebMCP bridge + the priced tool catalog
@@ -158,7 +158,7 @@ export function wellknownRouter(config: AimeatConfig, storage: Storage): Router 
       protocol: 'aimeat',
       version: 'v1',
       software_version: descriptor.software_version,
-      // protocol_version and profiles from 4.0.0, payment_bindings always (services/core-discovery.ts).
+      // protocol_version, profiles and payment_bindings (services/core-discovery.ts).
       ...coreDiscoveryFields(config),
       public_key: nodeKey?.publicKey ?? null,
       // Every signing key of the node, each naming its algorithm: the Ed25519 key above and the

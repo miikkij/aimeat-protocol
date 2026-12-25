@@ -24,6 +24,8 @@
  *   import { pullPackage } from './package-pull.js';
  *   const out = await pullPackage({ storage, config, peers }, caller, { groupId, nodeId });
  * @version-history
+ *   2026-12-25 — An attestation without the metadata signature is refused with no version to ask; the
+ *     branch that took one on an older node is gone.
  *   2026-12-24 — A package of a home computer is read through its connection (safeFetch `toPeer`).
  *   2026-12-21 — Security review portion 29. A pull over the caller's copy of another package of the
  *     same name from the same node is refused (409 CONFLICT) before anything is fetched: the copy is
@@ -101,9 +103,7 @@ import { ownCopyGroupId, isCopyFrom } from './package-own-copy.js';
 import { signedPackageHeaders } from './package-node-auth.js';
 import { defaultRepository } from '../catalogue/default-repository.js';
 import { logger } from '../../../utils/logger.js';
-import {
-    PACKAGE_METADATA_SIGNATURE_PEER_FROM, UNSIGNED_PACKAGE_METADATA_REMOVED_IN, unsignedPackageMetadataAccepted,
-} from '../../../config/federation.js';
+import { PACKAGE_METADATA_SIGNATURE_PEER_FROM } from '../../../config/federation.js';
 
 export interface PackagePullDeps {
     storage: Storage;
@@ -502,23 +502,13 @@ export async function pullPackage(
     if (!metadata.ok) {
         return { ok: false, status: 400, code: 'DIGEST_MISMATCH', message: metadata.reason };
     }
-    // 8c. An attestation without the metadata signature is taken only inside the window
-    //     (config/federation.ts): from a peer whose signed heartbeat named a release older than
-    //     PACKAGE_METADATA_SIGNATURE_PEER_FROM, or of unknown version, and only before this node runs
-    //     UNSIGNED_PACKAGE_METADATA_REMOVED_IN (secaudit 2026-10-31 inv-26).
+    // 8c. An attestation without the metadata signature is refused, from a peer of any version
+    //     (secaudit 2026-10-31 inv-26).
     if (!metadata.checked) {
-        // The version the peer's own signed heartbeat named; a source that is not a peer has none.
-        const peerVersion = [...peers.values()].find(p => p.nodeId === source.nodeId)?.softwareVersion ?? null;
-        const window = unsignedPackageMetadataAccepted(peerVersion);
-        if (!window.accepted) {
-            const why = window.reason === 'peer-new'
-                ? `${source.nodeId} runs AIMEAT ${String(peerVersion)}, and every release from ${PACKAGE_METADATA_SIGNATURE_PEER_FROM} signs it.`
-                : `From AIMEAT ${UNSIGNED_PACKAGE_METADATA_REMOVED_IN} this node pulls a package only when its metadata is signed.`;
-            return {
-                ok: false, status: 400, code: 'METADATA_UNSIGNED',
-                message: `${source.nodeId} served this package without a signature over its metadata (app tools, data map, names, icons, labels, dependencies). ${why} Ask the operator of ${source.nodeId} to update it to AIMEAT ${PACKAGE_METADATA_SIGNATURE_PEER_FROM} or newer and publish the package again, then pull it again.`,
-            };
-        }
+        return {
+            ok: false, status: 400, code: 'METADATA_UNSIGNED',
+            message: `${source.nodeId} served this package without a signature over its metadata (app tools, data map, names, icons, labels, dependencies). From AIMEAT 4.3.0 this node pulls a package only when its metadata is signed. Ask the operator of ${source.nodeId} to update it to AIMEAT ${PACKAGE_METADATA_SIGNATURE_PEER_FROM} or newer and publish the package again, then pull it again.`,
+        };
     }
 
     const upstream: UpstreamRef = {

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent offers routes (publish/read per-agent offers, owner aggregate feed, callable-offer invoke with settlement). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The version question on the old price.morsels is gone: PUT refuses it, and the GETs send
+ *     no mirror of the pacing amount.
  *   2026-12-16 — The three routes read `:name` with agentGaiiFromIdentifier (utils/gaii.ts) instead of
  *     a copy of its expression; same identity (security review portion 20, coherence remark 2).
  *   2026-12-16 — PUT /v1/agents/:name/offers writes through publishAgentOffers
@@ -54,13 +56,13 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { callAuthority } from '../../auth/effective-scopes.js';
 import { success, error } from '../../middleware/envelope.js';
 import { agentGaiiFromIdentifier, resolveIdentity, localAccountName } from '../../utils/gaii.js';
-import { OffersDocSchema, normalizeOfferPacing, presentOfferPacing, type Offer } from '../../models/offer-schemas.js';
+import { OffersDocSchema, normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { evaluateOfferPrereqs, offerHasPrereqs } from '../../services/offer-prereqs.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { chargePacing, pacingReceipt, resolvePacingToll } from '../../services/metered/settlement.js';
 import { insufficientMorselsMessage } from '../../commerce/pacing-pack.js';
 import { paymentChallenge } from '../../commerce/x402.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { listWorkflows } from '../../services/workflow/store.js';
 import { exchangeOutcome, type ReconcileReport } from '../../services/exchange/projection.js';
 import { publishAgentOffers } from '../../services/agent/offers-write.js';
@@ -88,8 +90,8 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
 
     const parsed = OffersDocSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json(error(config.nodeId, 'INVALID_OFFERS', parsed.error.message)); return; }
-    // The old morsel price is read as the pacing amount until MORSEL_PRICE_FIELDS_REMOVED_IN, and refused after it.
-    if (!legacyMorselFieldsLive() && parsed.data.offers.some(o => o.price)) {
+    // The old morsel price is refused.
+    if (parsed.data.offers.some(o => o.price)) {
       res.status(400).json(error(config.nodeId, 'MORSEL_PRICE_REMOVED',
         `price.morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: a morsel is pacing, not a price. Set tollMorsels (the pacing amount per use) and priceMoney.`));
       return;
@@ -138,8 +140,7 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     const name = identifier.split('#')[0];
     const rec = await storage.getMemory(agentGaii, `agents.${name}.offers`);
     const doc = (rec?.value as { version?: number; updatedAt?: string; offers?: Offer[] } | undefined) ?? {};
-    const mirror = legacyMorselFieldsLive();
-    const offers = (doc.offers ?? []).map(o => presentOfferPacing(o, mirror, MORSEL_PRICE_DEPRECATION));
+    const offers = (doc.offers ?? []).map(o => normalizeOfferPacing(o));
     const agent = await storage.getAgent(agentGaii);
     const isOwnerOfAgent = !!agent && agent.owner === localAccountName(owner);
     res.json(success(config.nodeId, {
@@ -177,9 +178,8 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
       const online = !!(a.lastSeen && (now - new Date(a.lastSeen).getTime()) < 10 * 60 * 1000);
 
       const enriched: Array<Record<string, unknown>> = [];
-      const mirror = legacyMorselFieldsLive();
       for (const offer of offers) {
-        const o: Record<string, unknown> = presentOfferPacing(offer, mirror, MORSEL_PRICE_DEPRECATION);
+        const o: Record<string, unknown> = normalizeOfferPacing(offer);
         // Prerequisites — evaluated only when the offer declares any (bounds the per-feed cost).
         if (offerHasPrereqs(offer)) {
           try { o.prereq = await evaluateOfferPrereqs(storage, config, owner, a.name, offer, reader); }

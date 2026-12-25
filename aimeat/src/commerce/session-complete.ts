@@ -249,8 +249,8 @@ async function completeSessionInner(
     legacyMorselSessionRefusal(asked);
     // A session with nothing to pay in money needs no handler. A money session names one: there is no
     // morsel handler to fall back to, because a morsel is not a payment (ruling decision-morseli-on-
-    // tahdistus-ei-hinta-tarjouksen-kaksi-arvoa). The morsel handler id a 3.x client may still send is
-    // accepted and ignored on a free session until 4.0.0 (config/pacing.ts).
+    // tahdistus-ei-hinta-tarjouksen-kaksi-arvoa). The morsel handler id of a 3.x client is accepted and
+    // ignored on a free session.
     handler = asked.total > 0 ? moneyHandler(asked, handlerId) : null;
     sellables = await linesAsQuoted(storage, config, asked);
     // The invoice rail for a line delivered at once only where the seller gives that credit (QA audit S8-03).

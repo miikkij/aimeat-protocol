@@ -14,6 +14,7 @@
  * @usage import { OffersDocSchema } from '../models/offer-schemas.js';
  *   const parsed = OffersDocSchema.safeParse(req.body);
  * @version-history
+ *   2026-12-25 — presentOfferPacing is gone: a response shows an offer as normalizeOfferPacing reads it.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-11-01 — An offer takes `deliversData`, the provider's statement for its EXCHANGE listing (plan D5.5).
  *   Pacing — 2026-10-11 — A morsel is pacing, never a price: `price.morsels` is deprecated (accepted
@@ -51,13 +52,14 @@ import { ProvenanceSchema, OdpsExtrasSchema } from './odps-schemas.js';
 import { MONEY_CURRENCIES } from '../commerce/money.js';
 
 // ── v2: billable / listable / callable ──────────────────────────────────────
-// DEPRECATED (2026-10-11, removed in 4.0.0): the old morsel price. Accepted on write and read as part of
-// the pacing amount `tollMorsels` (normalizeOfferPacing). A morsel is pacing, never a price; an offer's
-// price is `priceMoney`, and an offer without one is free.
+// The old morsel price, removed in 4.0.0. The schema parses it so that a write that sends it is refused
+// with MORSEL_PRICE_REMOVED; in a stored offer it is read as part of the pacing amount `tollMorsels`
+// (normalizeOfferPacing). A morsel is pacing, never a price; an offer's price is `priceMoney`, and an
+// offer without one is free.
 const PriceSchema = z.object({
   morsels: z.number().int().nonnegative(),
   unit: z.enum(['per-call', 'per-result', 'subscription']).optional(), // default per-call at the billing site
-  // Present on the mirror a GET answers with; a client that sends it back is not charged it twice.
+  // Present on the mirror a 3.x node answered a GET with; an offer stored with it is not charged it twice.
   deprecated: z.string().max(400).optional(),
 }).nullable();
 
@@ -251,22 +253,8 @@ export function normalizeOfferPacing<T extends { tollMorsels?: number; price?: {
   if (offer.price === undefined) return offer;
   const rest: Omit<T, 'price'> & { tollMorsels?: number } = { ...offer };
   delete (rest as { price?: unknown }).price;
-  // A price marked `deprecated` is the mirror a GET answered with (presentOfferPacing). A client that
-  // sends the offer back unchanged has sent the same pacing amount twice; count it once.
+  // A price marked `deprecated` is the mirror a 3.x node answered a GET with. An offer stored with it
+  // holds the same pacing amount twice; count it once.
   const toll = offer.price?.deprecated ? (rest.tollMorsels || legacy) : (rest.tollMorsels ?? 0) + legacy;
   return (toll > 0 ? { ...rest, tollMorsels: Math.min(toll, TOLL_MORSELS_MAX) } : rest) as T;
-}
-
-/**
- * An offer as a response shows it: normalized, and, until MORSEL_PRICE_FIELDS_REMOVED_IN, with the old
- * `price.morsels` field mirroring the pacing amount and marked deprecated, so a 3.x client that reads
- * it keeps working and learns what to read instead.
- */
-export function presentOfferPacing<T extends { tollMorsels?: number; price?: { morsels: number; unit?: string } | null }>(
-  offer: T, mirror: boolean, note: string,
-): Omit<T, 'price'> & { price?: { morsels: number; unit: string; deprecated: string } } {
-  const n = normalizeOfferPacing(offer) as Omit<T, 'price'>;
-  const toll = (n as { tollMorsels?: number }).tollMorsels ?? 0;
-  if (!mirror || toll <= 0) return n;
-  return { ...n, price: { morsels: toll, unit: offer.price?.unit ?? 'per-call', deprecated: note } };
 }

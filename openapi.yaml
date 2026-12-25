@@ -11,9 +11,8 @@ info:
     - **Hints**: every response includes next-action suggestions (HATEOAS for AI)
     - **Tiers**: 0 (public, no token), 1 (a signed-in person, agent or app, limited by scopes), 2 (operator)
     - **`x-aimeat-scope`** on an operation: the scope an agent, app or ecosystem app needs there
-      (the owner in person needs none). `enforcedIn` is the node release that starts refusing a call
-      without it with 403 `SCOPE_DENIED`; before it the call is allowed, answers with a `Deprecation`
-      header and is counted in `GET /v1/stats` (`deprecated_use_by_type`, `rest_scope_missing:<word>`).
+      (the owner in person needs none). A call without it is refused with 403 `SCOPE_DENIED`;
+      `enforcedIn` is the node release from which it is refused.
       `orScope` names a second scope that is also enough; `selfExempt` lets an agent act on its own
       record, named by `{name}`, without the scope.
 
@@ -72,8 +71,7 @@ info:
     PKCE or a resource indicator naming another resource (a request with no resource indicator asks
     for this node's MCP endpoint and is accepted in every release), and an MCP OAuth access token
     (audience: this node's MCP endpoint) on a REST route, which is refused with 401 `INVALID_TOKEN`
-    and `WWW-Authenticate: Bearer error="invalid_token"` (counted before 4.0.0 as
-    `mcp_token_on_rest`; the MCP endpoints keep taking it). Also from 4.0.0: a consent made
+    and `WWW-Authenticate: Bearer error="invalid_token"` (the MCP endpoints keep taking it). Also from 4.0.0: a consent made
     without a reach is `local`, a public node takes only `https://` peer addresses, and a public node
     records AI provenance whatever `AIMEAT_AI_PROVENANCE` says. Deprecated in 4.0.0 and removed in
     5.0.0: `sharing.morsel_price` on a knowledge package and `cost.morsels` on a capability, the old
@@ -330,15 +328,12 @@ components:
         authorization (`POST /v1/agents/device-token`) or, for a v2 agent, `POST /v1/agents/v2/token`;
         a personal access token (`aimeat_pat_…`, created with `POST /v1/access/tokens`); or an
         access token from OAuth for MCP (`POST /v1/mcp/token`). All but the personal access token are
-        JWTs. The legacy owner-key login `POST /v1/auth/token` is deprecated and removed in 4.0.0.
+        JWTs. The legacy owner-key login on `POST /v1/auth/token` was removed in 4.0.0.
         An access token from OAuth for MCP names this node's MCP endpoint as its audience (RFC 8707)
         and is for the MCP endpoints (`/v1/mcp`, `/mcp`, `/v2/mcp/{role}`). On a REST route it is
-        refused from 4.0.0 with 401 `INVALID_TOKEN` and `WWW-Authenticate: Bearer
-        error="invalid_token"`; before 4.0.0 it is accepted, the response includes `Deprecation: true`
-        and `X-AIMEAT-Removed-In: 4.0.0`, and `GET /v1/stats` counts the use
-        (`deprecated_use_by_type.mcp_token_on_rest`). The MCP tools that reach REST routes for the
-        session (`aimeat_invoke`, `aimeat_capabilities_invoke`, `aimeat_app_tool_invoke`) keep
-        working in every release.
+        refused with 401 `INVALID_TOKEN` and `WWW-Authenticate: Bearer error="invalid_token"`. The
+        MCP tools that reach REST routes for the session (`aimeat_invoke`,
+        `aimeat_capabilities_invoke`, `aimeat_app_tool_invoke`) work with it.
         A token counts only while an account holds the owner name it contains, the account is not
         deactivated, and the account was made before the token. A deleted account's name can be
         registered again, and the tokens of the earlier account are refused. Each token contains its
@@ -2570,7 +2565,7 @@ components:
           description: |
             Machine-readable error code. Common codes:
             - AUTH_REQUIRED: Missing authentication. A browser's own top-level navigation to such a GET address (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`) is answered `302` to the sign-in page `/v1/profile` instead; every other caller gets this 401.
-            - INVALID_TOKEN: The token was refused (expired, revoked, a deleted personal access token, an account that no longer accepts it), on any route; or it verified but is not for this route (from 4.0.0, an MCP OAuth access token on a REST route)
+            - INVALID_TOKEN: The token was refused (expired, revoked, a deleted personal access token, an account that no longer accepts it), on any route; or it verified but is not for this route (an MCP OAuth access token on a REST route)
             - ACCESS_DENIED: Insufficient permissions
             - NOT_FOUND: Resource not found
             - INSUFFICIENT_MORSELS: Morsel balance too low for the pacing this act takes
@@ -3542,8 +3537,7 @@ components:
         price_morsels:
           type: [number, string, 'null']
           description: >-
-            The 3.x name of toll_morsels, read the same way while the legacy morsel fields are live;
-            refused with MORSEL_PRICE_REMOVED after that.
+            The 3.x name of toll_morsels, refused with 400 MORSEL_PRICE_REMOVED.
         unit:
           type: string
           description: The unit a use is counted in, such as call.
@@ -3605,11 +3599,7 @@ components:
           example: 5
           deprecated: true
           description: >
-            Deprecated until 4.0.0. On write it is read as pacing and added to `toll_morsels`. On read
-            it mirrors `toll_morsels`, and a sibling `deprecated` object names it. From 4.0.0 a write
-            with it answers 400 MORSEL_PRICE_REMOVED and reads leave it out.
-        deprecated:
-          $ref: '#/components/schemas/MorselPriceDeprecation'
+            Removed in 4.0.0. A write with it answers 400 MORSEL_PRICE_REMOVED, and reads leave it out.
         per_unit:
           type: object
           properties:
@@ -3753,12 +3743,6 @@ components:
         toll:
           type: integer
           description: The pacing amount of the action (doubled for high priority), released to the provider on acceptance.
-        base_price:
-          type: integer
-          deprecated: true
-          description: Deprecated mirror of `toll`, until 4.0.0.
-        deprecated:
-          $ref: '#/components/schemas/MorselPriceDeprecation'
         network_fee:
           type: integer
         total:
@@ -4129,30 +4113,16 @@ components:
         the node ceiling (`AIMEAT_EXT_MAX_DEBIT`, 100 by default). This is not a price; the price is
         the money field beside it, and an offer without one is free.
 
-    MorselPriceDeprecation:
-      type: object
-      description: >
-        Present while the node is older than release 4.0.0, beside a scalar mirror of an old morsel
-        price field (for example `price_morsels`, `base_morsels`). Each key is the old field's name and
-        each value is the deprecation note. The mirror holds the pacing amount (`toll_morsels`); after
-        4.0.0 neither the mirror nor this object is sent, and a write that sends the old field is
-        refused with 400 MORSEL_PRICE_REMOVED.
-      additionalProperties: { type: string }
-      example:
-        price_morsels: 'Deprecated: a morsel is pacing, not a price. Read toll_morsels (the pacing amount per use) and the money price; this mirror is removed in 4.0.0.'
-
     DeprecatedOfferMorselPrice:
       type: object
       deprecated: true
       description: >
-        Deprecated until 4.0.0. The old morsel price of an offer. On PUT it is read as pacing and
-        added to `tollMorsels` (clamped to 100). On GET it mirrors `tollMorsels` with a `deprecated`
-        note. From 4.0.0 a PUT with `price` answers 400 MORSEL_PRICE_REMOVED and GET leaves it out.
+        Removed in 4.0.0. The old morsel price of an offer: a PUT with `price` answers 400
+        MORSEL_PRICE_REMOVED, and GET leaves it out. Send `tollMorsels`.
       required: [morsels]
       properties:
         morsels: { type: integer, minimum: 0 }
         unit: { type: string, example: per-call }
-        deprecated: { type: string, description: Response only. The deprecation note. }
 
     PaymentChallenge:
       type: object
@@ -4690,7 +4660,7 @@ components:
             replicated to peers and listed in the directory. `auth`: another node may sign the person
             in with the credentials this node holds. `private` and `dmz` are deprecated names for
             `local`, stored and answered as `local` (the answer includes the Deprecation headers).
-            Absent: `federation` before node 4.0.0, `local` from it.
+            Absent: `local`.
         expires:
           type: string
           format: date-time
@@ -9691,10 +9661,8 @@ components:
           nullable: true
           deprecated: true
           description: >-
-            Deprecated 2026-09-25 and removed in 4.0.0; nothing ever read it: a morsel paces what agents
-            store and is not money, so it cannot cap a spend. Until 4.0.0 a save that sets it still
-            succeeds, does not keep it, and answers with `warnings` naming maxCostUsd and with the
-            Deprecation headers. From node 4.0.0 a save that sets it is refused (400 WORKFLOW_INVALID).
+            Removed in 4.0.0: a save that sets it is refused (400 WORKFLOW_INVALID). A morsel paces what
+            agents store and is not money, so it cannot cap a spend. Set maxCostUsd.
         accept_contract_change:
           type: boolean
           description: >-
@@ -12226,9 +12194,9 @@ paths:
         Authenticate with the agent JWT (roles must include `agent` or
         `ecosystem`) in an `Authorization: Bearer <jwt>` header at upgrade, or
         with `?ticket=` from `POST /v1/ws/ticket` (`socket: connect-tunnel`)
-        where a header cannot be set. `?token=<jwt>` is deprecated (reverse
-        proxies log URLs): accepted while `AIMEAT_WS_QUERY_TOKEN` is on, removed
-        in 4.0.0. Non-agent or invalid credentials are rejected (`401`/`403`)
+        where a header cannot be set. `?token=<jwt>` was removed in 4.0.0
+        (reverse proxies log URLs) and is refused with `401`,
+        `X-AIMEAT-Error: WS_QUERY_TOKEN_DISABLED`. Non-agent or invalid credentials are rejected (`401`/`403`)
         before the upgrade; a refusal names its code in `X-AIMEAT-Error`.
         The verified identity is pinned to the socket and reused as the bearer for
         every forwarded request, so existing scope enforcement applies unchanged.
@@ -12294,7 +12262,7 @@ paths:
           deprecated: true
           schema:
             type: string
-          description: Deprecated, removed in 4.0.0. Agent JWT in the URL; refused when AIMEAT_WS_QUERY_TOKEN is off. Use the Authorization header or a ticket.
+          description: Removed in 4.0.0. An agent JWT in the URL is refused with 401 WS_QUERY_TOKEN_DISABLED. Use the Authorization header or a ticket.
       responses:
         '101':
           description: Switching Protocols — WebSocket tunnel established.
@@ -13537,15 +13505,9 @@ paths:
         `401 PQ_SIGNATURE_REQUIRED`, because this body carries no ML-DSA-65 signature; it mints its
         token at `POST /v1/agents/v2/token`.
 
-        With `owner`, an owner logs in with an older Ed25519 key, signing
-        `owner + node id + timestamp`. That form is the legacy owner-key login (RFC Core §9);
-        password login at `POST /v1/ghii/login` is the one to use. DEPRECATED, removed in 4.0.0:
-        from node 4.0.0 it answers `410 OWNER_KEY_LOGIN_OFF` whatever `AIMEAT_OWNER_KEY_LOGIN`
-        says, and before it a node with `AIMEAT_OWNER_KEY_LOGIN=false` answers the same. While it
-        is on, every answer includes `Deprecation: true`, `X-AIMEAT-Removed-In: 4.0.0` and
-        `Link: </v1/ghii/login>; rel="successor-version"`. Its signature works once, as the agent
-        renewal's does. An account with two-step sign-in armed is always refused here with
-        `401 SECOND_FACTOR_REQUIRED`, and a password reset or change replaces the key.
+        With `owner`, the answer is `410 OWNER_KEY_LOGIN_OFF` whatever `AIMEAT_OWNER_KEY_LOGIN`
+        says: the legacy owner-key login (RFC Core §9) was removed in 4.0.0. An owner signs in with
+        the password at `POST /v1/ghii/login`.
       tags: [Auth]
       security:
         - SignatureAuth: []
@@ -13559,17 +13521,17 @@ paths:
               properties:
                 gaii:
                   type: string
-                  description: The agent's GAII. Send this OR `owner`.
+                  description: The agent's GAII.
                 owner:
                   type: string
-                  description: The owner's name, for the legacy owner-key login. Send this OR `gaii`.
+                  description: An owner's name in place of `gaii`. Removed in 4.0.0 with the owner-key login; answered with 410 OWNER_KEY_LOGIN_OFF.
                 timestamp:
                   type: string
                   format: date-time
                   description: Current time, ISO 8601. The node refuses a stale or future timestamp.
                 signature:
                   type: string
-                  description: Ed25519 signature (base64) over `gaii + timestamp`, or over `owner + node id + timestamp`.
+                  description: Ed25519 signature (base64) over `gaii + timestamp`.
       responses:
         '200':
           description: JWT session token
@@ -13594,7 +13556,7 @@ paths:
                             description: The token's lifetime in seconds.
                           identity:
                             type: object
-                            description: Who the token names. `gaii` is present for an agent, absent for the owner-key login.
+                            description: Who the token names.
                             required: [owner, node]
                             properties:
                               gaii:
@@ -13614,7 +13576,7 @@ paths:
         '403':
           description: ACCOUNT_DISABLED — the account the agent acts for is deactivated; AGENT_MOVED — the agent moved with its person to another home, and the message names its new identifier there, where it signs in with the same key
         '410':
-          description: The owner-key login is switched off on this node, or removed (node 4.0.0 and later) (OWNER_KEY_LOGIN_OFF). `details.successor` names `/v1/ghii/login`.
+          description: OWNER_KEY_LOGIN_OFF, the owner-key login was removed in 4.0.0. `details.successor` names `/v1/ghii/login`.
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -21566,9 +21528,8 @@ paths:
 
         An offer has two values. `priceMoney` (or `pricesMoney`, one per currency) is the money price;
         an offer without one is free. `tollMorsels` is the pacing amount in morsels per use, 0 to 100
-        and within the node ceiling. A morsel is pacing, never a price. Until release 4.0.0 the old
-        `price: { morsels, unit }` is still accepted and is read as pacing (added to `tollMorsels`,
-        clamped to 100); from 4.0.0 it is refused with 400 MORSEL_PRICE_REMOVED.
+        and within the node ceiling. A morsel is pacing, never a price. The old
+        `price: { morsels, unit }` is refused with 400 MORSEL_PRICE_REMOVED.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -21634,7 +21595,7 @@ paths:
                           sample: {}
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
-        '400': { description: 'INVALID_OFFERS: the descriptor failed validation. MORSEL_PRICE_REMOVED: from release 4.0.0, an offer sent the old `price` field; send `tollMorsels` (pacing) and `priceMoney` (money) instead.' }
+        '400': { description: 'INVALID_OFFERS: the descriptor failed validation. MORSEL_PRICE_REMOVED: an offer sent the old `price` field; send `tollMorsels` (pacing) and `priceMoney` (money) instead.' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { description: 'QUOTA_EXCEEDED: the document is larger than one memory value may be, or the account has no room left.' }
@@ -21644,9 +21605,7 @@ paths:
       summary: Read an agent's published offers
       description: >
         The published offers, each with `priceMoney` / `pricesMoney` (money; absent means free) and
-        `tollMorsels` (pacing per use). Until release 4.0.0 an offer with pacing also includes the
-        deprecated mirror `price: { morsels, unit, deprecated }`, where `morsels` equals `tollMorsels`.
-        Read `tollMorsels`; the mirror is not sent from 4.0.0.
+        `tollMorsels` (pacing per use).
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -35583,10 +35542,9 @@ paths:
         totals: { morsels: { spent_units, calls, contracts }, money: {...} },
         contracts: [{ entitlement_id, capability, provider, contract_ref, state, unit, currency,
         price_per_call, toll_morsels, rake_percent, rake_per_call, escrow_party,
-        budget: { cap_units, spent_units, remaining_units, calls }, estimated_calls_remaining, deprecated }] }`.
-        On a morsel-rail contract `toll_morsels` is the pacing amount per call; there `price_per_call` is
-        a deprecated mirror of it until 4.0.0, named in `deprecated`. A money contract's
-        `price_per_call` is its money price in micro-units.
+        budget: { cap_units, spent_units, remaining_units, calls }, estimated_calls_remaining }] }`.
+        A morsel-rail contract has `toll_morsels`, the pacing amount per call, and no `price_per_call`.
+        A money contract has `price_per_call`, its money price in micro-units, and no `toll_morsels`.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -36865,10 +36823,9 @@ paths:
         account has at most 200 listings made by hand (409 TOO_MANY_LISTINGS).
         Returns `{ offering, changed }`.
         An offering has a money price (absent means free) and a pacing amount `toll_morsels`; a morsel
-        is never a price. Until release 4.0.0 an offering stored with `unit: 'morsels'` and `basePrice`
-        is read as a free offering with `basePrice` as its pacing, and responses keep those two fields
-        as deprecated mirrors beside a `deprecated` object that names them. From 4.0.0 they are
-        refused on write (400 MORSEL_PRICE_REMOVED) and not sent.
+        is never a price. An offering stored with `unit: 'morsels'` and `basePrice` is read as a free
+        offering with `basePrice` as its pacing, and responses do not send those two fields. A write
+        with `price_morsels` above 0 is refused with 400 MORSEL_PRICE_REMOVED.
         An `ext-action` offering delivers data, an `app-tool` one does when its output schema returns
         rows, and every listing reaches everyone: when
         AIMEAT_DATA_INTERMEDIATION is `none`, or `owners` and the provider manages no organism that
@@ -36892,7 +36849,7 @@ paths:
           input_schema: { type: object, description: "agent-work kind — what the consumer sends (required)." },
           output_schema: { type: object, description: "agent-work kind — what the agent delivers (required)." },
           toll_morsels: { type: integer, minimum: 0, maximum: 100, description: "Pacing amount in morsels per use, within the node ceiling. Not a price." },
-          price_morsels: { type: integer, deprecated: true, description: "Deprecated until 4.0.0. agent-work kind: read as pacing and added to toll_morsels. From 4.0.0 refused with 400 MORSEL_PRICE_REMOVED." },
+          price_morsels: { type: integer, deprecated: true, description: "Removed in 4.0.0. agent-work kind: a value above 0 is refused with 400 MORSEL_PRICE_REMOVED. Send toll_morsels." },
           price_money: { type: object, description: "agent-work kind — per-task money price { amount (micros), currency }." },
           plans: { type: array, items: { type: object }, description: "agent-work kind — optional bundle/subscription plans." },
           title: { type: string }, description: { type: string },
@@ -37232,7 +37189,7 @@ paths:
             inputSchema: { type: object, description: "The shape the app will SEND on each call." },
             outputSchema: { type: object, description: "The shape the app EXPECTS back (a provider builds a matching app-tool)." } } },
           usage_intent: { type: string, description: "How the requester will USE the data — lets a provider judge before serving." },
-          budget_unit: { type: string, enum: [money, morsels], description: "money. 'morsels' is deprecated until 4.0.0 (a morsel is pacing, not a price) and is refused with 400 MORSEL_PRICE_REMOVED from 4.0.0." }, budget_cap: { type: integer },
+          budget_unit: { type: string, enum: [money, morsels], description: "money. 'morsels' is refused with 400 MORSEL_PRICE_REMOVED: a morsel is pacing, not a price." }, budget_cap: { type: integer },
           autonomy: { type: string, enum: [supervised, auto] } } } } }
       responses:
         '201': { $ref: '#/components/responses/AimeatSuccess' }
@@ -44212,19 +44169,19 @@ paths:
         encryption keys `{ node_id, x25519, ml_kem_768, signature }`, base64, signed with its Ed25519 key
         over `aimeat-encryption-bundle/v1`, node id, x25519 and ml_kem_768 joined by newlines; another
         network member seals a message relayed through the hub for this node with them), the capability
-        set, the federation settings and `endpoints`. From node 4.0.0 it also includes `protocol_version` (`2026-12` since
+        set, the federation settings and `endpoints`. It also includes `protocol_version` (`2026-12` since
         2026-12-03, `2026-11` before), `protocol_versions_accepted` (the earlier editions whose peers
         the node hears: `["2026-11"]`), `profiles` (the Core profiles the node claims, Post-quantum
         among them) and `profile_gaps` (for each claimed profile
         with a requirement the node does not meet yet, the requirement ids, e.g.
-        `{"Base": ["AUTH-06"]}`; Core §0.3: a client reads a listed requirement as not met); before
-        4.0.0 all four are left out, because a 3.x node does not yet keep the 2026-11 removals. `payment_bindings` lists the payment
+        `{"Base": ["AUTH-06"]}`; Core §0.3: a client reads a listed requirement as not met).
+        A node older than 4.0.0 states none of the four. `payment_bindings` lists the payment
         bindings the node accepts (`stripe`, `invoice`, `ucp`, `acp`, `x402`), empty while commerce
         is off. `home_computers` (from 2026-12-24) says whether a person with an account here can join the
         AIMEAT on their own computer (POST /v1/home-computers); a node without the field takes none.
         `endpoints.mcp` is the MCP endpoint. `endpoints.auth` is a string, as it has been
         since v1 began: the owner sign-in, `/v1/ghii/login` (until 2026-10-12 it named
-        `/v1/auth/token`, whose owner branch 4.0.0 removes). `endpoints.sign_in` is an object naming
+        `/v1/auth/token`, whose owner branch 4.0.0 removed). `endpoints.sign_in` is an object naming
         each way to get a token: `owner_password`, `owner_refresh`, `agent_device_authorization`,
         `agent_device_token`, `agent_token_renewal` and `mcp_oauth_metadata`. The bootstrap document (`GET /`) includes the
         same `protocol_version`, `protocol_versions_accepted`, `profiles`, `profile_gaps` and
@@ -46660,7 +46617,7 @@ paths:
                       expected_price: { type: integer, minimum: 0, description: "The price of one unit the buyer read, in 6-decimal micro-units (1 EUR = 1000000). Another price now answers 409 PRICE_CHANGED with both, and no session is stored. A line this buyer pays nothing for (their own item, a call their contract covers) is not refused." }
                       expected_currency: { type: string, minLength: 3, maxLength: 3, description: "The currency the buyer read it in. With no `currency` on the session, an item sold in two is priced in this one first." }
                 note: { type: string, maxLength: 2000 }
-                currency: { type: string, description: "A money code with a registered handler (EUR or USD; amounts in 6-decimal micro-units). Omitted, or 'morsel' from a 3.x client (deprecated until 4.0.0): the first money currency every item is priced in, and EUR for a cart of free items. A pacing pack is sold in the pack's own currency." }
+                currency: { type: string, description: "A money code with a registered handler (EUR or USD; amounts in 6-decimal micro-units). Omitted, or 'morsel' from a 3.x client: the first money currency every item is priced in, and EUR for a cart of free items. A pacing pack is sold in the pack's own currency." }
                 attribution:
                   type: object
                   additionalProperties: false
@@ -47819,8 +47776,7 @@ paths:
         because the node-wide policy and a per-peer switch must both say yes. `offer` counts only
         what somebody ticked Federate on. `versions_behind` is measured against `newest_version`,
         which spans the peers, the federation directory and this node. `relay_claims` says which peers
-        are not ready for signed relay claims, which the default requires from 3.20.0 (`optional`
-        is still taken when set, and is removed in 4.0.0): `not_ready`, `ready`, `unseen`, the peers kept on their own
+        are not ready for signed relay claims, which this node always requires: `not_ready`, `ready`, `unseen`, the peers kept on their own
         setting, and `node_setting`. Each `roster` row has `relay_claim`: the peer's own
         `setting` (or null), the `effective` one, `first_signed_at`, `last_claimed_at` and
         `last_unclaimed_at` (each written at most every ten minutes), and `state`. An unclaimed relay
@@ -48035,8 +47991,8 @@ paths:
                   description: >-
                     This peer's own answer to `federation.relay_claim`, read by the relay gate before
                     the node's; `node` or null follows the node's setting again. The same as
-                    PUT /v1/federation/peers/{nodeId}/relay-claim. 400 INVALID_INPUT for any other
-                    word, before anything is written.
+                    PUT /v1/federation/peers/{nodeId}/relay-claim. 400 INVALID_INPUT for `optional`,
+                    removed in 4.0.0, and for any other word, before anything is written.
                 settlement_ceiling:
                   oneOf:
                     - type: integer
@@ -48055,7 +48011,7 @@ paths:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '400':
-          description: INVALID_INPUT, a `relay_claim` that is not optional, required, node or null, or a `settlement_ceiling` that is not a whole number of at least 1, none, node or null. INVALID_PEER_KEY, a `public_key` that is not an Ed25519 public key or is a small-order one. Nothing is written.
+          description: INVALID_INPUT, a `relay_claim` that is not required, node or null (`optional` was removed in 4.0.0), or a `settlement_ceiling` that is not a whole number of at least 1, none, node or null. INVALID_PEER_KEY, a `public_key` that is not an Ed25519 public key or is a small-order one. Nothing is written.
         '404':
           description: No peer with that node id
         '409':
@@ -48148,13 +48104,10 @@ paths:
       summary: Keep one peer on its own relay-claim setting (operator)
       description: |
         Whether a relayed request that NAMES this peer and has no signed relay claim is let
-        through, decided for this peer alone. `federation.relay_claim` is the node's answer: its
-        default is `required` from 3.20.0, and `optional` is removed in 4.0.0. Until then
-        `optional` here keeps a peer that has not updated relaying while the node is on `required`,
-        `required` holds one peer to signing before the node does, and `node` follows the node's
-        setting again. The name on an unclaimed relay is the sender's own word, so keeping a peer on
-        `optional` admits any unclaimed relay naming it. A peer that has ever presented a valid claim
-        is refused without one whatever this says. The same write as
+        through, decided for this peer alone. Such a request is always refused: `optional` was removed
+        in 4.0.0 and answers 400 INVALID_INPUT, for the node (`federation.relay_claim`) and for one
+        peer. `required` is kept on the peer, and `node` follows the node's setting again, which is
+        `required` too. The same write as
         `aimeat_admin_federation_relay_claim_set`; GET /v1/admin/federation/overview (`relay_claims`)
         says which peers still relay without a claim.
       tags: [Federation]
@@ -48460,12 +48413,6 @@ paths:
         minutes, and x-audience naming this node with x-audience-signature (the sending node's
         signature over "aimeat-audience:" + audience + a newline + the signed string). Each signed
         request is answered once (401 REPLAYED the second time); an unsigned one is 401.
-
-        One-release window (decision 2026-10-16): through node 4.0.4 an unsigned request (x-source-node
-        alone, no x-timestamp and no x-signature) is also answered when the peer's own signed heartbeat
-        named version 4.0.2 or older. A peer of unknown or newer version gets the 401. From node 4.0.5
-        only the signed request is answered. The signature headers are therefore required for every
-        peer on 4.0.3 or newer.
       tags: [Federation]
       parameters:
         - name: x-source-node
@@ -48503,27 +48450,19 @@ paths:
   /v1/federation/auth/verify:
     post:
       operationId: federationAuthVerify
-      summary: Verify credentials for federated login
+      summary: Closed in 4.9.0. The person signs in on the home node (POST /v1/federation/auth/attest)
       description: |
-        Called by a remote node when a user tries to log in as username@thisNode
-        on that remote node. The requesting node must be an active peer whose link
-        may allow a sign-in, and it signs the request with its node key. The user's
-        auth consent for that node is checked before the password; a missing consent,
-        a consent whose `expires` time has passed, a missing account and a wrong password
-        all answer 401 FEDERATION_AUTH_FAILED.
-        With this node's `auth.sign_in_lockout` = `on` the password has the same per-account lock as
-        the sign-in route (429 PASSWORD_LOCKED; off by default), and an account with two-step sign-in needs its code
-        (401 TOTP_REQUIRED without one). Returns a signed attestation on success.
-        With this node's `auth.password_sign_in` = `off` it answers 403 PASSWORD_SIGN_IN_OFF before
-        the consent or the password is read; with `operators` a non-operator gets the same answer
-        after the password. An account this node's `auth.two_step_required` covers, with no
-        authenticator app, gets 403 TWO_STEP_SETUP_REQUIRED instead of an attestation.
-
-        The password relay holds only inside a window (decision 2026-12-13, P5): this endpoint
-        answers 403 PASSWORD_RELAY_CLOSED, before the consent or the password is read, to a
-        requesting node whose signed heartbeat named 4.7.0 or newer, and to every node once this
-        node runs 4.8.0. Such a node sends the person here to sign in, and this node gives them an
+        Called by a remote node on an older release when a user tries to log in as username@thisNode
+        on that remote node. This node checks no password another node sends (decision 2026-12-13,
+        P5): a request that is complete and signed by an active peer whose link may carry a sign-in
+        answers 403 PASSWORD_RELAY_CLOSED, and neither the person's consent nor the password is
+        checked. The requesting node sends the person here to sign in, and this node gives them an
         attestation for it (POST /v1/federation/auth/attest).
+
+        Before that answer: 400 for a missing field or a `timestamp` over five minutes off, 403
+        FEDERATION_AUTH_NOT_ALLOWED for a link that may not carry a sign-in, and 401 for a request
+        that is not signed by the requesting node, does not name this node as its audience or was
+        already used.
       tags: [Federation]
       requestBody:
         required: true
@@ -48547,55 +48486,9 @@ paths:
                 signature:
                   type: string
                   description: "The requesting node's Ed25519 signature over JSON.stringify({ purpose: 'federation-auth-verify', username, requesting_node, timestamp })"
-                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE); one naming none is refused (401 AUDIENCE_REQUIRED) only when AIMEAT_FEDERATION_AUDIENCE_REQUIRED is on.' }
+                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE), and so is one naming none (401 AUDIENCE_REQUIRED).' }
                 audience_signature: { type: string, description: 'The sending node''s Ed25519 signature over "aimeat-audience:" + audience + a newline + the string the signature field covers. A node on an older version sends neither field.' }
-                totp_code:
-                  type: string
-                  description: The person's TOTP code, for an account with two-step sign-in
-                backup_code:
-                  type: string
-                  description: One of the person's backup codes, instead of a TOTP code
       responses:
-        '200':
-          description: Signed attestation confirming user identity
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          verified:
-                            type: boolean
-                          ghii:
-                            type: string
-                          display_name:
-                            type: string
-                          home_node:
-                            type: string
-                          home_url:
-                            type: string
-                            format: uri
-                          owner:
-                            type: string
-                          scopes:
-                            type: array
-                            items:
-                              type: string
-                          requesting_node:
-                            type: string
-                          issued_at:
-                            type: string
-                            format: date-time
-                          expires_at:
-                            type: string
-                            format: date-time
-                          signature:
-                            type: string
-                            description: Ed25519 signature of the attestation payload
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -48603,7 +48496,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '429':
-          description: PASSWORD_LOCKED or TOTP_LOCKED, the account's own lock (with `auth.sign_in_lockout` on, off by default); TOTP_LOCKED also with it off, after twenty wrong codes in a row, until the next code is accepted; or the per-IP limit
+          description: The per-IP limit
 
   /v1/federation/auth/attest:
     post:
@@ -48777,7 +48670,7 @@ paths:
                   description: Ed25519 signature of the payload
                 audience:
                   type: string
-                  description: The node this replicate is for. With sent_at and audience_signature it makes the delivery proof; a replicate without the three passes only while AIMEAT_FEDERATION_AUDIENCE_REQUIRED is off.
+                  description: The node this replicate is for. With sent_at and audience_signature it makes the delivery proof; a replicate without the three is refused (401 AUDIENCE_REQUIRED).
                 sent_at:
                   type: string
                   format: date-time
@@ -49853,7 +49746,7 @@ paths:
                   description: Hash of the sender's full catalogue for consistency checks
                 audience:
                   type: string
-                  description: The node this sync is for. With sent_at and audience_signature it makes the delivery proof; a sync without the three passes only while AIMEAT_FEDERATION_AUDIENCE_REQUIRED is off.
+                  description: The node this sync is for. With sent_at and audience_signature it makes the delivery proof; a sync without the three is refused (401 AUDIENCE_REQUIRED).
                 sent_at:
                   type: string
                   format: date-time
@@ -52577,7 +52470,7 @@ paths:
                 screenshot: { type: string, description: 'Base64 PNG, JPEG, WebP, GIF or AVIF image, checked by its bytes before anything is published; anything else is refused with 400' }
                 screenshot_mime_type: { type: string, description: 'Optional. When given, image/png, image/jpeg or image/webp; the bytes decide what is stored' }
                 toll_morsels: { type: integer, minimum: 0, maximum: 100, description: 'Pacing amount in morsels a licence takes (stored in the manifest as tollMorsels). Not a price.' }
-                price_morsels: { type: number, deprecated: true, description: 'Deprecated until 4.0.0: read as pacing and added to toll_morsels. From 4.0.0 refused with 400 MORSEL_PRICE_REMOVED.' }
+                price_morsels: { type: number, deprecated: true, description: 'Removed in 4.0.0: refused with 400 MORSEL_PRICE_REMOVED. Send toll_morsels.' }
                 license_type: { type: string, enum: [single, lifetime] }
                 uses_cortex:
                   type: array
@@ -60948,7 +60841,7 @@ paths:
                                         type: object
                                         nullable: true
                                         deprecated: true
-                                        description: Deprecated until 4.0.0. The offer's pacing amount under its old name; a morsel is pacing, not a price. Read the offer's `tollMorsels` through GET /v1/agents/{name}/offers.
+                                        description: Always null. The 3.x morsel price, removed in 4.0.0; the money price is `price_money`.
                                         properties:
                                           morsels: { type: integer }
                                           unit: { type: string }
@@ -61697,14 +61590,12 @@ paths:
       operationId: mcpAuthorize
       summary: MCP OAuth authorization endpoint
       description: >-
-        Initiates the OAuth 2.1 authorization code flow for MCP clients. PKCE (S256) is required
-        from 4.0.0: a request without `code_challenge` and `code_challenge_method=S256` is refused
-        with 400 `invalid_request`. A `resource` (RFC 8707) that does not name this node's MCP
-        endpoint is refused from 4.0.0 with 400 `invalid_target`. A request with no `resource` asks
-        for the default resource, this node's MCP endpoint, and is accepted in every release. Before
-        4.0.0 a request without PKCE or with a foreign resource is accepted, and each such issued
-        code is counted in GET /v1/stats (`mcp_oauth_legacy`). Every access token issued for the
-        code names this node's MCP endpoint as its audience.
+        Initiates the OAuth 2.1 authorization code flow for MCP clients. PKCE (S256) is required:
+        a request without `code_challenge` and `code_challenge_method=S256` is refused with 400
+        `invalid_request`. A `resource` (RFC 8707) that does not name this node's MCP endpoint is
+        refused with 400 `invalid_target`. A request with no `resource` asks for the default
+        resource, this node's MCP endpoint, and is accepted. Every access token issued for the code
+        names this node's MCP endpoint as its audience.
         Errors are bare OAuth error objects, not the AIMEAT envelope.
       tags: [MCP]
       parameters:
@@ -61720,12 +61611,12 @@ paths:
             type: string
         - name: code_challenge
           in: query
-          description: PKCE challenge, base64url SHA-256 of the verifier. Required from 4.0.0.
+          description: PKCE challenge, base64url SHA-256 of the verifier. Required; a request without it answers 400 invalid_request.
           schema:
             type: string
         - name: code_challenge_method
           in: query
-          description: Only S256. Required with code_challenge from 4.0.0.
+          description: Only S256. Required with code_challenge.
           schema:
             type: string
             enum: [S256]
@@ -61734,8 +61625,8 @@ paths:
           description: >-
             The resource the token is for (RFC 8707): this node's MCP endpoint (`<base>/v1/mcp`, its
             `/mcp` alias, a `/v2/mcp/<role>` surface, or the origin). May repeat. Optional: when
-            absent, the token is for this node's MCP endpoint. From 4.0.0 another value is refused
-            with invalid_target.
+            absent, the token is for this node's MCP endpoint. Another value is refused with
+            invalid_target.
           schema:
             type: string
       responses:
@@ -61743,10 +61634,9 @@ paths:
           description: Redirect to callback with authorization code
         '400':
           description: >-
-            invalid_request (unsupported code_challenge_method, or from 4.0.0 no code_challenge; a
+            invalid_request (unsupported code_challenge_method, or no code_challenge; a
             redirect_uri that is not registered, or since 2026-12-15 one with the javascript, data or
-            vbscript scheme), invalid_target (from 4.0.0: no resource, or one that is not this node's
-            MCP endpoint), unsupported_response_type or invalid_client.
+            vbscript scheme), invalid_target (a resource that is not this node's MCP endpoint), unsupported_response_type or invalid_client.
           content:
             application/json:
               schema:
@@ -61762,12 +61652,10 @@ paths:
       description: >-
         Exchange an authorization code or a refresh token for an access token (MCP OAuth 2.1). The
         access token names this node's MCP endpoint as its audience (`aud`), and the MCP endpoint
-        refuses a token whose audience is another resource. From 4.0.0 a code issued without PKCE is
-        not redeemed and the MCP endpoint refuses an MCP OAuth token without an audience; before
-        4.0.0 the latter is accepted and counted in GET /v1/stats (`mcp_oauth_legacy`). The access
-        token is for the MCP endpoints only: from 4.0.0 a REST route refuses it with 401
-        `INVALID_TOKEN` (`WWW-Authenticate: Bearer error="invalid_token"`), and before 4.0.0 it is
-        accepted with the Deprecation headers and counted (`deprecated_use_by_type.mcp_token_on_rest`).
+        refuses a token whose audience is another resource. A code issued without PKCE is not
+        redeemed, and the MCP endpoint refuses an MCP OAuth token without an audience. The access
+        token is for the MCP endpoints only: a REST route refuses it with 401 `INVALID_TOKEN`
+        (`WWW-Authenticate: Bearer error="invalid_token"`).
         Errors are bare OAuth error objects, not the AIMEAT envelope.
 
 
@@ -61832,11 +61720,11 @@ paths:
                   type: string
                 code_verifier:
                   type: string
-                  description: PKCE verifier. Required when the code was issued with a challenge, and from 4.0.0 always.
+                  description: PKCE verifier. Required on the authorization_code grant.
                 resource:
                   description: >-
-                    RFC 8707. Optional here; when present it must name this node's MCP endpoint (from
-                    4.0.0 another value is refused with invalid_target). One value or a list.
+                    RFC 8707. Optional here; when present it must name this node's MCP endpoint
+                    (another value is refused with invalid_target). One value or a list.
                   oneOf:
                     - { type: string }
                     - { type: array, items: { type: string } }
@@ -61922,7 +61810,7 @@ paths:
         requirement, the node's default agent scopes, and the three identity types
         (GHII / GAII / GEAI) with their registration + claim entry points. It says
         `code_challenge_methods_supported: [S256]` and `resource_indicators_supported: true`: PKCE is
-        required from 4.0.0, and an RFC 8707 resource, when sent, must name this node's MCP endpoint.
+        required, and an RFC 8707 resource, when sent, must name this node's MCP endpoint.
       tags: [MCP]
       responses:
         '200':
@@ -71235,7 +71123,7 @@ paths:
                 from_node_id: { type: string }
                 timestamp: { type: string, format: date-time }
                 signature: { type: string, description: Base64 Ed25519 signature }
-                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE); one naming none is refused (401 AUDIENCE_REQUIRED) only when AIMEAT_FEDERATION_AUDIENCE_REQUIRED is on.' }
+                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE), and so is one naming none (401 AUDIENCE_REQUIRED).' }
                 audience_signature: { type: string, description: 'The sending node''s Ed25519 signature over "aimeat-audience:" + audience + a newline + the string the signature field covers. A node on an older version sends neither field.' }
                 updates:
                   type: array
@@ -72463,16 +72351,6 @@ paths:
                             $ref: '#/components/schemas/TollMorsels'
                           pacing:
                             $ref: '#/components/schemas/PacingReceipt'
-                          price_morsels:
-                            type: integer
-                            deprecated: true
-                            description: Deprecated until 4.0.0. Mirrors `toll_morsels`; not sent from 4.0.0.
-                          transaction_fee_morsels:
-                            type: integer
-                            deprecated: true
-                            description: Deprecated until 4.0.0. Mirrors the operator's share of the pacing (`pacing.fee`); not sent from 4.0.0.
-                          deprecated:
-                            $ref: '#/components/schemas/MorselPriceDeprecation'
                           purchased_at:
                             type: string
                             format: date-time
@@ -72528,12 +72406,6 @@ paths:
                                 toll_morsels:
                                   type: integer
                                   description: The pacing amount this purchase took. A morsel is pacing, not a price.
-                                price_morsels:
-                                  type: integer
-                                  deprecated: true
-                                  description: Deprecated until 4.0.0. Mirrors `toll_morsels`; not sent from 4.0.0.
-                                deprecated:
-                                  $ref: '#/components/schemas/MorselPriceDeprecation'
                                 seller_owner:
                                   type: string
                                   description: The seller's account name, or an `erased:` pseudonym once the seller's account has been deleted.
@@ -72597,16 +72469,6 @@ paths:
                           operator_share_morsels:
                             type: integer
                             description: The operator's share of that pacing.
-                          price_morsels:
-                            type: integer
-                            deprecated: true
-                            description: Deprecated until 4.0.0. Mirrors `toll_morsels`; not sent from 4.0.0.
-                          transaction_fee_morsels:
-                            type: integer
-                            deprecated: true
-                            description: Deprecated until 4.0.0. Mirrors `operator_share_morsels`; not sent from 4.0.0.
-                          deprecated:
-                            $ref: '#/components/schemas/MorselPriceDeprecation'
                           purchased_at:
                             type: string
                             format: date-time
@@ -72673,16 +72535,6 @@ paths:
                                 operator_share_morsels:
                                   type: integer
                                   description: The operator's share of that pacing.
-                                price_morsels:
-                                  type: integer
-                                  deprecated: true
-                                  description: Deprecated until 4.0.0. Mirrors `toll_morsels`; not sent from 4.0.0.
-                                transaction_fee_morsels:
-                                  type: integer
-                                  deprecated: true
-                                  description: Deprecated until 4.0.0. Mirrors `operator_share_morsels`; not sent from 4.0.0.
-                                deprecated:
-                                  $ref: '#/components/schemas/MorselPriceDeprecation'
                                 buyer_owner:
                                   type: string
                                   description: The buyer's account name, or an `erased:` pseudonym once the buyer's account has been deleted.
@@ -76327,8 +76179,8 @@ paths:
         calls free. A non-owner owes (a) the pacing amount `tollMorsels` (else the node default),
         taken from the caller's owner: the burn rate's share burns and the rest goes to the extension
         owner; and (b) a money price when the action declares `commercial.payMoney`. A morsel is
-        pacing, never a price: the deprecated `commercial.payMorsels` is read as pacing and added to
-        `tollMorsels` until release 4.0.0, so an action with only a morsel price is free. The money
+        pacing, never a price: a manifest whose `commercial.payMorsels` is above 0 is refused since
+        4.0.0; use `tollMorsels`. The money
         channel requires a one-time token: settle a checkout (`kind: ext-call`) to receive an
         `x-aimeat-pay-token`, then retry this call with that header. Either one the caller cannot
         satisfy returns 402; the pacing goes back when the call is refused later or the script throws.
@@ -81044,9 +80896,9 @@ paths:
         `details.retry_after_seconds`, and nothing is stored. An open join takes at most 200 new nodes in a
         UTC day; past it the answer is 429 OPEN_JOIN_LIMIT. A peer that comes back counts in neither.
 
-        HTTPS ON A PUBLIC NODE (AIMEAT Core 2026-11 FED-13). From node 4.0.0 a node whose security
-        profile is `public` refuses a `node_url` that is not `https://` with 400 PEER_HTTPS_REQUIRED;
-        before 4.0.0 it is taken with the Deprecation headers. A `local` node keeps plain http. The
+        HTTPS ON A PUBLIC NODE (AIMEAT Core 2026-11 FED-13). A node whose security profile is
+        `public` refuses a `node_url` that is not `https://` with 400 PEER_HTTPS_REQUIRED.
+        A `local` node keeps plain http. The
         same rule holds for POST /v1/federation/peer/request, POST /v1/federation/test, adding or
         editing a peer (POST and PATCH /v1/federation/peers), a re-admission, a genesis peering and
         the key exchange.
@@ -84244,8 +84096,7 @@ paths:
         about the caller being relayed for.
           - `RELAY_NOT_PERMITTED` - the receiver has `allow_routing` off for the relaying peer
           - `RELAY_PEER_UNKNOWN` - no active peering with the relaying node
-          - `RELAY_CLAIM_REQUIRED` - no claim, and the receiver requires one (`federation.relay_claim`
-            = `required`), or that peer has signed one before and may not go back to sending none
+          - `RELAY_CLAIM_REQUIRED` - no claim
           - `RELAY_CLAIM_INVALID` - the claim does not decode or is missing fields
           - `RELAY_CLAIM_WRONG_NODE` - written for another node
           - `RELAY_CLAIM_MISMATCH` - signed for a different method or request-target
@@ -84589,7 +84440,7 @@ paths:
     post:
       operationId: ingestGenesisCatalogue
       summary: Ingest genesis catalogue data
-      description: Receive catalogue data from a genesis peer, signed by it. A push of this version also includes a delivery proof (audience, sent_at, audience_signature) and is heard once inside five minutes; one without it passes only while AIMEAT_FEDERATION_AUDIENCE_REQUIRED is off.
+      description: Receive catalogue data from a genesis peer, signed by it. A push of this version also includes a delivery proof (audience, sent_at, audience_signature) and is heard once inside five minutes; one without it is refused (401 AUDIENCE_REQUIRED).
       tags: [Federation]
       requestBody:
         required: true
@@ -86474,9 +86325,8 @@ paths:
           description: >-
             Bad group id, a missing signature, a component or its metadata that does not match what
             was signed, or `METADATA_UNSIGNED`: the attestation has no signature over the
-            component metadata (app tools, data map, names, icons, labels, dependencies) and the
-            source is a peer whose signed heartbeat named node 4.2.1 or newer, or this node runs
-            4.3.0 or newer. Before 4.3.0 a peer on an older or unknown version pulls as before.
+            component metadata (app tools, data map, names, icons, labels, dependencies), which a
+            source signs from node 4.2.1.
         '401':
           description: The signature does not check out against the source node's key
         '403':
@@ -90807,9 +90657,8 @@ paths:
       responses:
         '200':
           description: >-
-            Workflow saved. `warnings`, beside the saved definition, names anything in the body that
-            did nothing (costCapMorsels, which is ignored; the per-run cap is maxCostUsd), and a timer
-            that was paused before the save and stays paused, because the save did not change its time.
+            Workflow saved. `warnings`, beside the saved definition, names a timer that was paused before
+            the save and stays paused, because the save did not change its time.
           content:
             application/json:
               schema:
@@ -96158,7 +96007,7 @@ paths:
                 source_node: { type: string }
                 timestamp: { type: string, format: date-time }
                 signature: { type: string }
-                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE); one naming none is refused (401 AUDIENCE_REQUIRED) only when AIMEAT_FEDERATION_AUDIENCE_REQUIRED is on.' }
+                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE), and so is one naming none (401 AUDIENCE_REQUIRED).' }
                 audience_signature: { type: string, description: 'The sending node''s Ed25519 signature over "aimeat-audience:" + audience + a newline + the string the signature field covers. A node on an older version sends neither field.' }
                 message:
                   $ref: '#/components/schemas/DirectMessageWire'
@@ -96201,7 +96050,7 @@ paths:
                 kind: { type: string, enum: [read, accepted, blocked] }
                 timestamp: { type: string, format: date-time, description: When the message was read. }
                 signature: { type: string }
-                audience: { type: string, description: 'The node this receipt is for. With sent_at and audience_signature it makes the delivery proof; a receipt without the three passes only while AIMEAT_FEDERATION_AUDIENCE_REQUIRED is off.' }
+                audience: { type: string, description: 'The node this receipt is for. With sent_at and audience_signature it makes the delivery proof; a receipt without the three is refused (401 AUDIENCE_REQUIRED).' }
                 sent_at: { type: string, format: date-time, description: When the sending node sent it. Refused outside five minutes and the second time. }
                 audience_signature: { type: string, description: 'Ed25519 signature of "aimeat-delivery:{audience}\n{sent_at}\n{the signed payload}" by the sending node.' }
       responses:
@@ -96284,7 +96133,7 @@ paths:
                 recipient_ghii: { type: string }
                 timestamp: { type: string, format: date-time }
                 signature: { type: string }
-                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE); one naming none is refused (401 AUDIENCE_REQUIRED) only when AIMEAT_FEDERATION_AUDIENCE_REQUIRED is on.' }
+                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE), and so is one naming none (401 AUDIENCE_REQUIRED).' }
                 audience_signature: { type: string, description: 'The sending node''s Ed25519 signature over "aimeat-audience:" + audience + a newline + the string the signature field covers. A node on an older version sends neither field.' }
       responses:
         '200':
@@ -104476,9 +104325,8 @@ paths:
         base64(HMAC-SHA1(secret, username)). The expiry is now plus `AIMEAT_TURN_TTL_SECONDS`
         (default 3600); ask again before it passes. The opaque id is a keyed hash, never the
         caller's account name, and the secret itself is never returned. Without the secret, the
-        deprecated static `AIMEAT_TURN_USERNAME` / `AIMEAT_TURN_CREDENTIAL` pair is returned, with
-        the Deprecation headers; from node 4.0.0 the pair is not served and the TURN entry includes
-        the address alone.
+        TURN entry includes the address alone: the static `AIMEAT_TURN_USERNAME` /
+        `AIMEAT_TURN_CREDENTIAL` pair was removed in 4.0.0 and is not served.
         A visitor from another node gets no TURN entry, only STUN. The response is `Cache-Control: no-store`.
       security:
         - BearerAuth: []
@@ -110766,11 +110614,9 @@ paths:
       description: |
         Password login for a human identity from any device (no auth). Supports TOTP 2FA
         (`totp_code`/`backup_code`) and federated login when the username contains a remote
-        `@node-id`. A federated login sends the password to the home node only inside the
-        password-relay window (decision 2026-12-13, P5): with a home peer whose signed heartbeat named
-        4.7.0 or newer, and with every peer from 4.8.0, it answers 409 FEDERATED_SIGN_IN_AT_HOME with
+        `@node-id`. A federated login answers 409 FEDERATED_SIGN_IN_AT_HOME with
         `details.home_node` and `details.start_url` (GET /v1/ghii/login/federated/start) and does not
-        send the password on. Establishes an owner session (short-lived access JWT + rotating refresh
+        send the password on (decision 2026-12-13, P5). Establishes an owner session (short-lived access JWT + rotating refresh
         cookie). A sign-in from another page (an app, portfolio or company page, or an `Origin` or
         `Sec-Fetch-Site` that is not the node's own) sets the refresh cookie only when the request
         carries no session the node accepts; with one, the answer carries the new session and the
@@ -110801,7 +110647,7 @@ paths:
 
         The operator's sign-in policy. With `auth.password_sign_in` = `off` every password sign-in
         answers 403 `PASSWORD_SIGN_IN_OFF` before the password is read; with `operators` a
-        federated sign-in gets that answer before the password is sent to the home node, and a
+        federated sign-in gets that answer instead of the 409, and a
         local account without the operator role gets it after the password checked out, so the
         answer tells no role. With `auth.two_step_required` covering the account (`operators` and
         an operator account, or `everyone`) and no authenticator app set up, a right password
@@ -110893,10 +110739,8 @@ paths:
         2026-12-13, P5). When a page of this node asks, the answer also sets a one-time httpOnly
         cookie and puts the same value on `back` as `fed_state`, so that this node knows on the way
         back that this browser started the sign-in. A refusal redirects to `back` with `?auth_error=<CODE>`:
-        FEDERATION_AUTH_DISABLED, FEDERATION_UNREACHABLE (no active link to that node),
-        FEDERATION_AUTH_NOT_ALLOWED, or HOME_SIGN_IN_UNAVAILABLE (the home node runs an older
-        release; inside the password-relay window its people type the home password in this node's
-        sign-in dialog). No auth.
+        FEDERATION_AUTH_DISABLED, FEDERATION_UNREACHABLE (no active link to that node) or
+        FEDERATION_AUTH_NOT_ALLOWED. No auth.
       parameters:
         - name: home
           in: query
@@ -110918,8 +110762,7 @@ paths:
       summary: Sign in as a visitor with an attestation from the home node
       description: |
         Takes the attestation the person's home node signed for this node (POST
-        /v1/federation/auth/attest there) and answers with the visitor session the password relay
-        answered with: a JWT with role `federated`, the home GHII as `sub` and `owner`, this node's
+        /v1/federation/auth/attest there) and answers with a visitor session: a JWT with role `federated`, the home GHII as `sub` and `owner`, this node's
         scopes for that peer (or `federation.default_scopes`), at most one hour. The password never
         reached this node (decision 2026-12-13, P5). No auth: the attestation is the credential.
 
@@ -112320,11 +112163,8 @@ paths:
         (`401`, `X-AIMEAT-Error: TICKET_WRONG_SOCKET`); a used or expired ticket is refused
         (`401`, `X-AIMEAT-Error: INVALID_TICKET`).
 
-        `?token=<jwt>` on these upgrades is deprecated: accepted while `AIMEAT_WS_QUERY_TOKEN` is on
-        (the default in 3.x), refused with `X-AIMEAT-Error: WS_QUERY_TOKEN_DISABLED` when it is off,
-        and removed in 4.0.0: from that release it is refused whatever the setting says. Each
-        accepted use is counted in `ws_query_token` on `GET /v1/stats`, and its `101` answer includes
-        `Deprecation: true`, `X-AIMEAT-Removed-In: 4.0.0` and a successor `Link` to this endpoint.
+        `?token=<jwt>` on these upgrades was removed in 4.0.0: it is refused with `401`,
+        `X-AIMEAT-Error: WS_QUERY_TOKEN_DISABLED`, whatever `AIMEAT_WS_QUERY_TOKEN` says.
         The ticket is minted from a session JWT; an access token (`aimeat_pat_…`) is refused here.
       security:
         - BearerAuth: []
@@ -112642,7 +112482,7 @@ paths:
                     createdAt: { type: string }
                 timestamp: { type: string }
                 signature: { type: string }
-                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE); one naming none is refused (401 AUDIENCE_REQUIRED) only when AIMEAT_FEDERATION_AUDIENCE_REQUIRED is on.' }
+                audience: { type: string, description: 'The node this message is for (secaudit 2026-10 follow-up, A7). A message naming another node is refused (401 WRONG_AUDIENCE), and so is one naming none (401 AUDIENCE_REQUIRED).' }
                 audience_signature: { type: string, description: 'The sending node''s Ed25519 signature over "aimeat-audience:" + audience + a newline + the string the signature field covers. A node on an older version sends neither field.' }
       responses:
         '200':
@@ -114212,8 +114052,6 @@ paths:
                                   type: object
                                   properties:
                                     toll: { type: integer, description: The pacing amount held for the provider and paid on delivery. }
-                                    base_price: { type: integer, deprecated: true, description: "Deprecated mirror of toll, until 4.0.0." }
-                                    deprecated: { $ref: '#/components/schemas/MorselPriceDeprecation' }
                                     network_fee: { type: integer, description: "Split between the nodes and the registry, part of it burned." }
                                     total: { type: integer, description: "toll plus network_fee, all the morsels the job holds." }
                                     in_escrow:
@@ -114563,12 +114401,10 @@ paths:
       deprecated: true
       description: |
         Admin-password-protected (session cookie/header or `X-Admin-Password`). The account-key
-        sign-in of the setup wizard, under the same version gate as the owner branch of
-        `POST /v1/auth/token`: from 4.0.0 (OWNER_KEY_LOGIN_REMOVED_IN) it answers 410
-        `OWNER_KEY_LOGIN_OFF` after the admin password check, with `sign_in: POST /v1/ghii/login`.
-        Sign in with the password instead. Before 4.0.0 it signed a challenge with the supplied
-        private key, verified it against the owner's stored public key, and issued an owner JWT.
-        Rate limited.
+        sign-in of the setup wizard was removed in 4.0.0, as the owner branch of
+        `POST /v1/auth/token` was: after the admin password check every call answers 410
+        `OWNER_KEY_LOGIN_OFF`, with `sign_in: POST /v1/ghii/login`. Sign in with the password
+        instead. Rate limited.
       requestBody:
         required: true
         content:
@@ -114580,40 +114416,10 @@ paths:
                 owner: { type: string }
                 private_key: { type: string }
       responses:
-        '200':
-          description: Token issued
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  token: { type: string }
-                  expires_at: { type: string }
-                  roles:
-                    type: array
-                    items: { type: string }
-                  dashboard_url: { type: string }
         '400':
-          description: Missing owner or private_key
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  error: { type: string }
+          description: VALIDATION_ERROR, a signed-in caller's body has no owner or private_key
         '401':
-          description: Invalid admin password or key mismatch
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  error: { type: string }
-        '404':
-          description: Owner not found
+          description: Invalid admin password
           content:
             application/json:
               schema:
@@ -121886,14 +121692,14 @@ paths:
                 state: { type: string }
                 gaii: { type: string, description: The agent the client will act as. }
                 owner_token: { type: string, description: The account holder's own session token. }
-                code_challenge: { type: string, description: 'PKCE challenge (S256). Required from 4.0.0; before 4.0.0 a code without one is issued and counted in GET /v1/stats (mcp_oauth_legacy).' }
-                code_challenge_method: { type: string, enum: [S256], description: Required with code_challenge from 4.0.0. Read as S256 when absent before 4.0.0. }
+                code_challenge: { type: string, description: 'PKCE challenge (S256). Required.' }
+                code_challenge_method: { type: string, enum: [S256], description: Required with code_challenge. }
                 resource:
                   description: >-
                     The resource the token is for (RFC 8707), relayed from the authorization request:
                     this node's MCP endpoint. One value or a list. Optional: when absent, the token
-                    is for this node's MCP endpoint. From 4.0.0 a value that is not this node's MCP
-                    endpoint is refused with invalid_target.
+                    is for this node's MCP endpoint. A value that is not this node's MCP endpoint is
+                    refused with invalid_target.
                   oneOf:
                     - { type: string }
                     - { type: array, items: { type: string } }
@@ -121916,9 +121722,8 @@ paths:
         '400':
           description: >-
             invalid_request (a required field is missing, the redirect URI is not registered, is
-            not a parseable URL or, since 2026-12-15, has the javascript, data or vbscript scheme, the agent does not exist, or from 4.0.0 the PKCE challenge is
-            missing), invalid_target (from 4.0.0: no resource, or one that is not this node's MCP
-            endpoint) or invalid_client (the client_id is neither registered nor a usable metadata
+            not a parseable URL or, since 2026-12-15, has the javascript, data or vbscript scheme, the agent does not exist, or the PKCE challenge is
+            missing), invalid_target (a resource that is not this node's MCP endpoint) or invalid_client (the client_id is neither registered nor a usable metadata
             document URL).
           content:
             application/json:

@@ -25,7 +25,7 @@ type TestStorage = Storage & { close(): void | Promise<void> };
 const config = {
     nodeId: 'test-node', baseUrl: 'http://localhost:40050', encryptionKey: null,
     extensionMaxCodeSizeKb: 512, extensionMaxMemoryMb: 64, extensionTimeoutMs: 10_000,
-    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100, extensionMaxPayMorsels: 1000,
+    extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100,
     extensionMaxInstalled: 100, maxExtensionsPerOwner: 2, cortexMaxInstalled: 1,
 } as unknown as AimeatConfig;
 

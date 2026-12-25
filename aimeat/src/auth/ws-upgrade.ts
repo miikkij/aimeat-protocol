@@ -7,30 +7,27 @@
  *   middleware does not run on a raw upgrade, so the token is read and verified here by hand, with the
  *   same revocation questions requireAuth asks (credentialRevoked).
  *
- *   A credential arrives one of three ways, tried in this order:
+ *   A credential arrives one of two ways, tried in this order:
  *   - `Authorization: Bearer <jwt>`: the connector and any server-side client. Never logged.
  *   - `?ticket=<single-use ticket>` from POST /v1/ws/ticket: the browser path, because a browser
  *     WebSocket cannot set a header. The ticket names one socket kind and is spent on first use.
- *   - `?token=<jwt>`: DEPRECATED. A URL is written to every reverse proxy's access log, so this put a
- *     live session token in those logs (secrets audit 2026-10-09, d3). Controlled by
- *     AIMEAT_WS_QUERY_TOKEN (config.wsQueryToken): default on in 3.x. From WS_QUERY_TOKEN_REMOVED_IN
- *     (4.0.0, config/security.ts) it is refused whatever the setting says. When refused the answer is
- *     WS_QUERY_TOKEN_DISABLED. Each accepted use is counted in the stats counter family
- *     `ws_query_token` (by socket kind, GET /v1/stats), logged at most once a day, and its 101 answer
- *     carries the Deprecation headers (upgradeDeprecationHeaderLines), so the switch-off can be
- *     decided on data.
+ *   A session token in the URL (`?token=<jwt>`) was removed in 4.0.0, because every reverse proxy
+ *   writes URLs to its access log (secrets audit 2026-10-09, d3): it is refused with
+ *   WS_QUERY_TOKEN_DISABLED, and the message names the ticket.
  *
  *   A refusal is written as a plain HTTP answer on the socket with the code in an `X-AIMEAT-Error`
  *   header and the AIMEAT error envelope as the body (refuseUpgrade). A browser does not expose either,
  *   but a server-side client and a test can read why.
  * @structure SOCKET_KINDS · isSocketKind · SOCKET_TICKET_TTL_SECONDS · mintSocketTicket ·
- *   issueSocketTicket · authenticateUpgrade · upgradeDeprecationHeaderLines · refuseUpgrade
+ *   issueSocketTicket · authenticateUpgrade · refuseUpgrade
  * @usage
- *   const auth = await authenticateUpgrade(request, url, 'personal-tunnel', config.wsQueryToken);
+ *   const auth = await authenticateUpgrade(request, url, 'personal-tunnel');
  *   if (auth.outcome === 'refused') { refuseUpgrade(socket, auth.status, auth.code, auth.message); return; }
  *   if (auth.outcome === 'none') { refuseUpgrade(socket, 401, 'AUTH_REQUIRED'); return; }
  *   const { payload, token } = auth;
  * @version-history
+ *   v1.4.0 — 2026-12-25 — `?token=` is refused without asking the version or the setting: the code that
+ *     accepted, counted and announced it (upgradeDeprecationHeaderLines) is gone.
  *   v1.3.0 — 2026-12-14 — authenticateUpgrade refuses a token issued for the MCP endpoint (INVALID_TOKEN),
  *     as REST does from 4.0.0: it opened the realtime socket and the tunnels (C-6).
  *   v1.2.0 — 2026-11-04 — issueSocketTicket: the ticket is kept in the node's storage, so a ticket
@@ -46,12 +43,9 @@ import type { Duplex } from 'node:stream';
 import { verifyJWT, type VerifiedToken } from './jwt.js';
 import { credentialRevoked } from './middleware.js';
 import { createSingleUseTicketStore } from '../services/single-use-tickets.js';
-import { getStats } from '../services/stats.js';
-import { logger } from '../utils/logger.js';
 import { WS_QUERY_TOKEN_REMOVED_IN } from '../config/security.js';
-import { deprecationHeaders, removedFrom } from '../services/deprecation.js';
 import { sessionConfig } from './node-auth.js';
-import { isMcpBoundToken, MCP_TOKEN_ON_REST_MESSAGE, MCP_TOKEN_ON_REST_REMOVED_IN } from './mcp-token-on-rest.js';
+import { isMcpBoundToken, MCP_TOKEN_ON_REST_MESSAGE } from './mcp-token-on-rest.js';
 
 /** The WebSocket endpoints a ticket can be minted for. One ticket opens one kind and no other. */
 export const SOCKET_KINDS = ['realtime', 'personal-tunnel', 'connect-tunnel'] as const;
@@ -95,26 +89,10 @@ export function issueSocketTicket(socket: SocketKind, token: string, sub: string
 export type UpgradeAuth =
   | { outcome: 'none' }
   | { outcome: 'refused'; status: 401; code: string; message: string }
-  | { outcome: 'verified'; token: string; payload: VerifiedToken; via: 'header' | 'ticket' | 'query' };
+  | { outcome: 'verified'; token: string; payload: VerifiedToken; via: 'header' | 'ticket' };
 
 function refused(code: string, message: string): UpgradeAuth {
   return { outcome: 'refused', status: 401, code, message };
-}
-
-let lastQueryTokenNoticeDay = '';
-
-/** One accepted ?token= upgrade: counted always, logged at most once a day. Neither carries the URL. */
-function noteQueryTokenUse(socket: SocketKind): void {
-  getStats()?.incrementTyped('ws_query_token', socket);
-  const day = new Date().toISOString().slice(0, 10);
-  if (day === lastQueryTokenNoticeDay) return;
-  lastQueryTokenNoticeDay = day;
-  logger.warn(
-    `A WebSocket upgrade sent a session token in its URL (?token=). This is deprecated and removed in ${WS_QUERY_TOKEN_REMOVED_IN}, `
-    + 'because reverse proxies log URLs. Clients should POST /v1/ws/ticket and connect with ?ticket=. '
-    + 'GET /v1/stats counts the uses (ws_query_token); AIMEAT_WS_QUERY_TOKEN=false refuses them. Logged once a day.',
-    { socket },
-  );
 }
 
 /**
@@ -126,14 +104,12 @@ export async function authenticateUpgrade(
   request: IncomingMessage,
   url: URL,
   socket: SocketKind,
-  queryTokenAllowed: boolean,
 ): Promise<UpgradeAuth> {
   const header = request.headers.authorization;
   const ticketParam = url.searchParams.get('ticket');
-  const queryToken = url.searchParams.get('token');
 
   let token: string;
-  let via: 'header' | 'ticket' | 'query';
+  let via: 'header' | 'ticket';
   let ticketSub: string | null = null;
   if (typeof header === 'string' && header.startsWith('Bearer ')) {
     token = header.slice(7);
@@ -145,15 +121,10 @@ export async function authenticateUpgrade(
     token = t.token;
     ticketSub = t.sub;
     via = 'ticket';
-  } else if (queryToken !== null) {
-    // From WS_QUERY_TOKEN_REMOVED_IN refused whatever the caller passed (Core 2026-11 AUTH-24, HTTP-08).
-    if (!queryTokenAllowed || removedFrom(WS_QUERY_TOKEN_REMOVED_IN)) {
-      return refused('WS_QUERY_TOKEN_DISABLED', removedFrom(WS_QUERY_TOKEN_REMOVED_IN)
-        ? `A session token in the URL was removed in ${WS_QUERY_TOKEN_REMOVED_IN}. POST /v1/ws/ticket and connect with ?ticket=, or send an Authorization header.`
-        : 'This node does not take a session token in the URL. POST /v1/ws/ticket and connect with ?ticket=, or send an Authorization header.');
-    }
-    token = queryToken;
-    via = 'query';
+  } else if (url.searchParams.has('token')) {
+    // A session token in the URL is not a credential here (Core 2026-11 AUTH-24, HTTP-08).
+    return refused('WS_QUERY_TOKEN_DISABLED',
+      `A session token in the URL was removed in ${WS_QUERY_TOKEN_REMOVED_IN}. POST /v1/ws/ticket and connect with ?ticket=, or send an Authorization header.`);
   } else {
     return { outcome: 'none' };
   }
@@ -161,33 +132,13 @@ export async function authenticateUpgrade(
   const payload = await verifyJWT(token);
   if (!payload || !payload.sub) return refused('INVALID_TOKEN', 'The token is invalid or expired.');
   if (await credentialRevoked(token, payload)) return refused('CREDENTIAL_REVOKED', 'The credential is no longer valid.');
-  // A token issued for the MCP endpoint is refused on REST from MCP_TOKEN_ON_REST_REMOVED_IN, and the
-  // sockets are not the MCP endpoint either: the same answer here (./mcp-token-on-rest.ts). A process
-  // that serves no registered node has no MCP endpoint to compare with.
+  // A token issued for the MCP endpoint is refused on REST, and the sockets are not the MCP endpoint
+  // either: the same answer here (./mcp-token-on-rest.ts). A process that serves no registered node
+  // has no MCP endpoint to compare with.
   const config = sessionConfig();
-  if (config && isMcpBoundToken(payload, config) && removedFrom(MCP_TOKEN_ON_REST_REMOVED_IN)) {
-    return refused('INVALID_TOKEN', MCP_TOKEN_ON_REST_MESSAGE);
-  }
+  if (config && isMcpBoundToken(payload, config)) return refused('INVALID_TOKEN', MCP_TOKEN_ON_REST_MESSAGE);
   if (ticketSub !== null && payload.sub !== ticketSub) return refused('INVALID_TICKET', 'The ticket does not match its credential.');
-  if (via === 'query') {
-    noteQueryTokenUse(socket);
-    queryTokenUpgrades.add(request);
-  }
   return { outcome: 'verified', token, payload, via };
-}
-
-/** Upgrades that were let in on `?token=`, so their 101 answer can name the removal. */
-const queryTokenUpgrades = new WeakSet<IncomingMessage>();
-
-/**
- * The header lines a WebSocketServer adds to the 101 answer of this upgrade (its `headers` event):
- * the Deprecation headers when the upgrade was let in on `?token=` (Core 2026-11 HTTP-07), none
- * otherwise. A server-side client and a test can read them; a browser does not expose them.
- */
-export function upgradeDeprecationHeaderLines(request: IncomingMessage): string[] {
-  if (!queryTokenUpgrades.has(request)) return [];
-  return Object.entries(deprecationHeaders({ removedIn: WS_QUERY_TOKEN_REMOVED_IN, successor: '/v1/ws/ticket' }))
-    .map(([name, value]) => `${name}: ${value}`);
 }
 
 /**

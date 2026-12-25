@@ -65,7 +65,7 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     // published an action is the one who takes the work on it.
     const gaii = resolveIdentity(req.auth!, config.nodeId);
 
-    // The pacing amount per use: toll_morsels, or the 3.x base_morsels read as pacing until 4.0.0.
+    // The pacing amount per use is toll_morsels; the 3.x base_morsels is refused.
     const priced = actionPricingFromRequest(config, pricing ?? {});
     if ('code' in priced) { res.status(400).json(error(config.nodeId, priced.code, priced.message)); return; }
 

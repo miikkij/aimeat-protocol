@@ -86,7 +86,7 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
         // peer that has once sent it is held to it (secaudit 2026-10-10 I21).
         const undelivered = await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body, provenSince => deliveryRefusal({
             sourceNode: source_node, signed: catalogueSyncPayload, body: req.body, publicKey: peer.publicKey,
-            thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            thisNodeId: config.nodeId, provenSince,
         }));
         if (undelivered) {
             res.status(undelivered.status).json(error(config.nodeId, undelivered.code, undelivered.message));
@@ -160,10 +160,9 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
         const body = (req.body ?? {}) as Record<string, unknown>;
         const { source_node, target_node, advisory_type, reason, evidence_hash, timestamp } = body as Record<string, string>;
         const { peer, signed, signature } = credentialOf(req, 'federation-peer');
-        // A new message kind, so no peer sends it in an older format: the audience is always required.
         const refusal = await audienceRefusal({
             signed, audience: body.audience, audienceSignature: body.audience_signature,
-            publicKey: peer.publicKey, thisNodeId: config.nodeId, required: true,
+            publicKey: peer.publicKey, thisNodeId: config.nodeId,
         }) ?? await signedMessageRefusalOnNode(source_node, timestamp, signature);
         if (refusal) { res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message)); return; }
 

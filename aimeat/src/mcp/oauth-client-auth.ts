@@ -11,7 +11,7 @@
  *   Codex's (rmcp) registers with "none" and keeps only its client_id and its tokens across restarts,
  *   so the first refresh after a restart carried no secret and was refused `invalid_client: Invalid
  *   client credentials`, and the person saw a connection that was enabled and would not start. A
- *   Client ID Metadata Document client already signs in with no secret; PKCE (required from 4.0.0,
+ *   Client ID Metadata Document client already signs in with no secret; PKCE (required,
  *   mcp/oauth-binding.ts) binds the code to the client that asked for it, and a refresh token is
  *   bound to its client_id and rotates on every use.
  *

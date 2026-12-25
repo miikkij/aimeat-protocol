@@ -209,11 +209,11 @@
     },
     "src/routes/ghii/register-login.ts": {
       "count": 6,
-      "why": "Federated sign-in: the home node must be an active peer whose tier can carry federated sign-in (member or genesis; contact, visiting and packages-only refused under every policy) and, under specific_peers, have allowFederatedAuth; the reply is verified with its pinned key and the visitor's home is the signing peer (2026-10-01). The password is sent only inside the relay window (config/federation.ts passwordRelayAllowed, 2026-12-13)."
+      "why": "Federated sign-in: the home node must be an active peer whose tier can carry federated sign-in (member or genesis; contact, visiting and packages-only refused under every policy) and, under specific_peers, have allowFederatedAuth; the reply is verified with its pinned key and the visitor's home is the signing peer (2026-10-01). No password is sent to a peer: a federated name is answered with the way to the home node (2026-12-13)."
     },
     "src/routes/ghii/login-federated.ts": {
       "count": 1,
-      "why": "GET /v1/ghii/login/federated/start reads the url of the home peer only after it found that peer active and allowed to carry a sign-in under the node's policy (the same three checks as the password relay): the browser is sent to that url's front page, the address the operator linked, and nothing is fetched from it here (decision 2026-12-13, P5)."
+      "why": "GET /v1/ghii/login/federated/start reads the url of the home peer only after it found that peer active and allowed to carry a sign-in under the node's policy (active, a tier that carries sign-ins, and the policy): the browser is sent to that url's front page, the address the operator linked, and nothing is fetched from it here (decision 2026-12-13, P5)."
     },
     "src/routes/memory/federation.ts": {
       "count": 7,

@@ -835,7 +835,7 @@ async function run(): Promise<void> {
         assert(await verify(nodeKey!.publicKey, signed, String(body.signature)),
             'the signature verifies over the seven fields the replicate receiver reads');
         const delivery = await deliveryRefusal({
-            sourceNode: NODE_ID, signed, body, publicKey: nodeKey!.publicKey, thisNodeId: REMOTE_NODE, required: true,
+            sourceNode: NODE_ID, signed, body, publicKey: nodeKey!.publicKey, thisNodeId: REMOTE_NODE,
         });
         assert(delivery === null, `the push carries a delivery proof for the peer: ${JSON.stringify(delivery)}`);
     });

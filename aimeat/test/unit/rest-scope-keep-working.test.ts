@@ -8,11 +8,11 @@
  *
  *   - THE WORD LIST IS THE CODE'S. Every word a requireRestScope gate names under src/routes/, every
  *     word a route there refuses inline with denyScope403 (less INLINE_NOT_KEPT), and every
- *     word an MCP tool's catalog entry starts enforcing at REST_SCOPE_GATES_ENFORCED_IN is in this
+ *     word an MCP tool started asking in 4.0.0 (MCP_GATED_IN_4_0_0 below) is in this
  *     step's list or in one of the two earlier steps' lists, and nothing else is. The alternative word
  *     that passes every gate of a word (`passedBy`) and the words only an agent can reach
  *     (`agentsOnly`) are derived from the same source.
- *   - It runs only on a node at 4.0.0 or later, once, and only for principals that existed before it.
+ *   - It runs once, and only for principals that existed before it.
  *   - It adds the missing words, leaves `*`, a covering domain wildcard, an agent with no list of
  *     its own and anonymous mode's shared agent alone, never removes a word, and never writes an app
  *     grant. The shared agent case was found by the guard tier (e2e-zip-security saw the incident the
@@ -21,6 +21,8 @@
  *   - The owner gets one line on the activity feed, the operator one incident on the Security page.
  * @usage cd aimeat && pnpm exec vitest run test/unit/rest-scope-keep-working.test.ts
  * @version-history
+ *   2026-12-25 — The step asks no version, so the test of a 3.x node is removed; the MCP words of 4.0.0
+ *     are a table here, checked against the catalog.
  *   v1.1.5 — 2026-12-23 — INLINE_NOT_KEPT names the buying words of a hold (routes/commerce.ts), which refuse from 5.0.0.
  *   v1.1.4 — 2026-11-06 — The worker gets every listed word except one whose passedBy word it already
  *     holds: workflow:write is passedBy memory:write since PATCH /v1/schedules/:id admits either word
@@ -36,18 +38,12 @@
  *     (S3-03's storage:read on GET /v1/pub was missed because only requireRestScope was read).
  *   v1.0.0 — 2026-10-13 — Initial.
  */
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-
-const v = vi.hoisted(() => ({ version: '4.0.0' }));
-vi.mock('../../src/utils/version.js', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    getSoftwareVersion: () => v.version,
-}));
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -59,8 +55,7 @@ import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { instancesRouter } from '../../src/routes/instances.js';
-import { TOOL_SCOPE_ENFORCED_FROM, deferredScopesForTool } from '../../src/tool-catalog/scopes.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../../src/utils/rest-scope-release.js';
+import { requiredScopesForTool } from '../../src/tool-catalog/scopes.js';
 import { REST_SCOPE_NEW_WORDS, AGENT_READ_WORDS } from '../../src/services/rest-scope-gates-migration.js';
 import {
     REST_SCOPE_KEEP_WORKING_KEY, REST_SCOPE_KEEP_WORKING_WORDS, wordsToKeepWorking, migrateRestScopeKeepWorkingOnce,
@@ -160,16 +155,26 @@ function inlineGateWords(): Map<string, string[]> {
     return byWord;
 }
 
-/** Every word an MCP tool's catalog entry defers on 3.x and enforces from REST_SCOPE_GATES_ENFORCED_IN. */
+/**
+ * The MCP tools that started asking a word in 4.0.0, with that word. This is history and does not grow:
+ * a tool gated in a later release has a step of its own.
+ */
+const MCP_GATED_IN_4_0_0: Record<string, string> = {
+    aimeat_workspace_list: 'organism:read',
+    aimeat_organism_invitations: 'organism:read',
+    aimeat_organism_invitation_respond: 'organism:write',
+    aimeat_skill_list: 'memory:read',
+    aimeat_package_instances: 'packages:read',
+    aimeat_v2_task_list: 'task:read',
+    aimeat_v2_task_get: 'task:read',
+    aimeat_agents_list: 'agent:read',
+    aimeat_agent_basics_get: 'agent:read',
+    aimeat_app_tool_invoke: 'ext:invoke',
+};
+
 function mcpGateWords(): Map<string, string[]> {
     const byWord = new Map<string, string[]>();
-    for (const tool of Object.keys(TOOL_SCOPE_ENFORCED_FROM)) {
-        const enforcedNow = new Set(deferredScopesForTool(tool, REST_SCOPE_GATES_ENFORCED_IN));
-        for (const word of deferredScopesForTool(tool, '3.99.99')) {
-            if (enforcedNow.has(word)) continue;
-            byWord.set(word, [...(byWord.get(word) ?? []), tool]);
-        }
-    }
+    for (const [tool, word] of Object.entries(MCP_GATED_IN_4_0_0)) byWord.set(word, [...(byWord.get(word) ?? []), tool]);
     return byWord;
 }
 
@@ -185,6 +190,10 @@ describe('the word list of the third step', () => {
         expect(mcp.get('ext:invoke')).toContain('aimeat_app_tool_invoke');
         expect(inline.get('storage:read')).toContain('storage-files.ts');
         expect(inline.get('connections:read-through')).toContain('connections-read-through.ts');
+    });
+
+    it.each(Object.entries(MCP_GATED_IN_4_0_0))('the catalog still asks for %s the word %s', (tool, word) => {
+        expect(requiredScopesForTool(tool)).toContain(word);
     });
 
     it('holds every word a 4.0.0 gate newly asks on REST or MCP or inline, the two earlier steps\' words included, and nothing else', () => {
@@ -258,7 +267,7 @@ async function scopesOf(name: string): Promise<string[] | undefined> {
     return (await storage.getAgent(gaii(name)))?.defaultScopes;
 }
 
-/** GET /v1/instances/:id/check-update asks packages:write from 4.0.0; the status the agent gets. */
+/** GET /v1/instances/:id/check-update asks packages:write; the status the agent gets. */
 async function checkUpdateAs(name: string): Promise<number> {
     const now = new Date();
     const sessionId = `sess-${name}-${Math.random().toString(36).slice(2)}`;
@@ -271,7 +280,6 @@ async function checkUpdateAs(name: string): Promise<number> {
 const BEFORE_ALL = ['memory:read', 'memory:write', 'packages:read', 'agent:read'];
 
 beforeAll(async () => {
-    v.version = '4.0.0';
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test' };
@@ -322,21 +330,15 @@ afterAll(async () => {
 });
 
 describe('the third step on a node', () => {
-    it('does nothing on a 3.x node and leaves no record', async () => {
-        const r = await migrateRestScopeKeepWorkingOnce(storage, config, { version: '3.27.0' });
-        expect(r.ran).toBe(false);
-        expect(await scopesOf('worker')).toEqual(BEFORE_ALL);
+    it('before it, an existing agent is refused a route it could use on 3.x, and the step has no record', async () => {
+        expect(await checkUpdateAs('worker')).toBe(403);
         expect(await storage.getMemory(`system@${NODE_ID}`, REST_SCOPE_KEEP_WORKING_KEY)).toBeNull();
     });
 
-    it('before it, an existing agent is refused on 4.0.0 a route it could use on 3.x', async () => {
-        expect(await checkUpdateAs('worker')).toBe(403);
-    });
-
-    it('on 4.0.0 adds every missing word to each principal that existed before it, and removes none', async () => {
+    it('adds every missing word to each principal that existed before it, and removes none', async () => {
         const startedAt = new Date().toISOString();
         await makeAgent('late', ['memory:read'], new Date(Date.now() + 1000).toISOString());
-        const r = await migrateRestScopeKeepWorkingOnce(storage, config, { version: '4.0.0', existedBefore: startedAt });
+        const r = await migrateRestScopeKeepWorkingOnce(storage, config, { existedBefore: startedAt });
         expect(r.ran).toBe(true);
 
         const worker = (await scopesOf('worker'))!;
@@ -372,7 +374,7 @@ describe('the third step on a node', () => {
         expect(await storage.getMemory(`system@${NODE_ID}`, REST_SCOPE_KEEP_WORKING_KEY)).not.toBeNull();
     });
 
-    it('after it, the same agent keeps the route on 4.0.0', async () => {
+    it('after it, the same agent reaches the route', async () => {
         expect(await checkUpdateAs('worker')).not.toBe(403);
     });
 
@@ -394,7 +396,7 @@ describe('the third step on a node', () => {
     it('runs once: a word the owner removes afterwards stays removed', async () => {
         const narrowed = (await scopesOf('worker'))!.filter(w => w !== 'ext:invoke');
         await storage.updateAgent(gaii('worker'), { defaultScopes: narrowed });
-        const again = await migrateRestScopeKeepWorkingOnce(storage, config, { version: '4.0.1' });
+        const again = await migrateRestScopeKeepWorkingOnce(storage, config);
         expect(again.ran).toBe(false);
         expect(await scopesOf('worker')).toEqual(narrowed);
         expect(await scopesOf('late')).toEqual(['memory:read']);

@@ -2,25 +2,15 @@
  * @file src/services/relay-claim-policy.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Who must sign a relay claim, peer by peer, and which peers are ready for it.
+ * @description The relay-claim setting of a peer, and which peers relay here with a signed claim.
  *
- *   THE MIGRATION THIS SERVES. `federation.relay_claim` set to `optional` lets a relayed request
- *   with no claim through because a peer on older software sends none. That is a migration
- *   position and not protection (src/middleware/relay-gate.ts says why), so it has an end: the
- *   default is `required` from 3.20.0, and `optional` is removed in 4.0.0. Two things make that
- *   survivable for an operator whose peers update at their own pace:
- *     - a peer can carry its OWN answer (`relayClaim`), which the gate reads before the node's. An
- *       operator keeps one slow peer on `optional` after the node turns `required`, or holds one
- *       peer to `required` before the node does. That setting is the same migration position for
- *       one peer, and it goes with the node-wide `optional` in 4.0.0.
- *     - each peer records when it last relayed here with a verified claim and when a relay naming
- *       it last arrived without one, so the operator can ask which peers are not ready yet.
+ *   EVERY RELAY CARRIES A CLAIM. The gate (src/middleware/relay-gate.ts) refuses a relayed request
+ *   without a signed relay claim, whatever `federation.relay_claim` or a peer's own `relayClaim`
+ *   holds. A peer row can still hold `optional` from a 3.x node: it is shown as the peer's setting,
+ *   has no effect, and cannot be set again (parsePeerRelayClaim).
  *
- *   WHAT A PEER'S `optional` ADMITS. The gate learns which peer an unclaimed relay comes from only
- *   from `x-forwarded-from`, which the sender types. So keeping a peer on `optional` admits any
- *   unclaimed relay that NAMES it, the way the node-wide `optional` admits any unclaimed relay.
- *   The one guard that still holds is the gate's own: a peer that has ever presented a valid claim
- *   may not go back to sending none, whatever its setting says.
+ *   Each peer records when it last relayed here with a verified claim and when a relay naming it last
+ *   arrived without one, so the operator can see which peers still send none and are refused.
  *
  *   WHAT THE ANSWER SAYS ABOUT A NAME. A relay without a claim is recorded on the peer it names, and
  *   that name is unproven, so the answer marks that record "name not verified" (NAME_NOT_VERIFIED) and
@@ -32,14 +22,16 @@
  *   most every ten minutes, and the operator's question ("has this peer updated?") needs no more.
  * @structure
  *   - RelayClaimSetting · RELAY_CLAIM_REQUIRED_BY_DEFAULT_IN · RELAY_CLAIM_OPTIONAL_REMOVED_IN
- *   - parsePeerRelayClaim(raw) -- the three words a door takes
- *   - effectiveRelayClaim(config, peer) -- the peer's own answer, else the node's
- *   - setPeerRelayClaim(storage, peers, nodeId, raw) -- the one write behind the REST door and the tool
+ *   - parsePeerRelayClaim(raw) -- the words the endpoint and the tool take: `required` and `node`
+ *   - setPeerRelayClaim(storage, peers, nodeId, raw) -- the one write behind the REST route and the tool
  *   - noteRelay(storage, peer, claimed) -- the gate's record of a relay, at most every ten minutes
  *   - peerRelayClaimView / relayClaimSummary -- what the Federation answer says
  * @usage
- *   const view = peerRelayClaimView(config, peer);
+ *   const view = peerRelayClaimView(peer);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The question about this node's version is gone: effectiveRelayClaim is
+ *     removed, a peer's `effective` is always `required`, and RELAY_CLAIM_OPTIONAL_REMOVED_IN is
+ *     declared here again.
  *   v1.2.1 — 2026-12-23 — The setting and the relay times are written to a peer row that is still there;
  *     a removed peer is not written back (security review portion 46, F-14f2e8edd6).
  *   v1.2.0 — 2026-12-15 — The relay picture marks each record: the time of a relay with a verified
@@ -58,47 +50,32 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from './federation.js';
 import { logger } from '../utils/logger.js';
-import { RELAY_CLAIM_OPTIONAL_REMOVED_IN, relayClaimOptionalLive } from '../config/federation.js';
 
 export type RelayClaimSetting = 'optional' | 'required';
 
-/** The release in which the node-wide default becomes `required`. */
+/** The release from which the node-wide default is `required`; named in the Federation answer. */
 export const RELAY_CLAIM_REQUIRED_BY_DEFAULT_IN = '3.20.0';
-/** The release in which `optional` stops being a setting, the node's and every peer's (declared in config/federation.ts). */
-export { RELAY_CLAIM_OPTIONAL_REMOVED_IN };
+/** The release that removed `optional`, the node's and every peer's; named in the refusal and the Federation answer. */
+export const RELAY_CLAIM_OPTIONAL_REMOVED_IN = '4.0.0';
 /** At most one write of each relay time per peer in this window. */
 export const RELAY_SEEN_WRITE_INTERVAL_MS = 10 * 60_000;
-/** The word a door takes for "follow this node's setting". The REST door also takes null. */
+/** The word for "follow this node's setting". The REST route also takes null. */
 export const FOLLOW_NODE = 'node';
 
-export function parsePeerRelayClaim(raw: unknown, version?: string):
+export function parsePeerRelayClaim(raw: unknown):
   { ok: true; value: RelayClaimSetting | null } | { ok: false; message: string } {
   if (raw === null || raw === FOLLOW_NODE) return { ok: true, value: null };
-  if (raw === 'optional' && !relayClaimOptionalLive(version)) {
+  if (raw === 'optional') {
     return {
       ok: false,
       message: `relay_claim 'optional' was removed in ${RELAY_CLAIM_OPTIONAL_REMOVED_IN}: a relayed request carries a signed relay claim. Set 'required' or '${FOLLOW_NODE}'.`,
     };
   }
-  if (raw === 'optional' || raw === 'required') return { ok: true, value: raw };
+  if (raw === 'required') return { ok: true, value: raw };
   return {
     ok: false,
     message: `relay_claim is 'optional', 'required' or '${FOLLOW_NODE}' (follow this node's federation.relay_claim).`,
   };
-}
-
-/**
- * What the gate applies to an unclaimed relay naming this peer: its own answer, else the node's.
- * From RELAY_CLAIM_OPTIONAL_REMOVED_IN it is `required` whatever either says (Core 2026-11 FED-10,
- * HTTP-08): a peer row or a live config change that still holds `optional` has no effect.
- */
-export function effectiveRelayClaim(
-  config: Pick<AimeatConfig, 'federationRelayClaim'>,
-  peer?: Pick<PeerInfo, 'relayClaim'> | null,
-  version?: string,
-): RelayClaimSetting {
-  if (!relayClaimOptionalLive(version)) return 'required';
-  return peer?.relayClaim ?? config.federationRelayClaim;
 }
 
 export type SetPeerRelayClaimResult =
@@ -177,7 +154,7 @@ export interface PeerRelayClaimView {
   state: 'signs' | 'sends_none' | 'unseen';
 }
 
-export function peerRelayClaimView(config: Pick<AimeatConfig, 'federationRelayClaim'>, peer: PeerInfo): PeerRelayClaimView {
+export function peerRelayClaimView(peer: PeerInfo): PeerRelayClaimView {
   // The two records tell proof apart by where they are written: the claimed time only after a
   // verified signature (relay-gate.ts), the unclaimed time from the header alone. So every record,
   // an old one included, is marked by its field, and no stored flag is needed.
@@ -185,7 +162,7 @@ export function peerRelayClaimView(config: Pick<AimeatConfig, 'federationRelayCl
   const claimed = peer.lastClaimedRelayAt ?? null;
   return {
     setting: peer.relayClaim ?? null,
-    effective: effectiveRelayClaim(config, peer),
+    effective: 'required',
     first_signed_at: peer.relayClaimAt ?? null,
     last_claimed_at: claimed,
     last_unclaimed_at: unclaimed,
@@ -215,7 +192,7 @@ export interface RelayClaimSummary {
 }
 
 export function relayClaimSummary(config: Pick<AimeatConfig, 'federationRelayClaim'>, peers: PeerInfo[]): RelayClaimSummary {
-  const views = peers.map(p => ({ id: p.nodeId, v: peerRelayClaimView(config, p) }));
+  const views = peers.map(p => ({ id: p.nodeId, v: peerRelayClaimView(p) }));
   const pick = (f: (v: PeerRelayClaimView) => boolean): string[] => views.filter(x => f(x.v)).map(x => x.id);
   const notReady = pick(v => v.state === 'sends_none');
   return {

@@ -125,10 +125,10 @@ export const GUARD_EFFECTS: Record<string, { admits: Principal[] | null; note?: 
      */
     requireScopeOrOwnApp: { admits: AUTHENTICATED, note: 'narrows by scope word; the addressed app\'s own token passes without it' },
     /**
-     * requireScope for a route that asked no word before 4.0.0 (auth/rest-scope-gate.ts): before that
-     * release a caller without the word passes with the Deprecation headers, from it the caller is refused.
+     * requireScope for a route that asked no word before 4.0.0 (auth/rest-scope-gate.ts): a caller without
+     * the word is refused.
      */
-    requireRestScope: { admits: AUTHENTICATED, note: 'narrows by scope word from 4.0.0; before it counts the missing word and allows' },
+    requireRestScope: { admits: AUTHENTICATED, note: 'narrows by scope word' },
     requireScopeUnlessSelf: { admits: AUTHENTICATED, note: 'narrows by scope word; an agent acting on its own record passes' },
     /** requireRole(role), except the agent named by `:name` acting on its own record (auth/self-or-scope.ts); used with 'owner'. */
     requireRoleUnlessSelf: { admits: ['owner', 'operator', 'agent'], note: 'the owner role, or the agent acting on its own record' },

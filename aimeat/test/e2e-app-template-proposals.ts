@@ -299,8 +299,8 @@ await test('delete removes the proposal', async () => {
 // calls a route that runs the node MCP tool's own function, and these tests hold the two to the same
 // answer.
 
-// The connector holds the agent's own token, never the MCP OAuth token: node 4.0.0 refuses that one
-// on a REST route (401 INVALID_TOKEN, MCP_TOKEN_ON_REST_REMOVED_IN).
+// The connector holds the agent's own token, never the MCP OAuth token: the node refuses that one
+// on a REST route (401 INVALID_TOKEN, src/auth/mcp-token-on-rest.ts).
 const rest = (s: McpSession, path: string, opts: RequestInit = {}) =>
     json(path, { ...opts, headers: { Authorization: `Bearer ${s.restToken}`, ...opts.headers } });
 

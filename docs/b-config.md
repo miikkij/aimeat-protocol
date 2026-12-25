@@ -245,7 +245,7 @@ optional money price (EUR or USD; none means free) and a pacing amount in morsel
 amount from the user's owner. `morsel_policy.burn_rate` decides the share that burns. A flow that
 had an operator share before (`commerce.fee_percent`, `marketplace.tx_fee_percent`) keeps it, and
 the provider gets the rest. An older morsel price (`price.morsels`, `priceMorsels`, `base_morsels`
-and the like) is read as pacing until release 4.0.0 and refused after it.
+and the like) is refused with `MORSEL_PRICE_REMOVED`.
 
 A user who runs out of morsels gets more from the daily allowance (`POST /v1/wallet/request`) or, when
 the operator sets `morsel_policy.pacing_pack_morsels` and `morsel_policy.pacing_pack_price` above 0,

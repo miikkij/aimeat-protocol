@@ -173,7 +173,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
           display_name: a.displayName,
           description: a.description,
           category: a.category,
-          // toll_morsels is the pacing amount; base_morsels mirrors it for a 3.x peer until 4.0.0.
+          // toll_morsels is the pacing amount.
           pricing: presentActionPricing(a.pricing),
           tags: a.tags,
           semantic: a.semantic,

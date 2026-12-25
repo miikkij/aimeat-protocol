@@ -22,6 +22,7 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-25 — An instance's offer answers `price: null` without asking the node's version.
  *   2026-12-24 — A start asked by an agent that is itself stopped answers 409 AGENT_STOPPED (security
  *     review, item 50.5c).
  *   2026-12-16 — appAgentInstances lists at most 500 deployed instances (APP_AGENT_INSTANCES_MAX) and
@@ -72,8 +73,7 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { nodeContext } from '../node/context.js';
 import { deployedAgentName, proposedAgentName, crewDefHash } from '../../models/crew-def-schemas.js';
-import { presentOfferPacing, type Offer } from '../../models/offer-schemas.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/pacing.js';
+import { normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { buildGAII, validateAgentName, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { proposeBundledAgent, bundledCrewDef, bundledAgentScopes } from './agent-propose.js';
@@ -557,8 +557,8 @@ export interface AppAgentInstance {
     deliverable: Offer['deliverable'];
     /** The pacing amount per use in morsels (0 = none). */
     toll_morsels: number;
-    /** Deprecated mirror of toll_morsels until 4.0.0, marked `deprecated`; null when there is no pacing. */
-    price: { morsels: number; unit: string; deprecated: string } | null;
+    /** The 3.x morsel price. Always null: the money price is `price_money`. */
+    price: null;
     price_money: NonNullable<Offer['priceMoney']> | null;
     callable: boolean;
   }>;
@@ -618,16 +618,16 @@ export async function appAgentInstances(
     const offers = (((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [])
       .filter(o => o.visibility === 'public')
       .map(o => {
-        // A morsel amount is pacing, never a price: `toll_morsels`, with the old `price` as its mirror.
-        const paced = presentOfferPacing(o, legacyMorselFieldsLive(), MORSEL_PRICE_DEPRECATION);
+        // A morsel amount is pacing, never a price: `toll_morsels`. `price`, the 3.x morsel price, is
+        // always null; the money price is `price_money`.
         return {
           id: o.id,
           title: o.title,
           ask: o.ask,
           cost: o.cost,
           deliverable: o.deliverable,
-          toll_morsels: paced.tollMorsels ?? 0,
-          price: paced.price ?? null,
+          toll_morsels: normalizeOfferPacing(o).tollMorsels ?? 0,
+          price: null,
           price_money: o.priceMoney ?? null,
           callable: !!o.callable,
         };

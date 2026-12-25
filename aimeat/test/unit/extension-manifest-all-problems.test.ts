@@ -16,7 +16,7 @@ import type { AimeatConfig } from '../../src/config.js';
 
 const config = {
   nodeId: 'test-node', extensionMaxCodeSizeKb: 512, extensionMaxMemoryMb: 64, extensionTimeoutMs: 30_000,
-  extensionMaxApiCalls: 100, extensionMaxDebitPerCall: 100, extensionMaxPayMorsels: 1000,
+  extensionMaxApiCalls: 100, extensionMaxDebitPerCall: 100,
 } as unknown as AimeatConfig;
 const SCRIPTS = { 'a.js': 'export default async function () { return {}; }' };
 const build = (yaml: string) => buildExtensionRecordFromManifest(yaml, SCRIPTS, config, 'alice', '2026-11-21T00:00:00.000Z');

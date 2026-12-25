@@ -120,7 +120,7 @@ export function registerAdminFederationTools(
       const out = await setPeerRelayClaim(storage, peers, node_id, relay_claim);
       if (!out.ok) return toolError(out.code, out.message);
       emitChange('federation');
-      return text({ node_id: out.peer.nodeId, relay_claim: peerRelayClaimView(config, out.peer) });
+      return text({ node_id: out.peer.nodeId, relay_claim: peerRelayClaimView(out.peer) });
     });
 
   mcp.registerTool('aimeat_admin_federation_settlement_ceiling_set', { description: descriptionFor('aimeat_admin_federation_settlement_ceiling_set'),

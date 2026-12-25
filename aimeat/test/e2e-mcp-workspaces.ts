@@ -133,8 +133,8 @@ async function setupAgent(label: string) {
     const tk = await json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({ grant_type: 'authorization_code', code: auth.body.code, client_id: cl.body.client_id, client_secret: cl.body.client_secret, ...tokenParams(pkce) }) });
     const client = mcpClient(); client.setToken(tk.body.access_token);
     await client.rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'WS MCP', version: '1.0.0' } });
-    // The REST/connector path holds the agent's own token, the one the connector gets: node 4.0.0
-    // refuses the MCP OAuth token on a REST route (401 INVALID_TOKEN, MCP_TOKEN_ON_REST_REMOVED_IN).
+    // The REST/connector path holds the agent's own token, the one the connector gets: the node
+    // refuses the MCP OAuth token on a REST route (401 INVALID_TOKEN, src/auth/mcp-token-on-rest.ts).
     const agentToken = await agentRestToken(agentGaii, agentPriv);
     return { ownerName, ownerToken, client, agentToken, agentGaii };
 }

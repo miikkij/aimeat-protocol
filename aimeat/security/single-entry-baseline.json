@@ -720,10 +720,6 @@
         "count": 1,
         "why": "A JWT exchanged from a personal access token: the PAT row's sub, roles and (for an agent-level PAT) scopes, marked via pat."
       },
-      "src/routes/admin.ts": {
-        "count": 1,
-        "why": "The setup session after the admin password: the owner record's own roles, no scopes."
-      },
       "src/routes/agents-v2/enrolment.ts": {
         "count": 1,
         "why": "The enrolled agent's credential: role agent, the scopes on its record, copied; nothing added (decision 8b of 2026-11-05)."
@@ -741,8 +737,8 @@
         "why": "An app grant's access token: role app, the scopes the owner approved for the grant, the app named."
       },
       "src/routes/auth.ts": {
-        "count": 5,
-        "why": "Anonymous mode's token (ANONYMOUS_SCOPES); an agent's signed challenge (its record's scopes, copied); the deprecated owner-key sign-in (owner record roles); a PAT cookie refresh (the PAT row); POST /v1/auth/refresh (the same roles and the record's scopes again)."
+        "count": 4,
+        "why": "Anonymous mode's token (ANONYMOUS_SCOPES); an agent's signed challenge (its record's scopes, copied); a PAT cookie refresh (the PAT row); POST /v1/auth/refresh (the same roles and the record's scopes again)."
       },
       "src/routes/ecosystem-apps.ts": {
         "count": 1,

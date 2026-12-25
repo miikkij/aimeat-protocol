@@ -98,8 +98,8 @@ async function agent(account: Awaited<ReturnType<typeof owner>>, name: string) {
     ...tokenParams(pkce),
   });
   assert.equal(token.status, 200, 'agent credential');
-  // The agent's own REST token: node 4.0.0 refuses the MCP OAuth token on a REST route (401
-  // INVALID_TOKEN, MCP_TOKEN_ON_REST_REMOVED_IN), so the MCP token stays on the MCP endpoints.
+  // The agent's own REST token: the node refuses the MCP OAuth token on a REST route (401
+  // INVALID_TOKEN, src/auth/mcp-token-on-rest.ts), so the MCP token stays on the MCP endpoints.
   const restTime = new Date().toISOString();
   const restLogin = await rest('/v1/auth/token', 'POST', undefined, {
     gaii, timestamp: restTime, signature: await sign(registration.body.data.private_key, gaii + restTime),

@@ -8,7 +8,7 @@
  *
  * @structure
  *   - calculateWorkCost: pacing amount (toll) + 10% network fee → escrow total
- *   - presentWorkCost: the escrow as a response shows it, with the deprecated base_price mirror
+ *   - presentWorkCost: the escrow as a response shows it
  *   - holdEscrow/returnEscrow: atomically debit/credit escrow with transaction logs
  *   - routingFee: the 1-morsel fee of one route to another node, taken when the call goes out and
  *     given back when no route was made
@@ -21,6 +21,7 @@
  *   - mintMorsels: operator mint against the daily cap, for every door that mints
  *
  * @version-history
+ *   2026-12-25 — presentWorkCost no longer holds the code for the 3.x base_price mirror.
  *   2026-12-23 — takeBackFromProvider credits nobody here for work another server asked for, and throws
  *     RefundHasNoReceiver when the requester has no account (security review portion 43).
  *   2026-12-22 — mintMorsels adds through addWithinCeiling, so two additions of the same moment cannot both
@@ -56,7 +57,6 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, WorkRecord } from '../storage/interface.js';
 import { emitChange } from './event-bus.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/pacing.js';
 import { addWithinCeiling } from './mint-ceiling.js';
 
 
@@ -85,20 +85,13 @@ export function calculateWorkCost(tollMorsels: number, _burnRate: number): WorkR
 }
 
 /**
- * A work item's escrow as a response shows it. `toll` is the pacing amount; until
- * MORSEL_PRICE_FIELDS_REMOVED_IN the old `base_price` (snake) or `basePrice` (camel) field mirrors it,
- * with a `deprecated` note on the same level, so a 3.x client keeps reading the number it read before.
+ * A work item's escrow as a response shows it, with snake_case or camelCase names. `toll` is the
+ * pacing amount.
  */
 export function presentWorkCost(cost: WorkRecord['cost'], style: 'snake' | 'camel'): Record<string, unknown> {
-    const mirror = legacyMorselFieldsLive();
-    if (style === 'camel') {
-        const out: Record<string, unknown> = { toll: cost.toll, networkFee: cost.networkFee, total: cost.total, inEscrow: cost.inEscrow };
-        if (mirror) { out.basePrice = cost.toll; out.deprecated = { basePrice: MORSEL_PRICE_DEPRECATION }; }
-        return out;
-    }
-    const out: Record<string, unknown> = { toll: cost.toll, network_fee: cost.networkFee, total: cost.total, in_escrow: cost.inEscrow };
-    if (mirror) { out.base_price = cost.toll; out.deprecated = { base_price: MORSEL_PRICE_DEPRECATION }; }
-    return out;
+    return style === 'camel'
+        ? { toll: cost.toll, networkFee: cost.networkFee, total: cost.total, inEscrow: cost.inEscrow }
+        : { toll: cost.toll, network_fee: cost.networkFee, total: cost.total, in_escrow: cost.inEscrow };
 }
 
 /**

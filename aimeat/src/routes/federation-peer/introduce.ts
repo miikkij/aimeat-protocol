@@ -5,6 +5,7 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The branch that answered an unsigned service summary request on an older node is gone.
  *   2026-12-24 — An introduction the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-24 — A home computer admitted as a server of its own is first removed as a home computer.
  *   2026-12-23 — A network code the operator allowed for a held id makes that server a member when it shows the
@@ -122,12 +123,8 @@ import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
 import { askPeerReplacement } from '../../services/peer/replace-ask.js';
 import { packagesOnly } from '../../services/packages/peer/package-peer-limits.js';
 import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peering-request-expiry.js';
-import { unsignedServiceSummaryAccepted, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../../config/federation.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
-
-/** Peers whose unsigned service summary request was answered since this process started, logged once each. */
-const unsignedSummaryPeersLogged = new Set<string>();
 
 export function registerIntroduceRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     // Per node: the introductions one address may leave in an hour (services/peer/introduction.ts).
@@ -220,24 +217,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         // The header names a node, and a node id is public (GET /v1/federation/directory), so the
         // caller proves it is that node: a signature over { source_node, timestamp, purpose } with
         // the peer's key, the audience headers naming this node, and one use inside five minutes
-        // (Core 2026-11 FED-08; QA audit S6-09). The header alone was the whole gate before, the
-        // finding templates.ts closed for the template listing in 2026-08.
+        // (Core 2026-11 FED-08; QA audit S6-09).
         const timestamp = req.headers['x-timestamp'] as string | undefined;
         const signature = req.headers['x-signature'] as string | undefined;
-        // THE ONE-RELEASE WINDOW (decision 2026-10-16). Through node 4.0.4 a peer on 4.0.2 or older,
-        // which sends x-source-node alone, is still answered. The version is the one that peer named
-        // in its own signed heartbeat (the ping route writes peer.softwareVersion after the signature
-        // verified), never a claim this request makes; a peer of unknown or newer version is refused.
-        if (!timestamp && !signature && unsignedServiceSummaryAccepted(peer.softwareVersion)) {
-            if (!unsignedSummaryPeersLogged.has(peer.nodeId)) {
-                unsignedSummaryPeersLogged.add(peer.nodeId);
-                logger.warn('Service summary answered to an unsigned request from a peer on an older version', {
-                    peer: peer.nodeId, peer_version: peer.softwareVersion, signed_only_from: UNSIGNED_SERVICE_SUMMARY_REMOVED_IN,
-                });
-            }
-            res.json(success(config.nodeId, await computeServiceSummary(config, storage)));
-            return;
-        }
         if (!timestamp || !signature || !peer.publicKey) {
             res.status(401).json(error(config.nodeId, 'UNAUTHORIZED',
                 'The service summary is for peer nodes: sign the request as your node (x-timestamp, x-signature, x-audience, x-audience-signature).'));
@@ -253,7 +235,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         if (pq) { res.status(pq.status).json(error(config.nodeId, pq.code, pq.message)); return; }
         const refusal = await signedGetRefusal({
             pin: await federationPeerProofPin(storage, peer), headers: req.headers, signed, sourceNode,
-            timestamp, signature, publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired,
+            timestamp, signature, publicKey: peer.publicKey, thisNodeId: config.nodeId,
         });
         if (refusal) { res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message)); return; }
 
@@ -339,7 +321,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             : { at: null, set: async () => {} };
         const replayed = await pinnedRefusal(pin, req.body ?? {}, provenSince => audienceRefusal({
             signed: messageToVerify, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-            publicKey: public_key, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            publicKey: public_key, thisNodeId: config.nodeId, provenSince,
         })) ?? await signedMessageRefusalOnNode(node_id, timestamp, signature);
         if (replayed) { res.status(replayed.status).json(error(config.nodeId, replayed.code, replayed.message)); return; }
 

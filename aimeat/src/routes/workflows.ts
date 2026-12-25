@@ -32,6 +32,7 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A save's `warnings` are those of after-save.ts alone; the costCapMorsels warning is gone.
  *   2026-12-24 — A run served with its observed values to an operator service's agent is one line on the
  *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — Security review portion 40: a request without a workspace on an installed copy asks that its holder
@@ -303,10 +304,9 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       return;
     }
     // The timer or the trigger index, the open refusal, the live event and the activity row, as on every other save.
-    const after = await afterWorkflowSave({ storage, config }, { def: result.def!, version: result.version, holderGhii: ownerGhiiOf(req), by: createdBy }, scheduler);
-    // `warnings`: saved, and something in the body did nothing (costCapMorsels), or the timer stays paused. Beside the
-    // definition rather than instead of it, so a caller reading the saved workflow reads the same shape as before.
-    const warnings = [...(result.warnings ?? []), ...after];
+    // `warnings`: saved, and the timer stays paused. Beside the definition rather than instead of it, so a caller
+    // reading the saved workflow reads the same shape as before.
+    const warnings = await afterWorkflowSave({ storage, config }, { def: result.def!, version: result.version, holderGhii: ownerGhiiOf(req), by: createdBy }, scheduler);
     res.json(success(config.nodeId, {
       ...result.def!, version: result.version,
       ...(restoredFrom !== undefined ? { restored_from: restoredFrom } : {}),

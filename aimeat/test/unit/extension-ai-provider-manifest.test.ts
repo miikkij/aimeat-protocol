@@ -24,7 +24,6 @@ const config = {
     extensionTimeoutMs: 30_000,
     extensionMaxApiCalls: 100,
     extensionMaxDebitPerCall: 100,
-    extensionMaxPayMorsels: 1000,
 } as unknown as AimeatConfig;
 
 const SCRIPTS = { 'ai.js': 'export default async function (ctx, input) { return { text: "x" }; }' };

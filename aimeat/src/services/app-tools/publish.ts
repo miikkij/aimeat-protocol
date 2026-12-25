@@ -73,7 +73,7 @@ export async function publishAppTools(
         ...(input.provenance ? { provenance: input.provenance } : {}),
     });
     if (!parsed.success) return { ok: false, status: 400, code: 'INVALID_TOOL_MANIFEST', message: parsed.error.message };
-    // An old morsel `price` is pacing: refused from 4.0.0, and until then stored as `tollMorsels`.
+    // An old morsel `price` is refused: the pacing amount is `tollMorsels`.
     const legacy = legacyToolPriceRefusal(parsed.data);
     if (legacy) return { ok: false, status: 400, code: legacy.code, message: legacy.message };
     // The app's filename, when the caller named the app without it: the shared write stores it there

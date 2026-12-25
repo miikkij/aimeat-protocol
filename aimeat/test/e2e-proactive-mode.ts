@@ -188,8 +188,8 @@ async function provision(base: string, stamp: number, tag: string) {
     });
     assert(tok.status === 200, `mcp token ${tok.status}`);
 
-    // The agent's own REST token. Node 4.0.0 refuses the MCP OAuth token on a REST route (401
-    // INVALID_TOKEN, MCP_TOKEN_ON_REST_REMOVED_IN), so a REST test of the agent uses this one.
+    // The agent's own REST token. The node refuses the MCP OAuth token on a REST route (401
+    // INVALID_TOKEN, src/auth/mcp-token-on-rest.ts), so a REST test of the agent uses this one.
     const restTs = new Date().toISOString();
     const restTok = await jsonAt(base, '/v1/auth/token', {
         method: 'POST',

@@ -192,11 +192,11 @@ export function isBeingOffered(owner: string, name: string): boolean {
 
 /**
  * Which of a daemon's principals forwards the enrolment to POST /v1/agents/v2/enrol. That route asks
- * agent:write from node 4.0.0 (REST_SCOPE_GATES_ENFORCED_IN), and the basic agents deliberately hold
+ * agent:write, and the basic agents deliberately hold
  * none (data/basic-agents.ts), so the daemon's first principal could be a basic agent the route then
- * refuses: on a 4.0.0 node an approved proposal was "not taken on" by a connector that also served
+ * refuses: an approved proposal was "not taken on" by a connector that also served
  * the owner's own agent. A principal whose record covers agent:write is taken first; with none, the
- * first principal stays, which a 3.x node lets through with the Deprecation headers.
+ * first principal stays.
  */
 export async function enrolTarget(storage: Storage, daemon: { principals: string[]; target: string }): Promise<string> {
   // A connector's anchor first: it holds agent:enrol for this and nothing else, so no working agent

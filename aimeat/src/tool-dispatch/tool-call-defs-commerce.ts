@@ -12,6 +12,7 @@
  * @structure commerceCliTools[] — the handler table, spread by tool-call.ts
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
+ *   2026-12-25 — aimeat_offer_price_set refuses price_morsels and clear_morsels without asking the version.
  *   2026-12-25 — aimeat_checkout_open names expected_price and expected_currency (security review portion 56).
  *   2026-12-14 (round 2b) — aimeat_app_tools_get calls GET /v1/commerce/app-tools/:app_id, the node MCP
  *     tool's function: a bare owner name, owner@node, user:owner and "owner/app" all read that owner's
@@ -45,7 +46,7 @@
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, optionalNumber, optionalBoolean, requiredArray, optionalRecord } from './tool-call-helpers.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
 
 export const commerceCliTools: ConnectCliToolDefinition[] = [
@@ -142,11 +143,11 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             agent_name: { type: 'string', required: true, description: 'Bare name of your agent that publishes the offer.' },
             offer_id: { type: 'string', required: true, description: 'The offer id inside agents.{agent_name}.offers.' },
             toll_morsels: { type: 'number', description: 'The pacing amount: whole morsels per use, 0 to 100 (0 removes it).' },
-            price_morsels: { type: 'number', description: 'Deprecated, removed in 4.0.0: the 3.x name of toll_morsels, stored as the pacing amount.' },
+            price_morsels: { type: 'number', description: 'The 3.x name, refused since 4.0.0; use toll_morsels.' },
             money_amount_micros: { type: 'number', description: 'Money price in integer 6-decimal micro-units.' },
             money_currency: { type: 'string', enum: ['EUR', 'USD'], description: 'Currency for money_amount_micros.' },
             clear_toll: { type: 'boolean', description: 'Remove the pacing amount.' },
-            clear_morsels: { type: 'boolean', description: 'Deprecated, removed in 4.0.0: the 3.x name of clear_toll.' },
+            clear_morsels: { type: 'boolean', description: 'The 3.x name, refused since 4.0.0; use clear_toll.' },
             clear_money: { type: 'boolean', description: 'Remove the money price, which makes the offer free.' },
             visibility: { type: 'string', enum: ['private', 'unlisted', 'public'], description: 'Offer visibility.' },
             buyers_without_account: { type: 'boolean', description: 'Whether an agent with no account here may buy it over A2A (signed card, pays first). Default true.' },
@@ -157,16 +158,15 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             const offerId = requiredString(input, 'offer_id');
             const tollIn = optionalNumber(input, 'toll_morsels');
             const priceMorsels = optionalNumber(input, 'price_morsels');
-            const clearToll = optionalBoolean(input, 'clear_toll') || optionalBoolean(input, 'clear_morsels');
-            if (!legacyMorselFieldsLive() && (priceMorsels !== undefined || optionalBoolean(input, 'clear_morsels'))) {
+            const clearToll = optionalBoolean(input, 'clear_toll');
+            if (priceMorsels !== undefined || optionalBoolean(input, 'clear_morsels')) {
                 return { ok: false as const, error: { code: 'MORSEL_PRICE_REMOVED', message: `price_morsels and clear_morsels were removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}; a morsel is pacing, not a price. Use toll_morsels or clear_toll.` } };
             }
             const current = await client.get(`/v1/agents/${encodeURIComponent(agentName)}/offers`);
             if (current.ok === false) return current;
             const data = current.data as { offers?: Array<Record<string, unknown>> } | undefined;
-            // The GET answers each offer with its pacing amount in tollMorsels and, until 4.0.0, the old
-            // `price` as a mirror of the same number. Writing the mirror back would add it to the pacing
-            // amount a second time, so every offer goes back without it.
+            // The GET answers each offer with its pacing amount in tollMorsels. A 3.x node also answers the
+            // old `price`, a mirror of the same number, so every offer goes back without it.
             const offers = (Array.isArray(data?.offers) ? data!.offers : []).map((o) => {
                 const rest: Record<string, unknown> = { ...o };
                 delete rest.price;
@@ -174,8 +174,8 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             });
             const offer = offers.find(o => o.id === offerId);
             if (!offer) return { ok: false as const, error: { code: 'OFFER_NOT_FOUND', message: `No offer "${offerId}" on agent "${agentName}"` } };
-            if (tollIn !== undefined || priceMorsels !== undefined) {
-                const toll = Math.min(Math.max(0, (tollIn ?? 0) + (priceMorsels ?? 0)), 100);
+            if (tollIn !== undefined) {
+                const toll = Math.min(Math.max(0, tollIn), 100);
                 if (toll > 0) offer.tollMorsels = toll; else delete offer.tollMorsels;
             }
             if (clearToll) delete offer.tollMorsels;
@@ -205,7 +205,7 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
         input: {
             items: { type: 'array', required: true, description: '[{ kind?, agent?, offer_id?, app?, tool?, input?, quantity?, expected_price?, expected_currency? }]; kind is offer, app-tool, ext-call, package or pacing-pack. expected_price is the price of one unit you read, in micro-units: another price now answers PRICE_CHANGED and nothing opens.' },
             note: { type: 'string', description: 'Buyer note delivered with the order.' },
-            currency: { type: 'string', description: 'A money code (EUR/USD). Omit it to use the first currency every item is priced in; "morsel" is the deprecated 3.x value, read as omitted until 4.0.0.' },
+            currency: { type: 'string', description: 'A money code (EUR/USD). Omit it to use the first currency every item is priced in; "morsel" is the 3.x value, read as omitted.' },
         },
         handler: ({ client }, input) => {
             const body: JsonObject = { items: requiredArray(input, 'items') };

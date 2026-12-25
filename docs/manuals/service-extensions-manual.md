@@ -86,7 +86,7 @@ Every extension is an `extension.yaml` manifest plus its scripts. Before install
 | `schedules` | Jobs the node runs on a schedule once the extension is active. `cron: "@activate"` runs at every activation. |
 | `actions[].tollMorsels` | The pacing amount in morsels per call, which the node charges the caller (capped by `AIMEAT_EXT_MAX_DEBIT`, default 100). Part burns and the rest is credited to the installer. |
 | `actions[].commercial.payMoney` | A money price per call, paid through the node's checkout. |
-| `actions[].commercial.payMorsels` | The 3.x name of the pacing amount. Read as pacing until node 4.0.0 and refused from 4.0.0. A morsel is never a price. |
+| `actions[].commercial.payMorsels` | The 3.x name of the pacing amount. Refused since 4.0.0; use `tollMorsels`. A morsel is never a price. |
 | `limits` | The extension's own resource limits; the node caps each at its maximum. |
 | `instances` | Whether one installation can serve several independent copies. |
 | `federation` | `advertise` and `capabilities`: stored with the extension. Nothing on the node reads them yet. |

@@ -76,7 +76,7 @@ const homeNodeId = `aimeat-fake-home-vn-${stamp}`;
 const VISITOR_SCOPES = [
     'memory:read', 'memory:write', 'catalogue:read', 'social:read', 'work:request', 'boards:read', 'social:write', 'boards:write',
     'mcp:read', 'mcp:manage', 'workflow:read', 'workflow:write', 'app:write',
-    // POST /v1/ext/:name/:action asks ext:invoke from 4.0.0 (REST_SCOPE_GATES_ENFORCED_IN).
+    // POST /v1/ext/:name/:action asks ext:invoke.
     'ext:invoke',
 ];
 

@@ -28,6 +28,7 @@
  *   showAuthErrorIn(i, code)
  * @usage import { readAuthError, readAuthStep, showAuthErrorIn } from './auth-error.js';
  * @version-history
+ *   v1.8.1 — 2026-12-25 — No sentence for HOME_SIGN_IN_UNAVAILABLE, which no route answers.
  *   v1.8.0 — 2026-12-25 — A return path that starts with two slashes once its dot parts are removed is
  *     refused, and readFederatedFragment() answers the sign-in's one-time state beside the path
  *     (security review portion 55).
@@ -198,7 +199,6 @@ export function authErrorText(i, code) {
   if (code === 'EXPIRED') return i.authErrorExpired || 'This sign-in link has expired. Ask for a new one below.';
   if (code === 'ACCOUNT_DISABLED') return i.authErrorDisabled || 'This account has been deactivated. Contact the administrator of this service.';
   if (code === 'SECOND_FACTOR_EXPIRED') return i.authErrorSecondFactorExpired || 'The time to enter the code has run out. Sign in again.';
-  if (code === 'HOME_SIGN_IN_UNAVAILABLE') return i.authErrorHomeSignInUnavailable || 'Your own AIMEAT runs an older version that cannot sign you in here yet. Type your full address and the password of your own AIMEAT below, and this server asks your own AIMEAT to check them.';
   if (code === 'FEDERATION_AUTH_DISABLED' || code === 'FEDERATION_AUTH_NOT_ALLOWED' || code === 'FEDERATION_UNREACHABLE') return i.authErrorFederationClosed || 'This server does not accept sign-ins from your own AIMEAT. Sign in on your own AIMEAT instead.';
   if (code === 'ATTESTATION_USED' || code === 'ATTESTATION_EXPIRED') return i.authErrorAttestationUsed || 'The confirmation from your own AIMEAT was already used or has expired. Sign in again.';
   return i.authErrorGeneric || 'Sign-in did not go through. Try again, or choose another way to sign in.';

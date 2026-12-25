@@ -16,8 +16,8 @@
  *   afterwards with the agent editor or aimeat_agent_scope_narrow.
  *
  *   WHICH WORDS. REST_SCOPE_KEEP_WORKING_WORDS: every word a requireRestScope gate names under
- *   src/routes/ (auth/rest-scope-gate.ts, enforced from REST_SCOPE_GATES_ENFORCED_IN), every word an
- *   MCP tool's catalog entry enforces from that release (`scopeEnforcedFrom`, tool-catalog/scopes.ts)
+ *   src/routes/ (auth/rest-scope-gate.ts), every word the MCP tools got in 4.0.0 (the ten tools
+ *   MCP_GATED_IN_4_0_0 names in the test below)
  *   and every word a route refuses inline with denyScope403 (storage:read on GET /v1/pub, S3-03),
  *   the two earlier steps' words included: an agent made on 3.x after those steps ran reached their
  *   routes too. test/unit/rest-scope-keep-working.test.ts derives the same set from the source and
@@ -44,8 +44,8 @@
  *   keepWorkingAppsOnce, read by services/app/scope-needs.ts): the words count as declared, and they
  *   go onto the app's live grants. Its own record, APP_SCOPE_KEEP_WORKING_KEY.
  *
- *   WHEN. Only on a node that runs REST_SCOPE_GATES_ENFORCED_IN or later, so a 3.x node does not run it
- *   and its first 4.0.x start does. ONCE per half, recorded under `system@<nodeId>`
+ *   WHEN. On the first start of a node that has no record of it: a new node, or one that moves here
+ *   from 3.x. ONCE per half, recorded under `system@<nodeId>`
  *   (REST_SCOPE_KEEP_WORKING_KEY, APP_SCOPE_KEEP_WORKING_KEY), and a word the owner removes later stays
  *   removed. Each record is claimed before its half and written over the claim after it
  *   (services/once-only-step.ts), so of two node processes starting together one runs each half; a
@@ -67,6 +67,7 @@
  *   const before = new Date().toISOString();
  *   migrateRestScopeKeepWorkingOnce(storage, config, { existedBefore: before });
  * @version-history
+ *   2026-12-25 — The step no longer asks which release runs; its own record alone decides whether it runs.
  *   2026-11-06 — workflow:write is passedBy memory:write: PATCH /v1/schedules/:id, its one gate, admits
  *     either word since 4f911dee3, so a principal holding memory:write already passes it.
  *   2026-10-27 — secaudit2026oct26: each half's cutoff is never later than the time its rule first
@@ -91,8 +92,6 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { getSoftwareVersion, versionAtLeast } from '../utils/version.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../utils/rest-scope-release.js';
 import { recordAccountEvent } from './account/events.js';
 import { recordSecurityIncident } from './security-incident.js';
 import { keepWorkingAppsOnce, type KeptApp } from './app/scope-allowance.js';
@@ -238,7 +237,7 @@ export function wordsToKeepWorking(
 export interface KeptPrincipal { id: string; owner: string; name: string; words: string[] }
 
 export interface KeepWorkingResult {
-  /** False on a node before 4.0.0 and on a node that ran it before: nothing was read or written. */
+  /** False on a node that ran it before: nothing was given. */
   ran: boolean;
   /** The halves this process claimed and ran. Of two processes starting together each may run one. */
   halves: Array<'principals' | 'apps'>;
@@ -249,8 +248,6 @@ export interface KeepWorkingResult {
 }
 
 export interface KeepWorkingOptions {
-  /** The release the node runs; the running one when omitted. */
-  version?: string;
   /** Only principals created before this ISO time; the step's own start when omitted. */
   existedBefore?: string;
 }
@@ -289,7 +286,7 @@ function existed(createdAt: string | undefined, cutoff: number): boolean {
 
 /**
  * Give every principal that existed before this step the words the 4.0.0 gates check and it lacks,
- * tell each owner and the operator, and record the run. Does nothing before 4.0.0 or a second time.
+ * tell each owner and the operator, and record the run. Does nothing a second time.
  * Throws when a write fails, and then leaves no record, so the next start tries again.
  */
 export async function migrateRestScopeKeepWorkingOnce(
@@ -298,7 +295,6 @@ export async function migrateRestScopeKeepWorkingOnce(
   opts: KeepWorkingOptions = {},
 ): Promise<KeepWorkingResult> {
   const result: KeepWorkingResult = { ran: false, halves: [], agents: [], ecosystemApps: [], apps: [] };
-  if (!versionAtLeast(opts.version ?? getSoftwareVersion(), REST_SCOPE_GATES_ENFORCED_IN)) return result;
   const system = `system@${config.nodeId}`;
   // Each half's record is claimed before its work (services/once-only-step.ts), so of two node
   // processes starting together one runs each half, and nobody is told twice.
@@ -434,7 +430,7 @@ async function tellOperator(storage: Storage, config: Pick<AimeatConfig, 'nodeId
     actorGhii: `system@${config.nodeId}`,
     actorName: 'node',
     source: 'boot',
-    detail: `On its first start as ${REST_SCOPE_GATES_ENFORCED_IN} or later the node gave ${result.agents.length} agent(s), `
+    detail: `On its first start as 4.0.0 or later the node gave ${result.agents.length} agent(s), `
       + `${result.ecosystemApps.length} ecosystem app(s) and ${result.apps.length} published app(s) of ${owners} owner(s) the `
       + 'scopes that version started to check, so each keeps working as it did on 3.x. '
       + `Agents and ecosystem apps per scope: ${tally(changed)}. Published apps per scope: ${tally(result.apps)}; `

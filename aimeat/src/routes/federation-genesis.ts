@@ -276,7 +276,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             // Nothing above says when it was sent, so the delivery proof does (secaudit 2026-10, D3); a peer that sent one is held to it (2026-10-10 I21).
             const undelivered = await pinnedRefusal(genesisPeerProofPin(storage, genesisPeer), req.body, provenSince => deliveryRefusal({
                 sourceNode: source_node, signed: payload, body: req.body, publicKey: genesisPeer.publicKey,
-                thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+                thisNodeId: config.nodeId, provenSince,
             }));
             if (undelivered) {
                 res.status(undelivered.status).json(error(config.nodeId, undelivered.code, undelivered.message));

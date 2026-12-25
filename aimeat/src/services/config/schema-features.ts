@@ -18,6 +18,7 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   2026-12-25 — extensions.max_pay_morsels is gone; a value stored for it is ignored.
  *   v1.5.0 — 2026-12-24 — commerce.finvoice_shared_account_confirmed_only: whose invoices the server's own
  *     e-invoice account carries (Jouni, 2026-12-24).
  *   2026-12-16 — capabilityPublishing names the capabilities for a network beside the public ones (federation phase C.2).
@@ -51,7 +52,7 @@ type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' 
   | 'aiSupervisoryName' | 'aiSupervisoryUrl' | 'sttMaxMb' | 'sttMaxSeconds' | 'voiceMsgMaxSeconds' | 'calibratorEnabled'
   | 'packagesEnabled' | 'packageCreateRole' | 'packageMaxSizeMb' | 'packageMaxComponents' | 'packageMaxPerAuthor'
   | 'packageFederationEnabled' | 'packageRepositoryUrl' | 'packageRepositoryNodeId' | 'packageRepositoryPublicKey' | 'seedExamplePackages' | 'templatesEnabled' | 'templateReviewsEnabled' | 'templateDiscussionsEnabled'
-  | 'extensionMaxDebitPerCall' | 'extensionMaxPayMorsels' | 'capabilityPublishing' | 'capabilityWebhooks'
+  | 'extensionMaxDebitPerCall' | 'capabilityPublishing' | 'capabilityWebhooks'
   | 'capabilityWebhookDomainAllowlist' | 'federationAvailabilityWindowDays' | 'federationAvailabilityPermanentThreshold'
   | 'federationAvailabilityMinSamples' | 'x402Enabled' | 'x402Network' | 'x402FacilitatorUrl' | 'x402RpcUrl'
   | 'finvoiceOperator' | 'finvoiceOperatorUrl' | 'finvoiceOperatorApiKey' | 'finvoiceMaventaCompanyId' | 'finvoiceMaventaVendorKey' | 'finvoiceSharedAccountConfirmedOnly' | 'outboundDailyLimit' | 'messageRetryIntervalMs'
@@ -92,7 +93,6 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
 
   // ── Extensions and capabilities ──
   { key: 'extensionMaxDebitPerCall', dotPath: 'extensions.max_debit_per_call', envVar: 'AIMEAT_EXT_MAX_DEBIT', type: 'number', validate: whole(0), immutable: false, description: 'Most morsels of pacing one call of an extension action may take (default 100)', range: '0-1000000' },
-  { key: 'extensionMaxPayMorsels', dotPath: 'extensions.max_pay_morsels', envVar: 'AIMEAT_EXT_MAX_PAY_MORSELS', type: 'number', validate: whole(0), immutable: false, description: 'Highest pacing price an extension\'s action may state in its manifest; a larger one is refused at install (default 10000)', range: '0-100000000' },
   { key: 'capabilityPublishing', dotPath: 'features.capability_publishing', envVar: 'AIMEAT_CAPABILITY_PUBLISHING', type: 'string', ...oneOf('disabled', 'self_only', 'moderated', 'open'), immutable: false, description: 'Who may add a capability to the registry: disabled is the operator only, self_only lets people add private ones, moderated lets them add public ones and ones for a network that wait for the operator\'s review, open lets them add public ones and ones for a network. A person\'s own private AI function is allowed under every value, disabled included' },
   { key: 'capabilityWebhooks', dotPath: 'features.capability_webhooks', envVar: 'AIMEAT_CAPABILITY_WEBHOOKS', type: 'string', ...oneOf('disabled', 'allowlist_only', 'open'), immutable: false, description: 'Capabilities that call a webhook: none, only to the domains listed below, or any public address' },
   { key: 'capabilityWebhookDomainAllowlist', dotPath: 'features.capability_webhook_domain_allowlist', envVar: 'AIMEAT_CAPABILITY_WEBHOOK_DOMAIN_ALLOWLIST', type: 'object', list: true, validate: words, immutable: false, description: 'Domains a capability webhook may call when webhooks are allowlist_only' },

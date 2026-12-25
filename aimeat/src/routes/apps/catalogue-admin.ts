@@ -6,6 +6,7 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The step that added the 3.x `priceMorsels` mirror to a listed manifest is gone; the answers are unchanged.
  *   2026-12-24 — A home computer is not asked for its apps.
  *   2026-12-24 — GET /v1/apps answers a repeated `category`, `q` or `tag` with 400 and names it; it answered
  *     500 (Jouni, 2026-12-24).
@@ -97,7 +98,6 @@ import { peerFetch } from '../../utils/peer-fetch.js';
 import { decodeWatermark } from '../../utils/app-protect.js';
 import { scanCatalogForCopies } from '../../services/app/similarity.js';
 import { publicAppManifest } from '../../services/app/public-manifest.js';
-import { presentAppManifest } from '../../services/app/pacing.js';
 import { appAccessOf, appAccessLevelOf } from '../../services/app/access.js';
 import { isAppOpenToInternet } from '../../services/internet-opening/opening-registry.js';
 import type { CanonicalOwner } from './helpers.js';
@@ -252,7 +252,7 @@ export function registerCatalogueAdminRoutes(
                     : {}),
                 filename: app.filename,
                 version_number: app.versionNumber,
-                manifest: presentAppManifest(shownManifest),
+                manifest: shownManifest,
                 ai_posture: shownPosture ?? null,
                 data_map: shownDataMap ?? null,
                 ...(isOwn && app.manifest.specCheck ? { spec_check: app.manifest.specCheck } : {}),
@@ -392,7 +392,7 @@ export function registerCatalogueAdminRoutes(
                 filename: app.filename,
                 version_number: app.versionNumber,
                 ...(facts.get(metricKey) ?? {}),
-                manifest: presentAppManifest(app.manifest),
+                manifest: app.manifest,
                 size: app.size,
                 mime_type: app.mimeType,
                 protected: !!app.accessCode,

@@ -17,11 +17,9 @@
  *       a second presentation, a changed text, one signed for another node, an expired one, one that
  *       is not a sign-in attestation, one naming a person of another node, and one from a peer V does
  *       not take sign-ins from.
- *     - The password relay is closed with a peer that reported 4.7.0 or newer, at both ends: V
- *       answers 409 FEDERATED_SIGN_IN_AT_HOME and reads no password, and H's verify endpoint answers
- *       403 PASSWORD_RELAY_CLOSED before it reads one. Inside the window (a peer on an older
- *       release) the relay still signs the person in, so their people keep working while their
- *       operator upgrades; past PASSWORD_RELAY_REMOVED_IN it is closed for every peer.
+ *     - No password crosses between the nodes, whatever release the peer reported: V answers 409
+ *       FEDERATED_SIGN_IN_AT_HOME and reads no password, and H's verify endpoint answers 403
+ *       PASSWORD_RELAY_CLOSED before it reads one.
  *     - GET /v1/ghii/login/federated/start sends the browser to H's front page with the step, V's
  *       node id and the path back, and refuses with `?auth_error=` what it cannot start.
  *
@@ -31,6 +29,7 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-sign-in-at-home
  * @version-history
+ *   2026-12-25 — The cases of a node before 4.9.0 are gone: the refusals no longer read the version.
  *   v1.1.0 — 2026-12-25 — The sign-in of a page needs the browser's own start or a press, and a return
  *     path that ends on another site is refused (security review portion 55).
  *   v1.0.0 — 2026-12-13 — Initial (decision 2026-12-13, P5).
@@ -39,9 +38,8 @@ import type { Server } from 'node:http';
 import { sign } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
-import { PASSWORD_RELAY_REMOVED_IN, HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
+import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { HOME_ATTESTATION_KIND } from '../src/services/federation/home-attestation.js';
-import { getSoftwareVersion, versionAtLeast } from '../src/utils/version.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
@@ -50,8 +48,6 @@ import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './help
 const stamp = Date.now().toString(36);
 const H_ID = `aimeat-home-h-${stamp}`;
 const V_ID = `aimeat-visit-v-${stamp}`;
-/** The relay is still a format on this build only before PASSWORD_RELAY_REMOVED_IN. */
-const windowOpen = !versionAtLeast(getSoftwareVersion(), PASSWORD_RELAY_REMOVED_IN);
 
 function claims(token: string): Record<string, any> {
     return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
@@ -234,7 +230,7 @@ try {
     });
 
     // ─── The password relay, closed between nodes that sign attestations ───
-    await test('V does not send a password to a home node on 4.7.0 or newer: 409 FEDERATED_SIGN_IN_AT_HOME, with where to start', async () => {
+    await test('V does not send a password to the home node: 409 FEDERATED_SIGN_IN_AT_HOME, with where to start', async () => {
         const r = await V.json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `${personName}@${H_ID}`, password: personPassword }) });
         assert(r.status === 409 && r.body.error?.code === 'FEDERATED_SIGN_IN_AT_HOME', `relay closed on V: ${r.status} ${JSON.stringify(r.body)}`);
         assert(r.body.error?.details?.start_url === `/v1/ghii/login/federated/start?home=${encodeURIComponent(H_ID)}`, `start_url: ${JSON.stringify(r.body.error?.details)}`);
@@ -251,37 +247,28 @@ try {
         });
     };
 
-    await test('H does not check a password sent by a node on 4.7.0 or newer: 403 PASSWORD_RELAY_CLOSED', async () => {
+    await test('H does not check a password another node sends: 403 PASSWORD_RELAY_CLOSED', async () => {
         const r = await verifyAsV();
         assert(r.status === 403 && r.body.error?.code === 'PASSWORD_RELAY_CLOSED', `relay closed on H: ${r.status} ${JSON.stringify(r.body)}`);
     });
 
-    // ─── Inside the window: a peer on an older release keeps the relay ───
-    await test(windowOpen
-        ? 'inside the window, a home node on an older release still signs its person in through the relay'
-        : 'past the window, the relay is closed with a peer on an older release too', async () => {
+    await test('both ends refuse the password with a peer on an older release too', async () => {
         await heartbeat(H, V, '4.6.0');
         await heartbeat(V, H, '4.6.0');
         const r = await V.json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `${personName}@${H_ID}`, password: personPassword }) });
-        // Inside the window the relay signs the same visitor the attestation mints; past it, both ends refuse.
-        const relayed = r.status === 200 && r.body.data?.federated === true && claims(r.body.data.token).sub === `${personName}@${H_ID}`;
-        const refusedOnV = r.status === 409 && r.body.error?.code === 'FEDERATED_SIGN_IN_AT_HOME';
-        assert(windowOpen ? relayed : refusedOnV, `relay ${windowOpen ? 'inside' : 'past'} the window: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(r.status === 409 && r.body.error?.code === 'FEDERATED_SIGN_IN_AT_HOME', `login on V: ${r.status} ${JSON.stringify(r.body)}`);
         const h = await verifyAsV();
-        const refusedOnH = h.status === 403 && h.body.error?.code === 'PASSWORD_RELAY_CLOSED';
-        assert(windowOpen ? !refusedOnH : refusedOnH, `verify ${windowOpen ? 'inside' : 'past'} the window: ${h.status} ${JSON.stringify(h.body?.error)}`);
+        assert(h.status === 403 && h.body.error?.code === 'PASSWORD_RELAY_CLOSED', `verify on H: ${h.status} ${JSON.stringify(h.body?.error)}`);
     });
 
     // ─── The start route ───
     const start = (query: string) => fetch(`${V.baseUrl}/v1/ghii/login/federated/start?${query}`, { redirect: 'manual' });
 
-    await test('the start route sends a home node on an older release back with HOME_SIGN_IN_UNAVAILABLE, inside the window', async () => {
+    await test('the start route sends the browser to a home node on an older release too', async () => {
         const r = await start(`home=${H_ID}&back=%2Fv1%2Fhome`);
         assert(r.status === 302, `status ${r.status}`);
         const where = r.headers.get('location') ?? '';
-        const backHere = where === `${V.baseUrl}/v1/home?auth_error=HOME_SIGN_IN_UNAVAILABLE`;
-        const atHome = where.startsWith(`${H.baseUrl}/?auth_step=federated_start`);
-        assert(windowOpen ? backHere : atHome, `location ${windowOpen ? 'inside' : 'past'} the window: ${where}`);
+        assert(where.startsWith(`${H.baseUrl}/?auth_step=federated_start`), `location: ${where}`);
     });
 
     await test('the start route sends the browser to H\'s front page with the step, V\'s node id and the path back', async () => {

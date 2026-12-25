@@ -65,7 +65,7 @@ export function registerRetractRoute(router: Router, config: AimeatConfig, stora
         // to it. Checked after the signature, so a forged message cannot use up a real one.
         const refusal = await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body ?? {}, provenSince => audienceRefusal({
             signed: retractPayload, audience: req.body?.audience, audienceSignature: req.body?.audience_signature,
-            publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
+            publicKey: peer.publicKey, thisNodeId: config.nodeId, provenSince,
         })) ?? await signedMessageRefusalOnNode(String(source_node), timestamp, String(signature));
         if (refusal) {
             res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));

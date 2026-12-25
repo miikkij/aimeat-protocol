@@ -66,8 +66,8 @@ export function normalizeSpec(spec) {
     agent_name: pick(s.agentName, s.agent_name),
     task_type: pick(s.taskType, s.task_type),
     // The pacing amount: morsels per delivered task, never a price. priceMorsels / price_morsels are
-    // the deprecated 3.x names: sent under their own name, so the node reads them as pacing until
-    // 4.0.0 and refuses them from then on with a message that names the field to use.
+    // the 3.x names: sent under their own name, so the node refuses them with a message that names the
+    // field to use.
     toll_morsels: pick(s.tollMorsels, s.toll_morsels),
     price_morsels: pick(s.priceMorsels, s.price_morsels),
     price_money: pick(s.priceMoney, s.price_money),
