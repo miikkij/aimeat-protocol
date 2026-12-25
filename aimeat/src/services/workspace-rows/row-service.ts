@@ -589,9 +589,10 @@ export async function appendRows(
   // family, and keeps its first author (row-revisions.ts, ruled 2026-10-22). 5 and 6: the quotas are
   // counted in the same step as the write of the rows and those revisions, so parallel batches
   // cannot pass them together, and a refusal writes nothing (row-quota.ts, F-167076e0a1). The rows
-  // that are replaced are read in that step too, so a write that landed just before this one is kept.
+  // that are replaced are read in that step too, so a write that landed just before this one is kept,
+  // and replacedAt is taken there: `now` may be from before that write, which the list orders by.
   const replaced = new Set<string>();
-  const revisions = await writeWithinQuota(deps, deduped, existing => planReplacements(existing, caller.identity, deduped, now, replaced));
+  const revisions = await writeWithinQuota(deps, deduped, existing => planReplacements(existing, caller.identity, deduped, new Date().toISOString(), replaced));
   const revisionsKept = revisions.map(v => v.rowId);
   // The data counts: rows of these sizes were shared into the organism (services/value/data-buffer.ts).
   for (const r of deduped) recordDataWrite({ ownerGaii: caller.identity, principal: caller.identity, kind: 'row', bytes: r.bytes });
@@ -863,7 +864,7 @@ export async function restoreRowRevision(
   await enforceQuota(deps, organismId, wsId, [record]);
   await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rowId, revisionId }, `restore row ${rowId} in ${space.name} to an earlier revision`);
   // The content the restore replaces is the one stored at the write, read in that same step.
-  const revisionKept = (await writeWithinQuota(deps, [record], ([current]) => planRestore(current, caller.identity, record, now))).length > 0;
+  const revisionKept = (await writeWithinQuota(deps, [record], ([current]) => planRestore(current, caller.identity, record, new Date().toISOString()))).length > 0;
   markWrittenRows(deps, caller, { organismId, wsId, namespace: space.namespace }, [record]);
   await sweepRevisions(deps, organismId, wsId, space);
   emitChange('organisms', undefined);
