@@ -162,14 +162,6 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
       .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
     if (n) deletionLog.push(`memory_after_commit:${n}`);
   }
-  //    The stored files the same way: an upload, or the copy of a home move, that landed beside the cascade.
-  for (const ns of [ghii, ...agents.map(a => a.gaii)]) {
-    const line = await sweepLine();
-    if (!line) { failed.push('files_after_commit'); continue; }
-    const n = await sweepFiles(storage, ns, line)
-      .catch(err => { failed.push('files_after_commit'); logger.warn('owner-erasure: the account\'s files were not swept after the commit', { name, error: String(err) }); return 0; });
-    if (n) deletionLog.push(`files_after_commit:${n}`);
-  }
   // The publications and the follows the same way: they are kept under the node's own namespace, by the
   // account name. Until the commit a partner's request still finds the publication there, and the person's
   // own request finds the account; one that writes after the commit finds neither and removes its own
@@ -252,6 +244,15 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
     const signing = signingLine ? await sweepSigningAfterErasure({ storage, config }, ghii, [ghii, ...agents.map(a => a.gaii)], signingLine)
       .catch(err => { failed.push('signing_after_commit'); logger.warn('owner-erasure: the signing requests were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
     if (signing) deletionLog.push(`signing_after_commit:${signing}`);
+  }
+  //    The other stored files the same way: an upload, or the copy of a home move, that landed beside the
+  //    cascade. After the signing sweep, which removes its own files with their labels and counts them.
+  for (const ns of [ghii, ...agents.map(a => a.gaii)]) {
+    const line = await sweepLine();
+    if (!line) { failed.push('files_after_commit'); continue; }
+    const n = await sweepFiles(storage, ns, line)
+      .catch(err => { failed.push('files_after_commit'); logger.warn('owner-erasure: the account\'s files were not swept after the commit', { name, error: String(err) }); return 0; });
+    if (n) deletionLog.push(`files_after_commit:${n}`);
   }
   //    The home log the same way: a first homeLogOf that read "no log" before step person_log writes it
   //    after, and still finds the account until the commit, so it keeps the log. It is forgotten here
