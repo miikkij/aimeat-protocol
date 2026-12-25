@@ -56,7 +56,7 @@ import { accountNow } from '../_core/account-change.js';
  * What the app's own `save(rec, isNew, about)` is told beside the record, so it can call the server action
  * that fits the change.
  * @typedef {object} SaveAbout
- * @property {Record<string, any>} patch  the fields that changed, as stored; null for one that was emptied
+ * @property {Record<string, any>} patch  the fields that changed, as stored, a sum with its currency; null for one that was emptied
  * @property {any} before  the record as it was stored, with what the server put on it; null for a new one
  * @property {{ id: string|null, field: string, from: any, to: any }|null} move  the step of a choice with `moves`
  */

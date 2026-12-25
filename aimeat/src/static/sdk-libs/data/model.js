@@ -47,7 +47,7 @@
  */
 import { id as newId } from '../_core/id.js';
 import { onAccountChange } from '../_core/account-change.js';
-import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, madeAgain, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, say } from './model-fields.js';
+import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, madeAgain, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, wholeMoney, say } from './model-fields.js';
 import { ruleContext, nameOnly, inOwnWords } from './model-rules.js';
 import { pictureCare } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf, takenMove } from './model-asks.js';
@@ -414,7 +414,7 @@ export class Collection {
     if (!change.patch) return change.next;
     const old = this.stored.get(id);
     const whole = applyPatch(old || {}, change.patch);
-    const about = { patch: change.patch, before: old || null, move: takenMove(this, old ? toView(old, this.fields) : null, change.next) };
+    const about = { patch: wholeMoney(this.fields, change.patch, whole), before: old || null, move: takenMove(this, old ? toView(old, this.fields) : null, change.next) };
     const answer = await this.byServer(this.store.save(id, change.patch, whole, !old, about));
     // Server code that does not say what it stored may have changed more than was sent, so all is read again.
     if (this.byApp && !(answer && typeof answer === 'object' && answer.id)) {

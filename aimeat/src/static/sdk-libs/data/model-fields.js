@@ -8,7 +8,7 @@
  *   The node checks the same block on every draft write (src/services/app/data-model.ts), so this
  *   file reads it as declared and does not check its shape again.
  * @structure readModelBlock() · words(text) · fieldsOf(raw) · toView(raw, fields) · toStored(view, fields) ·
- *   patchBetween(before, after) · applyPatch(target, patch) · plainText(field, value) ·
+ *   patchBetween(before, after) · applyPatch(target, patch) · wholeMoney(fields, patch, whole) · plainText(field, value) ·
  *   problemOf(fields, rec) · orderOf(items, fields, sort)
  * @usage
  *   const fields = fieldsOf(block.kinds.loan.fields);
@@ -247,6 +247,20 @@ export function patchBetween(before, after) {
       const inner = patchBetween(was[k], a);
       if (Object.keys(inner).length) out[k] = inner;
     } else if (JSON.stringify(a) !== JSON.stringify(was[k])) out[k] = a;
+  });
+  return out;
+}
+
+/**
+ * The patch with every changed sum whole: server code that takes `{ minor, currency }` as one value refuses a sum without its currency.
+ * @param {Record<string, ModelField>} fields @param {any} patch @param {any} whole  the record after the patch @returns {any}
+ */
+export function wholeMoney(fields, patch, whole) {
+  const out = Object.assign({}, patch);
+  Object.keys(fields).forEach(function (n) {
+    const f = fields[n];
+    if (!f.minor) return;
+    if (!f.in) { if (isObject(out[n])) out[n] = whole[n]; } else if (isObject(out[f.in]) && isObject(out[f.in][n])) out[f.in] = Object.assign({}, out[f.in], { [n]: whole[f.in][n] });
   });
   return out;
 }

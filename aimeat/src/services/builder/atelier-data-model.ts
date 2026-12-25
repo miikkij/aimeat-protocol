@@ -19,6 +19,8 @@
  *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
  * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `patterns` (atelier-layers.ts)
  * @version-history
+ *   v1.6.0 — 2026-12-25 — What a large app needs: fields and choices its settings add, a save that is told what
+ *     changed, a refusal that asks, files in and out, messages, line items, built filters and dictation.
  *   v1.5.0 — 2026-12-25 — `tools` of a kind: what a chat AI or an agent may do with its records, with no extension.
  *     `default` with its meaning, long lists (`page`), a choice among many and `rowActions`.
  *   v1.4.0 — 2026-12-25 — A team kind in a row table (`rows`), in a space the workspace already has (`space`)
@@ -77,6 +79,26 @@ export const ATELIER_RECORD_COMPONENTS: ReadonlyArray<{ id: string; summary: str
     id: 'actionBar',
     summary: 'The buttons of one record in a row, with their question, their waiting, their refusal and Undo.',
     example: "AIMEAT.atelier.actionBar({ target: box, from: model.loan, id: id, actions: ['moves', 'edit', 'remove'] });",
+  },
+  {
+    id: 'importer',
+    summary: 'Records in from CSV, Excel, JSON, contact cards or pasted rows: the person joins the columns to the fields, sees what is added, changed, skipped and wrong before anything is stored, and can undo it. `exportRecords({ from: seen, format: \'csv\' })` hands the same records out as CSV, JSON or contact cards.',
+    example: "AIMEAT.atelier.importer({ target: a.main, kinds: [{ from: model.person, key: 'email', make: ['company'], aliases: { email: ['E-mail address'] } }] });",
+  },
+  {
+    id: 'savedFilters',
+    summary: 'Filters a person builds and keeps ("value over 1000 and no answer in 30 days"), as one menu button beside `filters`; the one in use narrows the shared `view()`. `conditionEditor` is the same rows of conditions alone, for a rule or an automation, with the value as plain JSON.',
+    example: "AIMEAT.atelier.savedFilters({ target: a.main, from: seen });",
+  },
+  {
+    id: 'composer',
+    summary: 'A message with merge fields, templates, links and a preview for each recipient, which names who lacks a value. `copy` and `mail` are ready actions, and one of your own sends it.',
+    example: "AIMEAT.atelier.composer({ target: a.main, recipients: model.person, valuesOf: function (p) { return { name: p.name }; }, merge: [{ name: 'name', label: 'Name' }], templates: model.template, actions: ['copy', { id: 'send', label: 'Send', tone: 'main', run: send }] });",
+  },
+  {
+    id: 'lineItems',
+    summary: 'The rows inside one record, saved together: the lines of a quote or an invoice with their sums, the steps of a recipe. A column with `value` is calculated, and `products` fills a row from another kind.',
+    example: "AIMEAT.atelier.lineItems({ target: a.main, items: quote.lines, columns: [{ name: 'what', label: 'What', type: 'text', required: true }, { name: 'n', label: 'Quantity', type: 'number' }, { name: 'price', label: 'Price', type: 'money', currency: 'EUR' }, { name: 'sum', label: 'Total', type: 'money', currency: 'EUR', value: function (r) { return r.n * r.price; } }], onSave: function (rows) { return model.quote.save({ id: quote.id, lines: rows }); } });",
   },
 ];
 
@@ -186,6 +208,13 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '- **What a form of a kind asks is stated once**, beside its rule: `model.loan.form([\'item\', \'who\', { name: \'start\', to: \'due\', min: \'today\', taken: function (l, values) { return l.item === values.item && l.state !== \'back\'; } }])`. Every form that adds or changes a loan then asks that; without it a form asks every field that is not `readonly`. The third field there is two dates as one choice of days: it draws the month with the days of those records struck through, and two presses choose the first and the last day. '
   + 'Without a model it is `form({ fields: [{ name: \'days\', type: \'days\', label: …, taken: [{ from, to }] }] })`, whose value is `2026-12-27/2026-12-29`.\n'
   + '- **Make a component of your own when none of these fits the job**, and say in the build notes which one you tried and what it could not do. How it looks is not a reason: change `layout`, a token, a `look` or a slot. A component of your own still takes its records from `model.<kind>`.\n\n'
+  + '**A large app needs no code of its own for these either:**\n\n'
+  + '- **Fields and choices that the app\'s settings give** (pipeline stages, a team\'s own fields): the choice says `"options": "app"` in the block, and `model.deal.extend({ options: { stage: { a: { label: \'Offer\', when: { line: \'new\' } } } }, fields: { region: { type: \'text\', label: \'Region\', in: \'custom\' } } })` adds them while the app runs. `when` of an option offers it only with those values, `in` is the object of the record that holds the field, and `moves` go the same way. A later call leaves the choices it does not name, and its `fields` must hold every field you add.\n'
+  + '- **A text put together from other fields**, such as a name from its two parts, is `"of": ["first", "last"]`, with `"or": "email"` for when they are empty.\n'
+  + '- **A `save` of your own is told what changed**: `save(rec, isNew, about)`, where `about.patch` holds the changed fields, `about.before` the stored record and `about.move` the step of a choice, so each step can call its own server action. A refusal that needs more says `refusals: { FIELDS_MISSING: function (e) { return { message: t(\'fillThese\'), ask: e.fields }; } }`, and the person is asked those fields and the save goes on. `stores: { note: { complete: function (rec, before) { return { changedBy: me }; } } }` adds what goes with every change and leaves the saving to the workspace; `list` gives the records from a copy you keep on the device.\n'
+  + '- **A row table where another app marks deleted rows** names that field: `"rows": { "gone": "deletedAt" }`. Many saves in a loop go inside `model.deal.together(function () { … })`, and the page is drawn once.\n'
+  + '- **Records in and out of files** are `importer` and `exportRecords`, a written message with templates is `composer`, the rows of a quote are `lineItems`, and a filter the person builds is `savedFilters`. A long text field takes `dictate: true` in a form, for speaking in place of typing.\n'
+  + '- **In an opened record**, `related` also takes `match: function (other, rec) { … }` for records with no `ref`, and `draw: function (host, rec) { … }` for a part of your own.\n\n'
   + '**These parts have no look of their own.** They wear the page they stand in: on the level `fine` fork the genre first, as this document begins, set its `--ak-*` bridge, and draw them inside its page. A ready part is no reason to propose or settle for the shell\'s plain look.\n\n'
   + '**When a field changes, change the block first.** Every draft write answers `data_model`: the changes, the components and code lines each one reaches (`reaches`), and `problems` such as a place that asks for a field the kind no longer has. '
   + 'Fix those lines, then go on. A field with a new name says `"was": "<old name>"` and keeps the stored values. A text that becomes a kind of its own is `"type": "ref", "to": "item", "was": "thing"` with `model.loan.link(\'item\', { category: \'other\' })` at the start: every old name gets its record, names that differ only in capitals or spaces share one, no `rule` is asked, and nothing is asked of the person, so write no joining or copying of your own. The person sees the same on the app\'s structure page. '

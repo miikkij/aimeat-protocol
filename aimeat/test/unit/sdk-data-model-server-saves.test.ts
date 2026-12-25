@@ -89,6 +89,16 @@ describe('a kind the app\'s server code saves', () => {
     expect(m.deal.get('d1').value).toBeUndefined();
   });
 
+  it('tells a changed sum with its currency, inside an object of the record too', async () => {
+    rows = [{ ...rows[0], value: { minor: 1200, currency: 'EUR' }, custom: { size: 3, fee: { minor: 100, currency: 'EUR' } } }];
+    const m = await model();
+    m.deal.extend({ fields: { fee: { type: 'money', label: 'Fee', minor: true, in: 'custom' } } });
+    await m.deal.save({ id: 'd1', value: 25, fee: 2 });
+    expect(told[0].about.patch).toEqual({ value: { minor: 2500, currency: 'EUR' }, custom: { fee: { minor: 200, currency: 'EUR' } } });
+    await m.deal.save({ id: 'd1', value: null });
+    expect(told[1].about.patch).toEqual({ value: null });
+  });
+
   it('adds the fields a refusal names to the form and keeps what was filled in', async () => {
     const m = await model();
     refuse = (rec) => { if (!rec.value) throw new Error('NEEDS fields: value'); };
