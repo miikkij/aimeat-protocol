@@ -37,6 +37,11 @@
  *   const out = await createSharingGroup({ storage, config }, ownerGaii, req.body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-25 — A member change is applied to the list as it is stored at the write
+ *     (changeSharingGroupMembers), so a member whose account is erased meanwhile does not come back
+ *     (security review portion 58, coherence C3).
+ *   2026-12-25 — A group, a new member and a member's new permissions are stored only while the owner's and
+ *     those members' accounts stand (security review portion 58, C1).
  *   2026-12-14 — Every change of a group's stored row (add or remove a member, a member's
  *     permissions, and PATCH /v1/groups/:id through inGroupOrder) reads the group and writes it inside
  *     one lock per group (services/workflow/engine-lock.ts RunLock: a chain in this process, a lease
@@ -51,6 +56,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, SharingGroupMember, SharingGroupRecord } from '../storage/interface.js';
+import { accountsNow } from './account/late-write.js';
 import { emitChange } from './event-bus.js';
 import { RunLock } from './workflow/engine-lock.js';
 import {
@@ -98,7 +104,7 @@ export interface SharingGroupRefusal {
 }
 
 export type MemberChange =
-    | { ok: true; members: SharingGroupMember[]; now: string }
+    | { ok: true; members: SharingGroupMember[] }
     | { ok: false; status: number; code: 'DUPLICATE' | 'NOT_FOUND' | 'LIMIT_EXCEEDED'; message: string };
 
 /**
@@ -130,15 +136,14 @@ export function addGroupMember(
     if (group.members.some(m => m.identifier === input.identifier)) {
         return { ok: false, status: 409, code: 'DUPLICATE', message: 'Member already exists in this group' };
     }
-    const now = new Date().toISOString();
     const member: SharingGroupMember = {
         identifier: input.identifier,
         identifierType: input.identifierType,
         permissions: input.permissions ?? group.defaultPermissions,
-        addedAt: now,
+        addedAt: new Date().toISOString(),
         addedBy,
     };
-    return { ok: true, members: [...group.members, member], now };
+    return { ok: true, members: [...group.members, member] };
 }
 
 /** Remove one member. Refusing when they are not there is the honest answer, not a silent success. */
@@ -152,8 +157,29 @@ export function removeGroupMember(
     return {
         ok: true,
         members: group.members.filter(m => m.identifier !== identifier),
-        now: new Date().toISOString(),
     };
+}
+
+/**
+ * Apply one member change to the list as it is stored at the write. The group's lock (inGroupOrder)
+ * orders the changes made here; an account erasure takes its rows off without that lock, and a list
+ * written from an earlier read put an erased member back. A refusal the stored list gives is answered.
+ */
+async function changeStoredMembers(
+    deps: SharingGroupDeps,
+    groupId: string,
+    change: (members: SharingGroupMember[]) => MemberChange,
+    failed: string,
+): Promise<{ ok: true; group: SharingGroupRecord } | SharingGroupRefusal> {
+    const refusals: SharingGroupRefusal[] = [];
+    const group = await deps.storage.changeSharingGroupMembers(groupId, members => {
+        const changed = change(members);
+        if (changed.ok) return changed.members;
+        refusals.push(changed);
+        return null;
+    });
+    if (group) return { ok: true, group };
+    return refusals.at(-1) ?? { ok: false, status: 500, code: 'INTERNAL', message: failed };
 }
 
 /** Turn Zod issues into the one-line message both doors have always shown. */
@@ -191,6 +217,7 @@ export async function createSharingGroup(
     if (!parsed.success) return invalidInput(parsed.error.issues);
 
     const { name, description, members, default_permissions: defaultPermissions } = parsed.data;
+    const accounts = await accountsNow(deps.storage, ownerGaii, members.map(m => resolveMemberIdentifier(m.identifier, deps.config.nodeId)));
 
     const existing = await deps.storage.listSharingGroups(ownerGaii);
     if (existing.length >= MAX_GROUPS_PER_OWNER) {
@@ -203,7 +230,7 @@ export async function createSharingGroup(
     }
 
     const now = new Date().toISOString();
-    const group = await deps.storage.createSharingGroup({
+    const group = await accounts.write(() => deps.storage.createSharingGroup({
         id: uuidv4(),
         name: name.trim(),
         description: description?.trim(),
@@ -218,12 +245,17 @@ export async function createSharingGroup(
         defaultPermissions,
         createdAt: now,
         updatedAt: now,
-    });
+    }));
 
     // Who is in a sharing group decides who reads the owner's memory, so the owner's open browser
     // hears about it whichever door made the change.
     emitChange('groups');
     return { ok: true, group };
+}
+
+/** The identity a member input names, before its shape is checked. */
+function namedMember(deps: SharingGroupDeps, identifier: unknown): string[] {
+    return typeof identifier === 'string' && identifier ? [resolveMemberIdentifier(identifier, deps.config.nodeId)] : [];
 }
 
 /** Add one member to a group the caller owns, and store the result. */
@@ -233,6 +265,8 @@ export async function addSharingGroupMember(
     groupId: string,
     input: unknown,
 ): Promise<{ ok: true; group: SharingGroupRecord; member: SharingGroupMember } | SharingGroupRefusal> {
+    // Read before the group's lock, which can wait for another change of the group.
+    const accounts = await accountsNow(deps.storage, ownerGaii, namedMember(deps, (input as { identifier?: unknown } | null)?.identifier));
     return inGroupOrder(deps, groupId, async () => {
         const owned = await ownedGroup(deps, ownerGaii, groupId, 'add members');
         if (!owned.ok) return owned;
@@ -240,18 +274,19 @@ export async function addSharingGroupMember(
         const parsed = SharingGroupAddMemberSchema.safeParse(input);
         if (!parsed.success) return invalidInput(parsed.error.issues);
 
-        const added = addGroupMember(owned.group, {
+        const add = (members: SharingGroupMember[]): MemberChange => addGroupMember({ ...owned.group, members }, {
             identifier: resolveMemberIdentifier(parsed.data.identifier, deps.config.nodeId),
             identifierType: parsed.data.identifier_type,
             permissions: parsed.data.permissions,
         }, ownerGaii);
-        if (!added.ok) return added;
+        const allowed = add(owned.group.members);
+        if (!allowed.ok) return allowed;
 
-        const group = await deps.storage.updateSharingGroup(groupId, { members: added.members, updatedAt: added.now });
-        if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to add member' };
+        const stored = await accounts.write(() => changeStoredMembers(deps, groupId, add, 'Failed to add member'));
+        if (!stored.ok) return stored;
 
         emitChange('groups');
-        return { ok: true, group, member: added.members[added.members.length - 1] };
+        return { ok: true, group: stored.group, member: stored.group.members[stored.group.members.length - 1] };
     });
 }
 
@@ -263,6 +298,7 @@ export async function setSharingGroupMemberPermissions(
     identifier: string,
     input: unknown,
 ): Promise<{ ok: true; group: SharingGroupRecord } | SharingGroupRefusal> {
+    const accounts = await accountsNow(deps.storage, ownerGaii, [identifier]);
     return inGroupOrder(deps, groupId, async () => {
         const owned = await ownedGroup(deps, ownerGaii, groupId, 'update members');
         if (!owned.ok) return owned;
@@ -270,16 +306,19 @@ export async function setSharingGroupMemberPermissions(
         const parsed = SharingGroupUpdateMemberSchema.safeParse(input);
         if (!parsed.success) return invalidInput(parsed.error.issues);
 
-        const memberIdx = owned.group.members.findIndex(m => m.identifier === identifier);
-        if (memberIdx === -1) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Member not found in this group' };
+        const setPermissions = (members: SharingGroupMember[]): MemberChange => {
+            const memberIdx = members.findIndex(m => m.identifier === identifier);
+            if (memberIdx === -1) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Member not found in this group' };
+            return { ok: true, members: members.map((m, i) => (i === memberIdx ? { ...m, permissions: parsed.data.permissions } : m)) };
+        };
+        const allowed = setPermissions(owned.group.members);
+        if (!allowed.ok) return allowed;
 
-        const members = [...owned.group.members];
-        members[memberIdx] = { ...members[memberIdx], permissions: parsed.data.permissions };
-        const group = await deps.storage.updateSharingGroup(groupId, { members, updatedAt: new Date().toISOString() });
-        if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to update member' };
+        const stored = await accounts.write(() => changeStoredMembers(deps, groupId, setPermissions, 'Failed to update member'));
+        if (!stored.ok) return stored;
 
         emitChange('groups');
-        return { ok: true, group };
+        return stored;
     });
 }
 
@@ -294,13 +333,10 @@ export async function removeSharingGroupMember(
         const owned = await ownedGroup(deps, ownerGaii, groupId, 'remove members');
         if (!owned.ok) return owned;
 
-        const removed = removeGroupMember(owned.group, identifier);
-        if (!removed.ok) return removed;
-
-        const group = await deps.storage.updateSharingGroup(groupId, { members: removed.members, updatedAt: removed.now });
-        if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to remove member' };
+        const stored = await changeStoredMembers(deps, groupId, members => removeGroupMember({ members }, identifier), 'Failed to remove member');
+        if (!stored.ok) return stored;
 
         emitChange('groups');
-        return { ok: true, group, identifier };
+        return { ok: true, group: stored.group, identifier };
     });
 }

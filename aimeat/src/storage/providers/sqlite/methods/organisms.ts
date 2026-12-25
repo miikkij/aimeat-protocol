@@ -8,6 +8,9 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateJoinRequest and updatePendingApproval read the row they write with no await between
+ *     them (security review portion 58, coherence C6). changeOrganismAgents: agents on and off the agent
+ *     list as it is stored (C3).
  *   2026-12-25 — updatePendingApproval writes only while the row is what `expect` names (security review
  *     portion 59, F-cb62d9abe3).
  *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
@@ -47,6 +50,7 @@ import type { SqliteStorage } from '../index.js';
 import { logger } from '../../../../utils/logger.js';
 import * as revisionRepo from '../repos/workspace-row-revisions.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
+import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
 
 /** A JSON value as the column gives it back: without its undefined fields, and null when there is none. */
@@ -194,6 +198,21 @@ export const organismMethods = {
       if (change.add !== undefined) list = [...list.filter(a => a !== change.add), change.add];
       this.db.prepare('UPDATE organisms SET admins = ?, updatedAt = ? WHERE id = ?').run(JSON.stringify(list), new Date().toISOString(), id);
       return list;
+    });
+    return txn();
+  },
+
+  /** @see OrganismRepository.changeOrganismAgents */
+  async changeOrganismAgents(this: SqliteStorage, id: string, change: OrganismAgentChange): Promise<OrganismAgentList | null> {
+    const txn = this.db.transaction((): OrganismAgentList | null => {
+      const row = this.db.prepare('SELECT agentGaiis FROM organisms WHERE id = ?').get(id) as { agentGaiis: string | null } | undefined;
+      if (!row) return null;
+      const before = JSON.parse(row.agentGaiis || '[]') as string[];
+      const next = changedAgentList(before, change);
+      if (next.removed.length || next.agentGaiis.length !== before.length) {
+        this.db.prepare('UPDATE organisms SET agentGaiis = ?, updatedAt = ? WHERE id = ?').run(JSON.stringify(next.agentGaiis), new Date().toISOString(), id);
+      }
+      return next;
     });
     return txn();
   },
@@ -529,8 +548,10 @@ export const organismMethods = {
   },
 
   async updateJoinRequest(this: SqliteStorage, id: string, updates: Partial<JoinRequestRecord>): Promise<JoinRequestRecord | null> {
-    const existing = await this.getJoinRequest(id);
-    if (!existing) return null;
+    // Read and written with no await between them: every column is written (see updateOrganism).
+    const row = this.db.prepare('SELECT * FROM join_requests WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const existing = this.deserializeJoinRequest(row);
     const updated = { ...existing, ...updates, id: existing.id };
     this.db.prepare(
       `UPDATE join_requests SET organismId = ?, ghii = ?, message = ?, status = ?,

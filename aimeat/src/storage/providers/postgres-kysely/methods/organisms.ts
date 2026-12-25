@@ -7,6 +7,8 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-25 — changeOrganismAgents: agents on and off the agent list under the row's lock (security review
+ *     portion 58, coherence C3).
  *   2026-12-25 — updatePendingApproval writes only while the row is what `expect` names (security review
  *     portion 59, F-cb62d9abe3).
  *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
@@ -54,6 +56,7 @@ import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
 import { lockBoardDb } from './board-threads.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
+import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
@@ -180,6 +183,20 @@ export const organismMethods = {
         .where('id', '=', id).returning('admins').execute();
       return rows[0] ? (rows[0].admins ?? []) : null;
     } catch (err) { throw dbError('changeOrganismAdmins', err); }
+  },
+  /** @see OrganismRepository.changeOrganismAgents */
+  async changeOrganismAgents(this: PostgresKyselyStorage, id: string, change: OrganismAgentChange): Promise<OrganismAgentList | null> {
+    // The row is locked for the read, so a second change waits and starts from what this one wrote.
+    return this.transaction(async () => {
+      const row = await this.db.selectFrom('Organism').select('agentGaiis').where('id', '=', id).forNoKeyUpdate().executeTakeFirst();
+      if (!row) return null;
+      const before = row.agentGaiis ?? [];
+      const next = changedAgentList(before, change);
+      if (next.removed.length || next.agentGaiis.length !== before.length) {
+        await this.db.updateTable('Organism').set({ agentGaiis: next.agentGaiis, updatedAt: new Date() }).where('id', '=', id).execute();
+      }
+      return next;
+    });
   },
   /**
    * One name onto the member list (and, with `admin`, onto the admins list) in ONE statement. Each

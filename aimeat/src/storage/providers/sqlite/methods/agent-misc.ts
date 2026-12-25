@@ -9,13 +9,14 @@
  * @structure agentDirectiveMethods, agentActivityMethods, agentWebhookMethods, sharingGroupMethods
  * @usage Object.assign(SqliteStorage.prototype, agentDirectiveMethods, agentActivityMethods, agentWebhookMethods, sharingGroupMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — changeSharingGroupMembers (security review portion 58, coherence C3).
  *   2026-12-16 — patchAgentDirectives (security review portion 20, F-19ece15f24).
  *   v1.0.0 — 2026-10-05 — 20 methods (getAgentDirectives, upsertAgentDirectives, deleteAgentDirectives, …)
  *     moved here from capability-agents.ts; appendDeliveryLog, listDeliveryLog, pruneDeliveryLog moved here
  *     from messaging.ts so the file mirrors postgres-kysely/methods/agent-misc.ts (secaudit 2026-10, M8).
  */
 import type {
-  AgentDirectivesRecord, OwnerAgentDefaults, SharingGroupRecord, GroupShareRecord, AgentActivityRecord,
+  AgentDirectivesRecord, OwnerAgentDefaults, SharingGroupMember, SharingGroupRecord, GroupShareRecord, AgentActivityRecord,
   WebhookDeliveryLog,
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
@@ -149,6 +150,14 @@ export const sharingGroupMethods = {
 
   async updateSharingGroup(this: SqliteStorage, id: string, updates: Partial<SharingGroupRecord>): Promise<SharingGroupRecord | null> {
     return sharingGroupRepo.updateSharingGroup(this.db, id, updates);
+  },
+
+  /** @see SharingGroupRepository.changeSharingGroupMembers */
+  async changeSharingGroupMembers(this: SqliteStorage, id: string, change: (members: SharingGroupMember[]) => SharingGroupMember[] | null): Promise<SharingGroupRecord | null> {
+    // The read and the write run with no await between them, so no other change of this list lands in between.
+    const group = sharingGroupRepo.getSharingGroup(this.db, id);
+    const next = group ? change(group.members) : null;
+    return next ? sharingGroupRepo.updateSharingGroup(this.db, id, { members: next, updatedAt: new Date().toISOString() }) : null;
   },
 
   async deleteSharingGroup(this: SqliteStorage, id: string): Promise<boolean> {

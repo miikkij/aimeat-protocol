@@ -10,6 +10,8 @@
  *   countEntriesReferencingGroup sums Memory + StorageFile rows carrying the group id — identical
  *   to the Prisma count.
  * @version-history
+ *   2026-12-25 — changeSharingGroupMembers changes the member list under the row's lock, and
+ *     updateSharingGroup writes only the fields it is given (security review portion 58, coherence C3).
  *   2026-12-16 — patchAgentDirectives: one statement that writes only the sections given (security
  *     review portion 20, F-19ece15f24).
  *   v1.1.0 — 2026-09-09 — appendTelemetry and listTelemetry deleted: no caller since the in-process
@@ -22,6 +24,7 @@ import type {
   AgentDirectivesRecord,
   GroupShareRecord,
   OwnerAgentDefaults,
+  SharingGroupMember,
   SharingGroupRecord,
   WebhookDeliveryLog,
 } from '../../../interface.js';
@@ -317,23 +320,28 @@ export const sharingGroupMethods = {
   },
 
   async updateSharingGroup(this: PostgresKyselyStorage, id: string, updates: Partial<SharingGroupRecord>): Promise<SharingGroupRecord | null> {
-    const existing = await this.getSharingGroup(id);
-    if (!existing) return null;
-    const merged: SharingGroupRecord = {
-      ...existing,
-      ...updates,
-      id: existing.id,
-      ownerGaii: existing.ownerGaii,
-      createdAt: existing.createdAt,
-    };
-    const rows = await this.db.updateTable('SharingGroup').set({
-      name: merged.name,
-      description: merged.description ?? null,
-      members: jsonb(merged.members),
-      defaultPermissions: jsonb(merged.defaultPermissions),
-      updatedAt: new Date(),
-    } as never).where('id', '=', id).returningAll().execute();
+    // Only the fields the update names: a rename that wrote the member list it had read put back a
+    // member whose account was erased meanwhile.
+    const data: Record<string, unknown> = { updatedAt: new Date() };
+    if (updates.name !== undefined) data.name = updates.name;
+    if (updates.description !== undefined) data.description = updates.description;
+    if (updates.members !== undefined) data.members = jsonb(updates.members);
+    if (updates.defaultPermissions !== undefined) data.defaultPermissions = jsonb(updates.defaultPermissions);
+    const rows = await this.db.updateTable('SharingGroup').set(data as never).where('id', '=', id).returningAll().execute();
     return rows[0] ? toSharingGroupRecord(rows[0]) : null;
+  },
+
+  /** @see SharingGroupRepository.changeSharingGroupMembers */
+  async changeSharingGroupMembers(this: PostgresKyselyStorage, id: string, change: (members: SharingGroupMember[]) => SharingGroupMember[] | null): Promise<SharingGroupRecord | null> {
+    // The row is locked for the read, so a second change waits and starts from what this one wrote.
+    return this.transaction(async () => {
+      const row = await this.db.selectFrom('SharingGroup').selectAll().where('id', '=', id).forNoKeyUpdate().executeTakeFirst();
+      const next = row ? change(toSharingGroupRecord(row).members) : null;
+      if (!next) return null;
+      const rows = await this.db.updateTable('SharingGroup').set({ members: jsonb(next), updatedAt: new Date() } as never)
+        .where('id', '=', id).returningAll().execute();
+      return rows[0] ? toSharingGroupRecord(rows[0]) : null;
+    });
   },
 
   async deleteSharingGroup(this: PostgresKyselyStorage, id: string): Promise<boolean> {

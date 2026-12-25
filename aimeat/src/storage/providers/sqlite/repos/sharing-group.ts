@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for sharing group CRUD, member-based lookups and key-space shares
  * @version-history
+ *   2026-12-25 -- updateSharingGroup keeps a field given as undefined (security review portion 58,
+ *     coherence C3).
  *   v1.1.0 -- 2026-08-11 -- group_shares: the table that says what a group reaches. Indexed both
  *     ways, because the group direction is on every cross-owner read and must not become a scan.
  *   v1.0.0 -- 2026-05-21 -- Initial creation for Agent Dashboard Phase 1
@@ -11,6 +13,7 @@
 
 import type Database from 'better-sqlite3';
 import type { GroupShareRecord, SharingGroupRecord } from '../../../interface.js';
+import { namedFields } from '../patch-fields.js';
 
 // ── Helpers ──
 
@@ -76,7 +79,7 @@ export function updateSharingGroup(
 
   const merged: SharingGroupRecord = {
     ...existing,
-    ...updates,
+    ...namedFields(updates), // a field given as undefined keeps its value, as on PostgreSQL
     id: existing.id, // id is immutable
     ownerGaii: existing.ownerGaii, // ownerGaii is immutable
     createdAt: existing.createdAt, // createdAt is immutable

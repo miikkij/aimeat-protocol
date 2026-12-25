@@ -11,6 +11,8 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-25 — changeOrganismAgents: agents on and off the agent list atomically (security review portion
+ *     58, coherence C3).
  *   2026-12-25 — updatePendingApproval takes `expect`: the write only while the stored approval still is
  *     what the caller read (security review portion 59, F-cb62d9abe3).
  *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
@@ -37,6 +39,7 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { ArchiveFilter, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord, OrganismReputationRecord, PendingApprovalExpect, PendingApprovalRecord, PendingApprovalUpdate } from '../interface.js';
+import type { OrganismAgentChange, OrganismAgentList } from '../organism-agent-list.js';
 
 export interface OrganismRepository {
   createOrganism(record: OrganismRecord): Promise<OrganismRecord>;
@@ -47,6 +50,12 @@ export interface OrganismRepository {
   updateOrganism(id: string, updates: Partial<OrganismRecord>): Promise<OrganismRecord | null>;
   /** One name in (`add`) or out (`remove`) of the admins list, atomically; the list after it, or null. */
   changeOrganismAdmins(id: string, change: { add?: string; remove?: string }): Promise<string[] | null>;
+  /**
+   * Agents on (`add`) or off (`remove`, `removeOfOwner`) the agent list as it is stored at the write, so
+   * two changes at the same moment both stay. Every writer of `agentGaiis` uses it, never updateOrganism
+   * with a list read earlier. `updatedAt` moves only when the list changed. Null: no such organism.
+   */
+  changeOrganismAgents(id: string, change: OrganismAgentChange): Promise<OrganismAgentList | null>;
   /**
    * One name onto the organism's member list (and, with `admin`, onto its admins list), in one
    * atomic change, so a membership change made at the same moment stays. A name already on a list

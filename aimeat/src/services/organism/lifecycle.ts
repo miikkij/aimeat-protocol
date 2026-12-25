@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-25 — An organism with its board and its creator's seat, and a join, are stored only while the
+ *     person's account stands (security review portion 58, C1).
  *   2026-12-24 — A deleted team takes with it which apps it used (services/team/tools-store.ts).
  *   2026-12-24 — A deleted team takes with it what its members' AIs proposed to it and when each member
  *     was written to (services/team/proposals-store.ts, start-store.ts). The unit it belonged to and the teams in it
@@ -111,6 +113,7 @@ import type { Storage, OrganismRecord, OrganismMembershipRecord, JoinRequestReco
 import { emitChange } from '../event-bus.js';
 import { recordPublicActivity } from '../public-activity.js';
 import { recordAccountEvent } from '../account/events.js';
+import { accountsNow } from '../account/late-write.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { resolveShape, applyOrganismShape, type ShapedWorkspace, type ShapedWorkspaceFailure } from './shape-apply.js';
 import { getOrganismReadme, setOrganismReadme } from './readme.js';
@@ -306,6 +309,7 @@ export async function createOrganismRecord(
 ): Promise<OrganismRefusal | ({ ok: true; organism: OrganismRecord; workspaces?: ShapedWorkspace[]; workspacesNotCreated?: ShapedWorkspaceFailure[] } & DoorAsk)> {
   const { storage, config } = deps;
 
+  const account = await accountsNow(storage, creatorOwner);
   // An outsider works in the organisms they were invited to and makes none of their own (federation
   // phase D.1, account/external.ts).
   if (await isExternalAccount(storage, creatorOwner)) {
@@ -353,53 +357,56 @@ export async function createOrganismRecord(
   // The board belongs to the organism's CREATOR, not to whichever principal made the call.
   // routes/boards.ts compares board.ownerGaii by equality for update and delete, so a board stamped
   // with an agent GAII locks the human creator out of the board of their own organism.
-  await storage.createBoard({
-    id: boardId,
-    name: `${name} — Discussion`,
-    description: `Discussion board for ${name}`,
-    // A listed or private organism's board is read by its active members (services/organism/board.ts).
-    visibility: organismBoardVisibility(id, visibility),
-    ownerGaii: `${creatorOwner}@${config.nodeId}`,
-    allowedGaiis: [],
-    createdAt: now,
-  });
+  const organism = await account.write(async () => {
+    await storage.createBoard({
+      id: boardId,
+      name: `${name} — Discussion`,
+      description: `Discussion board for ${name}`,
+      // A listed or private organism's board is read by its active members (services/organism/board.ts).
+      visibility: organismBoardVisibility(id, visibility),
+      ownerGaii: `${creatorOwner}@${config.nodeId}`,
+      allowedGaiis: [],
+      createdAt: now,
+    });
 
-  const organism = await storage.createOrganism({
-    id,
-    name,
-    description,
-    type,
-    location: (input.location && typeof input.location === 'object' ? input.location : {}) as OrganismRecord['location'],
-    interests: Array.isArray(input.interests) ? (input.interests as string[]) : [],
-    // creatorGhii is the deprecated mirror of owners[0]; createdBy is the fact that never moves.
-    creatorGhii: creatorOwner,
-    createdBy: creatorOwner,
-    owners: [creatorOwner],
-    admins: [creatorOwner],
-    members: [creatorOwner],
-    agentGaiis: [],
-    boardId,
-    joinPolicy,
-    maxMembers,
-    visibility,
-    memberVisibility,
-    moderationConfig: {
-      flagsEnabled: true,
-      autoHideThreshold: 3,
-      appealsEnabled: true,
-    },
-    memoryNamespace: `organism.${id}`,
-    createdAt: now,
-    updatedAt: now,
-  });
+    const made = await storage.createOrganism({
+      id,
+      name,
+      description,
+      type,
+      location: (input.location && typeof input.location === 'object' ? input.location : {}) as OrganismRecord['location'],
+      interests: Array.isArray(input.interests) ? (input.interests as string[]) : [],
+      // creatorGhii is the deprecated mirror of owners[0]; createdBy is the fact that never moves.
+      creatorGhii: creatorOwner,
+      createdBy: creatorOwner,
+      owners: [creatorOwner],
+      admins: [creatorOwner],
+      members: [creatorOwner],
+      agentGaiis: [],
+      boardId,
+      joinPolicy,
+      maxMembers,
+      visibility,
+      memberVisibility,
+      moderationConfig: {
+        flagsEnabled: true,
+        autoHideThreshold: 3,
+        appealsEnabled: true,
+      },
+      memoryNamespace: `organism.${id}`,
+      createdAt: now,
+      updatedAt: now,
+    });
 
-  await storage.createMembership({
-    id: uuidv4(),
-    organismId: id,
-    ghii: creatorOwner,
-    role: 'creator',
-    status: 'active',
-    joinedAt: now,
+    await storage.createMembership({
+      id: uuidv4(),
+      organismId: id,
+      ghii: creatorOwner,
+      role: 'creator',
+      status: 'active',
+      joinedAt: now,
+    });
+    return made;
   });
 
   emitChange('organisms');
@@ -616,6 +623,7 @@ export async function joinOrganism(
   const { storage, config } = deps;
   const id = organism.id;
 
+  const account = await accountsNow(storage, joinerOwner);
   // Blocked, already a member, already invited, or full: the same answers an access request gets.
   const refused = await membershipRefusal(storage, organism, joinerOwner);
   if (refused) return refused;
@@ -628,7 +636,7 @@ export async function joinOrganism(
     const seated = await inMemberListOrder(storage, config, id, async () => {
       const late = await membershipRefusal(storage, organism, joinerOwner);
       if (late) return late;
-      const seat = await storage.transaction(() => seatMember(storage, { organismId: id, member: joinerOwner, role: 'member', now }));
+      const seat = await account.write(() => seatMember(storage, { organismId: id, member: joinerOwner, role: 'member', now }));
       if (seat.ok) return seat;
       return seat.code === 'NOT_FOUND' ? refuse(404, 'NOT_FOUND', 'Organism not found')
         : await membershipRefusal(storage, organism, joinerOwner) ?? refuse(409, 'CAPACITY_FULL', 'Organism has reached maximum members');

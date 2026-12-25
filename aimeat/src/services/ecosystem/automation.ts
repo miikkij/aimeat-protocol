@@ -22,6 +22,9 @@
  *   - matchesKeyGlob(glob, key) — the tiny prefix/`*` matcher (reuses the workflow globToRegExp)
  * @usage import { runAutomationRecipesForWrite } from './automation.js';
  * @version-history
+ *   2026-12-25 — A recipe's agent goes on the list as it is stored at the write (putAgentOnList), so a list
+ *     changed meanwhile keeps its change (security review portion 58, coherence C3).
+ *   2026-12-25 — A recipe's agent is listed only while its account stands (security review portion 58, C1).
  *   2026-12-25 — A recipe starts at most RECIPE_TASKS_PER_HOUR tasks an hour, none on what its own run
  *     wrote (into the owner's space included), and the task names the writer (security review portion 54,
  *     F-d31214f42f).
@@ -40,10 +43,12 @@ import type { AimeatConfig } from '../../config.js';
 import { globToRegExp } from '../workflow/signal-eval.js';
 import { nodeContext } from '../node/context.js';
 import { localAccountOf, buildGAII, parseGEAI } from '../../utils/gaii.js';
+import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { notify } from '../notify.js';
 import { agentAccessOf } from '../organism/agent-access.js';
+import { putAgentOnList } from '../organism-agents/attach.js';
 
 /** A recipe's keyGlob matches a written key using the same glob grammar the event plane uses. */
 export function matchesKeyGlob(glob: string, key: string): boolean {
@@ -77,6 +82,7 @@ async function resolveAndGrantOrganism(
   agentGaii: string,
 ): Promise<OrganismRecord | null> {
   try {
+    const accounts = await accountsNow(storage, null, [agentGaii]);
     // Organism membership/creator is keyed by the bare owner name (per CLAUDE.md), but historic
     // records may store the full GHII — accept either form when checking control.
     const ownerForms = new Set([ownerName, ownerGhii]);
@@ -91,17 +97,15 @@ async function resolveAndGrantOrganism(
       return null;
     }
     // The owner must control this organism before we attach their agent to it.
-    let controlled =
-      ownerForms.has(org.creatorGhii) ||
-      org.admins.some(a => ownerForms.has(a)) ||
-      org.members.some(m => ownerForms.has(m));
-    if (!controlled) {
+    const controls = async (of: OrganismRecord): Promise<boolean> => {
+      if (ownerForms.has(of.creatorGhii) || of.admins.some(a => ownerForms.has(a)) || of.members.some(m => ownerForms.has(m))) return true;
       for (const form of ownerForms) {
-        const membership = await storage.getMembership(org.id, form).catch(err => { logger.warn('resolveAndGrantOrganism: continuing after a suppressed failure', { error: String(err) }); return null; });
-        if (membership && membership.status === 'active') { controlled = true; break; }
+        const membership = await storage.getMembership(of.id, form).catch(err => { logger.warn('resolveAndGrantOrganism: continuing after a suppressed failure', { error: String(err) }); return null; });
+        if (membership && membership.status === 'active') return true;
       }
-    }
-    if (!controlled) {
+      return false;
+    };
+    if (!(await controls(org))) {
       logger.warn('automation recipe organism not owned/joined by the recipe owner — not attaching the agent', { organism: org.id, owner: ownerName });
       return org;
     }
@@ -113,11 +117,13 @@ async function resolveAndGrantOrganism(
       return org;
     }
     if (!org.agentGaiis.includes(agentGaii)) {
-      await storage.updateOrganism(org.id, {
-        agentGaiis: [...org.agentGaiis, agentGaii],
-        updatedAt: new Date().toISOString(),
+      const { id } = org;
+      const listed = await putAgentOnList(storage, accounts, {
+        organismId: id, agentGaii,
+        mayStay: async () => { const now = await storage.getOrganism(id); return !!now && controls(now); },
       });
-      logger.info('automation recipe attached agent to organism for report routing', { organism: org.id, agentGaii });
+      if (listed) logger.info('automation recipe attached agent to organism for report routing', { organism: id, agentGaii });
+      else logger.warn('automation recipe owner left the organism meanwhile — not attaching the agent', { organism: id, owner: ownerName });
     }
     return org;
   } catch (err) {

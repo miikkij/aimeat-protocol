@@ -18,6 +18,8 @@
  *   - GET    /v1/shares/incoming     -- What has been shared WITH me
  *   - DELETE /v1/shares/:shareId     -- Stop sharing
  * @version-history
+ *   2026-12-25 -- PATCH /v1/groups/:id: a comment only; the storage writes the named fields (security
+ *     review portion 58, coherence C3).
  *   2026-12-14 -- GET /v1/shares says why an owner's agent lists the owner's shares without
  *     consent:groups (kept by the developer's decision, portion 9 C7).
  *   2026-12-14 -- GET /v1/groups/:id/shares asks services/group-shares.ts groupSharesFor: the owner's
@@ -133,8 +135,8 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     const id = req.params.id as string;
     const ownerGaii = resolve(req);
 
-    // The storage update writes the whole row from its own read, member list included, so it runs in
-    // the group's lock, as a member change does (services/sharing-group-members.ts inGroupOrder).
+    // In the group's lock, as a member change is (services/sharing-group-members.ts inGroupOrder). The
+    // storage writes only the fields named here, so the member list stays as it is stored.
     await inGroupOrder({ storage, config }, id, async () => {
       const group = await storage.getSharingGroup(id);
       if (!group) {
