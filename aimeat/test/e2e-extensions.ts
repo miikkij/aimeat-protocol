@@ -602,7 +602,8 @@ await test('Oversized extension memory write is rejected (H-5)', async () => {
         headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: 'huge', size: 2 * 1024 * 1024 }),
     });
-    assert(status === 500, `expected 500 (rejected), got ${status}: ${JSON.stringify(body)}`);
+    // 413 since 2026-12-25: a full quota is the caller's request, and a 500 reads as a fault in the node.
+    assert(status === 413 && body.error?.code === 'EXTENSION_REFUSED', `expected 413 EXTENSION_REFUSED, got ${status}: ${JSON.stringify(body.error)}`);
     assert(body.ok === false && /QUOTA_EXCEEDED/.test(body.error?.message ?? ''),
         `expected QUOTA_EXCEEDED, got: ${JSON.stringify(body.error)}`);
 });
