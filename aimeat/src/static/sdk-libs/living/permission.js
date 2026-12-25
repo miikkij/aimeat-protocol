@@ -81,15 +81,24 @@ function stable(v) {
   return JSON.stringify(v === undefined ? null : v);
 }
 
+/** A value with its numbers left out: the texts and their places in it, and null for no text at all. */
+function textsOf(value) {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return null;
+  const keys = Object.keys(value).filter(function (k) { return textsOf(value[k]) !== null || (isNaN(Number(k)) && !Array.isArray(value)); });
+  return keys.length ? keys.sort().map(function (k) { return [k, textsOf(value[k])]; }) : null;
+}
+
 /**
  * What the document says and does, as one text. A number is left out: a person moves a slider and
- * reads the same document. A text is kept, because a text is what an agent would be told.
+ * reads the same document. A text is kept, also one inside a list, because a text is what an agent
+ * would be told.
  */
 function contentOf(doc) {
   const nodes = ((doc || {}).model || {}).nodes || {};
   const out = Object.keys(nodes).sort().map(function (id) {
     const node = Object.assign({}, nodes[id]);
-    if (typeof node.value !== 'string') delete node.value;
+    node.value = textsOf(node.value);
     return [id, node];
   });
   return stable([doc.title, out]);
@@ -120,11 +129,13 @@ export function createPermission(spec) {
   const langs = typeof spec.langs === 'function' ? spec.langs : function () { return []; };
   const author = String(spec.author || '').trim();
   let destroyed = false;
+  /** The document as it was opened. A later edit in a gear is still an edit of this document. */
+  const opened = contentOf(doc);
 
   /** What is known about the person who is signed in now. Replaced when another one comes. */
   let mine = fresh('');
   function fresh(who) {
-    return { who: who, own: false, allowed: new Set(), refused: new Set(), loading: null, asking: null, close: null };
+    return { who: who, own: false, allowed: new Set(), refused: new Set(), loading: null, asking: null, close: null, writing: Promise.resolve() };
   }
   function current() {
     const who = accountNow() || (sessionNow() ? '?' : '');
@@ -154,7 +165,7 @@ export function createPermission(spec) {
   /** What the answers are kept under, or '' when this page cannot tell documents apart. */
   async function nameOfDoc() {
     if (author && doc.key) return 'by:' + author + '|' + String(doc.key);
-    const hash = await digest(contentOf(doc));
+    const hash = await digest(opened);
     return hash ? 'text:' + hash : '';
   }
 
@@ -189,9 +200,8 @@ export function createPermission(spec) {
       if (author) {
         if (personOf(author) === st.who) { st.own = true; return; }
       } else if (doc.key) {
-        const now = contentOf(doc);
         const kept = await readKey(String(doc.key));
-        if (kept && recordIn(kept.value, function (v) { return contentOf(v) === now; })) { st.own = true; return; }
+        if (kept && recordIn(kept.value, function (v) { return contentOf(v) === opened; })) { st.own = true; return; }
       }
       const name = await nameOfDoc();
       const stored = await readKey(PERMISSIONS_KEY);
@@ -222,33 +232,61 @@ export function createPermission(spec) {
     return { docs: out };
   }
 
-  /** Keep what this person allows for this document. A failed write is said in the console. */
-  async function keep(st) {
-    const name = await nameOfDoc();
+  /**
+   * Write ONE change to this person's record: recipients added, or everything of this document removed.
+   * Each try applies the change to the record as it is now, so another tab's answer or withdrawal stands.
+   * @param {any} st @param {{ add?: string[], clear?: boolean }} change
+   */
+  async function write(st, change) {
     const session = sessionNow();
+    const name = await nameOfDoc();
     if (!name || !session || mine !== st) return;
-    const allow = Array.from(st.allowed);
+    const here = allowedIn(readLocal(st.who), name);
+    if (change.clear && here.length) keepLocal(st.who, name, []);
+    const add = change.clear ? [] : here.concat(change.add || []);
     for (let i = 0; i < TRIES; i++) {
       const at = await readKey(PERMISSIONS_KEY);
-      if (!at || mine !== st) break;
-      const res = await session.fetch('/v1/memory', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          key: PERMISSIONS_KEY, value: withAnswer(at.value, name, allow), visibility: 'private', expected_version: at.version,
-        }),
-      });
-      if (res && res.ok) {
-        // An older answer of this browser alone would outlive a withdrawal.
-        if (allowedIn(readLocal(st.who), name).length) localStorage.setItem(localKey(st.who), JSON.stringify(withAnswer(readLocal(st.who), name, [])));
+      if (mine !== st) return;
+      if (!at) break;
+      const have = allowedIn(at.value, name);
+      const next = change.clear ? [] : Array.from(new Set(have.concat(add)));
+      let done = next.length === have.length;
+      if (!done) {
+        const res = await session.fetch('/v1/memory', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            key: PERMISSIONS_KEY, value: withAnswer(at.value, name, next), visibility: 'private', expected_version: at.version,
+          }),
+        });
+        done = !!(res && res.ok);
+        if (!done && !(res && res.error && res.error.code === 'VERSION_CONFLICT')) break;
+      }
+      if (done) {
+        // The record holds the answer now. One of this browser alone would outlive a withdrawal elsewhere.
+        if (here.length && !change.clear) keepLocal(st.who, name, []);
         return;
       }
-      if (!(res && res.error && res.error.code === 'VERSION_CONFLICT')) break;
     }
     if (mine !== st) return;
-    localStorage.setItem(localKey(st.who), JSON.stringify(withAnswer(readLocal(st.who), name, allow)));
+    if (change.clear) {
+      throw Object.assign(new Error('The permission of this document is still in the memory record ' + PERMISSIONS_KEY
+        + ', because this page could not change that record.'), { code: 'NOT_WITHDRAWN' });
+    }
+    keepLocal(st.who, name, Array.from(new Set(add)));
   }
-  function save(st) {
-    return keep(st).catch(function (/** @type {any} */ e) {
+  function keepLocal(who, name, allow) {
+    localStorage.setItem(localKey(who), JSON.stringify(withAnswer(readLocal(who), name, allow)));
+  }
+
+  /** One write at a time and in the order of the person's presses: a withdrawal follows the Allow before it. */
+  function inOrder(st, change) {
+    const run = st.writing.then(function () { return write(st, change); });
+    // The next write waits for this one to end either way. A failure goes to whoever asked for the write.
+    st.writing = Promise.allSettled([run]);
+    return run;
+  }
+  function save(st, keys) {
+    return inOrder(st, { add: keys }).catch(function (/** @type {any} */ e) {
       console.warn('[aimeat-living] the permission holds on this page only, because it could not be stored:', (e && e.message) || e);
     });
   }
@@ -317,7 +355,7 @@ export function createPermission(spec) {
       const yes = await question(st, keys);
       if (destroyed || current() !== st) return;
       for (const one of keys) { (yes ? st.allowed : st.refused).add(one); if (yes) st.refused.delete(one); }
-      if (yes) save(st);
+      if (yes) save(st, keys);
       changed();
     };
     const run = turn.then(show);
@@ -364,7 +402,7 @@ export function createPermission(spec) {
       st.allowed.add(key);
       st.refused.delete(key);
       changed();
-      await save(st);
+      await save(st, [key]);
     },
 
     /** Whether this person said "Not now" to this recipient on this page. */
@@ -378,7 +416,10 @@ export function createPermission(spec) {
       };
     },
 
-    /** Forget what this person allowed for this document. The next message asks again. */
+    /**
+     * Forget what this person allowed for this document. The next message asks again. Rejects with the code
+     * NOT_WITHDRAWN when the record could not be changed, because the answer then still holds elsewhere.
+     */
     async withdraw() {
       const st = current();
       if (!st.who) return;
@@ -386,7 +427,7 @@ export function createPermission(spec) {
       if (current() !== st) return;
       st.allowed.clear();
       changed();
-      await save(st);
+      await inOrder(st, { clear: true });
     },
 
     /** Another account is on the page: an open question closes, and nothing of the last one holds. */

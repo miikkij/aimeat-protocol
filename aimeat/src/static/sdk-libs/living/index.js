@@ -722,7 +722,10 @@ export function mount(target, doc, opts) {
     hooks() { return deliveries.status(); },
     /** What the reader allowed this document to do by itself: { own, needs, allowed, refused }. */
     permission() { return permission.state(); },
-    /** Forget what the reader allowed for this document, so that it asks again. */
+    /**
+     * Forget what the reader allowed for this document, so that it asks again. A Promise that rejects with
+     * the code NOT_WITHDRAWN when the reader's record could not be changed.
+     */
     withdraw() { return permission.withdraw(); },
     /** The last fifty deliveries this mount made, oldest first. */
     deliveries() { return deliveries.list(); },
