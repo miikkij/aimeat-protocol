@@ -13,7 +13,9 @@
  *       approves it in person, and only then is a key made, shown to the owner once (ruled 2026-11-07);
  *     - create, change, pause, resume, rotate, delete: the owner, or a principal holding
  *       receivers:manage, which is outside every wildcard. A key made by such a principal is answered
- *       to it once, because its task is often to put the key into the program's secret store;
+ *       to it once, because its task is often to put the key into the program's secret store. A key into
+ *       the owner's memory with the verb read or delete also needs the permission the same act asks of the
+ *       caller without a webhook (needVerbs);
  *     - stop and start any receiver, and decide one waiting for the operator: the operator.
  *   A session from another node is refused everything here.
  *
@@ -28,6 +30,9 @@
  *   operatorSetStopped · operatorDecide · mintReceiverKey · receiversUsingCsm
  * @usage const out = await createOrPropose(deps, caller, body, { propose: false });
  * @version-history
+ *   2026-12-25 — The verbs read and delete into the owner's memory ask for the caller's own permission to
+ *     read or delete there (needVerbs), and a change of settings is merged onto the record it replaces
+ *     (security review portion 54, F-f88532fa4e, F-6cbab91f3a).
  *   v1.3.0 — 2026-12-12 — A workspace target is told by its space: a row space, a record space (published
  *     records), a document space refused (422 DOCUMENT_SPACE), a missing one 404, and a record space
  *     that names extensions refused (403 ACCESS_DENIED, reason FENCED_SPACE), since a program is not a person.
@@ -45,6 +50,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
+import { READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { appMayWriteKey, isServerWrittenKey } from '../../utils/reserved-keys.js';
@@ -87,6 +93,31 @@ function needManage(caller: CallerContext, action: string): void {
     refuseVisitor(caller);
     if (!caller.has(RECEIVERS_MANAGE_SCOPE)) {
         throw new ReceiverError(403, 'SCOPE_DENIED', `${action} needs the "${RECEIVERS_MANAGE_SCOPE}" permission, which only the owner gives, on the agent's page. Without it, propose the incoming webhook and the owner approves it.`);
+    }
+}
+
+/** The verbs that do more than write, and the permission each act asks of a caller without a webhook. */
+const VERB_WORDS: ReadonlyArray<{ verb: ReceiverVerb; does: string; asAgent: string; asOwnersOwn: string }> = [
+    { verb: 'read', does: 'reads the owner\'s records, the private ones too', asAgent: READ_AS_OWNER_SCOPE, asOwnersOwn: 'memory:read' },
+    { verb: 'delete', does: 'deletes the owner\'s records', asAgent: WRITE_AS_OWNER_SCOPE, asOwnersOwn: 'memory:delete' },
+];
+
+/**
+ * The API key of a webhook into the owner's memory does what the webhook's verbs say, so a caller that
+ * is answered the key, or widens the verbs, needs for `verbs` what the same act asks of it without a
+ * webhook: an agent or an ecosystem app the as-owner permission, an app or a narrow access token of the
+ * owner the plain one. The owner in person passes. Writing needs nothing more: it is what
+ * receivers:manage gives. The refusal names the permission and the proposal, which needs neither.
+ */
+function needVerbs(caller: CallerContext, target: ReceiverRecord['target'], verbs: readonly ReceiverVerb[]): void {
+    if (target.kind !== 'key' && target.kind !== 'prefix') return;
+    for (const w of VERB_WORDS) {
+        if (!verbs.includes(w.verb)) continue;
+        const word = caller.kind === 'agent' || caller.kind === 'ecosystem' ? w.asAgent : w.asOwnersOwn;
+        if (caller.has(word)) continue;
+        throw new ReceiverError(403, 'SCOPE_DENIED',
+            `An incoming webhook with the verb "${w.verb}" ${w.does} at its place, so making one, adding the verb or getting its API key needs the "${word}" permission, which the owner gives. Without it, leave the verb out, or propose the incoming webhook (action propose, POST /v1/receivers/proposals): the owner approves it and gets the API key.`,
+            { needs: word });
     }
 }
 
@@ -233,6 +264,7 @@ export async function createOrPropose(
     if (mode === 'off') throw new ReceiverError(403, 'RECEIVERS_OFF', 'The operator of this server has switched incoming webhooks off.');
     const input = normalizeReceiverInput(body);
     if (typeof input === 'string') throw new ReceiverError(400, 'INVALID_INPUT', input);
+    if (!opts.propose) needVerbs(caller, input.target, input.verbs);
     input.target = await checkTarget(deps, caller, input.target);
     const schema = await resolveSchema(deps, caller, input.csm, input.csmVersion);
     const now = new Date();
@@ -295,14 +327,8 @@ export async function decideProposal(deps: ReceiverDeps, caller: CallerContext, 
     return { receiver: v, key: k.key, say: sayCreated(out, v.address as string, true) };
 }
 
-/** Change the limits, verbs, end date, names, visibility or the CSM version of one receiver. Target and CSM stay. */
-export async function updateSettings(deps: ReceiverDeps, caller: CallerContext, name: string, patch: Record<string, unknown>) {
-    needManage(caller, 'Changing an incoming webhook');
-    if (patch.target !== undefined || patch.csm !== undefined || patch.name !== undefined) {
-        throw new ReceiverError(400, 'INVALID_INPUT', 'An incoming webhook keeps its name, target and CSM. Make a new incoming webhook for another place or another shape; csm_version moves it to a newer version of the same CSM.');
-    }
-    const cur = await mustGet(deps, caller.ownerGhii, name);
-    // The same checks as at creation, read off a body made of the current record and the patch.
+/** The settings of `cur` with `patch` on top, by the same checks as at creation. */
+function mergedSettings(cur: ReceiverRecord, patch: Record<string, unknown>) {
     const merged = normalizeReceiverInput({
         name: cur.name,
         target: cur.target.kind === 'key' ? { key: cur.target.key }
@@ -316,18 +342,36 @@ export async function updateSettings(deps: ReceiverDeps, caller: CallerContext, 
         expires_days: patch.expires_days ?? 1,
     });
     if (typeof merged === 'string') throw new ReceiverError(400, 'INVALID_INPUT', merged);
-    let schema = cur.schema;
-    if (patch.csm_version !== undefined) {
-        if (!cur.schema) throw new ReceiverError(400, 'INVALID_INPUT', 'This incoming webhook has no CSM to move to another version.');
-        schema = await resolveSchema(deps, caller, cur.schema.csm, Number(patch.csm_version));
+    return merged;
+}
+
+/** Change the limits, verbs, end date, names, visibility or the CSM version of one receiver. Target and CSM stay. */
+export async function updateSettings(deps: ReceiverDeps, caller: CallerContext, name: string, patch: Record<string, unknown>) {
+    needManage(caller, 'Changing an incoming webhook');
+    if (patch.target !== undefined || patch.csm !== undefined || patch.name !== undefined) {
+        throw new ReceiverError(400, 'INVALID_INPUT', 'An incoming webhook keeps its name, target and CSM. Make a new incoming webhook for another place or another shape; csm_version moves it to a newer version of the same CSM.');
     }
-    const out = await updateReceiver(deps.storage, caller.ownerGhii, name, r => ({
-        ...r, displayName: merged.displayName ?? r.displayName,
-        ...(merged.description !== undefined ? { description: merged.description } : {}),
-        // A workspace target keeps the kind decided when it was made (a record space or a row space).
-        target: merged.target.kind === 'space' ? r.target : merged.target, verbs: merged.verbs, limits: merged.limits, visibility: merged.visibility, schema,
-        ...(patch.expires_days !== undefined ? { expiresAt: new Date(Date.now() + merged.expiresDays * 86_400_000).toISOString() } : {}),
-    }));
+    // The CSM's name never changes on a webhook, so the version is resolved once, before the write.
+    const seen = await mustGet(deps, caller.ownerGhii, name);
+    let schema: ReceiverSchema | null | undefined;
+    if (patch.csm_version !== undefined) {
+        if (!seen.schema) throw new ReceiverError(400, 'INVALID_INPUT', 'This incoming webhook has no CSM to move to another version.');
+        schema = await resolveSchema(deps, caller, seen.schema.csm, Number(patch.csm_version));
+    }
+    // Merged onto the record the write replaces, not onto the one read above: a change that landed in
+    // between keeps every setting this one does not name.
+    const out = await updateReceiver(deps.storage, caller.ownerGhii, name, r => {
+        const merged = mergedSettings(r, patch);
+        needVerbs(caller, r.target, merged.verbs.filter(v => !r.verbs.includes(v)));
+        return {
+            ...r, displayName: merged.displayName ?? r.displayName,
+            ...(merged.description !== undefined ? { description: merged.description } : {}),
+            // A workspace target keeps the kind decided when it was made (a record space or a row space).
+            target: merged.target.kind === 'space' ? r.target : merged.target, verbs: merged.verbs, limits: merged.limits, visibility: merged.visibility,
+            ...(schema !== undefined ? { schema } : {}),
+            ...(patch.expires_days !== undefined ? { expiresAt: new Date(Date.now() + merged.expiresDays * 86_400_000).toISOString() } : {}),
+        };
+    });
     emitChange('receivers', caller.ownerGhii);
     return { receiver: view(deps, caller.owner, out) };
 }
@@ -357,6 +401,8 @@ export async function rotateKey(deps: ReceiverDeps, caller: CallerContext, name:
     const now = Date.now();
     const out = await updateReceiver(deps.storage, caller.ownerGhii, name, r => {
         if (!r.keyHash) throw new ReceiverError(409, 'NOT_ACTIVE', `"${name}" has no API key yet: it waits for a decision.`);
+        // The new key is answered to the caller. One that was answered the key in use gets nothing new.
+        if (r.keyAnsweredTo !== caller.principal) needVerbs(caller, r.target, r.verbs);
         // Who is answered the new key is recorded, so removing that agent or app names this receiver
         // as well as removing its maker does (./makers.ts; secaudit2026nov08b round 15).
         return {

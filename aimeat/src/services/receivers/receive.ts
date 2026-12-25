@@ -25,6 +25,9 @@
  * @structure ReceiveRequest · ReceiveAnswer · receive · describeReceiver · mergePatch
  * @usage const out = await receive(fanout, ctx, { method, sub, body, contentType, bytes, idempotencyKey, ifMatch, dryRun });
  * @version-history
+ *   2026-12-25 — A test merge by a program that may not read answers what it sent and whether it fits; a new
+ *     key under a prefix is counted and written by one call at a time; a named record id cannot reach
+ *     another space of the workspace (security review portion 54, F-aa58cb5287, F-4891b9c607, F-008bba2da2).
  *   2026-12-23 — A message that replaces a record another member holds gets its content risk marks on that
  *     record (publishRecordsBatchOp `fromOutside`): they were made for the webhook's owner, who holds no
  *     record there, and the message was not held (security review portion 41).
@@ -60,7 +63,8 @@ import { readerForCaller } from '../classification/reader.js';
 import { fencedSpaceRefusal } from '../fenced-space.js';
 import { placeStopRefusal } from '../organism/namespace-access.js';
 import { RECEIVER_SUB_RE, verbOfMethod, receiverAddress, type ReceiverVerb } from './contract.js';
-import { ReceiverError } from './store.js';
+import { ReceiverError, oneAtATime } from './store.js';
+import { readWorkspaceManifest } from '../workspace/meta.js';
 import { logDelivery, takeMinuteSlot, takeDaySlot } from './deliveries.js';
 import type { ReceiverContext } from './verify.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
@@ -71,7 +75,7 @@ export interface ReceiveRequest {
     sub: string | null;
     body: unknown;
     contentType: string;
-    /** The body's size in bytes as it arrived. */
+    /** The message's size in bytes, unpacked when it arrived packed (Content-Encoding). */
     bytes: number;
     idempotencyKey: string | null;
     /** A version from If-Match, for PUT and PATCH on a memory record. */
@@ -125,6 +129,28 @@ function checkShape(ctx: ReceiverContext, value: unknown, index?: number): void 
     if (!s) return;
     const v = validateValueAgainstSchema(value, s.jsonSchema);
     if (!v.ok) throw schemaRefusal(v.violations, v.errors, `${s.csm} v${s.version}`, index);
+}
+
+/**
+ * The shape of a merged value, for a program that may not read: a violation in a field it sent, or a
+ * field that is missing, is named as always. One in a field it did not send says only that there is one,
+ * because its path and name are the stored record's.
+ */
+function checkMergedShape(ctx: ReceiverContext, value: unknown, patch: unknown): void {
+    const s = ctx.receiver.schema;
+    if (!s) return;
+    const v = validateValueAgainstSchema(value, s.jsonSchema);
+    if (v.ok) return;
+    const sent = new Set(sentFields(patch));
+    const all = v.violations ?? [];
+    const told = all.filter(x => x.schema_rule === 'required' || sent.has(String(x.params?.additionalProperty ?? x.path.split('/')[1] ?? '')));
+    if (told.length < all.length || !all.length) told.push({ path: '/', schema_rule: 'stored', message: 'a field of the stored record, which you did not send, does not match' });
+    throw schemaRefusal(told, undefined, `${s.csm} v${s.version}`);
+}
+
+/** The names of the top-level fields a message holds. */
+function sentFields(body: unknown): string[] {
+    return body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
 }
 
 /** A row id from an Idempotency-Key: the same key always names the same row. */
@@ -248,8 +274,19 @@ async function runMemory(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rece
         return { status: 200, data: { key, deleted: true, restorable_until: out.restorableUntil } };
     }
 
-    // write or merge
-    const current = await storage.getMemory(ctx.ownerGhii, key!);
+    // A new key under a prefix is counted and written by one call at a time, or parallel calls all count
+    // before any of them has written and pass the number the owner allowed.
+    if (r.target.kind === 'prefix' && !rq.dryRun && !(await storage.getMemory(ctx.ownerGhii, key!))) {
+        return oneAtATime('receiver-new-key', `${ctx.ownerGhii}\n${r.target.prefix}`, () => writeMemory(deps, ctx, rq, verb, key!));
+    }
+    return writeMemory(deps, ctx, rq, verb, key!);
+}
+
+/** A write or a merge at one memory key, from the record as it is now. */
+async function writeMemory(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: ReceiveRequest, verb: 'write' | 'merge', key: string): Promise<ReceiveAnswer> {
+    const r = ctx.receiver;
+    const { storage } = deps;
+    const current = await storage.getMemory(ctx.ownerGhii, key);
     if (r.target.kind === 'prefix' && !current) {
         const existing = await storage.listMemory(ctx.ownerGhii, { prefix: `${r.target.prefix}.` });
         if (existing.length >= r.target.maxKeys) {
@@ -260,21 +297,43 @@ async function runMemory(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rece
         throw new ReceiverError(409, 'VERSION_CONFLICT', `${key} is at version ${current?.version ?? 0}, not ${rq.ifMatch}. Read it again and resend. Nothing was written.`);
     }
     const value = verb === 'merge' ? mergePatch(current?.value ?? {}, rq.body) : rq.body;
-    checkShape(ctx, value);
-    if (rq.dryRun) return { status: 200, data: { dry_run: true, key, would_write: value } };
+    // A merge meets the stored record. A program the owner has not let read learns what it sent and
+    // whether it fits, never what is stored (the verb is refused on GET in run()).
+    const blind = verb === 'merge' && !r.verbs.includes('read');
+    if (blind) checkMergedShape(ctx, value, rq.body); else checkShape(ctx, value);
+    if (rq.dryRun) {
+        return { status: 200, data: blind
+            ? { dry_run: true, key, fits: true, would_merge: rq.body, fields: sentFields(rq.body) }
+            : { dry_run: true, key, would_write: value } };
+    }
 
     const out = await writeMemoryRecord(deps, {
         principal: ctx.principal, targetGaii: ctx.ownerGhii, scopes: ['memory:write'], roles: ['receiver'],
     }, {
-        key: key!, value, visibility: r.visibility, tags: ['receiver'],
+        key, value, visibility: r.visibility, tags: ['receiver'],
         // PATCH and If-Match write on the version read, so a change made in between is never lost.
         ...(current && (verb === 'merge' || rq.ifMatch !== null) ? { expectedVersion: current.version } : {}),
         pipeline: `receiver:${ctx.owner}/${ctx.name}`, ownerScoped: true,
     });
     if (!out.ok) throw new ReceiverError(out.status, out.code, out.message);
     // Content from outside: the risk marks are written beside it, off this request (content/risk-intake.ts).
-    contentRiskAfterWrite({ storage, config: deps.config }, { kind: 'memory', owner: ctx.ownerGhii, key: key! }, { point: 'intake' });
+    contentRiskAfterWrite({ storage, config: deps.config }, { kind: 'memory', owner: ctx.ownerGhii, key }, { point: 'intake' });
     return { status: current ? 200 : 201, data: { key, version: out.record.version, receiver: `${ctx.owner}/${ctx.name}` } };
+}
+
+/**
+ * Refuse a record id that names a record of another space: `private.x` in the space `tasks` is stored at
+ * tasks.private.x, which is the record `x` of the space `tasks.private` when the workspace has one
+ * (services/workspace/record-key.ts spaceRowAt reads it so). Any other id with a dot is one name.
+ */
+async function refuseAnotherSpacesRecord(deps: MemoryWriteFanout, t: { organismId: string; ws: string; space: string }, id: string): Promise<void> {
+    const manifest = await readWorkspaceManifest(deps.storage, t.organismId, t.ws, deps.config.nodeId);
+    const at = `${t.space}.${id}`;
+    const other = ((manifest?.objectTypes ?? []) as Array<{ namespace?: unknown }>)
+        .some(o => typeof o.namespace === 'string' && o.namespace.length > t.space.length && (at === o.namespace || at.startsWith(`${o.namespace}.`)));
+    if (other) {
+        throw new ReceiverError(400, 'INVALID_SUB', `"${id}" is the address of a record in another space of the workspace. This incoming webhook writes to ${t.space} only: use a record id that does not begin with another space's name. Nothing was written.`);
+    }
 }
 
 /**
@@ -308,8 +367,9 @@ async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rec
     // publish below, which runs as the owner in person, is not reached (placeStopRefusal, the same
     // answer as on a row space; F-2bbf6fb531, decided 2026-12-13).
     await refuseIfPlaceStopped(deps, t.organismId);
-    if (rq.dryRun) return { status: 200, data: { dry_run: true, records: 1 } };
     const named = rq.sub && rq.sub !== '_self' ? rq.sub : null;
+    if (named) await refuseAnotherSpacesRecord(deps, t, named);
+    if (rq.dryRun) return { status: 200, data: { dry_run: true, records: 1 } };
     const id = named
         ?? (rq.idempotencyKey ? `rcv-${createHash('sha256').update(`${ctx.name}\u0000${rq.idempotencyKey}`).digest('hex').slice(0, 24)}` : `rcv-${randomUUID().replace(/-/g, '').slice(0, 24)}`);
     const caller: WorkspaceOpsCaller = {

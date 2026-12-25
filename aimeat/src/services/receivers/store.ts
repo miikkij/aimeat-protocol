@@ -12,6 +12,8 @@
  *   deleteReceiverRecord · listAllReceivers
  * @usage const r = await getReceiver(storage, 'alice@node', 'ruuvi');
  * @version-history
+ *   2026-12-25 — oneAtATime: the count of an owner's webhooks and the new one are one step (security review
+ *     portion 54, F-4891b9c607).
  *   v1.0.1 — 2026-11-08 — The refusal messages say incoming webhook; every code stays
  *     (secaudit2026nov08b round 15b).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
@@ -19,6 +21,7 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { serviceRecords, serviceNamespaceOf, ownerOfServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../service-records.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { takeLock } from '../ephemeral-claims.js';
 import { RECEIVER_RECORD_PREFIX, MAX_RECEIVERS, parseReceiver, type ReceiverRecord } from './contract.js';
 
 /** A refusal a receiver call answers with: the REST status and code, and a sentence for the caller. */
@@ -41,12 +44,26 @@ export async function getReceiver(storage: Storage, ownerGhii: string, name: str
     return records(storage).get(ownerGhii, name);
 }
 
+/** How long a count and its write hold their place when the process stops, and how long another call waits. */
+const LOCK = { standMs: 15_000, waitMs: 10_000 };
+
+/** Run a count and the write it allows alone for `key`, on every process of the node. */
+export async function oneAtATime<T>(kind: string, key: string, work: () => Promise<T>): Promise<T> {
+    const lock = await takeLock(kind, key, LOCK);
+    if (!lock) throw new ReceiverError(429, 'BUSY', 'Many calls make a new one at the same moment. Try again in a few seconds. Nothing was written.', { retryAfter: 5 });
+    try { return await work(); } finally { await lock.release(); }
+}
+
 /**
  * Store a new receiver. Refused when the owner already holds one of that name (409) or holds the most
- * an owner may (MAX_RECEIVERS). createMemoryIfAbsent decides the name, so two makers at once cannot
- * both take it.
+ * an owner may (MAX_RECEIVERS): counted and stored by one call at a time per owner. createMemoryIfAbsent
+ * decides the name, so two makers at once cannot both take it.
  */
 export async function createReceiverRecord(storage: Storage, ownerGhii: string, record: ReceiverRecord): Promise<void> {
+    await oneAtATime('receiver-new', ownerGhii, () => storeNewReceiver(storage, ownerGhii, record));
+}
+
+async function storeNewReceiver(storage: Storage, ownerGhii: string, record: ReceiverRecord): Promise<void> {
     const existing = await listReceivers(storage, ownerGhii);
     if (existing.some(r => r.name === record.name)) {
         throw new ReceiverError(409, 'NAME_TAKEN', `You already have an incoming webhook called "${record.name}". Choose another name, or change that one.`);

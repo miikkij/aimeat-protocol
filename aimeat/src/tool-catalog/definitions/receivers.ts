@@ -15,6 +15,7 @@
  *   ADMIN_RECEIVER_ACTIONS
  * @usage const checked = checkReceiverInput(input); if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — `verbs` says which permission read and delete also need (security review portion 54).
  *   v1.1.0 — 2026-11-08 — The descriptions say incoming webhook and API key; the tool names, actions,
  *     fields and scopes stay as they are (secaudit2026nov08b round 15b).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
@@ -97,7 +98,7 @@ export const receiverTools = [
             target: { type: 'object', description: 'For propose and create: exactly one of { key }, { prefix, max_keys? } or { organism_id, ws, space }.', zod: z.record(z.string(), z.unknown()) },
             csm: { type: 'string', description: 'For propose and create: the CSM every message is checked against (aimeat_csm lists them). Leave it out to take any JSON.', zod: z.string().max(200) },
             csm_version: { type: 'number', description: 'For propose, create and update: a version of the CSM; default the current one.', zod: z.number().int().positive() },
-            verbs: { type: 'array', description: 'What the program may do besides write (POST, PUT): "merge" (PATCH), "read" (GET of its own target), "delete".', zod: z.array(z.enum(['write', 'merge', 'read', 'delete'])).max(4) },
+            verbs: { type: 'array', description: 'What the program may do besides write (POST, PUT): "merge" (PATCH), "read" (GET of its own target), "delete". On a key or a prefix, read and delete on create, update or rotate also need your own permission to read or delete the owner\'s memory; propose does not.', zod: z.array(z.enum(['write', 'merge', 'read', 'delete'])).max(4) },
             limits: { type: 'object', description: '{ per_minute? (default 60), per_day? (default 5000), max_bytes? (default 65536) }.', zod: z.record(z.string(), z.unknown()) },
             visibility: { type: 'string', description: 'Who may read the records it writes: "private" (default), "owner" or "organism:<id>". Never public.', zod: z.string().max(80) },
             display_name: { type: 'string', description: 'The name the person recognises, e.g. "Ruuvi Lambda".', zod: z.string().max(120) },

@@ -10,6 +10,7 @@
  * @structure receiveRouter(config, storage)
  * @usage app.use(receiveRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A packed message counts at its unpacked size (security review portion 54, F-d457b3b845).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import { Router } from 'express';
@@ -28,10 +29,14 @@ export function receiveRouter(config: AimeatConfig, storage: Storage): Router {
 
     const handle = async (req: Request, res: Response): Promise<void> => {
         const ctx = credentialOf(req, 'receiver');
+        // The size the limit is about is the message's own. A packed body (Content-Encoding) arrives
+        // smaller than the message in it, so it counts as the message it holds; without packing the
+        // declared length is the body's length, which the body parser has checked.
         const declared = Number(req.headers['content-length']);
-        const bytes = Number.isFinite(declared) && declared >= 0
-            ? declared
-            : req.body === undefined ? 0 : Buffer.byteLength(JSON.stringify(req.body), 'utf8');
+        const hasDeclared = Number.isFinite(declared) && declared >= 0;
+        const packed = !/^(?:identity)?$/i.test(String(req.headers['content-encoding'] ?? '').trim());
+        const parsed = (hasDeclared && !packed) || req.body === undefined ? 0 : Buffer.byteLength(JSON.stringify(req.body), 'utf8');
+        const bytes = Math.max(hasDeclared ? declared : 0, parsed);
         const idem = req.headers['idempotency-key'];
         const ifMatch = req.headers['if-match'];
         const version = typeof ifMatch === 'string' ? Number(ifMatch.replace(/^W\//, '').replace(/"/g, '')) : NaN;

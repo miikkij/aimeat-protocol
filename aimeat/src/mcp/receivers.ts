@@ -10,6 +10,7 @@
  * @structure registerReceiverTools(mcp, config, storage, caller)
  * @usage registerReceiverTools(mcp, config, storage, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   2026-12-25 — A refusal names the permission the act lacks (security review portion 54, F-f88532fa4e).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -44,7 +45,9 @@ export function registerReceiverTools(
         } catch (err) {
             if (!(err instanceof ReceiverError)) throw err;
             if (err.code === 'SCOPE_DENIED') {
-                return { content: [{ type: 'text' as const, text: scopeDeniedText(tool, [word], { baseUrl: config.baseUrl, agentGaii: caller().principal }) }], isError: true as const };
+                // A webhook that reads or deletes asks for a second permission, which the refusal names.
+                const needs = typeof err.extra?.needs === 'string' ? err.extra.needs : word;
+                return { content: [{ type: 'text' as const, text: scopeDeniedText(tool, [needs], { baseUrl: config.baseUrl, agentGaii: caller().principal }) }], isError: true as const };
             }
             return toolError(err.code, err.message);
         }

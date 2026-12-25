@@ -10,6 +10,8 @@
  * @structure RECEIVERS_SKILL_ENTRY
  * @usage import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
  * @version-history
+ *   v1.5.2 — 2026-12-25 — The permission the verbs read and delete also need, and what a test PATCH answers
+ *     (security review portion 54).
  *   v1.5.1 — 2026-12-13 — Answers: 409 PLACE_AGENTS_STOPPED while a lead has stopped the agents' work in the
  *     organism of a row or record space target (F-2bbf6fb531, decided 2026-12-13).
  *   v1.5.0 — 2026-12-12 — A record space target: each message one published record that wakes an agent
@@ -116,9 +118,13 @@ Idempotency-Key: <a stable id of this message>
 \`\`\`
 
 - \`GET .../_self\` answers the target, the limits and the JSON schema: read it from the program at start.
-- \`?dry_run=true\` checks a message without storing it: use it while building the program.
+- \`?dry_run=true\` checks a message without storing it: use it while building the program. A test PATCH
+  answers the merged record only when the incoming webhook also has \`read\`; without it, what was sent and
+  whether it fits.
 - Only POST and PUT are on by default. \`verbs\` adds \`merge\` (PATCH, JSON Merge Patch), \`read\` (GET of
-  its own target only) and \`delete\`.
+  its own target only) and \`delete\`. For \`read\` or \`delete\` on a memory key or a prefix,
+  \`create\`, \`update\` and \`rotate\` also need your own permission to do it: memory:read-as-owner for
+  \`read\`, memory:write-as-owner for \`delete\`. Without it, \`propose\`: the person approves and gets the API key.
 - \`Idempotency-Key\` makes a retry replace the same row instead of adding another.
 - Answers: 201 written, 200 replaced, 401 wrong API key (the same for every reason), 403 paused, stopped,
   expired, waiting for approval or the person's account deactivated (\`ACCOUNT_DISABLED\`), 409 a full prefix or a stale If-Match,

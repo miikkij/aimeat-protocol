@@ -41083,6 +41083,8 @@ paths:
         A record space target (`kind: records`, decided when the incoming webhook was made from the space it names) publishes the JSON object as one
         record through the workspace's batch publish, so the space's schema and publish review apply, and an agent that watches the space wakes on it;
         `/{sub}` or `Idempotency-Key` names the record a retry replaces, and the answer is `{ space, id, version, published }`.
+        A `{sub}` that is the address of a record in another space of the workspace is refused with 400 `INVALID_SUB`.
+        The message size limit counts the message itself: a packed body (`Content-Encoding`) counts at its unpacked size.
         A record is written whole with POST or PUT: PATCH is refused with 405 `METHOD_NOT_ALLOWED`, and GET and DELETE with 405 `NOT_OFFERED`.
       tags: [Receivers]
       security: [{ ReceiverKey: [] }]
@@ -41101,7 +41103,7 @@ paths:
         '413': { description: TOO_LARGE }
         '415': { description: UNSUPPORTED_MEDIA_TYPE }
         '422': { description: 'SCHEMA_VALIDATION_FAILED, with `details.fields`' }
-        '429': { description: 'RATE_LIMITED or DAILY_LIMIT, with Retry-After' }
+        '429': { description: 'RATE_LIMITED, DAILY_LIMIT, or BUSY (many calls make a new key under one prefix at the same moment), with Retry-After' }
         '503': { description: RECEIVERS_OFF }
     put:
       operationId: receiverReplace
@@ -41117,12 +41119,12 @@ paths:
     patch:
       operationId: receiverMerge
       summary: Merge fields into the record through an incoming webhook
-      description: JSON Merge Patch (RFC 7396) into the incoming webhook's record, written on the version read; the whole result is checked against the CSM. Needs the verb `merge`; a row space answers 405.
+      description: JSON Merge Patch (RFC 7396) into the incoming webhook's record, written on the version read; the whole result is checked against the CSM. Needs the verb `merge`; a row space answers 405. `?dry_run=true` answers the merged record as `would_write` when the incoming webhook also has the verb `read`; without it the answer is what the program sent, its field names and whether it fits, and a refusal names only fields the program sent or that are missing.
       tags: [Receivers]
       security: [{ ReceiverKey: [] }]
       requestBody: { required: true, content: { application/json: { schema: {} } } }
       responses:
-        '200': { description: '`{ key, version }`' }
+        '200': { description: '`{ key, version }`, or for a dry run `{ dry_run, key, would_write }` with the verb `read` and `{ dry_run, key, fits, would_merge, fields }` without it' }
         '403': { description: VERB_NOT_ALLOWED }
     get:
       operationId: receiverRead
@@ -41207,6 +41209,9 @@ paths:
         visibility?, display_name?, description?, expires_days? }`; `target` is exactly one of `{ key }`, `{ prefix, max_keys? }` or
         `{ organism_id, ws, space }`. The answer returns the API key as `key` ONCE (Cache-Control no-store). With visibility.receivers_mode `operator`
         the incoming webhook waits for an operator; with `off` it is refused (403 RECEIVERS_OFF).
+        With a `key` or `prefix` target, the verbs `read` and `delete` ask what the same act asks without a webhook: an agent or an
+        ecosystem app holds `memory:read-as-owner` for `read` and `memory:write-as-owner` for `delete`, a narrow access token of the owner or
+        a hosted app `memory:read` and `memory:delete` (403 SCOPE_DENIED). A proposal needs neither: the owner approves it.
       tags: [Receivers]
       security: [{ BearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
@@ -41217,6 +41222,7 @@ paths:
         '404': { description: CSM_NOT_FOUND }
         '409': { description: 'NAME_TAKEN, TOO_MANY' }
         '422': { description: RESERVED_TARGET }
+        '429': { description: 'BUSY: many calls make a new one for this owner at the same moment' }
   /v1/receivers/proposals:
     post:
       operationId: proposeReceiver
@@ -41241,12 +41247,13 @@ paths:
     patch:
       operationId: updateReceiver
       summary: Change an incoming webhook's limits, verbs, end date, names, visibility or CSM version
-      description: receivers:manage. The name, the target and the CSM never change (400); `csm_version` moves to another version of the same CSM.
+      description: receivers:manage. The name, the target and the CSM never change (400); `csm_version` moves to another version of the same CSM. A setting the body does not name stays as it is. Adding the verb `read` or `delete` asks for the same permission as making an incoming webhook with it.
       tags: [Receivers]
       security: [{ BearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
         '200': { description: '`{ receiver }`' }
+        '403': { description: SCOPE_DENIED }
     delete:
       operationId: deleteReceiver
       summary: Delete an incoming webhook
@@ -41307,7 +41314,7 @@ paths:
     post:
       operationId: rotateReceiverKey
       summary: A new API key for an incoming webhook
-      description: '`{ overlap_minutes? }` (default 15, 0 ends the old API key now). The answer returns the new API key once, and the caller is recorded as its holder (`key_holders`): when that agent or ecosystem app is removed, its delete answer names this incoming webhook in `receivers_kept` and the owner gets a notice.'
+      description: '`{ overlap_minutes? }` (default 15, 0 ends the old API key now). The answer returns the new API key once, and the caller is recorded as its holder (`key_holders`): when that agent or ecosystem app is removed, its delete answer names this incoming webhook in `receivers_kept` and the owner gets a notice. For an incoming webhook with the verb `read` or `delete`, a caller that was not answered the API key in use needs the same permission as making one with that verb.'
       tags: [Receivers]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -41315,6 +41322,7 @@ paths:
       requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
       responses:
         '200': { description: '`{ receiver, key, say }`' }
+        '403': { description: SCOPE_DENIED }
   /v1/admin/receivers:
     get:
       operationId: adminListReceivers

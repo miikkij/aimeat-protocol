@@ -21,7 +21,7 @@ import { afterMemoryWrite } from '../../src/services/memory/write.js';
 import * as automation from '../../src/services/ecosystem/automation.js';
 
 const NODE = 'recipe-node-1';
-const config = { ...loadConfig(), nodeId: NODE };
+const config = { ...loadConfig().config, nodeId: NODE };
 const OWNER = `alice@${NODE}`;
 const agentOf = (name: string): string => `${name}#${OWNER}`;
 const DESK = `eco:desk#${OWNER}`;
