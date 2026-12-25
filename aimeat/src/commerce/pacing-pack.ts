@@ -16,6 +16,8 @@
  *   (membership-end.ts reads the seller's note of the payment and calls reversePacingPack).
  * @structure pacingPackOffer · insufficientMorselsMessage · pacingPackSellableResolver · reversePacingPack
  * @version-history
+ *   2026-12-25 — Two reports of one refund at the same moment: the second answers false, as a later one
+ *     does, and takes nothing (security review portion 60; the ledger's id is unique on PostgreSQL too).
  *   2026-12-22 — The ceiling's sum and the credit are one act, and a refund of the payment takes the
  *     morsels back (security review portion 34, F-1cfb949def).
  *   2026-10-15 — The daily ceiling is addedToday (services/mint-ceiling.ts), the one the operator mint
@@ -33,6 +35,7 @@ import { resolveOperatorFeeGhii } from '../services/marketplace-fee.js';
 import { localAccountName } from '../utils/gaii.js';
 import { addWithinCeiling } from '../services/mint-ceiling.js';
 import { noteSubscriptionCharge } from './charge-index.js';
+import { isUniqueViolation } from '../services/agent-tasks/commission-dedupe.js';
 
 export const PACING_PACK_KIND = 'pacing-pack';
 
@@ -139,7 +142,12 @@ export async function reversePacingPack(storage: Storage, sellerGhii: string, sa
         counterpartyGaii: sellerGhii, trackingCode: saleCode(sale.session), timestamp: new Date().toISOString(),
       });
       return true;
+    }).catch((err: unknown) => {
+      // The other report wrote the row first: its transaction took the morsels, and this one took nothing.
+      if (isUniqueViolation(err)) return null;
+      throw err;
     });
+    if (done === null) return false;
     // The balance went down between the read and the debit: what is left now is taken.
     if (done) return true;
   }
