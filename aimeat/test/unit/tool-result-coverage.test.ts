@@ -36,6 +36,7 @@ describe('judge', () => {
         expect(judge('r.status === 200', 'r')).toBe('strong');
         expect(judge('r.isError', 'r')).toBe('refusal');
         expect(judge('r.status === 403', 'r')).toBe('refusal');
+        expect(judge("refusedWith(r, 'FORBIDDEN', 'a member')", 'r')).toBe('refusal');
         expect(judge('r.data.name === "x"', 'r')).toBe('weak');
         expect(judge('after - before === 25', 'after')).toBe('named');
         expect(judge('other.ok', 'r')).toBeNull();

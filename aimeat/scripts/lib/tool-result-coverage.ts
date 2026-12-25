@@ -17,9 +17,9 @@
  *     `const { body } = await …`), or a variable derived without `await` from such a variable
  *     (`const data = toolText(r.body)`), which keeps the tools and the root call of its source;
  *   - an ASSERTION is the first argument of `assert`, `assert.ok`, `expect`, or a whole
- *     `expectRefusal(…)` call;
+ *     `expectRefusal(…)` or `refusedWith(…)` (test/helpers/surface.ts) call;
  *   - an assertion on a call's variable is STRONG success (`!r.isError`, `r.ok === true`, a 2xx or 3xx
- *     status), REFUSAL (`r.isError`, a 4xx, `ok === false`, an error code, `expectRefusal(r, …)`), or
+ *     status), REFUSAL (`r.isError`, a 4xx, `ok === false`, an error code, `expectRefusal(r, …)`, `refusedWith(r, …)`), or
  *     WEAK success (a field of the answer is read, which a refusal's text also has);
  *   - a tool is RUN TO SUCCESS where a call naming it is asserted strong or weak success and never
  *     refused, and READ BACK when, later in the same test block, another call whose root is not the
@@ -55,6 +55,7 @@
  * @version-history
  *   v1.2.0 — 2026-12-25 — Rule 2b mode: proofs linked by resource (readback-links.ts), one row per call, more
  *     fixture titles, a helper that throws. The tool mode reads as before.
+ *   v1.1.3 — 2026-12-25 — `refusedWith(r, …)` (test/helpers/surface.ts) is read as the refusal it asserts.
  *   v1.1.2 — 2026-12-16 — A variable name goes into its pattern through utils/regex-literal, which
  *     escapes the backslash too; the old escape covered `$` only (CodeQL js/incomplete-sanitization 1889).
  *   v1.1.1 — 2026-12-15 — A test named `Cleanup…` or `Teardown…` is a fixture test, as `Setup…` is.
@@ -126,7 +127,7 @@ function shapesOf(v: string): Shapes {
         new RegExp(`${chain}\\.status\\s*>=\\s*400`),
         new RegExp(`!!\\s*${chain}\\.error\\b`),
         new RegExp(`${chain}\\.(?:error|code)\\b[^,]*===\\s*'[A-Z_]+'`),
-        new RegExp(`expectRefusal\\(\\s*${e}\\b`),
+        new RegExp(`(?:expectRefusal|refusedWith)\\(\\s*${e}\\b`),
         // A refusal read from the text: r.text.includes('NOT_FOUND'), /SCOPE_DENIED/.test(r.text).
         new RegExp(`${chain}\\.(?:text|message)\\??\\.includes\\(\\s*['"\`][A-Z][A-Z_]{3,}`),
         new RegExp(`/[^/]*\\b[A-Z][A-Z_]{4,}\\b[^/]*/[a-z]*\\.test\\(\\s*${e}\\b`),
@@ -217,11 +218,11 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
         // in Rule 2b mode its writes are counted where it is called, and only its asserting is recorded.
         if (ts.isFunctionDeclaration(n) && n.body) {
             if (!r2b) blocks.push({ start: n.getStart(), end: n.getEnd() });
-            else if (n.name && /\b(?:assert(?:\.\w+)?|expect|expectRefusal)\s*\(/.test(n.body.getText(sf))) assertingHelpers.add(n.name.text);
+            else if (n.name && /\b(?:assert(?:\.\w+)?|expect|expectRefusal|refusedWith)\s*\(/.test(n.body.getText(sf))) assertingHelpers.add(n.name.text);
             else if (n.name && /\bthrow\b/.test(n.body.getText(sf))) throwingHelpers.add(n.name.text);
         }
         if (r2b && ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && isFn(n.initializer)
-            && /\b(?:assert(?:\.\w+)?|expect|expectRefusal)\s*\(/.test(n.initializer.getText(sf))) assertingHelpers.add(n.name.text);
+            && /\b(?:assert(?:\.\w+)?|expect|expectRefusal|refusedWith)\s*\(/.test(n.initializer.getText(sf))) assertingHelpers.add(n.name.text);
         else if (r2b && ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && isFn(n.initializer) && /\bthrow\b/.test(n.initializer.getText(sf))) throwingHelpers.add(n.name.text);
         if (r2b && ts.isAwaitExpression(n) && ts.isCallExpression(n.expression) && ts.isIdentifier(n.expression.expression)) {
             helperCalls.push({ name: n.expression.expression.text, pos: n.getStart(), text: n.getText(sf), node: n });
@@ -237,7 +238,7 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
             if (r2b && /^assert\.(?:equal|strictEqual|deepEqual|deepStrictEqual|notEqual|notStrictEqual|match)$/.test(callee) && n.arguments.length >= 2) {
                 asserts.push({ cond: `${n.arguments[0]!.getText(sf)} === ${n.arguments[1]!.getText(sf)}`, pos: n.getStart(), node: n });
             }
-            if (callee === 'expectRefusal') asserts.push({ cond: `expectRefusal(${n.arguments.map(a => a.getText(sf)).join(', ')})`, pos: n.getStart(), node: n });
+            if (callee === 'expectRefusal' || callee === 'refusedWith') asserts.push({ cond: `${callee}(${n.arguments.map(a => a.getText(sf)).join(', ')})`, pos: n.getStart(), node: n });
         }
         if (ts.isVariableDeclaration(n) && n.initializer) {
             const names = ts.isIdentifier(n.name) ? [n.name.text]
