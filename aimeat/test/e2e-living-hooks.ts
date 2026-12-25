@@ -56,21 +56,14 @@ import { createServer, type Server } from 'node:http';
 import { LIVING_HOOKS } from '../src/data/builtin-extensions/living-hooks.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const RECEIVER_PORT = parseInt(process.env.E2E_LIVING_HOOKS_PORT ?? '28665', 10);
 const RECEIVER_HOST = '127.0.0.1';
 const RECEIVER = `http://${RECEIVER_HOST}:${RECEIVER_PORT}`;
 const SECRET_NAME = 'HOOK_TOKEN';
 const SECRET_VALUE = 'zz-living-hooks-secret-zz';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -490,5 +483,4 @@ await test('a paced-out sender can still read: the two ceilings are apart', asyn
 
 await stopReceiver();
 
-console.log(`\n=== Living hooks: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

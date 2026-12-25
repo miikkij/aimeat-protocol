@@ -30,23 +30,13 @@ import { audienceProof } from '../src/services/signed-node-request.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(c: boolean, m: string) { if (!c) throw new Error(m); }
-
 const PORT = 28277, NODE_ID = 'aimeat-test-001-nodeinfo', BASE = `http://127.0.0.1:${PORT}`;
 const adminPw = randomBytes(16).toString('base64url');
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 let server: Server;
@@ -150,9 +140,6 @@ await test('6. an owner who is not an operator cannot add a peer or change one (
   assert(peers.find(x => x.node_id === PEER)?.status !== 'suspended', `the refused change left the peer's status: ${peers.find(x => x.node_id === PEER)?.status}`);
 });
 
-console.log(`\n${'═'.repeat(50)}`);
-console.log(`Node-Info E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('═'.repeat(50));
 try { server!.close(); } catch { /* noop */ }
 await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

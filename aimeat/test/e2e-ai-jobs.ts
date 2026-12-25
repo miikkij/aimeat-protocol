@@ -112,6 +112,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeAiProvider, imageJson, transcriptionJson, providerStatus, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_AI_JOBS_PORT ?? '28297';
 const BASE = `http://localhost:${PORT}`;
@@ -138,12 +139,6 @@ const dbArgs = USE_POSTGRES
     ? ['--db', 'postgres-kysely', '--db-url', process.env.DATABASE_URL as string]
     : ['--db', 'sqlite', '--db-path', DB_PATH];
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function json(path: string, opts: RequestInit = {}) {
@@ -1799,8 +1794,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
     await new Promise<void>(r => { if (stub) stub.close(() => r()); else r(); });
     cleanDbFile();
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch(err => {
     console.error('SUITE CRASHED:', err);
     process.exit(1);

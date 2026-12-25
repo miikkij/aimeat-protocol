@@ -76,20 +76,13 @@ import { runCleanupCycle } from '../src/services/cache-cleanup.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
 const H_ID = `aimeat-bounds-h-${stamp}`;
 const P_ID = `aimeat-bounds-p-${stamp}`;
 const F_ID = `aimeat-bounds-f-${stamp}`;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); if (process.env.E2E_STACKS === '1') console.error((err as Error).stack); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 let H!: NodeState;
 let P!: NodeState;
@@ -769,5 +762,4 @@ try {
     for (const s of servers) await new Promise<void>(r => s.close(() => r()));
 }
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

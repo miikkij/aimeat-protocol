@@ -24,26 +24,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err: any) {
-    failed++;
-    console.error(`  ❌ ${name}: ${err.message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 async function json(path: string) {
   const res = await fetch(`${BASE}${path}`);
@@ -181,6 +162,4 @@ await test('POSITIVE CONTROL: the curated half still answers with no credential'
 });
 
 console.log('\n' + '─'.repeat(40));
-console.log(`AppDev pitfalls E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
-if (failed > 0) process.exit(1);
-console.log('✅ All appdev-pitfall tests passed!\n');
+finish();

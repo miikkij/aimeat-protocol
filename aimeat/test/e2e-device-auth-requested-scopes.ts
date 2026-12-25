@@ -29,8 +29,8 @@
 
 import { registerOwner as registerPasswordOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `req${Date.now() % 100000}`;
 const stranger = `str${Date.now() % 100000}`;
 
@@ -43,24 +43,6 @@ const stranger = `str${Date.now() % 100000}`;
 const NODE_DEFAULT = (process.env.AIMEAT_DEFAULT_AGENT_SCOPES ?? '*').split(',').map(s => s.trim());
 /** What a task runner actually needs, and what the hatchery was asking for when this was found. */
 const WANTED = ['task:read', 'task:write', 'memory:read', 'memory:write'];
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 const sorted = (xs: string[] | undefined | null) => [...(xs ?? [])].sort().join(' ');
 
@@ -318,5 +300,4 @@ await test('Ten strangers\' pending requests do not block the owner\'s own conne
     assert(byAgent.status === 200 && byAgent.body.data.auto_approved === true, `the owner's agent with agent:write: ${byAgent.status} ${JSON.stringify(byAgent.body.error ?? byAgent.body.data?.status)}`);
 });
 
-console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

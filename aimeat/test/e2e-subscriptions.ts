@@ -20,22 +20,8 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { assert, BASE, countSkip, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0, skipped = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) } });
-  const text = await res.text();
-  let body: any;
-  try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-  return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 console.log('\n=== Subscriptions to an extension\'s plans (Comicland v3 A-5) ===\n');
@@ -103,7 +89,7 @@ await test('A plan the extension does not offer is refused at checkout', async (
 });
 
 if (!moneyRail) {
-  skipped++;
+  countSkip();
   console.log('  ⏭  the paid half skipped — no test.money handler (AIMEAT_TEST_MONEY_HANDLER=true)');
 } else {
   let net = 0;
@@ -228,5 +214,4 @@ await test('The card page refuses an agent, a return address that is not http(s)
   assert(after.status === 200 && after.body.data.session.status === 'open', `the refused card pages left the checkout open: ${after.status} ${JSON.stringify(after.body.data?.session?.status ?? after.body.error)}`);
 });
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed, ${skipped} skipped\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

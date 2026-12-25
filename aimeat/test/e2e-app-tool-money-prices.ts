@@ -15,22 +15,8 @@
  *   v1.0.0 — 2026-10-07 — Initial.
  */
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(path.startsWith('http') ? path : `${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -202,5 +188,4 @@ await test('an agent of the seller without commerce:sell is refused, and the pub
     assert(stored.status === 200 && JSON.stringify(names) === JSON.stringify(['free', 'usdonly']), `the refused publish changed the tools: ${stored.status} ${JSON.stringify(names)}`);
 });
 
-console.log(`\napp tool money prices E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-if (failed > 0) process.exit(1);
+finish();

@@ -16,38 +16,9 @@
  *     DELETE removes nothing, and the cascade is read back from memory and the version list.
  */
 import { connectAgentByDevice } from './helpers/agent-device.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 // Run: cd aimeat && pnpm exec tsx test/e2e-calibrator.ts
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  \u2705 ${name}`);
-  } catch (err: any) {
-    failed++;
-    console.error(`  \u274C ${name}: ${err.message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...opts.headers },
-  });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body, headers: res.headers };
-}
 
 // ─── State ───
 const username = `caltest${Date.now()}`;
@@ -646,5 +617,4 @@ await test('Cascade delete project removes all related data', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n--- Results: ${passed} passed, ${failed} failed ---\n`);
-if (failed > 0) process.exit(1);
+finish();

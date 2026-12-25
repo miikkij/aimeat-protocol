@@ -53,28 +53,15 @@ import { registerOwner } from './helpers/owner-login.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { removedOn } from './helpers/node-release.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const owner1 = `bundler${Date.now() % 100000}`;
 const owner2 = `bundler${(Date.now() + 7) % 100000}b`;
 const FILENAME = 'joker-app.html';
 const RUNNER = 'crew-forge';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 async function signMsg(privB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
     return Buffer.from(sig).toString('base64');
@@ -939,8 +926,7 @@ async function main() {
         }
     });
 
-    console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);
-    if (failed > 0) process.exit(1);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

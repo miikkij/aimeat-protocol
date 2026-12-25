@@ -28,19 +28,13 @@ import { startFakeSmtp, type FakeSmtp } from './helpers/fake-smtp.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_IAM_PARTIES_PORT ?? 28572);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ADMIN_PW = 'iam-parties-admin-pw';
 const stamp = Date.now() % 1_000_000;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -314,11 +308,9 @@ async function run(): Promise<void> {
         assert(refused.isError && /SCOPE_DENIED|FORBIDDEN|app:manage/.test(refused.text), `without app:manage: ${refused.text.slice(0, 300)}`);
         assert((await ext(GATE, 'check', X.token)).status === 200, 'the refused stop stopped the person');
     });
-
-    console.log(`\n${passed} passed, ${failed} failed\n`);
 }
 
 try { await run(); }
-catch (err) { failed++; console.error(`  ❌ the suite stopped: ${(err as Error).message}`); }
+catch (err) { countFailure(); console.error(`  ❌ the suite stopped: ${(err as Error).message}`); }
 finally { await stopAll(); }
-process.exit(failed > 0 ? 1 : 0);
+finish();

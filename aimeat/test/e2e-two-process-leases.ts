@@ -36,6 +36,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, counts, finish, test } from './helpers/harness.js';
 
 const BASE_PORT = Number(process.env.E2E_TWO_PROCESS_PORT ?? '28861');
 const PORT_A = BASE_PORT;
@@ -50,12 +51,6 @@ const RETRY_MS = 2000;
 // services/process-lease.ts PROCESS_LEASE_MS and services/ai-jobs/reclaim.ts ADOPT_MS, with room.
 const TAKEOVER_BUDGET_MS = 30_000 + 15_000 + 45_000;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.log(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function json(base: string, path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
@@ -265,9 +260,8 @@ try {
     stub.close();
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) {
+if (counts().failed > 0) {
     console.log('\n--- process A, last lines ---\n' + logs.A.split('\n').slice(-40).join('\n'));
     console.log('\n--- process B, last lines ---\n' + logs.B.split('\n').slice(-40).join('\n'));
 }
-process.exit(failed > 0 ? 1 : 0);
+finish();

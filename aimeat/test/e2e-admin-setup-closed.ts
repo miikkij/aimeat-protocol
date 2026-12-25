@@ -32,37 +32,9 @@
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09, 1.4).
  */
 import { ownerToken, registerOwner, tokenRoles, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
-}
 
 // /v1/admin/setup/auth, /register and /token share one limiter: five requests per sixty seconds per
 // IP (middleware/rate-limit.ts). This suite makes five of them.
@@ -194,5 +166,4 @@ await test('An ordinary account cannot grant itself the operator role (403)', as
     assert(opRead.status === 403, `the refused self-grant made the account an operator: ${opRead.status}`);
 });
 // ─── Summary ───
-console.log(`\n--- Results: ${passed} passed, ${failed} failed ---\n`);
-if (failed > 0) process.exit(1);
+finish();

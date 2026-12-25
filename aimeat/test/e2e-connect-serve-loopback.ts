@@ -64,23 +64,15 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const NODE2_PORT = 28412;
 const NODE2_BASE = `http://localhost:${NODE2_PORT}`;
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 /**
@@ -1598,7 +1590,4 @@ await test('Cascade-delete owner + stop children + remove temp homes', async () 
 });
 
 // ─── Summary ───
-console.log(`\n${'='.repeat(50)}`);
-console.log(`Connect Serve Loopback E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('='.repeat(50));
-process.exit(failed > 0 ? 1 : 0);
+finish();

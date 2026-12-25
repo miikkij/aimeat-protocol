@@ -30,31 +30,12 @@
  */
 import { TunnelClient } from './helpers/tunnel-harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any }> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    if (res.status === 429 && attempt < retries) { await sleep(2000); continue; }
-    return { status: res.status, body };
-  }
-  throw new Error('unreachable');
-}
-
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const ownerName = `ecoevowner${Date.now()}`;
@@ -397,9 +378,7 @@ async function run() {
 
   // ── Summary ──
   console.log('\n' + '─'.repeat(48));
-  console.log(`Ecosystem Events & Triggers E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
-  if (failed > 0) process.exit(1);
-  console.log('✅ All tests passed!\n');
+  finish();
 }
 
 run().catch(err => { console.error(err); process.exit(1); });

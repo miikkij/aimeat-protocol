@@ -19,17 +19,10 @@
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36).slice(-6);
 const N = (s: string) => `cro${s}${stamp}`;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -181,5 +174,4 @@ await test('REFUSED: bob\'s agent holding consent:read-as-owner sees neither con
     assert(!list.includes(ownerConsent) && !list.includes(agentConsent), `resource list: ${list.slice(0, 300)}`);
 });
 
-console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);
+finish();

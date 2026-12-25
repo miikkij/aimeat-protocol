@@ -19,20 +19,7 @@
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 1: liveness and readiness).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 async function json(path: string, opts: RequestInit & { token?: string } = {}): Promise<{ status: number; body: any; cache: string }> {
     const { token, ...rest } = opts;
@@ -107,5 +94,4 @@ try {
     if (operator) await setMaintenance(false).catch(() => undefined);
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

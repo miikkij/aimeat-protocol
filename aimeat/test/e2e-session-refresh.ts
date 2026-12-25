@@ -24,25 +24,8 @@
  *            owner cannot be revoked (batch 01, hole 4).
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -491,10 +474,7 @@ async function main() {
         assert(after.status === 401, `refresh after the node's own sign-out should be 401, got ${after.status}`);
     });
 
-    console.log('\n─────────────────────────────────────');
-    console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-    if (failed === 0) console.log('✅ All tests passed!');
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main();

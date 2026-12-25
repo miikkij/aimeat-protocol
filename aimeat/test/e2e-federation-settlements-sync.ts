@@ -116,23 +116,9 @@ import {
     type NodeState,
 } from './helpers/federation-two-node.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-        // The stack, on request. A failure here is usually a peer answering something the assertion
-        // did not expect, and the message says that on its own; a failure INSIDE the node under test
-        // says nothing without the frames, and hunting one without them cost a round on 2026-09-08.
-        if (process.env.E2E_STACKS === '1') console.error((err as Error).stack);
-    }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 // ─── State ───
 const stamp = Date.now().toString(36);
@@ -1326,7 +1312,7 @@ async function run(): Promise<void> {
 try {
     await run();
 } catch (err) {
-    failed++;
+    countFailure();
     console.error('Suite crashed:', err);
 } finally {
     try { fake?.server.close(); } catch { /* the peer may already be down */ }
@@ -1334,8 +1320,4 @@ try {
     try { B!.server.close(); } catch { /* B may never have booted */ }
 }
 
-console.log(`\n${'═'.repeat(60)}`);
-console.log(`Federation settlements + sync E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('═'.repeat(60));
-await new Promise<void>(r => process.stdout.write('', () => r()));
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -21,30 +21,18 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { hostRequest } from './helpers/host-request.js';
+import { assert, BASE, countFailure, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = randomBytes(4).toString('hex');
 const EXT = 'aisx' + stamp, FILE = 'scopetools-' + stamp + '.html', SUB = 'aisx' + stamp;
 const CAP = 'ext:' + EXT + ':run';
 const TERMS = { derivatives: true, resale: false, attribution: true };
-let passed = 0, failed = 0;
 type Owner = { name: string; token: string };
 type Agent = { gaii: string; name: string; token: string; privateKey: string };
 const owners: Owner[] = [];
 ed.hashes.sha512 = message => new Uint8Array(createHash('sha512').update(message).digest());
 
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log('PASS ' + name); }
-  catch (error) { failed++; console.error('FAIL ' + name + ': ' + (error as Error).message); }
-}
 const auth = (token: string) => ({ Authorization: 'Bearer ' + token });
-async function json(path: string, options: RequestInit = {}): Promise<{ status: number; body: any }> {
-  const response = await fetch(BASE + path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
-  const text = await response.text();
-  let body: any; try { body = JSON.parse(text); } catch { body = { text }; }
-  return { status: response.status, body };
-}
 async function signed(privateKey: string, message: string): Promise<string> {
   return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privateKey, 'base64'))).toString('base64');
 }
@@ -266,7 +254,7 @@ try {
     const r = await call(eco, 'paced');
     assert(r.status === 200 && r.body.data.result?.ran === true, 'approved ecosystem app ' + r.status + ' ' + JSON.stringify(r.body.error ?? r.body.data));
   });
-} catch (error) { failed++; console.error('Fixture failed: ' + (error as Error).message); }
+} catch (error) { countFailure(); console.error('Fixture failed: ' + (error as Error).message); }
 finally {
   if (seller) {
     await json('/v1/admin/subdomains/' + SUB, { method: 'DELETE', headers: auth(seller.token) }).catch(() => undefined);
@@ -279,5 +267,4 @@ finally {
     assert((await json('/v1/owners/' + current.name, { method: 'DELETE', headers: auth(current.token) })).status === 200, 'owner cleanup');
   });
 }
-console.log(passed + ' passed, ' + failed + ' failed out of ' + (passed + failed));
-process.exitCode = failed ? 1 : 0;
+finish();

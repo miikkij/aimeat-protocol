@@ -32,15 +32,9 @@ import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(c: boolean, m: string) { if (!c) throw new Error(m); }
 
 interface NodeState { server: Server; baseUrl: string; nodeId: string; adminPw: string; ownerToken: string; json: (p: string, o?: RequestInit) => Promise<{ status: number; body: any }>; }
 function makeJson(baseUrl: string) {
@@ -229,9 +223,6 @@ await test('7. a book that is unsigned or tampered is refused, and the mirrored 
   }
 });
 
-console.log(`\n${'═'.repeat(50)}`);
-console.log(`Federation Book E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('═'.repeat(50));
 try { G!.server.close(); P1!.server.close(); P2!.server.close(); } catch { /* noop */ }
 await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

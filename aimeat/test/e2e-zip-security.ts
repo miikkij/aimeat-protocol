@@ -10,22 +10,9 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=zip-security
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 import { ZipArchive } from 'archiver';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 function makeZip(entries: { name: string; data: Buffer | string }[]): Promise<Buffer> {
@@ -292,5 +279,4 @@ await test('6b. a non-member cannot import a workspace into the organism', async
 
 await test('Cleanup', async () => { await json(`/v1/owners/${ownerName}`, { method: 'DELETE', headers: auth(token) }); });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

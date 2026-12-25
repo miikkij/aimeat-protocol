@@ -32,26 +32,14 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const owner = `prov${Date.now() % 100000}`;
 const owner2 = `prov${(Date.now() + 7) % 100000}b`;
 const FILENAME = 'crm-provision-demo.html';
 const REDIRECT = 'http://localhost:9933/callback';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as Record<string, unknown> : { _raw: await res.text() };
-    return { status: res.status, body: body as { ok?: boolean; data?: Record<string, any>; error?: { code?: string } } };
-}
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const codeVerifier = randomBytes(32).toString('base64url');
 const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
@@ -422,10 +410,7 @@ async function main() {
         assert(!(await wsNames()).includes('Bad'), 'the malformed manifest left a workspace');
     });
 
-    console.log('\n─────────────────────────────────────');
-    console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-    if (failed === 0) console.log('✅ All tests passed!');
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main();

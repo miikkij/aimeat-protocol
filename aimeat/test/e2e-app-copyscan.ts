@@ -13,8 +13,8 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const A = `scana${Date.now() % 100000}`;   // first owner → operator
 const B = `scanb${Date.now() % 100000}`;
 const C = `scanc${Date.now() % 100000}`;
@@ -23,17 +23,6 @@ const C = `scanc${Date.now() % 100000}`;
 const C1 = `<!DOCTYPE html><html><head><title>Budget Tracker</title></head><body><h1>Monthly Budget Tracker</h1><p>Track your income and expenses across categories with rollover and a savings goal projection engine.</p><script>function computeRollover(months){var total=0;for(var i=0;i<months.length;i++){total+=months[i].income-months[i].expenses;}return total;}window.onload=function(){console.log('budget ready',computeRollover([]));};</script></body></html>`;
 const C2 = `<!DOCTYPE html><html><head><title>Recipe Book</title></head><body><h1>Family Recipe Book</h1><p>Store recipes with ingredients, steps, and a scaling calculator that adjusts quantities for any serving size.</p><script>function scaleRecipe(qty,from,to){return qty.map(function(q){return q*(to/from);});}window.onload=function(){console.log('recipes ready',scaleRecipe([1,2],4,8));};</script></body></html>`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 async function tok(name: string): Promise<string> {
     return (await registerOwner(BASE, name)).token;
@@ -106,5 +95,4 @@ await test('A non-operator cannot run the scan (403)', async () => {
     assert(r.status === 403, `non-operator scan must 403, got ${r.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

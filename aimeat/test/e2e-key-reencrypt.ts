@@ -33,6 +33,7 @@ import { createStorage } from '../src/storage/storage-factory.js';
 import { decrypt, getEncryptionKey } from '../src/services/encryption.js';
 import { nodeKeyRowSealedWith } from '../src/storage/node-key-at-rest.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, counts, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = 29620;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -42,19 +43,9 @@ const A = randomBytes(32).toString('hex');
 const B = randomBytes(32).toString('hex');
 const KEY_FILE = join(mkdtempSync(join(tmpdir(), 'aimeat-key-reencrypt-')), 'node-key.json');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.log(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() } };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 const db = await ownNodeDb('key-reencrypt-e2e');
@@ -192,6 +183,5 @@ try {
     await stop(node);
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) { console.log(log.split('\n').filter(l => /error|refus|key/i.test(l)).slice(-40).join('\n')); process.exit(1); }
-process.exit(0);
+if (counts().failed > 0) console.log(log.split('\n').filter(l => /error|refus|key/i.test(l)).slice(-40).join('\n'));
+finish();

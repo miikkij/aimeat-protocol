@@ -13,15 +13,9 @@ import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 
 import { ownerToken as passwordToken } from './helpers/owner-login.js';
+import { BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = m => new Uint8Array(createHash('sha512').update(m).digest());
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`PASS ${name}`); }
-  catch (error) { failed++; console.error(`FAIL ${name}: ${String(error)}`); }
-}
 async function json(path: string, token?: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
   const response = await fetch(BASE + path, {
     method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -175,5 +169,4 @@ try {
     assert.equal((await json(`/v1/owners/${owner}`, ownerToken, undefined, 'DELETE')).status, 200);
   });
 }
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exitCode = failed ? 1 : 0;
+finish();

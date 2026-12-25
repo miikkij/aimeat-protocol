@@ -36,15 +36,6 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workspace-public-sharing
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const ct = res.headers.get('content-type') ?? '';
@@ -61,6 +52,7 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 /** Register owner + an owner JWT (no agent needed — sharing is owner/member-driven). */
 async function setupOwner(label: string) {
@@ -429,5 +421,4 @@ await test('24. use kept: pages up to the limit are stored, a call that adds no 
 await test('Cleanup owner A', async () => { const r = await json(`/v1/owners/${A.ownerName}`, { method: 'DELETE', headers: AH() }); assert(r.status === 200, `del ${r.status}`); });
 await test('Cleanup owner B', async () => { const r = await json(`/v1/owners/${B.ownerName}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } }); assert(r.status === 200, `del ${r.status}`); });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

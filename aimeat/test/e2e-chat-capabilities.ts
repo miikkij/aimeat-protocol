@@ -8,46 +8,12 @@
 //   Phase B — the human creates/lists a recurring agent_task on their OWN agent via the agent-scoped
 //             scheduler routes (POST/GET /v1/agents/:name/schedules), which resolve under the caller's owner.
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-        const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-        if (res.status === 429 && attempt < retries) {
-            await sleep(Number(res.headers.get('Retry-After') || '5') * 1000 + 500);
-            continue;
-        }
-        return { status: res.status, body };
-    }
-    throw new Error('unreachable');
-}
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -170,5 +136,4 @@ await test('6. agent_task without a task_title is rejected (400)', async () => {
     assert(status === 400, `expected 400 for missing task_title, got ${status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-if (failed > 0) process.exit(1);
+finish();

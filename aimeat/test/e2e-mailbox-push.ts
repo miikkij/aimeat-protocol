@@ -71,6 +71,7 @@ import { createStorage } from '../src/storage/storage-factory.js';
 import { ownerToken as passwordToken, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
+import { assert, countFailure, finish, onTestFailure, test } from './helpers/harness.js';
 
 const require = createRequire(import.meta.url);
 const webPush = require('web-push') as typeof import('web-push');
@@ -81,17 +82,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const NODE_ID = 'aimeat-local-001-dev';
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-        if (process.env.E2E_MAILBOX_PUSH_DEBUG) console.error(nodeLog.slice(-4000));
-    }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+onTestFailure(() => { if (process.env.E2E_MAILBOX_PUSH_DEBUG) console.error(nodeLog.slice(-4000)); });
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 const short = (v: unknown): string => JSON.stringify(v).slice(0, 300);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
@@ -774,12 +765,11 @@ async function run(): Promise<void> {
 try {
     await run();
 } catch (err) {
-    failed++;
+    countFailure();
     console.error(`\n  ❌ the run itself failed: ${(err as Error).message}`);
     if (process.env.E2E_MAILBOX_PUSH_DEBUG) console.error(nodeLog.slice(-4000));
 } finally {
     await stopAll();
 }
 
-console.log(`\nMailbox push E2E: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

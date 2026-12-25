@@ -18,16 +18,9 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 type Body = Record<string, any>;
 async function call(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, token?: string, body?: unknown): Promise<{ status: number; body: Body }> {
@@ -118,5 +111,4 @@ await test('Teardown: classification off again', async () => {
     assert(off.status === 200, `switch off: ${off.status} ${JSON.stringify(off.body?.error)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

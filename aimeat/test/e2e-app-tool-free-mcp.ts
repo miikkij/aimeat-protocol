@@ -24,29 +24,18 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, countFailure, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = randomBytes(5).toString('hex'), EXT = 'freetool' + stamp, FILE = 'free-' + stamp + '.html';
 const PRIVATE_FILE = 'private-' + stamp + '.html';
-let passed = 0, failed = 0, rpcId = 0;
+let rpcId = 0;
 type Owner = { owner: string; token: string };
 type Agent = { gaii: string; token: string };
 type Session = { token: string; sessionId?: string };
 const owners: Owner[] = [], sessions: Session[] = [];
 ed.hashes.sha512 = message => new Uint8Array(createHash('sha512').update(message).digest());
 
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log('PASS ' + name); }
-  catch (error) { failed++; console.error('FAIL ' + name + ': ' + (error as Error).message); }
-}
 const auth = (token: string) => ({ Authorization: 'Bearer ' + token });
-async function json(path: string, options: RequestInit = {}): Promise<{ status: number; body: any }> {
-  const response = await fetch(BASE + path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
-  const text = await response.text();
-  let body: any; try { body = JSON.parse(text); } catch { body = { text }; }
-  return { status: response.status, body };
-}
 async function signed(privateKey: string, message: string): Promise<string> {
   return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privateKey, 'base64'))).toString('base64');
 }
@@ -216,7 +205,7 @@ try {
     const result = await invoke(agentSession, seller!, 'free', { query: 'inactive' });
     assert(result.isError && !result.data?.result, 'inactive extension refused');
   });
-} catch (error) { failed++; console.error('Fixture failed: ' + (error as Error).message); }
+} catch (error) { countFailure(); console.error('Fixture failed: ' + (error as Error).message); }
 finally {
   for (const current of sessions) if (current.sessionId) {
     await fetch(BASE + '/v1/mcp', { method: 'DELETE', headers: { ...auth(current.token), 'mcp-session-id': current.sessionId } }).catch(() => undefined);
@@ -226,5 +215,4 @@ finally {
     assert((await json('/v1/owners/' + current.owner, { method: 'DELETE', headers: auth(current.token) })).status === 200, 'owner cleanup');
   });
 }
-console.log(passed + ' passed, ' + failed + ' failed out of ' + (passed + failed));
-process.exitCode = failed ? 1 : 0;
+finish();

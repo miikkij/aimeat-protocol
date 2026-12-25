@@ -31,17 +31,11 @@ import { takeOffAudienceCaps } from './helpers/classification-caps.js';
 import { genesisReadHeaders } from './helpers/genesis-read-headers.js';
 import { generateKeyPair } from '../src/auth/keypair.js';
 import * as ed from '@noble/ed25519';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const stamp = Date.now();
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
@@ -331,5 +325,4 @@ await test('Cleanup: the operator turns classification off', async () => {
     assert(r.status === 200, `switch off: ${r.status} ${JSON.stringify(r.body?.error)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

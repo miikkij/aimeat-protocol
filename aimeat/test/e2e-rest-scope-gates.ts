@@ -26,17 +26,8 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { removedOn } from './helpers/node-release.js';
 import { REST_SCOPE_GATES_ENFORCED_IN } from '../src/utils/rest-scope-release.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 interface Reply { status: number; body: any; headers: Headers }
 async function call(path: string, opts: RequestInit = {}): Promise<Reply> {
@@ -174,8 +165,7 @@ async function main(): Promise<void> {
         assert(!scopes.includes('packages:read'), `the grant reached a new agent: ${scopes.join(', ')}`);
     });
 
-    console.log(`\n${passed} passed, ${failed} failed\n`);
-    if (failed > 0) process.exit(1);
+    finish();
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

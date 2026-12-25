@@ -30,9 +30,9 @@ import type { Storage } from '../src/storage/interface.js';
 import { pinnedSqlitePath } from './helpers/server-db.js';
 import { registerOwner as registerWithPassword, ownerToken as passwordToken } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const tag = `rep${Date.now() % 1000000}`;
 const OP = `${tag}op`;
 const FOUNDER = `${tag}founder`;
@@ -40,20 +40,6 @@ const TAKER = `${tag}taker`;
 const OUTSIDER = `${tag}outsider`;
 const BLOCKED = `${tag}blocked`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-interface Envelope { ok?: boolean; data?: Record<string, any>; error?: { code?: string; message?: string } }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as Envelope : { _raw: await res.text() } as Envelope;
-    return { status: res.status, body };
-}
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 async function signMsg(privB64: string, message: string): Promise<string> {
@@ -331,8 +317,7 @@ async function main() {
         assert(!((await orgRecord(orgId, outsiderToken)).owners as string[]).includes(`${tag}ghost`), 'the refused repair seated a name nobody holds');
     });
 
-    console.log(`\n${'='.repeat(60)}\nPassed: ${passed}  Failed: ${failed}\n${'='.repeat(60)}\n`);
-    if (failed > 0) process.exit(1);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

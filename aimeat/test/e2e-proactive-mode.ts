@@ -37,6 +37,7 @@ import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, finishWhenIdle, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -61,13 +62,6 @@ const dbArgs = (dbPath: string) =>
 
 /** A phrase from the guidance that no other text on this node uses. */
 const GUIDANCE_MARK = 'Offering what they did not know to ask for';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function jsonAt(base: string, path: string, opts: RequestInit = {}) {
     const res = await fetch(`${base}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -557,8 +551,6 @@ async function main() {
             const text = await freshInstructions(OFF_BASE, them.mcpToken);
             assert(!text.includes(GUIDANCE_MARK), 'and no agent here reads it');
         });
-
-        console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
     } finally {
         server.kill('SIGTERM');
         offServer?.kill('SIGTERM');
@@ -566,7 +558,7 @@ async function main() {
         cleanupDb(DB_PATH);
         cleanupDb(OFF_DB_PATH);
     }
-    if (failed > 0) process.exit(1);
+    finishWhenIdle();
 }
 
 await main();

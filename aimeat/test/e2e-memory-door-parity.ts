@@ -28,25 +28,13 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 1_000_000;
 const owner = `mdp${stamp}`;
 const FILENAME = 'door-parity.html';
 const REDIRECT = 'http://localhost:9911/callback';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() } };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 
@@ -287,5 +275,4 @@ await test('3e. Usage: the app grant and the owner in person get the merged valu
   assert(v.appNote === 'y' && v.ownerNote === 'z' && r.body.data?.visibility === 'owner', `both patches do not read back: ${JSON.stringify(r.body.data)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

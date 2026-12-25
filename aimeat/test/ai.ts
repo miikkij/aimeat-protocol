@@ -24,43 +24,10 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err: unknown) {
-    failed++;
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`  ❌ ${name}: ${msg}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...opts.headers },
-  });
-  const ct = res.headers.get('content-type') ?? '';
-  type AnyBody = Record<string, unknown> & { ok?: boolean; data?: Record<string, unknown>; error?: { code?: string; message?: string } };
-  const body = ct.includes('json')
-    ? (await res.json() as AnyBody)
-    : ({ _raw: await res.text(), _ct: ct } as unknown as AnyBody);
-  return { status: res.status, body };
-}
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
   const privKey = Buffer.from(privateKeyB64, 'base64');
@@ -411,5 +378,4 @@ await test('POST /v1/ai/complete needs ai:use — an agent without it is refused
 });
 
 // ─── Done ───
-console.log(`\n${passed}/${passed + failed} passed${failed > 0 ? `, ${failed} failed` : ''}\n`);
-if (failed > 0) process.exit(1);
+finish();

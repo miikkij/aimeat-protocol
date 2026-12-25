@@ -17,21 +17,7 @@ import { WebSocket } from 'ws';
 import { randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { registerOwner } from './helpers/owner-login.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 /** The status of an upgrade and the code in X-AIMEAT-Error, read with an HTTP client (see e2e-realtime-rooms). */
 function upgradeAnswer(query: string, headers: Record<string, string> = {}): Promise<{ status: number; code: string }> {
@@ -128,5 +114,4 @@ await test('Teardown: the node is open again, and the anonymous session joins as
 });
 
 holder?.close();
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

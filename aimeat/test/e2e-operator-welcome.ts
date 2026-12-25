@@ -18,41 +18,13 @@
 //   owner-key sign-in that node 4.0.0 removes (src/routes/owners.ts v1.8.0).
 // v1.0.0 -- 2026-08-07 -- Initial.
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body };
-}
-
 import { ownerToken as passwordToken } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 /**
  * POST /v1/owners — the programmatic door. It makes an account with no password, and the owner-key
@@ -241,5 +213,4 @@ await test('11. FAILURE MODE — a non-operator cannot read the prompt, its vers
     assert(read.status === 200 && String(read.body.data?.prompt?.content).includes(`Edited by the operator ${stamp}`), `the operator's text changed: ${JSON.stringify(read.body.data?.prompt?.content)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-if (failed > 0) process.exit(1);
+finish();

@@ -15,22 +15,8 @@
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    for (let i = 0; ; i++) {
-        const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-        if (res.status === 429 && i < 5) { await new Promise(r => setTimeout(r, 1000 * (i + 1))); continue; }
-        const ct = res.headers.get('content-type') ?? '';
-        return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-    }
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const stamp = Date.now().toString(36).slice(-5);
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -168,5 +154,4 @@ await test('c11 bad input: remove on a new team, a malformed day', async () => {
     void pasted;
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed ? 1 : 0);
+finish();

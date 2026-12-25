@@ -32,27 +32,14 @@
  *   v1.0.0 — 2026-10-25 — Initial (owner namespaces wish, secaudit2026oct22).
  */
 import { registerOwner, tokenRoles } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36).slice(-6);
 const SHORT = `nsx${stamp}`;
 const AMB = `nsamb${stamp}`;
 const CX = `nscx${stamp}`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown) => JSON.stringify(v).slice(0, 300);
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 async function raw(path: string) {
     const res = await fetch(`${BASE}${path}`);
     return { status: res.status, text: await res.text() };
@@ -263,5 +250,4 @@ for (const token of [alice.token, bob.token, carol.token]) {
     await json(`/v1/cortex/${CX}`, as(token, { method: 'DELETE' }));
 }
 
-console.log(`\nComponent namespaces E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

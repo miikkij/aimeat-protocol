@@ -40,6 +40,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { assert, finishWhenIdle, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_CATALOGUE_CLASSIFICATION_PORT ?? 28495);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -48,13 +49,6 @@ const NODE_ID = `aimeat-test-001-catcl${STAMP}`;
 /** The label this suite adds to the node policy: no AI may read content carrying it. */
 const NO_AI = 'catcl-no-ai';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v)).slice(0, 400);
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
@@ -227,5 +221,4 @@ try {
     await stopNode();
 }
 
-console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);
+finishWhenIdle();

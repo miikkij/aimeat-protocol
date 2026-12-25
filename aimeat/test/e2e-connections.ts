@@ -78,18 +78,9 @@ import * as ed from '@noble/ed25519';
 import { startFakeProvider, type FakeProvider } from './helpers/fake-oauth-provider.js';
 import { BROWSER_START, roundCookie, roundCookieLine, readRoundRow } from './helpers/oauth-round.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const FAKE_PORT = Number(new URL(process.env.AIMEAT_CONNECT_FAKE_BASE_URL ?? 'http://127.0.0.1:28388').port);
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string): void { if (!cond) throw new Error(msg); }
 
 interface Call { status: number; data: any; cookie: string; cookieLine: string }
 /**
@@ -2486,12 +2477,10 @@ async function main(): Promise<void> {
       const r = await api(`/v1/connections/${connA}/read/items`, { method: 'POST', bearer: elsewhere, body: {} });
       assert(r.status === 403, `expected 403, got ${r.status}`);
     });
-
-    console.log(`\n${'─'.repeat(60)}\n  ${passed} passed, ${failed} failed\n`);
   } finally {
     await provider.close();
   }
-  process.exit(failed === 0 ? 0 : 1);
+  finish();
 }
 
 void main();

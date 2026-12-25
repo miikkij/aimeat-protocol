@@ -50,6 +50,7 @@ import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { audienceProof, signedGetHeaders, SERVICE_SUMMARY_PURPOSE } from '../src/services/signed-node-request.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // ─── Boot embedded server ───
 const TEST_PORT = parseInt(process.env.E2E_PORT ?? '28253', 10);
@@ -71,24 +72,6 @@ if (!process.env.E2E_BASE) {
         const s = app.listen(TEST_PORT, () => resolve(s));
     });
     console.log(`Test server started on port ${TEST_PORT}`);
-}
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
 }
 
 async function json(path: string, opts: RequestInit = {}) {
@@ -917,10 +900,9 @@ await test('Delete owner (cascade)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
 
 if (server) {
     server.close();
 }
 
-process.exit(failed > 0 ? 1 : 0);
+finish();

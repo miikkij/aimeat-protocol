@@ -39,23 +39,9 @@
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 4.
  */
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
-}
 
 function parseSSE(text: string): any[] {
     const out: any[] = [];
@@ -678,6 +664,5 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
             `a second owner saw ${r.body.data.messages.length} of another account's agent messages`);
     });
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    if (failed > 0) process.exit(1);
+    finish();
 })();

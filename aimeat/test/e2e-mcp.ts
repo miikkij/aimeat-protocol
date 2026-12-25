@@ -38,26 +38,7 @@
  */
 // Run: cd aimeat && pnpm exec tsx test/e2e-mcp.ts
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 /**
  * The same token spelled another way. An Ed25519 signature is 64 bytes in 86 base64url characters,
@@ -69,16 +50,6 @@ function respelled(token: string): string {
     return token.slice(0, -1) + B64U[(last & 0x30) | ((last + 1) & 0x0f)];
 }
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
-}
-
 // Helper: sign a message with a base64 private key
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -87,6 +58,7 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { MCP_OAUTH_LAX_REMOVED_IN } from '../src/mcp/oauth-binding.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -1369,6 +1341,4 @@ await test('Cascade delete owner', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n${'─'.repeat(40)}`);
-console.log(`MCP + OAuth E2E: ${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

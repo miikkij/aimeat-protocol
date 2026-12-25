@@ -17,37 +17,8 @@
  */
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err: any) {
-    failed++;
-    console.error(`  ❌ ${name}: ${err.message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...opts.headers },
-  });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body, headers: res.headers };
-}
 
 async function signMsg(privB64: string, message: string): Promise<string> {
   const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
@@ -266,5 +237,4 @@ await test('Clean up: the grant and the token are revoked', async () => {
   assert(!ov.body.data.appGrants.grants.some((x: any) => x.grant_id === grantId), 'the grant is gone from the answer');
 });
 
-console.log(`\n=== Access page: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

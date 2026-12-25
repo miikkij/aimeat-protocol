@@ -34,6 +34,7 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_CONTENT_BROWSER_PORT ?? '28481';
 const BASE = `http://localhost:${PORT}`;
@@ -42,12 +43,6 @@ const DB_PATH = resolve(process.cwd(), 'test/.test-content-access-browser.db');
 /** What a browser sends for a page load and a new tab. */
 const PAGE_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 
 /** A request as the browser sends it: no Authorization header, the given Accept. */
@@ -334,15 +329,13 @@ async function main() {
             const body = await read.text();
             assert((read.status === 403 || read.status === 404) && !body.includes('download_url'), `another account got a handle: ${read.status}`);
         });
-
-        console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);
         await new Promise(r => setTimeout(r, 500));
         cleanupDb();
     }
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main();

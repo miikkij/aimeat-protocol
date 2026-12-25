@@ -24,8 +24,8 @@
  *   v1.0.0 -- 2026-10-18 -- Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 100000;
 const ownerName = `newsa${stamp}`;
 const builderName = `newsb${stamp}`;
@@ -35,34 +35,6 @@ const GATED_FILE = 'news-gated.html';
 const APP = `${ownerName}/${FILE}`;
 const MARK = 'id="aimeat-app-info"';
 const NOTICE = 'The score board fits a phone.';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body };
-}
 
 const b64 = (html: string) => Buffer.from(html, 'utf8').toString('base64');
 const HTML = (n: number) => `<!DOCTYPE html><html><head><title>News</title></head><body><h1>news app ${n}</h1></body></html>`;
@@ -280,7 +252,4 @@ await test('Cleanup: all three owners deleted', async () => {
     }
 });
 
-console.log(`\n${'='.repeat(50)}`);
-console.log(`App news E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('='.repeat(50));
-process.exit(failed > 0 ? 1 : 0);
+finish();

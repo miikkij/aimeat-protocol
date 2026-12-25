@@ -23,42 +23,14 @@
  *   v1.0.0 -- 2026-10-09 -- Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ownerAName = `aiusea${Date.now() % 100000}`;
 const ownerBName = `aiuseb${Date.now() % 100000}`;
 const FILE = 'ai-use-app.html';
 const PRIVATE_FILE = 'ai-use-private.html';
 const GATED_FILE = 'ai-use-gated.html';
 const MARK = 'id="aimeat-ai-use"';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
-}
 
 const b64 = (html: string) => Buffer.from(html, 'utf8').toString('base64');
 const HTML = '<!DOCTYPE html><html><head><title>AI use</title></head><body><h1>ai use app</h1></body></html>';
@@ -251,7 +223,4 @@ await test('Cleanup: both owners deleted', async () => {
     }
 });
 
-console.log(`\n${'='.repeat(50)}`);
-console.log(`Use with your AI E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('='.repeat(50));
-process.exit(failed > 0 ? 1 : 0);
+finish();

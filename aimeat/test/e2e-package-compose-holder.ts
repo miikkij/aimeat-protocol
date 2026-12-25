@@ -24,6 +24,7 @@
 import yauzl from 'yauzl';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 /** Every file entry of a ZIP, decompressed and joined as text. */
 function zipText(buffer: Buffer): Promise<string> {
@@ -45,28 +46,6 @@ function zipText(buffer: Buffer): Promise<string> {
             zipfile!.on('error', reject);
         });
     });
-}
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
 }
 
 const authed = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -285,5 +264,4 @@ console.log('\nCleanup');
 await json(`/v1/packages/${encodeURIComponent(groupId)}`, { method: 'DELETE', headers: authed(composerToken) });
 await json(`/v1/packages/${encodeURIComponent(pubGroupId)}`, { method: 'DELETE', headers: authed(composerToken) });
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+finish();

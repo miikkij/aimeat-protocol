@@ -37,19 +37,13 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { onSurface } from './helpers/surface.js';
+import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_APP_PARTIES_PORT ?? 28560);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ADMIN_PW = 'app-parties-admin-pw';
 const stamp = Date.now() % 1_000_000;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -451,11 +445,9 @@ async function run(): Promise<void> {
         const cReg = await call(P('/parties/registration', APP, C.name));
         assert(cReg.status === 200, `C's app answers: ${show(cReg)}`);
     });
-
-    console.log(`\n${passed} passed, ${failed} failed\n`);
 }
 
 try { await run(); }
-catch (err) { failed++; console.error(`  ❌ the suite stopped: ${(err as Error).message}`); }
+catch (err) { countFailure(); console.error(`  ❌ the suite stopped: ${(err as Error).message}`); }
 finally { await stopAll(); }
-process.exit(failed > 0 ? 1 : 0);
+finish();

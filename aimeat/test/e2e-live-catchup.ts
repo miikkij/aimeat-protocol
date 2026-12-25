@@ -14,35 +14,9 @@
  *   v1.0.1 — 2026-12-13 — Another owner's read of a private key answers as a missing key (404).
  *   v1.0.0 — 2026-11-10 — Initial.
  */
-import { expectHiddenFromOther } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err: any) {
-    failed++;
-    console.error(`  ❌ ${name}: ${err.message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
 
 const stamp = Date.now();
 const A = { name: `lcowner${stamp}`, token: '' };
@@ -185,5 +159,4 @@ await test('Clean up', async () => {
   assert(a.status === 200 && b.status === 200, `deletes ${a.status} ${b.status}`);
 });
 
-console.log(`\n=== Live catch-up: ${passed} passed, ${failed} failed ===`);
-if (failed > 0) process.exit(1);
+finish();

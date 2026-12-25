@@ -39,25 +39,13 @@
  *   v1.0.0 — 2026-07-18 — Initial x402 settlement suite (TARGET-042)
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 import { randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
     const name = `x4${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'X402', password: 'X402test1234' }) });
@@ -534,8 +522,4 @@ await test('Removing the payout address leaves the fiat rail intact', async () =
   assert(!v.payTo && v.secretKey?.hint === '…kept', `only the address was cleared: ${JSON.stringify(v)}`);
 });
 
-console.log(`\n${'═'.repeat(50)}`);
-console.log(`x402 E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('═'.repeat(50));
-await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -62,26 +62,16 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeMailServer, type FakeMailServer } from '../scripts/lib/fake-mail-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 // Its own port, outside the 40251-up range sessions claim; the mailbox takes an ephemeral one.
 const PORT = process.env.E2E_REFINERY_PORT ?? '28449';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 // ── the node under test ───────────────────────────────────────────────────────
@@ -659,8 +649,7 @@ async function row(owner: Owner, org: string, ws: string, id: string): Promise<a
   await modelGate.close();
   await mail.close();
   try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* the OS will collect it */ }
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 })().catch(err => {
   console.error('SUITE CRASHED:', err);
   process.exit(1);

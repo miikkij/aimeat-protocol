@@ -29,22 +29,13 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_AI_EXTENSION_PROVIDER_PORT ?? '28443';
 const BASE = `http://localhost:${PORT}`;
 const SECRET = 'sk-extension-provider-secret-7731';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 // ── the outside service the extension calls ───────────────────────────────────
@@ -290,6 +281,5 @@ function scripts(port: number): Record<string, string> {
     if (!PG_URL) rmSync(dbDir, { recursive: true, force: true });
   }
 
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 })().catch((err) => { console.error(err); process.exit(1); });

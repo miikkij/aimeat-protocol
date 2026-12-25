@@ -30,36 +30,7 @@
  *   v1.0.0 — 2026-09-24 — Initial suite (UI consolidation phase 4).
  */
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body };
-}
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 async function registerOwner(name: string): Promise<string> {
     return (await registerWithPassword(BASE, name)).token;
@@ -488,5 +459,4 @@ await test('It is read only, its name and id cannot be taken → 409, and a copy
 });
 
 // ─── Summary ───
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

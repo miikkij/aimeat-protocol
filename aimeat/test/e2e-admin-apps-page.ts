@@ -14,36 +14,7 @@
  *   v1.0.0 — 2026-09-12 — Initial, with the page in the poster face.
  */
 import { registerOwner } from './helpers/owner-login.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body };
-}
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -211,5 +182,4 @@ await test('The operator can delete it, and then it is gone from the listing', a
     assert(!(body.data.apps as any[]).some(a => a.filename === APP), 'gone for good, which is why it sits behind the row menu');
 });
 
-console.log(`\n${failed === 0 ? '✅' : '❌'} ${passed} passed, ${failed} failed\n`);
-process.exit(failed === 0 ? 0 : 1);
+finish();

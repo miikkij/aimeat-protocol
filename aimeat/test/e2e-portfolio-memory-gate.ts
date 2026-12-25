@@ -13,16 +13,9 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 type Body = Record<string, any>;
 async function call(path: string, opts: { token?: string; body?: unknown; method?: string } = {}): Promise<{ status: number; body: Body }> {
@@ -116,5 +109,4 @@ await test('Another account\'s agent cannot reach A\'s switch through the memory
   assert(r.status === 403 || r.status === 404, `B reads A's agent's switch: ${r.status}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

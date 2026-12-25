@@ -55,6 +55,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeAiProvider, imageJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { suitePort } from './helpers/free-port.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // Its own port, below the lane's E2E port, on a suitePort block it shares with e2e-mcp-ai-tools.
 // A suitePort block, not the base port minus 207: that landed in the range the claims board hands out.
@@ -75,13 +76,6 @@ const SHEET = png(1);
 const SETTING = png(2);
 const MASK = png(3);
 const ANSWER = png(9);
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 async function json(path: string, token: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
     const res = await fetch(`${BASE}${path}`, {
@@ -457,6 +451,5 @@ async function stopNode(child: ChildProcess): Promise<void> {
         await stub.close();
     }
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -46,20 +46,7 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { ON_CLI, onSurface } from './helpers/surface.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 /** One REST call with a bearer token; retries a 429, which is not what this suite tests. */
 async function rest(method: string, path: string, token: string, body?: unknown): Promise<{ status: number; body: any }> {
@@ -421,5 +408,4 @@ await test('7b. agent configure: widening is refused on both surfaces, an agent 
     assert((await scopesOf(sibling)).includes('task:write'), `the widened list, read back: ${short(await scopesOf(sibling))}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

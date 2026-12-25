@@ -24,8 +24,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mcpPkce, authorizeParams, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { removedOn } from './helpers/node-release.js';
 import { MCP_TOKEN_ON_REST_MESSAGE, MCP_TOKEN_ON_REST_REMOVED_IN } from '../src/auth/mcp-token-on-rest.js';
+import { assert, BASE, countFailure, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const stamp = randomBytes(5).toString('hex');
 const EXT = 'tokenrest' + stamp;
@@ -36,23 +36,12 @@ const FULL_SCOPES = ['memory:read', 'memory:write', 'work:request', 'exchange:wr
 const LIMITED_SCOPES = ['memory:read', 'work:request', 'exchange:write', 'social:read'];
 ed.hashes.sha512 = message => new Uint8Array(createHash('sha512').update(message).digest());
 
-let passed = 0, failed = 0, rpcId = 0;
+let rpcId = 0;
 type Owner = { owner: string; token: string };
 type Agent = { gaii: string; privateKey: string };
 const owners: Owner[] = [];
 
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log('PASS ' + name); }
-  catch (error) { failed++; console.error('FAIL ' + name + ': ' + (error as Error).message); }
-}
 const auth = (token: string) => ({ Authorization: 'Bearer ' + token });
-async function json(path: string, options: RequestInit = {}): Promise<{ status: number; body: any; headers: Headers }> {
-  const response = await fetch(BASE + path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
-  const text = await response.text();
-  let body: any; try { body = JSON.parse(text); } catch { body = { text }; }
-  return { status: response.status, body, headers: response.headers };
-}
 async function signed(privateKey: string, message: string): Promise<string> {
   return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privateKey, 'base64'))).toString('base64');
 }
@@ -203,7 +192,7 @@ try {
     assert(result?.caller === actor.gaii, 'caller ' + JSON.stringify(result));
     assert(await restUses() === before, 'the loopback request is the node\'s own');
   });
-} catch (error) { failed++; console.error('Fixture failed: ' + (error as Error).message); }
+} catch (error) { countFailure(); console.error('Fixture failed: ' + (error as Error).message); }
 finally {
   if (seller) {
     await test('fixture extension cleanup', async () => {
@@ -215,5 +204,4 @@ finally {
     assert((await json('/v1/owners/' + current.owner, { method: 'DELETE', headers: auth(current.token) })).status === 200, 'owner cleanup');
   });
 }
-console.log(passed + ' passed, ' + failed + ' failed out of ' + (passed + failed));
-process.exitCode = failed ? 1 : 0;
+finish();

@@ -39,7 +39,7 @@ import { hostRequest, type HostResponse } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
-import { expectHiddenFromOther } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_PORTFOLIO_ORIGIN_PORT ?? '28263';
 const BASE = `http://localhost:${PORT}`;
@@ -48,19 +48,7 @@ const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-portfolio-origin.db');
 const BADGE_MARKER = 'Publish your own app';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
-}
+const json = jsonAt(BASE);
 
 /**
  * GET `path` as the portfolio origin actually receives it from nginx: a real Host in the portfolio
@@ -320,10 +308,7 @@ async function main() {
         cleanupDb();
     }
 
-    console.log(`\n${'─'.repeat(40)}`);
-    console.log(`Portfolio Origin E2E: ${passed} passed, ${failed} failed`);
-    console.log(`${'─'.repeat(40)}\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

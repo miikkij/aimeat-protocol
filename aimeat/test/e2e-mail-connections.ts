@@ -50,6 +50,7 @@ import type { RecordedCall } from './helpers/fake-mail-upstreams.js';
 import { BROWSER_START, callbackAddress, roundCookie } from './helpers/oauth-round.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = parseInt(process.env.E2E_MAIL_PORT ?? '28286', 10);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -117,13 +118,6 @@ const server = await new Promise<Server>((resolve) => { const s = app.listen(POR
 const { up, restore } = installFakeUpstreams();
 const KEY = requireEncryptionKey(config)!;
 const ctx = { config, storage, providers: buildOutboundProviders(config), key: KEY };
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string): void { if (!cond) throw new Error(msg); }
 
 interface Call { status: number; data: any }
 async function api(path: string, opts: { method?: string; body?: unknown; bearer?: string } = {}): Promise<Call> {
@@ -883,5 +877,4 @@ try {
   try { rmSync(TMP, { recursive: true, force: true }); } catch { /* Windows may still hold the file */ }
 }
 
-console.log(`\n═══ MAIL CONNECTIONS: ${passed} passed, ${failed} failed (${passed + failed} total) ═══\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

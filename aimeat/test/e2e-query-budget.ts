@@ -21,8 +21,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const PORT = new URL(BASE).port;
 // The same path run-e2e-server.ts queryTraceFile(port) gives the node.
@@ -62,31 +62,6 @@ const WAITING_LARGE = 30;
  * or under, so the entry is removed in the change that fixes it.
  */
 const KNOWN: Record<string, { rise: number; why: string }> = {};
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err: any) {
-    failed++;
-    console.error(`  ❌ ${name}: ${err.message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const stamp = Date.now();
@@ -189,5 +164,4 @@ await test("Another owner naming the large owner's identity to list its memory i
   assert(r.status === 403, `refused: ${r.status}`);
 });
 
-console.log(`\n=== Query budget: ${passed} passed, ${failed} failed ===`);
-if (failed > 0) process.exit(1);
+finish();

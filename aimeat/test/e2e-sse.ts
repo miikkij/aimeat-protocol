@@ -41,6 +41,7 @@ import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_SSE_PORT ?? '28268';
 const BASE = `http://localhost:${PORT}`;
@@ -48,12 +49,6 @@ const APP_HOST = 'apps.aimeat.test';
 const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-sse.db');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 
 async function json(path: string, opts: RequestInit = {}) {
@@ -670,13 +665,12 @@ async function main() {
         (other as Stream | null)?.close();
         (mine as Stream | null)?.close();
         (app as Stream | null)?.close();
-        console.log(`\n${passed} passed, ${failed} failed (${passed + failed} total)`);
     } finally {
         server.kill('SIGTERM');
         await new Promise(r => setTimeout(r, 500));
         cleanupDb();
     }
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

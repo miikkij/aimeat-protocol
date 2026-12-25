@@ -37,16 +37,9 @@ import addFormats from 'ajv-formats';
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // ── The contract ────────────────────────────────────────────────────────────────────────────────
 
@@ -293,5 +286,4 @@ await test('The checker itself refuses an undeclared field and a wrong type', as
     assert(caught.includes('undeclared: not_in_the_contract'), `an undeclared field passed: ${caught}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);
+finish();

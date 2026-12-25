@@ -37,19 +37,12 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 const PORT = 28746;
 const BASE = `http://127.0.0.1:${PORT}`;
 const NODE_ID = 'aimeat-graceful-stop-001';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.log(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 console.log('\n=== GRACEFUL SHUTDOWN E2E (a stop drains first, then exits 0) ===\n');
@@ -195,12 +188,11 @@ try {
         assert(output.includes('Server closed'), `no close line: ${output.slice(-800)}`);
     });
 } catch (err) {
-    failed++;
+    countFailure();
     console.log(`  ❌ the suite could not run: ${(err as Error).message}\n${output.slice(-1500)}`);
 } finally {
     if (proc.exitCode === null) proc.kill();
     try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* a locked file on Windows; the temp dir is cleaned later */ }
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

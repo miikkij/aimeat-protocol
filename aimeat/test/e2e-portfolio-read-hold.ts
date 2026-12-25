@@ -28,19 +28,13 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { assert, finishWhenIdle, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_PORTFOLIO_HOLD_PORT ?? '28461';
 const BASE = `http://localhost:${PORT}`;
 const PORTFOLIO_HOST = 'portfolio.aimeat.test';
 const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-portfolio-read-hold.db');
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 function extractRt(res: Response): string | null {
     const h: any = res.headers;
@@ -242,5 +236,4 @@ try {
     cleanupDb();
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) process.exit(1);
+finishWhenIdle();

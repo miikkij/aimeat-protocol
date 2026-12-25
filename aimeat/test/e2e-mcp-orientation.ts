@@ -60,6 +60,7 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { HARD_PART_CHARS as HARD_PART } from '../src/services/builder/app-layers.js';
+import { assert, finishWhenIdle, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -72,19 +73,7 @@ const DB_PATH = resolve(process.cwd(), 'test/.test-mcp-orientation.db');
 // locally the address carries the port. In prod the baseUrl has none and the suffix is empty.
 const APP_ORIGIN = `http://${APP_HOST}:${PORT}`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
-}
+const json = jsonAt(BASE);
 async function signMsg(privB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
     return Buffer.from(sig).toString('base64');
@@ -836,14 +825,12 @@ async function main() {
             assert(body.result?.isError === true, 'isError');
             assert(toolText(body).includes('shell-atelier'), `names a real shell: ${toolText(body).slice(0, 200)}`);
         });
-
-        console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
     } finally {
         server.kill('SIGTERM');
         await new Promise(r => setTimeout(r, 300));
         cleanupDb();
     }
-    if (failed > 0) process.exit(1);
+    finishWhenIdle();
 }
 
 await main();

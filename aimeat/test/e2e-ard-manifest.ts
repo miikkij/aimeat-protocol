@@ -18,15 +18,7 @@
 
 import { registerOwner, tokenRoles } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 /** The entry url on this test server: the node writes its configured base, the suite asks BASE. */
 function local(url: string): string {
@@ -151,6 +143,5 @@ const URN = /^urn:air:[a-zA-Z0-9.-]+(:[a-zA-Z0-9._-]+)+$/;
         assert(sameJson(after.json, before.json), 'the manifest changed after a POST');
     });
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })();

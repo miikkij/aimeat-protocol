@@ -50,23 +50,12 @@ import { mergePortfolioConfig, switchPortfolioOnUnlessTurnedOff, PORTFOLIO_CONFI
 import { agentRefusalsKey, AGENT_REFUSALS_SPEC, type AgentRefusalEntry } from '../src/services/agent/refusals.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = parseInt(process.env.E2E_ATOMIC_ACCESS_PORT ?? '28419', 10);
 const BASE = `http://127.0.0.1:${PORT}`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) } });
-    const text = await res.text();
-    let body: any;
-    try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 process.env.AIMEAT_PORT = String(PORT);
@@ -468,5 +457,4 @@ await test('two processes clearing two workflows\' open refusals at the same mom
 });
 
 server.close();
-console.log(`\n═══ ${passed} passed, ${failed} failed ═══`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

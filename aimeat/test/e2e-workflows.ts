@@ -85,29 +85,9 @@
  *   2026-10-15 — GET /:id/preflight of a missing workflow is 404 NOT_FOUND, and aimeat_workflow_run in
  *     signals-only mode answers the status and each step's verdict (feature-list audit #87).
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any }> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    if (res.status === 429 && attempt < retries) { await sleep(2000); continue; }
-    return { status: res.status, body };
-  }
-  throw new Error('unreachable');
-}
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -131,6 +111,7 @@ import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js
 import { COST_CAP_MORSELS_REMOVED_IN } from '../src/services/workflow/store.js';
 import { plantMemoryRecord } from './helpers/plant-memory.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 function parseSSE(text: string): any[] {
   const out: any[] = [];
@@ -2139,8 +2120,7 @@ async function run() {
     await json('/v1/workflows/give-trig?withRuns=true', { method: 'DELETE', headers: auth });
   });
 
-  console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-  if (failed > 0) process.exit(1);
+  finish();
 }
 
 run().catch(err => { console.error(err); process.exit(1); });

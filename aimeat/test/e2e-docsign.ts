@@ -57,9 +57,9 @@ import { compactVerify, decodeProtectedHeader } from 'jose';
 import { SoftAuthenticator } from './helpers/soft-authenticator.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { plainPdf, appendSignature, makeCert, name, newRsa } from './fixtures/docsign/pdf-sign.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ORIGIN = process.env.AIMEAT_BASE_URL ?? BASE;
 const RP_ID = new URL(ORIGIN).hostname;
@@ -70,19 +70,6 @@ const PASSWORD = 'DocsignE2ETest1234';
 const names = { op: `dsop${stamp}`, alice: `dsalice${stamp}`, bob: `dsbob${stamp}`, carol: `dscarol${stamp}` };
 const ghii = (n: string) => `${n}@${NODE_ID}`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const post = (path: string, token: string | null, body: unknown) =>
     json(path, { method: 'POST', headers: token ? auth(token) : {}, body: JSON.stringify(body) });
@@ -713,8 +700,7 @@ async function main() {
         assert(!bobList.body.data.requests.some((q: any) => q.id === id), 'the deleted request is still on bob\'s list');
     });
 
-    console.log(`\n${passed} passed, ${failed} failed\n`);
-    process.exit(failed ? 1 : 0);
+    finish();
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

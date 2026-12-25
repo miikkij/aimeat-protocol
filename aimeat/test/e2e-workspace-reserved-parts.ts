@@ -27,19 +27,11 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-reserved-parts
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { openSession, callTool, makeAgent } from './helpers/mcp-session.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 /** An MCP session of an agent of `owner` holding `scopes`. */
 const agentSession = async (owner: RegisteredOwner, scopes: string[], label: string) =>
     openSession(BASE, (await makeAgent(BASE, owner, scopes)).token, label);
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, token?: string, body?: unknown) {
     const res = await fetch(`${BASE}${path}`, {
@@ -251,5 +243,4 @@ await test('Refused: the creator\'s MCP approval no longer lands under a creator
     assert(!members.isError && members.text.includes(dan.name), `members: ${members.text.slice(0, 300)}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

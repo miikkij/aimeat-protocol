@@ -34,22 +34,11 @@
  */
 
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
-import { expectHiddenFromOther } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ownerAName = `chata${Date.now() % 100000}`;
 const ownerBName = `chatb${Date.now() % 100000}`;
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, {
@@ -345,5 +334,4 @@ await test('The owner can delete it', async () => {
     assert(read.status === 404, 'and it is gone');
 });
 
-console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

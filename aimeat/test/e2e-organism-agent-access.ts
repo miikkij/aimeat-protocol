@@ -39,23 +39,8 @@
  *     acting for the creator, the creator's; an unlisted agent is refused on DELETE /comments.
  *   v1.0.0 — 2026-09-28 — Initial.
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 import * as ed from '@noble/ed25519';
@@ -64,7 +49,7 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { ownerSignIn } from './helpers/owner-login.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, message: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -557,8 +542,7 @@ async function run() {
     await json(`/v1/owners/${A.owner}`, { method: 'DELETE', headers: bearer(A.ownerToken) });
     await json(`/v1/owners/${B.owner}`, { method: 'DELETE', headers: bearer(B.ownerToken) });
 
-    console.log(`\nOrganism agent access: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    if (failed > 0) process.exit(1);
+    finish();
 }
 
 void run();

@@ -23,15 +23,8 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 // A message built into a passing assert is still evaluated, so this has to survive `undefined`.
 const short = (b: any) => (b === undefined ? '' : String(JSON.stringify(b)).slice(0, 300));
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -171,7 +164,6 @@ await test('Cleanup: the two owners this suite made are gone', async () => {
     }
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
 // Explicit, and not `if (failed)`: the switched-off phase boots a node of its own, and a node keeps
 // timers running. Leaving the exit to an empty event loop leaves the suite hanging on a green run.
-process.exit(failed > 0 ? 1 : 0);
+finish();

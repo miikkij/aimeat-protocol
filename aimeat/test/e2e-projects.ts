@@ -26,47 +26,9 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err: any) {
-    failed++;
-    console.error(`  ❌ ${name}: ${err.message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any }> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const res = await fetch(`${BASE}${path}`, {
-      ...opts,
-      headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    if (res.status === 429 && attempt < retries) {
-      await sleep(Number(res.headers.get('Retry-After') || '5') * 1000 + 300);
-      continue;
-    }
-    return { status: res.status, body };
-  }
-  throw new Error('unreachable');
-}
-
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -642,5 +604,4 @@ await test('Delete third member (cascade)', async () => {
   assert(status === 200, `delete u3 ${status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

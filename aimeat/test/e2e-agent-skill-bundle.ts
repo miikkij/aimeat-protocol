@@ -10,46 +10,7 @@
 
 // Run: cd aimeat && pnpm exec tsx test/e2e-agent-skill-bundle.ts
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any; headers: Headers }> {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts,
-            headers: { 'Content-Type': 'application/json', ...opts.headers },
-        });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-        if (res.status === 429 && attempt < retries) {
-            const retryAfter = Number(res.headers.get('Retry-After') || '5');
-            await sleep(retryAfter * 1000 + 500);
-            continue;
-        }
-        return { status: res.status, body, headers: res.headers };
-    }
-    throw new Error('unreachable');
-}
 
 async function rawFetch(path: string, opts: RequestInit = {}): Promise<Response> {
     return fetch(`${BASE}${path}`, opts);
@@ -82,6 +43,7 @@ async function getToken(gaii: string, privKey: string): Promise<string> {
 
 // ZIP inspection using yauzl
 import yauzl from 'yauzl';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 function listZipEntries(buffer: Buffer): Promise<string[]> {
     return new Promise((resolve, reject) => {
@@ -425,7 +387,4 @@ await test('Cascade-delete owner', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n${'='.repeat(50)}`);
-console.log(`Agent Skill Bundle E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('='.repeat(50));
-process.exit(failed > 0 ? 1 : 0);
+finish();

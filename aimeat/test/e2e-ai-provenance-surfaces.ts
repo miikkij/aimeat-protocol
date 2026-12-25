@@ -40,16 +40,9 @@
  */
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 /**
  * `selector{declarations}` pairs from a stylesheet, each tagged with the at-rule it sits inside.
@@ -91,13 +84,6 @@ function labelStylesheet(html: string): string {
     const m = /<div id="aimeat-ai-label"[^>]*><style>([\s\S]*?)<\/style>/.exec(html);
     assert(!!m, 'the visible label carries no scoped stylesheet');
     return m![1];
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
 }
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -603,6 +589,5 @@ const APP_HTML = [
             `the listing names the manifest's record: ${after.body.ai_provenance_url} (app ${appProvId})`);
     });
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })();

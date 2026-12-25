@@ -7,12 +7,11 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
+import { BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const owner = `idem-${Date.now()}`;
 let token = '';
-let passed = 0, failed = 0;
 ed.hashes.sha512 = (message: Uint8Array) => new Uint8Array(createHash('sha512').update(message).digest());
 
 async function json(path: string, method = 'GET', body?: unknown, key?: string, authToken = token) {
@@ -23,10 +22,6 @@ async function json(path: string, method = 'GET', body?: unknown, key?: string, 
         body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() as any };
-}
-async function test(name: string, run: () => Promise<void>) {
-    try { await run(); passed++; console.log(`  PASS ${name}`); }
-    catch (error) { failed++; console.error(`  FAIL ${name}: ${(error as Error).message}`); }
 }
 
 await test('register and authenticate an isolated owner', async () => {
@@ -103,5 +98,4 @@ await test('a read-only agent cannot reuse the owner key to bypass its write sco
 await test('cleanup owner and its stored records', async () => {
     assert.equal((await json(`/v1/owners/${owner}`, 'DELETE')).body.ok, true);
 });
-console.log(`\n=== Idempotency E2E Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

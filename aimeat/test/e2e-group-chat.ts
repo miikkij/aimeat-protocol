@@ -20,24 +20,8 @@
 //     aimeat_dm_group_answer with as_owner, and the owner reads and writes in the thread; without the word
 //     the answer is refused and the invitation stays open (Rule 2b, stub scan round 2 B12).
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const as = (token: string) => ({ Authorization: `Bearer ${token}` });
 const post = (path: string, token: string, body: unknown) => json(path, { method: 'POST', headers: as(token), body: JSON.stringify(body) });
 const get = (path: string, token: string) => json(path, { headers: as(token) });
@@ -46,6 +30,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -427,5 +412,4 @@ await test('14. An agent that reads the thread in its person\'s name gets the gr
     assert(person.body.data.conversation?.subject === name && person.body.data.conversation.content_risk === undefined, `the person's own read: ${JSON.stringify(person.body.data.conversation)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-if (failed > 0) process.exit(1);
+finish();

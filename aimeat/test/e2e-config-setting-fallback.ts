@@ -24,17 +24,12 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, counts, finishWhenIdle, test } from './helpers/harness.js';
 
 const PORT = 28484;
 const BASE = `http://127.0.0.1:${PORT}`;
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); } catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => JSON.stringify(v).slice(0, 400);
 
 async function json(path: string, token?: string): Promise<{ status: number; body: any }> {
@@ -146,8 +141,5 @@ try {
     await stopNode();
 }
 
-console.log(`\nSetting fallback E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-if (failed > 0 || passed === 0) {
-    if (failed > 0) console.log(log.split(/\r?\n/).slice(-30).join('\n'));
-    process.exit(1);
-}
+if (counts().failed > 0) console.log(log.split(/\r?\n/).slice(-30).join('\n'));
+finishWhenIdle();

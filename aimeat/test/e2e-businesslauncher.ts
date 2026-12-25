@@ -16,23 +16,9 @@
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-let passed = 0;
-let failed = 0;
 
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as Record<string, never> : { _raw: await res.text() } as never;
-    return { status: res.status, body: body as Record<string, never> };
-}
 const authed = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 console.log('\n=== BUSINESSLAUNCHER package E2E ===\n');
@@ -294,5 +280,4 @@ console.log('\nCleanup');
 await json(`/v1/owners/${stranger}?cascade=true`, { method: 'DELETE', headers: authed(strangerToken) });
 await json(`/v1/owners/${owner}?cascade=true`, { method: 'DELETE', headers: authed(ownerToken) });
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

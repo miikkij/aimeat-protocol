@@ -26,43 +26,15 @@
  */
 
 import { registerOwner as registerOwnerWithPassword } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `rfs${Date.now() % 100000}`;
 const stranger = `rfx${Date.now() % 100000}`;
 const AGENT = 'refused-runner';
 /** A task runner's set with no agent:write, the permission PATCH /v1/agents/:name/mode needs. */
 const WANTED = ['task:read', 'task:write', 'memory:read', 'memory:write'];
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
 const sorted = (xs: string[] | undefined | null) => [...(xs ?? [])].sort().join(' ');
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body };
-}
 
 const auth = (token: string, opts: RequestInit = {}): RequestInit =>
     ({ ...opts, headers: { ...((opts.headers ?? {}) as Record<string, string>), Authorization: `Bearer ${token}` } });
@@ -275,5 +247,4 @@ await test('Deleting the agent removes its refusal and approval records', async 
     assert(Array.isArray(items) && items.length === 0, `records left behind: ${JSON.stringify(items).slice(0, 300)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -31,18 +31,12 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_APP_FRAME_PORT ?? '28266';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-app-frame.db');
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 function setCookieHeaders(res: Response): string[] {
     const h: any = res.headers;
@@ -338,16 +332,12 @@ async function main() {
             const spa = await authorize(`${bn}/${OTHER}`, 'memory:read', `${BASE}/v1/profile`);
             assert(spa.status === 400 && spa.body?.error?.code === 'INVALID_REDIRECT_URI', `a node page: ${spa.status}`);
         });
-
-        console.log('\n─────────────────────────────────────');
-        console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-        if (failed === 0) console.log('✅ All tests passed!');
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);
         await new Promise(r => setTimeout(r, 500));
         cleanupDb();
     }
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 main();

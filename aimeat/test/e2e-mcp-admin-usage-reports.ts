@@ -29,21 +29,9 @@ import { makeAgent, openSession, callTool, toolNames, type McpSession, type McpA
 import { onSurface } from './helpers/surface.js';
 import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36);
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
 
 async function json(path: string, token: string): Promise<{ status: number; body: any }> {
     for (let attempt = 0; ; attempt++) {
@@ -196,5 +184,4 @@ await test('No parameters: the AI-cost page, as GET /v1/admin/usage/page answers
     assert(half.isError && /both/.test(half.text), `a lone from still refused on the page: ${half.text.slice(0, 200)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

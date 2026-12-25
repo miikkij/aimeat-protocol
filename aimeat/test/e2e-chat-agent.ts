@@ -73,6 +73,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { startFakeAiProvider, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_CHAT_AGENT_PORT ?? 28020);
 const BROKEN_PORT = PORT + 1;
@@ -87,14 +88,6 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 /** A 1x1 PNG, so the picture branch has real bytes with a real mime. */
 const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string): void { if (!cond) throw new Error(msg); }
 function sleep(ms: number): Promise<void> { return new Promise((r) => { setTimeout(r, ms); }); }
 
 // ─── The nodes ────────────────────────────────────────────────────────────────
@@ -1137,12 +1130,11 @@ function textOfPrompt(p: any): string {
 }
 
 run()
-    .catch(async (err: Error) => { console.error('Suite crashed:', err); failed++; })
+    .catch(async (err: Error) => { console.error('Suite crashed:', err); countFailure(); })
     .finally(async () => {
         await stopNode(node);
         await stopNode(broken);
         await stopNode(routed);
         await stub?.close();
-        console.log(`\nChat agent E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-        process.exit(failed > 0 ? 1 : 0);
+        finish();
     });

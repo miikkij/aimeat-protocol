@@ -19,41 +19,13 @@ import { connectAgentByDevice } from './helpers/agent-device.js';
 import { resolve } from 'node:path';
 import { serverDbUrl, serverSqlitePath } from './helpers/server-db.js';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 
 const MASK = '••••••••';
 const SECRET = 'sk-acme-ABCDE12345';   // last 2 = '45', length 18
 const BETA_SECRET = 'sk-beta-key-7777'; // last 2 = '77'
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err) {
-    failed++;
-    console.error(`  ❌ ${name}: ${(err as Error).message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...opts.headers },
-  });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body, headers: res.headers };
-}
 
 // ─── State ───
 let ownerToken = '';
@@ -358,5 +330,4 @@ await test('DELETE rest-connector', async () => {
   assert(gone.status === 404, `still there: ${gone.status}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

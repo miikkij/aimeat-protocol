@@ -31,29 +31,13 @@
 //     the legacy record openrouter.apikey is tried as well, through PUT/DELETE /v1/openrouter/settings
 //     (the 4.0.0 sweep).
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() } };
-}
-
 import { registerOwner } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { makeAgent, mcpRpc, openSession, toolJson, type McpSession } from './helpers/mcp-session.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const ed = await import('@noble/ed25519');
 const { createHash } = await import('node:crypto');
@@ -478,5 +462,4 @@ await test('26. Deleted, written again in no section, deleted again: its restore
   assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4'], 'after the restore of the copy that was in no section');
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -32,27 +32,9 @@ import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { suitePort } from './helpers/free-port.js';
 import { setupOperator } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 // `base` is the node being driven. Phase 1 runs against the shared test server, which boots with the
 // shipped default (webhooks disabled); Phase 2 spawns its own, because the policy is read at boot.
@@ -290,5 +272,4 @@ await test('Delete test owner (cascade)', async () => {
     assert(body.ok === true, `delete: ${JSON.stringify(body.error)}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

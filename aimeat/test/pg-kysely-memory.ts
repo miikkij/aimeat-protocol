@@ -10,14 +10,9 @@
  */
 import { PostgresKyselyStorage } from '../src/storage/providers/postgres-kysely/index.js';
 import type { MemoryRecord } from '../src/storage/interface.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const URL = process.env.AIMEAT_TEST_PG_URL ?? 'postgresql://appuser:devpassword123@localhost:5432/aimeat_kysely';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const now = () => new Date().toISOString();
 const rec = (ownerGaii: string, key: string, value: unknown, extra: Partial<MemoryRecord> = {}): MemoryRecord =>
   ({ key, ownerGaii, value, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now(), updatedAt: now(), ...extra });
@@ -129,5 +124,4 @@ await test('listMemoryKeysByPrefix hides a deleted row, not only an archived one
 });
 
 await s.close();
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

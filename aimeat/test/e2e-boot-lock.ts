@@ -20,23 +20,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb, runBackend } from './helpers/own-node-db.js';
-import { skip, isSkip } from './helpers/skip.js';
+import { skip } from './helpers/skip.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORTS = [28747, 28748];
 const NODE_ID = 'aimeat-boot-lock-001';
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        if (isSkip(err)) { skipped++; console.log(`  ⏭ ${name}: ${err.message}`); return; }
-        failed++; console.log(`  ❌ ${name}: ${(err as Error).message}`);
-    }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 console.log('\n=== BOOT LOCK E2E (two processes start together on one empty database) ===\n');
@@ -82,5 +71,4 @@ try {
     for (const p of procs) if (p.exit() === null) p.proc.kill();
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

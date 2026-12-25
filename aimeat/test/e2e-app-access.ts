@@ -32,6 +32,7 @@ import { resolve } from 'node:path';
 import { hostRequest } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_APP_ACCESS_PORT ?? '28267';
 const BASE = `http://localhost:${PORT}`;
@@ -39,12 +40,6 @@ const APP_HOST = 'apps.access.test';
 const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-app-access.db');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { redirect: 'manual', ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const ct = res.headers.get('content-type') ?? '';
@@ -254,15 +249,13 @@ async function main() {
             const after = await settings({ forkable: false });
             assert(after.body.data.open_to === 'anyone' && after.body.data.listing === 'unlisted', `kept: ${JSON.stringify(after.body.data)}`);
         });
-
-        console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);
         await new Promise(r => setTimeout(r, 500));
         cleanupDb();
     }
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main();

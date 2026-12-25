@@ -39,6 +39,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { onSurface } from './helpers/surface.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_PAGE_ACCESS_PORT ?? '28491';
 const BASE = `http://localhost:${PORT}`;
@@ -48,12 +49,6 @@ const CO_HOST = 'co.pageaccess.test';
 const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-page-access.db');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { redirect: 'manual', ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const ct = res.headers.get('content-type') ?? '';
@@ -350,15 +345,13 @@ async function main() {
             const served = await onOrigin('co', slug, '/', 'application/json');
             assert(served.status === 200 && served.body.includes(CO_PAGE), `company served to anyone ${served.status}`);
         });
-
-        console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);
         await new Promise(r => setTimeout(r, 500));
         cleanupDb();
     }
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main();

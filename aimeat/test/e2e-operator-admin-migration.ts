@@ -43,6 +43,7 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { TOOL_SCOPES } from '../src/tool-catalog/scopes.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -59,19 +60,7 @@ const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
 /** Every tool that rides the word. Derived, so a new admin tool is covered the day it lands. */
 const ADMIN_TOOLS = Object.entries(TOOL_SCOPES).filter(([, s]) => s === WORD).map(([t]) => t);
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 async function signMsg(privB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
@@ -460,8 +449,7 @@ async function connectClaudeAi(owner: Owner): Promise<Connector> {
 
     await stopServer(server);
     try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* the OS will collect it */ }
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch(err => {
     console.error('SUITE CRASHED:', err);
     process.exit(1);

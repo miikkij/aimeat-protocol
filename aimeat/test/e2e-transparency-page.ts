@@ -44,17 +44,10 @@ import { dirname, join } from 'node:path';
 import { PUBLIC_PAGES, findPublicPage } from '../src/data/public-pages.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const here = dirname(fileURLToPath(import.meta.url));
 const localesDir = join(here, '..', 'locales');
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function fetchText(path: string, headers: Record<string, string> = {}) {
     const res = await fetch(`${BASE}${path}`, { headers });
@@ -397,6 +390,5 @@ const FORBIDDEN: Array<[string, RegExp]> = [
         assert(r.status === 200, `the public page answered ${r.status}`);
     });
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })();

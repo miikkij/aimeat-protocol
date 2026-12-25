@@ -51,23 +51,12 @@ import { seedEmailVerification } from './helpers/verified-email.js';
 import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { sign } from '../src/auth/keypair.js';
 import { openListenStream } from './helpers/mcp-listen.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = `${Date.now() % 1_000_000}${Math.floor(Math.random() * 100)}`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() } };
-}
 const login = (username: string, password: string) => json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username, password }) });
 
 async function organismOf(token: string, label: string): Promise<string> {
@@ -343,5 +332,4 @@ await test('kept: an account that is no code key gets a working agent key from a
     assert(minted.status === 200, `the agent key mints a token: ${minted.status}`);
 });
 
-console.log(`\nResults: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) process.exit(1);
+finish();

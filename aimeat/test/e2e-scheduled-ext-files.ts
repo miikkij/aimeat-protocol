@@ -54,22 +54,7 @@
  *     2026-10, extension-system-run:files-read-as-owner-ghii).
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 A2).
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body, headers: res.headers };
-}
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -82,6 +67,7 @@ import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import type { Storage } from '../src/storage/interface.js';
 import { EXTENSION_SCHEDULE_KEEP_KEY, keepAppExtensionSchedulesOnce } from '../src/services/schedule/extension-keep.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
   const name = `sef${label}${Date.now()}`;
   let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'Sched', password: 'SchedFiles1234' }) });
@@ -907,6 +893,5 @@ await test('Cleanup', async () => {
   await json(`/v1/storage/${encodeURIComponent(SECRET_KEY)}`, { method: 'DELETE', headers: auth(reader.token) });
 });
 
-console.log(`\n  Results: ${passed} passed, ${failed} failed out of ${passed + failed}`);
 // An exit, not an end of script: the database handle tests 23c and 23d opened would hold the process open.
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -11,23 +11,8 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workspace-member-records
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
-
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 async function setupOwner(label: string) {
     const ownerName = `wsmem${label}${Date.now()}`;
@@ -156,5 +141,4 @@ await test("8. cross-scope + cross-owner: B's agent WITH organism:read but NO gr
     assert(r.status === 404, `cross-owner scoped agent on ungranted ws: expected 404, got ${r.status}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

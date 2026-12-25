@@ -105,26 +105,11 @@ import { createStorage, type StorageProvider } from '../src/storage/storage-fact
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 // Where the node under test keeps its data, for the one test that writes a part no door would store.
 const PROVIDER = (process.env.AIMEAT_DB ?? 'memory') as StorageProvider;
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
@@ -1566,7 +1551,6 @@ const GOOD_BODY = {
             'asking for status=retired by name still finds it');
     });
 
-    console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
     // Exits either way: the handle on the node's database opened above would keep the process alive.
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })();

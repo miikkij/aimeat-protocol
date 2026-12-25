@@ -53,6 +53,7 @@ import type { Server } from 'node:http';
 import { audienceProof, signedGetHeaders, SERVICE_SUMMARY_PURPOSE } from '../src/services/signed-node-request.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // ─── Ed25519 setup ───
 ed.hashes.sha512 = (m: Uint8Array) =>
@@ -74,23 +75,6 @@ async function generateKeyPair(): Promise<{ publicKey: string; privateKey: strin
 }
 
 // ─── Test helpers ───
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 /** Per-node JSON fetch helper */
 function makeJson(baseUrl: string) {
@@ -1004,11 +988,10 @@ await test('Delete owners on all nodes', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
 
 // Close all servers
 nodeA!.server.close();
 nodeB!.server.close();
 nodeC!.server.close();
 
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -24,6 +24,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, unlinkSync } from 'node:fs';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { assert, finishWhenIdle, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_PICKER_PORT ?? '28407';
 const BASE = `http://localhost:${PORT}`;
@@ -51,19 +52,7 @@ async function startServer(): Promise<ChildProcess> {
     return waitForServer(child, BASE, { label: 'the contact-picker node' });
 }
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const stamp = Date.now();
@@ -281,8 +270,7 @@ async function main() {
         server.kill('SIGKILL');
         cleanupDb();
     }
-    console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-    if (failed > 0) process.exit(1);
+    finishWhenIdle();
 }
 
 await main();

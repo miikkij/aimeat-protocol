@@ -16,15 +16,6 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connect-email
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const ct = res.headers.get('content-type') ?? '';
@@ -34,6 +25,7 @@ async function json(path: string, opts: RequestInit = {}) {
 
 import { markEmailVerified } from './helpers/verified-email.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 /** Register an owner and return a bearer token (inviter for the code-invite provisioning). */
@@ -213,5 +205,4 @@ await test('9. the email form is limited per address (auth.device_authorize_emai
     }
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) process.exit(1);
+finish();

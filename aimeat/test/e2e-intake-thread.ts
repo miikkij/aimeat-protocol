@@ -19,17 +19,11 @@
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, P4).
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `thr${Date.now() % 100000}`;
 const owner2 = `thr${(Date.now() + 13) % 100000}b`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -281,8 +275,7 @@ async function main() {
         assert(again.status === 404, `a turn after deleting: ${again.status}`);
     });
 
-    console.log(`\n${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

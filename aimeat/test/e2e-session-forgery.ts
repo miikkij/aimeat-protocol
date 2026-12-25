@@ -31,22 +31,10 @@
 import { SignJWT, generateKeyPair } from 'jose';
 import { createHmac } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ANONYMOUS_OFF = process.env.AIMEAT_ANONYMOUS === 'false';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
 
 async function call(path: string, token: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
     for (let attempt = 0; ; attempt++) {
@@ -159,5 +147,4 @@ await test('The MCP endpoint refuses each forgery at initialize (401)', async ()
     }
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

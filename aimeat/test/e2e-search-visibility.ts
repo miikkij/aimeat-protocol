@@ -51,7 +51,7 @@ import { hostRequest, type HostResponse } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_SEARCH_VISIBILITY_PORT ?? '28531';
 const BASE = `http://localhost:${PORT}`;
@@ -60,12 +60,6 @@ const PORTFOLIO_HOST = 'portfolio.aimeat.test';
 const DB_PATH = resolve(process.cwd(), 'test/.test-search-visibility.db');
 const GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 
 /** The tag utils/asset-version.ts computes, from the file on disk. */
@@ -517,8 +511,7 @@ async function main() {
         cleanupDb();
     }
 
-    console.log(`\n${passed} passed, ${failed} failed\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

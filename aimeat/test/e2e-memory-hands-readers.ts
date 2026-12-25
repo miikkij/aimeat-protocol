@@ -34,27 +34,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const TAG = Date.now().toString(36);
 const REDIRECT = 'http://localhost:9922/callback';
 const FILENAME = `hands${TAG}.html`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 const write = (token: string, key: string, visibility: string) => json('/v1/memory', {
     method: 'POST', headers: bearer(token), body: JSON.stringify({ key, value: { at: Date.now() }, visibility }),
@@ -246,5 +232,4 @@ await test('9. An ecosystem app keeps the hands on its own record', async () => 
     assert(writers(d).includes(eco.geai) && d.hands.every(h => h.namespace === eco.geai), `its own key: ${JSON.stringify(d)}`);
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

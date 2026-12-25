@@ -42,21 +42,9 @@ import { suitePort } from './helpers/free-port.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { generateKeyPair } from '../src/auth/keypair.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const CEILING = ['memory:*', 'catalogue:read'];
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
 
 async function call(base: string, path: string, opts: RequestInit & { token?: string } = {}): Promise<{ status: number; body: any }> {
     const { token, ...rest } = opts;
@@ -269,5 +257,4 @@ try {
     }
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

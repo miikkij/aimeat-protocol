@@ -45,6 +45,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeAiProvider, chatJson, transcriptionJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_AI_INPUT_REACH_PORT ?? '28963';
 const BASE = `http://localhost:${PORT}`;
@@ -56,20 +57,9 @@ const dbArgs = USE_POSTGRES
     ? ['--db', 'postgres-kysely', '--db-url', process.env.DATABASE_URL as string]
     : ['--db', 'sqlite', '--db-path', DB_PATH];
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const post = (path: string, token: string, body: unknown) => json(path, { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
 
@@ -504,8 +494,7 @@ const setAuthority = (ext: string, owner: Owner, authority: string) =>
         cleanDbFile();
     }
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch((err) => {
     console.error(err);
     process.exit(1);

@@ -35,37 +35,13 @@ import type { AddressInfo } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { assert, BASE, finishWhenIdle, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `drc${Date.now() % 100000}`;
 const REPO = resolve(process.cwd(), '..');
 const OPENHANDS_SCRIPT = join(REPO, 'tools', 'aimeat-openhands', 'scripts', 'aimeat-connect.sh');
 const DIFY_SCRIPT = join(process.cwd(), 'tools', 'dify-bridge', 'src', 'connect-onboard.ts');
 const tmpRoot = mkdtempSync(join(tmpdir(), 'aimeat-return-clients-'));
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
 
 let ownerToken = '';
 const auth = () => ({ headers: { Authorization: `Bearer ${ownerToken}` } });
@@ -258,5 +234,4 @@ console.log('\nDify: aimeat/tools/dify-bridge/src/connect-onboard.ts');
 
 try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* a handle may still be closing */ }
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) process.exit(1);
+finishWhenIdle();

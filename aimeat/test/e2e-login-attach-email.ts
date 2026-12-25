@@ -52,6 +52,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finishWhenIdle, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_ATTACH_EMAIL_PORT ?? '28402';
 const BASE = `http://localhost:${PORT}`;
@@ -60,13 +61,6 @@ const DB_PATH = resolve(process.cwd(), 'test/.test-attach-email.db');
 // Asked for once: the restart in Phase 1 reuses the same database, and a second ownNodeDb() on
 // PostgreSQL would empty it.
 let db: OwnNodeDb | null = null;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -441,16 +435,12 @@ async function main() {
             assert(status === 400, `expected 400, got ${status}`);
             assert(body.error?.code === 'INVALID_CODE', `code ${body.error?.code}`);
         });
-
-        console.log('\n─────────────────────────────────────');
-        console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);
         cleanupDb();
     }
-    if (failed > 0) { console.log('⚠️  Some tests failed!'); process.exit(1); }
-    console.log('✅ All tests passed!');
+    finishWhenIdle();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

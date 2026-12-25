@@ -33,9 +33,9 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const TAG = Date.now().toString(36);
 const REDIRECT = 'http://localhost:9922/callback';
 const FILENAME = `evreaders${TAG}.html`;
@@ -45,20 +45,6 @@ const TITLE_DECLINED = `probe-title-declined-${TAG}`;
 const REASON = `probe-reason-${TAG}`;
 const TITLE_FAILED = `probe-title-failed-${TAG}`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 // PKCE, reused: each authorize -> consent mints its own single-use code.
@@ -270,5 +256,4 @@ await test('9. The archive projects the same way: the sibling gets the rows with
     assertFull((await archiveRows(worker.token)).rows, 'own agent archive');
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

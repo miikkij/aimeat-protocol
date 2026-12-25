@@ -49,16 +49,11 @@ import { registerExchangeRunTools } from '../src/mcp/exchange-run.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = parseInt(process.env.E2E_RACES_PORT ?? '28296', 10);
 const BASE = `http://127.0.0.1:${PORT}`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) } });
     const text = await res.text();
@@ -397,5 +392,4 @@ await test('A subscription cancelled while its renewal is charging stays cancell
 });
 
 server.close();
-console.log(`\n═══ ${passed} passed, ${failed} failed ═══`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

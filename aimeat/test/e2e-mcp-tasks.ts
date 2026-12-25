@@ -23,20 +23,12 @@
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PASSWORD = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 const MODERN = '2026-07-28';
 const TASKS = 'io.modelcontextprotocol/tasks';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 interface Answer { status: number; body: any }
 
@@ -209,5 +201,4 @@ await test('with a 10 s threshold a fast declaring call answers with its own res
 
 if (operator.token) await setTaskAfter(operator.token, typeof original === 'number' ? original : 10_000).catch(() => undefined);
 
-console.log(`\n  ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -48,7 +48,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { unzipBuffer } from '../src/services/workspace/import.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -62,22 +62,10 @@ const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 // 1x1 transparent PNG.
 const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 400);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 
 const sign = async (privB64: string, message: string): Promise<string> =>
     Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -643,5 +631,4 @@ await test('Cleanup', async () => {
 
 server.kill();
 cleanupDb();
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

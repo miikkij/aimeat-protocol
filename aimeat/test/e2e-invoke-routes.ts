@@ -27,26 +27,11 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, BASE, countFailure, expectRefusal, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const PASSWORD = 'InvokeRoutesPass12345';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const text = await res.text();
-    let body: any; try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-    return { status: res.status, body };
-}
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 async function sign(privB64: string, message: string): Promise<string> {
@@ -287,8 +272,7 @@ async function run() {
 }
 
 run()
-    .catch(err => { failed++; console.error(`  ❌ setup: ${err.message}`); })
+    .catch(err => { countFailure(); console.error(`  ❌ setup: ${err.message}`); })
     .finally(() => {
-        console.log(`\n  ${passed} passed, ${failed} failed\n`);
-        process.exit(failed > 0 ? 1 : 0);
+        finish();
     });

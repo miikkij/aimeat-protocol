@@ -36,20 +36,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { refusedWith, ON_CLI } from './helpers/surface.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 async function rest(method: string, path: string, token: string, body?: unknown): Promise<{ status: number; body: any }> {
     for (let attempt = 0; ; attempt++) {
@@ -288,5 +275,4 @@ await test('4d. workflow answer: the builder relays alice\'s decision; the step 
     assert(after.body.data.steps.gate.human?.answer?.pick === 'approve', `a refused second answer changed the pick: ${short(after.body.data.steps.gate.human)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

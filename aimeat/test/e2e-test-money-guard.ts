@@ -33,20 +33,13 @@ import { rmSync } from 'node:fs';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 const PORT_PUBLIC = process.env.E2E_TMG_PUBLIC_PORT ?? '28486';
 const PORT_LOCAL = process.env.E2E_TMG_LOCAL_PORT ?? '28487';
 const PORT_OFF = process.env.E2E_TMG_OFF_PORT ?? '28489';
 const ADMIN_PW = 'tmg-admin-password-2026';
 const PACK_PRICE = 2_000_000;   // 2.00 EUR in micro-units
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 /** `setupCode` is the one-time code from the start log, until the first operator has used it. */
 interface Node { proc: ChildProcess; base: string; dbPath: string; log: string; setupCode?: string }
@@ -231,6 +224,4 @@ try {
   stopNode(local);
 }
 
-console.log(`\nTest money guard E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

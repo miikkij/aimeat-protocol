@@ -24,14 +24,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { onSurface } from './helpers/surface.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -227,5 +220,4 @@ await test('8 A deletes its CSM: 200, then 404', async () => {
     assert((await call(`/v1/csm/${enc(SENSOR)}/versions`, { token: A.token })).status === 404, 'its versions gone');
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

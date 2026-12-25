@@ -21,20 +21,7 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 /** One REST call with a bearer token; retries a 429, which is not what this suite tests. */
 async function rest(method: string, path: string, token: string, body?: unknown): Promise<{ status: number; body: any }> {
@@ -168,5 +155,4 @@ await test('4b. another agent of the same owner and another owner cannot delete 
     assert(gone.status === 404, `the deleted task reads 404: ${gone.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

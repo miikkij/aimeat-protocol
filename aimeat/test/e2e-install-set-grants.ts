@@ -57,16 +57,7 @@ import { installSetRepositories } from '../src/services/install/set-trust.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { ownerToken, setupOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { openInBrowser } from './helpers/open-sign-in-link.js';
-import { expectRefusal } from './helpers/harness.js';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
 
 // 28752: no other suite names it.
 const PORT = 28752;
@@ -81,12 +72,7 @@ let storage: Storage;
 let server: Server;
 let adminPw = '';
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 async function setupOwner(name: string): Promise<string> {
@@ -588,5 +574,4 @@ await test('I18: an owner\'s set install records the owner\'s GHII and adds no t
 
 rServer?.close();
 server.close();
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

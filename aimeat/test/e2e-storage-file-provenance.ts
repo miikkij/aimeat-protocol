@@ -37,18 +37,12 @@
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 /** One transparent pixel, all an image answer needs to be stored. */
 const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (error) { failed++; console.error(`  ❌ ${name}: ${String((error as Error).message ?? error)}`); }
-}
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 interface Answer { status: number; text: string; data: any; headers: Headers }
@@ -347,5 +341,4 @@ try {
   peer.closeAllConnections();
   await new Promise<void>(resolve => peer.close(() => resolve()));
 }
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exitCode = failed ? 1 : 0;
+finish();

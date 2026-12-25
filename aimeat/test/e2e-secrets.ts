@@ -58,7 +58,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 // The receiver's port is the OS's choice (0), read back once it listens; E2E_SECRETS_PORT still fixes
 // one. The fixed default this had sat inside the range the claims board hands out, so a session
@@ -86,19 +86,6 @@ const SHARED_OPS_VALUE = 'zz-operator-agent-shared-zz';
 /** The bell notice the operator gets when a shared secret's first use waits for their approval. */
 const SHARED_ASK_TYPE = 'shared_secret_host_ask';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -847,5 +834,4 @@ await test('a secret stored with a host goes only there, from its first call on'
 
 await stopReceiver();
 
-console.log(`\n=== Secrets vault:${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

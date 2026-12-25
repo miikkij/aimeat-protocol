@@ -53,39 +53,16 @@
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `mpat${Date.now() % 100000}`;
 const stranger = `mpas${Date.now() % 100000}`;
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 /** Equal as JSON, whatever the key order: PostgreSQL's jsonb hands keys back in its own order. */
 const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon)
     : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon((v as Record<string, unknown>)[k])])) : v;
 const same = (a: unknown, b: unknown) => sameJson(canon(a), canon(b));
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (token: string, opts: RequestInit = {}): RequestInit =>
     ({ ...opts, headers: { ...((opts.headers ?? {}) as Record<string, string>), Authorization: `Bearer ${token}` } });
 
@@ -448,5 +425,4 @@ await test('26. Without provenance:write a declared patch is SCOPE_DENIED and th
     assert(after.version === before.version && after.value.when === 'tuesday', `the record changed: ${JSON.stringify(after.value)}`);
 });
 
-console.log(`\n=== Memory patch over MCP: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

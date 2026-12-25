@@ -46,17 +46,9 @@ import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 interface NodeState {
     server: Server; config: AimeatConfig; baseUrl: string; nodeId: string; adminPw: string;
@@ -584,6 +576,4 @@ console.log('\nCleanup');
 // Close and exit without awaiting: C fetched R over keep-alive (see e2e-federation-packages.ts).
 try { R!.server.close(); C!.server.close(); } catch { /* the process is going away regardless */ }
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

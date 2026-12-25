@@ -25,17 +25,9 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 type Body = Record<string, any>;
 async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, token?: string, body?: unknown): Promise<{ status: number; body: Body; headers: Headers }> {
@@ -241,5 +233,4 @@ await test('Cleanup: the settings go back to their defaults and the extension is
   far.close();
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

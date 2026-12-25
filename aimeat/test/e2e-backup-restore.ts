@@ -49,6 +49,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { suitePort } from './helpers/free-port.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { openPspSecret } from '../src/commerce/psp-secrets.js';
+import { assert, countSkip, finish, test } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const PORT = String(suitePort(31400, RUNNER_BASE));
@@ -63,13 +64,7 @@ const PASSWORD = 'Backup123456';
 const STRIPE_KEY = `sk_test_backup_${randomBytes(6).toString('hex')}`;
 const FILE_BYTES = randomBytes(4096);
 
-let passed = 0, failed = 0, skipped = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function skip(name: string, why: string) { skipped++; console.log(`  ⏭ SKIPPED: ${name} — ${why}`); }
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+function skip(name: string, why: string) { countSkip(); console.log(`  ⏭ SKIPPED: ${name} — ${why}`); }
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -318,5 +313,4 @@ try {
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* the suite's own temporary folder */ }
 }
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed, ${skipped} skipped\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

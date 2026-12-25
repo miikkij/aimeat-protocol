@@ -39,6 +39,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, counts, finish, test } from './helpers/harness.js';
 
 const PORT_A = 28871;
 const PORT_B = 28872;
@@ -52,12 +53,6 @@ const STUB_MODEL = 'stub/single-process-model';
 // (30 s + 15 s), and A's lease stands ten minutes: only taking the work at once fits in it.
 const AT_ONCE_MS = 20_000;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.log(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function json(base: string, path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
@@ -235,9 +230,8 @@ try {
     stub.close();
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) {
+if (counts().failed > 0) {
     console.log('\n--- process A, last lines ---\n' + logs.A.split('\n').slice(-40).join('\n'));
     console.log('\n--- process B, last lines ---\n' + logs.B.split('\n').slice(-40).join('\n'));
 }
-process.exit(failed > 0 ? 1 : 0);
+finish();

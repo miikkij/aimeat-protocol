@@ -2,26 +2,7 @@
 // Run: cd aimeat && npx tsx test/e2e-portal.ts
 // 2026-11-15 — Audit L105: every platform must carry at least one variant.
 import { registerOwner } from './helpers/owner-login.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 console.log('\n=== AIMEAT Portal E2E Test ===\n');
 
@@ -345,5 +326,4 @@ await test('GET / — bootstrap hints include portal', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

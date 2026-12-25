@@ -21,19 +21,12 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expectRefusal } from './helpers/harness.js';
+import { BASE, expectRefusal, finish, test } from './helpers/harness.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const CORTEX_DIR = join(__dirname, '..', 'public', 'cortex-bundled');
 
-let passed = 0, failed = 0;
 let ownerToken = '';
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
 
 async function json(path: string, opts?: RequestInit) {
   const res = await fetch(`${BASE}${path}`, opts);
@@ -331,5 +324,4 @@ await json(`/v1/owners/${OWNER_NAME}`, {
   headers: { Authorization: `Bearer ${ownerToken}` },
 });
 
-console.log(`\n═══ Results: ${passed} passed, ${failed} failed ═══`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

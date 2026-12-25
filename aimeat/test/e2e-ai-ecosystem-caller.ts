@@ -44,6 +44,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { startFakeAiProvider, chatJson, imageJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { GEN_RULES } from '../src/services/ai/gen-rules.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // Its own port, in the suites' fixed band (scripts/check-suite-ports.ts); the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_ECOSYSTEM_CALLER_PORT ?? '29397';
@@ -63,12 +64,6 @@ const PNG = Buffer.concat([
   Buffer.from([0, 0, 4, 0, 0, 0, 4, 0, 8, 6, 0, 0, 0, 9, 9, 9]),
 ]);
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 async function json(path: string, token: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
@@ -265,6 +260,5 @@ async function connectEcoApp(owner: { name: string; token: string }, app: string
     await stub.close();
   }
 
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  finish();
 })().catch((err) => { console.error(err); process.exit(1); });

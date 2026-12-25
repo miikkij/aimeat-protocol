@@ -83,17 +83,9 @@ import type { Storage } from '../src/storage/interface.js';
 import { bootNode as bootNodeIn } from './helpers/boot-node.js';
 import { ownerToken, setupOperator } from './helpers/owner-login.js';
 import { openInBrowser } from './helpers/open-sign-in-link.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 interface NodeState {
     server: Server; config: AimeatConfig; storage: Storage; baseUrl: string; nodeId: string; adminPw: string;
@@ -932,6 +924,4 @@ try { unlinkSync(setFile); } catch { /* already gone */ }
 // Close and exit without awaiting: C fetched R over keep-alive (see e2e-federation-packages.ts).
 try { R!.server.close(); C!.server.close(); D?.server.close(); } catch { /* the process is going away regardless */ }
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -39,16 +39,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { buildTrustWorld, type TrustWorld } from './fixtures/docsign/trust-world.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 let world: TrustWorld;
 let trustServer: HttpServer | null = null;
@@ -187,6 +178,4 @@ async function run(): Promise<void> {
 await run();
 // Close and exit without awaiting: the node fetched from the trust server over keep-alive.
 try { (node as Server | null)?.close(); (trustServer as HttpServer | null)?.close(); } catch { /* the process is going away regardless */ }
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-await new Promise<void>(r => process.stdout.write('', () => r()));
-process.exit(failed > 0 ? 1 : 0);
+finish();

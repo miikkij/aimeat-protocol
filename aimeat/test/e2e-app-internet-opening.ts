@@ -44,6 +44,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { suitePort } from './helpers/free-port.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { refusedWith } from './helpers/surface.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // The lane's own port picks the last two digits, so two lanes never share one (helpers/free-port.ts).
 const PORT = String(suitePort(32600, process.env.E2E_BASE ?? `http://localhost:${process.env.AIMEAT_PORT ?? '80'}`));
@@ -52,12 +53,6 @@ const APP_HOST = 'apps.open.test';
 const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-app-internet-opening.db');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
 async function call(path: string, opts: { token?: string; body?: unknown; method?: string; headers?: Record<string, string> } = {}): Promise<{ status: number; body: Body; text: string }> {
@@ -471,8 +466,7 @@ async function main() {
         await new Promise(r => setTimeout(r, 500));
         cleanupDb();
     }
-    console.log(`\n  ${passed} passed, ${failed} failed\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

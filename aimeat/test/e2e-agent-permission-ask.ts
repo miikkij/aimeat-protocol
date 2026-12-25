@@ -46,31 +46,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `pask${Date.now() % 100000}`;
 const stranger = `paskx${Date.now() % 100000}`;
 const AGENT = 'chatgpt-like';
 /** The node default before 2026-10-17: what the person's ChatGPT agent held. */
 const OLD_DEFAULT = ['memory:read', 'memory:write', 'memory:delete', 'catalogue:read', 'organism:read', 'agent:read'];
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -409,5 +391,4 @@ await test('A new agent under the removed name gets no button from the old quest
     assert((await openAsksOf(GONE)).length === 0, 'a button calls the new agent of the same name');
 });
 
-console.log(`\n=== Agent permission ask: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

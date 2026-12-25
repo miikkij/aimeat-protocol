@@ -34,26 +34,7 @@
  */
 // Run: cd aimeat && pnpm exec tsx test/e2e-admin-features.ts
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  \u2705 ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  \u274C ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, {
@@ -67,6 +48,7 @@ async function json(path: string, opts: RequestInit = {}) {
 
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 // ─── State ───
 let ownerToken = '';
@@ -1088,5 +1070,4 @@ await test('Delete non-operator test owner (cascade)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n--- Results: ${passed} passed, ${failed} failed ---\n`);
-if (failed > 0) process.exit(1);
+finish();

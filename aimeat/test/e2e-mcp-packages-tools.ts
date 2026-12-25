@@ -35,33 +35,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; ; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-        });
-        if (res.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-        const text = await res.text();
-        let body: any;
-        try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-        return { status: res.status, body };
-    }
-}
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 (ed as any).hashes.sha512 = (...msgs: Uint8Array[]) => {
     const h = createHash('sha512');
@@ -580,5 +554,4 @@ await test('25. aimeat_task_complete refuses a task the caller was not given', a
         `and the task must be exactly where it was: ${rest.body.data.task.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

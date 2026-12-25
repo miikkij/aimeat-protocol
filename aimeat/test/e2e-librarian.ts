@@ -27,22 +27,8 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=librarian
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 import { ownerSignIn } from './helpers/owner-login.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
     const name = `librarian${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'Librarian', password: 'Librarian1234' }) });
@@ -429,5 +415,4 @@ await test('19. The owner in person still finds the organism record', async () =
         `the owner lost their own organism record: ${JSON.stringify((r.body.data.hits || []).map((h: any) => h.key))}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) process.exit(1);
+finish();

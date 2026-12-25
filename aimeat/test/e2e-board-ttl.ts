@@ -28,56 +28,15 @@
 import * as http from 'node:http';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, limitEachTest, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-const results: string[] = [];
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        const timeout = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('TIMEOUT after 30s')), 30_000));
-        await Promise.race([fn(), timeout]);
-        passed++;
-        results.push(`PASS: ${name}`);
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        results.push(`FAIL: ${name}: ${err.message}`);
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
+limitEachTest(30000);
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any; headers: Headers }> {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts,
-            headers: { 'Content-Type': 'application/json', ...opts.headers },
-        });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-        if (res.status === 429 && attempt < retries) {
-            const retryAfter = Number(res.headers.get('Retry-After') || '5');
-            await sleep(retryAfter * 1000 + 500);
-            continue;
-        }
-        return { status: res.status, body, headers: res.headers };
-    }
-    throw new Error('unreachable');
-}
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
     const privKey = Buffer.from(privateKeyB64, 'base64');
@@ -1101,12 +1060,6 @@ await test('Cascade-delete owner', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n${'═'.repeat(50)}`);
-console.log(`Board TTL E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('═'.repeat(50));
-
-// Write results to file (process.exit doesn't flush stdout reliably when piped)
-writeFileSync('t6-results.txt', results.join('\n') + `\n\n${passed} passed, ${failed} failed of ${passed + failed}\n`);
 
 await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

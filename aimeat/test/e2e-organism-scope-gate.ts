@@ -29,25 +29,11 @@ import { migrateAgentScopeVocabulary } from '../src/services/scope/vocabulary-mi
 import type { Storage } from '../src/storage/interface.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `orgscope${Date.now() % 1000000}`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-interface Envelope { ok?: boolean; data?: Record<string, any>; error?: { code?: string; message?: string } }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as Envelope : { _raw: await res.text() } as Envelope;
-    return { status: res.status, body };
-}
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 async function signMsg(privB64: string, message: string): Promise<string> {
@@ -435,8 +421,7 @@ async function main() {
         assert(r.status === 200, `expected 200, got ${r.status} ${JSON.stringify(r.body)}`);
     });
 
-    console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

@@ -25,15 +25,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 async function call(path: string, opts: RequestInit = {}): Promise<{ status: number; type: string; body: any; text: string }> {
   const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -262,8 +254,7 @@ async function run() {
     assert(state.body.data?.share?.has_ics_key === false, `the refused request made no key: ${state.text.slice(0, 200)}`);
   });
 
-  console.log(`\n${passed} passed, ${failed} failed\n`);
-  if (failed > 0) process.exit(1);
+  finish();
 }
 
 run().catch(err => { console.error(err); process.exit(1); });

@@ -38,6 +38,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
 import { createStorage } from '../src/storage/storage-factory.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const PORT = process.env.E2E_TASK_KEEP_PORT ?? '28987';
@@ -51,23 +52,11 @@ const SHIPPED_DEFAULT = ['memory:read', 'memory:write', 'memory:delete', 'catalo
 const TITLE = `probe-title-${TAG}`;
 const REASON = `probe-reason-${TAG}`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 400);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 
 // ── the node, started twice on one database ──
 
@@ -277,6 +266,5 @@ await test('refused: the sibling agent and the app grant cannot decline the work
     assert(after.status === 200 && after.body.data?.task?.status !== 'declined', `the task after the refusals: ${after.status} ${short(after.body?.data?.task ?? after.body)}`);
 });
 
-console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);
 await stopServer(server);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -65,15 +65,7 @@ import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, finish, test } from './helpers/harness.js';
 
 /** A port nothing listens on at this moment. */
 async function freePort(): Promise<number> {
@@ -560,6 +552,4 @@ console.log('\nCleanup');
 for (const s of stubs) await closeStub(s);
 try { R?.server.closeAllConnections?.(); R?.server.close(); } catch { /* the process is going away regardless */ }
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

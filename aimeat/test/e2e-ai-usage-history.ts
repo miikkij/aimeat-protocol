@@ -18,6 +18,7 @@ import { createServer } from '../src/server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const TEST_PORT = parseInt(process.env.E2E_PORT ?? '28406', 10);
 const BASE = process.env.E2E_BASE ?? `http://localhost:${TEST_PORT}`;
@@ -36,19 +37,8 @@ if (!process.env.E2E_BASE) {
   console.log(`Test server started on port ${TEST_PORT}`);
 }
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function approx(a: number, b: number, msg: string) { if (Math.abs(a - b) > 1e-6) throw new Error(`${msg}: ${a} vs ${b}`); }
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const dayStr = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
 async function seed(token: string, gaii: string, rec: any) {
   const { status } = await json('/v1/memory', {
@@ -188,8 +178,5 @@ await test('Cleanup owners', async () => {
   assert(a.status === 200 && b.status === 200, `delete statuses ${a.status}/${b.status}`);
 });
 
-console.log(`\n${'─'.repeat(40)}`);
-console.log(`AI Usage History E2E: ${passed} passed, ${failed} failed`);
-console.log(`${'─'.repeat(40)}\n`);
 if (server) server.close();
-process.exit(failed > 0 ? 1 : 0);
+finish();

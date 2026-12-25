@@ -29,26 +29,9 @@
  *   v1.0.0 — 2026-08-07 — Initial (remake phase 4b).
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
+
 const stamp = Date.now() % 100000;
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 /** The call an AI makes. `ua` becomes the user agent the email reports. */
 const invite = (email: string, agent: Record<string, unknown>, ua = 'e2e-agent/1.0') =>
@@ -200,5 +183,4 @@ await test('The shared accept path did not change for organism invitations', asy
     assert(body.error?.code === 'NOT_FOUND', `code: ${JSON.stringify(body.error)}`);
 });
 
-console.log(`\n=== Registration Invites: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

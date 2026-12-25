@@ -47,25 +47,16 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { SHIPPED_DEFAULT_AGENT_SCOPES } from '../src/config.js';
+import { assert, counts, finishWhenIdle, jsonAt, test } from './helpers/harness.js';
 
 const PORT = 28479;
 const BASE = `http://127.0.0.1:${PORT}`;
 const PUBLIC_URL = 'https://posture.example';
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); } catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => JSON.stringify(v).slice(0, 300);
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() } };
-}
+const json = jsonAt(BASE);
 
 // ── The node, as the deployment checklist starts it ──
 const db = await ownNodeDb(String(PORT));
@@ -284,8 +275,5 @@ try {
     await stopNode();
 }
 
-console.log(`\nProduction posture E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-if (failed > 0 || passed === 0) {
-    if (failed > 0) console.log(log.split(/\r?\n/).slice(-30).join('\n'));
-    process.exit(1);
-}
+if (counts().failed > 0) console.log(log.split(/\r?\n/).slice(-30).join('\n'));
+finishWhenIdle();

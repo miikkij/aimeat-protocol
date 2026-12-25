@@ -70,34 +70,9 @@ import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
 import { HOOK_NAMES } from '../src/services/hooks.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36);
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; ; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-        });
-        if (res.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-        const text = await res.text();
-        let body: any;
-        try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-        return { status: res.status, body };
-    }
-}
 
 const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 const short = (v: unknown): string => String(JSON.stringify(v)).slice(0, 300);
@@ -526,5 +501,4 @@ await test("aimeat_agent_statistics (CLI dispatch): a sibling agent of the same 
     assert(!resp.ok && status === 403, `a sibling read another agent's statistics: ${status} ${short(resp.data ?? resp.error)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

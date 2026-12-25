@@ -78,6 +78,7 @@ import { registerOwner as registerPasswordOwner, ownerToken as passwordToken, OW
 import { seedPassword } from './helpers/seed-password.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, onTestFailure, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -95,17 +96,7 @@ const CONSENT_AUDIT_RETENTION_DAYS = 1;
 const WELCOME_BONUS = 100;
 const DAILY_ALLOWANCE = 50;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-        if (process.env.E2E_CORE_JOBS_DEBUG) console.error(nodeLog.slice(-4000));
-    }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+onTestFailure(() => { if (process.env.E2E_CORE_JOBS_DEBUG) console.error(nodeLog.slice(-4000)); });
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 const short = (v: unknown): string => JSON.stringify(v).slice(0, 300);
 
@@ -878,8 +869,7 @@ async function run(): Promise<void> {
     });
 
     await stopAll();
-    console.log(`\nCore jobs E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 run().catch(async err => { console.error('Suite crashed:', err); await stopAll(); process.exit(1); });

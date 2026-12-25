@@ -23,32 +23,13 @@
  *   2026-10-22 — Initial (secaudit 2026-10, r66).
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 400);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; attempt < 6; attempt++) {
-        const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-        if (res.status === 429) { await sleep(2000); continue; }
-        return { status: res.status, body };
-    }
-    throw new Error(`rate limited: ${path}`);
-}
 
 let A = { name: '', token: '' };
 let B = { name: '', token: '' };
@@ -211,5 +192,4 @@ await test('kept: the outsider\'s workflow writing its own key is unchanged', as
     assert(own.status === 200 && own.body.data?.value?.other === 'mine', `own key: ${own.status} ${short(own.body?.data)}`);
 });
 
-console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -23,27 +23,14 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 100000;
 const owner = `verowna${stamp}`;
 const EXT = `verext${stamp}`;
 const CORTEX = `vercx${stamp}`;
 const APP = 'ver-app.html';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
-}
 async function raw(path: string) {
     const res = await fetch(`${BASE}${path}`);
     return { status: res.status, text: await res.text(), cache: res.headers.get('cache-control') ?? '' };
@@ -303,6 +290,4 @@ await test('uninstalling drops the kept versions', async () => {
 });
 
 console.log('\n' + '─'.repeat(40));
-console.log(`Component versions E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
-if (failed > 0) process.exit(1);
-console.log('✅ All component-version tests passed!\n');
+finish();

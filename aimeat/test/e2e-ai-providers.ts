@@ -54,7 +54,7 @@ import {
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
 
 // Its own port, outside the 40251-up range sessions claim; the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_PROVIDERS_PORT ?? '28439';
@@ -63,20 +63,9 @@ const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 const REDIRECT = 'http://localhost:9912/callback';
 const NODE_KEY = 'sk-node-e2e-bound-to-node-openrouter';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body, headers: res.headers };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 /** Node 4.0.0's answer on a removed AI settings route: 410 GONE, naming /v1/ai/providers as its successor. */
@@ -670,8 +659,7 @@ const toolText = (r: any) => String(r?.result?.content?.[0]?.text ?? '');
     if (!PG_URL) rmSync(dbDir, { recursive: true, force: true });
   }
 
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 })().catch((err) => {
   console.error(err);
   process.exit(1);

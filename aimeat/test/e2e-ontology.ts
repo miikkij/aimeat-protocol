@@ -24,22 +24,8 @@
  *     semantic refusal and its happy path.
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
-
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 console.log('\n=== AIMEAT Ontology E2E ===\n');
@@ -348,5 +334,4 @@ await test('21. a manifest with no semantic block at all is untouched', async ()
     assert((await csmListed()).includes(`onto-none-${stamp}`), 'the registered manifest is listed');
 });
 
-console.log(`\n=== Ontology E2E Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

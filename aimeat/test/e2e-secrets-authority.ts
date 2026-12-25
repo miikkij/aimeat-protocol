@@ -52,8 +52,8 @@ import { createServer, type Server } from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const RECEIVER_PORT = parseInt(process.env.E2E_SECRETS_AUTHORITY_PORT ?? '28674', 10);
 const RECEIVER_HOST = '127.0.0.1';
@@ -61,20 +61,8 @@ const RECEIVER = `http://${RECEIVER_HOST}:${RECEIVER_PORT}`;
 const RECEIVER_BOUND = `${RECEIVER_HOST}:${RECEIVER_PORT}`;
 const STAMP = Date.now().toString(36);
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -620,5 +608,4 @@ await test('28. over MCP, aimeat_secret_host_ask reads the setting, and switchin
 
 await stopReceiver();
 
-console.log(`\n=== Secrets authority:${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

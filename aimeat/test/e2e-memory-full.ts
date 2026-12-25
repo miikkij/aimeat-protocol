@@ -43,6 +43,7 @@ import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { registerOwner, ownerSignIn, setupOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 // ─── Boot embedded server ───
 const TEST_PORT = parseInt(process.env.E2E_PORT ?? '40251', 10);
@@ -68,33 +69,8 @@ if (!process.env.E2E_BASE) {
 }
 
 // ─── Test harness ───
-let passed = 0;
-let failed = 0;
 
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
-}
+const json = jsonAt(BASE);
 
 // ─── Crypto helpers ───
 ed.hashes.sha512 = (m: Uint8Array) =>
@@ -1416,10 +1392,7 @@ await test('Delete test owner (cascade)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n${'─'.repeat(40)}`);
-console.log(`Memory Full E2E: ${passed} passed, ${failed} failed`);
-if (failed > 0) console.log('⚠️  Some tests failed!');
 console.log(`${'─'.repeat(40)}\n`);
 
 if (server) server.close();
-process.exit(failed > 0 ? 1 : 0);
+finish();

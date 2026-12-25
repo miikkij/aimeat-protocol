@@ -58,18 +58,12 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner, ownerSignIn, tokenRoles, type RegisteredOwner } from './helpers/owner-login.js';
 import { SoftAuthenticator } from './helpers/soft-authenticator.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finishWhenIdle, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_SIGN_IN_POLICY_PORT ?? '28455';
 const BASE = `http://localhost:${PORT}`;
 const RP_ID = 'localhost';
 const stamp = Date.now() % 1000000;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -606,10 +600,7 @@ async function main() {
         setTimeout(() => { if (node.exitCode === null) node.kill('SIGKILL'); }, 3000).unref();
     }
 
-    console.log('\n─────────────────────────────────────');
-    console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-    if (failed > 0) { console.log('⚠️  Some tests failed!'); process.exit(1); }
-    console.log('✅ All tests passed!');
+    finishWhenIdle();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

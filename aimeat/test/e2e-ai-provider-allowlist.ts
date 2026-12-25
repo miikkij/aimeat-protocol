@@ -42,6 +42,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
+import { assert, finishWhenIdle, jsonAt, test } from './helpers/harness.js';
 
 // 28420 is this suite's own port and 28421 is the closed one it points the allowed host at;
 // check:suite-ports holds both. 28322/28323 were the first choice and belong to
@@ -57,19 +58,7 @@ const ALLOWED_URL = 'http://localhost:28421/v1';
 /** A perfectly ordinary provider address that this node's operator has not permitted. */
 const OUTSIDE_URL = 'https://api.openai.com/v1';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 const dbDir = mkdtempSync(join(tmpdir(), 'aimeat-ai-allowlist-'));
@@ -214,14 +203,12 @@ async function main() {
             const r = await json('/v1/openrouter/models', { headers: auth(token) });
             assert(r.status === 410 && r.body.error?.code === 'GONE', `the model picker's legacy route: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
         });
-
-        console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
     } finally {
         await stopServer(server);
         try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* the OS keeps the handle a moment on Windows */ }
     }
 
-    if (failed > 0) process.exit(1);
+    finishWhenIdle();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

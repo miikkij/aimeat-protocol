@@ -42,14 +42,7 @@
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -600,5 +593,4 @@ await test('W6 a direct POST /v1/datapackages checks i18n and attribution as the
     assert(a?.attribution === 'Credit me' && a?.i18n?.fi?.title === 'Suomeksi' && !a?.i18n?.en, `stored as normalised: ${JSON.stringify(a?.i18n)} ${a?.attribution}`);
 });
 
-console.log(`\n=== Data products: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

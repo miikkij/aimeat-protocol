@@ -25,38 +25,12 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PASSWORD = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const CODE = 'RK-0000-1111-2222';
 const BUILDERS_TOKEN = 'builders-own-token';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any; text: string }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const text = await res.text();
-    let body: any;
-    try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-    return { status: res.status, body, text };
-}
 
 const bearer = (token: string, opts: RequestInit = {}): RequestInit => ({ ...opts, headers: { ...(opts.headers as Record<string, string> ?? {}), Authorization: `Bearer ${token}` } });
 
@@ -231,5 +205,4 @@ try {
     await new Promise<void>((r) => builders.close(() => r()));
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+finish();

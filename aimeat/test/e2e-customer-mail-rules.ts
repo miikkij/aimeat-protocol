@@ -33,7 +33,7 @@ import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-import { test, assert, finish } from './helpers/harness.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_CUSTOMER_MAIL_PORT ?? 28643);
 const SMTP_PORT = PORT + 1;
@@ -42,11 +42,7 @@ const BROWSER = 'Mozilla/5.0 (Windows NT 10.0) Chrome/128.0 Safari/537.36';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 interface Answer { status: number; body: any; headers: Headers }
-async function json(path: string, opts: RequestInit = {}): Promise<Answer> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() }, headers: res.headers };
-}
+const json = jsonAt(BASE);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const get = (path: string, token: string) => json(path, { headers: auth(token) });
 const post = (path: string, token: string | null, body: unknown = {}, method = 'POST') =>

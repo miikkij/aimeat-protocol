@@ -24,19 +24,11 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { hostRequest } from './helpers/host-request.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const PORT = new URL(BASE).port;
 const PAGE_HOST = `pages.localhost:${PORT}`;
 const stamp = Date.now();
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  PASS ${name}`); }
-  catch (err) { failed++; console.error(`  FAIL ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -189,5 +181,4 @@ await test('the front page\'s layout read carries freeform_provenance, and Desig
   }
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

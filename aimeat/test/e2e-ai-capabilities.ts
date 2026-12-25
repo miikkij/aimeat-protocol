@@ -48,6 +48,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeAiProvider, chatJson, imageJson, anthropicJson, providerStatus, speechPcm, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_AI_CAPABILITIES_PORT ?? '28441';
 const BASE = `http://localhost:${PORT}`;
@@ -55,17 +56,7 @@ const REDIRECT = 'http://localhost:9912/callback';
 /** One transparent pixel, which is all an image answer needs to be stored. */
 const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 
@@ -521,6 +512,5 @@ const toolJson = (r: any) => JSON.parse(String(r?.result?.content?.[0]?.text ?? 
     if (!PG_URL) rmSync(dbDir, { recursive: true, force: true });
   }
 
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  finish();
 })().catch((err) => { console.error(err); process.exit(1); });

@@ -30,25 +30,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerOwner } from './helpers/owner-login.js';
 import { NODE_ENTRY_ENV } from './helpers/node-entry.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const short = (b: any) => (b === undefined ? '' : String(JSON.stringify(b)).slice(0, 300));
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 async function ownerToken(name: string): Promise<string> {
     return (await registerOwner(BASE, name)).token;
@@ -184,5 +171,4 @@ await test('Cleanup: both settings back to their defaults', async () => {
 });
 
 await new Promise<void>(resolve => server.close(() => resolve()));
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

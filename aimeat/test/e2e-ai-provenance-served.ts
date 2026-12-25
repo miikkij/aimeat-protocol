@@ -26,15 +26,9 @@
 import { createServer } from 'node:http';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (error) { failed++; console.error(`  ❌ ${name}: ${(error as Error).message}`); }
-}
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 
 // The sentences the node ships, read from the same locale files, so a reworded string does not
 // break the suite while a wrong KEY does.
@@ -269,5 +263,4 @@ try {
 } finally {
   peer.closeAllConnections(); await new Promise<void>(resolve => peer.close(() => resolve()));
 }
-console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-process.exitCode = failed ? 1 : 0;
+finish();

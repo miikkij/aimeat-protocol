@@ -37,20 +37,13 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { hostRequest } from './helpers/host-request.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const PORT = new URL(BASE).port;
 const PAGE_HOST = `pages.localhost:${PORT}`;
 const PAGE_ORIGIN = `http://${PAGE_HOST}`;
 const stamp = Date.now();
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  PASS ${name}`); }
-  catch (err) { failed++; console.error(`  FAIL ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 /**
  * Whether an end date is the 90 days a shared HTML page gets, within a minute. The node counts them
  * on its own clock, and on Windows two processes' clocks differ by up to a few milliseconds.
@@ -401,5 +394,4 @@ await test('a contributor\'s new version serves the owner\'s mapped picture it k
   assert(ownKept.status === 200, `A's own frame of the page: ${ownKept.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+finish();

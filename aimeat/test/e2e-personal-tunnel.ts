@@ -62,31 +62,13 @@ import * as ed from '@noble/ed25519';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner as registerWithPassword, ownerToken as ownerSessionToken } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const HB_PORT = Number(process.env.E2E_TUNNEL_HB_PORT ?? 28299);
 const HB_BASE = `http://127.0.0.1:${HB_PORT}`;
 const HB_NODE_ID = 'aimeat-tunnel-heartbeat-test';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -829,8 +811,7 @@ async function run() {
     await sharedNodePhases();
     await heartbeatMonitorPhase();
     await closeAll();
-    console.log(`\nPersonal tunnel E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 run().catch(async (err) => {

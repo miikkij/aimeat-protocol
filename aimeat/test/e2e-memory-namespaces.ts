@@ -50,9 +50,9 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 // Read from the node's own response envelope during setup rather than guessing: the MCP authorize
 // signature is over `gaii + nodeId + timestamp`, so a wrong id is an opaque 'Invalid signature'.
 let NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -63,19 +63,6 @@ const REDIRECT = 'http://localhost:9911/callback';
 const SHARED_KEY = 'nstest.shared.doc';
 const AGENT_ONLY_KEY = 'nstest.agentonly.doc';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 async function signMsg(privB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
     return Buffer.from(sig).toString('base64');
@@ -814,8 +801,7 @@ async function main() {
     });
 
 
-    console.log(`\n${passed} passed, ${failed} failed\n`);
-    if (failed > 0) process.exit(1);
+    finish();
 }
 
 await main();

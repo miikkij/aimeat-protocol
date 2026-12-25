@@ -49,28 +49,10 @@ import { registerOwner } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { WS_QUERY_TOKEN_REMOVED_IN } from '../src/config/security.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const WS_BASE = BASE.replace(/^http/, 'ws').replace(/\/+$/, '');
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, {
@@ -1225,5 +1207,4 @@ await test('cleanup — sockets closed, rooms gone, owners deleted', async () =>
 });
 
 // ─── Summary ───
-console.log(`\nRealtime Rooms E2E: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

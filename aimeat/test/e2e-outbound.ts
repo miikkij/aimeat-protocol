@@ -52,28 +52,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const DAILY_LIMIT = Number(process.env.AIMEAT_OUTBOUND_DAILY_LIMIT ?? '8');
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try {
-    await fn();
-    passed++;
-    console.log(`✅ ${name}`);
-  } catch (e) {
-    failed++;
-    console.log(`❌ ${name}: ${(e as Error).message}`);
-  }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new Error(msg);
-}
 
 async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
   for (let attempt = 0; ; attempt++) {
@@ -936,5 +918,4 @@ await test('D9. a sent message carries only the sender\'s own record, and an age
     `the agent's message is recorded as model-written, by the agent: ${JSON.stringify(rec.body.data?.provenance ?? rec.body.error)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

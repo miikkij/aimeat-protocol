@@ -123,6 +123,7 @@ import { resolve } from 'node:path';
 import { hostRequest } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_CONTENT_GATE_PORT ?? '28265';
 const BASE = `http://localhost:${PORT}`;
@@ -131,12 +132,6 @@ const PORTFOLIO_HOST = 'portfolio.gate.test';
 const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-content-access-gate.db');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { redirect: 'manual', ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const ct = res.headers.get('content-type') ?? '';
@@ -727,15 +722,13 @@ async function main() {
             const still = await hostRequest(BASE, hop.header('location')!, appHost, { headers: { ...appHeaders, Accept: 'text/html', Cookie: (hop.header('set-cookie') ?? '').split(';')[0] } });
             assert(still.status === 200 && still.body.includes(APP_TEXT), `another signed-in person's grant: ${still.status}`);
         });
-
-        console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);
         await new Promise(r => setTimeout(r, 500));
         cleanupDb();
     }
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main();

@@ -63,14 +63,7 @@ import {
   type NodeAccount, type CliRun,
 } from './helpers/connect-cli.js';
 import { ownerToken, registerOwner, OWNER_PASSWORD } from './helpers/owner-login.js';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
+import { finish, test } from './helpers/harness.js';
 
 /** Assert on a finished child, quoting what it actually said when the assertion fails. */
 function said(r: CliRun, needle: string | RegExp, what = 'stdout'): void {
@@ -1051,7 +1044,4 @@ await test('Cascade-delete the owner and remove every temp directory', async () 
 });
 
 // ─── Summary ───
-console.log(`\n${'='.repeat(50)}`);
-console.log(`Connect CLI E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('='.repeat(50));
-process.exit(failed > 0 ? 1 : 0);
+finish();

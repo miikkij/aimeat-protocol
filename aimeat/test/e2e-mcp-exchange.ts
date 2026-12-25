@@ -55,8 +55,8 @@ import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
 // Node 4.0.0 drops the deprecated mirrors of a morsel-rail offering or contract (`unit`, `basePrice`,
@@ -73,31 +73,6 @@ function assertPacingRail(x: any, amount: number, priceKey: 'basePrice' | 'price
         assert(!('unit' in x) && !(priceKey in x) && !('deprecated' in x), `${label}: no 3.x mirrors on 4.0.0: ${JSON.stringify(x)}`);
     } else {
         assert(x.unit === 'morsels' && x[priceKey] === amount && !!x.deprecated?.[priceKey], `${label}: the 3.x mirrors: ${JSON.stringify(x)}`);
-    }
-}
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; ; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-        });
-        if (res.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-        const text = await res.text();
-        let body: any;
-        try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-        return { status: res.status, body };
     }
 }
 
@@ -778,5 +753,4 @@ await test('34. An owner written user:<name>, the way a skill ref writes it, nam
     assert(!run.isError, `aimeat_app_tool_invoke with user:<owner> runs the tool: ${run.text.slice(0, 300)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

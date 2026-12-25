@@ -60,17 +60,9 @@ import { removedOn } from './helpers/node-release.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
 import type { Server } from 'node:http';
+import { assert, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 type Json = (p: string, o?: RequestInit) => Promise<{ status: number; body: any }>;
 interface NodeState { server: Server; baseUrl: string; nodeId: string; adminPw: string; ownerName: string; ownerGhii: string; ownerToken: string; json: Json; config: { federationAudienceRequired: boolean } }
@@ -871,6 +863,5 @@ await test('I11. An unsigned key exchange leaves a degraded peer\'s row as the o
     assert(after.public_key === iKeys.publicKey, 'the peer key changed');
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
 V!.server.close();
-process.exit(failed > 0 ? 1 : 0);
+finish();

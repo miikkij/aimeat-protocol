@@ -26,25 +26,8 @@ import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; ; attempt++) {
-        const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-        if (res.status === 429 && attempt < 6) { await sleep(Number(res.headers.get('Retry-After') || '2') * 1000 + 300); continue; }
-        return { status: res.status, body };
-    }
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -325,5 +308,4 @@ await test('Cleanup', async () => {
     for (const o of [A, B, C]) await json(`/v1/owners/${o.name}`, { method: 'DELETE', headers: auth(o.token) });
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -27,21 +27,9 @@
  *     that the right reaches nothing and starts asserting what it reaches.
  *   v1.0.0 — 2026-09-08 — Initial.
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -504,5 +492,4 @@ await test('a crafted owner segment cannot make somebody else\'s app read as you
     assert(!ownerText.includes('taken'), `the owner's draft does not hold the refused content: ${ownerDraft.status}`);
 });
 
-console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

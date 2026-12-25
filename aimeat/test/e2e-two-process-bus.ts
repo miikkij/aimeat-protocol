@@ -44,31 +44,19 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb, runBackend, type OwnNodeDb } from './helpers/own-node-db.js';
-import { skip, isSkip } from './helpers/skip.js';
+import { skip } from './helpers/skip.js';
 import { setupOperator, registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { presenceSignString } from '../src/services/presence.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 const PORTS = { A: 28761, B: 28762 } as const;
 const NODE_ID = 'aimeat-two-process-bus-001';
 const base = (p: 'A' | 'B') => `http://127.0.0.1:${PORTS[p]}`;
 const stamp = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        if (isSkip(err)) { skipped++; console.log(`  ⏭ ${name}: ${err.message}`); return; }
-        failed++; console.log(`  ❌ ${name}: ${(err as Error).message}`);
-    }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const short = (v: unknown) => JSON.stringify(v).slice(0, 300);
 
@@ -425,5 +413,4 @@ try {
     for (const p of procs) if (p.exit() === null) p.proc.kill();
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

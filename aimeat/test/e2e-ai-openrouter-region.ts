@@ -46,6 +46,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeAiProvider, chatJson, modelsJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 // Its own port, in the suites' fixed band (28000-29999); the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_OPENROUTER_REGION_PORT ?? '28494';
@@ -60,19 +61,7 @@ const EU_ONLY_TEXT_MODEL = 'mistralai/mistral-small-2603';
 /** The first owner runs the node (the operator); set by owner(). */
 let operatorToken = '';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 const dbDir = mkdtempSync(join(tmpdir(), 'aimeat-openrouter-region-'));
@@ -298,6 +287,5 @@ const arrivals = (stub: FakeAiProvider, marker: string) =>
     await stopServer(server);
     await stub.close();
   }
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  finish();
 })().catch((err) => { console.error(err); process.exit(1); });

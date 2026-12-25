@@ -32,27 +32,9 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function json(path: string, opts: RequestInit = {}, base = BASE) {
     const res = await fetch(`${base}${path}`, {
@@ -380,5 +362,4 @@ await test('Stop the allowlist node', async () => {
     assert(left.length === 0, `accounts not deleted: ${left.join(', ')}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -32,6 +32,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { createStorage } from '../src/storage/storage-factory.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_APP_SCOPE_ALLOWANCE_PORT ?? '28478';
 const BASE = `http://localhost:${PORT}`;
@@ -45,20 +46,8 @@ const DEFAULTS = 'memory:read memory:write storage:read storage:write';
 const OLD_RELEASE = '3.27.0';
 const NEW_RELEASE = '4.0.0';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
 interface Reply { status: number; body: any; headers: Headers }
-async function json(path: string, opts: RequestInit = {}): Promise<Reply> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
-}
+const json = jsonAt(BASE);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const deprecated = (r: Reply) => r.headers.get('deprecation') === 'true' && r.headers.get('x-aimeat-removed-in') === '4.0.0';
 
@@ -270,8 +259,7 @@ const callExt = (access: string) => json('/v1/ext/kwprobe/run', { method: 'POST'
     });
 
     try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* the OS will collect it */ }
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch(err => {
     console.error('SUITE CRASHED:', err);
     process.exit(1);

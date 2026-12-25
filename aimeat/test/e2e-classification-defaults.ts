@@ -42,6 +42,7 @@ import { registerOwner, ownerToken, type RegisteredOwner } from './helpers/owner
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { DEFAULT_LABELS } from '../src/services/classification/defaults.js';
+import { assert, counts, finishWhenIdle, test } from './helpers/harness.js';
 
 const PORT = 28492;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -49,12 +50,6 @@ const STAMP = Date.now().toString(36).slice(-6);
 const NODE_ID = `aimeat-test-001-caps${STAMP}`;
 const SYSTEM = `system@${NODE_ID}`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); } catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v)).slice(0, 400);
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
@@ -305,8 +300,5 @@ try {
     await stopNode();
 }
 
-console.log(`\nDefault caps E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-if (failed > 0 || passed === 0) {
-    if (failed > 0) console.log(log.split(/\r?\n/).slice(-30).join('\n'));
-    process.exit(1);
-}
+if (counts().failed > 0) console.log(log.split(/\r?\n/).slice(-30).join('\n'));
+finishWhenIdle();

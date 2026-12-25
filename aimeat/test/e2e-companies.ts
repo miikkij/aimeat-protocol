@@ -46,44 +46,13 @@ import { createServer, type AddressInfo } from 'node:net';
 import * as ed from '@noble/ed25519';
 import { hostRequest } from './helpers/host-request.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 /** The runner pins AIMEAT_CO_HOST for the spawned server; the suite must agree with it. */
 const CO_HOST = process.env.AIMEAT_CO_HOST ?? 'co.localhost';
 /** The port goes into the company Host the way a browser writes it on a non-80 server. */
 const PORT = new URL(BASE).port || '80';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try {
-    await fn();
-    passed++;
-    console.log(`✅ ${name}`);
-  } catch (e) {
-    failed++;
-    console.log(`❌ ${name}: ${(e as Error).message}`);
-  }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${BASE}${path}`, {
-      ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-    });
-    if (res.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-    const text = await res.text();
-    let body: any;
-    try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-    return { status: res.status, body };
-  }
-}
 
 /**
  * A request that arrives on the company origin the way nginx delivers it: the company Host, plus
@@ -807,5 +776,4 @@ await test('33. the first visit after a deleted company\'s address passed to ano
   await json(`/v1/companies/${next.id}`, { method: 'DELETE', headers: authed(B.token) });
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

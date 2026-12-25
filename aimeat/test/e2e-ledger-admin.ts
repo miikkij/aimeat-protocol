@@ -10,52 +10,14 @@
  *   v1.0.0 -- 2026-07-11 -- Initial creation for the operator ledger dashboard.
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 function approx(actual: number, expected: number, msg: string, eps = 0.0001) {
     assert(Math.abs(actual - expected) < eps, `${msg}: expected ~${expected}, got ${actual}`);
 }
 
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts,
-            headers: { 'Content-Type': 'application/json', ...opts.headers },
-        });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-        if (res.status === 429 && attempt < retries) {
-            const retryAfter = Number(res.headers.get('Retry-After') || '5');
-            await sleep(retryAfter * 1000 + 500);
-            continue;
-        }
-        return { status: res.status, body };
-    }
-    throw new Error('unreachable');
-}
-
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 async function registerOwnerAndAgent(prefix: string): Promise<{
     ownerName: string; ownerToken: string; agentName: string; agentGaii: string;
@@ -141,5 +103,4 @@ await test('5. narrow future range excludes today (empty totals)', async () => {
     approx(body.data.totals.cost_usd, 0, 'future range has no spend');
 });
 
-console.log(`\n=== Ledger Admin E2E: ${passed} passed, ${failed} failed (${passed + failed} total) ===\n`);
-if (failed > 0) process.exit(1);
+finish();

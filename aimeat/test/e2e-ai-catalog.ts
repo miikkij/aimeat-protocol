@@ -35,22 +35,12 @@ import {
 } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_AI_CATALOG_PORT ?? '28440';
 const BASE = `http://localhost:${PORT}`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 // ── the three catalogue sources: real samples, switchable ────────────────────────
@@ -294,6 +284,5 @@ async function setupOwner(label: string): Promise<Owner> {
     if (!PG_URL) rmSync(dbDir, { recursive: true, force: true });
   }
 
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 })().catch((err) => { console.error(err); process.exit(1); });

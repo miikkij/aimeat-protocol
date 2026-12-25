@@ -16,41 +16,12 @@
  *     namespace the caller owns (QA audit F10b-01). Header added.
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
-}
-
 import { createHash } from 'node:crypto';
 import { ZipArchive } from 'archiver';
 import yauzl from 'yauzl';
 import { registerOwner } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 function sha256(buf: Buffer | string): string {
     return createHash('sha256').update(buf).digest('hex');
@@ -588,5 +559,4 @@ await test('Delete test owners (cascade)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n--- Results: ${passed} passed, ${failed} failed ---\n`);
-if (failed > 0) process.exit(1);
+finish();

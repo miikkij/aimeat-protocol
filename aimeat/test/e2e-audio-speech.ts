@@ -5,25 +5,8 @@
  *   v1.0.0 — 2026-04-30 — Initial implementation
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 console.log(`\n=== AIMEAT Audio & Speech Libraries E2E Test ===\n`);
 console.log(`Server: ${BASE}\n`);
@@ -115,6 +98,4 @@ await test('Sample LICENSE.md exists', async () => {
 
 // ── Summary ──
 
-console.log(`\n${'='.repeat(50)}`);
-console.log(`Results: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+finish();

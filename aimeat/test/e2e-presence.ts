@@ -42,29 +42,16 @@ import { audienceProof } from '../src/services/signed-node-request.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 const PORT = 28272;
 const NODE_ID = 'aimeat-test-001-presence';
 const BASE = `http://127.0.0.1:${PORT}`;
 const adminPw = randomBytes(16).toString('base64url');
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 
 async function bootNode(): Promise<Server> {
   process.env.AIMEAT_PORT = String(PORT);
@@ -271,9 +258,6 @@ await test('15. a push from a non-peer node is rejected (403)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n${'═'.repeat(50)}`);
-console.log(`Presence E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('═'.repeat(50));
 try { server!.close(); } catch { /* noop */ }
 await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -47,16 +47,7 @@
  *     the last event's numbers, and the title/description caps the HTTP route applies now apply here.
  *   v1.0.0 — 2026-08-11 — Initial (August 2026 audit: the MCP task tools had no coverage at all).
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 /** `base` is a parameter because the stall case runs against a second node. Defaults to the shared one. */
 async function json(path: string, opts: RequestInit = {}, base: string = BASE) {
@@ -76,6 +67,7 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { assert, BASE, countFailure, finishWhenIdle, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, message: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -275,7 +267,7 @@ async function runStalledCase(): Promise<void> {
     try {
         node = await startStallNode();
     } catch (err) {
-        failed++;
+        countFailure();
         console.error(`  ❌ a STALLED task can be completed over MCP: ${(err as Error).message}`);
         return;
     }
@@ -718,8 +710,7 @@ async function run() {
     await json(`/v1/owners/${runner.owner}`, { method: 'DELETE', headers: { Authorization: `Bearer ${runner.ownerToken}` } });
     await json(`/v1/owners/${interactive.owner}`, { method: 'DELETE', headers: { Authorization: `Bearer ${interactive.ownerToken}` } });
 
-    console.log(`\nMCP agent tasks: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    if (failed > 0) process.exit(1);
+    finishWhenIdle();
 }
 
 void run();

@@ -17,17 +17,8 @@
 //   2026-09-24 — Test 10, the limit (security audit A5-3): one principal's sends and broadcasts share
 //     one per-minute limit, the call past it is 429, and another sender is not held back by it.
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any; retryAfter: string | null }> {
@@ -46,6 +37,7 @@ import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(priv: string, message: string): Promise<string> {
@@ -543,5 +535,4 @@ await test('16. An agent without messages:read reads no results, and its owner s
     assert(own.status === 200 && own.body.data.total === 2, `the owner in person: ${own.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-if (failed > 0) process.exit(1);
+finish();

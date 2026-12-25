@@ -28,17 +28,11 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:28712';
 const stamp = Date.now();
 const tag = stamp.toString(36);
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -427,5 +421,4 @@ await test('Cleanup: every setting back to its code default', async () => {
     for (const [path, value] of Object.entries(CODE_DEFAULTS)) await setConfig(path, value);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

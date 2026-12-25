@@ -26,15 +26,7 @@
 
 import { readFileSync } from 'node:fs';
 import { PUBLIC_PAGES, sitemapPages, mirroredPages } from '../src/data/public-pages.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 async function text(path: string, headers: Record<string, string> = {}) {
     const res = await fetch(`${BASE}${path}`, { headers });
@@ -820,6 +812,5 @@ function locs(xml: string): string[] {
         assert(r.status === 404, `unknown help prompt → ${r.status}, expected 404`);
     });
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })();

@@ -44,6 +44,7 @@ import {
 } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 // Its own port, outside the 40251-up range sessions claim; the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_MODEL_POLICY_PORT ?? '28438';
@@ -56,20 +57,9 @@ const GOOD = 'openai-compatible:stub/good-model';
 const SECOND = 'openai-compatible:stub/second-model';
 const RECOMMENDED = { text: [OPUS_OR, GOOD, SECOND], image: ['openai-compatible:stub/image-model'] };
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 // ── the node under test ───────────────────────────────────────────────────────
@@ -444,8 +434,7 @@ const toolJson = (r: any) => JSON.parse(r?.result?.content?.[0]?.text ?? '{}');
     if (!PG_URL) rmSync(dbDir, { recursive: true, force: true });
   }
 
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 })().catch((err) => {
   console.error(err);
   process.exit(1);

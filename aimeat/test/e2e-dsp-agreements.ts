@@ -31,16 +31,9 @@
  */
 import { createServer, type Server } from 'node:http';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -567,8 +560,7 @@ async function run(): Promise<void> {
         { path: 'commerce.fee_percent', value: null }, { path: 'commerce.operator_fee_account', value: null },
     ] } });
     cb?.close();
-    console.log(`\n${passed} passed, ${failed} failed\n`);
-    process.exit(failed ? 1 : 0);
+    finish();
 }
 
 run().catch(err => { console.error(err); process.exit(1); });

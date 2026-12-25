@@ -27,36 +27,7 @@ import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err: any) {
-    failed++;
-    console.error(`  ❌ ${name}: ${err.message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...opts.headers },
-  });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body, headers: res.headers };
-}
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 // ─── Node 4.0.0 removes the settings, models and test routes (AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN) ───
 // Every test below whose subject is one of them asks the node its release: on 3.x the same
@@ -456,6 +427,4 @@ await test('Cascade delete owner', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n${'─'.repeat(40)}`);
-console.log(`OpenRouter E2E: ${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

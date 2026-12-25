@@ -29,36 +29,7 @@
  *   v1.0.0 — 2026-07-19 — initial (AppDev KB Phase 4).
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body };
-}
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -66,6 +37,7 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession as openAgentSession, callTool as callAgentTool, type McpAgent } from './helpers/mcp-session.js';
 import { PITFALL_CATEGORIES } from '../src/services/appdev/kb-quality.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 const PITFALL_LIST_TEXT = PITFALL_CATEGORIES.join(', ');
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -675,6 +647,4 @@ await test('overview: areas narrow both pitfall sections; a stale entry leaves t
 });
 
 console.log('\n' + '─'.repeat(40));
-console.log(`MCP appdev-pitfalls E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
-if (failed > 0) process.exit(1);
-console.log('✅ All MCP appdev-pitfall tests passed!\n');
+finish();

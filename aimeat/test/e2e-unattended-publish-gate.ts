@@ -46,6 +46,7 @@ import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { createStorage } from '../src/storage/storage-factory.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -55,24 +56,12 @@ const NODE_ID = 'aimeat-local-001-dev';
 const STAMP = Date.now().toString(36).slice(-6);
 const KEEP_STEP_KEY = 'migrations.extension-publish-gate-keep';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 400);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64');
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(path.startsWith('http') ? path : `${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 /** An anonymous GET of a published address: its status. */
 async function anon(url: string): Promise<number> {
     return (await fetch(url.startsWith('http') ? url : `${BASE}${url}`)).status;
@@ -444,6 +433,5 @@ await test('a new install under a kept name, with the kept scripts, is asked abo
     assert(await anon(pkgUrl(`${EXT}-old6`)) !== 200, 'a reinstalled extension published public unattended under the old keep');
 });
 
-console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);
 await stopServer(server);
-process.exit(failed > 0 ? 1 : 0);
+finish();

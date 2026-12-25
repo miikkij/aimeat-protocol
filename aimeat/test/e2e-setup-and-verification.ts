@@ -86,11 +86,11 @@ import { createHash } from 'node:crypto';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
-import { isSkip, skip } from './helpers/skip.js';
+import { skip } from './helpers/skip.js';
+import { assert, BASE, finishWhenIdle, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 
@@ -109,18 +109,6 @@ const ENV_MARKER = '# placeholder written by test/e2e-setup-and-verification.ts;
  * marker counts as ours, not theirs.
  */
 const HAD_ENV = existsSync(PACKAGE_ENV) && readFileSync(PACKAGE_ENV, 'utf-8') !== ENV_MARKER;
-
-let passed = 0, failed = 0, skipped = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) {
-        if (isSkip(err)) { skipped++; console.log(`  ⏭ ${name}: ${err.message}`); return; }
-        failed++; console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 /** A call against any of the three nodes: the shared one by default, a spawned one by base. */
 async function call(base: string, path: string, opts: RequestInit = {}) {
@@ -864,5 +852,4 @@ try {
     if (!HAD_ENV && existsSync(PACKAGE_ENV)) unlinkSync(PACKAGE_ENV);
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
-if (failed > 0) process.exit(1);
+finishWhenIdle();

@@ -34,7 +34,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeAiProvider, imageJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { GEN_RULES } from '../src/services/ai/gen-rules.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 // Its own port, in the band the suites keep to (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_GEN_RULES_PORT ?? '29873';
@@ -48,13 +48,6 @@ const PNG = Buffer.concat([
   Buffer.from('IHDR', 'latin1'),
   Buffer.from([0, 0, 4, 0, 0, 0, 4, 0, 8, 6, 0, 0, 0, 9, 9, 9]),
 ]);
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 async function json(path: string, token: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
   const res = await fetch(`${BASE}${path}`, {
@@ -302,6 +295,5 @@ async function stopNode(child: ChildProcess): Promise<void> {
     await stub.close();
   }
 
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  finish();
 })().catch((err) => { console.error(err); process.exit(1); });

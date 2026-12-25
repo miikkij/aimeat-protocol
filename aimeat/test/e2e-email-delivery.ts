@@ -92,23 +92,14 @@ import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
 import { openInBrowser } from './helpers/open-sign-in-link.js';
 import { retryJson } from './helpers/retry-json.js';
+import { assert, finish, onTestFailure, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_EMAIL_PORT ?? 28294);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-        if (process.env.E2E_EMAIL_DEBUG) console.error(nodeLog.slice(-4000));
-    }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+onTestFailure(() => { if (process.env.E2E_EMAIL_DEBUG) console.error(nodeLog.slice(-4000)); });
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 
 const json = retryJson(BASE);
@@ -1157,8 +1148,7 @@ async function run(): Promise<void> {
     });
 
     await stopAll();
-    console.log(`\nEmail delivery E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 run().catch(async err => { console.error('Suite crashed:', err); await stopAll(); process.exit(1); });

@@ -30,24 +30,8 @@ import { requireCleanSsoState } from './helpers/sso-state.js';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { TOTP, Secret } from 'otpauth';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
-
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -418,8 +402,7 @@ async function run() {
         assert(r.status === 503, `expected 503, got ${r.status}`);
     });
 
-    console.log(`\n${passed} passed, ${failed} failed\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 run().catch(err => { console.error('Suite crashed:', err); process.exit(1); });

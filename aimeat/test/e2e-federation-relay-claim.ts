@@ -58,16 +58,9 @@ import { removedOn } from './helpers/node-release.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 // 28293: free, and checked against every other suite before it was picked. A port two suites share
 // makes a red run that reads exactly like a regression — e2e-sealed-config already holds 28291.
@@ -79,11 +72,7 @@ const DB_PATH = `./test/.relay-claim-${process.pid}.db`;
 const NODE_ID = 'aimeat-test-001-relayrx';
 const BASE = `http://127.0.0.1:${PORT}`;
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
-}
+const json = jsonAt(BASE);
 
 let server!: Server;
 let adminPw = '';
@@ -610,5 +599,4 @@ await test('Cleanup', async () => {
     }
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

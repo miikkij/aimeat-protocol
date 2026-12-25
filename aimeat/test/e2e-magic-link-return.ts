@@ -52,7 +52,7 @@ import { registerOwner, ownerToken as passwordToken, OWNER_PASSWORD } from './he
 import { seedPassword } from './helpers/seed-password.js';
 import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, onTestFailure, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_MAGIC_RETURN_PORT ?? 28030);
 const SMTP_PORT = PORT + 1;
@@ -60,13 +60,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const APP_HOST = 'apps.aimeat.test';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); if (process.env.E2E_ML_DEBUG) console.error(nodeLog.slice(-4000)); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+onTestFailure(() => { if (process.env.E2E_ML_DEBUG) console.error(nodeLog.slice(-4000)); });
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 // Every request comes from a different documentation address. The link request allows five per ten
@@ -535,8 +529,7 @@ async function run() {
     });
 
     await stopAll();
-    console.log(`\nMagic-link return E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 run().catch(async err => { console.error('Suite crashed:', err); await stopAll(); process.exit(1); });

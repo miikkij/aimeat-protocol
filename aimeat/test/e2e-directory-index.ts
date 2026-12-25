@@ -51,30 +51,15 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
 import { onSurface } from './helpers/surface.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 300);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
-
-interface Res { status: number; body: any }
-async function json(path: string, opts: RequestInit = {}): Promise<Res> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 const sign = async (privB64: string, message: string): Promise<string> =>
     Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -442,5 +427,4 @@ await test('no credential is 401 on the rebuild and on the directory itself', as
     assert(dir.status === 401, `the directory with no credential must be 401, got ${dir.status}: ${short(dir.body)}`);
 });
 
-console.log(`\nDirectory index E2E: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

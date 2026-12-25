@@ -41,17 +41,9 @@ import { audienceProof } from '../src/services/signed-node-request.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
 import type { Server } from 'node:http';
+import { assert, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 interface NodeState { server: Server; baseUrl: string; nodeId: string; adminPw: string; ownerName: string; ownerToken: string; json: (p: string, o?: RequestInit) => Promise<{ status: number; body: any }>; }
 
@@ -266,9 +258,6 @@ await test('8. visiting peer cannot be silently granted routing without promotio
 });
 
 // ─── Summary ───
-console.log(`\n${'═'.repeat(50)}`);
-console.log(`Federation Visiting E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('═'.repeat(50));
 try { A!.server.close(); C!.server.close(); } catch { /* noop */ }
 await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

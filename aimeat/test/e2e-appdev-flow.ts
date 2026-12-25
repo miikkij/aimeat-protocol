@@ -13,25 +13,8 @@
  *   v1.0.0 — 2026-07-19 — initial (AppDev KB Phase 7).
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 console.log('\n=== AIMEAT AppDev Flow Prompt E2E Test ===\n');
 
@@ -121,6 +104,4 @@ await test('a gated prompt on the same router refuses an anonymous caller', asyn
 });
 
 console.log('\n' + '─'.repeat(40));
-console.log(`AppDev flow E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
-if (failed > 0) process.exit(1);
-console.log('✅ All appdev-flow tests passed!\n');
+finish();

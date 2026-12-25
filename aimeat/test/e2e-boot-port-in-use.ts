@@ -30,16 +30,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = 28433;
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 console.log('\n=== A node whose port is taken ===\n');
 
@@ -88,5 +81,4 @@ await test('a node whose port is already taken exits non-zero, names the port, a
     }
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

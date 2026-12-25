@@ -26,22 +26,7 @@
  */
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
@@ -593,8 +578,5 @@ const GOOD_LAYOUT = {
             `the 404 must say what to do: ${w.status} ${JSON.stringify(w.body.error)}`);
     });
 
-    console.log('\n─────────────────────────────────────');
-    console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-    if (failed > 0) { console.log('⚠️  Some tests failed!'); process.exit(1); }
-    console.log('✅ All tests passed!');
+    finish();
 })();

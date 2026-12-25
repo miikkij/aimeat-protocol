@@ -21,8 +21,8 @@
  *   2026-10-16 — Initial (QA audit F14a-01, F23a-01, P7-02).
  */
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 const KEY = process.env.STRIPE_TEST_SECRET_KEY ?? '';
 
@@ -38,18 +38,6 @@ if (!KEY.startsWith('sk_test_') && !KEY.startsWith('rk_test_')) {
     process.exit(1);
 }
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 async function setupOwner(label: string) {
     const name = `stm${label}${Date.now()}`;
@@ -121,5 +109,4 @@ await test('A card Stripe declines fails the checkout, and the buyer is told why
     assert(s.body.data?.session?.status !== 'completed', `the declined checkout reads completed: ${JSON.stringify(s.body.data?.session?.status ?? s.body.error)}`);
 });
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

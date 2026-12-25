@@ -43,8 +43,8 @@ import type { AppRecord } from '../src/storage/types/apps.js';
 import type { AiProvenance } from '../src/models/ai-provenance-schemas.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 /** Production on 2026-10-09: 771 claims in one workspace. */
 const RECORDS = Number(process.env.SCALE_RECORDS ?? 800);
@@ -55,20 +55,6 @@ const APPS = Number(process.env.SCALE_APPS ?? 2000);
 const READ_BUDGET_MS = Number(process.env.SCALE_READ_BUDGET_MS ?? 1000);
 const WS = 'wsscale';
 const NS = 'shared.claims';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 console.log('\n=== AIMEAT Workspace Read at Production Size E2E Test ===\n');
 
@@ -195,5 +181,4 @@ await test('Cleanup: the seeded apps and records are removed', async () => {
     await storage.close?.();
 });
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

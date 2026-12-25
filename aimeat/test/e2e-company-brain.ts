@@ -26,34 +26,9 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { serverDbUrl, serverSqlitePath } from './helpers/server-db.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const GROUP = 'company-brain::system';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`✅ ${name}`); }
-  catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${BASE}${path}`, {
-      ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-    });
-    if (res.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-    const text = await res.text();
-    let body: any;
-    try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-    return { status: res.status, body };
-  }
-}
 
 (ed as any).hashes.sha512 = (...msgs: Uint8Array[]) => {
   const h = createHash('sha512');
@@ -672,5 +647,4 @@ await test('25. the caretaker’s own records do not grow with time or with the 
   assert(state.sources.length >= 12, `the sources are still there: ${state.sources.length}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

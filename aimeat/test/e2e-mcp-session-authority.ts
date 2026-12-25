@@ -18,18 +18,11 @@ import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-let passed = 0;
-let failed = 0;
 let sequence = 0;
-
-async function test(name: string, run: () => Promise<void>) {
-  try { await run(); passed++; console.log(`  PASS ${name}`); }
-  catch (error) { failed++; console.error(`  FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`); }
-}
 
 async function rest(path: string, method = 'GET', token?: string, body?: unknown) {
   const response = await fetch(BASE + path, {
@@ -185,5 +178,4 @@ await test('A refreshed credential for the same principal can resume its session
   assert.equal(result.status, 200);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===`);
-process.exitCode = failed > 0 ? 1 : 0;
+finish();

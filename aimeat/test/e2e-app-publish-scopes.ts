@@ -10,21 +10,14 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `pubscope${Date.now()}`;
 const filename = 'scope-target.html';
 const grantApp = 'scope-client.html';
 const redirect = 'http://localhost:9911/callback';
 let ownerToken = '';
-let passed = 0;
-let failed = 0;
 const b64 = (text: string) => Buffer.from(text).toString('base64');
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  PASS ${name}`); }
-    catch (err) { failed++; console.error(`  FAIL ${name}: ${String(err)}`); }
-}
 async function json(path: string, token: string, body?: unknown, method = 'POST') {
     const response = await fetch(`${BASE}${path}`, {
         method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -167,7 +160,6 @@ async function main() {
         const cleanup = await json(`/v1/owners/${owner}`, ownerToken, undefined, 'DELETE');
         assert(cleanup.status === 200, `cleanup ${cleanup.status}`);
     }
-    console.log(`\n${passed} passed, ${failed} failed`);
-    process.exitCode = failed ? 1 : 0;
+    finish();
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

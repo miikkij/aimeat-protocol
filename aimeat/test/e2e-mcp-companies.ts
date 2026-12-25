@@ -37,39 +37,12 @@ import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { hostRequest } from './helpers/host-request.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const CO_HOST = process.env.AIMEAT_CO_HOST ?? 'co.localhost';
 /** The port goes into the company Host the way a browser writes it on a non-80 server. */
 const PORT = new URL(BASE).port || '80';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-    }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 (ed as any).hashes.sha512 = (...msgs: Uint8Array[]) => {
     const h = createHash('sha512');
@@ -447,5 +420,4 @@ await test('15. a create refused SLUG_TAKEN leaves no provenance record behind (
     assert(left === 0, `the refused create left ${left} provenance record(s) for its description`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

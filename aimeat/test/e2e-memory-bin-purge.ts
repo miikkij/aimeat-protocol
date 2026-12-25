@@ -36,25 +36,11 @@ import type { AimeatConfig } from '../src/config.js';
 import { sweepMemoryBin } from '../src/services/memory-bin-sweep.js';
 import { serverSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const PROVIDER = (process.env.AIMEAT_DB ?? 'sqlite') as StorageProvider;
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() } };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 const stamp = Date.now();
@@ -215,5 +201,4 @@ await test('The sweep that purges the last copy takes the thread; a note with it
 });
 
 try { await (storage as Storage | null)?.close?.(); } catch { /* the process is going away regardless */ }
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -7,83 +7,79 @@
     },
     "test/e2e-health-probes.ts": {
       "reason": "REVIEWED 2026-11-04 — the probes have no principal. GET /v1/health/live and /v1/health/ready answer every caller the same, with no credential, because a load balancer and a process manager ask them; there is no second principal whose answer could differ. The suite's one signed-in case is the maintenance stop, where a plain owner's data route answers 503 while both probes stay 200; who may switch the stop is fenced in e2e-maintenance-access.",
-      "sha": "bf177a90a3d5003f"
+      "sha": "e74f7aad66317a9a"
     },
     "test/e2e-graceful-shutdown.ts": {
       "reason": "REVIEWED 2026-11-04 — the suite is about the process, not a principal. It stops a node of its own and checks that a request in flight finishes, that readiness answers 503 while it drains, that a new connection is refused and that it exits 0. The one account it registers only opens a live stream; nothing it asserts depends on who asks. RE-STAMPED 2026-11-14: the new-connection case now waits for the drain and opens a raw TCP connection instead of a pooled fetch; no principal entered the suite, and the reason above was re-read and still holds. RE-STAMPED 2026-12-22: the stop signal is sent with process.kill, so the node gets it under coverage too, and the node has one more environment variable; no assertion changed, and the reason above was re-read and still holds.",
-      "sha": "04e94c138a0bcd92"
+      "sha": "d8db831fdaadae9e"
     },
     "test/e2e-two-process-leases.ts": {
       "reason": "REVIEWED 2026-11-04 — the suite is about processes, not a principal. Two processes of one node on one database: a queued AI job runs once, a sweep runs once per round, and a killed process's job is finished by the other. One owner queues the job so there is a job to run; which process runs it changes nothing about who may read or cancel it, and another owner's job answering 404 on read and cancel is fenced in e2e-ai-jobs case 12. RE-STAMPED 2026-11-05 (codebase analysis 2026-11-03, decision 6a): the only change was AIMEAT_NODE_PROCESSES=multiple in the environment of both processes, which several processes on one database now need; no assertion changed, and the reason above was re-read and still holds. RE-STAMPED 2026-11-08 (secaudit2026nov08 round 14): case 4 was added, the owner's own cancel taken by the other process (the job ends cancelled once and no answer is written); it is about which process acts, not who may, and a stranger's cancel answers 404 by design (never 403), fenced in e2e-ai-jobs case 12. Cases 1-3 unchanged.",
-      "sha": "001c8b95cad41d14"
+      "sha": "7a8079d815a1f5e5"
     },
     "test/e2e-single-process-lease.ts": {
       "reason": "REVIEWED 2026-11-05 — the suite is about processes, not a principal. With one process per node (the default), a process of a new name takes the previous process's @activate run and queued AI job at once. One owner makes the schedule and queues the jobs so there is work to take over; which process runs it changes nothing about who may read it, and another owner's job answering 404 on read and cancel is fenced in e2e-ai-jobs case 12.",
-      "sha": "d25816f2b9780908"
+      "sha": "e9c3345a1d0d13db"
     },
     "test/e2e-boot-lock.ts": {
       "reason": "REVIEWED 2026-11-04 — the suite has no principal. Two processes boot on one empty database and both must answer readiness; no request in it carries a credential.",
-      "sha": "e04d1079d9d67384"
+      "sha": "c085b6109c9044fe"
     },
     "test/e2e-record-spec-pointers.ts": {
       "reason": "REVIEWED 2026-10-11 — the suite has no principal. It opens the record contracts a `spec` field names (GET /v1/specs/{name}, the /docs/specs/ redirect, /v1/spec, /v1/tracked-responses/spec) with no credentials, because a node or an AI reading someone's record must be able to open what it follows. The documents are the same for every caller by design, so there is no second principal whose answer could differ. The fence it does assert is that a name outside the public contracts (PUBLIC_CONTRACTS in services/contract-docs.ts, five since 2026-10-11) answers 404, and that a path climbing out of docs/specs does too.",
-      "sha": "c88af40ebf88abe0"
+      "sha": "1835d7a77c5c9e4f"
     },
     "test/e2e-seo-noindex.ts": {
       "reason": "REVIEWED 2026-09-30 — the suite has no principal. It reads the node the way an anonymous crawler does (HEAD and GET with the bingbot user agent, no credentials) and asserts the X-Robots-Tag and the robots meta each response carries. The header is the same for every caller by design, so there is no second principal whose answer could differ, and no refusal to assert. RE-STAMPED 2026-11-21 (cc-jouni-pitfalls-b): three cases added for /v1/app-store, which sends a browser's request to /v1/appcat and keeps the page for a crawler, a script and a markdown reader; they choose by the User-Agent and Accept headers of an anonymous request, still with no credentials, so the reason above still holds. RE-STAMPED 2026-11-22 (cc-jouni-pitfalls): the server now answers /v1/app-store the same for every anonymous caller and the SPA shell moves a person on; the cases read that shell anonymously, so the reason above still holds.",
-      "sha": "07c8f6929ffa714f"
+      "sha": "6f48caea7551a127"
     },
     "test/e2e-boot-port-in-use.ts": {
       "reason": "REVIEWED 2026-09-17 — the suite has no principal at all. It starts a node on a port another listener already holds and asserts the process exits with the port and the cause named, instead of printing its start banner over the failed listen (scripts/check-suite-ports.ts). No request ever reaches the node, so there is no door to refuse anyone at. RE-STAMPED 2026-10-16: the node it starts follows the run's backend (test/helpers/own-node-db.ts, QA audit P1-02); arguments and environment only, no assertion changed. RE-STAMPED 2026-10-27 (cc-jouni-ports): the only change was its fixed ports moving from 40000-41999 to 28000-29999 with every suite's, out of the range the claims board hands out; the reason above was re-read and still holds.",
-      "sha": "ec023304144b7e75"
+      "sha": "9922a91b8d2f4098"
     },
     "test/e2e-oauth-login.ts": {
       "reason": "REVIEWED 2026-09-04 — in the standard test config no provider is configured, so every authorize and callback answers 503 before any principal question can be reached. That is the suite's purpose against a running node: prove the routes are MOUNTED and gated rather than 404, which is the failure a mounting mistake produces and which no unit test can see. The refusals that involve an identity — an unmapped subject, a state that does not match, a session issued to the wrong account — need a working IdP and are covered by test/unit/oauth-login.test.ts against a fake one. RE-STAMPED 2026-10-27 (cc-jouni-ports): the only change was its fixed ports moving from 40000-41999 to 28000-29999 with every suite's, out of the range the claims board hands out; the reason above was re-read and still holds.",
-      "sha": "cedef25a49d7f2a7"
+      "sha": "28dce0255e81b406"
     },
     "test/e2e-registration-invites.ts": {
       "reason": "REVIEWED 2026-09-04. This surface has no refusal to test, and that is the design rather than an omission. The suite guards ONE route, POST /v1/registration-invites, which is open by necessity: an AI calls it with a person's email before that person has any account, so there is no principal to refuse. Its whole security property is the OPPOSITE of a refusal — the response must be byte-identical whether the address is new, already has an account, or already has a live invitation, because any difference turns it into an address-checking machine. The suite asserts exactly that in three tests, plus the per-address cap and single-use expiry that bound the abuse a 403 cannot. There is no second route on this router: no listing, no read, nothing an owner could reach across. A 401 or 403 added here would have to be invented. Sha re-stamped 2026-10-15 without a new denial case: the edit (feature-list audit #23) makes the suite assert the answer of a node without mail, 200 not_sent with the portal link, still identical for every address; it adds and removes no refusal. Sha re-stamped 2026-10-16 without a new denial case: the edit (QA audit F02a-04) corrects the header, which claimed single use and expiry as proven here, and asserts the not_sent reason (mail_disabled); the single-use accept and its INVITE_USED refusal are asserted in e2e-email-delivery.ts, which has a mail catcher. It adds and removes no refusal. Sha re-stamped 2026-12-25 without a new denial case: an unused helper left the file.",
-      "sha": "1371d20f564ab66a"
+      "sha": "3e5899667142dbcd"
     },
     "test/e2e-x402-testnet.ts": {
       "reason": "REVIEWED 2026-09-04. This suite never runs in CI and has no refusal to add. Its first twelve lines are a skip guard: it exits 0 unless AIMEAT_X402_ENABLED=true AND the REAL x402.org facilitator is in use, because Phase B signs an EIP-3009 authorization with a throwaway key and settles ~0.10 USDC on Base Sepolia. It is a manual on-chain acceptance harness a person runs after funding an address, not a suite. Adding a cross-owner case here would write a test that never executes, which is worse than the gap: it reads as coverage. The refusals on the same surface that DO run belong in e2e-money-audit, which is in the guard tier. If this suite is ever made to run unattended, this line expires with its sha. Re-seeded 2026-09-17 after the seller's payout address moved from a raw memory write to PUT /v1/commerce/payout/x402 (commerce.psp is refused on the generic memory doors); a setup change, not a new gated surface, so the reason still holds. Sha re-stamped 2026-10-12 without a new denial case: the only edit was the owner sign-in moving from the owner key to the password (test/helpers/owner-login.ts; wish-e2e-testit-ja-sandbox-kirjautuvat-omistaja-avaimella-joka-po), which adds and removes no refusal. Sha re-stamped 2026-10-16 without a new denial case: the edit makes the self-skip print \"0 passed, 0 failed, 1 skipped\" so the runner shows it as skipped rather than as a green suite with no test (QA audit P1-04, F14a-03); it adds and removes no refusal.",
-      "sha": "274e28134739b351"
+      "sha": "c2131fb11ab31da4"
     },
     "test/e2e-audio-speech.ts": {
       "reason": "REVIEWED 2026-09-04. The whole surface is GET /v1/libs/aimeat-audio.js, /aimeat-speech.js and the /v1/libs index — served browser libraries, and serving them to anybody is the requirement rather than an oversight: an app running in a visitor's browser loads them by URL before that visitor has any account, and routes/libs.ts registers them with no auth middleware for exactly that reason. A 401 here would break every published app. What COULD go wrong on this surface is the file being stale or wrong, which check:sdk and check:vendored already gate, not who may read it.",
-      "sha": "f7c0ce1ae8df2766"
+      "sha": "35f40cfc3741bc63"
     },
     "test/e2e-members.ts": {
       "reason": "REVIEWED 2026-09-04 — GET /v1/portfolio/members is a public list with no authenticated door on it, so 'what does a second principal get' has one answer: the same list. Its only refusal is content-shaped and IS asserted — test 2 publishes nothing for one of the four owners and asserts that owner is absent, and test 5 resolves every listed member back to a published portfolio, so the list cannot name somebody who did not opt in. The four owners exist to cover the four gaii shapes a portfolio config can be stored under, not to compare principals. Sha re-stamped 2026-10-12 without a new denial case: the only edit was the owner sign-in moving from the owner key to the password (test/helpers/owner-login.ts; wish-e2e-testit-ja-sandbox-kirjautuvat-omistaja-avaimella-joka-po), which adds and removes no refusal. Re-stamped 2026-11-15 after audit part E (M143, L083): test 2b and test 5 now pin the opt-out and the listed members exactly; the surface is still public, so the reason holds.",
-      "sha": "d3c41c0aa578fc29"
+      "sha": "2c13b13f923212be"
     },
     "test/e2e-attachment-sweep.ts": {
       "reason": "REVIEWED 2026-09-08, unchanged in substance since 2026-09-04. There is no door here to refuse. This suite is IN-PROCESS: it imports createServer, loadConfig and sweepReferenceAttachments directly and calls the sweep function, and it makes zero fetch() calls (measured: 0 again on this edit). What it tests is a background job deciding whether an attachment reference is retried or expired, which has no caller and therefore no principal to refuse. It does carry the refusal that IS its own — case 5 asserts that a descriptor naming a third owner's file is refused and that none of the victim's bytes reach the recipient — but that is a data-shape refusal inside the job, not a principal being turned away at a door. The HTTP doors that create those attachments live in the DM suites and carry their refusals there. Re-seeded because the suite gained case 3b (a held attachment behind 205 finished ones), which adds no HTTP call. If this ever grows one, the sha pin expires with it. RE-STAMPED 2026-10-16: the in-process node follows the run's backend (test/helpers/own-node-db.ts, QA audit P1-02) and an unused read was removed; no assertion changed and still zero fetch() calls. RE-STAMPED 2026-10-27 (cc-jouni-ports): the only change was its fixed ports moving from 40000-41999 to 28000-29999 with every suite's, out of the range the claims board hands out; the reason above was re-read and still holds. Re-stamped 2026-11-15 after audit part E (M254 and L033 add a TTL read-back and a field allow-list); no second principal was added and the reason holds.",
-      "sha": "3a648e9d3f9bd483"
+      "sha": "a11311416a8a2c41"
     },
     "test/e2e-public-activity.ts": {
       "reason": "REVIEWED 2026-09-04 — GET /v1/public/activity-feed is public by definition, and every refusal it has is content-shaped rather than principal-shaped. All of them are asserted: a PRIVATE organism does not appear, a knowledge package without catalog_listed does not appear, nothing owned by system@ reaches the ticker, and the seeded built-in skills specifically do not. Those four are the security property this feed has — an action becomes visible because it was made public, not because of who is asking — and asking as a second principal would return the identical feed. Sha re-stamped 2026-10-12 without a new denial case: the only edit was the owner sign-in moving from the owner key to the password (test/helpers/owner-login.ts; wish-e2e-testit-ja-sandbox-kirjautuvat-omistaja-avaimella-joka-po), which adds and removes no refusal. RE-STAMPED 2026-11-04 (codebase analysis 2026-11-03, item C4): Phase 5 adds two freshness cases, the owner's own cached count after a private write and the public ticker after a public write, and a content-shaped refusal (the private write is not on the ticker). It drives no door that a second principal could be refused at; the reason above was re-read and still holds. Re-stamped 2026-11-15 after audit part E (L112 adds two content-shaped negatives); no second principal was added and the reason holds.",
-      "sha": "5ba8242911aa2d25"
+      "sha": "bc10d7a0c927595b"
     },
     "test/e2e-public-totals.ts": {
       "reason": "REVIEWED 2026-09-04. GET /v1/public/node-totals has no refusal to test and that is the requirement rather than an omission: it powers the landing panel a visitor sees before they have an account, and the suite asserts it answers with no Authorization header at all. The question a public counter DOES raise is asked instead, and it is not status-shaped: a counter that rises when a PRIVATE organism is created tells an anonymous caller that one exists, which is the whole of what private was supposed to prevent. Added 2026-09-04 and it holds. If an authenticated door is ever added to this router, this line expires with its sha. Sha re-stamped 2026-10-12 without a new denial case: the only edit was the owner sign-in moving from the owner key to the password (test/helpers/owner-login.ts; wish-e2e-testit-ja-sandbox-kirjautuvat-omistaja-avaimella-joka-po), which adds and removes no refusal. Re-stamped 2026-11-15 after audit part E (M142 and L113 pin the counts exactly); no second principal was added and the reason holds.",
-      "sha": "c876f2f94b42c343"
+      "sha": "b50639474edcee1c"
     },
     "test/e2e-mcp-install.ts": {
       "reason": "Reviewed 2026-08-27, re-reviewed 2026-09-02 when the second door was added. The surface is TWO public GETs (/v1/connect/mcp.json and /v1/connect/install) that return a config file or a double-click script holding this node's MCP address and a name the caller picked. They read nothing owned by anybody, so there is no principal to refuse: 401 and 403 are not answers they can give, and asserting one would mean inventing a gate the feature does not have. Their only refusals are 400s for a client or desktop they do not know, which the suite asserts by code. The fence the doors DO have is tested instead, in 'The door tells a second principal nothing about the first': two registered owners and an unauthenticated caller must get byte-identical bytes, with neither owner's name in them. That is the failure worth catching here, because the day these routes start reflecting their caller, a door that takes no auth is handing one person's account to whoever asks next. Sha re-stamped 2026-10-12 without a new denial case: the only edit was the owner sign-in moving from the owner key to the password (test/helpers/owner-login.ts; wish-e2e-testit-ja-sandbox-kirjautuvat-omistaja-avaimella-joka-po), which adds and removes no refusal. Sha re-stamped 2026-12-16 without a new denial case: the only edit moved a JSON text comparison to sameJson (check:json-text-compare), which adds and removes no refusal.",
-      "sha": "c5a882222f375699"
-    },
-    "test/e2e-scope-ceiling.ts": {
-      "reason": "ANSWERED 2026-10-16 (QA audit F03a-01). The refusal under test is the operator's scope ceiling, which every route answers with 400 INVALID_SCOPES by design (the request names a permission the node does not grant, it is not a second principal reaching for the first one's data). Each of the six routes and the ecosystem approval is asserted to refuse with that code and to leave nothing behind. Re-stamped 2026-11-15 after audit part E (M055): the edit adds the scopes_within_ceiling validation check, no second principal; the reason holds. RE-STAMPED 2026-11-21: the only edit waits for the suite's own node with helpers/wait-for-server.ts, which keeps the node's output for a failed start; no principal and no assertion changed, and the reason above was re-read and still holds. RE-STAMPED 2026-12-15 (Rule 2b round): the edit reads back the agent's scopes after the allowed PATCH and the owner's tokens after the issued and refused ones; no principal was added and the reason holds.",
-      "sha": "58444c324ce8a779"
+      "sha": "4edaffd53acfe3e3"
     },
     "test/e2e-memory-bin-purge.ts": {
       "reason": "ANSWERED 2026-10-16 (QA audit F05a-02). The refusal under test is the closed grace window: a restore after seven days answers 404 NOT_RESTORABLE and the purge removes only binned rows older than the window. Cross-owner reads of the bin are held by e2e-memory-bin and the memory suites. RE-STAMPED 2026-12-16: three tests added that a purged workspace document takes its comment thread and a document with a copy left keeps it; no second principal was added and the reason holds.",
-      "sha": "72e4a3bba6d45222"
+      "sha": "ee3a631d2570fa2e"
     },
     "test/e2e-stripe-testmode.ts": {
       "reason": "REVIEWED 2026-10-16 — the suite proves that a card sale settles on Stripe test mode (QA audit W30) and runs only with STRIPE_TEST_SECRET_KEY. Who may set a payout key, read it and complete a checkout is refused in test/e2e-commerce.ts (tests 34-36) and test/e2e-agent-checkout.ts on every run; repeating those here would put access-control cases in a suite most runs skip. RE-STAMPED 2026-12-15 (Rule 2b round): the edit reads the declined checkout's session back as the buyer; no principal was added and the reason holds.",
-      "sha": "604a1dbbdcc54220"
+      "sha": "4ec11844eefe92af"
     }
   },
   "anonymous_only": {
@@ -93,31 +89,31 @@
     },
     "test/e2e-commerce-own-tools.ts": {
       "reason": "Reviewed 2026-12-14 (cc-jouni-owntools, when the suite gained the 601-tool case). GET /v1/commerce/tools?include=own refuses a second principal by leaving its entries out, never by a status: the own half is read only under the caller's own owner (ownPublicManifests reads the records stored under that GHII), and another owner's read answers 200 without them. The SECURITY test asserts that absence both ways: A's agent and A in person never get B's unpriced tool, and B's own entries are B's tool only. The listed invoke URL is not a second-principal surface either: an unpriced tool with no pacing is open to every signed-in caller by design (paceFreeToolUse), so its only refusal is the anonymous 401 the suite asserts. A missing entry is no 403 and no isError, which is all this detector reads. Sha re-stamped 2026-12-16 without a new denial case: the only edit moved five JSON text comparisons to sameJson (check:json-text-compare), which adds and removes no refusal.",
-      "sha": "571b61fb3aa6f56b"
+      "sha": "72f3c13514b8cfe8"
     },
     "test/e2e-mcp-sse-parity.ts": {
       "reason": "REVIEWED 2026-12-25. A stream has no address that names its owner, so a second principal is not refused by a status: what they must not get is a frame. The suite asserts that: a second owner's open stream hears nothing of the first owner's private write, with the first owner's stream as the positive control. Its 401 is the stream ticket, used twice or never minted.",
-      "sha": "ae03d38abc355f10"
+      "sha": "46b4b4e28dc2ff10"
     },
     "test/e2e-login-by-email.ts": {
       "reason": "REVIEWED 2026-12-25. The suite is the sign-in itself, where no caller is a principal yet, so 401 is the one right refusal and there is no second signed-in principal to answer 403. The refusals that matter are asserted: an unverified address selects no account, a wrong password, an unknown address with the same answer, and an address that looks like another node.",
-      "sha": "e362fa1145529250"
+      "sha": "6c387be97749ca79"
     },
     "test/e2e-anonymous-identity-leaks.ts": {
       "reason": "REVIEWED 2026-12-25. These reads are open and leave fields out, so a second signed-in owner is answered 200 without them, or 404. The suite asserts that as B: no roles and no agent roster of A on both profile routes, no unlisted member in the directory, and A's private capability neither in the list nor by its id, each with A's own read as the control.",
-      "sha": "540dc690d21ff73b"
+      "sha": "3f9708210644909f"
     },
     "test/e2e-organism-decision-cap.ts": {
       "reason": "REVIEWED 2026-12-25. GET /v1/memory lists under the caller's own identity, so a stranger who asks for the decision log's prefix is answered 200 with an empty list and never a 403. The suite asserts that total as a second signed-in owner, with the owner's own read as the positive control.",
-      "sha": "b4a0e1219cb7e8b8"
+      "sha": "ba12f5d401ada488"
     },
     "test/e2e-unfurl.ts": {
       "reason": "Reviewed 2026-10-31 (secaudit2026oct31w2 round 10): GET /v1/unfurl and /v1/unfurl/image read a public web address the caller names and hold nothing of any account; routes/unfurl.ts caches the answer by the address alone, so every signed-in principal gets the same answer and there is no second principal to refuse. The refusals that matter are the sign-in (401) and the private-address guard (422), both asserted. Re-stamped 2026-11-15 after audit part E (M124): the edit asserts the image route's sign-in refusal; the reason holds.",
-      "sha": "b4ee0eb6d6d5043b"
+      "sha": "716adbbe72041a4a"
     },
     "test/e2e-session-forgery.ts": {
       "reason": "ANSWERED 2026-10-16 (QA audit F20-01). The suite tests the session signature itself: a token signed with another key, with altered claims, expired, or with alg none is no principal at all, so 401 is the only right answer and there is no second signed-in principal to refuse. It runs with anonymous mode off (ANONYMOUS_OFF_SUITES), so a refused credential cannot fall back to the anonymous identity.",
-      "sha": "b6f86159f1b5349b"
+      "sha": "d59a40a947676c43"
     }
   }
 }

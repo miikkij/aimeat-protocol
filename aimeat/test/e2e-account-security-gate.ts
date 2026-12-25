@@ -56,9 +56,9 @@ import { removedOn } from './helpers/node-release.js';
 import { ownerKeySignInOn, OWNER_KEY_LOGIN_REMOVED_IN } from './helpers/owner-key-sign-in.js';
 import { seedEmailVerification } from './helpers/verified-email.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const stamp = Date.now() % 1000000;
 const ownerA = `acctsec${stamp}`;
@@ -70,20 +70,7 @@ const CHANGED = 'TakenOver9876';
 const FILENAME = 'acct-sec-demo.html';
 const REDIRECT = 'http://localhost:9911/callback';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
 type Answer = { status: number; body: any };
-async function json(path: string, opts: RequestInit = {}): Promise<Answer> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 /** One call as `token`. */
 function req(token: string, method: string, path: string, body?: unknown): Promise<Answer> {
@@ -650,9 +637,8 @@ async function main() {
         assert(gone.status === 200, `second owner cleanup: ${gone.status}`);
     });
 
-    console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
     // An explicit exit: the seeded verification opens a storage handle that would hold the process open.
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

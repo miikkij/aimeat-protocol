@@ -69,20 +69,12 @@ import type { PeerInfo } from '../src/services/federation.js';
 import { runAutoRenewals } from '../src/services/packages/sale/package-renewals.js';
 import { endPlaceSaleByCharge } from '../src/services/packages/sale/package-place-refund.js';
 import { runAsNode } from '../src/utils/gaii.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 import { cleanupPackagePeers } from '../src/services/packages/peer/package-peer-limits.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 interface NodeState {
     server: Server; config: AimeatConfig; storage: Storage; baseUrl: string; nodeId: string; adminPw: string;
@@ -834,6 +826,4 @@ console.log('\nCleanup');
 // Close and exit without awaiting: the nodes fetched each other over keep-alive (see e2e-federation-packages.ts).
 try { R!.server.close(); S!.server.close(); B!.server.close(); } catch { /* the process is going away regardless */ }
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
-await new Promise<void>(r => process.stdout.write('', () => r()));
-process.exit(failed > 0 ? 1 : 0);
+finish();

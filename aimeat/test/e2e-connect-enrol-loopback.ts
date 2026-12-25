@@ -45,19 +45,12 @@ import { stringify as yamlStringify, parse as yamlParse } from 'yaml';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { waitForDaemon } from './helpers/wait-for-daemon.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 /** The same node on a loopback address that is not its base URL: localhost and 127.0.0.1 swapped. */
@@ -345,7 +338,4 @@ await test('stop the daemon, delete both owners, remove the temp homes', async (
   for (const h of homes) rmSync(h, { recursive: true, force: true });
 });
 
-console.log(`\n${'='.repeat(50)}`);
-console.log(`Connect Enrol Loopback E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-console.log('='.repeat(50));
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -39,6 +39,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { createStorage } from '../src/storage/storage-factory.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -55,20 +56,8 @@ const NEW_RELEASE = '4.0.0';
 /** The two words this suite reads; the rest of the list is proven by test/unit/rest-scope-keep-working.test.ts. */
 const BEFORE = ['memory:read', 'memory:write'];
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
 interface Reply { status: number; body: any; headers: Headers }
-async function json(path: string, opts: RequestInit = {}): Promise<Reply> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
-}
+const json = jsonAt(BASE);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 async function signMsg(privB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
@@ -309,8 +298,7 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
     });
 
     try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* the OS will collect it */ }
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch(err => {
     console.error('SUITE CRASHED:', err);
     process.exit(1);

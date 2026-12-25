@@ -33,25 +33,12 @@
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, C). The out-of-band engine read:
  *     python -c "import duckdb; print(duckdb.sql(\"SELECT count(*), min(vnr) FROM read_csv('<csvUrl>')\"))"
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body, headers: res.headers };
-}
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
   const name = `dps${label}${Date.now()}`;
   let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'Slice1', password: 'DataPkgSlice1234' }) });
@@ -604,5 +591,4 @@ await test('Cleanup', async () => {
   await json(`/v1/extensions/${EXT}`, { method: 'DELETE', headers: auth(owner.token) });
 });
 
-console.log(`\n  Results: ${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

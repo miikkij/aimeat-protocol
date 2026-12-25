@@ -15,25 +15,9 @@
  *     GET /v1/auth/providers discovery endpoint (200, array).
  */
 
+import { assert, finish, test } from './helpers/harness.js';
+
 const BASE = process.env.E2E_BASE ?? 'http://localhost:28250';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err) {
-    failed++;
-    console.error(`  ❌ ${name}: ${(err as Error).message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
 
 console.log(`\n=== AIMEAT Google Sign-in (guard) E2E ===\n`);
 console.log(`Server: ${BASE}\n`);
@@ -100,5 +84,4 @@ await test('GET /v1/ghii/username-available reports valid/available, taken, and 
   assert(badData?.valid === false, `expected invalid, got ${JSON.stringify(badData)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

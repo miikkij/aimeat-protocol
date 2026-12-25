@@ -40,6 +40,7 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -47,13 +48,6 @@ const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
 const A_ID = `aimeat-react-a-${stamp}`;
 const B_ID = `aimeat-react-b-${stamp}`;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); if (process.env.E2E_STACKS === '1') console.error((err as Error).stack); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 type Person = { name: string; ghii: string; token: string };
 let A!: NodeState;
@@ -388,5 +382,4 @@ try {
     for (const s of servers) { try { s.close(); } catch { /* closing */ } }
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

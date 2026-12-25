@@ -63,6 +63,7 @@ import { startFakeAiProvider, type FakeAiProvider, type RecordedRequest } from '
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
+import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -80,13 +81,6 @@ const SHARED_CHAT_KEY = 'sk-or-sharedchat-e2e-52c0d4';
 const OWN_KEY = 'sk-or-own-e2e-b81e66';
 const AGENT_KEY = 'sk-or-agent-e2e-04d9aa';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string): void { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ─── The nodes ────────────────────────────────────────────────────────────────
@@ -561,11 +555,10 @@ async function run(): Promise<void> {
 }
 
 run()
-    .catch((err: Error) => { console.error('Suite crashed:', err); failed++; })
+    .catch((err: Error) => { console.error('Suite crashed:', err); countFailure(); })
     .finally(async () => {
         await stopNode(routed);
         await stopNode(shared);
         await stub?.close();
-        console.log(`\nOwn key roads E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-        process.exit(failed > 0 ? 1 : 0);
+        finish();
     });

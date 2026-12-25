@@ -27,6 +27,7 @@ import { existsSync, unlinkSync, readFileSync, mkdtempSync, rmSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { assert, finishWhenIdle, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_TARPIT_PORT ?? '28275';
 const BASE = `http://localhost:${PORT}`;
@@ -41,13 +42,6 @@ const LOG = join(logDir, 'auth-failures.log');
 // call), because test 4 asserts that work stays under one step: at 300 ms a loaded CI runner took
 // 306 ms with no delay at all, on Postgres, twice (2026-10-22 and 2026-11-20).
 const FREE = 1, STEP_MS = 1000, BLOCK_AFTER = 4;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -245,8 +239,7 @@ async function main() {
         rmSync(logDir, { recursive: true, force: true });
     }
 
-    console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-    if (failed > 0) process.exit(1);
+    finishWhenIdle();
 }
 
 await main();

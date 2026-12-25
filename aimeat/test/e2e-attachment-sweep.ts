@@ -17,13 +17,7 @@ import { loadConfig } from '../src/config.js';
 import { sweepReferenceAttachments } from '../src/services/attachment-duplication.js';
 import type { DirectMessageRecord } from '../src/storage/interface.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, finish, test } from './helpers/harness.js';
 
 process.env.AIMEAT_PORT = '28282';
 process.env.AIMEAT_NODE_ID = 'aimeat-local-001-dev';
@@ -208,6 +202,4 @@ await test('5. An attachment naming a THIRD owner\'s file is refused, not duplic
   assert(!!orig && orig.size === 6, 'the victim\'s original file must be unaffected');
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-if (failed > 0) process.exit(1);
-process.exit(0);
+finish();

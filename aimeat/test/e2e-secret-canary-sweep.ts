@@ -49,10 +49,10 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const STAMP = Date.now() % 1000000;
 
@@ -78,13 +78,6 @@ const INTENDED: Record<string, { canaries: string[]; why: string }> = {
     'owner GET /v1/apps': { canaries: ['accessCode'], why: 'the owner in person reads their own protected app\'s code (routes/apps/catalogue-admin.ts, mayReadCodes)' },
     'agentWide GET /v1/apps': { canaries: ['accessCode'], why: 'an agent of the owner holding app:write could set the code, so it may read it (secrets audit 2026-10-09, 1.5)' },
 };
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetchPast429(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
@@ -362,8 +355,7 @@ async function main() {
         assert(own.status === 403, `another owner opening the protected app without its code: ${own.status}`);
     });
 
-    console.log(`\n=== Secret canary sweep: ${passed} passed, ${failed} failed ===\n`);
-    if (failed > 0) process.exit(1);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

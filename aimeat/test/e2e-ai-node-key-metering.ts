@@ -53,6 +53,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeAiProvider, chatJson, sseChat, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 // Its own port, in the suites' fixed band (28000-29999) outside what the claims board hands out; the
 // stub takes an ephemeral one.
@@ -63,21 +64,10 @@ const NODE_MODEL = 'openai/gpt-4o';
 const FREE_MODEL = 'openrouter/free';
 const ALLOWANCE = 0.1;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-  return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 // ── the node under test ───────────────────────────────────────────────────────
@@ -393,6 +383,5 @@ const frame = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
     await stub.close();
     try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* best effort */ }
   }
-  console.log(`\nNode-key metering E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 })().catch((err) => { console.error(err); process.exit(1); });

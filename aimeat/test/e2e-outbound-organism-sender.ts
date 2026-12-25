@@ -23,35 +23,9 @@
 // Run: cd aimeat && pnpm exec tsx test/e2e-outbound-organism-sender.ts
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { expectHiddenFromOther } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`✅ ${name}`); }
-  catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${BASE}${path}`, {
-      ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-    });
-    if (res.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-    const text = await res.text();
-    let body: any;
-    try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-    return { status: res.status, body };
-  }
-}
 
 async function makeOwner(name: string): Promise<{ token: string; owner: string; ghii: string }> {
   const owner = `${name}${Date.now().toString(36).slice(-5)}${Math.floor(Math.random() * 900 + 100)}`;
@@ -369,5 +343,4 @@ await test("13. the company's log keeps her sends and names a pseudonym in place
   assert(after.map(m => facts(m, m.sentBy)).sort().join('\n') === expected, `the log after the erasure: ${JSON.stringify(after)}`);
 });
 
-console.log(`\n═══ ${passed} passed, ${failed} failed ═══`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -44,19 +44,14 @@ import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
 import { pressSignInLink } from './helpers/open-sign-in-link.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
+import { assert, finish, onTestFailure, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_MAGIC_LINK_PORT ?? 28289);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); if (process.env.E2E_ML_DEBUG) console.error(nodeLog.slice(-4000)); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+onTestFailure(() => { if (process.env.E2E_ML_DEBUG) console.error(nodeLog.slice(-4000)); });
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
@@ -403,8 +398,7 @@ async function run() {
     });
 
     await stopAll();
-    console.log(`\nMagic-link refusal E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 run().catch(async err => { console.error('Suite crashed:', err); await stopAll(); process.exit(1); });

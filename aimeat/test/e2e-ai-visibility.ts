@@ -42,41 +42,9 @@ import * as ed from '@noble/ed25519';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try {
-    await fn();
-    passed++;
-    console.log(`✅ ${name}`);
-  } catch (e) {
-    failed++;
-    console.log(`❌ ${name}: ${(e as Error).message}`);
-  }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any; text: string }> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${BASE}${path}`, {
-      ...opts,
-      headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-    });
-    if (res.status === 429 && attempt < 6) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-    const text = await res.text();
-    let body: any;
-    try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-    return { status: res.status, body, text };
-  }
-}
 
 (ed as any).hashes.sha512 = (...msgs: Uint8Array[]) => {
   const h = createHash('sha512');
@@ -794,5 +762,4 @@ await test('22. no IP address, Referer path or User-Agent is stored in any table
   assert(hits.length === 0, `found at rest: ${hits.join('; ')}`);
 });
 
-console.log(`\n═══ ${passed} passed, ${failed} failed ═══`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

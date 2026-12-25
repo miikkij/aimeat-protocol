@@ -40,6 +40,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { suitePort } from './helpers/free-port.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeS3, type FakeS3 } from './helpers/fake-s3.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? `http://localhost:${process.env.AIMEAT_PORT ?? '80'}`;
 const PORT = String(suitePort(30500, RUNNER_BASE));
@@ -53,12 +54,6 @@ const NODE_BUCKET = 'node-files';
 const OWN_BUCKET = 'own-files';
 const NODE_PREFIX = `aimeat/${NODE_ID}/files/`;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 type Body = Record<string, any>;
@@ -408,8 +403,7 @@ async function main() {
         await s3.close();
         cleanupDb();
     }
-    console.log(`\n  ${passed} passed, ${failed} failed\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

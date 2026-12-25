@@ -52,42 +52,10 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-const failures: string[] = [];
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        const msg = `${name}: ${err.message}`;
-        failures.push(msg);
-        console.error(`  ❌ ${msg}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any; headers: Headers }> {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
-}
 
 async function authJson(path: string, token: string, opts: RequestInit = {}) {
     return json(path, { ...opts, headers: { Authorization: `Bearer ${token}`, ...opts.headers } });
@@ -1643,13 +1611,4 @@ await test('DELETE /v1/owners/:name — cascade delete owner2', async () => {
 });
 
 // ─── Summary ───
-console.log('\n═══════════════════════════════════════════');
-console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) {
-    console.log('\nFailed tests:');
-    for (const f of failures) console.log(`  • ${f}`);
-    console.log('');
-    process.exit(1);
-} else {
-    console.log('✅ All profile tab API tests passed!');
-}
+finish();

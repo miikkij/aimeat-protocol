@@ -27,20 +27,7 @@
  */
 import { registerOwner, ownerSignIn, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 async function json(path: string, opts: RequestInit & { token?: string } = {}): Promise<{ status: number; body: any; type: string }> {
     const { token, ...rest } = opts;
@@ -195,5 +182,4 @@ await test('The operator switched it off, and the plain owner goes through again
     assert(r.status === 200, `plain owner after the stop: ${r.status} ${short(r.body)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

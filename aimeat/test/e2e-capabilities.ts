@@ -41,27 +41,8 @@
  *   v1.0.0 — 2026-08-14 — Header added; file pre-dates the header standard.
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 // `base` is the node being driven. Everything runs against the shared test server except Phase 11,
 // which spawns a second node because the webhook policy is read at boot and cannot be changed after.
@@ -88,6 +69,7 @@ import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp
 import { manualCreateBody, visibilityPatch, shownToAgents } from '../public/views/profile/capabilities/publish.js';
 import * as ed from '@noble/ed25519';
 import { sameJson } from './helpers/same-json.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 // ─── State ───
 const ownerName = 'captest-' + Math.random().toString(36).slice(2, 8);
@@ -1292,6 +1274,5 @@ await test('Delete test owner (cascade)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();
 

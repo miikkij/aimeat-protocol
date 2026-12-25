@@ -33,19 +33,11 @@
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const stamp = Date.now();
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  PASS ${name}`); }
-  catch (err) { failed++; console.error(`  FAIL ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -568,5 +560,4 @@ await test('E9 → a member surface\'s passage stays private: its record is 404 
   await call('/v1/site/layout/home', { token: op.token, method: 'DELETE' });
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

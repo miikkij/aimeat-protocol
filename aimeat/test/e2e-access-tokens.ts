@@ -26,16 +26,9 @@
  *   v1.1.0 — 2026-07-29 — Add the owner-only minting/list/revoke denials for a scoped agent session,
  *            cross-owner PAT revocation, and the create route's bad-input codes (batch 01, holes 1+5).
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-let passed = 0;
-let failed = 0;
 
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 interface Call { status: number; data: any }
@@ -515,10 +508,7 @@ async function main() {
     assert(r.status === 200, `the person's own token stopped working, got ${r.status}`);
   });
 
-  console.log('\n─────────────────────────────────────');
-  console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-  if (failed === 0) console.log('✅ All tests passed!');
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 }
 
 main();

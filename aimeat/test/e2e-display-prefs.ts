@@ -26,25 +26,11 @@
  *   v1.0.0 — 2026-09-12 — Initial, with the profile's region and timezone fields.
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 console.log('\n=== AIMEAT display preferences E2E ===\n');
 
@@ -216,5 +202,4 @@ await test('Cleared settings reach the app as null, so its dates follow the brow
         `cleared reads as null: ${JSON.stringify({ region: r.body.data.region, timezone: r.body.data.timezone })}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -31,6 +31,7 @@ import type { Server } from 'node:http';
 import * as ed from '@noble/ed25519';
 import { BROWSER_START, callbackAddress, roundCookie } from './helpers/oauth-round.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // A fixed own port, like the other in-process suites: the runner takes it under its port lock.
 const PORT = parseInt(process.env.E2E_SOCIAL_PORT ?? '28327', 10);
@@ -85,12 +86,6 @@ const { app, storage } = await createServer(config);
 await (storage as { ready?: Promise<unknown> }).ready;
 const server = await new Promise<Server>((resolve) => { const s = app.listen(PORT, '127.0.0.1', () => resolve(s)); });
 const { up, restore } = installSocialUpstreams();
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); } catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 interface Call { status: number; data: any }
 async function api(path: string, opts: { method?: string; body?: unknown; bearer?: string } = {}): Promise<Call> {
@@ -455,7 +450,6 @@ try {
   });
 } finally {
   restore();
-  console.log(`\n═══ CONNECTIONS SOCIAL: ${passed} passed, ${failed} failed (${passed + failed} total) ═══\n`);
   server.close();
   await (storage as { disconnect?: () => Promise<void> }).disconnect?.();
   try { rmSync(TMP, { recursive: true, force: true }); } catch { /* Windows may still hold the SQLite file */ }
@@ -500,4 +494,4 @@ async function grantAppToken(scopes: string[]): Promise<string> {
   return tok.data.data.access_token as string;
 }
 
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -92,6 +92,7 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // 28314/28315 are this suite's own pair. E2E_AI_STUB_PORT is already e2e-ai-provenance's variable,
 // so these carry their own names rather than quietly moving that suite's stub.
@@ -104,12 +105,6 @@ const DEFAULT_ANSWER = 'The stub provider answered.';
 /** 1d's provider of the owner's own, with a key, at the stub. */
 const OWN_KEYED = 'stub-keyed';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function json(path: string, opts: RequestInit = {}) {
@@ -1210,8 +1205,7 @@ const carries = (marker: string) => (r: RecordedRequest) => r.body.includes(mark
     await stopAiStubNode(server);
     await provider.close();
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch(err => {
     console.error('SUITE CRASHED:', err);
     process.exit(1);

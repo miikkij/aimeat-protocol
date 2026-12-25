@@ -26,17 +26,12 @@
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-let passed = 0, failed = 0, providerCalls = 0;
+import { assert, BASE, finish, test } from './helpers/harness.js';
+let providerCalls = 0;
 /** The model the last speech request named at the peer: proves which default the node chose. */
 let lastSpeechModel: unknown;
 /** The voice the last speech request named at the peer: proves which default voice the node chose. */
 let lastSpeechVoice: unknown;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`PASS ${name}`); }
-  catch (error) { failed++; console.error(`FAIL ${name}: ${String(error)}`); }
-}
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 async function call(path: string, body?: unknown, token?: string, method = 'POST') {
   const response = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const text = await response.text();
@@ -379,4 +374,4 @@ try {
     }
   });
 } finally { peer.closeAllConnections(); await new Promise<void>(resolve => peer.close(() => resolve())); }
-console.log(`\n${passed} passed, ${failed} failed`); process.exitCode = failed ? 1 : 0;
+finish();

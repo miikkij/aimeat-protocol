@@ -16,30 +16,12 @@ import { createHash } from 'node:crypto';
 
 import { tokenRoles } from './helpers/owner-login.js';
 import { signInByLink } from './helpers/seed-password.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function api(path: string, opts: RequestInit = {}): Promise<any> {
     const url = `${BASE}${path}`;
@@ -605,11 +587,4 @@ if (!TEST_MODE) {
 }
 
 // ─── Cleanup ───
-console.log('\n─────────────────────────────────────');
-console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) {
-    console.log('⚠️  Some tests failed!');
-    process.exit(1);
-} else {
-    console.log('✅ All tests passed!');
-}
+finish();

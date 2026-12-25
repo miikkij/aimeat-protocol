@@ -28,17 +28,12 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_PACING_PORT ?? '28488';
 const BASE = `http://localhost:${PORT}`;
 const TOLL = 2;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  \u2705 ${name}`); }
-  catch (err) { failed++; console.error(`  \u274c ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 async function json(path: string, opts: RequestInit = {}) {
   const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
   const ct = res.headers.get('content-type') ?? '';
@@ -252,6 +247,5 @@ await test('The contract remembers the toll it was signed at', async () => {
   assert((ent.tollMorsels ?? ent.toll_morsels) === 7, `captured at signature: ${JSON.stringify(ent.tollMorsels ?? ent.toll_morsels)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
 server.kill('SIGTERM');
-process.exit(failed > 0 ? 1 : 0);
+finish();

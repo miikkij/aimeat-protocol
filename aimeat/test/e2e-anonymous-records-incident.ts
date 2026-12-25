@@ -37,6 +37,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { ownerSignIn, registerOwner, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { ANONYMOUS_PRINCIPAL_RECORDS_KEY } from '../src/services/anonymous-principal-records.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_ANON_RECORDS_PORT ?? '28458';
 const BASE = `http://localhost:${PORT}`;
@@ -46,19 +47,7 @@ const ANON_GAII = `shared#anonymous@${NODE_ID}`;
 const ANON_GHII = `anonymous@${NODE_ID}`;
 const INCIDENT_TYPE = 'anonymous_principal_records';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 
 const dbDir = mkdtempSync(join(tmpdir(), 'aimeat-anonrec-'));
 const DB_PATH = join(dbDir, 'anonrec.db');
@@ -262,8 +251,7 @@ async function stepIncidents(token: string): Promise<any[]> {
     });
     try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* the OS will collect it */ }
 
-    console.log(`\n${passed} passed, ${failed} failed\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch(async (err) => {
     console.error('anonymous-records-incident: the suite stopped:', err);
     process.exit(1);

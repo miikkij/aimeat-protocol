@@ -35,8 +35,8 @@ import type { Storage, MemoryRecord } from '../src/storage/interface.js';
 import { safeUnzip, BACKUP_ZIP_LIMITS } from '../src/services/safe-zip.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 /** One page past the old 10 000 export window, with the manifest sorting after every seeded key. */
 const WS_RECORDS = Number(process.env.SIZE_WS_RECORDS ?? 10_050);
@@ -50,20 +50,6 @@ const ACCOUNTS = Number(process.env.SIZE_ACCOUNTS ?? 3_000);
  *  Measured 2026-10-16 on a loaded dev machine at about 0.3 s; the budget is a ceiling, not a goal. */
 const REQUEST_BUDGET_MS = Number(process.env.SIZE_REQUEST_BUDGET_MS ?? 5_000);
 const WS = 'wssize';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body, headers: res.headers };
-}
 
 console.log('\n=== AIMEAT Production Size E2E ===\n');
 
@@ -233,5 +219,4 @@ await test('Cleanup: close the seed handle', async () => {
     await (storage as unknown as { close?: () => void | Promise<void> }).close?.();
 });
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

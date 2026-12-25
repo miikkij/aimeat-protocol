@@ -37,34 +37,9 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; ; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers ?? {}) },
-        });
-        if (res.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, 1200)); continue; }
-        const text = await res.text();
-        let body: any;
-        try { body = JSON.parse(text); } catch { body = { _raw: text }; }
-        return { status: res.status, body };
-    }
-}
 
 (ed as any).hashes.sha512 = (...msgs: Uint8Array[]) => {
     const h = createHash('sha512');
@@ -456,5 +431,4 @@ await test('21. Revoking a share that is not the caller\'s is refused, and it is
     assert(r.status === 200, `the refused revoke must have changed nothing, got ${r.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

@@ -33,17 +33,11 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
 import { duplicateMessageAttachments } from '../src/services/attachment-duplication.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
 const NODE = `aimeat-grpatt-${stamp}`;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); if (process.env.E2E_STACKS === '1') console.error((err as Error).stack); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 let N!: NodeState;
 let snd!: { name: string; ghii: string; token: string };
@@ -181,5 +175,4 @@ try {
     for (const srv of servers) { try { srv.close(); } catch { /* closing */ } }
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

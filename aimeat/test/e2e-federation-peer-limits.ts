@@ -49,14 +49,7 @@ import { sameJson } from './helpers/same-json.js';
 import { INBOUND_MESSAGE_LIMITS, takeInboundMessage } from '../src/services/message/inbound-limits.js';
 import { flushContentRisk } from '../src/services/content/risk-intake.js';
 import { getRiskMarks } from '../src/services/content/risk-store.js';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { assert, finish, test } from './helpers/harness.js';
 
 const ts = Date.now();
 const V_NODE = 'aimeat-test-001-peerlimv';
@@ -459,5 +452,4 @@ await new Promise<void>(resolve => fake.server.close(() => resolve()));
 mCard?.closeAllConnections();
 await new Promise<void>(resolve => (mCard ? mCard.close(() => resolve()) : resolve()));
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

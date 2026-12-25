@@ -24,26 +24,6 @@
  *   v1.0.0 — 2026-06-12 — Initial: management CRUD + serving
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, {
         redirect: 'manual',
@@ -57,6 +37,7 @@ async function json(path: string, opts: RequestInit = {}) {
 
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { hostRequest } from './helpers/host-request.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 /**
  * A request the way nginx delivers one for an operator subdomain: the Host names `<sub>.<apex>` and
@@ -487,5 +468,4 @@ await test('Delete non-operator test owner (cascade)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n--- Results: ${passed} passed, ${failed} failed ---\n`);
-if (failed > 0) process.exit(1);
+finish();

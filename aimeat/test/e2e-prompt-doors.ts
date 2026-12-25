@@ -25,22 +25,6 @@
  *   v1.0.0 — 2026-09-08 — Initial.
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-    return { status: res.status, body, headers: res.headers };
-}
-
 /** A raw read, for the ?format=txt doors: the body is the product, so it must not be re-parsed. */
 async function raw(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, opts);
@@ -48,6 +32,7 @@ async function raw(path: string, opts: RequestInit = {}) {
 }
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 async function setupOwner(label: string) {
     const name = `pdoor${label}${Date.now()}`;
@@ -548,5 +533,4 @@ await test('Cleanup: delete the three owners', async () => {
     }
 });
 
-console.log(`\nPrompt Doors: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-if (failed > 0) process.exit(1);
+finish();

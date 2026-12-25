@@ -13,25 +13,8 @@
  *   v1.0.0 -- 2026-08-21 -- Initial: dotfile guard (403), .well-known allow-list, security headers.
  */
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function status(path: string): Promise<number> {
     const res = await fetch(`${BASE}${path}`, { redirect: 'manual' });
@@ -132,5 +115,4 @@ await test('usage kept: the portal page still carries its own scripts under the 
     assert(html.includes(`nonce="${nonce}"`), 'the portal\'s inline scripts carry the request\'s nonce');
 });
 
-console.log(`\n=== Static Hardening E2E Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

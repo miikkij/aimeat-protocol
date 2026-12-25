@@ -42,6 +42,7 @@ import { randomBytes } from 'node:crypto';
 import Database from 'better-sqlite3';
 import pg from 'pg';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.UPGRADE_PORT ?? '31790';
 const BASE = `http://localhost:${PORT}`;
@@ -54,18 +55,7 @@ const PASSWORD = 'Upgrade123456';
 const FILE_BYTES = randomBytes(2048);
 const ENCRYPTION_KEY = randomBytes(32).toString('hex');
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = jsonAt(BASE);
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 function sh(cmd: string, args: string[], cwd: string): string {
     // pnpm is a .cmd file on Windows, which only a shell starts; everything else runs without one.
@@ -269,5 +259,4 @@ try {
     if (!process.env.UPGRADE_KEEP) { try { rmSync(work, { recursive: true, force: true }); } catch { /* the run's own temporary folder */ } }
 }
 
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

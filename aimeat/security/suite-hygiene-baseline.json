@@ -1,325 +1,186 @@
 {
- "note": "Per-suite counts that may only fall (scripts/check-suite-hygiene.ts says what each one is). A suite this file does not name may count zero of everything. Seeded 2026-11-15 from the report of that day, eitherStatus 2026-12-25; --update lowers a count that fell, and re-seeding forgives the whole backlog.",
+ "note": "Per-suite counts that may only fall (scripts/check-suite-hygiene.ts says what each one is). A suite this file does not name may count zero of everything. Seeded 2026-11-15 from the report of that day; --update lowers a count that fell, and re-seeding forgives the whole backlog.",
  "suites": {
-  "test/ai.ts": {
-   "ownHarness": 1
-  },
   "test/api-full.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 2643,
-   "eitherStatus": 5
+   "eitherStatus": 5,
+   "lines": 2619
   },
   "test/cortex-e2e.ts": {
-   "ownHarness": 1,
-   "lines": 868,
-   "eitherStatus": 2
+   "eitherStatus": 2,
+   "lines": 839
   },
   "test/e2e-access-page.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
   "test/e2e-access-tokens.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-account-delete.ts": {
    "eitherStatus": 3
   },
   "test/e2e-account-doors.ts": {
-   "ownHarness": 1,
-   "lines": 1715
-  },
-  "test/e2e-account-events-readers.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-account-events-task-keep.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-account-events.ts": {
-   "ownHarness": 1
+   "lines": 1686
   },
   "test/e2e-account-security-gate.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-admin-apps-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-admin-backup-reader.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-admin-cortex-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-admin-discovery-page.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-admin-doors-2.ts": {
-   "ownHarness": 1,
-   "lines": 874
+   "lines": 843
   },
   "test/e2e-admin-doors.ts": {
-   "ownHarness": 1,
-   "lines": 871
+   "lines": 842
   },
   "test/e2e-admin-features.ts": {
-   "ownHarness": 1,
-   "lines": 1061
+   "lines": 1041
   },
   "test/e2e-admin-federation-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-admin-knowledge-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-admin-memory-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-admin-msm-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-admin-operator-trail.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-admin-organisms-page.ts": {
-   "ownHarness": 1
   },
   "test/e2e-admin-owners-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-admin-portal-page.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-admin-prompts-page.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-admin-realtime-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-admin-restore-trail.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-admin-security-page.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-admin-setup-closed.ts": {
-   "ownHarness": 1
   },
   "test/e2e-admin-sso-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-admin-stats-page.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-admin-storage-stats.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-admin-usage-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-admin-work-page.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-agent-activity.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-agent-avatar.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-agent-capabilities.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
-  "test/e2e-agent-checkout.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-agent-connect-email.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-agent-connectors.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-agent-console-url.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-agent-crew.ts": {
    "eitherStatus": 9
   },
   "test/e2e-agent-delete-by-sibling.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 2
   },
   "test/e2e-agent-directives.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-agent-dm.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-agent-field-adds.ts": {
-   "ownHarness": 1,
    "eitherStatus": 11
   },
   "test/e2e-agent-file-handoff.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-agent-governance.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-agent-health.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-agent-me-and-discovery.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-agent-messages.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-agent-offers.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-agent-onboarding.ts": {
-   "ownHarness": 1,
-   "lines": 1747,
-   "eitherStatus": 5
+   "eitherStatus": 5,
+   "lines": 1709
   },
   "test/e2e-agent-permission-ask.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-agent-policy.ts": {
    "eitherStatus": 3
   },
-  "test/e2e-agent-purchase-limit.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-agent-quality.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-agent-readiness.ts": {
-   "ownHarness": 1,
-   "lines": 803,
    "eitherStatus": 2
   },
   "test/e2e-agent-reapproval.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-agent-refusals.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-agent-runtime-source.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-agent-schedules.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 1285,
-   "eitherStatus": 4
-  },
-  "test/e2e-agent-scope-add.ts": {
-   "ownHarness": 1
+   "eitherStatus": 4,
+   "lines": 1263
   },
   "test/e2e-agent-services.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
-  "test/e2e-agent-skill-bundle.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-agent-stop.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-agent-tasks.ts": {
-   "ownHarness": 1,
-   "lines": 1274,
-   "eitherStatus": 2
-  },
-  "test/e2e-agent-telemetry.ts": {
-   "ownHarness": 1
+   "eitherStatus": 2,
+   "lines": 1236
   },
   "test/e2e-agent-ties.ts": {
    "eitherStatus": 10
   },
   "test/e2e-agent-token-revocation.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-agent-v2-a2a.ts": {
-   "ownHarness": 1,
-   "lines": 1241
-  },
-  "test/e2e-agent-v2-acp.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-agent-v2-agui.ts": {
-   "ownHarness": 1
+   "lines": 1225
   },
   "test/e2e-agent-v2-messaging.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-agent-v2-primitives.ts": {
    "eitherStatus": 1
   },
   "test/e2e-agent-v2-tasks.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-agent-v2.ts": {
-   "ownHarness": 1,
-   "lines": 2165,
-   "eitherStatus": 5
-  },
-  "test/e2e-agent-webhook.ts": {
-   "ownHarness": 1
+   "eitherStatus": 5,
+   "lines": 2149
   },
   "test/e2e-ai-capabilities.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1
   },
   "test/e2e-ai-decide.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1,
-   "lines": 1296,
-   "eitherStatus": 1
-  },
-  "test/e2e-ai-ecosystem-caller.ts": {
-   "ownHarness": 1
+   "eitherStatus": 1,
+   "lines": 1285
   },
   "test/e2e-ai-embed.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
-  },
-  "test/e2e-ai-extension-provider.ts": {
-   "ownHarness": 1
   },
   "test/e2e-ai-functions-federation.ts": {
    "eitherStatus": 1
@@ -331,81 +192,49 @@
    "eitherStatus": 2
   },
   "test/e2e-ai-image-references.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-ai-image.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-ai-input-reach.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-ai-jobs.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1705,
-   "eitherStatus": 5
-  },
-  "test/e2e-ai-label-shares.ts": {
-   "ownHarness": 1
+   "eitherStatus": 5,
+   "lines": 1699
   },
   "test/e2e-ai-model-policy.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1
   },
   "test/e2e-ai-node-key-metering.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 1
   },
-  "test/e2e-ai-openrouter-region.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-ai-provenance-agent-plane.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
-  "test/e2e-ai-provenance-connector.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-ai-provenance-content.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-ai-provenance-rest-declare.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-ai-provenance-served.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-ai-provenance-surfaces.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 7
   },
   "test/e2e-ai-provenance.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1007,
-   "eitherStatus": 12
+   "eitherStatus": 12,
+   "lines": 999
   },
   "test/e2e-ai-provider-allowlist.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-ai-provider-stub.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1136
+   "lines": 1130
   },
   "test/e2e-ai-providers.ts": {
    "deviceFlow": 1,
    "mcpOauth": 1
   },
   "test/e2e-ai-roles.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1,
    "eitherStatus": 1
@@ -414,36 +243,24 @@
    "eitherStatus": 2
   },
   "test/e2e-ai-usage-history.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
-  },
-  "test/e2e-ai-visibility.ts": {
-   "ownHarness": 1
   },
   "test/e2e-aml-mode.ts": {
    "eitherStatus": 1
   },
   "test/e2e-anonymous-identity-leaks.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-anonymous-member-reads.ts": {
    "eitherStatus": 1
   },
   "test/e2e-anonymous-mode-switch.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-anonymous-records-incident.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-anonymous.ts": {
-   "ownHarness": 1,
-   "lines": 817,
    "eitherStatus": 5
   },
   "test/e2e-app-access-code.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 4
   },
@@ -451,58 +268,40 @@
    "eitherStatus": 3
   },
   "test/e2e-app-access.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-app-agent-deploy.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 899,
-   "eitherStatus": 3
+   "eitherStatus": 3,
+   "lines": 885
   },
   "test/e2e-app-ai-path.ts": {
    "eitherStatus": 2
   },
   "test/e2e-app-ai-posture.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 6
   },
   "test/e2e-app-ai-use.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-app-community.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
-  },
-  "test/e2e-app-config.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-app-copyscan.ts": {
-   "ownHarness": 1
   },
   "test/e2e-app-criteria.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-app-descriptions.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-app-design-spec.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-app-dev-grant.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 8
   },
   "test/e2e-app-draft-edit.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-app-draft.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-app-errors.ts": {
@@ -512,56 +311,46 @@
    "eitherStatus": 4
   },
   "test/e2e-app-fork.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-app-format-md.ts": {
-   "ownHarness": 1,
    "eitherStatus": 10
   },
   "test/e2e-app-frame.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
   "test/e2e-app-freshness.ts": {
    "eitherStatus": 1
   },
   "test/e2e-app-grants-tasks.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 1
   },
   "test/e2e-app-grants.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 906,
-   "eitherStatus": 6
+   "eitherStatus": 6,
+   "lines": 890
   },
   "test/e2e-app-identity.ts": {
    "eitherStatus": 7
   },
   "test/e2e-app-internet-opening.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-app-legal.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-app-manage.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-app-marks.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-app-members.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1,
-   "lines": 1977,
-   "eitherStatus": 23
+   "eitherStatus": 23,
+   "lines": 1969
   },
   "test/e2e-app-membership-sale.ts": {
    "eitherStatus": 4
@@ -570,41 +359,32 @@
    "eitherStatus": 2
   },
   "test/e2e-app-news.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-app-organism.ts": {
    "eitherStatus": 2
   },
   "test/e2e-app-origin.ts": {
-   "ownHarness": 1,
-   "lines": 1422
-  },
-  "test/e2e-app-parties.ts": {
-   "ownHarness": 1
+   "lines": 1407
   },
   "test/e2e-app-product-sale.ts": {
    "eitherStatus": 2
   },
   "test/e2e-app-protect.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-app-publish-game-content.ts": {
    "eitherStatus": 4
   },
   "test/e2e-app-publish-gate.ts": {
-   "ownHarness": 1,
-   "lines": 860,
-   "eitherStatus": 4
+   "eitherStatus": 4,
+   "lines": 844
   },
   "test/e2e-app-publish-provenance-doors.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 9
   },
   "test/e2e-app-publish-scopes.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1
   },
@@ -612,30 +392,22 @@
    "eitherStatus": 8
   },
   "test/e2e-app-roadmap.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-app-rows.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 2
   },
   "test/e2e-app-scope-allowance.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
-  "test/e2e-app-screenshot-access.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-app-screenshot-capture.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-app-silent.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 880,
-   "eitherStatus": 4
+   "eitherStatus": 4,
+   "lines": 870
   },
   "test/e2e-app-space-adopt.ts": {
    "eitherStatus": 9
@@ -653,69 +425,40 @@
    "eitherStatus": 3
   },
   "test/e2e-app-store-license.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 8
-  },
-  "test/e2e-app-structure.ts": {
-   "ownHarness": 1
   },
   "test/e2e-app-subscription-checkout.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-app-template-proposals.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-app-tool-free-mcp.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-app-tool-invoke-scope.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 2
   },
   "test/e2e-app-tool-money-prices.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 2
   },
   "test/e2e-app-tools-key.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-app-transfer.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-app-ui.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-app-version-retention.ts": {
    "eitherStatus": 2
   },
-  "test/e2e-app-versions-access.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-app-visitors.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-appdev-flow.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-appdev-overview.ts": {
-   "ownHarness": 1,
    "eitherStatus": 7
   },
-  "test/e2e-appdev-pitfalls.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-appdev-proofs.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-appeals.ts": {
-   "ownHarness": 1
   },
   "test/e2e-approval-context.ts": {
    "eitherStatus": 2
@@ -724,17 +467,14 @@
    "eitherStatus": 2
   },
   "test/e2e-apps-backup.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-apps-moderation.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-apps.ts": {
-   "ownHarness": 1,
-   "lines": 943,
-   "eitherStatus": 7
+   "eitherStatus": 7,
+   "lines": 914
   },
   "test/e2e-archived-count-scale.ts": {
    "eitherStatus": 4
@@ -743,143 +483,61 @@
    "eitherStatus": 5
   },
   "test/e2e-ard-manifest.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-atomic-access.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-atomic-content-b.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-atomic-money.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-attachment-sweep.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-attestations.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-audience-boards-skills.ts": {
-   "ownHarness": 1
   },
   "test/e2e-audience-memory-files.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-audience-packages.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-audio-speech.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-auth-lib.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
-  "test/e2e-auth-refusals.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-auth-tarpit.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-backup-restore.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-basic-agents-first-task.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-behaviour.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-beneficiary-split.ts": {
-   "ownHarness": 1,
-   "lines": 1176,
-   "eitherStatus": 2
-  },
-  "test/e2e-board-access.ts": {
-   "ownHarness": 1
+   "eitherStatus": 2,
+   "lines": 1162
   },
   "test/e2e-board-ttl.ts": {
-   "ownHarness": 1,
-   "lines": 1090,
-   "eitherStatus": 2
-  },
-  "test/e2e-boot-lock.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-boot-port-in-use.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-broadcast.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-build-with-you-send.ts": {
-   "ownHarness": 1
+   "eitherStatus": 2,
+   "lines": 1042
   },
   "test/e2e-build-with-you.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-bundled-extensions.ts": {
    "eitherStatus": 6
   },
   "test/e2e-businesslauncher.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
-  },
-  "test/e2e-calendar-feed.ts": {
-   "ownHarness": 1
   },
   "test/e2e-calendar-write-connection.ts": {
    "eitherStatus": 1
   },
   "test/e2e-calibrator.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-capabilities.ts": {
-   "ownHarness": 1,
-   "lines": 1260,
-   "eitherStatus": 3
+   "eitherStatus": 3,
+   "lines": 1238
   },
   "test/e2e-capability-extension-ref.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-capability-reach.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-capability-trust-guard.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-capability-update-fields.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-capability-webhook-update.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-catalogue-classification.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-catalogue-identity.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
   "test/e2e-chat-agent.ts": {
-   "ownHarness": 1,
-   "lines": 1086,
-   "eitherStatus": 1
+   "eitherStatus": 1,
+   "lines": 1078
   },
   "test/e2e-chat-ai-settings.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-chat-capabilities.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-classification-audience-cap.ts": {
@@ -889,19 +547,13 @@
    "eitherStatus": 2
   },
   "test/e2e-classification-containers.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
-  "test/e2e-classification-defaults.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-classification-packs.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-classification.ts": {
-   "ownHarness": 1,
-   "lines": 1051
+   "lines": 1043
   },
   "test/e2e-cli-handlers.ts": {
    "eitherStatus": 1
@@ -913,37 +565,25 @@
    "eitherStatus": 2
   },
   "test/e2e-closed-node-levels.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-code-key-first-sign-in.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-colleagues.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
-  "test/e2e-commerce-holds.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-commerce-own-tools.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 3
   },
   "test/e2e-commerce.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 1115,
-   "eitherStatus": 4
+   "eitherStatus": 4,
+   "lines": 1099
   },
   "test/e2e-companies.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 1
   },
   "test/e2e-company-brain.ts": {
-   "ownHarness": 1,
    "eitherStatus": 10
   },
   "test/e2e-company-smtp-entra.ts": {
@@ -953,206 +593,121 @@
    "eitherStatus": 1
   },
   "test/e2e-compliance-agreements.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-compliance-lia.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-compliance-records.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-compliance-report.ts": {
-   "ownHarness": 1,
-   "lines": 855
-  },
-  "test/e2e-component-namespaces.ts": {
-   "ownHarness": 1
+   "lines": 826
   },
   "test/e2e-component-versions.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-concurrency.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-config-setting-fallback.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-connect-cli.ts": {
-   "ownHarness": 1,
-   "lines": 1005
-  },
-  "test/e2e-connect-departed.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-connect-enrol-loopback.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-connect-mint-limit.ts": {
-   "ownHarness": 1
+   "lines": 995
   },
   "test/e2e-connect-serve-loopback.ts": {
-   "ownHarness": 1,
-   "lines": 1605,
-   "eitherStatus": 4
-  },
-  "test/e2e-connect-tunnel-delivery.ts": {
-   "ownHarness": 1
+   "eitherStatus": 4,
+   "lines": 1594
   },
   "test/e2e-connect-tunnel-multiplex.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-connect-tunnel-records.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-connect-tunnel.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-connections-social.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
   "test/e2e-connections.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 2425,
-   "eitherStatus": 11
+   "eitherStatus": 11,
+   "lines": 2414
   },
   "test/e2e-connector-anchor.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-connector-programs.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-consent-read-as-owner.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-contact-picker.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
   "test/e2e-contacts.ts": {
-   "ownHarness": 1,
-   "lines": 885,
-   "eitherStatus": 1
-  },
-  "test/e2e-content-access-browser.ts": {
-   "ownHarness": 1
+   "eitherStatus": 1,
+   "lines": 878
   },
   "test/e2e-content-access-gate.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
   "test/e2e-content-class.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
   "test/e2e-content-defaults.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-content-risk.ts": {
    "eitherStatus": 16
   },
-  "test/e2e-context-index.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-context-trust.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-contract.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
   "test/e2e-core-jobs.ts": {
-   "ownHarness": 1,
-   "lines": 821
+   "lines": 811
   },
   "test/e2e-cortex-board-ownership.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-cortex-node-library.ts": {
    "eitherStatus": 2
   },
   "test/e2e-cortex-upload-ownership.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-crew-runtime.ts": {
    "eitherStatus": 4
   },
   "test/e2e-csm-ownership.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-csm.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-data-intermediation.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-data-lifecycle.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-data-map.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-data-share-visitor.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-data-share.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-data-wallet-page.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-datapackage-audience-fixes.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-datapackage-catalogue-forgery.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-datapackage-discovery.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-datapackage-label-sources.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-datapackage-odata.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-datapackage-pointer-forgery.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-datapackage-schedule-zone.ts": {
    "eitherStatus": 1
   },
   "test/e2e-datapackage-slice1.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-datapackage-trusted-reads.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-dataproduct-canvas.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-dataproduct-extension-audience.ts": {
@@ -1162,116 +717,73 @@
    "eitherStatus": 1
   },
   "test/e2e-dataproduct-records-audience.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-dataproduct.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-dependency-map.ts": {
    "eitherStatus": 8
   },
-  "test/e2e-designbook-kits.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-designbook-ornaments.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-designbook.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1471,
-   "eitherStatus": 3
+   "eitherStatus": 3,
+   "lines": 1455
   },
   "test/e2e-device-auth-requested-scopes.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
-  },
-  "test/e2e-device-return-clients.ts": {
-   "ownHarness": 1
   },
   "test/e2e-device-token-grace.ts": {
    "deviceFlow": 1
   },
-  "test/e2e-directory-index.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-discover.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 6
   },
   "test/e2e-display-prefs.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-disputes.ts": {
-   "ownHarness": 1,
-   "lines": 846,
-   "eitherStatus": 2
+   "eitherStatus": 2,
+   "lines": 805
   },
   "test/e2e-dm-delete-as-owner.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-dm-read-as-owner.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
-  },
-  "test/e2e-dm-send-as-owner.ts": {
-   "ownHarness": 1
   },
   "test/e2e-docsign-caller-refusals.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-docsign-validation.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-docsign.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
-  },
-  "test/e2e-dsp.ts": {
-   "ownHarness": 1
   },
   "test/e2e-ecosystem-app-foundation.ts": {
-   "ownHarness": 1,
-   "lines": 845,
-   "eitherStatus": 3
+   "eitherStatus": 3,
+   "lines": 805
   },
   "test/e2e-ecosystem-automation-recipe.ts": {
-   "ownHarness": 1,
    "eitherStatus": 7
   },
   "test/e2e-ecosystem-automation.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-ecosystem-capabilities.ts": {
-   "ownHarness": 1,
    "eitherStatus": 13
   },
-  "test/e2e-ecosystem-events.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-ecosystem-own-tick-sender.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-ecosystem-validation.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-email-delivery.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1085,
-   "eitherStatus": 2
+   "eitherStatus": 2,
+   "lines": 1075
   },
   "test/e2e-email.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-evals.ts": {
@@ -1284,65 +796,46 @@
    "eitherStatus": 1
   },
   "test/e2e-exchange-datapackage.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-exchange-mcp.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-exchange-projection.ts": {
-   "ownHarness": 1,
-   "lines": 1060,
-   "eitherStatus": 22
+   "eitherStatus": 22,
+   "lines": 1046
   },
   "test/e2e-exchange.ts": {
-   "ownHarness": 1,
-   "lines": 1200,
-   "eitherStatus": 9
+   "eitherStatus": 9,
+   "lines": 1192
   },
   "test/e2e-exposure-conflicts.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-exposure-report.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-ext-files.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-ext-hardening.ts": {
-   "ownHarness": 1,
-   "lines": 961,
-   "eitherStatus": 6
+   "eitherStatus": 6,
+   "lines": 946
   },
   "test/e2e-ext-operator-limits.ts": {
    "eitherStatus": 1
   },
   "test/e2e-ext-paywall.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-ext-visitor-actions.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-extension-calendar.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-extension-doors.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-extension-rows.ts": {
    "deviceFlow": 1,
    "eitherStatus": 5
   },
-  "test/e2e-extension-secrets.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-extension-workspace-batch.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 3
   },
@@ -1350,37 +843,21 @@
    "eitherStatus": 1
   },
   "test/e2e-extension-workspace.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 4
   },
-  "test/e2e-extensions.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-federated-members-reads.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-federated-namesake.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-federated-session.ts": {
    "lines": 973
   },
-  "test/e2e-federated-visitor-names.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-federation-book.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-federation-contact-link.ts": {
-   "ownHarness": 1,
-   "lines": 830,
-   "eitherStatus": 1
-  },
-  "test/e2e-federation-dm-attachment-grant.ts": {
-   "ownHarness": 1
+   "eitherStatus": 1,
+   "lines": 821
   },
   "test/e2e-federation-home-move.ts": {
    "eitherStatus": 4
@@ -1388,92 +865,38 @@
   "test/e2e-federation-hub-message.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-federation-nodeinfo.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-federation-packages.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-federation-peer-limits.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-federation-policy.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-federation-relay-claim.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-federation-settlements-sync.ts": {
-   "ownHarness": 1,
-   "lines": 1246
-  },
-  "test/e2e-federation-two-real-nodes.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-federation-visiting.ts": {
-   "ownHarness": 1
+   "lines": 1228
   },
   "test/e2e-federation-work-settle.ts": {
    "eitherStatus": 2
   },
   "test/e2e-federation.ts": {
-   "ownHarness": 1,
-   "lines": 1329,
-   "eitherStatus": 5
+   "eitherStatus": 5,
+   "lines": 1298
   },
   "test/e2e-file-store-direct.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-file-store-named.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-file-store.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-files-connections.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-finance-per-company.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-finance.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-flag-counting.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-flag-review.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-generic-approval-publish.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-genesis-federation.ts": {
-   "ownHarness": 1,
-   "lines": 1040
+   "lines": 1024
   },
   "test/e2e-genesis-intake.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-goals.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-graceful-shutdown.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-group-attachment-version.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-group-chat.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-group-sharing.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-guess-limits.ts": {
@@ -1482,83 +905,39 @@
   "test/e2e-handover.ts": {
    "eitherStatus": 3
   },
-  "test/e2e-header-nav.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-health-probes.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-held-account-names.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-hello-mcp.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-home-folders.ts": {
    "eitherStatus": 5
   },
-  "test/e2e-home-ideas.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-home-journey.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-hooks.ts": {
-   "ownHarness": 1,
-   "lines": 917
+   "lines": 872
   },
   "test/e2e-html-pages.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-iam-extension.ts": {
    "deviceFlow": 1,
    "eitherStatus": 2
   },
-  "test/e2e-iam-generated-extension.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-iam-parties.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-idempotency.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-inbox-cursor.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-inbox-organize.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-input-validation.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-install-set-grants.ts": {
    "mcpOauth": 1
   },
   "test/e2e-install-sets.ts": {
-   "ownHarness": 1,
-   "lines": 875
+   "lines": 865
   },
   "test/e2e-intake-form-owner.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-intake-thread.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-intake.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-integration-kit.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-interactive-messages.ts": {
-   "ownHarness": 1
   },
   "test/e2e-invitation-rights.ts": {
    "eitherStatus": 1
@@ -1574,14 +953,9 @@
    "eitherStatus": 2
   },
   "test/e2e-invite-grants.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-key-reencrypt.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-key-space-shares.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 4
   },
@@ -1589,451 +963,210 @@
    "eitherStatus": 3
   },
   "test/e2e-knowledge-link-owner.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-knowledge.ts": {
-   "ownHarness": 1,
-   "lines": 828
+   "lines": 803
   },
   "test/e2e-kyc.ts": {
    "eitherStatus": 1
-  },
-  "test/e2e-ledger-admin.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-ledger.ts": {
-   "ownHarness": 1
   },
   "test/e2e-librarian.ts": {
    "deviceFlow": 1,
    "eitherStatus": 10
   },
   "test/e2e-library-packs.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-libs.ts": {
-   "ownHarness": 1,
-   "lines": 1362
+   "lines": 1336
   },
   "test/e2e-living-hooks.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-living-pulse.ts": {
-   "ownHarness": 1,
    "eitherStatus": 7
   },
-  "test/e2e-login-attach-email.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-login-by-email.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-magic-link-refusal.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mail-connections.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 846
+   "lines": 839
   },
   "test/e2e-mail-read-consent.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
-  "test/e2e-mailbox-push.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-maintenance-access.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-maintenance-cli.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mcp-admin-tools.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-mcp-admin-usage-reports.ts": {
-   "ownHarness": 1
   },
   "test/e2e-mcp-agent-self-tools.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-mcp-agent-tasks.ts": {
-   "ownHarness": 1
   },
   "test/e2e-mcp-ai-tools.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-mcp-appdev-pitfalls.ts": {
-   "ownHarness": 1
   },
   "test/e2e-mcp-beneficiary.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-mcp-boards.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-catalogue.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-chat-instances.ts": {
-   "ownHarness": 1
   },
   "test/e2e-mcp-commerce.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-mcp-companies.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-compliance-tools.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-core-doors.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-crew-schedule-tools.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-crew.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-cross-owner.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-dm-datapackage.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-exchange.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-extensions-apps.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mcp-extensions.ts": {
-   "ownHarness": 1,
-   "lines": 1000,
-   "eitherStatus": 3
-  },
-  "test/e2e-mcp-flags.ts": {
-   "ownHarness": 1
+   "eitherStatus": 3,
+   "lines": 970
   },
   "test/e2e-mcp-gateway-egress.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-mcp-groups-shares.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-install.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-knowledge.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mcp-mail-connection-tools.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-mcp-memory-extended.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-memory-misc-tools.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-modern.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mcp-oauth-loopback.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-mcp-onboarding.ts": {
-   "ownHarness": 1
   },
   "test/e2e-mcp-operator-site-tools.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-mcp-organism-admin-tools.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-organism-namespace.ts": {
-   "ownHarness": 1
   },
   "test/e2e-mcp-organisms.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-mcp-orientation.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-owner-only-parity.ts": {
-   "ownHarness": 1
   },
   "test/e2e-mcp-package-tools.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-mcp-packages-tools.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-packages.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-prompts.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mcp-proxy-tools.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-mcp-proxy.ts": {
-   "lines": 2435,
-   "eitherStatus": 5
-  },
-  "test/e2e-mcp-rest-parity.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-schedule-trigger.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-scopes.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-session-authority.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-session-expiry.ts": {
-   "ownHarness": 1
+   "eitherStatus": 5,
+   "lines": 2404
   },
   "test/e2e-mcp-skills.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-mcp-sse-parity.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-tasks.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-token-rest.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-v2-tools.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-v2.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-mcp-wallet-extended.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mcp-warn-only-scopes.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-mcp-workspace-content-tools.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-mcp-workspaces.ts": {
-   "ownHarness": 1,
-   "lines": 1127,
-   "eitherStatus": 9
+   "eitherStatus": 9,
+   "lines": 1112
   },
   "test/e2e-mcp.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1338,
-   "eitherStatus": 3
+   "eitherStatus": 3,
+   "lines": 1308
   },
   "test/e2e-members-only-payments.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 4
   },
-  "test/e2e-members.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-memory-batch-provenance.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-memory-bin-purge.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-memory-bin-rules.ts": {
    "eitherStatus": 6
   },
   "test/e2e-memory-bin.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-memory-discover.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-memory-door-parity.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 1
   },
   "test/e2e-memory-doors.ts": {
-   "ownHarness": 1,
-   "lines": 842
+   "lines": 813
   },
   "test/e2e-memory-federation-remote.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1
   },
-  "test/e2e-memory-file-presigned.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-memory-full.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 1394,
-   "eitherStatus": 15
+   "eitherStatus": 15,
+   "lines": 1365
   },
   "test/e2e-memory-group-binding.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-memory-hands-readers.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-memory-namespaces.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-memory-patch-mcp.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-memory-tab-summary.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
-  "test/e2e-message-reactions.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-message-transcript.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-messages.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-metrics.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-model-suite.ts": {
    "eitherStatus": 3
   },
   "test/e2e-money-audit.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 1765,
-   "eitherStatus": 9
+   "eitherStatus": 9,
+   "lines": 1754
   },
   "test/e2e-money-path-races.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-node-backup.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-node-update.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-notifications.ts": {
    "mcpOauth": 1
   },
   "test/e2e-oauth-consent-refusals.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
-  "test/e2e-oauth-login.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-onboarding-funnel.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-ontology.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-open-items.ts": {
    "deviceFlow": 1,
    "eitherStatus": 4
   },
-  "test/e2e-operator-admin-migration.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-operator-override.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-operator-welcome.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-organism-agent-access.ts": {
    "eitherStatus": 1
   },
   "test/e2e-organism-archive.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-organism-batch.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-organism-bulk-app-origin.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 3
   },
   "test/e2e-organism-bulk-delete.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-organism-bulk-publish.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-organism-comments.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-organism-dangling-refs.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-organism-decision-cap.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-organism-delete-cascade.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-organism-delete-tools.ts": {
    "eitherStatus": 2
   },
   "test/e2e-organism-member-visibility.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-organism-membership-doors.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-organism-membership.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 7
   },
@@ -2041,545 +1174,290 @@
    "eitherStatus": 9
   },
   "test/e2e-organism-overview.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-organism-owner-repair.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-organism-provision.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
    "eitherStatus": 1
   },
-  "test/e2e-organism-scope-gate.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-organism-search.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-organism-shapes.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-organism-structure.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-organism-workspace-access.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-organism-workspace-engagements.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-outbound-organism-sender.ts": {
    "eitherStatus": 2
   },
   "test/e2e-outbound.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 895,
-   "eitherStatus": 5
+   "eitherStatus": 5,
+   "lines": 876
   },
   "test/e2e-overview.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-own-key-roads.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-own-reach-oct26.ts": {
-   "ownHarness": 1,
    "eitherStatus": 11
   },
-  "test/e2e-owner-ai-removal.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-owner-deactivation.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1,
    "eitherStatus": 2
   },
-  "test/e2e-owner-export.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-owner-home.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
-  "test/e2e-owner-load-limits.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-owner-usage.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-pacing-two-values.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-pacing.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-package-account-sale.ts": {
    "eitherStatus": 1
   },
   "test/e2e-package-components.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 955
+   "lines": 940
   },
   "test/e2e-package-compose-holder.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-package-compose.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-package-consent.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-package-file-label-reads.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-package-guards.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-package-install-requests.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-package-managed.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-package-place-purchase.ts": {
    "eitherStatus": 3
   },
-  "test/e2e-package-repository.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-package-sets.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-package-sheet.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-package-update-widening.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-package-withdraw.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-package-workspace-component.ts": {
    "eitherStatus": 3
   },
   "test/e2e-packages.ts": {
-   "ownHarness": 1,
-   "lines": 1787,
-   "eitherStatus": 3
-  },
-  "test/e2e-page-access.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-party-invite.ts": {
-   "ownHarness": 1
+   "eitherStatus": 3,
+   "lines": 1753
   },
   "test/e2e-party.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-passkeys.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-paywall-locked-input.ts": {
    "eitherStatus": 2
   },
-  "test/e2e-peer-registration-proof.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-personal-node.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-personal-tunnel.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-phase0.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-place-agent-default-at-approval.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-place-agent-scopes.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-portal.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-portfolio-memory-gate.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-portfolio-read-hold.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 4
-  },
-  "test/e2e-presence.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-presigned-meta.ts": {
-   "ownHarness": 1
   },
   "test/e2e-privacy-proof.ts": {
    "eitherStatus": 2
   },
-  "test/e2e-proactive-mode.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-production-posture.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-production-size.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-profile-tabs.ts": {
-   "ownHarness": 1,
-   "lines": 1608,
-   "eitherStatus": 2
+   "eitherStatus": 2,
+   "lines": 1567
   },
   "test/e2e-projects.ts": {
-   "ownHarness": 1,
    "eitherStatus": 11
   },
-  "test/e2e-prompt-arms.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-prompt-doors.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-prompt-modules.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-provenance-embed.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-public-activity.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
-  },
-  "test/e2e-public-totals.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-publish-gate-apps.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-publish-gate-files.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-publish-gate-packages.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-publish-gate-shared.ts": {
-   "ownHarness": 1
   },
   "test/e2e-publish-gate-updates.ts": {
    "eitherStatus": 1
   },
   "test/e2e-publish-upstreams.ts": {
-   "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 979
-  },
-  "test/e2e-query-budget.ts": {
-   "ownHarness": 1
+   "lines": 972
   },
   "test/e2e-realtime-rooms.ts": {
-   "ownHarness": 1,
-   "lines": 1188
-  },
-  "test/e2e-realtime-signed-in-only.ts": {
-   "ownHarness": 1
+   "lines": 1169
   },
   "test/e2e-realtime-signout.ts": {
    "eitherStatus": 2
   },
-  "test/e2e-receivers-lifecycle.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-receivers.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-record-spec-pointers.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-recorded-events.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-refinery-definition-ask.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-refinery.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 3
   },
-  "test/e2e-registration-invites.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-registration-mode.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-remake-funnel.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-remake-home.ts": {
-   "lines": 892,
-   "eitherStatus": 1
-  },
-  "test/e2e-rest-scope-gates.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-rest-scope-keep-working.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-rows-schema.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-saml-login.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-schedule-ai-input-reach.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-schedule-sibling-instruction.ts": {
-   "ownHarness": 1
+   "eitherStatus": 1,
+   "lines": 872
   },
   "test/e2e-scheduled-ext-files.ts": {
-   "ownHarness": 1,
-   "lines": 858,
-   "eitherStatus": 5
+   "eitherStatus": 5,
+   "lines": 843
   },
   "test/e2e-schema-lock-holders.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-schema-lock-rule.ts": {
-   "ownHarness": 1
   },
   "test/e2e-scim-users.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-scope-ceiling.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-sealed-config.ts": {
-   "ownHarness": 1
   },
   "test/e2e-search-visibility.ts": {
    "eitherStatus": 2
   },
   "test/e2e-secret-canaries.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
   "test/e2e-secret-canary-sweep.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 2
   },
   "test/e2e-secrets-approvals.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-secrets-authority.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-secrets.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
   "test/e2e-security.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 847,
-   "eitherStatus": 4
-  },
-  "test/e2e-seo-noindex.ts": {
-   "ownHarness": 1
+   "eitherStatus": 4,
+   "lines": 826
   },
   "test/e2e-service-namespace-lists.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
-  "test/e2e-session-forgery.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-session-refresh.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
   "test/e2e-settings-menu-browser.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-setup-and-verification.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-shared-data-library.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-sharing-groups.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-sign-in-policy.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-signage-agent-faced.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-signals.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-single-process-lease.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-skills.ts": {
-   "ownHarness": 1,
-   "lines": 1718,
-   "eitherStatus": 7
+   "eitherStatus": 7,
+   "lines": 1677
   },
   "test/e2e-sse-revocation.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-sse.ts": {
-   "ownHarness": 1,
    "eitherStatus": 11
   },
-  "test/e2e-static-hardening.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-storage-file-provenance.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1
   },
   "test/e2e-storage-visibility.ts": {
-   "ownHarness": 1,
-   "lines": 1536,
-   "eitherStatus": 1
-  },
-  "test/e2e-stripe-testmode.ts": {
-   "ownHarness": 1
+   "eitherStatus": 1,
+   "lines": 1496
   },
   "test/e2e-subdomains.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-subscriptions.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
-  },
-  "test/e2e-surface-layout.ts": {
-   "ownHarness": 1
   },
   "test/e2e-table-file.ts": {
    "eitherStatus": 1
   },
   "test/e2e-task-start.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
-  },
-  "test/e2e-team-changes.ts": {
-   "ownHarness": 1
   },
   "test/e2e-team-governance.ts": {
    "eitherStatus": 2
   },
-  "test/e2e-team-setup.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-test-money-guard.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-theme-fonts.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-themes.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-tool-route-parity.ts": {
-   "ownHarness": 1,
-   "lines": 1237,
-   "eitherStatus": 13
-  },
-  "test/e2e-totp-lifecycle.ts": {
-   "ownHarness": 1
+   "eitherStatus": 13,
+   "lines": 1229
   },
   "test/e2e-tracked-response.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-trail-recorded.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-transparency-page.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-two-process-bus.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-two-process-leases.ts": {
-   "ownHarness": 1
-  },
-  "test/e2e-ui-components.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-unattended-publish-gate.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
-  "test/e2e-unfurl.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-upload.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-upsert.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
-  },
-  "test/e2e-usage-telemetry.ts": {
-   "ownHarness": 1
   },
   "test/e2e-usage-watch.ts": {
    "eitherStatus": 1
@@ -2587,33 +1465,19 @@
   "test/e2e-value-signals.ts": {
    "eitherStatus": 10
   },
-  "test/e2e-verb-parity-unified.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-visibility-answer-test.ts": {
    "eitherStatus": 2
   },
   "test/e2e-voice.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1
-  },
-  "test/e2e-wallet-page.ts": {
-   "ownHarness": 1
   },
   "test/e2e-work-delivery-metadata.ts": {
    "eitherStatus": 1
   },
-  "test/e2e-workflow-events.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-workflow-extension-step.ts": {
-   "ownHarness": 1,
-   "lines": 923,
-   "eitherStatus": 8
-  },
-  "test/e2e-workflow-parallel.ts": {
-   "ownHarness": 1
+   "eitherStatus": 8,
+   "lines": 909
   },
   "test/e2e-workflow-run-log.ts": {
    "eitherStatus": 2
@@ -2622,64 +1486,47 @@
    "eitherStatus": 1
   },
   "test/e2e-workflows-human.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-workflows.ts": {
-   "ownHarness": 1,
-   "lines": 2061,
-   "eitherStatus": 4
+   "eitherStatus": 4,
+   "lines": 2041
   },
   "test/e2e-workspace-activity.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-workspace-backing-gate.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-workspace-doc-edit.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-workspace-dotted-id.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-workspace-export-import.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-workspace-fenced-space.ts": {
-   "ownHarness": 1,
-   "lines": 890
+   "lines": 875
   },
   "test/e2e-workspace-grant-invite.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-workspace-kpi.ts": {
-   "ownHarness": 1,
    "eitherStatus": 13
   },
-  "test/e2e-workspace-member-changes.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-workspace-member-records.ts": {
-   "ownHarness": 1,
    "deviceFlow": 1,
    "eitherStatus": 1
   },
   "test/e2e-workspace-public-records.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-workspace-public-sharing.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-workspace-publish-guard.ts": {
-   "ownHarness": 1,
    "eitherStatus": 4
   },
   "test/e2e-workspace-read-ambiguous.ts": {
@@ -2689,79 +1536,54 @@
    "eitherStatus": 1
   },
   "test/e2e-workspace-read-scale.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-workspace-record-files.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-workspace-reserved-parts.ts": {
-   "ownHarness": 1,
    "eitherStatus": 5
   },
   "test/e2e-workspace-retention.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-workspace-revert.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
   "test/e2e-workspace-row-revisions.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-workspace-rows.ts": {
-   "ownHarness": 1,
    "eitherStatus": 6
   },
   "test/e2e-workspace-survives-erasure.ts": {
    "eitherStatus": 17
   },
   "test/e2e-workspace-update.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/e2e-write-guards.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
-  "test/e2e-x402-testnet.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-x402.ts": {
-   "ownHarness": 1,
    "eitherStatus": 2
   },
   "test/e2e-zip-security.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/federation-mesh.ts": {
-   "ownHarness": 1,
-   "lines": 887
-  },
-  "test/federation-messages.ts": {
-   "ownHarness": 1
+   "lines": 869
   },
   "test/federation-multinode.ts": {
-   "ownHarness": 1,
-   "lines": 973
+   "lines": 956
   },
   "test/federation-support.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   },
   "test/openrouter.ts": {
-   "ownHarness": 1,
    "eitherStatus": 3
   },
-  "test/pg-kysely-memory.ts": {
-   "ownHarness": 1
-  },
   "test/upgrade-from-release.ts": {
-   "ownHarness": 1,
    "eitherStatus": 1
   }
  }

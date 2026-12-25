@@ -11,25 +11,8 @@
 // E2E test for GHII email verification, password reset, account recovery
 // Run: cd aimeat && AIMEAT_PORT=40251 npx tsx test/e2e-email.ts
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function api(path: string, opts: RequestInit = {}): Promise<any> {
     const url = `${BASE}${path}`;
@@ -331,11 +314,4 @@ await test('POST /v1/ghii/account/recover — no auth required (public)', async 
 });
 
 // ─── Summary ───
-console.log('\n─────────────────────────────────────');
-console.log(`Results: ${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) {
-    console.log('⚠️  Some tests failed!');
-    process.exit(1);
-} else {
-    console.log('✅ All tests passed!');
-}
+finish();

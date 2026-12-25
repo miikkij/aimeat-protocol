@@ -128,9 +128,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { BROWSER_START, roundCookie, readRoundRow, readRawRow } from './helpers/oauth-round.js';
 import { grantOperator, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { mcpRpc, openSession, type McpSession } from './helpers/mcp-session.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 
@@ -140,34 +139,6 @@ const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
  */
 const UPSTREAM_PORT = Number(new URL(BASE).port || '40251') + 120;
 const UPSTREAM_URL = `http://127.0.0.1:${UPSTREAM_PORT}/mcp`;
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } catch (err) {
-    failed++;
-    console.error(`  ❌ ${name}: ${(err as Error).message}`);
-  }
-}
-
-function assert(cond: boolean, msg: string) {
-  if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...opts.headers },
-  });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body };
-}
 
 /**
  * Start a sign-in as the owner's browser does: a same-origin fetch, whose answer carries the cookie
@@ -2548,5 +2519,4 @@ await new Promise<void>((r) => upstream.close(() => r()));
 await new Promise<void>((r) => oauthUpstream.close(() => r()));
 await new Promise<void>((r) => victimUpstream.close(() => r()));
 
-console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

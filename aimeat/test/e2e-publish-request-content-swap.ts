@@ -38,7 +38,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { expectRefusal } from './helpers/harness.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_CONTENT_SWAP_PORT ?? '28954';
 const BASE = `http://localhost:${PORT}`;
@@ -46,13 +46,6 @@ const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-publish-request-content-swap.db');
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 300);
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
@@ -273,8 +266,7 @@ await test('KEPT: the owner in person and the agent holding publish:public insta
     assert((await otherReads(`pcs-cx-pub-${STAMP}`)).status === 200, 'another account cannot read the publisher\'s public cortex');
 });
 
-console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);
 server.kill();
 await new Promise<void>(r => setTimeout(r, 300));
 cleanupDb();
-process.exit(failed > 0 ? 1 : 0);
+finish();

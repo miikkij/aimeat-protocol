@@ -60,6 +60,7 @@ import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { BROWSER_START, roundCookie } from './helpers/oauth-round.js';
 import { suitePort } from './helpers/free-port.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // A suitePort block, not the base port plus 170: that landed in the range the claims board hands out.
 const PORT = Number(process.env.E2E_MCP_MAIL_PORT
@@ -116,13 +117,6 @@ const { app, storage } = await createServer(config);
 await (storage as { ready?: Promise<unknown> }).ready;
 const server = await new Promise<Server>((resolve) => { const s = app.listen(PORT, '127.0.0.1', () => resolve(s)); });
 const { up, restore } = installFakeUpstreams();
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 interface Call { status: number; data: any; cookie: string }
 async function api(path: string, opts: { method?: string; body?: unknown; bearer?: string; browser?: boolean } = {}): Promise<Call> {
@@ -536,5 +530,4 @@ try {
     try { rmSync(TMP, { recursive: true, force: true }); } catch { /* Windows holds the file a moment */ }
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

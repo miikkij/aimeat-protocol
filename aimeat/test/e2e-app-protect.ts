@@ -23,28 +23,14 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ownerAName = `prota${Date.now() % 100000}`;   // first owner → operator
 const ownerBName = `protb${Date.now() % 100000}`;
 const FILE = 'protect-demo.html';
 // Local var inside an IIFE so obfuscation renames it (top-level globals are not renamed).
 const APP_HTML = `<!DOCTYPE html><html><body><h1>protected demo</h1><script>(function(){var secretToken='AIMEATSECRETVALUE123';console.log(secretToken);})();</script></body></html>`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 
 let aToken = '';
@@ -233,5 +219,4 @@ await test('A pacing amount set in the publish of version 2 also gates version 1
 });
 
 // ── Summary ──
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

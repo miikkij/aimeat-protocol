@@ -23,20 +23,7 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { runCli } from './helpers/connect-cli.js';
 import { serverDbUrl, serverSqlitePath } from './helpers/server-db.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}: ${(e as Error).message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-    if (!cond) throw new Error(msg);
-}
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
 async function json(path: string, opts: RequestInit & { token?: string } = {}): Promise<{ status: number; body: any }> {
     const { token, ...rest } = opts;
@@ -155,5 +142,4 @@ try {
     }
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

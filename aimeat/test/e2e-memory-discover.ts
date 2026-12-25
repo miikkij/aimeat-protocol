@@ -17,15 +17,8 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-discover
 // The last test reads the BUILT bundle: run `pnpm build:sdk` after changing src/static/sdk-libs/data/.
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const ct = res.headers.get('content-type') ?? '';
@@ -34,6 +27,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 import { ownerSignIn } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -156,6 +150,5 @@ async function putMem(token: string, key: string, value: unknown, visibility: 'p
         assert(over.status === 429, `the 61st call: ${over.status}`);
     });
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })();

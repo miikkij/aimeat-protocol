@@ -7,49 +7,10 @@
 //   2026-11-15 —Audit M149: a non-operator is refused the onboarding, readiness and skill-bundle
 //     admin routes (403), and an anonymous regenerate is 401.
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<{ status: number; body: any; headers: Headers }> {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-        const res = await fetch(`${BASE}${path}`, {
-            ...opts,
-            headers: { 'Content-Type': 'application/json', ...opts.headers },
-        });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-        if (res.status === 429 && attempt < retries) {
-            const retryAfter = Number(res.headers.get('Retry-After') || '5');
-            await sleep(retryAfter * 1000 + 500);
-            continue;
-        }
-        return { status: res.status, body, headers: res.headers };
-    }
-    throw new Error('unreachable');
-}
-
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -336,5 +297,4 @@ await test('Delete second owner (cleanup)', async () => {
 });
 
 // ─── Summary ───
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -51,6 +51,7 @@ import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp
 import { onSurface } from './helpers/surface.js';
 import { startFakeAiProvider, chatJson, imageJson, transcriptionJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { suitePort } from './helpers/free-port.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // Its own port, below the lane's E2E port so it meets neither another lane nor the sandbox range.
 // A suitePort block, not the base port minus 200: that landed in the range the claims board hands out.
@@ -61,12 +62,6 @@ const NODE_KEY = 'ts-node-key-mcp-ai-0001';
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 9, 8, 7, 6]);
 const TRANSCRIPT = 'The harbour extension was approved seven to two.';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function json(path: string, token: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
@@ -458,8 +453,7 @@ const NOUL = { type: 'noul', instructions: 'The sender needs an answer today.' }
         try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* Windows holds the file a moment */ }
     }
 
-    console.log(`\n${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch((e) => {
     console.error(e);
     process.exit(1);

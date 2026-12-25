@@ -31,17 +31,10 @@ import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { registerOwner, ownerToken, setupOperator } from './helpers/owner-login.js';
 import { bootNode as bootSharedNode, remintAfterLaterBoot } from './helpers/boot-node.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 function makeJson(baseUrl: string) {
@@ -550,10 +543,7 @@ await test('11. A non-operator cannot broadcast to the federation (403)', async 
     assert(bc.status === 403, `expected 403 for a non-operator, got ${bc.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-
 // Cleanup
 try { A!.server.close(); } catch { /* ignore */ }
 try { B!.server.close(); } catch { /* ignore */ }
-if (failed > 0) process.exit(1);
-process.exit(0);
+finish();

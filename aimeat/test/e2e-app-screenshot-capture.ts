@@ -26,29 +26,11 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ownerAName = `shota${Date.now() % 100000}`;
 const ownerBName = `shotb${Date.now() % 100000}`;
 const APP = 'shot-target.html';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, {
@@ -148,5 +130,4 @@ await test('Cleanup: delete the app', async () => {
     assert(del.status === 200 || del.status === 204, `delete status ${del.status}: ${JSON.stringify(del.body?.error)}`);
 });
 
-console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

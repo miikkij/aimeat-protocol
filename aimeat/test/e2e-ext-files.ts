@@ -28,24 +28,11 @@
  *     (quality plan stream B).
  *   v1.0.0 — 2026-07-26 — Initial (ctx.files.read/write).
  */
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-  const ct = res.headers.get('content-type') ?? '';
-  const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text(), _ct: ct };
-  return { status: res.status, body };
-}
 import { ownerSignIn } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
   const name = `xf${label}${Date.now()}`;
   let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'Files', password: 'ExtFiles1234' }) });
@@ -252,5 +239,4 @@ await test('POSITIVE CONTROL: the owner still invokes and still reads their own 
   assert(r.status === 200, `owner read ${r.status}`);
 });
 
-console.log(`\n  Results: ${passed} passed, ${failed} failed out of ${passed + failed}`);
-if (failed > 0) process.exit(1);
+finish();

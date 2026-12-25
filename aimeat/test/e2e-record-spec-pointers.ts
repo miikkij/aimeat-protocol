@@ -18,27 +18,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { PUBLIC_CONTRACTS } from '../src/services/contract-docs.js';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const SRC = join(import.meta.dirname, '../src');
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
@@ -124,6 +106,4 @@ await test('a name outside the public contracts is not served', async () => {
     }
 });
 
-console.log(`\nRecord spec pointers E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

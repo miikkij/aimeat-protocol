@@ -79,17 +79,12 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { appTokenByGrant } from './helpers/app-grant.js';
 import { aiMarkedPng, heifZeroBox, invoicePdf } from './helpers/content-class-fixtures.js';
 import { sameJson } from './helpers/same-json.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_CONTENT_CLASS_PORT ?? '28451';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function json(path: string, opts: RequestInit = {}) {
@@ -856,8 +851,7 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
   await stopServer(server);
   await mail.close();
   try { rmSync(dbDir, { recursive: true, force: true }); } catch { /* the OS will collect it */ }
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
+  finish();
 })().catch(err => {
   console.error('SUITE CRASHED:', err);
   process.exit(1);
