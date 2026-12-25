@@ -27,6 +27,9 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-25 — ctx.files.read of a file that is not public asks storage:read, and ctx.datapackage.publish
+ *     and fail ask storage:write and memory:write, of the calling app, agent or ecosystem app, as the
+ *     direct routes do (./caller-scope-ask.ts).
  *   2026-12-22 — ctx.caller.subscriptions holds only what the account that installed the extension sold: a
  *     subscription to another account's earlier extension of the same name opens nothing (security review
  *     portion 34, F-d1243c19fb).
@@ -161,6 +164,7 @@ import { wherePersonDecides } from './decision-where.js';
 import { purchasesForCall } from '../../commerce/product-sale.js';
 import { extensionFnBuilder } from './ai-fn-hook.js';
 import { appFilesWriteAsk } from './files-write-keep.js';
+import { callerScopeAsks } from './caller-scope-ask.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { allowanceAppId } from '../app/scope-allowance-store.js';
 
@@ -501,6 +505,8 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     const sellerRuns = createRunQueue(SELLER_RUNS_PER_RUN);
     // An app grant's or an ecosystem app's ctx.files.write asks storage:write (F-c93e56827c).
     const appWriteAsk = bare ? undefined : await appFilesWriteAsk(storage, config.nodeId, caller);
+    // What a file read and a package publish ask of this caller, as GET /v1/pub and POST /v1/datapackages do.
+    const asks = bare ? {} : callerScopeAsks(config.baseUrl, ext, action.id, caller, callerView.app ?? null);
     // An account's caller: the branch below runs only when `bare` is false, so the kind is never `party`.
     const account = { ...caller, kind: caller.kind as CallerKind };
     const mailService = args.emailService ?? nodeContext().email ?? undefined;
@@ -544,7 +550,8 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         // refusal names who adds it, since no one-press page serves them.
         ...(caller.kind === 'agent' && !scopeIsCovered(caller.scopes, 'storage:write') ? {
           writeScopeAsk: permissionAskText({ baseUrl: config.baseUrl, agentGaii: caller.gaii, tool: `the extension action ${ext.name}/${action.id}`, words: ['storage:write'] }),
-        } : appWriteAsk ? { writeScopeAsk: appWriteAsk } : {}) }),
+        } : appWriteAsk ? { writeScopeAsk: appWriteAsk } : {}),
+        ...(asks.read ? { readScopeAsk: asks.read } : {}) }),
       // Data packages land in the OWNER's namespace whichever principal called, so one package has
       // one permanent address; `producedBy` still records the exact principal.
       datapackage: makeExtensionDataPackage({
@@ -558,6 +565,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         // Another account's extension reads the caller's packages as the caller's own credential may;
         // the caller's own extension reads as the owner in person, as before (ext-capability.ts).
         ...callerPackageReader(ext.installedBy, caller),
+        ...(asks.publish ? { publishScopeAsk: asks.publish } : {}),
       }),
       // Background model calls are billed to the INSTALLER, read from the record, never the caller.
       ai: withFunctionCall(maybeExtensionAi({

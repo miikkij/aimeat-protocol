@@ -1,0 +1,66 @@
+/**
+ * @file src/services/extension/caller-scope-ask.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The refusals ctx.files.read and ctx.datapackage.publish / fail give a caller that does
+ *   not hold the word the direct route asks for the same thing.
+ *
+ *   WHY. An app grant resolves to its owner's GHII, so authorizeRead answers `owner` for it and the
+ *   publish has nothing else to refuse on: the route is where the word is asked, and an extension's
+ *   call never passes the route. So the run asks it here, from the scopes of the calling credential.
+ *
+ *   READ asks storage:read for a file that is not public, as GET /v1/pub does. A run of the caller's OWN
+ *   extension for the caller's own agent, or for an app the caller's own account published, is not
+ *   asked: that is the person's own code called by the person's own programs (the rule of
+ *   callerPackageReader, services/datapackage/ext-capability.ts, decided 2026-12-14). An app another
+ *   account published and an ecosystem app are somebody else's code, so they are asked there too.
+ *
+ *   PUBLISH asks storage:write and memory:write, as POST /v1/datapackages does, in every extension: it
+ *   is a write in the owner's storage, as ctx.files.write is, which asks its word in every extension.
+ *
+ *   The owner in person holds every word. An unattended run does not come here: it calls only its
+ *   owner's own extension, with the reach services/extension/system-run.ts gives it.
+ * @structure callerScopeAsks(baseUrl, ext, action, caller, callingApp) → { read?, publish? }
+ * @usage const asks = callerScopeAsks(config.baseUrl, ext, action.id, caller, callingApp);
+ * @version-history
+ *   v1.0.0 — 2026-12-25 — Initial.
+ */
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { permissionAskText } from '../permission-ask.js';
+
+/** The calling credential, as services/extension/invoke.ts holds it. */
+interface AskedCaller { kind: string; gaii: string; owner: string; scopes: readonly string[] }
+
+const READ_WORDS = ['storage:read'] as const;
+const PUBLISH_WORDS = ['storage:write', 'memory:write'] as const;
+
+/**
+ * The text each call is refused with, or nothing where it may go ahead. `callingApp` is the app behind
+ * an app grant as `owner/file.html` (the owner a bare account name), null when no app is known.
+ */
+export function callerScopeAsks(
+    baseUrl: string, ext: { name: string; installedBy: string }, actionId: string, caller: AskedCaller, callingApp: string | null,
+): { read?: string; publish?: string } {
+    if (caller.kind === 'owner') return {};
+    const ask = (words: readonly string[], what: string, after: string): string | undefined => {
+        const missing = words.filter(w => !scopeIsCovered([...caller.scopes], w));
+        if (missing.length === 0) return undefined;
+        const named = missing.join(' and ');
+        if (caller.kind === 'agent') {
+            return permissionAskText({ baseUrl, agentGaii: caller.gaii, tool: `the extension action ${ext.name}/${actionId}`, words: missing });
+        }
+        if (caller.kind === 'app') {
+            return `This app may not ${what}: its permissions do not include ${named}. The app's author adds ${named} to the app's aimeat-scopes and publishes it again, and the person allows it when the app asks. ${after}`;
+        }
+        return caller.kind === 'ecosystem'
+            ? `This ecosystem app may not ${what}: the person did not allow it ${named}. The person approves the app again with ${named}. ${after}`
+            : `This sign-in may not ${what}: it does not include ${named}. ${after}`;
+    };
+    const ownExtension = ext.installedBy === caller.owner;
+    const ownProgram = caller.kind === 'agent'
+        || (caller.kind === 'app' && callingApp !== null && callingApp.startsWith(`${caller.owner}/`));
+    const read = ownExtension && ownProgram ? undefined
+        : ask(READ_WORDS, 'read a file that is not public', 'The file was not read.');
+    const publish = ask(PUBLISH_WORDS, 'publish a data package in the account', 'Nothing was published.');
+    return { ...(read ? { read } : {}), ...(publish ? { publish } : {}) };
+}

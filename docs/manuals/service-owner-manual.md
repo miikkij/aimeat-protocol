@@ -227,9 +227,9 @@ price. Each action script exports a default function that receives `ctx`:
 | `ctx.wallet.getBalance / consume` | Read the caller's morsels, and burn some. A morsel is never a price: pacing and money are declared on the action and the node charges them |
 | `ctx.consent.check / require` | Whether the caller granted what this action needs |
 | `ctx.trust.getScore` | The caller's trust score |
-| `ctx.files` | Read and write stored files |
+| `ctx.files` | Read and write stored files. The calling app or agent needs `storage:read` for a file that is not public, and `storage:write` for a write |
 | `ctx.notify`, `ctx.email` | Tell a person something happened. Check they exist first |
-| `ctx.buy`, `ctx.datapackage` | Buy a capability from EXCHANGE; publish a data package |
+| `ctx.buy`, `ctx.datapackage` | Buy a capability from EXCHANGE; publish a data package. Publishing needs `storage:write` and `memory:write` from the calling app or agent |
 | `ctx.hash(s)`, `ctx.now()` | FNV-1a 64-bit hash (there is no `crypto.subtle` in QuickJS) and the run's fixed start time |
 | `ctx.log.info / warn / error` | The node's log |
 

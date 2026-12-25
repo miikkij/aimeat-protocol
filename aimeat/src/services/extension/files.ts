@@ -49,6 +49,8 @@
  *     readerGaii: installer.gaii, readerOwner: installer.owner,
  *     readerRoles: installer.roles, readerScopes: installer.scopes });
  * @version-history
+ *   2026-12-25 — `readScopeAsk`: read() of a file that is not public is refused with SCOPE_DENIED when the
+ *     caller does not hold storage:read, the word GET /v1/pub asks (./caller-scope-ask.ts says when).
  *   2026-12-22 — `reads`: the visibility of each file read goes into the run's read trail.
  *   2026-12-18 — write() stores through writeStorageFile, the write every upload route and
  *     aimeat_storage_upload use: a file an extension writes now fires the `files` and `memory` change
@@ -206,6 +208,12 @@ export function makeExtensionFiles(deps: {
      * any byte is stored. Absent, a write goes on as before.
      */
     writeScopeAsk?: string;
+    /**
+     * Set when the caller does not hold storage:read and is asked for it (./caller-scope-ask.ts): a
+     * read() of a file that is not public is refused with it, as `SCOPE_DENIED: <text>`. A public file
+     * is read as before, as GET /v1/pub serves it to anyone.
+     */
+    readScopeAsk?: string;
 }): {
     read(ref: string): Promise<{
         base64: string; mime: string; size: number; key: string; visibility: string; workspaceRef?: string;
@@ -264,6 +272,10 @@ export function makeExtensionFiles(deps: {
             if (!decision.allowed) {
                 throw new Error(`Access denied for ${gaii}/${key}: ${decision.reason ?? 'not permitted'}${narrowedNote}`);
             }
+            // The word GET /v1/pub asks for a file that is not public, asked after the same decision: an
+            // app grant resolves to its owner's GHII, so authorizeRead answers `owner` for it and cannot
+            // tell what the person allowed the app.
+            if (deps.readScopeAsk && file.visibility !== 'public') throw new Error(`SCOPE_DENIED: ${deps.readScopeAsk}`);
             // And the classification check, as the same caller (TARGET-082): a file this caller may
             // not see is refused by name, and a warning label rides along on the answer. It is the ask
             // every read that serves a stored file's bytes makes (datapackage/source-labels.ts

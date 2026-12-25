@@ -29,6 +29,10 @@
  *   POST /v1/datapackages asks about its caller. One the owner is asked about gets the version
  *   published at the level the package had and a request filed, returned as `publishRequest`.
  *
+ *   AND SO ARE THE WORDS. publish() and fail() write in the owner's storage, so a caller that does not
+ *   hold storage:write and memory:write, the words POST /v1/datapackages asks, is refused with
+ *   SCOPE_DENIED (`publishScopeAsk`, ../extension/caller-scope-ask.ts) before anything is stored.
+ *
  *   THE VERSION KEEPS THE LABELS OF WHAT THE RUN READ. The rows cross by value, so the node cannot
  *   tell which read they came from; the run's label trail (./label-trail.ts) is recorded as the
  *   version's label source, as a data product records its sources' (./source-labels.ts).
@@ -49,6 +53,8 @@
  *     ...callerPackageReader(ext.installedBy, caller) });
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
+ *   2026-12-25 — `publishScopeAsk`: publish() and fail() are refused with SCOPE_DENIED when the caller does
+ *     not hold the words POST /v1/datapackages asks.
  *   2026-12-23 — rows() searches (from, to, filter, orderby; ./search.ts) and throws on an option it does not know.
  *   v1.7.0 -- 2026-12-22 -- `reads`: open() and rows() record the audience of the version they read in the
  *     run's read trail, which caps a data product built from the run's answer. An earlier version is
@@ -194,6 +200,8 @@ export function makeExtensionDataPackage(deps: {
     trail?: LabelTrail;
     /** The run's read trail (../extension/read-trail.ts): the audience of each package open() and rows() read. */
     reads?: ReadTrail;
+    /** Set when the caller lacks the words of POST /v1/datapackages: publish() and fail() are refused with it, as `SCOPE_DENIED: <text>`. */
+    publishScopeAsk?: string;
 }): ExtensionDataPackage {
     const { config, storage, ownerGhii, producedBy } = deps;
     const store = { storage, config };
@@ -223,8 +231,13 @@ export function makeExtensionDataPackage(deps: {
         for (const level of new Set([pkg, version])) deps.reads.stored(level, ref);
     };
 
+    const refuseWithoutWords = (): void => {
+        if (deps.publishScopeAsk) throw new Error(`SCOPE_DENIED: ${deps.publishScopeAsk}`);
+    };
+
     return {
         async publish(input) {
+            refuseWithoutWords();
             guardSize('the package payload', input);
             // The publish gate, as POST /v1/datapackages asks it (./publish-ask.ts): a raise to public
             // by a principal the owner is asked about publishes at the level the package had (a first
@@ -331,6 +344,7 @@ export function makeExtensionDataPackage(deps: {
         },
 
         async fail(name, message) {
+            refuseWithoutWords();
             // The producer saying so itself, for the case it can detect and the road cannot: an
             // upstream that answered with an empty body, a source that returned yesterday's file.
             // The run should ALSO throw; this is what leaves the reason on the package.

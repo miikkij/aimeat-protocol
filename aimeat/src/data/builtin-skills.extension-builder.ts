@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-25 — Section 9: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
  *   2026-12-25 — A named refusal's status: QUOTA_EXCEEDED answers 413.
  *   2026-12-25 — An agent holding secrets:manage changes a secret's address and answers an extension's question,
  *     except one its own call or its own extension asked (security review, items E2.1 and E2.2).
@@ -482,6 +483,13 @@ Every action can have two values, and they do different jobs:
   is private unless the script asks \`visibility: 'public'\`, or \`'owner'\`, which opens it to the
   owner's own agents and apps and nobody else: an agent then names it \`<owner@node>/<key>\`, for
   example as the \`storage_key\` of an icon_upload.
+- **What the calling app or agent needs.** Your extension gets no more than its caller was allowed.
+  \`ctx.files.write\` asks \`storage:write\`. \`ctx.datapackage.publish\` and \`fail\` ask \`storage:write\` and
+  \`memory:write\`. \`ctx.files.read\` of a file that is not public asks \`storage:read\`, except when a
+  person's own agent, or an app that person published, calls that person's own extension. A caller
+  without the permission gets 403 with the reason \`SCOPE_DENIED\`, and the message says who gives it. Name
+  these words in the \`aimeat-scopes\` of every app that calls such an action. A person signed in
+  themselves is never asked.
 - **A file linked from a workspace record opens to that workspace's members.** When a record that
   contains \`/v1/pub/<owner>/<key>\` is written or published into a workspace, a private file of the
   writer becomes readable by the workspace's members; a file of somebody else stays as it is.

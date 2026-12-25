@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-25 -- Add e2e-ext-caller-scopes.ts: an extension reads files and publishes packages with its caller's permissions.
  *   2026-12-25 -- Add e2e-agent-acts-alone-work.ts: an agent does the owner's acts on the account's work alone (security review, items E1.1 to E1.7).
  *   2026-12-25 -- A green suite is recorded with the change it ran on, so pnpm ready does not run it again.
  *   2026-12-25 -- Add e2e-agent-acts-alone-account.ts: an agent does the owner's acts on the account alone (security review, items E2.1 to E2.7).
@@ -1335,6 +1336,8 @@ const ALL_SUITES = [
     // AI provenance written into an exported file, as a marked copy (Comicland v3 A-8).
     'test/e2e-provenance-embed.ts',
     'test/e2e-ext-files.ts',
+    // An extension reads files and publishes packages with the calling app's or agent's permissions.
+    'test/e2e-ext-caller-scopes.ts',
     // ctx.workspace: an extension acting on its CALLER's organism workspace, as the caller, through
     // the same functions the MCP tools run. One happy path and seven refusals, each a door.
     'test/e2e-extension-workspace.ts',
