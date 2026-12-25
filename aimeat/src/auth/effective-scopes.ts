@@ -12,6 +12,8 @@
  *   callAuthority(auth) → both, for the remote MCP chokepoint
  * @usage req.auth = await withCurrentScopes(storage, verified);
  * @version-history
+ *   2026-12-25 -- withCurrentScopes narrows an ecosystem app's token to the scopes on its record now, as
+ *     for an agent (security review portion 54, F-af09345751).
  *   2026-12-23 -- agentScopesNow(): the list behind agentHoldsWordNow, for the unattended pulse of a
  *     living document (services/living/pulse.ts; security review portion 49).
  *   2026-12-14 -- withCurrentScopes narrows an app grant's token to the grant's scopes now, so a word the
@@ -57,7 +59,7 @@ import { scopeIsCovered, SCOPES_OUTSIDE_WILDCARD, uncoveredScopes } from '../uti
 import { noteHeldNotOnToken } from '../utils/request-context.js';
 import { logger } from '../utils/logger.js';
 import { isForeignPrincipal, isOwnerInPerson } from '../utils/gaii.js';
-import { memoGetAgent, memoGetOwner } from '../services/request/memo.js';
+import { memoGetAgent, memoGetEcosystemApp, memoGetOwner } from '../services/request/memo.js';
 import { visitorPeerScopes } from './visitor-peer.js';
 import { madeAfter, tokenIssuedAt } from './credential-age.js';
 import { sessionConfig } from './node-auth.js';
@@ -136,8 +138,10 @@ export async function withCurrentScopes(storage: Storage | null, v: VerifiedToke
   // lost the same word at once. One keyed read of the grant per request of an app; the revocation
   // check beside it read the same row. Intersection, so a word is only ever taken away here.
   if (storage && v.app_grant) v = await withCurrentGrantScopes(storage, v);
-  // Agents only. An owner session bypasses scopes entirely; a GEAI and an app grant have their
-  // permission lists somewhere other than an agent record, so this must not touch them.
+  // An ecosystem app: at most what its record holds now, so a word the owner takes away at a new
+  // approval ends at once and the app does not sign in again.
+  if (storage && v.roles.includes('ecosystem')) return withCurrentEcosystemAppScopes(storage, v);
+  // Agents only. An owner session bypasses scopes entirely, and an app grant was answered above.
   if (!storage || v.anonymous || !v.roles.includes('agent')) return v;
   if (v.roles.includes('owner') || v.roles.includes('ecosystem')) return v;
 
@@ -199,6 +203,25 @@ async function withCurrentGrantScopes(storage: Storage, v: VerifiedToken): Promi
   if (effective.length === v.scopes.length && effective.every((s, i) => s === v.scopes[i])) return v;
   logger.info('effective-scopes: an app grant token narrowed to the grant', {
     sub: v.sub, grant: v.app_grant, token: v.scopes.join(','), effective: effective.join(','),
+  });
+  return { ...v, scopes: effective };
+}
+
+/**
+ * An ecosystem app token's scopes intersected with the scopes on the app's record now. An app whose
+ * record is gone or cannot be read keeps the token's own list, logged when the read failed: the
+ * revocation check (credential-revoked.ts ecosystemAppGone) answers for an app that is not there.
+ */
+async function withCurrentEcosystemAppScopes(storage: Storage, v: VerifiedToken): Promise<VerifiedToken> {
+  const app = await memoGetEcosystemApp(storage, v.sub).catch((err: unknown) => {
+    logger.warn('effective-scopes: the ecosystem app record could not be read; proceeding on the token\'s own scopes', { sub: v.sub, error: String(err) });
+    return null;
+  });
+  if (!app) return v;
+  const effective = intersectScopes(v.scopes, app.scopes ?? []);
+  if (effective.length === v.scopes.length && effective.every((s, i) => s === v.scopes[i])) return v;
+  logger.info('effective-scopes: an ecosystem app token narrowed to the app record', {
+    sub: v.sub, token: v.scopes.join(','), record: (app.scopes ?? []).join(','), effective: effective.join(','),
   });
   return { ...v, scopes: effective };
 }

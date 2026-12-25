@@ -45,9 +45,12 @@
  *   when the holder changes, and the rows its ended credentials registered, deleted at a rekey and a
  *   migration too).
  * @structure newAgentKey · CredentialCut · CredentialCutResult · registeredByEndedCredential ·
- *   targetsTheCutEnds · endTargetsRegisteredBy · endAgentCredentials
+ *   targetsTheCutEnds · endTargetsRegisteredBy · endEcosystemAppCredentials · endAgentCredentials
  * @usage await endAgentCredentials(storage, gaii, { key: newPublicKey, holderChanged: true, tunnel: 'moved' });
  * @version-history
+ *   2026-12-25 — endEcosystemAppCredentials: the same cut for an ecosystem app. A new key, a revoked
+ *     access token and a removal each wrote their own, and two kept the app's push targets (security
+ *     review portion 54, coherence C4).
  *   2026-12-22 — endTargetsRegisteredBy, for an agent whose record is gone (security review portion 31, round 11).
  *   2026-12-22 — The push devices the agent's ended credentials registered for its owner end too
  *     (security review portion 32).
@@ -154,6 +157,35 @@ export async function endTargetsRegisteredBy(storage: Storage, owner: string, ga
   return ended;
 }
 
+/** How the live connections of an ecosystem app close at a cut, as CredentialCut says for an agent. */
+export type EcosystemAppCut = Pick<CredentialCut, 'closeConnections'> & { tunnel: GaiiCutReason };
+
+/**
+ * End every credential of the ecosystem app `geai` of the account `owner`, when it gets a new key, when
+ * the access token that approved it is revoked and when it is removed: its sessions, the push targets
+ * registered for it or by it, the push devices it registered and its live connection. Its record is the
+ * caller's to change. A reconnect with the same key calls nothing here and keeps them all.
+ */
+export async function endEcosystemAppCredentials(
+  storage: Storage, owner: string, geai: string, cut: EcosystemAppCut,
+): Promise<{ pushTargetsEnded: number }> {
+  await storage.revokeSessionsByGaii(geai);
+  const stamp = new Date().toISOString();
+  let pushTargetsEnded = 0;
+  for (const target of targetsTheCutEnds(await storage.listAgentV2PushConfigs(owner), geai, { holderChanged: true, tunnel: cut.tunnel }, stamp)) {
+    if (await storage.deleteAgentV2PushConfig(owner, target.id)) pushTargetsEnded++;
+  }
+  await endDevicesRegisteredBy(storage, owner, geai);
+  closeAfterCut(geai, cut);
+  return { pushTargetsEnded };
+}
+
+/** Close the live connections at the end of a cut: the caller's own way, else the node context's. */
+function closeAfterCut(principal: string, cut: Pick<CredentialCut, 'closeConnections' | 'tunnel'>): void {
+  if (!cut.closeConnections) { closeLive(principal, cut.tunnel); return; }
+  try { cut.closeConnections(principal); } catch (err) { logger.warn('credential cut: a live connection did not close', { gaii: principal, error: String(err) }); }
+}
+
 /**
  * End every credential the agent `gaii` holds now, as the decision above says. The session rows end
  * first, then the key, the stamp and the caller's fields are written in one update, so no moment
@@ -180,10 +212,6 @@ export async function endAgentCredentials(storage: Storage, gaii: string, cut: C
   }
   // The push devices it registered for its owner, by the same rule: those of its old credentials.
   if (cut.holderChanged || cut.endTargetsItRegistered) await endDevicesRegisteredBy(storage, agent.owner, gaii, stamp);
-  if (cut.closeConnections) {
-    try { cut.closeConnections(gaii); } catch (err) { logger.warn('credential cut: a live connection did not close', { gaii, error: String(err) }); }
-  } else {
-    closeLive(gaii, cut.tunnel);
-  }
+  closeAfterCut(gaii, cut);
   return { refreshTokensEnded, pushTargetsEnded };
 }

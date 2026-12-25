@@ -32,8 +32,9 @@
  *   - App grant: the owner's revoke, DELETE /v1/app-grants/:grantId: `revoked` true and the refresh
  *     token hash cleared. The access tokens minted from it are refused on their next request
  *     (auth/credential-revoked.ts standingAppGrant). What the app wrote stays.
- *   - Ecosystem app: status 'revoked' and every session of its GEAI revoked, so its token is refused
- *     (auth/credential-revoked.ts ecosystemAppGone) and POST /v1/auth/refresh refuses it. DELETE
+ *   - Ecosystem app: status 'revoked' and its credentials ended (services/agent/credential-cut.ts
+ *     endEcosystemAppCredentials: sessions, push targets, push devices, live connection), so its token is
+ *     refused (auth/credential-revoked.ts ecosystemAppGone) and POST /v1/auth/refresh refuses it. DELETE
  *     /v1/ecosystem-apps/:app is not used: it deletes the binding, its automation recipe and its
  *     schedules. The record, its recipe, its schedules and its deposited data stay, and the app is
  *     approved again after a new hello.
@@ -50,6 +51,8 @@
  *   endApprovalsOfPats
  * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/agents/pat-approval-hooks.ts
  * @version-history
+ *   2026-12-25 — A stopped ecosystem app loses its push targets too, through endEcosystemAppCredentials
+ *     (security review portion 54, coherence C4).
  *   2026-12-22 — An ended grant takes the app's push devices, an ended outside app the ones it
  *     registered (security review portion 32).
  *   2026-12-16 — endAgentApproval ends the agent through services/agent/credential-cut.ts
@@ -70,12 +73,11 @@
 import type { Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { endAppGrant } from '../app/grant-end.js';
-import { endDevicesRegisteredBy } from '../notifications/push-devices.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { credentialKind } from '../caller-facts.js';
-import { endAgentCredentials } from '../agent/credential-cut.js';
+import { endAgentCredentials, endEcosystemAppCredentials } from '../agent/credential-cut.js';
 
 /**
  * What closes a principal's live connections: its connector tunnel and its open MCP sessions, which
@@ -164,13 +166,10 @@ export async function endAppGrantApproval(storage: Storage, grantId: string): Pr
   if (grant) await endAppGrant(storage, grant);
 }
 
-/** Stop the ecosystem app `geai`: status 'revoked' and its sessions revoked. Its record and data stay. */
+/** Stop the ecosystem app `geai`: status 'revoked' and its credentials ended. Its record and data stay. */
 export async function endEcosystemAppApproval(storage: Storage, geai: string, hooks: PatApprovalHooks = {}): Promise<void> {
   await storage.updateEcosystemApp(geai, { status: 'revoked' });
-  await storage.revokeSessionsByGaii(geai);
-  const account = localAccountOf(geai);
-  if (account) await endDevicesRegisteredBy(storage, account, geai);
-  closeConnections(hooks, geai);
+  await endEcosystemAppCredentials(storage, localAccountOf(geai) ?? '', geai, { tunnel: 'rekeyed', closeConnections: (p: string) => closeConnections(hooks, p) });
 }
 
 /**

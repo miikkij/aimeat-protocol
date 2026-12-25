@@ -30,10 +30,12 @@
  *   installRequestMemo(storage);                 // once, at boot (server-bootstrap/config-init.ts)
  *   const agent = await memoGetAgent(storage, gaii);
  * @version-history
+ *   2026-12-25 — memoGetEcosystemApp, for the revocation check and the current scopes of an ecosystem app
+ *     (security review portion 54).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item C2).
  */
 import type { Storage } from '../../storage/interface.js';
-import type { AgentRecord, GHIIRecord, OwnerRecord } from '../../storage/types/identity.js';
+import type { AgentRecord, EcosystemAppRecord, GHIIRecord, OwnerRecord } from '../../storage/types/identity.js';
 import { requestContext } from '../../utils/request-context.js';
 import { logger } from '../../utils/logger.js';
 
@@ -117,6 +119,11 @@ function memoised<T>(storage: Storage, key: string, read: () => Promise<T>): Pro
 /** storage.getAgent, answered once per request. */
 export function memoGetAgent(storage: Storage, gaii: string): Promise<AgentRecord | null> {
   return memoised(storage, `agent\u0000${gaii}`, () => storage.getAgent(gaii));
+}
+
+/** storage.getEcosystemApp, answered once per request. */
+export function memoGetEcosystemApp(storage: Storage, geai: string): Promise<EcosystemAppRecord | null> {
+  return memoised(storage, `ecosystem\u0000${geai}`, () => storage.getEcosystemApp(geai));
 }
 
 /** storage.getOwner, answered once per request. */

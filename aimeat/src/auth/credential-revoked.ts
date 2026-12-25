@@ -11,6 +11,8 @@
  *   module-private)
  * @usage import { credentialRevoked } from './credential-revoked.js';   // re-exported by ./middleware.ts
  * @version-history
+ *   2026-12-25 — The ecosystem app's record is read through the request memo, which effective-scopes.ts
+ *     shares (security review portion 54).
  *   2026-12-25 — A comment only: the one about the ecosystem app stands on ecosystemAppGone, not on patGone.
  *   2026-12-15 — standingIds asks a fourth id: the MCP OAuth grant (`mcp_grant`) an access token was
  *     minted under counts only while the grant is not ended. Revoking the grant's refresh token, or a
@@ -51,7 +53,7 @@ import { visitorPeerRefuses } from './visitor-peer.js';
 import { sessionConfig, sessionStorage } from './node-auth.js';
 import { isAnonymousPrincipal } from './anonymous-principal.js';
 import { grantGivenToEarlierAuthor } from '../services/app/grant-author.js';
-import { memoGetOwner } from '../services/request/memo.js';
+import { memoGetEcosystemApp, memoGetOwner } from '../services/request/memo.js';
 import type { CredentialIds } from '../utils/request-context.js';
 
 /**
@@ -161,12 +163,13 @@ export async function credentialIdsRevoked(ids: CredentialIds): Promise<boolean>
  * from the account name, and the name is released for reuse. So a token counts only while its app
  * record is there and active, and only when the record is not newer than the token: a record made
  * later is a later connection that reuses the identity, and the older token is not its credential.
- * One keyed read per ecosystem request, uncached for the same reason as the checks above.
+ * One keyed read per ecosystem request, never kept past it (services/request/memo.ts), for the same
+ * reason as the checks above; effective-scopes.ts reads the app's permissions from the same answer.
  */
 async function ecosystemAppGone(verified: VerifiedToken): Promise<boolean> {
   const storage = sessionStorage();
   if (!verified.roles.includes('ecosystem') || !storage) return false;
-  const app = await storage.getEcosystemApp(verified.sub);
+  const app = await memoGetEcosystemApp(storage, verified.sub);
   if (!app || app.status !== 'active') return true;
   return madeAfter(app.createdAt, tokenIssuedAt(verified));
 }

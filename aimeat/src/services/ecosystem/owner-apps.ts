@@ -18,6 +18,8 @@
  *   const apps = await listOwnerEcosystemApps(storage, owner);
  *   const out = await revokeOwnerEcosystemApp({ storage, config, scheduler }, owner, 'zendesk');
  * @version-history
+ *   2026-12-25 — The credentials end through endEcosystemAppCredentials, with the push targets the app
+ *     registered for others and its live connection (security review portion 54, coherence C4).
  *   2026-12-24 — Each app is listed with the data map it stated (services/data-map/outside-app-map.ts), and
  *     removing an app removes that map.
  *   2026-12-13 — Removing an app clears its Agent v2 tasks, turns and push targets (clearAgentV2RowsOf).
@@ -28,6 +30,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, EcosystemAppRecord } from '../../storage/interface.js';
 import type { Scheduler } from '../scheduler.js';
 import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
+import { endEcosystemAppCredentials } from '../agent/credential-cut.js';
 import { emitEcosystemBindingRevoked } from './events.js';
 import { pendingPrefix } from './automation-advisories.js';
 import { approvableDataAreas } from './access.js';
@@ -95,9 +98,7 @@ export async function revokeOwnerEcosystemApp(
     //    gone, DELETE answered 404, and the owner had no surface left to stop it. Every session
     //    rather than one, because each re-approval mints another. Order matters: the row has to go
     //    after, or a token minted between the two calls survives.
-    for (const s of await storage.listActiveSessions(owner)) {
-        if (s.gaii === record.geai) await storage.revokeSession(s.sessionId);
-    }
+    await endEcosystemAppCredentials(storage, owner, record.geai, { tunnel: 'deleted' });
 
     await storage.deleteEcosystemApp(record.geai);
     // Its Agent v2 tasks, turns and push targets go too, as an agent's do (storage clearAgentV2RowsOf):

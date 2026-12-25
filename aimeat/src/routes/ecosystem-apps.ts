@@ -22,6 +22,8 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-25 — Approving a new key ends the credentials through endEcosystemAppCredentials, push targets
+ *     included (security review portion 54, coherence C4).
  *   2026-12-25 — The proof with a same-key hello is taken once and may name this node (security review portion 53, F-7c859a0b0a).
  *   2026-12-22 — Approving a new key ends the push devices registered under the old one too (security review portion 32).
  *   2026-12-13 — An approval by a session on a personal access token records that token on the app
@@ -117,7 +119,7 @@ import { reconnectView } from './ecosystem-apps-reconnect.js';
 import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-scopes.js';
 import { approvableDataAreas } from '../services/ecosystem/access.js';
 import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/owner/pat-approvals.js';
-import { endDevicesRegisteredBy } from '../services/notifications/push-devices.js';
+import { endEcosystemAppCredentials } from '../services/agent/credential-cut.js';
 import { patApprovalHooks } from './agents/pat-approval-hooks.js';
 
 /** Hello-integration request codes expire after 30 minutes (parallel to device-auth). */
@@ -458,10 +460,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       // them. A reconnect with the same key (the yearly re-approval) keeps them (secaudit2026oct22,
       // rehello-repins-live-binding-key).
       if (existing.publicKey && appPublicKey !== existing.publicKey) {
-        for (const s of await storage.listActiveSessions(request.ownerName)) {
-          if (s.gaii === geai) await storage.revokeSession(s.sessionId);
-        }
-        await endDevicesRegisteredBy(storage, request.ownerName, geai);
+        await endEcosystemAppCredentials(storage, request.ownerName, geai, { tunnel: 'rekeyed', ...patApprovalHooks });
       }
       // Re-approval: re-pin the key + refresh the grant rather than duplicating the principal.
       await storage.updateEcosystemApp(geai, {
