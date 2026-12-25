@@ -20,6 +20,7 @@
  *   const page = await filesPage(deps, move, msg.body);              // the old home
  *   const counts = await pullFiles(deps, peer, move, ownerOf);       // the new home
  * @version-history
+ *   2026-12-25 — No file is left for an account that was erased during the copy (security review portion 53, change-prover).
  *   2026-12-24 — A file is sized before its slices are kept, the pages come to an end (pageBudget), and a shared
  *     place's files stay at the old home (security review portion 53).
  *   v1.0.1 — 2026-12-23 — The content pipeline's own files (a kept text, a fingerprint's sections) are not
@@ -32,7 +33,7 @@ import { logger } from '../../utils/logger.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { isPipelineFileKey } from '../content/own-files.js';
 import { closedNodeLevel } from '../closed-node-level.js';
-import { NOT_MOVED_SHOWN, type KeptBack, type MoveDeps, type MoveIn, type MoveOut, type NotMoved } from './move-store.js';
+import { NOT_MOVED_SHOWN, assertMoving, type KeptBack, type MoveDeps, type MoveIn, type MoveOut, type NotMoved } from './move-store.js';
 import { fileStays } from './moved-record.js';
 import { sendMove } from './move-wire.js';
 
@@ -152,14 +153,17 @@ export async function pullFiles(
       key: f.key, data: Buffer.concat(f.parts), mimeType: str(f.slice.mime_type) || 'application/octet-stream',
       visibility: levelHere(deps.config, str(f.slice.visibility)), tags: (Array.isArray(f.slice.tags) ? f.slice.tags : []).filter(t => typeof t === 'string').slice(0, 50),
     });
-    if (written.ok) files++;
-    else { refuse(f.owner, f.key); logger.warn('A moved file was not taken here', { person: move.ghii, key: f.key, code: written.code }); }
+    if (written.ok) {
+      await assertMoving(deps.storage, move, () => deps.storage.deleteStorageFile(owner, f.key));
+      files++;
+    } else { refuse(f.owner, f.key); logger.warn('A moved file was not taken here', { person: move.ghii, key: f.key, code: written.code }); }
   };
   while (cursor) {
     budget.ask(cursor);
     await running();
     const page = await sendMove(deps, peer, 'move-files', { request_id: move.request_id, person_id: move.person_id, ...cursor });
     if (!page.ok) throw new Error(`${page.code}: ${page.message}`);
+    await assertMoving(deps.storage, move);
     budget.took(page.data);
     stays.push(...staysOf(page.data));
     for (const s of (Array.isArray(page.data.files) ? page.data.files : []) as FileSlice[]) {

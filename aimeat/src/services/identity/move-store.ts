@@ -14,9 +14,11 @@
  *   Both records of a person are removed at their erasure (forgetMoves), and the round drops a record
  *   whose person no longer holds the name.
  * @structure MoveDeps · MoveIn · MoveOut · getMoveIn() · putMoveIn() · dropMoveIn() · getMoveOut() · putMoveOut() ·
- *   dropMoveOut() · forgetMoves() · moveRecordsOf() · MOVE_REQUEST_DAYS · MOVE_FORWARD_DAYS · MOVE_PURGE_DAYS
+ *   dropMoveOut() · forgetMoves() · assertMoving() · moveRecordsOf() · MOVE_REQUEST_DAYS · MOVE_FORWARD_DAYS · MOVE_PURGE_DAYS
  * @usage const out = await getMoveOut(storage, 'alice@old');
  * @version-history
+ *   2026-12-25 — forgetMoves leaves nothing in the bin; assertMoving stops a copy whose account was erased
+ *     (security review portion 53, change-prover).
  *   2026-12-24 — A change may leave the record as it is (UNCHANGED), and a delete is made on the version read;
  *     the records name what replaced a request, what did not move and how far the copy is; forgetMoves removes
  *     both records at an erasure (security review portion 53).
@@ -196,9 +198,32 @@ export async function moveRecordsOf(storage: Storage, ghii: string): Promise<{ m
  * the home log is forgotten, which names the person. Answers how many went.
  */
 export async function forgetMoves(storage: Storage, ghii: string): Promise<number> {
-  let gone = await dropMoveOut(storage, ghii) ? 1 : 0;
-  for (const id of await personIdsOf(storage, ghii)) if (await dropMoveIn(storage, id, m => m.ghii === ghii)) gone++;
-  return gone;
+  const gone = await dropMoveOut(storage, ghii) ? [OUT_PREFIX + ghii] : [];
+  for (const id of await personIdsOf(storage, ghii)) if (await dropMoveIn(storage, id, m => m.ghii === ghii)) gone.push(IN_PREFIX + id);
+  // A delete puts the record in the bin; an erasure leaves nothing there.
+  if (gone.length) await storage.purgeBinnedMemory(PERSON_GAII, gone);
+  return gone.length;
+}
+
+/** The copy of a move stops: its record here is gone, or another request took its place. */
+export class MoveStoppedError extends Error {
+  constructor(readonly erased: boolean) {
+    super(erased ? 'MOVE_GONE: the account or its move is gone here, so the copy stopped.' : 'MOVE_REPLACED: another request took the place of this move, so the copy stopped.');
+    this.name = 'MoveStoppedError';
+  }
+}
+
+/**
+ * Asked after each thing the copy wrote: does the move still go on? An erasure of the account here takes
+ * its move record (forgetMoves), and what the copy writes after that would be the next holder's of the
+ * name. `takeBack` removes what was just written then; the erasure's own sweep takes what came before.
+ */
+export async function assertMoving(storage: Storage, move: Pick<MoveIn, 'person_id' | 'request_id' | 'ghii'>, takeBack?: () => Promise<unknown>): Promise<void> {
+  const cur = await getMoveIn(storage, move.person_id);
+  if (cur?.request_id === move.request_id && cur.state === 'moving' && await storage.getGHII(move.ghii)) return;
+  const erased = !cur || !(await storage.getGHII(move.ghii));
+  if (erased) await takeBack?.();
+  throw new MoveStoppedError(erased);
 }
 
 /** Every old-home record, for the round that drops stale requests and purges moved data. */

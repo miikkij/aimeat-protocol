@@ -33,6 +33,8 @@
  *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   2026-12-25 — A move the old home told of itself ends no sign-in, also when the person has a move key
+ *     (security review portion 53, change-prover).
  *   2026-12-24 — A move with the person's move key ends the sign-in sessions the former home vouched for
  *     (security review portion 53).
  *   2026-12-23 — followMemberAccount closes a former holder's account of the address first (security review portion 46).
@@ -87,7 +89,9 @@ async function retireFormerAccount(storage: Storage, account: GHIIRecord, homeGh
  * A person who moved with their move key left a home that did not take part, so what that home vouched
  * for ends: every sign-in session of the member account. The person signs in again through the home
  * they have now. Agents and access tokens of the account stay; the person sees and removes them here.
- * A move the old home signed itself ends nothing: it and the person agreed on it.
+ * A move the old home signed itself ends nothing: it and the person agreed on it. A person with a move
+ * key signs with it at the old home too, so a caller that heard of the move from the old home says so
+ * (`agreed`, moved-notice.ts), and the log's last signature decides only for the others.
  */
 async function endFormerHomesSessions(storage: Storage, account: string, personId: string | undefined): Promise<void> {
   const log = personId ? await remoteLogOf(storage, personId) : null;
@@ -103,7 +107,7 @@ async function endFormerHomesSessions(storage: Storage, account: string, personI
  * its data and its memberships stay the same row (decision W4). The caller checked the person's log.
  */
 export async function followMemberAccount(
-  storage: Storage, account: GHIIRecord, owner: OwnerRecord, homeNode: string, vouched: { ghii: string; since?: string },
+  storage: Storage, account: GHIIRecord, owner: OwnerRecord, homeNode: string, vouched: { ghii: string; since?: string; agreed?: boolean },
 ): Promise<GHIIRecord> {
   const ids = account.externalIdentities ?? {};
   const managed = `federation:${homeNode}`;
@@ -120,7 +124,7 @@ export async function followMemberAccount(
   const updated = await storage.updateGHII(account.ghii, { externalIdentities: next });
   if (owner.managedBy !== managed) {
     await storage.updateOwner(owner.name, { managedBy: managed });
-    await endFormerHomesSessions(storage, owner.name, ids[PERSON_PROVIDER]);
+    if (!vouched.agreed) await endFormerHomesSessions(storage, owner.name, ids[PERSON_PROVIDER]);
   }
   logger.info('A member account follows its person to a new address or home', { account: owner.name, address: vouched.ghii, home: homeNode });
   return updated ?? account;

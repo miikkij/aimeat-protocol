@@ -20,6 +20,7 @@
  * @structure isMadeByPerson(key) · isInstalledCopy(key, value) · takeMade(deps, person, made) · removeMade(deps, person, key)
  * @usage const out = await takeMade(deps, move.ghii, [{ owner, key: 'workflows.def.daily', value }]);
  * @version-history
+ *   2026-12-25 — A definition saved for an account that was erased meanwhile is taken back (change-prover).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53).
  */
 import { isDeepStrictEqual } from 'node:util';
@@ -76,9 +77,12 @@ async function saveOne(deps: Deps, person: string, made: MadeThing): Promise<str
 
 /**
  * Take the definitions of a move under `person`, their address here. Answers how many are here, which are
- * not, and the workflows that start by themselves, which wait for the person.
+ * not, and the workflows that start by themselves, which wait for the person. `moving` is asked after
+ * each save with what takes it back, and throws when the account was erased meanwhile (assertMoving).
  */
-export async function takeMade(deps: Deps, person: string, things: MadeThing[]): Promise<{ taken: number; notMoved: NotMoved[]; waiting: string[] }> {
+export async function takeMade(
+  deps: Deps, person: string, things: MadeThing[], moving: (takeBack: () => Promise<unknown>) => Promise<void> = async () => undefined,
+): Promise<{ taken: number; notMoved: NotMoved[]; waiting: string[] }> {
   const notMoved: NotMoved[] = [];
   const here: MadeThing[] = [];
   let open: MadeThing[] = [];
@@ -98,6 +102,7 @@ export async function takeMade(deps: Deps, person: string, things: MadeThing[]):
       // A value that makes the save throw is kept at the old home too: thrown on, it would stop the whole move.
       const why = await saveOne(deps, person, t).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
       if (why) { logger.info('A moved definition was not saved here', { person, key: t.key, why }); left.push(t); continue; }
+      await moving(async () => { await removeMade(deps, person, t.key); await deps.storage.bulkDeleteMemory([{ ownerGaii: person, key: t.key }]); });
       here.push(t);
       saved = true;
     }

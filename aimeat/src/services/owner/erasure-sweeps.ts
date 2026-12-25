@@ -13,6 +13,7 @@
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
  *   2026-12-24 — The service namespace of an account on a node whose id is a single word is swept too.
+ *   2026-12-25 — The stored files written beside the cascade (security review portion 53, change-prover).
  *   2026-12-24 — The contacts, the send log and the AI provenance written beside the cascade (security
  *     review portion 51, change-prover).
  *   2026-12-23 — The signing requests and the wallet's PDFs written beside the cascade, and the person's open
@@ -70,6 +71,19 @@ export interface ErasedAccount {
 export interface SweepOutcome {
   failed: string[];
   deletionLog: string[];
+}
+
+/** Delete the files stored under `owner` up to `line`. Answers how many went. */
+async function sweepFiles(storage: Storage, owner: string, line: string): Promise<number> {
+  const PAGE = 200;
+  let gone = 0;
+  let after: string | undefined;
+  for (;;) {
+    const page = await storage.listStorageFilesPage(owner, { limit: PAGE, ...(after ? { after } : {}) });
+    for (const f of page) if (Date.parse(f.createdAt) <= Date.parse(line) && await storage.deleteStorageFile(owner, f.key)) gone++;
+    if (page.length < PAGE) return gone;
+    after = page[page.length - 1]!.key;
+  }
 }
 
 /**
@@ -138,6 +152,14 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
     const n = await storage.deleteAllMemory(ns, line)
       .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
     if (n) deletionLog.push(`memory_after_commit:${n}`);
+  }
+  //    The stored files the same way: an upload, or the copy of a home move, that landed beside the cascade.
+  for (const ns of [ghii, ...agents.map(a => a.gaii)]) {
+    const line = await sweepLine();
+    if (!line) { failed.push('files_after_commit'); continue; }
+    const n = await sweepFiles(storage, ns, line)
+      .catch(err => { failed.push('files_after_commit'); logger.warn('owner-erasure: the account\'s files were not swept after the commit', { name, error: String(err) }); return 0; });
+    if (n) deletionLog.push(`files_after_commit:${n}`);
   }
   // The publications and the follows the same way: they are kept under the node's own namespace, by the
   // account name. Until the commit a partner's request still finds the publication there, and the person's

@@ -19,6 +19,8 @@
  * @structure agentsMovedHere(log, ghii) · startCopy(deps, move, pairs) · resumeCopies(deps)
  * @usage void startCopy(deps, move, agentsMovedHere(log, move.ghii));
  * @version-history
+ *   2026-12-25 — The copy stops when the account here was erased, and takes back what it wrote after that
+ *     (security review portion 53, change-prover).
  *   v1.0.0 — 2026-12-24 — Moved out of move-new.ts; one copy at a time, resumed after a restart, with an end
  *     to its pages and the write rules on every record (security review portion 53).
  */
@@ -34,7 +36,7 @@ import { contentRiskAfterWrite } from '../content/risk-intake.js';
 import { ONBOARDING_KEYS } from '../onboarding/markers.js';
 import type { PersonLog, PersonLogEntry } from './person-log.js';
 import { storedHomeLog } from './person-store.js';
-import { COPY_STALE_MS, KEPT_BACK_MAX, NOT_MOVED_SHOWN, getMoveIn, listMoveIns, putMoveIn, type KeptBack, type MoveDeps, type MoveIn, type NotMoved, type PeerTold } from './move-store.js';
+import { COPY_STALE_MS, KEPT_BACK_MAX, NOT_MOVED_SHOWN, MoveStoppedError, assertMoving, getMoveIn, listMoveIns, putMoveIn, type KeptBack, type MoveDeps, type MoveIn, type NotMoved, type PeerTold } from './move-store.js';
 import { sendMove } from './move-wire.js';
 import { pageBudget, pullFiles, staysOf } from './move-files.js';
 import { movedRecordFields, movedRecordRefusal } from './moved-record.js';
@@ -91,7 +93,9 @@ export async function startCopy(deps: MoveDeps, move: MoveIn, pairs: AgentMove[]
     if (!mine) return;
     await tellArrived(deps, mine.copied ? mine : await pullAll(deps, mine, pairs));
   } catch (err) {
-    await copyFailed(deps, move, err);
+    // Nobody's move any more: there is no record to note it on, and the log does not name the person.
+    if (err instanceof MoveStoppedError) logger.info('The copy of a home move stopped', { why: err.message });
+    else await copyFailed(deps, move, err);
   }
 }
 
@@ -132,6 +136,8 @@ async function pullAll(deps: MoveDeps, move: MoveIn, pairs: AgentMove[]): Promis
     await running();
     const page = await sendMove(deps, peer, 'move-records', { request_id: move.request_id, person_id: move.person_id, source: cursor.source, after: cursor.after });
     if (!page.ok) throw new Error(`${page.code}: ${page.message}`);
+    // The account can be erased while a page is on its way.
+    await assertMoving(deps.storage, move);
     budget.took(page.data);
     stays.push(...staysOf(page.data));
     for (const r of (Array.isArray(page.data.records) ? page.data.records : []) as Array<Record<string, unknown>>) {
@@ -148,7 +154,8 @@ async function pullAll(deps: MoveDeps, move: MoveIn, pairs: AgentMove[]): Promis
   const files = await pullFiles(deps, peer, move, ownerOf, running);
   notMoved.push(...files.keptBack.map(k => ({ ...k, why: 'refused' as const })));
   // After the records and the files, which a definition names.
-  const defs = await takeMade(deps, move.ghii, made);
+  await assertMoving(deps.storage, move);
+  const defs = await takeMade(deps, move.ghii, made, takeBack => assertMoving(deps.storage, move, takeBack));
   notMoved.push(...defs.notMoved);
   records += defs.taken;
   const agents = (await Promise.all(pairs.map(a => deps.storage.getAgent(a.to)))).filter(Boolean).length;
@@ -157,6 +164,7 @@ async function pullAll(deps: MoveDeps, move: MoveIn, pairs: AgentMove[]): Promis
     refused: notMoved.filter(n => n.why === 'refused').length,
   };
   const kept: KeptBack[] = notMoved.slice(0, KEPT_BACK_MAX).map(({ owner, key, kind }) => ({ owner, key, kind }));
+  await assertMoving(deps.storage, move);
   const after = await putMoveIn(deps.storage, move.person_id, cur => (cur && cur.request_id === move.request_id && cur.state === 'moving'
     ? { ...cur, counts, copied: true, kept_back: kept, not_moved: [...notMoved.filter(n => !(n.why === 'held' && ONBOARDING_MARKERS.includes(n.key))), ...stays, ...files.stays].slice(0, NOT_MOVED_SHOWN),
       ...(defs.waiting.length ? { workflows_waiting: defs.waiting.slice(0, NOT_MOVED_SHOWN) } : {}), copy_at: new Date().toISOString() }
@@ -186,6 +194,7 @@ async function takeRecord(deps: MoveDeps, move: MoveIn, owner: string, r: Record
   const stored = await writeInRoom(deps, memoryRoom(deps, owner, fits.measured.addedBytes), () => storage.createMemoryIfAbsent(record));
   if (!stored.ok) return 'refused';
   if (!stored.value) return 'held';
+  await assertMoving(storage, move, () => storage.bulkDeleteMemory([{ ownerGaii: owner, key: r.key }]));
   contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner, key: r.key }, { point: 'intake' });
   return null;
 }

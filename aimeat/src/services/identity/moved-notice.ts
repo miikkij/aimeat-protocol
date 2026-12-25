@@ -14,6 +14,8 @@
  * @structure followRelayAgents() · receivePersonMoved()
  * @usage const out = await receivePersonMoved(deps, message);
  * @version-history
+ *   2026-12-25 — The account is told whether the old home itself sent the notice, so its sign-ins stay then
+ *     (security review portion 53, change-prover).
  *   2026-12-24 — The approved backup computers of the account that left end as well (security review portion 53, C1).
  *   2026-12-22 — A relay agent whose name a removal still clears is made at its first call instead
  *     (services/agents/free-name.ts; security review portion 31, round 11).
@@ -126,7 +128,7 @@ export async function receivePersonMoved(
   const owner = await deps.storage.getOwner(account.ownerName);
   // This node is the new home itself: the confirmed move made the account its home account already.
   if (!owner || read.state.home.node_id === deps.config.nodeId) return { ok: true, followed: false };
-  await followMemberAccount(deps.storage, account, owner, read.state.home.node_id, { ghii: read.state.ghii });
+  await followMemberAccount(deps.storage, account, owner, read.state.home.node_id, { ghii: read.state.ghii, agreed: fromOldHome });
   const moves = read.state.agentMoves.slice(before.state.agentMoves.length);
   await followRelayAgents(deps, account.ownerName, read.state.home.node_id, moves);
   // The new home learns at once which teams the person is in here, so their AI there reaches them.

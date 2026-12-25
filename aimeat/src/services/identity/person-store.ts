@@ -20,6 +20,7 @@
  *   const log = await homeLogOf(storage, config, 'alice@home');
  *   const kept = await keepRemoteLog(storage, incoming);
  * @version-history
+ *   2026-12-25 — A forgotten log is not kept in the bin (security review portion 53, change-prover).
  *   v1.0.2 — 2026-12-21 — A first log carries the time its request began; homeLogOf forgets and refuses a
  *     log made before the account holding the address was created; forgetHomeLog takes `onlyId` and
  *     deletes on the version read; forgetEarlierHomeLog for the sweep after an erasure (change-prover run).
@@ -119,6 +120,8 @@ export async function forgetHomeLog(storage: Storage, ghii: string, only?: strin
     : await storage.deleteMemoryIfVersion(PERSON_GAII, HOME_PREFIX + ghii, record.version);
   if (!deleted) return false;
   await storage.deleteMemory(PERSON_GAII, ID_PREFIX + held.log.id);
+  // Not kept in the bin: the log names its person's addresses and homes.
+  await storage.purgeBinnedMemory(PERSON_GAII, [HOME_PREFIX + ghii, ID_PREFIX + held.log.id]);
   return true;
 }
 
@@ -227,7 +230,7 @@ export async function keepRemoteLog(storage: Storage, incoming: unknown): Promis
  */
 export async function forgetRemoteLog(storage: Storage, id: string): Promise<boolean> {
   if (!(await storage.getMemory(PERSON_GAII, REMOTE_PREFIX + id))) return false;
-  await storage.deleteMemory(PERSON_GAII, REMOTE_PREFIX + id);
+  await storage.bulkDeleteMemory([{ ownerGaii: PERSON_GAII, key: REMOTE_PREFIX + id }]);
   return true;
 }
 
