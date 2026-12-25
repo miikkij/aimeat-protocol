@@ -18,6 +18,7 @@
  *   Why: a dispute moves morsels between two parties, and each step is the act of one of them.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-commerce-3
  * @version-history
+ *   2026-12-25 — A refused offer and a refused withdrawal leave both wallets as they were.
  *   2026-12-15 — Rule 2b: the dispute is read after the requester's escalation.
  *   v1.0.0 — 2026-12-15 — Initial
  */
@@ -76,6 +77,8 @@ async function thread(tc: string): Promise<{ status: string; events: number }> {
 }
 
 const balance = async (who: Who): Promise<number> => Number((await call(who, 'GET', '/v1/wallet')).body.data.balance);
+/** The two parties' balances as one text, to compare before and after a refused call. */
+const wallets = async (): Promise<string> => `${await balance(requester)}/${await balance(provider)}`;
 
 console.log('\n=== AIMEAT refusals: work and disputes ===\n');
 
@@ -130,9 +133,10 @@ await test('POST /v1/work/batch: the agent without work:request is refused and n
     assert(await sent() === before + 1, 'the batch must send one item');
 });
 
-await test('POST /v1/work/{tc}/offer-partial and /reject-partial: the other party and the stranger get 403, the thread is unchanged; each party acts', async () => {
+await test('POST /v1/work/{tc}/offer-partial and /reject-partial: the other party and the stranger get 403, the thread and the wallets are unchanged; each party acts', async () => {
     const tc = await disputedWork();
     const before = await thread(tc);
+    const money = await wallets();
     const offerByRequester = await call(requester, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
     assert(offerByRequester.status === 403 && offerByRequester.body?.error?.code === 'ACCESS_DENIED', `requester offer: ${offerByRequester.status} ${codeOf(offerByRequester)}`);
     const offerByStranger = await call(stranger, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
@@ -140,6 +144,7 @@ await test('POST /v1/work/{tc}/offer-partial and /reject-partial: the other part
     const offerByNoScope = await call(noScope, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
     assert(offerByNoScope.status === 403 && offerByNoScope.body?.error?.code === 'SCOPE_DENIED', `memory:read agent offer: ${offerByNoScope.status} ${codeOf(offerByNoScope)}`);
     assert((await thread(tc)).events === before.events, 'a refused offer was written to the thread');
+    assert(await wallets() === money, 'a refused offer moved morsels');
     const offer = await call(provider, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
     assert(offer.status === 200, `provider offer: ${offer.status} ${short(offer.body)}`);
 
@@ -176,12 +181,12 @@ await test('POST /v1/work/{tc}/redeliver and /accept-redelivery: the other party
 
 await test('POST /v1/work/{tc}/accept-fault: the requester and the stranger get 403, no morsels move; the provider accepts fault', async () => {
     const tc = await disputedWork();
-    const before = { requester: await balance(requester), provider: await balance(provider) };
+    const before = await wallets();
     const byRequester = await call(requester, 'POST', `/v1/work/${tc}/accept-fault`, {});
     assert(byRequester.status === 403 && byRequester.body?.error?.code === 'ACCESS_DENIED', `requester accept-fault: ${byRequester.status} ${codeOf(byRequester)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/accept-fault`, {});
     assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger accept-fault: ${byStranger.status} ${codeOf(byStranger)}`);
-    assert(await balance(requester) === before.requester && await balance(provider) === before.provider, 'a refused accept-fault moved morsels');
+    assert(await wallets() === before, 'a refused accept-fault moved morsels');
     assert((await thread(tc)).status !== 'resolved', 'a refused accept-fault resolved the dispute');
     const own = await call(provider, 'POST', `/v1/work/${tc}/accept-fault`, {});
     assert(own.status === 200 && own.body.data.status === 'resolved', `provider accept-fault: ${own.status} ${short(own.body)}`);
@@ -191,23 +196,25 @@ await test('POST /v1/work/{tc}/accept-partial: the provider and the stranger get
     const tc = await disputedWork();
     const offer = await call(provider, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
     assert(offer.status === 200, `offer: ${offer.status} ${short(offer.body)}`);
-    const before = { requester: await balance(requester), provider: await balance(provider) };
+    const before = await wallets();
     const byProvider = await call(provider, 'POST', `/v1/work/${tc}/accept-partial`, {});
     assert(byProvider.status === 403 && byProvider.body?.error?.code === 'ACCESS_DENIED', `provider accept-partial: ${byProvider.status} ${codeOf(byProvider)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/accept-partial`, {});
     assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger accept-partial: ${byStranger.status} ${codeOf(byStranger)}`);
-    assert(await balance(requester) === before.requester && await balance(provider) === before.provider, 'a refused accept-partial moved morsels');
+    assert(await wallets() === before, 'a refused accept-partial moved morsels');
     const own = await call(requester, 'POST', `/v1/work/${tc}/accept-partial`, {});
     assert(own.status === 200 && own.body.data.refund_morsels === 3, `requester accept-partial: ${own.status} ${short(own.body)}`);
 });
 
 await test('POST /v1/work/{tc}/withdraw-dispute: the provider and the stranger get 403, the dispute stays; the requester withdraws it', async () => {
     const tc = await disputedWork();
+    const money = await wallets();
     const byProvider = await call(provider, 'POST', `/v1/work/${tc}/withdraw-dispute`, {});
     assert(byProvider.status === 403 && byProvider.body?.error?.code === 'ACCESS_DENIED', `provider withdraw: ${byProvider.status} ${codeOf(byProvider)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/withdraw-dispute`, {});
     assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger withdraw: ${byStranger.status} ${codeOf(byStranger)}`);
     assert((await thread(tc)).status === 'open', 'a refused withdrawal changed the dispute');
+    assert(await wallets() === money, 'a refused withdrawal moved morsels');
     const own = await call(requester, 'POST', `/v1/work/${tc}/withdraw-dispute`, {});
     assert(own.status === 200 && own.body.data.outcome === 'withdrawn', `requester withdraw: ${own.status} ${short(own.body)}`);
 });

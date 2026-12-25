@@ -9,6 +9,7 @@
  *   that cannot be read leaves the other listings of the page answered.
  * @usage cd aimeat && pnpm exec vitest run test/unit/exchange-datapackage.test.ts
  * @version-history
+ *   2026-12-25 — The gate's reading of deliversData is held by data-intermediation.test.ts alone.
  *   v1.1.0 — 2026-12-24 — A listing's freshness is read when it is shown.
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5).
  */
@@ -17,7 +18,6 @@ import {
     datapackageCoordinate, parseDatapackageCoordinate, proposeDeliversData, validateExchangeTerms, plansForTerms,
     resolveDatapackagePricing, PER_MONTH_SECONDS,
 } from '../../src/services/exchange/datapackage.js';
-import { offeringDeliversData } from '../../src/services/data-intermediation/contract.js';
 import { datapackageReadable, versionOpenTo } from '../../src/services/datapackage/audience.js';
 import { withListingFreshness } from '../../src/services/exchange/listing-freshness.js';
 import type { AimeatConfig } from '../../src/config.js';
@@ -55,12 +55,6 @@ describe('deliversData (D5.5)', () => {
         expect(proposeDeliversData('app-tool', { type: 'object', properties: { records: { type: 'array', items: { type: 'object' } } } })).toBe(true);
         expect(proposeDeliversData('ext-action', { type: 'object', properties: { valid: { type: 'boolean' } } })).toBe(false);
         expect(proposeDeliversData('ext-action', undefined)).toBe(false);
-    });
-    it('the gate reads the field, and the kind only for a listing without it', () => {
-        expect(offeringDeliversData({ kind: 'ext-action', deliversData: false })).toBe(false);
-        expect(offeringDeliversData({ kind: 'app-tool', deliversData: true })).toBe(true);
-        expect(offeringDeliversData({ kind: 'ext-action' })).toBe(true);
-        expect(offeringDeliversData({ kind: 'agent-work' })).toBe(false);
     });
 });
 

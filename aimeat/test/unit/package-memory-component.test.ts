@@ -10,6 +10,7 @@
  *   E2E half is e2e-package-components Part H.
  * @usage pnpm exec vitest run test/unit/package-memory-component.test.ts
  * @version-history
+ *   2026-12-25 — isOwnerInPerson is held by effective-scopes.test.ts alone.
  *   2026-12-04 — A skill component costs skills:write (POST /v1/skills asks it now); memory:write still covers it.
  *   v1.2.1 — 2026-10-05 — The owner test is isOwnerInPerson (secaudit 2026-10, C4).
  *   v1.2.0 — 2026-09-30 — A skill component costs memory:write. Failed on the old code, which let it
@@ -21,7 +22,6 @@
  */
 import { describe, it, expect } from 'vitest';
 import { memoryComponentWriteRefusal, memoryWordsFor } from '../../src/services/packages/install/package-memory-component.js';
-import { isOwnerInPerson } from '../../src/utils/gaii.js';
 
 const OWNER = 'alice@node-1';
 const MEMORY = [{ id: 'seed', type: 'memory' as const }];
@@ -112,15 +112,5 @@ describe('memoryComponentWriteRefusal', () => {
     it('an owner role that is also an agent, or a visitor from another node, answers for its words', () => {
         expect(memoryComponentWriteRefusal(MEMORY, { roles: ['owner', 'agent'], scopes: [], sub: `helper#${OWNER}` }, OWNER)?.code).toBe('SCOPE_DENIED');
         expect(memoryComponentWriteRefusal(MEMORY, { roles: ['owner'], scopes: ['memory:read'], federated: true, sub: 'bob@node-2' }, OWNER)?.code).toBe('SCOPE_DENIED');
-    });
-});
-
-describe('isOwnerInPerson', () => {
-    it('is requireScope\'s rule: an owner role and nothing that makes it a scoped principal', () => {
-        expect(isOwnerInPerson({ roles: ['owner'] })).toBe(true);
-        expect(isOwnerInPerson({ roles: ['owner', 'agent'] })).toBe(false);
-        expect(isOwnerInPerson({ roles: ['owner', 'ecosystem'] })).toBe(false);
-        expect(isOwnerInPerson({ roles: ['owner'], federated: true })).toBe(false);
-        expect(isOwnerInPerson({ roles: ['app'] })).toBe(false);
     });
 });

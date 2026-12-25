@@ -1,8 +1,10 @@
 /**
  * @file wildcard-pattern.test.ts
- * @description The two schema/consent key matchers, held to their documented shapes: dot-segment
- *   wildcards, the rest-of-key '**', and the colon-prefix form cortex manifests are written in.
+ * @description The schema key matcher, held to its documented shapes: dot-segment wildcards, the
+ *   rest-of-key '**', and the colon-prefix form cortex manifests are written in. The consent key
+ *   matcher is in consent.test.ts.
  * @version-history
+ *   2026-12-25 — The consentMatchPattern cases move to consent.test.ts, which had most of them.
  *   v1.1.0 — 2026-08-10 — Cover 'chart:*'. Every bundled cortex pack declares its schema with a
  *     trailing star glued to a prefix, the matcher split on '.' only, and an unmatched schema is
  *     invisible: the write just succeeds. So the packs shipped with schemas that validated nothing
@@ -10,7 +12,7 @@
  *   v1.0.0 — 2026-03-xx — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { matchWildcardPattern, consentMatchPattern } from '../../src/storage/pattern-utils.js';
+import { matchWildcardPattern } from '../../src/storage/pattern-utils.js';
 
 describe('matchWildcardPattern', () => {
   it('exact match', () => {
@@ -79,33 +81,5 @@ describe('matchWildcardPattern — the colon-prefix form cortex manifests use', 
     expect(matchWildcardPattern('profile.*', 'profile.a.b')).toBe(false);
     expect(matchWildcardPattern('profile.*.interests', 'profile.alice.interests')).toBe(true);
     expect(matchWildcardPattern('iot.**', 'iot.a.b')).toBe(true);
-  });
-});
-
-describe('consentMatchPattern', () => {
-  it('exact match', () => {
-    expect(consentMatchPattern('profile.alice.interests', 'profile.alice.interests')).toBe(true);
-  });
-
-  it('single wildcard * matches one segment', () => {
-    expect(consentMatchPattern('profile.*.interests', 'profile.alice.interests')).toBe(true);
-    expect(consentMatchPattern('profile.*.interests', 'profile.bob.interests')).toBe(true);
-  });
-
-  it('* does not match multiple segments', () => {
-    expect(consentMatchPattern('profile.*.interests', 'profile.alice.deep.interests')).toBe(false);
-  });
-
-  it('double wildcard ** matches multiple segments', () => {
-    expect(consentMatchPattern('iot.**', 'iot.temperature.living-room')).toBe(true);
-    expect(consentMatchPattern('iot.**', 'iot.humidity')).toBe(true);
-  });
-
-  it('no match for different prefix', () => {
-    expect(consentMatchPattern('profile.*.interests', 'settings.theme')).toBe(false);
-  });
-
-  it('** matches deeply nested', () => {
-    expect(consentMatchPattern('data.**', 'data.a.b.c.d')).toBe(true);
   });
 });

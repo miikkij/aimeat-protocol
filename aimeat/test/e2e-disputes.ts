@@ -6,6 +6,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-disputes
  * @version-history
+ *   2026-12-25 — The wrong party's refusals (11b, 12c, 14b) are held by e2e-refusals-commerce-3 alone.
  *   2026-12-15 — Rule 2b: the over-toll partial offer reads the requester's balance unchanged.
  *   2026-11-15 — Audit M004: the wrong party is refused offer-partial, accept-fault, accept-partial and
  *     withdraw-dispute (403, wallets unchanged). Audit M005: a non-operator and an anonymous caller
@@ -464,19 +465,6 @@ await test('Setup: Open dispute for Phase 5a', async () => {
     disputeIds.push(body.data.dispute_id); // disputeIds[2]
 });
 
-/** A money route called by the party it does not allow: 403 ACCESS_DENIED, and neither wallet moves. */
-async function assertWrongParty(tc: string, path: string, token: string, body: unknown = {}): Promise<void> {
-    const [reqBefore, provBefore] = [await walletOf(requesterToken), await walletOf(providerToken)];
-    const r = await json(`/v1/work/${tc}/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
-    assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED', `${path} by the wrong party: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
-    assert(await walletOf(requesterToken) === reqBefore && await walletOf(providerToken) === provBefore, `${path} by the wrong party moved money`);
-}
-
-await test('11b. The requester cannot offer itself a partial refund or accept fault for the provider (403)', async () => {
-    await assertWrongParty(trackingCodes[2], 'offer-partial', requesterToken, { refund_morsels: 5, message: 'to myself' });
-    await assertWrongParty(trackingCodes[2], 'accept-fault', requesterToken);
-});
-
 await test('12. Provider offers partial refund', async () => {
     const tc = trackingCodes[2];
     const { status, body } = await json(`/v1/work/${tc}/offer-partial`, {
@@ -522,8 +510,6 @@ await test('12b. Partial refund above the escrow is refused and mints nothing (C
     const { body: lastWallet } = await json('/v1/wallet', { headers: { Authorization: `Bearer ${requesterToken}` } });
     assert(Number(lastWallet.data.balance) === before, `requester balance moved on the over-toll offer: ${before} -> ${lastWallet.data.balance}`);
 });
-
-await test('12c. The provider cannot accept its own partial offer (403)', () => assertWrongParty(trackingCodes[2], 'accept-partial', providerToken));
 
 await test('13. Requester accepts partial: 5 move from the provider to the requester, and nothing is created', async () => {
     const tc = trackingCodes[2];
@@ -580,8 +566,6 @@ await test('14. Requester rejects partial', async () => {
 console.log('\nPhase 6 — Withdraw');
 
 // Use the Phase 5b work item (dispute still open after reject-partial)
-await test('14b. The provider cannot withdraw the requester\'s dispute (403)', () => assertWrongParty(trackingCodes[3], 'withdraw-dispute', providerToken));
-
 await test('15. Requester withdraws dispute', async () => {
     const tc = trackingCodes[3];
     const { status, body } = await json(`/v1/work/${tc}/withdraw-dispute`, {

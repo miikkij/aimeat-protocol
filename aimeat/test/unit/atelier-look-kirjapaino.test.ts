@@ -8,6 +8,7 @@
  *   palette, its two faces are served, its structure carries the double rule, and a Design Book
  *   part that names it is shown on a letter.
  * @version-history
+ *   2026-12-25 — atelier-looks-clean.test.ts compares the whole stylesheet with its generator, once.
  *   v1.0.0 — 2026-10-17 — Initial.
  */
 import { readFileSync } from 'node:fs';
@@ -44,7 +45,6 @@ describe('the kirjapaino look', () => {
     expect(LOOKS).toContain(LOOK);
     expect(validateUiLayout({ v: 1, look: LOOK, blocks: [] }).look).toBe(LOOK);
     const onDisk = readFileSync(new URL('../../public/lib/aimeat-atelier/looks.css', import.meta.url), 'utf8');
-    expect(onDisk.replace(/\r\n/g, '\n')).toBe(emitLooksCss().replace(/\r\n/g, '\n'));
     expect(onDisk).toContain(`@preset-block ${LOOK} `);
     expect(onDisk).toContain(`@preset-block ${LOOK}@dark`);
   });

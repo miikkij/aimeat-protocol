@@ -16,6 +16,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts \
  *     --test=e2e-admin-doors-2
  * @version-history
+ *   2026-12-25 — What setup/token's 410 says is held by e2e-admin-setup-closed alone; the two seed-examples
+ *     sign-in tests expect 200, where they took every answer but UNAUTHORIZED.
  *   v1.3.0 — 2026-10-23 — POST /v1/admin/setup/token answers 410 OWNER_KEY_LOGIN_OFF after the admin
  *     password check, and POST /v1/admin/setup/register refuses a registration without a password
  *     (secaudit2026oct22; Jouni, 2026-10-23).
@@ -27,7 +29,7 @@
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
-import { registerOwner, ownerToken, ownerSignIn, tokenRoles, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { registerOwner, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -605,42 +607,28 @@ await test('POST /v1/admin/setup/register with a weak password → 400, and noth
     });
     assert(again.status === 200 && again.body.owner?.name === weakName,
         `and the name is still free: expected the registration to succeed, got ${again.status}: ${JSON.stringify(again.body)}`);
+    const listed = await json('/v1/admin/owners', op());
+    assert((listed.body.data.owners as any[]).some(o => o.name === weakName), 'the second registration made the account');
 });
 
-// secaudit2026oct22: POST /v1/admin/setup/token signed an owner in with the account key after 4.0.0
-// had removed that sign-in from POST /v1/auth/token. It answers 410 OWNER_KEY_LOGIN_OFF now, after
-// the admin password check, so a valid owner and key get no token either.
-await test('POST /v1/admin/setup/token: the admin password is checked first, then the account-key sign-in answers 410', async () => {
+// secaudit2026oct22: the account-key sign-in is gone from this route too. e2e-admin-setup-closed holds
+// what the 410 says and that the password signs the operator in; here, what the route asks first.
+await test('POST /v1/admin/setup/token: a wrong admin password is 401, and a session cookie in its place gets as far as the 410', async () => {
     const key = await registerOperator(`door2tok${stamp}`, plainToken);       // bucket: plain (1/5)
+    const signIn = JSON.stringify({ owner: `door2tok${stamp}`, private_key: key });
 
-    // bucket: the revoked second operator (1..2 of 5) — a valid token, and these doors read the
-    // password rather than the token, so it serves only to give this test a bucket of its own.
+    // bucket: the revoked second operator (1 of 5): a valid token, which serves only to give this
+    // test a bucket of its own, because the route reads the password and not the token.
     const wrongPw = await json('/v1/admin/setup/token', {
-        method: 'POST', headers: pwHeaders(staleOperatorToken, 'not-the-password'),
-        body: JSON.stringify({ owner: `door2tok${stamp}`, private_key: key }),
+        method: 'POST', headers: pwHeaders(staleOperatorToken, 'not-the-password'), body: signIn,
     });
     assert(wrongPw.status === 401, `wrong password → expected 401, got ${wrongPw.status}`);
 
-    const gone = await json('/v1/admin/setup/token', {
-        method: 'POST', headers: pwHeaders(staleOperatorToken),
-        body: JSON.stringify({ owner: `door2tok${stamp}`, private_key: key }),
+    const byCookie = await json('/v1/admin/setup/token', {     // bucket: operator (4/5)
+        method: 'POST', headers: { Cookie: adminSessionCookie, Authorization: `Bearer ${operatorToken}` }, body: signIn,
     });
-    assert(gone.status === 410 && gone.body.error?.code === 'OWNER_KEY_LOGIN_OFF',
-        `a valid owner and key → expected 410 OWNER_KEY_LOGIN_OFF, got ${gone.status}: ${JSON.stringify(gone.body).slice(0, 300)}`);
-    assert(!gone.body.token, 'the refusal handed out a token');
-    assert(JSON.stringify(gone.body).includes('/v1/ghii/login'), 'the refusal names the password sign-in');
-    const signIn = await ownerSignIn(BASE, `door2tok${stamp}`);
-    assert(signIn.status === 200 && tokenRoles(signIn.body.data.token).includes('operator'),
-        `the operator signs in with the password instead: ${signIn.status} ${JSON.stringify(signIn.body).slice(0, 200)}`);
-});
-
-await test('POST /v1/admin/setup/token: a session cookie stands in for the password, and meets the same 410', async () => {
-    const ok = await json('/v1/admin/setup/token', {     // bucket: operator (4/5)
-        method: 'POST', headers: { Cookie: adminSessionCookie, Authorization: `Bearer ${operatorToken}` },
-        body: JSON.stringify({ owner: 'nobody-at-all', private_key: 'x' }),
-    });
-    // 410 rather than 401: the session got past the password check.
-    assert(ok.status === 410, `the cookie must authenticate the caller, got ${ok.status}`);
+    assert(byCookie.status === 410 && byCookie.body.error?.code === 'OWNER_KEY_LOGIN_OFF' && !byCookie.body.token,
+        `the cookie must authenticate the caller, and a valid key gets no token: ${byCookie.status} ${JSON.stringify(byCookie.body).slice(0, 300)}`);
 });
 
 console.log('\nSection D — seeding, redirects, translations, enable');
@@ -653,7 +641,7 @@ console.log('\nSection D — seeding, redirects, translations, enable');
 // unchanged.
 await test('POST /v1/admin/seed-examples: the operator JWT gets past the gate', async () => {
     const { status, body } = await json('/v1/admin/seed-examples', op({ method: 'POST' }));
-    assert(body.error?.code !== 'UNAUTHORIZED',
+    assert(status === 200,
         `an operator JWT must open this door: ${status} ${JSON.stringify(body)}`);
 });
 
@@ -661,7 +649,7 @@ await test('...and the admin password alone opens it too, with no JWT at all', a
     const { status, body } = await json('/v1/admin/seed-examples', {
         method: 'POST', headers: { 'X-Admin-Password': ADMIN_PW },
     });
-    assert(body.error?.code !== 'UNAUTHORIZED',
+    assert(status === 200,
         `the admin password must open this door: ${status} ${JSON.stringify(body)}`);
 });
 

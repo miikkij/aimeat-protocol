@@ -114,6 +114,7 @@ describe('isOwnerInPerson and callAuthority: the account holder, never something
     expect(isOwnerInPerson({ roles: ['agent'] })).toBe(false);
     expect(isOwnerInPerson({ roles: ['owner', 'agent'] })).toBe(false);
     expect(isOwnerInPerson({ roles: ['ecosystem'] })).toBe(false);
+    expect(isOwnerInPerson({ roles: ['owner', 'ecosystem'] })).toBe(false);
     expect(isOwnerInPerson({ roles: ['owner'], federated: true })).toBe(false);
   });
 

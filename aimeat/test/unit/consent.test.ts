@@ -6,6 +6,7 @@
  *   including the Federation switch of a knowledge package: a consent to everyone opens no entry
  *   that is not public, and the public entries stay eligible to travel to peers.
  * @version-history
+ *   2026-12-25 — Holds every consentMatchPattern case; wildcard-pattern.test.ts repeated them.
  *   2026-12-13 — A 'domain:*' or 'domain:**' consent is a consent to everyone for a package entry too;
  *     a named domain still opens it (security review F-3ffedad7ec).
  *   2026-11-08 — The Federation switch of a knowledge package (guide audit 2026-11-08, k1-federation).
@@ -27,12 +28,15 @@ describe('consentMatchPattern', () => {
     expect(consentMatchPattern('profile.*.interests', 'profile.bob.interests')).toBe(true);
     expect(consentMatchPattern('profile.*', 'profile.alice')).toBe(true);
     expect(consentMatchPattern('profile.*', 'profile.alice.interests')).toBe(false);
+    expect(consentMatchPattern('profile.*.interests', 'profile.alice.deep.interests')).toBe(false);
+    expect(consentMatchPattern('profile.*.interests', 'settings.theme')).toBe(false);
   });
 
   it('matches multi-segment wildcard **', () => {
     expect(consentMatchPattern('iot.**', 'iot.temp.bedroom')).toBe(true);
     expect(consentMatchPattern('iot.**', 'iot.humidity')).toBe(true);
     expect(consentMatchPattern('iot.**', 'other.data')).toBe(false);
+    expect(consentMatchPattern('data.**', 'data.a.b.c.d')).toBe(true);
   });
 
   it('handles edge cases', () => {
