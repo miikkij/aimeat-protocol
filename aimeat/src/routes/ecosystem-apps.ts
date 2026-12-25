@@ -22,6 +22,9 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-25 — A hello is checked for the type and size of each field, names an account that exists, and
+ *     waits in a list that one sender cannot fill for the others (services/ecosystem/hello-request.ts;
+ *     security review portion 54).
  *   2026-12-25 — Approving a new key ends the credentials through endEcosystemAppCredentials, push targets
  *     included (security review portion 54, coherence C4).
  *   2026-12-25 — The proof with a same-key hello is taken once and may name this node (security review portion 53, F-7c859a0b0a).
@@ -98,7 +101,7 @@
 import { Router, type Request, type Response } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, EcoDataAreaGrant, EcosystemAppRecord, EcoAutomationRecipe } from '../storage/interface.js';
+import type { Storage, EcoAuthorizationRecord, EcoDataAreaGrant, EcosystemAppRecord, EcoAutomationRecipe } from '../storage/interface.js';
 import type { Scheduler } from '../services/scheduler.js';
 import { requireAuth, requireRole, requireRoleOrScope } from '../auth/middleware.js';
 import { callerOf } from '../middleware/caller.js';
@@ -120,6 +123,9 @@ import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-sco
 import { approvableDataAreas } from '../services/ecosystem/access.js';
 import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/owner/pat-approvals.js';
 import { endEcosystemAppCredentials } from '../services/agent/credential-cut.js';
+import { helloMayWait, helloRefusal } from '../services/ecosystem/hello-request.js';
+import { limitCallerKey } from '../middleware/rate-limit.js';
+import { serialByKey } from '../utils/serial-by-key.js';
 import { patApprovalHooks } from './agents/pat-approval-hooks.js';
 
 /** Hello-integration request codes expire after 30 minutes (parallel to device-auth). */
@@ -142,6 +148,13 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     return false;
   };
 
+  // Did the person `owner`, or an agent of theirs, send this request? A hello needs no credential.
+  const isFromAccount = (req: Request, owner: string): boolean => {
+    if (!req.auth || req.auth.anonymous) return false;
+    const caller = callerOf(req, config.nodeId, storage);
+    return (caller.kind === 'owner' || caller.kind === 'agent') && caller.owner === owner;
+  };
+
   // ── POST /v1/ecosystem-apps/hello — start the "hello integration" handshake ──
   // Bidirectional: works whether the ecosystem app dials in or the owner initiates from AIMEAT.
   // The body is identical either way: who the owner is, the app's global name, and the app's
@@ -161,25 +174,32 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'public_key is required (pinned TOFU at first connect)'));
       return;
     }
-    const ownerErr = validateOwnerName(owner);
-    if (ownerErr) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', ownerErr));
+    const refusal = (typeof owner === 'string' ? validateOwnerName(owner) : 'owner must be text')
+      || (typeof app === 'string' ? validateAppName(app) : 'app must be text')
+      || helloRefusal(req.body);
+    if (refusal) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', refusal));
       return;
     }
-    const appErr = validateAppName(app);
-    if (appErr) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', appErr));
-      return;
-    }
-
-    // Rate limit: max 10 pending hello requests per owner.
-    const pendingCount = await storage.countPendingEcoAuthByOwner(owner);
-    if (pendingCount >= 10) {
-      res.status(429).json(error(config.nodeId, 'RATE_LIMITED', 'Too many pending ecosystem-app requests for this owner'));
+    // A row is written only for an account that exists, as at device authorization. This tells nobody
+    // more than GET /v1/owners/:name, which answers 404 for such a name to anyone.
+    if (!await storage.getOwner(owner)) {
+      res.status(404).json(error(config.nodeId, 'NO_ACCOUNT',
+        `There is no account called "${owner}" on this node. Name the person by their account name.`));
       return;
     }
 
     await storage.cleanupExpiredEcoAuth();
+
+    // A hello for an app already connected under this key may prove it holds that key; the pending
+    // row says whether it did (secaudit2026oct26, token-pickup-without-pinned-key-proof). The proof
+    // names this node (v2) or no node (v1), and is taken once, as an agent's return proof is.
+    const live = req.body.proof ? await storage.getEcosystemAppByOwnerAndApp(owner, app) : null;
+    const proven = !!live && live.publicKey === public_key
+      && await ecoHelloProofVerifies(public_key, owner, app, req.body.proof, Date.now(), config.nodeId)
+      && await spendReturnProof(storage, `${owner}@${config.nodeId}`, req.body.proof);
+    // What the account itself sends, or an app it already approved, is not counted against the strangers.
+    const own = proven || isFromAccount(req, owner);
 
     const deviceCode = randomBytes(32).toString('hex');
     let userCode = generateUserCode();
@@ -214,7 +234,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       ? (manifestObj.setup as EcosystemAppRecord['setup'])
       : undefined;
 
-    await storage.createEcoAuth({
+    const row: EcoAuthorizationRecord = {
       deviceCode,
       userCode,
       ownerName: owner,
@@ -234,16 +254,18 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       capabilities,
       automation,
       setup,
+    };
+    // Counted and written in one queue per account, so hellos sent together count one another.
+    const waits = await serialByKey(`eco-hello ${owner}`, async () => {
+      if (!own && !await helloMayWait(storage, { owner, sender: limitCallerKey(req), windowMs: ECO_AUTH_EXPIRY_MS })) return false;
+      await storage.createEcoAuth(row);
+      return true;
     });
-    // A hello for an app already connected under this key may prove it holds that key; the pending
-    // row says whether it did (secaudit2026oct26, token-pickup-without-pinned-key-proof). The proof
-    // names this node (v2) or no node (v1), and is taken once, as an agent's return proof is.
-    const live = req.body?.proof ? await storage.getEcosystemAppByOwnerAndApp(owner, app) : null;
-    if (live && live.publicKey === public_key
-      && await ecoHelloProofVerifies(public_key, owner, app, req.body.proof, Date.now(), config.nodeId)
-      && await spendReturnProof(storage, `${owner}@${config.nodeId}`, req.body.proof)) {
-      await markReturnProven(storage, `${owner}@${config.nodeId}`, userCode, live.geai);
+    if (!waits) {
+      res.status(429).json(error(config.nodeId, 'RATE_LIMITED', 'Too many pending ecosystem-app requests for this owner'));
+      return;
     }
+    if (proven) await markReturnProven(storage, `${owner}@${config.nodeId}`, userCode, live!.geai);
 
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     const verificationUri = `${baseUrl}/v1/profile#ecosystem-apps`;

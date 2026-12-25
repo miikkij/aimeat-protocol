@@ -8,6 +8,7 @@
  *   Prisma implementation. jsonb columns (dataAreas/capabilities/automation/setup/validationResult/
  *   appCredentials/trigger/agents) go through the `jsonb()` helper on write and cast back on read.
  * @version-history
+ *   2026-12-25 — cleanupExpiredEcoAuth takes every request past its time, answered or not (security review portion 54).
  *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31). Parity with the SQLite repo.
  *   v1.3.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session gave
  *     the approval (migration 0163).
@@ -193,7 +194,8 @@ export const ecosystemMethods = {
     return rows.map(toEcoAuth);
   },
   async cleanupExpiredEcoAuth(this: PostgresKyselyStorage): Promise<number> {
-    const r = await this.db.deleteFrom('EcoAuth').where('status', '=', 'pending').where('expiresAt', '<=', new Date()).executeTakeFirst();
+    // Every state: a poll after the time marks a request 'expired', and it was then never removed.
+    const r = await this.db.deleteFrom('EcoAuth').where('expiresAt', '<=', new Date()).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
 

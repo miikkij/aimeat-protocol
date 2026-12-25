@@ -9,6 +9,7 @@
  * @structure EcosystemApp CRUD + EcoAuth create/get/update/count/list/cleanup
  * @usage Wired into the SQLite Storage facade (providers/sqlite/index.ts).
  * @version-history
+ *   2026-12-25 — cleanupExpiredEcoAuth takes every request past its time, answered or not (security review portion 54).
  *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31). Parity with PostgreSQL.
  *   v1.0.0 — 2026-06-14 — Created for ecosystem-apps foundation (chunk 1).
  *   v1.1.0 — 2026-06-15 — Persist the app's declared `capabilities` + `automation` hints (JSON
@@ -235,7 +236,8 @@ export function listPendingEcoAuthByOwner(db: Database.Database, ownerName: stri
 
 export function cleanupExpiredEcoAuth(db: Database.Database): number {
   const result = db.prepare(
-    `DELETE FROM eco_auth WHERE status = 'pending' AND expiresAt <= ?`
+    // Every state: a poll after the time marks a request 'expired', and it was then never removed.
+    `DELETE FROM eco_auth WHERE expiresAt <= ?`
   ).run(new Date().toISOString());
   return result.changes;
 }

@@ -139,7 +139,14 @@ anyone who knows the public key can send it.
 The answer has the RFC 8628 shape: `{ device_code, user_code, verification_uri,
 verification_uri_complete, expires_in, interval, validation, user_instructions }`. The owner approves
 the request with its `user_code` on the **Outside apps** tab of Settings & Controls
-(`/v1/profile?tab=ecosystem`). **Rate limit: 10 pending requests per owner.**
+(`/v1/profile?tab=ecosystem`).
+
+**Limits.** Ten requests may wait for one owner. From ten on, a sender that has made at most three
+requests for that owner in the last half hour still gets in, up to a hundred in all; the rest get
+`429 RATE_LIMITED`. A hello with a valid `proof`, and one signed in as the owner or their agent, are not
+counted against this. An `owner` no account has answers `404 NO_ACCOUNT`. A field that is not of its
+type or is too large answers `400 INVALID_INPUT` and names the field: `public_key` 1000 characters,
+`bound_ref` 2000 characters, `scopes` and `data_areas` 500 entries, `manifest` 256 KB.
 
 ### 3.2 Owner approval (owner signed in)
 

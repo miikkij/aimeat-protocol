@@ -12261,9 +12261,11 @@ paths:
         '200':
           description: Pending request created with device + user codes (+ a validation result when a manifest was submitted).
         '400':
-          description: Missing/invalid owner, app, or public_key.
+          description: Missing/invalid owner, app, or public_key, or a field that is not of its type or is too large (public_key 1000 characters, display_name and description as at device authorization, bound_ref 2000 characters, scopes and data_areas 500 entries, manifest 256 KB). Nothing is stored.
+        '404':
+          description: "NO_ACCOUNT: no account on this node has the name in `owner`. Nothing is stored."
         '429':
-          description: Too many pending requests for this owner.
+          description: "RATE_LIMITED: too many requests wait for this owner. Ten may wait; from ten on, a sender with at most three requests for this owner in the last half hour still gets in, up to a hundred in all. A request signed in as the owner or their agent, and one with a valid `proof`, are not counted against this limit."
   /v1/ecosystem-apps/token:
     post:
       operationId: ecosystemAppToken
