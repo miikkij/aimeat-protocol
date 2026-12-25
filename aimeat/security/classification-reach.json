@@ -232,7 +232,7 @@
     },
     "src/commerce/ucp-guest-checkout.ts": {
       "reads": {
-        "getMemory": 8,
+        "getMemory": 9,
         "listAllMemoryByKeyShape": 1,
         "listMemoryKeysByPrefix": 1
       },

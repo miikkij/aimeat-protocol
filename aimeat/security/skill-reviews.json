@@ -152,14 +152,14 @@
       "digest": "sha256:b865c18263b4d24bd344dca2"
     },
     "node:aimeat-recurring-work": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/schedule/gate.ts",
         "aimeat/src/mcp/agent-schedules.ts",
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:f884fab04637ab944d787355"
+      "digest": "sha256:a76c19d5622e3c9face29086"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-11-08",
@@ -236,13 +236,13 @@
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files; the workspaces a shaped organism create names (ws, kind, name, spaces) in shape-apply.ts."
     },
     "node:aimeat-organisms": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/data/organism-shapes.ts",
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:6c10c7e7b8c7c6e45e332d52",
+      "digest": "sha256:f12adf8ff85d3ffeeb3d274b",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -422,7 +422,7 @@
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:b4ccbd3d167ac66c87e2a31c"
+      "digest": "sha256:5016caf64d288854fded1c36"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-25",
@@ -463,7 +463,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:ba502e5163c2f97cb38c9227"
+      "digest": "sha256:94f3866cde73221de72781c6"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-25",
@@ -512,7 +512,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:0711b296d30a965c558094ee"
+      "digest": "sha256:fde587d6eb03b0faac087dad"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-25",
@@ -561,7 +561,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:e40642a671998ca5c0b44b3c"
+      "digest": "sha256:3571e52b8ef1769f7c4fcc5e"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-24",
@@ -612,11 +612,11 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:76d3f0a34fc25b41e6dc7632",
+      "digest": "sha256:f071b70afc7afb548c81718c",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/services/mcp-client/grants.ts",
@@ -624,7 +624,7 @@
         "aimeat/src/services/mcp-client/invoke.ts",
         "aimeat/src/mcp/mcp-proxy.ts"
       ],
-      "digest": "sha256:c558aa39053f43ccdd22292f"
+      "digest": "sha256:2440ef69bb9144eacf00a902"
     },
     "node:aimeat-workflow-decisions": {
       "reviewedOn": "2026-12-25",
@@ -985,7 +985,7 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "afdf5537acba13d3",
+      "aimeat/src/routes/agents/device-auth.ts": "cdd9ea33ca1280d5",
       "aimeat/src/routes/ghii/register-login.ts": "52e57f2950c86a07",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
@@ -1004,10 +1004,10 @@
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "afdf5537acba13d3",
+      "aimeat/src/routes/agents/device-auth.ts": "cdd9ea33ca1280d5",
       "aimeat/src/tool-catalog/scopes.ts": "a493b645463e13bb",
       "aimeat/src/tool-catalog/definitions/crew.ts": "73e3f27180c8eb0e",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "8e19c1f7046e6342",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "ffdb0e1348811e0e",
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
@@ -1095,7 +1095,7 @@
     "node:aimeat-recurring-work": {
       "aimeat/src/services/schedule/gate.ts": "6b0887e3812ee3a0",
       "aimeat/src/mcp/agent-schedules.ts": "fdd966615aa5c11e",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "8e19c1f7046e6342",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "ffdb0e1348811e0e",
       "aimeat/src/services/schedule/write.ts": "583a9cd3d029c956"
     },
     "node:aimeat-decide": {
@@ -1131,15 +1131,15 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "a5ff33120b8890aa",
-      "aimeat/src/services/organism/lifecycle.ts": "dac0697407eea8c2",
+      "aimeat/src/services/organism/lifecycle.ts": "093871eeba840c5a",
       "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/cli/connect/mcp/local-server.ts": "6ecc3c695ff520c8",
       "aimeat/src/routes/organisms/workspace-ops.ts": "4a9cc23e70f3d02b",
-      "aimeat/src/routes/organisms/workspace-access.ts": "72a77e1baf24e0af",
-      "aimeat/src/services/agent/profile-write.ts": "20974c5a456c8b87",
+      "aimeat/src/routes/organisms/workspace-access.ts": "8aab87e91be3c6d2",
+      "aimeat/src/services/agent/profile-write.ts": "f9fb84c2d374ef82",
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6"
     },
     "node:aimeat-extension-builder": {
@@ -1157,7 +1157,7 @@
       "aimeat/src/services/memory/bin.ts": "505b383e4b6327e5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "51cfa0e993c67999",
+      "aimeat/src/services/owner/erasure.ts": "a22f2aeaff4bb385",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "62f3964e1bfdc602",
       "aimeat/src/services/archive.ts": "1e77f9b221321ed7",
@@ -1166,8 +1166,8 @@
     "node:aimeat-mcp-servers": {
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "77d7a1f9ed013bb5",
       "aimeat/src/services/mcp-client/grants.ts": "e5669540d42b33d7",
-      "aimeat/src/services/mcp-client/registry.ts": "4fb033b47d30aeb6",
-      "aimeat/src/services/mcp-client/invoke.ts": "87512a577670e118",
+      "aimeat/src/services/mcp-client/registry.ts": "279bb3493192a1bc",
+      "aimeat/src/services/mcp-client/invoke.ts": "81f7cf1d8ad0fd76",
       "aimeat/src/mcp/mcp-proxy.ts": "720d81ee0c66c92b"
     },
     "node:aimeat-workflow-decisions": {
@@ -1305,7 +1305,7 @@
     },
     "node:aimeat-app-payments": {
       "aimeat/src/services/app/products.ts": "d48a624f31317fc0",
-      "aimeat/src/commerce/product-sale.ts": "3c5aad863cf55126",
+      "aimeat/src/commerce/product-sale.ts": "223dba09cf0c0417",
       "aimeat/src/services/app/sale-readiness.ts": "c56124d3797c24a8",
       "aimeat/src/routes/apps/products.ts": "84f64d52ea25dbe1",
       "aimeat/src/static/sdk-libs/commerce/products.js": "06ae6386e4d2c87e",

@@ -184,7 +184,8 @@ function bodies(dir: 'methods' | 'repos'): Map<string, string> {
   }
   return out;
 }
-const WRITES = /\.run\(|\b(INSERT (OR|INTO)|UPDATE \w+ SET|DELETE FROM|REPLACE INTO)\b/;
+// The delete of an expired row is a function of its own (repos/memory-removal.ts), which the reads call.
+const WRITES = /\.run\(|\bdelete(Row|Rows|Absent)\w*\(|\b(INSERT (OR|INTO)|UPDATE \w+ SET|DELETE FROM|REPLACE INTO)\b/;
 
 describe('the list of reads that do not wait', () => {
   const methods = bodies('methods');

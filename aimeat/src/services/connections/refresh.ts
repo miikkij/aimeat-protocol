@@ -26,7 +26,7 @@
  * @structure ensureFreshCredential · revocationOf · sendRevocation · revokeConnection
  * @usage import { ensureFreshCredential } from './refresh.js';
  * @version-history
- *   2026-12-25 — The wait for another caller's renewal is services/renewal-wait.ts, shared with the MCP
+ *   2026-12-25 — The wait for another caller's renewal is ./renewal-wait.ts, shared with the MCP
  *     servers; it is as long as before (security review portion 58).
  *   2026-12-25 — revocationOf and sendRevocation are parts of their own, for the removal of a whole principal
  *     (end-at-provider.ts; security review, decisions of portions 53 and 54).
@@ -49,7 +49,7 @@ import type { OutboundProvider } from './providers.js';
 import { mintSession } from './attach.js';
 import { renewInstagram } from './social-finish.js';
 import type { ConnectContext } from './oauth.js';
-import { renewedElsewhere } from '../renewal-wait.js';
+import { renewedElsewhere } from './renewal-wait.js';
 import { markNeedsReauth, announceConnectionChange } from './live.js';
 import { forgetRemovedDelegations } from './delegation-binding.js';
 import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';

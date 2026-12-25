@@ -337,6 +337,7 @@
  *     storage.transaction() (GAP-001's route half).
  */
 import type { Storage } from '../../storage/interface.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { leaveOrganismsOf } from './erasure-organisms.js';
 import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
@@ -433,7 +434,7 @@ export async function eraseOwner(
    */
   opts: { apps?: Record<string, ErasureChoice>; legalConsent?: LegalConsent | null; /** An operator erases this account. */ keepAnOperator?: boolean } = {},
 ): Promise<OwnerErasureResult> {
-  const liveAgents = await storage.getAgentsByOwner(name);
+  const liveAgents = await loadOwnerAgents(storage, name);
   // A name an earlier erasure keeps reserved (erasure-pending.ts): this run is its retry. The agents that
   // erasure recorded are gone from storage, and rows keyed by their GAIIs are what is still to find.
   const pending = await readPendingErasure(storage, nodeId, name);

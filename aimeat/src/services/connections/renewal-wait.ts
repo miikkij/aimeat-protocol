@@ -1,9 +1,9 @@
 /**
- * @file src/services/renewal-wait.ts
+ * @file src/services/connections/renewal-wait.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description How long a caller waits for a token renewal that another caller has claimed. An outside
- *   connection (connections/refresh.ts) and an attached MCP server (mcp-client/oauth.ts) renew under a
+ *   connection (./refresh.ts) and an attached MCP server (mcp-client/oauth.ts) renew under a
  *   claim in the storage, because a provider can end the old refresh token as it issues the new one. The
  *   caller without the claim reads the stored row until the renewal has ended. Each of the two had its own
  *   wait, and the MCP one ended after 2 seconds, so a slower renewal sent the call on with the old token.

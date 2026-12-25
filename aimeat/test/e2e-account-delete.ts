@@ -203,10 +203,10 @@ async function armTwoStep(who: RegisteredOwner): Promise<{ secret: string; backu
     }
     const gone = await erasing;
     assert(gone.status === 200, `erase: ${gone.status} ${short(gone.body?.error)}`);
-    for (const r of await Promise.all(beside)) {
-      const code = r.body?.error?.code;
-      assert(r.status === 201 || r.status === 401 || (r.status === 410 && code === 'ACCOUNT_GONE'), `a permission beside it: ${r.status} ${short(r.body?.error)}`);
-    }
+    // Which side of the deletion each landed on is chance; what each may answer is not. What is stored is read below.
+    const answers = (await Promise.all(beside)).map(r => `${r.status} ${r.body?.error?.code ?? 'stored'}`);
+    const unexpected = answers.filter(a => a !== '201 stored' && a !== '410 ACCOUNT_GONE' && !a.startsWith('401 '));
+    assert(unexpected.length === 0, `a permission beside the deletion answered: ${unexpected.join(', ')}`);
     const again = await registerOwner(BASE, erin.name);
     await note(again, key);
     expectRefusal(await read(bob), 404, 'NOT_FOUND');

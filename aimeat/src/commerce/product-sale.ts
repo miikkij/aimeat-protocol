@@ -330,7 +330,7 @@ export async function completeProductPurchase(
     return claimed as boolean | 'gone';
   });
   // The seller's account, or the purchase with it, went away while the buyer paid: there is nothing to
-  // mark paid, and the buyer was answered "paid already" with the money kept.
+  // mark paid, and the buyer was answered "paid already" with the money kept. The answer is ACCOUNT_GONE (410).
   if (mine === 'gone') {
     return refusePaymentWithNoSale(ctx, {
       session: { ...asCheckout(p), sellerGhii, buyerGhii: buyerRef }, handler, trackingCode: collected.trackingCode, buyerGhii: buyerRef,

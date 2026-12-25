@@ -16,7 +16,7 @@
  *   v1.1.0 — 2026-12-25 — The second of two renewals reads the row again under its claim.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
@@ -299,10 +299,14 @@ describe.each(names)('%s: a renewal that something overtook', which => {
     it('gives a new token that lasts two minutes as soon as it is stored', async () => {
       const s = storageOf(which);
       const mine = await own(s);
-      const at = Date.now();
+      const steps = vi.spyOn(globalThis, 'setTimeout');
       const short = { status: 200, body: { ...NEW_TOKEN.body, expires_in: 120 } };
       expect(tokenOf(await together(() => refreshMcpOAuth(s, config, mine), short))).toBe('renewed');
-      expect(Date.now() - at, 'it does not wait to the end').toBeLessThan(10_000);
+      // The wait asks every 250 ms, 60 times at the most (connections/renewal-wait.ts).
+      const waited = steps.mock.calls.filter(([, ms]) => ms === 250).length;
+      steps.mockRestore();
+      expect(waited, 'it waited for the other renewal').toBeGreaterThan(0);
+      expect(waited, 'it does not wait to the end').toBeLessThan(60);
     }, 60_000);
 
     it('refuses the one that waited when the far side refused the renewal, and when the person signed out', async () => {

@@ -42,7 +42,7 @@
  *     it stands (accountsNow), so a sign-in finished beside an account erasure leaves no token for the
  *     next holder of the name (security review portion 58, C1).
  *   2026-12-25 — The caller that waits for another caller's renewal waits as long as an outside connection
- *     does (services/renewal-wait.ts), and goes on when it has ended. It waited 2 seconds and then used
+ *     does (connections/renewal-wait.ts), and goes on when it has ended. It waited 2 seconds and then used
  *     the old token (security review portion 58).
  *   2026-12-25 — A renewal reads the credential again under its claim, so a refresh token that another
  *     renewal has used is not sent once more (security review portion 58).
@@ -96,7 +96,7 @@ import { roundBindingHeld, roundApprovalUrl, sealRoundSecret, openRoundSecret, t
 import { describeUpstreamError } from './upstream-error.js';
 import { registryOnlyCallRefusal } from './registry-only.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
-import { renewedElsewhere } from '../renewal-wait.js';
+import { renewedElsewhere } from '../connections/renewal-wait.js';
 import { LOCALES } from '../../i18n.js';
 
 /** How long a person has to finish the round in their browser before the state is dead. */
