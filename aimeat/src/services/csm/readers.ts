@@ -16,6 +16,7 @@
  * @usage
  *   if (await csmLockHiddenFromWriter(storage, key, lock.keyPattern, writerAudienceAuth(principal, targetGaii))) … // no lock for this writer
  * @version-history
+ *   2026-12-25 — isRegisteringAccount serves an MSM too; unchanged (security review portion 60, C3).
  *   v1.0.0 — 2026-11-08 — Initial: isRegisteringAccount and the read test moved here from csm-service.ts,
  *     unchanged, plus the lock test for a writer (secaudit2026nov08b round 15,
  *     csm-family-decided-by-name-not-registering-account, memory-write-violations-describe-unreadable-csm-lock).
@@ -30,6 +31,7 @@ import { localAccountOf } from '../../utils/gaii.js';
  * 2026-08-10), so an account registered after the CSM is a later holder of the name, not its author
  * (secaudit2026nov08 round 14). No account record, or no readable time, answers by the name alone: a
  * signed-in caller always has an account, and the check never takes a right away on a guess.
+ * An MSM has the same two fields and asks the same question (routes/msm.ts).
  */
 export async function isRegisteringAccount(storage: Storage, record: Pick<CsmRecord, 'registeredBy' | 'registeredAt'>, account: string | null | undefined): Promise<boolean> {
   if (!account || record.registeredBy !== account) return false;

@@ -6,7 +6,7 @@
  *   doc-mx8wp3bjj2mt, approved 4.12.2026). A group is a named list of AIMEATs (nodes, each by node id
  *   and key) that private packages are distributed to. The REST routes (routes/package-distribution.ts)
  *   and the MCP tool aimeat_package_distribution call these functions; nothing else changes a group a
- *   person made. A sale, a claim and the older grant API write one-member groups (singleNodeGroup).
+ *   person made. A sale, a claim and the older grant API write one-member groups (giveToSingleNode).
  *
  *   WHO. A group's owner is the account that made it; an operator changes any group. A package goes to
  *   a group only when the caller may decide who it is served to: its author, or an operator (the rule
@@ -23,11 +23,18 @@
  *   out, and changes the group after (its file header says why).
  * @structure DistributionCaller · GroupDeps · MAX_MEMBERS · MAX_GROUPS · listGroups() · getGroup() · createGroup() ·
  *   renameGroup() · deleteGroup() · addMember() · removeMember() · distributePackage() · stopPackage() ·
- *   singleNodeGroup()
+ *   SINGLE_NODE_TRIES · giveToSingleNode()
  * @usage const out = await addMember(deps, { owner: 'alice', isOperator: false }, groupId, { node_id: 'aimeat-bob-001' });
  * @version-history
  *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
  *     knowsPackage), and so does another account's AIMEAT group (consumer accounts phase 1, row 7).
+ *   2026-12-25 — A group is stored only while the account it belongs to stands, and a one-member group
+ *     only while the accounts of the grant stand, 410 ACCOUNT_GONE (services/account/late-write.ts;
+ *     security review portion 60).
+ *   2026-12-25 — giveToSingleNode writes a package into a one-member group and makes the group again when
+ *     it was deleted at that moment (in place of singleNodeGroup); removeMember deletes a one-member group
+ *     only while it has no member; an add to a deleted group is refused 404 (security review portion 60,
+ *     F-e980852a78).
  *   2026-12-17 — createGroup and addMember count again after the write and take a row past the limit
  *     back, so parallel requests cannot pass MAX_GROUPS or MAX_MEMBERS (security review portion 28, F-2fa199a40a).
  *   2026-12-17 — addMember takes a node that is not a peer yet only under the node's own id rule
@@ -36,9 +43,10 @@
  */
 import { randomBytes } from 'node:crypto';
 import { validateNodeId } from '../../../utils/gaii.js';
-import type { Storage, DistributionGroupRow, DistributionOwnerKind } from '../../../storage/interface.js';
+import type { Storage, DistributionGroupRow, DistributionOwnerKind, DistributionPackageRow } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import type { AimeatConfig } from '../../../config.js';
+import { accountsNow, type AccountsNow } from '../../account/late-write.js';
 import type { PackageEntitlement } from '../sale/package-entitlements.js';
 import { readGrants } from '../sale/package-grant-shards.js';
 import { linkPackagePeer } from '../peer/package-peer-register.js';
@@ -81,10 +89,13 @@ function owns(caller: DistributionCaller, g: DistributionGroupRow): boolean {
   return caller.isOperator || (g.ownerKind === 'account' && g.ownerRef === caller.owner);
 }
 
+/** No such group, or it was deleted while this call was changing it. */
+const noGroup = (id: string): Refusal => refuse(404, 'NOT_FOUND', `No AIMEAT group ${id}.`);
+
 async function ownedGroup(storage: Storage, caller: DistributionCaller, id: string): Promise<DistributionGroupRow | Refusal> {
   const g = typeof id === 'string' && id ? await storage.getDistributionGroup(id) : null;
   // Another account's group is a missing one: the group is shown to its owner and an operator only.
-  if (!g || !owns(caller, g)) return refuse(404, 'NOT_FOUND', `No AIMEAT group ${id}.`);
+  if (!g || !owns(caller, g)) return noGroup(id);
   return g;
 }
 
@@ -171,11 +182,12 @@ function newId(): string {
 export async function createGroup(storage: Storage, caller: DistributionCaller, input: { name: unknown }): Promise<Result<{ group: Awaited<ReturnType<typeof summary>> }>> {
   const name = cleanName(input.name);
   if (isRefusal(name)) return name;
+  const accounts = await accountsNow(storage, caller.owner);
   const mine = await storage.listDistributionGroups({ ownerKind: 'account', ownerRef: caller.owner, limit: MAX_GROUPS + 1 });
   if (mine.length >= MAX_GROUPS) return refuse(409, 'TOO_MANY_GROUPS', `An account has at most ${MAX_GROUPS} AIMEAT groups. Delete one first.`);
   const now = new Date().toISOString();
   const row: DistributionGroupRow = { id: newId(), name, ownerKind: 'account', ownerRef: caller.owner, singleNode: null, createdAt: now, updatedAt: now, createdBy: caller.owner };
-  await storage.insertDistributionGroup(row);
+  await accounts.write(() => storage.insertDistributionGroup(row));
   // Counted again after the insert: two creates that both counted one below the limit both wrote, so
   // the one that finds the account past it takes its own row back (F-2fa199a40a).
   const after = await storage.listDistributionGroups({ ownerKind: 'account', ownerRef: caller.owner, limit: MAX_GROUPS + 1 });
@@ -260,7 +272,7 @@ export async function addMember(
   }
 
   const now = new Date().toISOString();
-  await storage.putDistributionMember({ groupId: g.id, nodeId, nodeKey: key, nodeUrl: url ?? already?.nodeUrl ?? null, addedAt: already?.addedAt ?? now, addedBy: already?.addedBy ?? caller.owner });
+  if (!(await storage.putDistributionMember({ groupId: g.id, nodeId, nodeKey: key, nodeUrl: url ?? already?.nodeUrl ?? null, addedAt: already?.addedAt ?? now, addedBy: already?.addedBy ?? caller.owner }))) return noGroup(g.id);
   // Counted again after the write, before the member gets anything: two adds that both counted one
   // below the limit both wrote, so a new member that finds the group past it is taken back (F-2fa199a40a).
   if (!already && (await storage.listDistributionMembers(g.id)).length > MAX_MEMBERS) {
@@ -288,9 +300,9 @@ export async function removeMember(storage: Storage, caller: DistributionCaller,
   for (const d of dists) await applyGrant(storage, d.packageGroupId, nodeId, { mode: 'end', actor: caller.owner, exclude: [{ groupId: g.id, nodeId }] });
   await storage.deleteDistributionMember(g.id, nodeId);
   for (const d of dists) await applyGrant(storage, d.packageGroupId, nodeId, { mode: 'end', actor: caller.owner });
-  // A one-member group made for one AIMEAT has nothing left to say.
-  if (g.singleNode === nodeId && members.length === 1) await storage.deleteDistributionGroup(g.id);
-  else await storage.updateDistributionGroup(g.id, { updatedAt: new Date().toISOString() });
+  // A one-member group made for one AIMEAT has nothing left to say, unless another was added meanwhile.
+  const dropped = g.singleNode === nodeId && members.length === 1 && await storage.deleteDistributionGroupIfEmpty(g.id, 'members');
+  if (!dropped) await storage.updateDistributionGroup(g.id, { updatedAt: new Date().toISOString() });
   return { ok: true, data: { removed: true } };
 }
 
@@ -329,7 +341,7 @@ export async function distributePackage(
   const members = await storage.listDistributionMembers(g.id);
   // The row, then the grants. A stop between the two leaves an end the grants do not have yet;
   // the reconcile at start and in the daily job writes them (distribution-grants.ts).
-  await storage.putDistributionPackage({ groupId: g.id, packageGroupId, updatesUntil, channel, terms: prev?.terms ?? null, since: prev?.since ?? now, updatedAt: now });
+  if (!(await storage.putDistributionPackage({ groupId: g.id, packageGroupId, updatesUntil, channel, terms: prev?.terms ?? null, since: prev?.since ?? now, updatedAt: now }))) return noGroup(g.id);
   for (const m of members) await applyGrant(storage, packageGroupId, m.nodeId, { mode: 'end', actor: caller.owner });
   await storage.updateDistributionGroup(g.id, { updatedAt: now });
   return { ok: true, data: { package_group_id: packageGroupId, updates_until: updatesUntil, channel, members: members.length } };
@@ -342,7 +354,7 @@ export async function stopPackage(storage: Storage, caller: DistributionCaller, 
   const dist = g ? (await storage.listDistributionPackages([g.id])).find(d => d.packageGroupId === packageGroupId) : undefined;
   // The author of a package the group receives may stop it; anyone else but the owner and an operator
   // meets the group as a missing one.
-  if (!g || (!owns(caller, g) && !(dist && pkg?.author === caller.owner))) return refuse(404, 'NOT_FOUND', `No AIMEAT group ${id}.`);
+  if (!g || (!owns(caller, g) && !(dist && pkg?.author === caller.owner))) return noGroup(id);
   if (!dist) return refuse(404, 'NOT_FOUND', `${packageGroupId} is not distributed to this AIMEAT group.`);
   const members = await storage.listDistributionMembers(g.id);
   for (const m of members) await applyGrant(storage, packageGroupId, m.nodeId, { mode: 'end', actor: caller.owner, exclude: [{ groupId: g.id, packageGroupId }] });
@@ -353,25 +365,52 @@ export async function stopPackage(storage: Storage, caller: DistributionCaller, 
 }
 
 /**
- * The one-member group an owner has for one AIMEAT, made when it does not exist: what a sale, a claim,
- * the older grant API and the migration of a grant write into. The member gets `nodeKey` when given.
+ * `accounts`: the accounts the grant is for, read before the caller waited on another node. Absent, the
+ * group's owner is read here; a name nobody has (`operator` on a grant that is migrated) is written as before.
  */
-export async function singleNodeGroup(
-  storage: Storage, owner: { kind: DistributionOwnerKind; ref: string }, nodeId: string,
-  member: { nodeKey: string | null; nodeUrl: string | null; actor: string; now?: string },
-): Promise<DistributionGroupRow> {
-  const now = member.now ?? new Date().toISOString();
+interface SingleNodeMember { nodeKey: string | null; nodeUrl: string | null; actor: string; now: string; accounts?: AccountsNow }
+
+/** How many times a package is put into a one-member group that is deleted at the same moment. */
+export const SINGLE_NODE_TRIES = 5;
+
+/**
+ * Write one package into the one-member group an owner has for one AIMEAT, made when it does not
+ * exist: what a sale, a claim, the older grant API and the migration of a grant write into. `dist`
+ * makes the row from the one the group had for the package. A group that is deleted between being
+ * found and being written to is found or made again (security review portion 60, F-e980852a78).
+ */
+export async function giveToSingleNode(
+  storage: Storage, owner: { kind: DistributionOwnerKind; ref: string }, nodeId: string, member: SingleNodeMember,
+  packageGroupId: string, dist: (had: DistributionPackageRow | undefined) => Omit<DistributionPackageRow, 'groupId' | 'packageGroupId'>,
+): Promise<{ group: DistributionGroupRow; had: DistributionPackageRow | undefined }> {
+  const accounts = member.accounts ?? await accountsNow(storage, null, owner.kind === 'account' ? [owner.ref] : []);
+  for (let i = 0; i < SINGLE_NODE_TRIES; i++) {
+    const group = await singleNodeGroup(storage, owner, nodeId, member, accounts);
+    if (!group) continue;
+    const had = (await storage.listDistributionPackages([group.id])).find(d => d.packageGroupId === packageGroupId);
+    if (await storage.putDistributionPackage({ ...dist(had), groupId: group.id, packageGroupId })) return { group, had };
+  }
+  throw new Error(`The AIMEAT group for ${nodeId} was deleted each time ${packageGroupId} was written to it.`);
+}
+
+/** The one-member group, with the member in it. The member gets `nodeKey` when given. Null when the group was deleted meanwhile. */
+async function singleNodeGroup(
+  storage: Storage, owner: { kind: DistributionOwnerKind; ref: string }, nodeId: string, member: SingleNodeMember, accounts: AccountsNow,
+): Promise<DistributionGroupRow | null> {
+  const { now } = member;
   let g = await storage.findSingleNodeGroup(owner.kind, owner.ref, nodeId);
   if (!g) {
-    g = { id: newId(), name: nodeId, ownerKind: owner.kind, ownerRef: owner.ref, singleNode: nodeId, createdAt: now, updatedAt: now, createdBy: member.actor };
-    await storage.insertDistributionGroup(g);
+    const made: DistributionGroupRow = { id: newId(), name: nodeId, ownerKind: owner.kind, ownerRef: owner.ref, singleNode: nodeId, createdAt: now, updatedAt: now, createdBy: member.actor };
+    await accounts.write(() => storage.insertDistributionGroup(made));
+    g = made;
   }
   const had = (await storage.listDistributionMembers(g.id)).find(m => m.nodeId === nodeId);
   if (!had || (member.nodeKey && had.nodeKey !== member.nodeKey) || (member.nodeUrl && had.nodeUrl !== member.nodeUrl)) {
-    await storage.putDistributionMember({
+    const put = await storage.putDistributionMember({
       groupId: g.id, nodeId, nodeKey: member.nodeKey ?? had?.nodeKey ?? null, nodeUrl: member.nodeUrl ?? had?.nodeUrl ?? null,
       addedAt: had?.addedAt ?? now, addedBy: had?.addedBy ?? member.actor,
     });
+    if (!put) return null;
   }
   return g;
 }

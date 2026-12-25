@@ -6,6 +6,8 @@
  *   Content Service Manifest, MSM = MCP Service Manifest; both keyed by unique `name`. Backs the CSM/MSM
  *   registration + the startup template seeding. Translated to match the Prisma provider.
  * @version-history
+ *   2026-12-25 — createMsm answers MSM_NAME_TAKEN on a unique violation, as SQLite does (security review
+ *     portion 60, C6).
  *   v1.2.0 — 2026-11-07 — CSM visibility and versions (migration 0127): createCsm writes both and answers
  *     CSM_NAME_TAKEN on a unique violation as SQLite does, replaceCsmVersion keeps the replaced version in
  *     "CsmVersion" and raises the version in one transaction, setCsmVisibility, listCsmVersions,
@@ -110,11 +112,17 @@ export const catalogueMethods = {
   },
 
   async createMsm(this: PostgresKyselyStorage, r: MsmRecord): Promise<MsmRecord> {
-    await this.db.insertInto('Msm').values({
-      name: r.name, definition: jsonb(r.definition), category: r.category, authType: r.authType, actionsCount: r.actionsCount,
-      registeredBy: r.registeredBy, registeredAt: new Date(r.registeredAt), updatedAt: new Date(r.updatedAt), federate: r.federate ?? false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any).execute();
+    try {
+      await this.db.insertInto('Msm').values({
+        name: r.name, definition: jsonb(r.definition), category: r.category, authType: r.authType, actionsCount: r.actionsCount,
+        registeredBy: r.registeredBy, registeredAt: new Date(r.registeredAt), updatedAt: new Date(r.updatedAt), federate: r.federate ?? false,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any).execute();
+    } catch (err: unknown) {
+      // The SQLite provider's answer to a taken name, as createCsm above (23505 unique_violation).
+      if ((err as { code?: string })?.code === '23505') throw new Error('MSM_NAME_TAKEN', { cause: err });
+      throw err;
+    }
     return r;
   },
   async getMsm(this: PostgresKyselyStorage, name: string): Promise<MsmRecord | null> {

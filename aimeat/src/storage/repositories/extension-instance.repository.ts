@@ -11,6 +11,8 @@
  *   - listExtensionInstancesByOwner(ownerIdentity): the same rows, read for the owner's data export
  *
  * @version-history
+ *   2026-12-25 — The two *ByOwner methods also match the instances the account's agents made (security
+ *     review portion 60, C5).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
  *     translations are the ones read (security review portion 27, F-bde5fb14b1).
  *   2026-12-13 — listExtensionInstancesByOwner, for the account's data export.
@@ -34,7 +36,8 @@ export interface ExtensionInstanceRepository {
     expected: Pick<ExtensionInstanceRecord, 'config' | 'status' | 'translations'>, updates: Partial<ExtensionInstanceRecord>,
   ): Promise<ExtensionInstanceRecord | null>;
   deleteExtensionInstance(extensionName: string, instanceId: string): Promise<boolean>;
+  /** Delete the instances `ownerIdentity` made, and those an identity under it made (`bot#alice@node`). */
   deleteExtensionInstancesByOwner(ownerIdentity: string): Promise<number>;
-  /** The instances deleteExtensionInstancesByOwner deletes (createdBy = ownerIdentity), oldest first, a page at a time. */
+  /** The instances deleteExtensionInstancesByOwner deletes, oldest first, a page at a time. */
   listExtensionInstancesByOwner(ownerIdentity: string, page: { limit: number; offset?: number }): Promise<ExtensionInstanceRecord[]>;
 }

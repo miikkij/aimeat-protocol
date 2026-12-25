@@ -12,6 +12,8 @@
  *     with no await between them (security review portion 58, coherence C6).
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility (Postgres migration 0190).
  *   2026-12-25 — nameSince of an extension and a cortex is written at creation and read; no update changes it.
+ *   2026-12-25 — The instances of an account are also those its agents made, in the list for its data
+ *     export and in the delete at its erasure (security review portion 60, C5).
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
  *     matched with GLOB, with regard to case (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
@@ -34,6 +36,7 @@ import type { ExtensionRecord, CortexExtensionRecord, ExtensionInstanceRecord } 
 import type { SqliteStorage } from '../index.js';
 import { stableStringify } from '../../../../utils/stable-json.js';
 import { globShape } from '../../../key-prefix.js';
+import { accountBinds, ofAccount } from './capabilities.js';
 
 export const nodeExtEscrowMethods = {
 
@@ -382,14 +385,14 @@ export const nodeExtEscrowMethods = {
   },
 
   async deleteExtensionInstancesByOwner(this: SqliteStorage, ownerIdentity: string): Promise<number> {
-    const result = this.db.prepare('DELETE FROM extension_instances WHERE createdBy = ?').run(ownerIdentity);
+    const result = this.db.prepare(`DELETE FROM extension_instances WHERE ${ofAccount('createdBy')}`).run(...accountBinds(ownerIdentity));
     return result.changes;
   },
 
   async listExtensionInstancesByOwner(this: SqliteStorage, ownerIdentity: string, page: { limit: number; offset?: number }): Promise<ExtensionInstanceRecord[]> {
     const rows = this.db.prepare(
-      'SELECT * FROM extension_instances WHERE createdBy = ? ORDER BY createdAt ASC, extensionName ASC, id ASC LIMIT ? OFFSET ?',
-    ).all(ownerIdentity, Math.min(Math.max(page.limit, 1), 1000), Math.max(page.offset ?? 0, 0)) as Record<string, unknown>[];
+      `SELECT * FROM extension_instances WHERE ${ofAccount('createdBy')} ORDER BY createdAt ASC, extensionName ASC, id ASC LIMIT ? OFFSET ?`,
+    ).all(...accountBinds(ownerIdentity), Math.min(Math.max(page.limit, 1), 1000), Math.max(page.offset ?? 0, 0)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeExtensionInstance(r));
   },
 

@@ -8,6 +8,8 @@
  * @structure subdomainSiteMethods
  * @usage Object.assign(SqliteStorage.prototype, subdomainSiteMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — deleteSubdomainSite deletes a held label only while it carries the mark the
+ *     caller read, when the caller gives it, mirroring Postgres (security review portion 60).
  *   v1.2.0 — 2026-10-25 — The `heldSince` column is written on create and update (null clears it) and
  *     read back, mirroring Postgres 0119 (secaudit2026oct22, app-label-recycled-after-delete).
  *   v1.1.0 — 2026-10-25 — The `origin` column is written on create and update and read back (null when
@@ -76,8 +78,10 @@ export const subdomainSiteMethods = {
     return this.getSubdomainSite(subdomain);
   },
 
-  async deleteSubdomainSite(this: SqliteStorage, subdomain: string): Promise<boolean> {
-    const result = this.db.prepare('DELETE FROM subdomain_sites WHERE subdomain = ?').run(subdomain);
+  async deleteSubdomainSite(this: SqliteStorage, subdomain: string, stillHeldSince?: string): Promise<boolean> {
+    const result = stillHeldSince === undefined
+      ? this.db.prepare('DELETE FROM subdomain_sites WHERE subdomain = ?').run(subdomain)
+      : this.db.prepare('DELETE FROM subdomain_sites WHERE subdomain = ? AND heldSince = ?').run(subdomain, stillHeldSince);
     return result.changes > 0;
   },
 

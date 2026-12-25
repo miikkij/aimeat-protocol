@@ -10,6 +10,10 @@
  * @version-history
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility (migration 0190).
  *   2026-12-25 — nameSince of an extension and a cortex is written at creation and read (migration 0189).
+ *   2026-12-25 — The instances of an account are also those its agents made, in the list for its data
+ *     export and in the delete at its erasure (security review portion 60, C5).
+ *   2026-12-25 — createCortexExtension answers "already exists" for a taken name only; another failure
+ *     keeps its cause (security review portion 60, C7).
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
  *     matched with an escaped LIKE (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
@@ -39,6 +43,7 @@ import type {
 import type { CortexExtension, Extension, ExtensionInstance } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
+import { ofAccount } from './capabilities.js';
 import { likeShape } from '../../../key-prefix.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
@@ -189,7 +194,13 @@ export const nodeExtEscrowMethods = {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any).execute();
       return record;
-    } catch { throw new Error(`Cortex extension "${record.name}" already exists`); }
+    } catch (err: unknown) {
+      // Only a taken name is "already exists" (23505 unique_violation), as on SQLite. Every other
+      // failure reaches the caller as it is: an install answered "already installed" for a write the
+      // database had refused, and the log had no cause.
+      if ((err as { code?: string })?.code === '23505') throw new Error(`Cortex extension "${record.name}" already exists`, { cause: err });
+      throw err;
+    }
   },
   async getCortexExtension(this: PostgresKyselyStorage, name: string): Promise<CortexExtensionRecord | null> {
     const r = await this.db.selectFrom('CortexExtension').selectAll().where('name', '=', name).executeTakeFirst();
@@ -299,11 +310,11 @@ export const nodeExtEscrowMethods = {
     return Number(r.numDeletedRows ?? 0) > 0;
   },
   async deleteExtensionInstancesByOwner(this: PostgresKyselyStorage, ownerIdentity: string): Promise<number> {
-    const r = await this.db.deleteFrom('ExtensionInstance').where('createdBy', '=', ownerIdentity).executeTakeFirst();
+    const r = await this.db.deleteFrom('ExtensionInstance').where(ofAccount('createdBy', ownerIdentity)).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
   async listExtensionInstancesByOwner(this: PostgresKyselyStorage, ownerIdentity: string, page: { limit: number; offset?: number }): Promise<ExtensionInstanceRecord[]> {
-    const rows = await this.db.selectFrom('ExtensionInstance').selectAll().where('createdBy', '=', ownerIdentity)
+    const rows = await this.db.selectFrom('ExtensionInstance').selectAll().where(ofAccount('createdBy', ownerIdentity))
       .orderBy('createdAt', 'asc').orderBy('extensionName', 'asc').orderBy('instanceId', 'asc')
       .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute();
     return rows.map(toInstance);

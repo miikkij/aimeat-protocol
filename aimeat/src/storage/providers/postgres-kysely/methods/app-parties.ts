@@ -16,12 +16,16 @@
  * @structure appPartyMethods · toParty · toData · partyColumns · staleWhere · listLimit
  * @usage Object.assign(PostgresKyselyStorage.prototype, appPartyMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — putAppPartyData stores nothing for a person who is removed, and the removals take what a
+ *     save beside them stored; the clean-up of old signups leaves one renewed meanwhile (security review
+ *     portion 60, F-cefa210cd7, F-a7adefeac3).
  *   v1.1.0 — 2026-11-26 — countAppPartiesByApp().
  *   v1.0.0 — 2026-11-15 — Initial
  */
 import { sql, type Kysely, type ExpressionBuilder } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
 import type { DB } from '../db-types.js';
+import { APP_PARTY_SHARED } from '../../../types/app-parties.js';
 import type {
   AppPartyRow, AppPartyLiveRule, AppPartyInsertResult, AppPartyDataRow, AppPartyImportResult,
 } from '../../../types/app-parties.js';
@@ -100,19 +104,19 @@ export const appPartyMethods = {
       const have = await db.selectFrom('AppParty').select('uid')
         .where('appId', '=', row.appId).where('emailHash', '=', row.emailHash).executeTakeFirst();
       if (have) return { outcome: 'exists' as const, dropped: [] };
+      // The stale rows are locked before the places are counted. A new link written meanwhile
+      // (updateAppParty takes no app lock) is waited for, and the lock tests the row again, so a renewed
+      // signup is no longer in this list, and the count below sees it as live.
+      const dropped = !rule.staleBefore ? [] : (await db.selectFrom('AppParty').selectAll().where('appId', '=', row.appId)
+        .where(staleWhere(rule)).orderBy('uid').forUpdate().execute()).map(r => toParty(r as unknown as Row));
       let live = db.selectFrom('AppParty').select(eb => eb.fn.countAll<string>().as('n')).where('appId', '=', row.appId);
       if (rule.staleBefore) live = live.where(eb => eb.not(staleWhere(rule)(eb)));
       const n = Number((await live.executeTakeFirst())?.n ?? 0);
       // Refused before anything is written: the stale rows stay until a signup that fits removes them.
       if (n >= cap) return { outcome: 'full' as const, dropped: [] };
-      let dropped: AppPartyRow[] = [];
-      if (rule.staleBefore) {
-        dropped = (await db.selectFrom('AppParty').selectAll().where('appId', '=', row.appId).where(staleWhere(rule)).execute())
-          .map(r => toParty(r as unknown as Row));
-        for (const d of dropped) {
-          await db.deleteFrom('AppPartyData').where('appId', '=', d.appId).where('partyUid', '=', d.uid).execute();
-          await db.deleteFrom('AppParty').where('uid', '=', d.uid).execute();
-        }
+      for (const d of dropped) {
+        await db.deleteFrom('AppParty').where('uid', '=', d.uid).execute();
+        await db.deleteFrom('AppPartyData').where('appId', '=', d.appId).where('partyUid', '=', d.uid).execute();
       }
       await db.insertInto('AppParty').values({ uid: row.uid, ...partyColumns(row), version: row.version || 1 }).execute();
       return { outcome: 'created' as const, dropped };
@@ -166,27 +170,28 @@ export const appPartyMethods = {
   },
 
   async deleteAppParty(this: Db, appId: string, uid: string): Promise<{ removed: boolean; data: number }> {
+    // The person first, then the data, here and in the two deletes below: the delete of the person waits
+    // for a save that holds the row (putAppPartyData), and the next statement then sees what it stored.
     return this.transaction(async () => {
-      const data = await this.db.deleteFrom('AppPartyData').where('appId', '=', appId).where('partyUid', '=', uid).executeTakeFirst();
       const res = await this.db.deleteFrom('AppParty').where('appId', '=', appId).where('uid', '=', uid).executeTakeFirst();
+      const data = await this.db.deleteFrom('AppPartyData').where('appId', '=', appId).where('partyUid', '=', uid).executeTakeFirst();
       return { removed: Number(res.numDeletedRows) > 0, data: Number(data.numDeletedRows) };
     });
   },
 
   async deleteAppPartiesByApp(this: Db, appId: string): Promise<{ parties: AppPartyRow[]; data: number }> {
     return this.transaction(async () => {
-      const parties = (await this.db.selectFrom('AppParty').selectAll().where('appId', '=', appId).execute())
+      const parties = (await this.db.deleteFrom('AppParty').where('appId', '=', appId).returningAll().execute())
         .map(r => toParty(r as unknown as Row));
       const data = await this.db.deleteFrom('AppPartyData').where('appId', '=', appId).executeTakeFirst();
-      await this.db.deleteFrom('AppParty').where('appId', '=', appId).execute();
       return { parties, data: Number(data.numDeletedRows) };
     });
   },
 
   async deleteAppPartiesByOwner(this: Db, ownerGhii: string): Promise<number> {
     return this.transaction(async () => {
-      const data = await this.db.deleteFrom('AppPartyData').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
       const parties = await this.db.deleteFrom('AppParty').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
+      const data = await this.db.deleteFrom('AppPartyData').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
       return Number(data.numDeletedRows) + Number(parties.numDeletedRows);
     });
   },
@@ -212,10 +217,16 @@ export const appPartyMethods = {
     return r ? toData(r as unknown as Row) : null;
   },
 
-  async putAppPartyData(this: Db, row: Omit<AppPartyDataRow, 'version'>, maxCollections: number): Promise<{ stored: boolean; version: number }> {
+  async putAppPartyData(this: Db, row: Omit<AppPartyDataRow, 'version'>, maxCollections: number): Promise<{ stored: boolean; version: number; gone?: true }> {
     return this.transaction(async () => {
       const db = this.db;
       await sql`SELECT pg_advisory_xact_lock(hashtext(${`app-party-data:${row.appId}:${row.partyUid}`}))`.execute(db);
+      // The person's row is held until the commit, so a removal waits for this save, and a save that
+      // waited for a removal finds nobody. The shared collections belong to no person.
+      if (row.partyUid !== APP_PARTY_SHARED && !(await db.selectFrom('AppParty').select('uid')
+        .where('appId', '=', row.appId).where('uid', '=', row.partyUid).forKeyShare().executeTakeFirst())) {
+        return { stored: false, version: 0, gone: true as const };
+      }
       const cur = await db.selectFrom('AppPartyData').select('version')
         .where('appId', '=', row.appId).where('partyUid', '=', row.partyUid).where('key', '=', row.key).executeTakeFirst();
       const value = JSON.stringify(row.value ?? null);

@@ -352,7 +352,7 @@
     },
     "ExtensionInstance.createdBy": {
       "role": "ownership",
-      "current": "eraseOwner deletes matches for both the bare owner name and GHII.",
+      "current": "eraseOwner deletes matches for the bare owner name and the GHII, and for an identity under either (an agent of the account).",
       "reason": "These fields identify the account whose scheduled executions or instances must end.",
       "evidence": [
         "src/services/owner/erasure.ts",

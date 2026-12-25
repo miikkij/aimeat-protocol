@@ -28,6 +28,8 @@
  *   await holdAppLabels(storage, ownerName, filename, config);       // when an app goes away
  *   scheduler.registerCoreHandler('held-label-release', () => sweepHeldAppLabels(storage, config));
  * @version-history
+ *   v1.5.1 — 2026-12-25 — A label is released only while it still carries the held mark that was read: an
+ *     app published again during the sweep keeps its address (security review portion 60).
  *   v1.5.0 — 2026-12-22 — An operator's redirect to a deleted app stays a redirect and the operators are
  *     told; the app's label is kept while it leads there. An erased account's operator-chosen label
  *     becomes a publisher's label, as a transfer makes it (Jouni, 2026-12-22).
@@ -86,6 +88,10 @@ const ownerOfTarget = (target: string): string => target.slice(0, Math.max(0, ta
 
 type LimitConfig = Pick<AimeatConfig, 'appHeldLabelDays' | 'appHeldLabelsPerOwner' | 'appHost' | 'baseUrl'>;
 
+/** Release one held label while it still carries the mark read here: an app that came back took it off. */
+const release = async (storage: Storage, s: SubdomainSiteRecord): Promise<boolean> =>
+  !!s.heldSince && storage.deleteSubdomainSite(s.subdomain, s.heldSince);
+
 /**
  * Release the held labels past the per-owner limit among `held`, the one held longest first. The caller
  * leaves out the labels an operator's redirect leads to: they are not released, and the operator's
@@ -104,7 +110,7 @@ async function releaseOverLimit(storage: Storage, config: LimitConfig, held: Sub
     if (rows.length <= cap) continue;
     rows.sort((a, b) => Date.parse(a.heldSince ?? '') - Date.parse(b.heldSince ?? '') || a.subdomain.localeCompare(b.subdomain));
     for (const s of rows.slice(0, rows.length - cap)) {
-      if (await storage.deleteSubdomainSite(s.subdomain)) released.push(s.subdomain);
+      if (await release(storage, s)) released.push(s.subdomain);
     }
   }
   return released;
@@ -245,7 +251,7 @@ export async function sweepHeldAppLabels(storage: Storage, config: AimeatConfig,
       continue;
     }
     if (cutoff !== null && Date.parse(s.heldSince) < cutoff) {
-      if (await storage.deleteSubdomainSite(s.subdomain)) released.push(s.subdomain);
+      if (await release(storage, s)) released.push(s.subdomain);
       continue;
     }
     stillHeld.push(s);

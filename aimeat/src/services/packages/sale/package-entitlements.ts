@@ -35,6 +35,11 @@
  * @version-history
  *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
  *     knowsPackage; consumer accounts phase 1, row 7).
+ *   2026-12-25 — The one-member group of a grant is made only while the account that gives it and the
+ *     package's author stand: the node's card is read over the network in between
+ *     (services/account/late-write.ts; security review portion 60).
+ *   2026-12-25 — A revoke deletes a one-member group only while it has no package, and a sale that meets
+ *     the delete makes the group again (security review portion 60, F-e980852a78).
  *   2026-12-17 — A grant to a node that holds no grant and is no peer takes the node's own id rule
  *     (utils/gaii.ts validateNodeId) (coherence C4); a claim's redeem keeps the key of a grant the node
  *     holds already (`claim`, F-b635c6bf69) (secaudit portion 28).
@@ -103,8 +108,9 @@ import { knowsPackage } from '../compose/package-read.js';
 import { NS_PACKAGE_ENTITLEMENTS, readGrants, writeGrant, listAllGrants } from './package-grant-shards.js';
 import { grantKeyFor, grantKeyView, grantKeyMismatchMessage, type GrantKeyView } from './package-grant-keys.js';
 import { applyGrant } from '../distribution/distribution-grants.js';
+import { accountsNow } from '../../account/late-write.js';
 import type { CatalogueEntry } from '../catalogue/catalogue-listing.js';
-import { singleNodeGroup } from '../distribution/distribution-groups.js';
+import { giveToSingleNode, SINGLE_NODE_TRIES } from '../distribution/distribution-groups.js';
 import { validateNodeId } from '../../../utils/gaii.js';
 
 export { NS_PACKAGE_ENTITLEMENTS };
@@ -228,6 +234,10 @@ export async function grantEntitlement(
         claim?: boolean;
     } = {},
 ): Promise<EntitlementResult> {
+    // The author is the last part of a package's group id, and an operator may grant another's package.
+    // Neither needs an account here: a package of the node's own is granted as before.
+    const author = input.groupId.split('::').pop();
+    const accounts = await accountsNow(storage, null, [caller.owner, ...(author ? [author] : [])]);
     const refused = await mayManage(storage, input.groupId, caller);
     if (refused) return refused;
     if (!NODE_RE.test(input.nodeId)) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'node_id is a node id such as "aimeat-customer-001".' };
@@ -297,24 +307,26 @@ export async function grantEntitlement(
     // that gives the package to the node, so a later end another group gives still counts.
     const owner = peerOpts.seller ? { kind: 'seller' as const, ref: peerOpts.seller } : { kind: 'account' as const, ref: caller.owner };
     const nodeUrl = input.node && typeof (input.node as { url?: unknown }).url === 'string' ? (input.node as { url: string }).url : null;
-    const group = await singleNodeGroup(storage, owner, input.nodeId, { nodeKey: key.nodeKey, nodeUrl, actor: peerOpts.seller ?? caller.owner, now });
-    const had = (await storage.listDistributionPackages([group.id])).find(d => d.packageGroupId === input.groupId);
-    await storage.putDistributionPackage({
-        groupId: group.id, packageGroupId: input.groupId,
-        // An omitted date keeps this group's own date, or the grant's for a group made now.
-        updatesUntil: input.updatesUntil === undefined ? (had ? had.updatesUntil : updatesUntil) : updatesUntil,
-        channel,
-        terms: (input.terms ?? had?.terms ?? (peerOpts.seller && prev?.terms ? prev.terms : null)) as Record<string, unknown> | null,
-        since: had?.since ?? now, updatedAt: now,
-    });
     // A key this call names (a node, or a new grant's peer key) is written as named; a grant that keeps
     // its own key keeps the one stored when it is written, so a rotation since the read stays
     // (distribution-grants.ts applyGrant; secaudit portion 28, F-7a8f84936d).
     const named = (input.node !== undefined && input.node !== null) || !prev?.nodeKey;
-    const entitlement = await applyGrant(storage, input.groupId, input.nodeId, {
-        mode: 'end', actor: caller.owner, ...(named ? { explicitKey: key.nodeKey, explicitVia: key.via } : {}), now,
-        ...(typeof input.note === 'string' && input.note ? { note: input.note.slice(0, 500) } : {}),
-    });
+    let entitlement: PackageEntitlement | null = null;
+    // No grant was computed when the node was taken out of the group, or the group deleted, between the
+    // two writes: the package is written again, into the group there is then or a new one.
+    for (let i = 0; i < SINGLE_NODE_TRIES && !entitlement; i++) {
+        await giveToSingleNode(storage, owner, input.nodeId, { nodeKey: key.nodeKey, nodeUrl, actor: peerOpts.seller ?? caller.owner, now, accounts }, input.groupId, had => ({
+            // An omitted date keeps this group's own date, or the grant's for a group made now.
+            updatesUntil: input.updatesUntil === undefined ? (had ? had.updatesUntil : updatesUntil) : updatesUntil,
+            channel,
+            terms: (input.terms ?? had?.terms ?? (peerOpts.seller && prev?.terms ? prev.terms : null)) as Record<string, unknown> | null,
+            since: had?.since ?? now, updatedAt: now,
+        }));
+        entitlement = await applyGrant(storage, input.groupId, input.nodeId, {
+            mode: 'end', actor: caller.owner, ...(named ? { explicitKey: key.nodeKey, explicitVia: key.via } : {}), now,
+            ...(typeof input.note === 'string' && input.note ? { note: input.note.slice(0, 500) } : {}),
+        });
+    }
     if (!entitlement) throw new Error(`The grant of ${input.nodeId} to ${input.groupId} was not written.`);
     return { ok: true, entitlement, peerRegistered, peerPending };
 }
@@ -355,7 +367,8 @@ export async function revokeEntitlement(
     await applyGrant(storage, groupId, nodeId, { mode: 'delete', actor: caller.owner, exclude: removable.map(g => ({ groupId: g.id, packageGroupId: groupId })) });
     for (const g of removable) {
         await storage.deleteDistributionPackage(g.id, groupId);
-        if (!(await storage.listDistributionPackages([g.id])).length) await storage.deleteDistributionGroup(g.id);
+        // Asked and deleted in one act: a package sold to the node meanwhile keeps the group.
+        await storage.deleteDistributionGroupIfEmpty(g.id, 'packages');
     }
     return { ok: true };
 }

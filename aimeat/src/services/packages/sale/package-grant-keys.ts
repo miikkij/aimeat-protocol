@@ -38,6 +38,8 @@
  *   const key = grantKeyFor(peers, nodeId, groupId, input.node, prev, othersGrant); if (!key.ok) return key;
  *   await moveGrantKeys(storage, nodeId, oldKey, newKey);   // after a signed key rotation
  * @version-history
+ *   2026-12-25 — A rebind changes the key of the member rows that are still there; it put a removed node
+ *     back into its group (security review portion 60, C4).
  *   2026-12-17 — grantKeyFor refuses GRANT_KEY_MISMATCH a key for another's grant that is bound to no key,
  *     as for one bound to another key: such a grant waits for its author's rebind (secaudit portion 28,
  *     F-1a53725d29); a claim's redeem counts as another's grant (F-b635c6bf69). A rebind and a rotation change
@@ -223,7 +225,9 @@ export async function rebindNodeGrants(
       const g = await storage.getDistributionGroup(m.groupId);
       if (!g || g.ownerKind !== 'account' || g.ownerRef !== caller.owner) continue;
     }
-    await storage.putDistributionMember({ ...m, nodeKey: publicKey });
+    // Only a row that is still there, with the key read above: writing the whole row back put a node
+    // that was removed meanwhile into the group again (security review portion 60, C4).
+    await storage.setDistributionMemberKeys(nodeId, m.nodeKey, publicKey, [m.groupId]);
   }
   const peerKey = peers.get(nodeId)?.publicKey;
   logger.info('Package grants rebound to a node key', { nodeId, by: caller.owner, operator: caller.isOperator, rebound: rebound.length, unchanged });

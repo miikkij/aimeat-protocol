@@ -7,6 +7,8 @@
  * @structure packageDistributionMethods · toGroup · toMember · toPackage · listLimit
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-25 — deleteDistributionGroupIfEmpty; a package or a member is not added to a group that is
+ *     gone (security review portion 60, F-e980852a78).
  *   v1.0.1 — 2026-12-04 — inChunks takes its table and column as one closed type (ChunkTarget), and
  *     is listed in check-runtime-read-targets.ts, which refused it on main.
  *   v1.0.0 — 2026-12-04 — Initial
@@ -132,10 +134,25 @@ export const packageDistributionMethods = {
     return run(id);
   },
 
-  async putDistributionMember(this: SqliteStorage, row: DistributionMemberRow): Promise<void> {
-    this.db.prepare(`INSERT INTO package_distribution_members (groupId, nodeId, nodeKey, nodeUrl, addedAt, addedBy) VALUES (?, ?, ?, ?, ?, ?)
+  async deleteDistributionGroupIfEmpty(this: SqliteStorage, id: string, of: 'packages' | 'members'): Promise<boolean> {
+    const empty = of === 'packages'
+      ? 'NOT EXISTS (SELECT 1 FROM package_distribution_packages WHERE groupId = @id)'
+      : 'NOT EXISTS (SELECT 1 FROM package_distribution_members WHERE groupId = @id)';
+    // The question is in the DELETE itself; the rows the group still has go after it.
+    const run = this.db.transaction((): boolean => {
+      if (!this.db.prepare(`DELETE FROM package_distribution_groups WHERE id = @id AND ${empty}`).run({ id }).changes) return false;
+      this.db.prepare('DELETE FROM package_distribution_members WHERE groupId = ?').run(id);
+      this.db.prepare('DELETE FROM package_distribution_packages WHERE groupId = ?').run(id);
+      return true;
+    });
+    return run();
+  },
+
+  async putDistributionMember(this: SqliteStorage, row: DistributionMemberRow): Promise<boolean> {
+    return this.db.prepare(`INSERT INTO package_distribution_members (groupId, nodeId, nodeKey, nodeUrl, addedAt, addedBy)
+      SELECT @groupId, @nodeId, @nodeKey, @nodeUrl, @addedAt, @addedBy WHERE EXISTS (SELECT 1 FROM package_distribution_groups WHERE id = @groupId)
       ON CONFLICT (groupId, nodeId) DO UPDATE SET nodeKey = excluded.nodeKey, nodeUrl = excluded.nodeUrl`)
-      .run(row.groupId, row.nodeId, row.nodeKey, row.nodeUrl, row.addedAt, row.addedBy);
+      .run({ groupId: row.groupId, nodeId: row.nodeId, nodeKey: row.nodeKey, nodeUrl: row.nodeUrl, addedAt: row.addedAt, addedBy: row.addedBy }).changes > 0;
   },
 
   async deleteDistributionMember(this: SqliteStorage, groupId: string, nodeId: string): Promise<boolean> {
@@ -166,10 +183,14 @@ export const packageDistributionMethods = {
     return changed;
   },
 
-  async putDistributionPackage(this: SqliteStorage, row: DistributionPackageRow): Promise<void> {
-    this.db.prepare(`INSERT INTO package_distribution_packages (groupId, packageGroupId, updatesUntil, channel, terms, since, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)
+  async putDistributionPackage(this: SqliteStorage, row: DistributionPackageRow): Promise<boolean> {
+    return this.db.prepare(`INSERT INTO package_distribution_packages (groupId, packageGroupId, updatesUntil, channel, terms, since, updatedAt)
+      SELECT @groupId, @packageGroupId, @updatesUntil, @channel, @terms, @since, @updatedAt WHERE EXISTS (SELECT 1 FROM package_distribution_groups WHERE id = @groupId)
       ON CONFLICT (groupId, packageGroupId) DO UPDATE SET updatesUntil = excluded.updatesUntil, channel = excluded.channel, terms = excluded.terms, updatedAt = excluded.updatedAt`)
-      .run(row.groupId, row.packageGroupId, row.updatesUntil, row.channel, row.terms ? JSON.stringify(row.terms) : null, row.since, row.updatedAt);
+      .run({
+        groupId: row.groupId, packageGroupId: row.packageGroupId, updatesUntil: row.updatesUntil, channel: row.channel,
+        terms: row.terms ? JSON.stringify(row.terms) : null, since: row.since, updatedAt: row.updatedAt,
+      }).changes > 0;
   },
 
   async deleteDistributionPackage(this: SqliteStorage, groupId: string, packageGroupId: string): Promise<boolean> {

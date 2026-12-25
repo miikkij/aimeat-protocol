@@ -19,7 +19,11 @@
  *   2026-12-25 -- Add e2e-schema-lock-own-account.ts: a structure lock holds the account that set it and no other.
  *   2026-12-25 -- Add e2e-ext-caller-scopes-keep.ts: the callers of an extension from before the update keep its use.
  *   2026-12-25 -- Add e2e-ext-caller-scopes.ts: an extension reads files and publishes packages with its caller's permissions.
+ *   2026-12-25 -- e2e-msm-ownership.ts joins the list (not the guard tier): the next account of an erased name does
+ *     not delete its MSM integrations (security review portion 60, C3).
  *   2026-12-25 -- Add e2e-agent-acts-alone-work.ts: an agent does the owner's acts on the account's work alone (security review, items E1.1 to E1.7).
+ *   2026-12-25 -- e2e-app-catalogue-reads.ts joins the list (not the guard tier): the tag search, the page and the
+ *     store lists of the app catalogue (security review portion 60).
  *   2026-12-25 -- A green suite is recorded with the change it ran on, so pnpm ready does not run it again.
  *   2026-12-25 -- Add e2e-agent-acts-alone-account.ts: an agent does the owner's acts on the account alone (security review, items E2.1 to E2.7).
  *   2026-12-24 -- Add e2e-operator-profile.ts: an operator clears a person's profile content and never deletes the profile of an account that exists (security review, item 45.1).
@@ -1154,6 +1158,8 @@ const ALL_SUITES = [
     'test/e2e-app-legal.ts',
     'test/e2e-app-rows.ts',
     'test/e2e-app-store-license.ts',
+    // The catalogue's tag search over apps without tags, its page bounds, and the store lists (2026-12-25).
+    'test/e2e-app-catalogue-reads.ts',
     'test/e2e-catalogue-identity.ts',
     'test/e2e-app-protect.ts',
     'test/e2e-app-descriptions.ts',
@@ -2446,6 +2452,8 @@ const ALL_SUITES = [
     'test/e2e-csm.ts',
     // Who controls a CSM and who reads its schema-lock row: ruling 2 on deletion, a package CSM's prefix, the next account of an erased name, a private CSM's lock row (secaudit2026nov08 round 14).
     'test/e2e-csm-ownership.ts',
+    // Who deletes an MSM integration: its registering account and the operator, not the next account of an erased name (security review portion 60, C3).
+    'test/e2e-msm-ownership.ts',
     // The one-time share link: the mail, preview, redeem once with a new key, the refusals, and DuckDB and pandas reading as a party (WP9b). Runs its own node with mail on (28566).
     'test/e2e-party-invite.ts',
     // The Eclipse Dataspace Protocol provider: version, catalog, negotiation with approval and autoAgree, pull transfer, termination (plan doc-mvwxcas3dom3, D8).

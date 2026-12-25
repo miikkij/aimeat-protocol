@@ -20,6 +20,8 @@
  *   PackageServedRow · PackageDistributionRepository
  * @usage import type { DistributionGroupRow } from '../storage/interface.js';
  * @version-history
+ *   2026-12-25 — deleteDistributionGroupIfEmpty; a package or a member is not added to a group that is
+ *     gone (security review portion 60, F-e980852a78).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
 
@@ -87,16 +89,23 @@ export interface PackageDistributionRepository {
   updateDistributionGroup(id: string, patch: { name?: string; singleNode?: string | null; updatedAt: string }): Promise<boolean>;
   /** Remove the group with its members and packages. Whether there was one. */
   deleteDistributionGroup(id: string): Promise<boolean>;
-  /** Insert a member, or replace the one with the same group and node. */
-  putDistributionMember(row: DistributionMemberRow): Promise<void>;
+  /**
+   * Remove the group, with the rows it still has, only while it has no package (`packages`) or no
+   * member (`members`). The question and the delete are one act: a package or a member added at the
+   * same moment is either seen and keeps the group, or is refused because the group is gone. Whether
+   * the group was removed.
+   */
+  deleteDistributionGroupIfEmpty(id: string, of: 'packages' | 'members'): Promise<boolean>;
+  /** Insert a member, or replace the one with the same group and node. False, and nothing written, when the group is gone. */
+  putDistributionMember(row: DistributionMemberRow): Promise<boolean>;
   deleteDistributionMember(groupId: string, nodeId: string): Promise<boolean>;
   listDistributionMembers(groupId: string): Promise<DistributionMemberRow[]>;
   /** Every group membership of one node. */
   listDistributionMembershipsOfNode(nodeId: string): Promise<DistributionMemberRow[]>;
   /** Move member keys of one node from `fromKey` to `toKey` (a signed key rotation, a rebind); only in `groupIds` when given. The rows changed. */
   setDistributionMemberKeys(nodeId: string, fromKey: string | null, toKey: string, groupIds?: string[]): Promise<number>;
-  /** Insert a distribution, or replace the one with the same group and package. */
-  putDistributionPackage(row: DistributionPackageRow): Promise<void>;
+  /** Insert a distribution, or replace the one with the same group and package. False, and nothing written, when the group is gone. */
+  putDistributionPackage(row: DistributionPackageRow): Promise<boolean>;
   deleteDistributionPackage(groupId: string, packageGroupId: string): Promise<boolean>;
   /** The packages of these groups. */
   listDistributionPackages(groupIds: string[]): Promise<DistributionPackageRow[]>;

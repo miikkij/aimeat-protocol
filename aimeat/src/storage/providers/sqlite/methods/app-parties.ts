@@ -12,11 +12,13 @@
  * @structure appPartyMethods · toParty · toData · partyParams · STALE · listLimit
  * @usage Object.assign(SqliteStorage.prototype, appPartyMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — putAppPartyData stores nothing for a person who is removed (security review portion 60, F-cefa210cd7).
  *   v1.1.0 — 2026-11-26 — countAppPartiesByApp().
  *   v1.0.0 — 2026-11-15 — Initial
  */
 import type Database from 'better-sqlite3';
 import { logger } from '../../../../utils/logger.js';
+import { APP_PARTY_SHARED } from '../../../types/app-parties.js';
 import type {
   AppPartyRow, AppPartyLiveRule, AppPartyInsertResult, AppPartyDataRow, AppPartyImportResult,
 } from '../../../types/app-parties.js';
@@ -197,9 +199,14 @@ export const appPartyMethods = {
     return r ? toData(r) : null;
   },
 
-  async putAppPartyData(this: Db, row: Omit<AppPartyDataRow, 'version'>, maxCollections: number): Promise<{ stored: boolean; version: number }> {
+  async putAppPartyData(this: Db, row: Omit<AppPartyDataRow, 'version'>, maxCollections: number): Promise<{ stored: boolean; version: number; gone?: true }> {
     const value = JSON.stringify(row.value ?? null);
-    const run = this.db.transaction((): { stored: boolean; version: number } => {
+    const run = this.db.transaction((): { stored: boolean; version: number; gone?: true } => {
+      // A person who was removed keeps nothing here. The shared collections belong to no person.
+      if (row.partyUid !== APP_PARTY_SHARED
+        && !this.db.prepare('SELECT uid FROM app_parties WHERE appId = ? AND uid = ?').get(row.appId, row.partyUid)) {
+        return { stored: false, version: 0, gone: true };
+      }
       const cur = this.db.prepare('SELECT version FROM app_party_data WHERE appId = ? AND partyUid = ? AND key = ?')
         .get(row.appId, row.partyUid, row.key) as { version: number } | undefined;
       if (cur) {

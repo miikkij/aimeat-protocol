@@ -13,6 +13,8 @@
  *   - POST /v1/msm: parse (YAML or JSON), validate, and register an MSM integration
  *
  * @version-history
+ *   2026-12-25 — The next holder of an erased account's name does not delete its integrations (security
+ *     review portion 60, C3).
  *   v1.2.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
  *   v1.1.0 — 2026-09-12 — The public read really does strip the auth env var name. The filter named
  *     the snake_case keys the YAML is written in, while parseMsm normalises them to camelCase
@@ -34,6 +36,7 @@ import { emitChange } from '../services/event-bus.js';
 import type { MsmDefinition } from '../services/msm-parser.js';
 import { logger } from '../utils/logger.js';
 import { operatorOverride } from '../services/operator/override.js';
+import { isRegisteringAccount } from '../services/csm/readers.js';
 
 /**
  * The auth keys the public read must not carry, in BOTH spellings.
@@ -304,7 +307,9 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
 
     // Only the registerer or an operator can delete; the operator deleting another person's MSM
     // integration writes the operator trail.
-    if (msm.registeredBy !== ownerName
+    // The registerer is the account that registered it, not a later holder of its released name
+    // (services/csm/readers.ts, the rule a CSM has).
+    if (!(await isRegisteringAccount(storage, msm, ownerName))
       && !(await operatorOverride(storage, config, req.auth, { ownerOf: msm.registeredBy, area: 'msm', action: 'delete', subject: name }))) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You can only delete MSM integrations you registered'));
       return;

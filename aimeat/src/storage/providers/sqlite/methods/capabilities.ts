@@ -10,6 +10,8 @@
  * @version-history
  *   2026-12-25 — updateCapability and incrementCapabilityStats read the row they write with no await between
  *     them (security review portion 58, coherence C6).
+ *   2026-12-25 — ofAccount and accountBinds are exported: the extension instances of an account are read
+ *     by them too.
  *   2026-12-22 — An account's calls and vouches are listed and removed, old log rows are removed by age,
  *     and a source ref two rows name answers the node's own row first; the statistics keep whose
  *     words the last error text is (security review portion 33).
@@ -48,8 +50,8 @@ async function syncVouchCount(storage: SqliteStorage, capabilityId: string): Pro
 const REF_ROW_ORDER = 'CASE WHEN id = sourceRef THEN 0 ELSE 1 END, createdAt, id';
 
 /** The rows whose identity column names the account `ghii` or an identity under it (`<name>#<ghii>`). Binds: ghii, `#ghii`, `#ghii`. */
-const ofAccount = (column: string): string => `(${column} = ? OR substr(${column}, -length(?)) = ?)`;
-const accountBinds = (ghii: string): string[] => [ghii, `#${ghii}`, `#${ghii}`];
+export const ofAccount = (column: string): string => `(${column} = ? OR substr(${column}, -length(?)) = ?)`;
+export const accountBinds = (ghii: string): string[] => [ghii, `#${ghii}`, `#${ghii}`];
 
 function toLogEntry(r: Record<string, unknown>): CapabilityLogEntry {
   return {

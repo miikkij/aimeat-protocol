@@ -5,6 +5,8 @@
  * @description Subdomain-site mapping domain for the Postgres+Kysely backend (SubdomainSite table, keyed
  *   by unique `subdomain`). Maps a subdomain to an app or redirect target. Translated 1:1 from Prisma.
  * @version-history
+ *   v1.3.0 — 2026-12-25 — deleteSubdomainSite deletes a held label only while it carries the mark the
+ *     caller read, when the caller gives it (security review portion 60).
  *   v1.2.0 — 2026-10-25 — The `heldSince` column (migration 0119) is written on create and update (null
  *     clears it) and read back (secaudit2026oct22, app-label-recycled-after-delete).
  *   v1.1.0 — 2026-10-25 — The `origin` column (migration 0116) is written on create and update and read
@@ -59,8 +61,10 @@ export const subdomainSiteMethods = {
     const rows = await this.db.updateTable('SubdomainSite').set(data as never).where('subdomain', '=', subdomain).returningAll().execute();
     return rows[0] ? toSite(rows[0]) : null;
   },
-  async deleteSubdomainSite(this: PostgresKyselyStorage, subdomain: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('SubdomainSite').where('subdomain', '=', subdomain).executeTakeFirst();
+  async deleteSubdomainSite(this: PostgresKyselyStorage, subdomain: string, stillHeldSince?: string): Promise<boolean> {
+    let q = this.db.deleteFrom('SubdomainSite').where('subdomain', '=', subdomain);
+    if (stillHeldSince !== undefined) q = q.where('heldSince', '=', stillHeldSince);
+    const r = await q.executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
   },
 };

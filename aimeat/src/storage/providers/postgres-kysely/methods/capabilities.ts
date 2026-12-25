@@ -8,6 +8,7 @@
  *   cost/examples/tags JSON columns) are stored as JSONB, so the increment/trust mutators are
  *   read-modify-write on the JSON blob — identical semantics to the Prisma (Mongo/PG) implementation.
  * @version-history
+ *   2026-12-25 — ofAccount is exported: the extension instances of an account are read by it too.
  *   2026-12-22 — An account's calls and vouches are listed and removed, old log rows are removed by age,
  *     and a source ref two rows name answers the node's own row first; the statistics keep whose
  *     words the last error text is (security review portion 33).
@@ -80,7 +81,7 @@ function toCapability(r: Selectable<Capability>): CapabilityRecord {
 const REF_ROW_FIRST = sql`CASE WHEN "id" = "sourceRef" THEN 0 ELSE 1 END`;
 
 /** The rows whose identity column names the account `ghii` or an identity under it (`<name>#<ghii>`). */
-const ofAccount = (column: 'callerGhii' | 'userGhii' | 'ownerGhii', ghii: string) => {
+export const ofAccount = (column: 'callerGhii' | 'userGhii' | 'ownerGhii' | 'createdBy', ghii: string) => {
   const under = `#${ghii}`;
   return sql<boolean>`(${sql.ref(column)} = ${ghii} OR right(${sql.ref(column)}, length(${under}::text)) = ${under})`;
 };

@@ -14,6 +14,8 @@
  * @structure getPartyData · putPartyData · deletePartyData · putSharedData
  * @usage const out = await getPartyData(deps, ctx, 'cart', { shared: false });
  * @version-history
+ *   2026-12-25 — A save of a person removed from the app at that moment is refused as an ended sign-in and
+ *     stores nothing (security review portion 60, F-cefa210cd7).
  *   v1.2.0 — 2026-12-22 — A shared collection is written by the app's owner and its publishers; the app's
  *     token of any signed-in visitor wrote it (security review portion 30, F-96604a6eff).
  *   v1.1.0 — 2026-11-15 — The collections are AppPartyData rows; the collection count and the write are
@@ -59,6 +61,8 @@ export async function putPartyData(deps: Deps, ctx: AppPartyCtx, key: string, va
     const updatedAt = new Date().toISOString();
     const out = await deps.storage.putAppPartyData(
         { appId: ctx.appId, partyUid: ctx.party.uid, key, ownerGhii: ctx.ownerGhii, value, bytes, updatedAt }, MAX_PARTY_COLLECTIONS);
+    // Removed from the app after this request's sign-in was checked: the answer the next request gets.
+    if (out.gone) return refuse(401, 'INVALID_PARTY_CREDENTIAL', 'This sign-in has ended. Sign in again.');
     if (!out.stored) return refuse(413, 'QUOTA_EXCEEDED', `A person keeps at most ${MAX_PARTY_COLLECTIONS} collections in one app.`);
     return done({ key, stored: true, version: out.version, updated_at: updatedAt });
 }

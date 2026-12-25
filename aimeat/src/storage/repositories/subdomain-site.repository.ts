@@ -8,6 +8,8 @@
  * @structure SubdomainSiteRepository — CRUD keyed by lowercase subdomain label.
  * @usage import type { SubdomainSiteRepository } from './repositories/subdomain-site.repository.js';
  * @version-history
+ *   v1.3.0 — 2026-12-25 — deleteSubdomainSite takes the held mark the caller read: a label whose app came
+ *     back meanwhile stays (security review portion 60).
  *   v1.2.0 — 2026-10-25 — createSubdomainSite and updateSubdomainSite also write `heldSince` (null
  *     clears it): the label of a removed app is held (secaudit2026oct22, app-label-recycled-after-delete).
  *   v1.1.0 — 2026-10-25 — updateSubdomainSite also writes `origin`, and listSubdomainSitesPage reads the
@@ -29,5 +31,10 @@ export interface SubdomainSiteRepository {
     subdomain: string,
     updates: Partial<Pick<SubdomainSiteRecord, 'kind' | 'target' | 'enabled' | 'updatedAt' | 'origin' | 'heldSince'>>,
   ): Promise<SubdomainSiteRecord | null>;
-  deleteSubdomainSite(subdomain: string): Promise<boolean>;
+  /**
+   * Delete one mapping; true when a row was deleted. With `stillHeldSince`, only while the row carries
+   * exactly that held mark, in the DELETE's own condition: a label whose app came back after the caller
+   * read it stays.
+   */
+  deleteSubdomainSite(subdomain: string, stillHeldSince?: string): Promise<boolean>;
 }

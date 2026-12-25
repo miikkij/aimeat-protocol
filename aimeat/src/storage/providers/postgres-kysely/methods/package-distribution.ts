@@ -5,9 +5,11 @@
  * @description PackageDistributionRepository on PostgreSQL (AIMEAT groups on a package repository;
  *   migration 0143). Mirrors the SQLite methods of the same file name. JSON is TEXT, read and written
  *   whole, so both backends store the same bytes.
- * @structure packageDistributionMethods · toGroup · toMember · toPackage · listLimit
+ * @structure packageDistributionMethods · toGroup · toMember · toPackage · listLimit · holdGroup · removeGroup
  * @usage Object.assign(PostgresKyselyStorage.prototype, packageDistributionMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — deleteDistributionGroupIfEmpty; a package or a member is not added to a group that is
+ *     gone, and a delete takes what was added beside it (security review portion 60, F-e980852a78).
  *   v1.0.0 — 2026-12-04 — Initial
  */
 import type { Kysely } from 'kysely';
@@ -17,8 +19,8 @@ import type {
   DistributionGroupRow, DistributionMemberRow, DistributionPackageRow, DistributionOwnerKind, PackageServedRow,
 } from '../../../types/package-distribution.js';
 
-/** Only `db` is used here (no import of ../index.js: an import cycle). */
-type Db = { db: Kysely<DB> };
+/** Only `db` and `transaction` are used here (no import of ../index.js: an import cycle). */
+type Db = { db: Kysely<DB>; transaction<T>(fn: () => Promise<T>): Promise<T> };
 type Row = Record<string, unknown>;
 
 function toGroup(r: Row): DistributionGroupRow {
@@ -59,6 +61,19 @@ function toPackage(r: Row): DistributionPackageRow {
 function listLimit(limit: unknown): number {
   const n = Math.floor(Number(limit ?? 500));
   return Number.isFinite(n) && n > 0 ? Math.min(n, 5000) : 500;
+}
+
+/** Whether the group is there, held until the open transaction ends, so no delete of it goes by meanwhile. */
+async function holdGroup(db: Kysely<DB>, groupId: string): Promise<boolean> {
+  return !!(await db.selectFrom('PackageDistributionGroup').select('id').where('id', '=', groupId).forKeyShare().executeTakeFirst());
+}
+
+/** The group first: its delete waits for whoever holds it, and the next two statements see what they added. */
+async function removeGroup(db: Kysely<DB>, id: string): Promise<boolean> {
+  const res = await db.deleteFrom('PackageDistributionGroup').where('id', '=', id).executeTakeFirst();
+  await db.deleteFrom('PackageDistributionMember').where('groupId', '=', id).execute();
+  await db.deleteFrom('PackageDistributionPackage').where('groupId', '=', id).execute();
+  return Number(res.numDeletedRows) > 0;
 }
 
 export const packageDistributionMethods = {
@@ -107,18 +122,30 @@ export const packageDistributionMethods = {
   },
 
   async deleteDistributionGroup(this: Db, id: string): Promise<boolean> {
-    return this.db.transaction().execute(async trx => {
-      await trx.deleteFrom('PackageDistributionMember').where('groupId', '=', id).execute();
-      await trx.deleteFrom('PackageDistributionPackage').where('groupId', '=', id).execute();
-      const res = await trx.deleteFrom('PackageDistributionGroup').where('id', '=', id).executeTakeFirst();
-      return Number(res.numDeletedRows) > 0;
+    return this.transaction(() => removeGroup(this.db, id));
+  },
+
+  async deleteDistributionGroupIfEmpty(this: Db, id: string, of: 'packages' | 'members'): Promise<boolean> {
+    return this.transaction(async () => {
+      // The group is locked before the question, so a package or a member being added (holdGroup) is
+      // waited for and seen, and one that comes after finds no group.
+      const group = await this.db.selectFrom('PackageDistributionGroup').select('id').where('id', '=', id).forUpdate().executeTakeFirst();
+      if (!group) return false;
+      const left = of === 'packages'
+        ? await this.db.selectFrom('PackageDistributionPackage').select('groupId').where('groupId', '=', id).limit(1).executeTakeFirst()
+        : await this.db.selectFrom('PackageDistributionMember').select('groupId').where('groupId', '=', id).limit(1).executeTakeFirst();
+      return left ? false : removeGroup(this.db, id);
     });
   },
 
-  async putDistributionMember(this: Db, row: DistributionMemberRow): Promise<void> {
-    await this.db.insertInto('PackageDistributionMember').values({
-      groupId: row.groupId, nodeId: row.nodeId, nodeKey: row.nodeKey, nodeUrl: row.nodeUrl, addedAt: row.addedAt, addedBy: row.addedBy,
-    }).onConflict(oc => oc.columns(['groupId', 'nodeId']).doUpdateSet({ nodeKey: row.nodeKey, nodeUrl: row.nodeUrl })).execute();
+  async putDistributionMember(this: Db, row: DistributionMemberRow): Promise<boolean> {
+    return this.transaction(async () => {
+      if (!(await holdGroup(this.db, row.groupId))) return false;
+      await this.db.insertInto('PackageDistributionMember').values({
+        groupId: row.groupId, nodeId: row.nodeId, nodeKey: row.nodeKey, nodeUrl: row.nodeUrl, addedAt: row.addedAt, addedBy: row.addedBy,
+      }).onConflict(oc => oc.columns(['groupId', 'nodeId']).doUpdateSet({ nodeKey: row.nodeKey, nodeUrl: row.nodeUrl })).execute();
+      return true;
+    });
   },
 
   async deleteDistributionMember(this: Db, groupId: string, nodeId: string): Promise<boolean> {
@@ -145,14 +172,18 @@ export const packageDistributionMethods = {
     return Number(res.numUpdatedRows);
   },
 
-  async putDistributionPackage(this: Db, row: DistributionPackageRow): Promise<void> {
+  async putDistributionPackage(this: Db, row: DistributionPackageRow): Promise<boolean> {
     const terms = row.terms ? JSON.stringify(row.terms) : null;
-    await this.db.insertInto('PackageDistributionPackage').values({
-      groupId: row.groupId, packageGroupId: row.packageGroupId, updatesUntil: row.updatesUntil, channel: row.channel,
-      terms, since: row.since, updatedAt: row.updatedAt,
-    }).onConflict(oc => oc.columns(['groupId', 'packageGroupId']).doUpdateSet({
-      updatesUntil: row.updatesUntil, channel: row.channel, terms, updatedAt: row.updatedAt,
-    })).execute();
+    return this.transaction(async () => {
+      if (!(await holdGroup(this.db, row.groupId))) return false;
+      await this.db.insertInto('PackageDistributionPackage').values({
+        groupId: row.groupId, packageGroupId: row.packageGroupId, updatesUntil: row.updatesUntil, channel: row.channel,
+        terms, since: row.since, updatedAt: row.updatedAt,
+      }).onConflict(oc => oc.columns(['groupId', 'packageGroupId']).doUpdateSet({
+        updatesUntil: row.updatesUntil, channel: row.channel, terms, updatedAt: row.updatedAt,
+      })).execute();
+      return true;
+    });
   },
 
   async deleteDistributionPackage(this: Db, groupId: string, packageGroupId: string): Promise<boolean> {

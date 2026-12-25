@@ -24,6 +24,7 @@
  *   AppPartyImportResult · AppPartyRepository
  * @usage import type { AppPartyRow } from '../storage/interface.js';
  * @version-history
+ *   2026-12-25 — putAppPartyData answers `gone` for a person who was removed (security review portion 60, F-cefa210cd7).
  *   v1.1.0 — 2026-11-26 — countAppPartiesByApp(): every app's count in one statement, for a report
  *     that reads every app.
  *   v1.0.0 — 2026-11-15 — Initial: app parties leave the memory record for their own tables.
@@ -122,8 +123,10 @@ export interface AppPartyRepository {
   getAppPartyData(appId: string, partyUid: string, key: string): Promise<AppPartyDataRow | null>;
   /**
    * Write one collection. A new key is written only while the party keeps fewer than `maxCollections`
-   * (the count and the write in one transaction); stored is false when that limit is reached.
+   * (the count and the write in one transaction); stored is false when that limit is reached. Nothing
+   * is written for a person who is no longer registered to the app: stored is false and `gone` is true.
+   * The shared collections (`partyUid` APP_PARTY_SHARED) ask for no person.
    */
-  putAppPartyData(row: Omit<AppPartyDataRow, 'version'>, maxCollections: number): Promise<{ stored: boolean; version: number }>;
+  putAppPartyData(row: Omit<AppPartyDataRow, 'version'>, maxCollections: number): Promise<{ stored: boolean; version: number; gone?: true }>;
   deleteAppPartyData(appId: string, partyUid: string, key: string): Promise<boolean>;
 }

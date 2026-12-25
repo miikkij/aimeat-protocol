@@ -23,6 +23,7 @@
  * @structure DISTRIBUTION_MIGRATION_INCIDENT_TYPE · migrateGrantsToGroups() · startDistribution()
  * @usage await startDistribution(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-25 — A group is taken back only while it has no package (security review portion 60, F-e980852a78).
  *   2026-12-17 — The start's reconcile runs after the node serves; startDistribution answers its
  *     promise as `reconciled` (security review portion 28, F-90d5892001).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
@@ -34,7 +35,7 @@ import { listAllGrants, writeGrant } from '../sale/package-grant-shards.js';
 import { recordSecurityIncident } from '../../security-incident.js';
 import { logger } from '../../../utils/logger.js';
 import { computeGrant, reconcileAllGrants } from './distribution-grants.js';
-import { singleNodeGroup } from './distribution-groups.js';
+import { giveToSingleNode } from './distribution-groups.js';
 
 export const DISTRIBUTION_MIGRATION_INCIDENT_TYPE = 'package_grant_not_in_group';
 
@@ -53,12 +54,10 @@ export async function migrateGrantsToGroups(storage: Storage, config: Pick<Aimea
       const seller = sellerOf(grant);
       const owner = seller ? { kind: 'seller' as const, ref: seller } : { kind: 'account' as const, ref: grant.grantedBy || 'operator' };
       const now = new Date().toISOString();
-      const group = await singleNodeGroup(storage, owner, grant.nodeId, { nodeKey: grant.nodeKey ?? null, nodeUrl: null, actor: 'migration', now });
-      const had = (await storage.listDistributionPackages([group.id])).find(d => d.packageGroupId === groupId);
-      await storage.putDistributionPackage({
-        groupId: group.id, packageGroupId: groupId, updatesUntil: grant.updatesUntil, channel: grant.channel === 'beta' ? 'beta' : 'stable',
-        terms: (grant.terms ?? null) as Record<string, unknown> | null, since: had?.since ?? grant.grantedAt ?? now, updatedAt: now,
-      });
+      const { group, had } = await giveToSingleNode(storage, owner, grant.nodeId, { nodeKey: grant.nodeKey ?? null, nodeUrl: null, actor: 'migration', now }, groupId, before => ({
+        updatesUntil: grant.updatesUntil, channel: grant.channel === 'beta' ? 'beta' : 'stable',
+        terms: (grant.terms ?? null) as Record<string, unknown> | null, since: before?.since ?? grant.grantedAt ?? now, updatedAt: now,
+      }));
       const { next } = await computeGrant(storage, groupId, grant.nodeId, { mode: 'end', actor: 'migration', now });
       const differs = !next ? 'the groups give no grant'
         : next.updatesUntil !== grant.updatesUntil ? `the end of updates would be ${next.updatesUntil ?? 'none'} instead of ${grant.updatesUntil ?? 'none'}`
@@ -71,7 +70,7 @@ export async function migrateGrantsToGroups(storage: Storage, config: Pick<Aimea
         // Taken back: the grant stays exactly as it is, outside the groups.
         if (had) await storage.putDistributionPackage(had);
         else await storage.deleteDistributionPackage(group.id, groupId);
-        if (!(await storage.listDistributionPackages([group.id])).length) await storage.deleteDistributionGroup(group.id);
+        await storage.deleteDistributionGroupIfEmpty(group.id, 'packages');
         left.push({ groupId, nodeId: grant.nodeId, reason: differs });
         continue;
       }
