@@ -19,6 +19,7 @@
  *   let locks = getCachedSchemaLocks();
  *   if (!locks) { locks = await this.listSchemas(); setCachedSchemaLocks(locks); }
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The locks of all accounts together are bounded too: one account can hold 5000.
  *   v1.1.0 — 2026-12-25 — The locks of one account, kept per account (Core 6.6).
  *   v1.0.0 — 2026-07-15 — Initial: cache schema locks to keep findApplicableSchema off the DB per write.
  */
@@ -30,8 +31,21 @@ const TTL_MS = 30_000;
 
 /** The accounts held at most. A full map is emptied: the next write of each account reads its row again. */
 const MAX_ACCOUNTS = 5_000;
+/** The locks held at most over all accounts, by the same rule. */
+export const MAX_CACHED_ACCOUNT_LOCKS = 50_000;
 // process-local: a lock another process set or removed is met here after at most TTL_MS, as with the node-wide ones.
 const byAccount = new Map<string, { locks: SchemaRecord[]; at: number }>();
+let accountLocksHeld = 0;
+
+function dropAccount(account: string): void {
+  accountLocksHeld -= byAccount.get(account)?.locks.length ?? 0;
+  byAccount.delete(account);
+}
+
+function dropAllAccounts(): void {
+  byAccount.clear();
+  accountLocksHeld = 0;
+}
 
 /** The cached node-wide locks, or null if empty/expired (caller loads + {@link setCachedSchemaLocks}). */
 export function getCachedSchemaLocks(): SchemaRecord[] | null {
@@ -53,8 +67,10 @@ export function getCachedAccountLocks(account: string): SchemaRecord[] | null {
 
 /** Keep the locks of one account just loaded from storage. */
 export function setCachedAccountLocks(account: string, locks: SchemaRecord[]): void {
-  if (byAccount.size >= MAX_ACCOUNTS && !byAccount.has(account)) byAccount.clear();
+  dropAccount(account);
+  if (byAccount.size >= MAX_ACCOUNTS || accountLocksHeld + locks.length > MAX_CACHED_ACCOUNT_LOCKS) dropAllAccounts();
   byAccount.set(account, { locks, at: Date.now() });
+  accountLocksHeld += locks.length;
 }
 
 /**
@@ -62,7 +78,7 @@ export function setCachedAccountLocks(account: string, locks: SchemaRecord[]): v
  * without one the node-wide list and every account's.
  */
 export function invalidateSchemaLockCache(account?: string): void {
-  if (account !== undefined) { byAccount.delete(account); return; }
+  if (account !== undefined) { dropAccount(account); return; }
   cached = null;
-  byAccount.clear();
+  dropAllAccounts();
 }
