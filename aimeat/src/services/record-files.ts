@@ -34,6 +34,8 @@
  *   import { scopeRecordFilesToWorkspace } from '../services/record-files.js';
  *   await scopeRecordFilesToWorkspace(storage, value, { principal, ownerName, ownerGhii }, `${orgId}/${ws}`);
  * @version-history
+ *   v1.2.1 — 2026-12-25 — The binding is written on the file as it was read, so two workspaces that link one
+ *     file at the same moment both keep it (coherence review portion 59, C6).
  *   v1.2.0 — 2026-11-04 — bindFileToWorkspace opens a stored group file with no group id, under the
  *     ruling of 2026-10-30 quoted above.
  *   v1.1.0 — 2026-10-30 — bindFileToWorkspace: the one-file rule, which doc-images.ts now uses too.
@@ -51,6 +53,9 @@ const PUB_URL_RE = /\/v1\/pub\/([^/\s"'<>()[\]?#]+)\/([^\s"'<>()[\]?#]+)/g;
 /** How far into a value the scan goes, so a large record costs a bounded walk. */
 const MAX_DEPTH = 8;
 const MAX_STRINGS = 5000;
+
+/** How many times a binding reads the file again when another write came between its read and its write. */
+const BIND_ATTEMPTS = 5;
 
 /** Visibilities a binding replaces. Every other one already reaches at least as far, or reaches a
  *  different audience that a rebinding would take away. */
@@ -107,20 +112,29 @@ export async function bindFileToWorkspace(
 ): Promise<void> {
   if (!workspaceRef || !writer.principal || !writerControls(writer, owner)) return;
   try {
-    // The metadata only: a linked zip can be large, and only its visibility is read here.
-    const file = await storage.getStorageFileMeta(owner, key);
-    if (!file) return;
-    let merged: string;
-    if (file.visibility === 'workspace') {
-      const current = (file.workspaceRef ?? '').split(/\s+/).filter(Boolean);
-      if (current.includes(workspaceRef)) return;
-      merged = normalizeWorkspaceRefs([...current, workspaceRef], undefined);
-    } else if (WIDENABLE.has(file.visibility) || (file.visibility === 'group' && !file.groupId)) {
-      merged = workspaceRef;
-    } else {
-      return;
+    let shared = false;
+    for (let attempt = 0; attempt < BIND_ATTEMPTS; attempt++) {
+      // The metadata only: a linked zip can be large, and only its visibility is read here.
+      const file = await storage.getStorageFileMeta(owner, key);
+      if (!file) return;
+      let merged: string;
+      if (file.visibility === 'workspace') {
+        shared = true;
+        const current = (file.workspaceRef ?? '').split(/\s+/).filter(Boolean);
+        if (current.includes(workspaceRef)) return;
+        merged = normalizeWorkspaceRefs([...current, workspaceRef], undefined);
+      } else if (WIDENABLE.has(file.visibility) || (file.visibility === 'group' && !file.groupId)) {
+        // Its owner closed the file while this binding ran: that is the later word, so it stays closed.
+        if (shared) return;
+        merged = workspaceRef;
+      } else {
+        return;
+      }
+      // On the row as read: a record of another workspace that links the file at the same moment keeps
+      // its workspace, and the file is read again with that one in the list.
+      if (await storage.updateFileVisibility(owner, key, 'workspace', merged, { rowVersion: file.rowVersion })) return;
     }
-    await storage.updateFileVisibility(owner, key, 'workspace', merged);
+    logger.warn('bindFileToWorkspace: the file changed under every attempt and was not bound to the workspace', { owner, key, workspaceRef });
   } catch (err) {
     logger.warn('bindFileToWorkspace: a linked file was not bound to the workspace', { owner, key, workspaceRef, error: String(err) });
   }

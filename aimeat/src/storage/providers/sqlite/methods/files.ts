@@ -8,6 +8,7 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
  *     provenance, tags and creation time (finding f-portionm2-public-bytes-replace).
@@ -230,12 +231,14 @@ export const fileMethods = {
     return this.getStorageFile(ownerGaii, key);
   },
 
-  async updateFileVisibility(this: SqliteStorage, ownerGaii: string, key: string, visibility: StorageFileRecord['visibility'], workspaceRef?: string): Promise<StorageFileRecord | null> {
+  async updateFileVisibility(this: SqliteStorage, ownerGaii: string, key: string, visibility: StorageFileRecord['visibility'], workspaceRef?: string, expect?: { rowVersion?: string }): Promise<StorageFileRecord | null> {
     // workspaceRef undefined → change visibility only (keep any existing ref); provided → set both
     // (pass '' to clear). Lets a caller flip a file to 'workspace' AND bind it to its org/ws in one call.
+    const where = `WHERE ownerGaii = ? AND key = ?${expect ? ' AND rowVersion IS ?' : ''}`;
+    const at = [ownerGaii, key, ...(expect ? [expect.rowVersion ?? null] : [])];
     const result = workspaceRef === undefined
-      ? this.db.prepare('UPDATE storage_files SET visibility = ?, rowVersion = ? WHERE ownerGaii = ? AND key = ?').run(visibility, randomUUID(), ownerGaii, key)
-      : this.db.prepare('UPDATE storage_files SET visibility = ?, workspaceRef = ?, rowVersion = ? WHERE ownerGaii = ? AND key = ?').run(visibility, workspaceRef || null, randomUUID(), ownerGaii, key);
+      ? this.db.prepare(`UPDATE storage_files SET visibility = ?, rowVersion = ? ${where}`).run(visibility, randomUUID(), ...at)
+      : this.db.prepare(`UPDATE storage_files SET visibility = ?, workspaceRef = ?, rowVersion = ? ${where}`).run(visibility, workspaceRef || null, randomUUID(), ...at);
     if (result.changes === 0) return null;
     return this.getStorageFile(ownerGaii, key);
   },

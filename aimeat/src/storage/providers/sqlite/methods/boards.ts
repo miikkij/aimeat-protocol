@@ -8,6 +8,8 @@
  * @structure boardMethods
  * @usage Object.assign(SqliteStorage.prototype, boardMethods) in ../index.ts
  * @version-history
+ *   v1.1.1 — 2026-12-25 — updatePostExpiry moves the replies too, and createReply takes the end time of the
+ *     post it answers as it is stored (security review portion 59, F-8134503f71 and F-8c20e2bf9f).
  *   v1.1.0 — 2026-12-22 — The board changes of security review portion 32, as postgres-kysely/methods/boards.ts
  *     has them: paged live replies, a post deleted with its replies, changeBoardMembers, the visibility
  *     write that keeps what it is not given, the reaction bound, listBoards visibleTo, countBoardsOfAccount,
@@ -124,8 +126,9 @@ export const boardMethods = {
   async createReply(this: SqliteStorage, reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null> {
     // In one transaction: a write that calls another write waits its turn, so a delete could land in between.
     return this.transaction(async () => {
-      const parent = this.db.prepare('SELECT 1 FROM board_posts WHERE boardId = ? AND id = ?').get(reply.boardId, reply.replyTo);
-      return parent ? this.createPost(reply) : null;
+      const parent = this.db.prepare('SELECT ttlExpiresAt FROM board_posts WHERE boardId = ? AND id = ?').get(reply.boardId, reply.replyTo) as { ttlExpiresAt: string | null } | undefined;
+      // The end time the answered post has now, not the one its writer read before.
+      return parent ? this.createPost({ ...reply, ttlExpiresAt: parent.ttlExpiresAt ?? undefined }) : null;
     });
   },
 
@@ -248,7 +251,14 @@ export const boardMethods = {
   },
 
   async updatePostExpiry(this: SqliteStorage, boardId: string, postId: string, ttlExpiresAt: string): Promise<boolean> {
-    const result = this.db.prepare('UPDATE board_posts SET ttlExpiresAt = ? WHERE boardId = ? AND id = ?').run(ttlExpiresAt, boardId, postId);
+    // The whole thread: a reply lives as long as the notice it answers (repository contract).
+    const result = this.db.prepare(
+      `UPDATE board_posts SET ttlExpiresAt = ? WHERE boardId = ? AND id IN (
+         WITH RECURSIVE thread(id) AS (
+           SELECT id FROM board_posts WHERE boardId = ? AND id = ?
+           UNION SELECT r.id FROM board_posts AS r JOIN thread ON r.replyTo = thread.id WHERE r.boardId = ?
+         ) SELECT id FROM thread)`,
+    ).run(ttlExpiresAt, boardId, boardId, postId, boardId);
     return result.changes > 0;
   },
 

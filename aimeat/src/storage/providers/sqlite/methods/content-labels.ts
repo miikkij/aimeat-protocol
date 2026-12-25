@@ -9,6 +9,7 @@
  *   putContentLabel · deleteContentLabel · listContentLabels · deleteContentLabelsByScope
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.1 — 2026-12-25 — listContentLabels takes `afterKind` (security review portion 59, F-4dfe377b3f).
  *   v1.2.0 — 2026-12-14 — putContentLabel takes `unchangedSince`: the write only while the stored row's
  *     time and history are the ones read, answering whether it wrote (secaudit 2026-12, F-4c6e9c46a1).
  *   v1.1.0 — 2026-09-30 — getContentLabelsUnder: the labels under key prefixes, one key range each.
@@ -148,7 +149,8 @@ export const contentLabelMethods = {
     const where: string[] = ['scope = ?'];
     const args: unknown[] = [query.scope];
     if (query.kind) { where.push('kind = ?'); args.push(query.kind); }
-    if (query.after) { where.push('key > ?'); args.push(query.after); }
+    if (query.after && query.afterKind) { where.push('(key > ? OR (key = ? AND kind > ?))'); args.push(query.after, query.after, query.afterKind); }
+    else if (query.after) { where.push('key > ?'); args.push(query.after); }
     const rows = this.db.prepare(`SELECT * FROM content_labels WHERE ${where.join(' AND ')} ORDER BY key ASC, kind ASC LIMIT ?`)
       .all(...args, limit) as Record<string, unknown>[];
     return rows.map(deserialize);

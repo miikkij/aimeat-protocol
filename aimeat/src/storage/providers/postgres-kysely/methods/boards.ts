@@ -7,6 +7,8 @@
  *   and the boards API. Translated 1:1 from the Prisma implementation. The business key is `boardId`
  *   (record.id), `postId` for posts.
  * @version-history
+ *   v1.5.1 — 2026-12-25 — updatePostExpiry moves the replies too, and createReply takes the end time of the
+ *     post it answers as it is stored (security review portion 59, F-8134503f71 and F-8c20e2bf9f).
  *   v1.5.0 — 2026-12-22 — Security review portion 32: listReplies is paged and answers live rows,
  *     deletePost takes the replies along, changeBoardMembers and the reactions change the locked row, the
  *     visibility write keeps what it is not given, listBoards takes visibleTo, countBoardsOfAccount, and
@@ -142,8 +144,9 @@ export const boardMethods = {
     // The board, then the answered post, are held against a delete until the reply is stored; a delete that runs now is waited for.
     return this.transaction(async () => {
       if (!(await this.holdBoard(reply.boardId))) return null;
-      const parent = await this.db.selectFrom('BoardPost').select('postId').where('boardId', '=', reply.boardId).where('postId', '=', reply.replyTo).forKeyShare().executeTakeFirst();
-      return parent ? this.createPost(reply) : null;
+      const parent = await this.db.selectFrom('BoardPost').select('ttlExpiresAt').where('boardId', '=', reply.boardId).where('postId', '=', reply.replyTo).forKeyShare().executeTakeFirst();
+      // The end time the answered post has now, not the one its writer read before.
+      return parent ? this.createPost({ ...reply, ttlExpiresAt: parent.ttlExpiresAt ? new Date(parent.ttlExpiresAt).toISOString() : undefined }) : null;
     });
   },
   async createPost(this: PostgresKyselyStorage, p: BoardPostRecord): Promise<BoardPostRecord> {
@@ -226,8 +229,19 @@ export const boardMethods = {
     return out;
   },
   async updatePostExpiry(this: PostgresKyselyStorage, boardId: string, postId: string, ttlExpiresAt: string): Promise<boolean> {
-    const r = await this.db.updateTable('BoardPost').set({ ttlExpiresAt: new Date(ttlExpiresAt) }).where('boardId', '=', boardId).where('postId', '=', postId).executeTakeFirst();
-    return Number(r.numUpdatedRows ?? 0) > 0;
+    // The whole thread: a reply lives as long as the notice it answers (repository contract). The board is
+    // locked first (board-threads.ts), so a reply being written is waited for and then found here.
+    return this.transaction(async () => {
+      await lockBoardDb(this.db, boardId);
+      const { numAffectedRows } = await sql`
+        WITH RECURSIVE thread AS (
+          SELECT "postId" FROM "BoardPost" WHERE "boardId" = ${boardId} AND "postId" = ${postId}
+          UNION SELECT r."postId" FROM "BoardPost" AS r JOIN thread ON r."replyTo" = thread."postId" WHERE r."boardId" = ${boardId}
+        )
+        UPDATE "BoardPost" SET "ttlExpiresAt" = ${new Date(ttlExpiresAt)}
+        WHERE "boardId" = ${boardId} AND "postId" IN (SELECT "postId" FROM thread)`.execute(this.db);
+      return Number(numAffectedRows ?? 0) > 0;
+    });
   },
   async boardAuthorStanding(this: PostgresKyselyStorage, gaiis: string[]): Promise<Record<string, BoardAuthorStanding>> {
     // One grouped query for the page's authors; 'thanks' is the reaction the standing counts.

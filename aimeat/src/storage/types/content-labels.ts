@@ -25,6 +25,7 @@
  *   ContentLabelRow · ContentLabelTarget · ContentLabelListQuery
  * @usage import type { ContentLabelRow } from '../storage/interface.js';
  * @version-history
+ *   v1.2.1 — 2026-12-25 — ContentLabelListQuery.afterKind (security review portion 59, F-4dfe377b3f).
  *   v1.2.0 — 2026-10-18 — The container kinds organism, workspace, board and app (plan
  *     doc-mvdipuyqraas, L1.1). The column is text in both providers, so no migration.
  *   v1.1.0 — 2026-09-30 — A suggestion carries the person's words an AI relayed (humanSaid) and the
@@ -104,6 +105,10 @@ export interface ContentLabelRow extends ContentLabelTarget {
 export interface ContentLabelListQuery {
   scope: string;
   kind?: ContentLabelKind;
+  /** The key of the last row of the page before. */
   after?: string;
+  /** The kind of that row, for a list of every kind: two kinds can have the same key, and a page can end
+   *  between them. Without it the list goes on after every row of `after`. */
+  afterKind?: ContentLabelKind;
   limit?: number;
 }

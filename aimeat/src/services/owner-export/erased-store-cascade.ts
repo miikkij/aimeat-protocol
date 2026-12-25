@@ -24,6 +24,8 @@
  * @structure cascadeSections(deps, who, reader, boards) · historyPages · handPages · valuePages · auditPages
  * @usage for await (const [key, value] of cascadeSections(deps, who, reader, boards)) yield [key, value];
  * @version-history
+ *   2026-12-25 — content_labels has both labels of a key that a file and a record share, also at the end of a
+ *     page (security review portion 59, F-4dfe377b3f).
  *   2026-12-25 — publish_history has the person's posts, with their text, on a channel they disconnected.
  *   2026-12-25 — publish_history and connection_delegations have what the person's outside apps made and
  *     connected (security review portion 55, change-prover).
@@ -36,7 +38,7 @@
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the cascade's tables).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { BoardPostRecord, BoardRecord, MemoryRecord, Storage } from '../../storage/interface.js';
+import type { BoardPostRecord, BoardRecord, ContentLabelKind, MemoryRecord, Storage } from '../../storage/interface.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
 import { getPendingConsentAudit } from '../consent/audit-buffer.js';
@@ -113,12 +115,14 @@ async function* auditPages(storage: Storage, identities: string[]) {
 async function contentLabels(storage: Storage, identities: string[]) {
   const out = [];
   for (const scope of identities) {
-    let after: string | undefined;
+    // Both sort columns: a file and a record can have the same key, and a page can end between them.
+    let last: { after: string; afterKind: ContentLabelKind } | undefined;
     for (;;) {
-      const rows = await storage.listContentLabels({ scope, limit: PAGE, ...(after !== undefined ? { after } : {}) });
+      const rows = await storage.listContentLabels({ scope, limit: PAGE, ...last });
       out.push(...rows);
       if (rows.length < PAGE) break;
-      after = rows[rows.length - 1].key;
+      const { key, kind } = rows[rows.length - 1];
+      last = { after: key, afterKind: kind };
     }
   }
   return out;

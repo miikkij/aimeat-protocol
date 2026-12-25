@@ -11,6 +11,7 @@
  *   - chunked-upload methods: create/get/addChunk/delete for resumable uploads
  *
  * @version-history
+ *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: who holds more than a number of bytes, for the operator's count of accounts
  *     over their quota (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content` for new content on a checked version
@@ -78,7 +79,10 @@ export interface FileRepository {
   listFontFilesAcrossOwners(opts: { limit: number; excludeOwner?: string }): Promise<{ total: number; items: StorageFileRecord[] }>;
   deleteStorageFile(ownerGaii: string, key: string): Promise<boolean>;
   updateFileTagsByKey(ownerGaii: string, key: string, tags: string[]): Promise<StorageFileRecord | null>;
-  updateFileVisibility(ownerGaii: string, key: string, visibility: StorageFileRecord['visibility'], workspaceRef?: string): Promise<StorageFileRecord | null>;
+  /** Write a file's visibility, and its workspaces when `workspaceRef` is given ('' clears them). With
+   *  `expect` the write happens only while the row still has that version, for a caller that made the new
+   *  value from what it read. Null when nothing was written. */
+  updateFileVisibility(ownerGaii: string, key: string, visibility: StorageFileRecord['visibility'], workspaceRef?: string, expect?: { rowVersion?: string }): Promise<StorageFileRecord | null>;
   /** Point a stored file at its AI-provenance record, for a write whose record is minted only after
    *  the bytes landed (image generation settles after the store). False when no such file. */
   setStorageFileProvenance(ownerGaii: string, key: string, aiProvenanceId: string): Promise<boolean>;

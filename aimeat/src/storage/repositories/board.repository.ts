@@ -11,6 +11,7 @@
  *   - BoardRepository: interface for board CRUD + visibility/members, posts CRUD, reactions, and subscriptions
  *
  * @version-history
+ *   v1.3.1 — 2026-12-25 — updatePostExpiry reaches the replies (security review portion 59, F-8134503f71).
  *   v1.3.0 — 2026-12-22 — Security review portion 32: listReplies is paged and answers live rows,
  *     deletePost takes the replies along (deletePostThread names them), changeBoardMembers replaces
  *     updateBoardMembers and changes the row's own list, updateBoardVisibility writes only what it is
@@ -65,11 +66,13 @@ export interface BoardRepository {
    */
   holdBoardsOfAccount(name: string, also?: readonly string[]): Promise<void>;
   createPost(post: BoardPostRecord): Promise<BoardPostRecord>;
-  /** Store a reply while the post it answers is there. Null when that post is gone, also when its delete runs now. */
+  /** Store a reply while the post it answers is there, with that post's expiry as it is stored now. Null when that post is gone, also when its delete runs now. */
   createReply(reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null>;
   getPost(boardId: string, postId: string): Promise<BoardPostRecord | null>;
   listPosts(boardId: string, opts?: { category?: string; cursor?: string; limit?: number }): Promise<BoardPostRecord[]>;
-  /** Move a post's expiry; the author extending a notice, or the sweep's clock being reset. */
+  /** Move a post's expiry; the author extending a notice, or the sweep's clock being reset. The replies
+   *  under it, and theirs, get the same time: a reply lives as long as the notice it answers. False when
+   *  the post is gone. */
   updatePostExpiry(boardId: string, postId: string, ttlExpiresAt: string): Promise<boolean>;
   /**
    * One page of the live replies under one notice, oldest first (100 without a `limit`). `cursor` is the

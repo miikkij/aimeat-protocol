@@ -9,6 +9,7 @@
  *   putContentLabel · deleteContentLabel · listContentLabels · deleteContentLabelsByScope
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.1 — 2026-12-25 — listContentLabels takes `afterKind` (security review portion 59, F-4dfe377b3f).
  *   v1.2.0 — 2026-12-14 — putContentLabel takes `unchangedSince`: the write only while the stored row's
  *     time and history are the ones read, answering whether it wrote (secaudit 2026-12, F-4c6e9c46a1).
  *   v1.1.0 — 2026-09-30 — getContentLabelsUnder: the labels under key prefixes (starts_with).
@@ -156,7 +157,9 @@ export const contentLabelMethods = {
     const limit = Math.min(Math.max(query.limit ?? 100, 1), 500);
     let q = this.db.selectFrom('ContentLabel').selectAll().where('scope', '=', query.scope);
     if (query.kind) q = q.where('kind', '=', query.kind);
-    if (query.after) q = q.where('key', '>', query.after);
+    const { after, afterKind } = query;
+    if (after && afterKind) q = q.where(eb => eb.or([eb('key', '>', after), eb.and([eb('key', '=', after), eb('kind', '>', afterKind)])]));
+    else if (after) q = q.where('key', '>', after);
     const rows = await q.orderBy('key', 'asc').orderBy('kind', 'asc').limit(limit).execute();
     return rows.map(toRow);
   },

@@ -7,6 +7,7 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
  *     provenance, tags and creation time (finding f-portionm2-public-bytes-replace).
@@ -249,10 +250,12 @@ export const fileMethods = {
     return this.getStorageFile(ownerGaii, key);
   },
 
-  async updateFileVisibility(this: PostgresKyselyStorage, ownerGaii: string, key: string, visibility: StorageFileRecord['visibility'], workspaceRef?: string): Promise<StorageFileRecord | null> {
+  async updateFileVisibility(this: PostgresKyselyStorage, ownerGaii: string, key: string, visibility: StorageFileRecord['visibility'], workspaceRef?: string, expect?: { rowVersion?: string }): Promise<StorageFileRecord | null> {
     const rowVersion = randomUUID();
     const data = workspaceRef === undefined ? { visibility, rowVersion } : { visibility, workspaceRef: workspaceRef || null, rowVersion };
-    const r = await this.db.updateTable('StorageFile').set(data).where('ownerGaii', '=', ownerGaii).where('key', '=', key).executeTakeFirst();
+    let q = this.db.updateTable('StorageFile').set(data).where('ownerGaii', '=', ownerGaii).where('key', '=', key);
+    if (expect) q = q.where(sql<boolean>`"rowVersion" IS NOT DISTINCT FROM ${expect.rowVersion ?? null}`);
+    const r = await q.executeTakeFirst();
     if (Number(r.numUpdatedRows ?? 0) === 0) return null;
     return this.getStorageFile(ownerGaii, key);
   },
