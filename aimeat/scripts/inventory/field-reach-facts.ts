@@ -16,23 +16,33 @@
  *   CodeQL workflow (whose own comment records what low-precision queries did to that tab). It runs
  *   here, with the CLI, and the output is CSV nobody uploads.
  *
- *   COST AND CACHE. Measured 2026-09-14 on a Windows workstation: 88 s to build the database over
- *   src/, about 45 s to compile and run the query. The answer is cached under
- *   node_modules/.cache/field-reach/ by a hash of every file under src/, the query pack and the CLI
+ *   COST AND CACHE. On a Windows workstation it took 88 s to build the database and about 45 s to run
+ *   the query on 2026-09-14, and 207 s and 279 s beside other sessions' work on 2026-12-25; CI's four
+ *   cores took 16 to 18 minutes for both that day. The answer is cached under
+ *   node_modules/.cache/field-reach/ by a hash of the files in the database, the query pack and the CLI
  *   version, so a second run over an unchanged tree reads files. CI builds it in its own step before
  *   check:fast.
+ *
+ *   THE QUERY'S OWN COST is the taint flow whose sinks are every call argument. With the sinks narrowed
+ *   to the arguments of pairing calls the query took half the time and lost 174 of 7064 rows of `calls`
+ *   (2026-12-25), so they stay as they are.
  *
  *   WHERE THE CLI COMES FROM, in order: CODEQL_CLI (the path to the `codeql` executable), `codeql` on
  *   PATH, the per-user pointer `~/.aimeat/codeql.json` that `pnpm codeql:install` writes, and the
  *   GitHub runner's tool cache, which carries the CodeQL bundle on its hosted images. The pointer is
  *   what a workstation uses: it is read by every process, every worktree and every session, where an
  *   environment variable reaches only the shells started after it was set.
+ *
+ *   WHAT IT LEAVES OUT. The served browser libraries (src/static/) and the tests hold no route, no tool
+ *   and no request read, and the answer without them is the same row for row (2026-12-25). They are
+ *   neither extracted nor hashed, so a change to them alone reads the cached answer.
  * @structure CODEQL_BUNDLE, CODEQL_POINTER · resolveCodeql() · treeKey(cli) · buildFacts(cli, dir) ·
  *   loadFacts(opts) · parseCsv(text) · factsFromCsv(sets)
  * @usage
  *   const got = loadFacts({ build: true });
  *   if (got.facts) for (const r of got.facts.reads) console.log(r.kind, r.field, r.file, r.line, r.handler);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — src/static/ and the tests under src/ are neither extracted nor hashed.
  *   v1.1.0 — 2026-09-24 — resolveCodeql() reads ~/.aimeat/codeql.json. On 2026-09-16 the bundle was
  *     installed on the developer machine and pitfall 90 recorded CODEQL_CLI as naming it, but nothing
  *     set the variable, so the gate went on printing NOT MEASURED and passing; eight red CI pushes
@@ -126,14 +136,20 @@ function run(cli: string, args: string[]): string {
     return r.stdout;
 }
 
-/** Every source file the database would hold, relative, sorted. */
+/** What the database leaves out, as CodeQL's paths-ignore names it, and the same for the hash. */
+const IGNORED = ['src/static', '**/__tests__', '**/*.test.ts'];
+const isIgnored = (rel: string): boolean => /^src\/static(?:\/|$)|(?:^|\/)__tests__(?:\/|$)|\.test\.ts$/.test(rel);
+
+/** Every source file the database holds, relative, sorted. */
 function srcFiles(): string[] {
     const out: string[] = [];
     const walk = (dir: string): void => {
         for (const name of readdirSync(dir)) {
             const p = join(dir, name);
+            const rel = relative(AIMEAT, p).split('\\').join('/');
+            if (isIgnored(rel)) continue;
             if (statSync(p).isDirectory()) walk(p);
-            else if (/\.(ts|tsx|js|mjs|cjs)$/.test(name)) out.push(relative(AIMEAT, p).split('\\').join('/'));
+            else if (/\.(ts|tsx|js|mjs|cjs)$/.test(name)) out.push(rel);
         }
     };
     walk(join(AIMEAT, 'src'));
@@ -154,7 +170,7 @@ export function buildFacts(cli: string, dir: string): void {
     const work = mkdtempSync(join(tmpdir(), 'aimeat-field-reach-'));
     try {
         const config = join(work, 'codeql-config.yml');
-        writeFileSync(config, 'paths:\n  - src\n');
+        writeFileSync(config, `paths:\n  - src\npaths-ignore:\n${IGNORED.map(p => `  - "${p}"\n`).join('')}`);
         const db = join(work, 'db');
         const bqrs = join(work, 'facts.bqrs');
         run(cli, ['database', 'create', db, '--language=javascript-typescript', '--build-mode=none',
